@@ -5,7 +5,7 @@
   "bake_script_sha256": "2bdb5f933d072a1e87c9a675c3342fcf506c0955c0f5c26e2988f4e8fa37c4f2",
   "capture_module_sha256": "069296201718c43d29efe356fbea893781b73250dca51de3b6d47468d74027b0",
   "suite": "primitives.json",
-  "suite_sha256": "6d45ffb4ddcbf6f5c577c17bf2ccdeba296a159ae03ba50b9a2ee7f14b70a76a",
+  "suite_sha256": "667e3a3f361dd811847d402d6a89285401203d8ee88bc3dbef9ab9c9b82e8915",
   "capture": {
     "device_scale_factor": 1,
     "omit_background": true,
