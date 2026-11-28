@@ -1096,7 +1096,7 @@ impl SkiaLayoutEngine {
     /// Multiple calls accumulate — all registered typefaces remain available.
     pub fn add_font_bytes(&mut self, family: &str, bytes: &[u8]) {
         let loader = FontMgr::new();
-        if let Some(tf) = loader.new_from_data(bytes, None) {
+        if let Some(tf) = loader.new_from_bytes(bytes, None) {
             self.font_provider.register_typeface(tf, Some(family));
             self.flush_font_provider();
         }
@@ -1109,7 +1109,7 @@ impl SkiaLayoutEngine {
     pub fn add_font_family(&mut self, family: &str, font_data: &[&[u8]]) {
         let loader = FontMgr::new();
         for bytes in font_data {
-            if let Some(tf) = loader.new_from_data(bytes, None) {
+            if let Some(tf) = loader.new_from_bytes(bytes, None) {
                 self.font_provider.register_typeface(tf, Some(family));
             }
         }

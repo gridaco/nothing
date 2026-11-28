@@ -21,7 +21,7 @@ use skia_safe::{
         FontCollection, Paragraph, ParagraphBuilder, ParagraphStyle, TextAlign, TextStyle,
         TypefaceFontProvider,
     },
-    Color, Data, FontMgr, Matrix, Path, PathBuilder, Point,
+    Color, FontMgr, Matrix, Path, PathBuilder, Point,
 };
 
 mod dev_kit;
@@ -142,7 +142,7 @@ fn scenario_geist(canvas: &sk::Canvas, y_offset: f32) -> f32 {
     );
     let font_mgr = FontMgr::new();
     let typeface = font_mgr
-        .new_from_data(&Data::new_copy(&std::fs::read(font_path).unwrap()), None)
+        .new_from_bytes(&std::fs::read(font_path).unwrap(), None)
         .expect("typeface");
 
     let mut provider = TypefaceFontProvider::new();
@@ -218,7 +218,7 @@ fn scenario_roboto_flex(canvas: &sk::Canvas, y_offset: f32) -> f32 {
     );
     let font_mgr = FontMgr::new();
     let typeface = font_mgr
-        .new_from_data(&Data::new_copy(&std::fs::read(font_path).unwrap()), None)
+        .new_from_bytes(&std::fs::read(font_path).unwrap(), None)
         .expect("typeface");
 
     let mut provider = TypefaceFontProvider::new();
@@ -335,9 +335,7 @@ fn scenario_multiscript(canvas: &sk::Canvas, y_offset: f32) -> f32 {
     let mut provider = TypefaceFontProvider::new();
     for &(name, path) in &paths {
         let data = std::fs::read(path).unwrap();
-        let tf = font_mgr
-            .new_from_data(&Data::new_copy(&data), None)
-            .expect("typeface");
+        let tf = font_mgr.new_from_bytes(&data, None).expect("typeface");
         provider.register_typeface(tf, Some(name));
     }
     let mut collection = FontCollection::new();

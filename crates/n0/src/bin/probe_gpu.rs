@@ -291,7 +291,9 @@ mod imp {
                     canvas.clear(skia_safe::Color::WHITE);
                     let _ = render(canvas, &doc, &opts(), &view, &ctx);
                 }
-                gpu.gr_context.flush_and_submit(); // force GPU to finish
+                gpu.gr_context
+                    .flush_and_submit()
+                    .expect("Skia GPU submission failed"); // force GPU to finish
                 let elapsed = t.elapsed().as_nanos();
                 if frame >= WARMUP {
                     wall.push(elapsed);
@@ -332,7 +334,9 @@ mod imp {
                         .frame(canvas, &doc, &opts(), &view, &ctx, false)
                         .expect("GPU probe scene must pass paint preflight");
                 }
-                gpu.gr_context.flush_and_submit();
+                gpu.gr_context
+                    .flush_and_submit()
+                    .expect("Skia GPU submission failed");
                 let elapsed = t.elapsed().as_nanos();
                 if frame >= WARMUP {
                     cwall.push(elapsed);

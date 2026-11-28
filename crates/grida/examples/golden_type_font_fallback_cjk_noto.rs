@@ -20,7 +20,7 @@ const NOTO_SANS_HK: &[u8] =
     include_bytes!("../../../fixtures/fonts/Noto_Sans_HK/NotoSansHK-VariableFont_wght.ttf");
 
 fn draw_table_header(canvas: &skia_safe::Canvas, paint: &Paint, font_mgr: &FontMgr, y: f32) {
-    let header_tf = font_mgr.new_from_data(NOTO_SANS, None).unwrap();
+    let header_tf = font_mgr.new_from_bytes(NOTO_SANS, None).unwrap();
     let mut header_font = Font::new(header_tf, 16.0);
     header_font.set_embolden(true);
 
@@ -60,7 +60,7 @@ fn draw_table_row(
 ) {
     let mut provider = TypefaceFontProvider::new();
     for (data, name) in fonts {
-        let tf = font_mgr.new_from_data(*data, None).unwrap();
+        let tf = font_mgr.new_from_bytes(*data, None).unwrap();
         provider.register_typeface(tf, Some(*name));
     }
 
@@ -73,7 +73,7 @@ fn draw_table_row(
     paragraph_style.set_text_align(TextAlign::Left);
 
     // Draw row label
-    let label_tf = font_mgr.new_from_data(NOTO_SANS, None).unwrap();
+    let label_tf = font_mgr.new_from_bytes(NOTO_SANS, None).unwrap();
     let label_font = Font::new(label_tf, 14.0);
     canvas.draw_str(label, Point::new(20.0, y), &label_font, paint);
 
@@ -126,7 +126,7 @@ fn main() {
     let font_mgr = FontMgr::new();
 
     // Title
-    let title_tf = font_mgr.new_from_data(NOTO_SANS, None).unwrap();
+    let title_tf = font_mgr.new_from_bytes(NOTO_SANS, None).unwrap();
     let mut title_font = Font::new(title_tf, 24.0);
     title_font.set_embolden(true);
     canvas.draw_str(
@@ -137,7 +137,7 @@ fn main() {
     );
 
     // Subtitle
-    let subtitle_tf = font_mgr.new_from_data(NOTO_SANS, None).unwrap();
+    let subtitle_tf = font_mgr.new_from_bytes(NOTO_SANS, None).unwrap();
     let subtitle_font = Font::new(subtitle_tf, 14.0);
     canvas.draw_str(
         "Demonstrating Noto Sans CJK font fallback behavior and character coverage",

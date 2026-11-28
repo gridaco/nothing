@@ -376,7 +376,7 @@ mod paint_ctx_tests {
         let mut fonts = PaintCtx::new(None);
         fonts.revision = u64::MAX;
         let typeface = skia_safe::FontMgr::new()
-            .new_from_data(FONT, None)
+            .new_from_bytes(FONT, None)
             .expect("bundled Inter typeface");
         let font_key = fonts.environment_key();
         assert!(catch_unwind(AssertUnwindSafe(|| fonts.set_font(Some(typeface)))).is_err());

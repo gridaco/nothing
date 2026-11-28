@@ -28,8 +28,8 @@ glutin = "0.32.0"
 glutin-winit = "0.5.0"
 raw-window-handle = "0.6.0"
 winit = "0.30.0"
-skia-safe = { version = "0.99.0", features = [
-  "gpu",
+skia-safe = { version = "0.158.0", features = [
+  "ganesh",
   "gl",
   "textlayout",
   "pdf",

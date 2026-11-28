@@ -99,7 +99,9 @@ impl GlSkiaSurface {
     }
 
     fn flush_and_present(&mut self) {
-        self.gr_context.flush_and_submit();
+        self.gr_context
+            .flush_and_submit()
+            .expect("Skia GPU submission failed");
         self.gl_surface
             .swap_buffers(&self.gl_context)
             .expect("swap buffers");

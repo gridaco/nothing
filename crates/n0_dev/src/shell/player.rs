@@ -227,10 +227,12 @@ impl AnimationApp {
             .as_ref()
             .map(|previous| diff_frame(previous, &product).changed.len())
             .unwrap_or(0);
+        self.gpu
+            .gr_context
+            .flush_and_submit()
+            .map_err(|error| format!("submit frame to GPU: {error}"))?;
         self.last_frame = Some(product);
         self.last_time = time;
-
-        self.gpu.gr_context.flush_and_submit();
         let presented_playback_requested = self.paint_controls()?;
         self.window.pre_present_notify();
         self.gl_surface

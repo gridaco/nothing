@@ -2228,7 +2228,9 @@ impl ShellApp {
         if let Some(mut ctx) = surface.recording_context()
             && let Some(mut direct) = ctx.as_direct_context()
         {
-            direct.flush_and_submit();
+            direct
+                .flush_and_submit()
+                .expect("Skia GPU submission failed");
         }
     }
 
@@ -2284,7 +2286,9 @@ impl ShellApp {
         if let Some(mut ctx) = surface.recording_context()
             && let Some(mut direct) = ctx.as_direct_context()
         {
-            direct.flush_and_submit();
+            direct
+                .flush_and_submit()
+                .expect("Skia GPU submission failed");
         }
     }
 
@@ -2403,7 +2407,9 @@ impl ShellApp {
         if let Some(mut ctx) = surface.recording_context()
             && let Some(mut direct) = ctx.as_direct_context()
         {
-            direct.flush_and_submit();
+            direct
+                .flush_and_submit()
+                .expect("Skia GPU submission failed");
         }
     }
 
@@ -2622,7 +2628,9 @@ impl ShellApp {
         if let Some(mut ctx) = surface.recording_context()
             && let Some(mut direct) = ctx.as_direct_context()
         {
-            direct.flush_and_submit();
+            direct
+                .flush_and_submit()
+                .expect("Skia GPU submission failed");
         }
     }
 
