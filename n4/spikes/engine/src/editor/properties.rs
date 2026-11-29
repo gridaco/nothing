@@ -7,6 +7,8 @@ use super::{
     Draft, EditResult, EditorError, EditorSession, LayerRef, Target,
     geometry::{self, LayerClock},
 };
+// TODO(editor): Make rows, a removed layer and a dropped file edits too, so
+// their history outlasts a change from outside as a value's does.
 use crate::{
     model::{
         Address, EASINGS, Easing, Edit, Key, LayerKind, Node, Property, PropertyId, Stated, Value,
@@ -84,6 +86,115 @@ pub struct LayerProperties {
     pub layer: LayerRef,
     pub kind: LayerKind,
     pub properties: Vec<PropertyState>,
+}
+
+/// A change to the values of one layer as edits, so it can be made again or
+/// taken back on a text that has changed since it was made. History keeps
+/// one for each such change, beside the film as it was.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct ValueEdits {
+    file: PathBuf,
+    address: Address,
+    /// What the layer is, and the names it has before and after the change.
+    /// An address is a place among siblings, which an edit from outside can
+    /// give to another layer.
+    // TODO(editor): Find the layer by its id once the format writes one.
+    kind: LayerKind,
+    names: Vec<Option<Stated>>,
+    /// The edits that put back what the layer stated before.
+    pub back: Vec<Edit>,
+    /// The edits that make the change.
+    pub again: Vec<Edit>,
+}
+
+impl ValueEdits {
+    /// `edits` to values of a layer that states `node` before them. `None`
+    /// where an edit is not to a value, or a value cannot be put back.
+    pub fn of(file: PathBuf, layer: &LayerRef, node: &Node, edits: Vec<Edit>) -> Option<Self> {
+        let address = Address::place(&layer.layers);
+        let mut names = vec![node.stated(PropertyId::Name).cloned()];
+        let mut back = Vec::new();
+        // The last edit is taken back first.
+        for edit in edits.iter().rev() {
+            let property = match edit {
+                Edit::Set {
+                    property, value, ..
+                } => {
+                    if *property == PropertyId::Name {
+                        names.push(Some(Stated::Written(value.clone())));
+                    }
+                    *property
+                }
+                Edit::Keys { property, .. } | Edit::Clear { property, .. } => *property,
+                Edit::Remove { .. } => return None,
+            };
+            let node_address = address.clone();
+            back.push(match node.stated(property)? {
+                Stated::Written(value) => Edit::Set {
+                    node: node_address,
+                    property,
+                    value: value.clone(),
+                },
+                Stated::Default(_) => Edit::Clear {
+                    node: node_address,
+                    property,
+                },
+                Stated::Keyed(keys) => Edit::Keys {
+                    node: node_address,
+                    property,
+                    keys: keys.clone(),
+                },
+                Stated::Held(_) => return None,
+            });
+        }
+        Some(Self {
+            file,
+            address,
+            kind: node.kind,
+            names,
+            back,
+            again: edits,
+        })
+    }
+
+    /// The same change, to be made where it was taken back and taken back
+    /// where it was made.
+    pub fn reversed(self) -> Self {
+        Self {
+            back: self.again,
+            again: self.back,
+            ..self
+        }
+    }
+
+    /// The film `on` with `edits` made to the layer, and the layer as it was
+    /// before them. Refused where the layer is gone or another is in its place.
+    pub fn made(&self, on: &Drafts, edits: &[Edit]) -> Result<(Draft, Node), String> {
+        let Some(bytes) = on.get(&self.file) else {
+            return Err("the file the layer was written in is gone".into());
+        };
+        let art = artwork::read(bytes).map_err(|error| format!("{error:#}"))?;
+        let Some(node) = art.node(&self.address) else {
+            return Err("the layer is gone".into());
+        };
+        let name = node.stated(PropertyId::Name).cloned();
+        if node.kind != self.kind || !self.names.contains(&name) {
+            return Err("another layer is where the layer was".into());
+        }
+        let text = artwork::apply(bytes, edits).map_err(|error| format!("{error:#}"))?;
+        let mut files = Drafts::clone(on);
+        files.insert(self.file.clone(), text.into());
+        Ok((Arc::new(files), node.clone()))
+    }
+
+    /// The same edits as a change to a layer that states `node` before them.
+    pub fn rebased(&self, node: &Node) -> Option<Self> {
+        let layer = LayerRef {
+            occurrence: String::new(),
+            layers: self.address.indexes().to_vec(),
+        };
+        Self::of(self.file.clone(), &layer, node, self.again.clone())
+    }
 }
 
 /// A run of changes to one property that leaves one history entry: a number
@@ -191,8 +302,28 @@ pub(super) fn edit_at(
 struct Found {
     file: PathBuf,
     property: &'static Property,
+    /// The layer as its file states it, and this property of it.
+    node: Node,
     stated: Stated,
     clock: LayerClock,
+}
+
+impl Scrub {
+    /// Whether the run can still take a step: nothing else has changed the
+    /// film since its last one.
+    pub(super) fn open_at(&self, revision: u64) -> bool {
+        self.revision == revision
+    }
+
+    /// The same run after a change from outside was read in under it: it
+    /// goes on from the film as it now is, at the revision that left.
+    pub(super) fn carried(self, revision: u64, origin: Draft) -> Self {
+        Self {
+            revision,
+            origin,
+            ..self
+        }
+    }
 }
 
 impl Found {
@@ -332,29 +463,35 @@ impl EditorSession {
         Ok(Found {
             file,
             property,
+            node,
             stated,
             clock: self.clock_of(layer)?,
         })
     }
 
-    /// Make one edit to an artwork file, as one step of history.
-    fn edit_artwork(&mut self, file: PathBuf, edit: Edit) -> Result<EditResult, EditorError> {
+    /// Make one edit to a value of a layer, as one step of history.
+    fn edit_value(
+        &mut self,
+        layer: &LayerRef,
+        found: Found,
+        edit: Edit,
+    ) -> Result<EditResult, EditorError> {
+        let Found { file, node, .. } = found;
         let bytes = self
             .working
             .get(&file)
             .ok_or_else(|| refused("notEditable", "the artwork file is not part of the edit"))?;
-        let text = artwork::apply(bytes, &[edit])
+        let text = artwork::apply(bytes, std::slice::from_ref(&edit))
             .map_err(|error| refused("invalidValue", format!("{error:#}")))?;
         let mut files = Drafts::clone(&self.working);
-        files.insert(file, text.into());
+        files.insert(file.clone(), text.into());
         let draft: Draft = Arc::new(files);
         if draft == self.working {
             return Ok(self.result(None));
         }
         let previous = Arc::clone(&self.working);
         let transition = self.install_edit(draft)?;
-        self.undo.push(previous);
-        self.redo.clear();
+        self.remember(previous, ValueEdits::of(file, layer, &node, vec![edit]));
         Ok(self.result(Some(transition)))
     }
 
@@ -406,7 +543,7 @@ impl EditorSession {
                     .expect("a keyed value has a key"),
             },
         };
-        self.edit_artwork(found.file, edit)
+        self.edit_value(&layer, found, edit)
     }
 
     /// Move the key at `frame` of the film to `to`. A key that stands there
@@ -435,7 +572,7 @@ impl EditorSession {
             property: found.property.id,
             keys: with_key(&rest, Key { frame: to, ..key }),
         };
-        self.edit_artwork(found.file, edit)
+        self.edit_value(&layer, found, edit)
     }
 
     /// Take the key at `frame` of the film away. The last key of a value
@@ -469,7 +606,7 @@ impl EditorSession {
                 keys: rest,
             }
         };
-        self.edit_artwork(found.file, edit)
+        self.edit_value(&layer, found, edit)
     }
 
     /// Choose how the value leaves the key at `frame` of the film.
@@ -496,7 +633,7 @@ impl EditorSession {
             property: found.property.id,
             keys: with_key(found.keys()?, Key { easing, ..key }),
         };
-        self.edit_artwork(found.file, edit)
+        self.edit_value(&layer, found, edit)
     }
 
     /// Give one property of one layer a value, as one edit. A keyed property
@@ -557,6 +694,7 @@ impl EditorSession {
                 && run.revision == now
         };
         let run = self.scrub.take().filter(joins);
+        let mut made = None;
         let draft: Draft = match &run {
             // Back at the value the run began with, the text is as it was
             // then, as a pointer returned to where a drag began leaves it.
@@ -564,7 +702,7 @@ impl EditorSession {
             _ => {
                 let edit = edit_at(&layer, property.id, &stated, local, value);
                 let bytes = self.working.get(&file).expect("the layer was read from it");
-                let text = match artwork::apply(bytes, &[edit]) {
+                let text = match artwork::apply(bytes, std::slice::from_ref(&edit)) {
                     Ok(text) => text,
                     Err(error) => {
                         self.scrub = run;
@@ -572,7 +710,8 @@ impl EditorSession {
                     }
                 };
                 let mut files = Drafts::clone(&self.working);
-                files.insert(file, text.into());
+                files.insert(file.clone(), text.into());
+                made = Some(edit);
                 Arc::new(files)
             }
         };
@@ -592,14 +731,19 @@ impl EditorSession {
             }
         };
         if run.is_none() {
-            self.undo.push(Arc::clone(&origin));
-            self.redo.clear();
+            let values = made.and_then(|edit| ValueEdits::of(file, &layer, &node, vec![edit]));
+            self.remember(Arc::clone(&origin), values);
         } else if self.working == origin {
             // The run came back to where it began, so it left nothing to undo.
-            if self.undo.last() == Some(&origin) {
+            if self.undo.last().and_then(|step| step.files.as_ref()) == Some(&origin) {
                 self.undo.pop();
             }
             return Ok(self.result(Some(transition)));
+        } else if let Some(edit) = made
+            && let Some(values) = self.undo.last_mut().and_then(|step| step.values.as_mut())
+        {
+            // The entry of the run makes the value the run has come to.
+            values.again = vec![edit];
         }
         if continues {
             self.scrub = Some(Scrub {

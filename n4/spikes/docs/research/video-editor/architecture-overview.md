@@ -40,7 +40,7 @@ Prototype the image-filter interface with WGSL. The same filter should run on fo
 
 The timeline owns placement, ordering and time mapping. A source can supply picture at source time or sound over a sample range. A clip is one use of that source with its own trim and placement. An inline composition contains editable children. Multiple clips can reference a named composition when a change inside it should reach every use. These distinctions also support the [editorial handoff described in the design inventory](design-precedents.md).
 
-The editor reads the same authored text a person or agent can edit directly. Validate a changed file before replacing the live revision. When an external patch and an unsaved GUI edit overlap, retain both and show the conflict. A CLI or SDK can inspect the parsed model or submit structured edits. The layer hierarchy, timeline and inspector derive from the accepted project, including while an extension is unavailable.
+The editor reads the same authored text a person or agent can edit directly. Validate a changed file before replacing the live revision. The editor writes each edit as it is made, and where an external patch and a GUI edit change the same value the later one stands. A CLI or SDK can inspect the parsed model or submit structured edits. The layer hierarchy, timeline and inspector derive from the accepted project, including while an extension is unavailable.
 
 A proposed source extension could expose a camera parameter and fulfill picture requests from an approved render. Two placements could request different source times. A thumbnail could use a reduced-size picture request. A public provider contract would need rules for deterministic access, dependencies and capability discovery.
 

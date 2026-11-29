@@ -200,6 +200,46 @@ pub(super) fn unique_branch<'a>(
     Some(root)
 }
 
+/// The kind and the name of each layer on the way down to `layer`, where
+/// every one of them has a name no sibling shares.
+fn named_branch<'a>(
+    project: &'a Project,
+    inspection: &Inspection,
+    layer: &LayerRef,
+) -> Option<Vec<(std::mem::Discriminant<Content>, &'a str)>> {
+    let mut siblings = layers_at(project, inspection.placement(&layer.occurrence)?)?;
+    let mut branch = Vec::new();
+    for &index in &layer.layers {
+        let selected = siblings.get(index)?;
+        let name = selected.name.as_deref()?;
+        if siblings
+            .iter()
+            .filter(|sibling| sibling.name.as_deref() == Some(name))
+            .count()
+            != 1
+        {
+            return None;
+        }
+        branch.push((std::mem::discriminant(&selected.content), name));
+        siblings = children(selected);
+    }
+    Some(branch)
+}
+
+/// Whether a reference finds the same layer in two films by what it is
+/// called: a layer of the same kind and name at the same place, under
+/// parents that are. A layer whose own values an outside edit changed is
+/// still that layer.
+// TODO(editor): Find a layer by its id once the format writes one.
+pub(super) fn same_named_layer(
+    before: (&Project, &Inspection),
+    after: (&Project, &Inspection),
+    layer: &LayerRef,
+) -> bool {
+    let old = named_branch(before.0, before.1, layer);
+    old.is_some() && old == named_branch(after.0, after.1, layer)
+}
+
 fn root_space(project: &Project, owner: Option<InputOwner>, clock: u32) -> LayerSpace {
     let transform = match owner {
         Some(InputOwner::Shot(index)) => project.shots[index]

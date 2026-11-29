@@ -300,23 +300,28 @@ fn the_one_layer_of_a_dropped_picture_takes_its_clip() -> Result<()> {
         "op": "placeMedia", "source": "assets/dot.png", "frame": 50, "point": [100, 90], "length": 12
     }))?;
     assert_eq!(placed["state"]["selection"], layer("V2:dot@50", &[0]));
-    // Delete takes the picture away: the clip, and the file that was never written.
+    // Delete takes the clip away. The artwork the drop created was written
+    // with the drop, and stays to be placed again.
     let removed = film.send(json!({"op": "remove"}))?;
     assert_eq!(removed["state"]["dirty"], false);
     assert_eq!(film.saved("composition.n4")?, INDEX);
-    assert!(!film.folder.path().join("dot.xml").exists());
+    assert!(film.folder.path().join("dot.xml").exists());
 
-    // Once saved, the file stays and can be placed again.
+    // Dropped again, the picture gets artwork with a name of its own.
     film.send(json!({
         "op": "placeMedia", "source": "assets/dot.png", "frame": 50, "point": [100, 90], "length": 12
     }))?;
-    assert!(film.saved("composition.n4")?.ends_with("[50,62) V2 dot\n"));
-    film.remove(json!([layer("V2:dot@50", &[0])]), false, false)?;
+    assert!(
+        film.saved("composition.n4")?
+            .ends_with("[50,62) V2 dot-2\n")
+    );
+    film.remove(json!([layer("V2:dot-2@50", &[0])]), false, false)?;
     assert_eq!(film.saved("composition.n4")?, INDEX);
-    assert!(film.folder.path().join("dot.xml").exists());
+    assert!(film.folder.path().join("dot-2.xml").exists());
     let listed = film.send(json!({"op": "listMedia"}))?;
     let items = listed["items"].as_array().context("items")?;
     assert!(items.iter().any(|item| item["source"] == "dot"));
+    assert!(items.iter().any(|item| item["source"] == "dot-2"));
     film.reopens()?;
 
     // Artwork placed twice keeps its rows when its one layer goes. Each then shows nothing.

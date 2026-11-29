@@ -5,7 +5,7 @@
 //! A value that is keyed takes the change as a key at the playhead.
 use super::{
     Draft, EditResult, EditorError, EditorSession, EditorState, LayerRef, Target,
-    properties::edit_at,
+    properties::{ValueEdits, edit_at},
     transform::{Affine, Values},
 };
 use crate::{
@@ -78,7 +78,21 @@ pub(super) struct TransformGesture {
     frame: u32,
     /// The angle of the last step, so a turn past half way keeps going.
     turned: f64,
+    /// The edits of the last step, which make the gesture so far.
+    latest: Vec<Edit>,
     pub(super) state: TransformState,
+}
+
+impl TransformGesture {
+    /// What the gesture has done so far, as edits that can be made again.
+    pub(super) fn pending(self) -> Option<ValueEdits> {
+        let Subject {
+            file, layer, node, ..
+        } = self.subject;
+        (!self.latest.is_empty())
+            .then(|| ValueEdits::of(file, &layer, &node, self.latest))
+            .flatten()
+    }
 }
 
 /// A layer whose transform can be edited, with where it is written.
@@ -394,6 +408,7 @@ impl EditorSession {
             subject,
             frame: self.frame,
             turned: 0.,
+            latest: Vec::new(),
             state,
         });
         self.hud_version += 1;
@@ -472,11 +487,16 @@ impl EditorSession {
         Some((next, turned))
     }
 
-    /// The draft in which `subject` has the values `next`.
-    fn transformed(origin: &Draft, subject: &Subject, next: Values) -> Result<Draft, EditorError> {
+    /// The draft in which `subject` has the values `next`, and the edits that
+    /// make it from `origin`.
+    fn transformed(
+        origin: &Draft,
+        subject: &Subject,
+        next: Values,
+    ) -> Result<(Draft, Vec<Edit>), EditorError> {
         let changes = subject.changes(next);
         if changes.is_empty() {
-            return Ok(Arc::clone(origin));
+            return Ok((Arc::clone(origin), changes));
         }
         let bytes = origin
             .get(&subject.file)
@@ -484,7 +504,7 @@ impl EditorSession {
         let text = artwork::apply(bytes, &changes).map_err(EditorError::operation)?;
         let mut files = Drafts::clone(origin);
         files.insert(subject.file.clone(), text.into());
-        Ok(Arc::new(files))
+        Ok((Arc::new(files), changes))
     }
 
     /// Every step is computed from the text the gesture began with, so
@@ -503,7 +523,7 @@ impl EditorSession {
         let Some((next, turned)) = Self::gesture_values(gesture, point, constrain) else {
             return Err(refused("the layer is flat at this frame"));
         };
-        let draft = Self::transformed(&gesture.origin, &gesture.subject, next)?;
+        let (draft, changes) = Self::transformed(&gesture.origin, &gesture.subject, next)?;
         if let Some(gesture) = &mut self.transform {
             gesture.turned = turned;
         }
@@ -514,6 +534,9 @@ impl EditorSession {
             return Ok(self.result(None));
         }
         let transition = self.install_edit(draft)?;
+        if let Some(gesture) = &mut self.transform {
+            gesture.latest = changes;
+        }
         Ok(self.result(Some(transition)))
     }
 
@@ -522,8 +545,8 @@ impl EditorSession {
             return Err(EditorError::new("noGesture", "no transform is active"));
         };
         if gesture.origin != self.working {
-            self.undo.push(gesture.origin);
-            self.redo.clear();
+            let origin = Arc::clone(&gesture.origin);
+            self.remember(origin, gesture.pending());
         }
         self.hud_version += 1;
         self.point_handle();
@@ -545,8 +568,7 @@ impl EditorSession {
             Err(error) => {
                 // The draft stays open. Keep the way back to where the layer was.
                 self.frame = parked;
-                self.undo.push(gesture.origin);
-                self.redo.clear();
+                self.remember(gesture.origin, None);
                 Err(error)
             }
         }
@@ -577,14 +599,14 @@ impl EditorSession {
         for axis in 0..2 {
             next.scale[axis] = thick(next.scale[axis], subject.values.scale[axis]);
         }
-        let draft = Self::transformed(&self.working, &subject, next)?;
+        let (draft, changes) = Self::transformed(&self.working, &subject, next)?;
         if draft == self.working {
             return Ok(self.result(None));
         }
         let previous = Arc::clone(&self.working);
         let transition = self.install_edit(draft)?;
-        self.undo.push(previous);
-        self.redo.clear();
+        let Subject { file, node, .. } = subject;
+        self.remember(previous, ValueEdits::of(file, layer, &node, changes));
         Ok(self.result(Some(transition)))
     }
 }

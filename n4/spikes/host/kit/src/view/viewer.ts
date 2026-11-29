@@ -38,6 +38,8 @@ export interface ViewerOptions {
    * Pro does. `trackEditing` moves the edge alone, as Premiere and Resolve do.
    */
   editing?: EditingModel;
+  /** Something a person should be told that is no failure. Without this it goes to `onError`. */
+  onNotice?: (text: string) => void;
   onError: PreviewEvents['error'];
 }
 
@@ -68,7 +70,7 @@ type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'beginMarquee' | 'updateMarquee' | 'finishMarquee' | 'cancelMarquee' | 'hoverAt' | 'clearHover' |
-    'beginTransform' | 'updateTransform' | 'finishTransform' | 'cancelTransform' | 'setProperty' | 'setKeyed' | 'moveKey' |
+    'beginTransform' | 'updateTransform' | 'finishTransform' | 'cancelTransform' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
     'removeKey' | 'setEasing' | 'placeMedia' | 'remove'
 }>;
 
@@ -124,6 +126,8 @@ function mountDocument(
    * is the change the engine has installed, and `sending` the one on its way.
    */
   const lead: { grab?: TransformState; now?: Matrix; base?: Matrix; sending?: Matrix } = {};
+  /** Lets go of a held layer when the engine says the gesture is over. */
+  let gestureOver: (() => void) | undefined;
   const hud = editor && options.hud && bridge.hud ? mountEditorHud(options.hud, bridge, options.onError) : undefined;
   const abort = new AbortController();
   const surface = options.preview;
@@ -250,6 +254,7 @@ function mountDocument(
     if (publishedEditor?.sessionId === state.sessionId && publishedEditor.hudVersion >= state.hudVersion) return;
     editor = state;
     publishedEditor = state;
+    if (lead.grab && !state.transform) gestureOver?.();
     // What the pointer would hold shows in its cursor. A held layer keeps the cursor it was taken with.
     if (!lead.grab) pane.style.cursor = handleCursor(state.handle);
     timeline.setEditorState(state);
@@ -432,6 +437,8 @@ function mountDocument(
         const state = 'state' in reply.result ? reply.result.state : reply.result;
         if (reply.transition) installDocument(reply.transition, state, request.op !== 'reload');
         else acceptState(state);
+        const notice = 'notice' in reply.result ? reply.result.notice : undefined;
+        if (notice) (options.onNotice ?? (text => options.onError(new Error(text))))(notice);
       } finally {
         if (changesPicture && !disposed) {
           editing = false;
@@ -522,7 +529,7 @@ function mountDocument(
      */
     type Gesture = {
       id: number; revision: number; frame: number; start: Input; last?: Input;
-      mode: 'pending' | 'marquee' | 'transform'; released?: boolean; cancelled?: boolean;
+      mode: 'pending' | 'marquee' | 'transform' | 'over'; released?: boolean; cancelled?: boolean;
     };
     let gesture: Gesture | undefined;
     let latest: ViewerEditorCommand | undefined;
@@ -601,6 +608,12 @@ function mountDocument(
       pull.waiting = step;
       pumpPull();
     }
+    // A change from outside ends a gesture in the engine, with what it had done kept.
+    // The pointer is still down: it holds nothing from here, and letting go asks for nothing.
+    gestureOver = () => {
+      if (gesture?.mode === 'transform') gesture.mode = 'over';
+      endPull();
+    };
     function endPull() {
       lead.grab = lead.now = lead.base = lead.sending = undefined;
       pull.waiting = undefined;
@@ -970,6 +983,7 @@ function mountDocument(
       run(layer, property): PropertyRun {
         // One value on its way and the newest waiting behind it, as a drag on the timeline is sent.
         let waiting: PropertyValue | undefined;
+        let last: PropertyValue | undefined;
         let sending = false;
         let ended: (() => void) | undefined;
         // A keyed value is dragged at the frame the drag began on.
@@ -996,15 +1010,20 @@ function mountDocument(
         };
         return {
           to(value) {
-            waiting = value;
+            waiting = last = value;
             pump();
           },
           end() {
             return new Promise<void>(resolve => {
               ended = () => {
-                scrubs--;
-                updateBusy();
-                resolve();
+                // The engine hears that the run is over, and writes what it left.
+                const closed = last === undefined ? Promise.resolve()
+                  : runEditor(revision => ({op: 'endRun', revision})).catch(options.onError);
+                void closed.finally(() => {
+                  scrubs--;
+                  updateBusy();
+                  resolve();
+                });
               };
               pump();
             });

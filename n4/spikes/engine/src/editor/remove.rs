@@ -147,8 +147,7 @@ impl EditorSession {
                 return Err(error);
             }
         };
-        self.undo.push(previous);
-        self.redo.clear();
+        self.remember(previous, None);
         Ok(self.result(Some(transition)))
     }
 }

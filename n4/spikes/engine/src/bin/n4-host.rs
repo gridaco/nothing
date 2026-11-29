@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use n4_engine::{
     Frame, RevisionChange,
-    editor::{EditorCommand, EditorError, EditorSession},
+    editor::{EditorCommand, EditorError, EditorSession, Saving},
     host::{ThumbnailTicket, Viewer},
     project_watch::ProjectWatch,
     transport::ExportJob,
@@ -144,9 +144,12 @@ enum Session {
 }
 
 impl Session {
-    fn open(project: PathBuf, editable: bool) -> Result<Self> {
-        if editable {
-            return Ok(Self::Editable(EditorSession::open(&project)?));
+    /// `editable` is how an editable session saves. A session without it only reads.
+    fn open(project: PathBuf, editable: Option<Saving>) -> Result<Self> {
+        if let Some(saving) = editable {
+            return Ok(Self::Editable(EditorSession::open_saving(
+                &project, saving,
+            )?));
         }
         let viewer = Viewer::open(&project, 0)?;
         let watch = ProjectWatch::new(&viewer.snapshot.inputs)?;
@@ -641,14 +644,20 @@ fn frame_pipe() -> Result<File> {
 fn main() -> Result<()> {
     let mut binary = frame_pipe()?;
     let mut args = std::env::args_os().skip(1);
-    let usage = "usage: n4-host [--editor] <project>";
+    // An editable session writes each edit as it is made. With
+    // `--manual-save` it keeps a draft until a `save` request.
+    let usage = "usage: n4-host [--editor [--manual-save]] <project>";
     let first = args.next().context(usage)?;
-    let editable = first == "--editor";
-    let project = if editable {
+    let mut editable = (first == "--editor").then_some(Saving::Auto);
+    let mut project = if editable.is_some() {
         args.next().context(usage)?
     } else {
         first
     };
+    if editable.is_some() && project == "--manual-save" {
+        editable = Some(Saving::Manual);
+        project = args.next().context(usage)?;
+    }
     if args.next().is_some() {
         bail!("{usage}");
     }

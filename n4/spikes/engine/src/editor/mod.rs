@@ -245,6 +245,11 @@ pub enum EditorCommand {
         #[serde(default)]
         frame: Option<u32>,
     },
+    /// End the run of changes that `setProperty` with `continues` began. A
+    /// session that writes as it goes writes what the run left.
+    EndRun {
+        revision: u64,
+    },
     /// Switch the keys of one property on or off, at `frame` or the playhead.
     SetKeyed {
         revision: u64,
@@ -389,8 +394,17 @@ pub struct EditorState {
     /// What the pointer would hold of the selected layer where it last hovered.
     pub handle: Option<Handle>,
     pub tracks: Vec<TrackState>,
+    /// The working edit holds something its files do not. Where the session
+    /// writes as it goes this is so only while a gesture is in the hand, or
+    /// when a write failed.
     pub dirty: bool,
     pub conflict: bool,
+    /// The session writes each finished edit to its file, and takes a change
+    /// from outside in. Where it does not, `save` writes.
+    pub autosave: bool,
+    /// Why the last write did not happen. The next one tries again.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unsaved: Option<String>,
     pub can_undo: bool,
     pub can_redo: bool,
 }
@@ -462,6 +476,10 @@ struct EditResult {
     /// What a drop added.
     #[serde(skip_serializing_if = "Option::is_none")]
     placed: Option<Landing>,
+    /// What a person should be told of the change: an edit that was dropped
+    /// because the film changed outside under it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notice: Option<String>,
     #[serde(skip)]
     picture: Option<Frame>,
 }
@@ -474,6 +492,27 @@ pub struct EditorReply {
 /// The text of every index and every detail of the film, by the path the
 /// reader opens it at. One revision of the working edit is one of these.
 type Draft = Arc<Drafts>;
+
+/// When the working edit reaches the files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Saving {
+    /// Each finished edit is written when it is made. A change from outside
+    /// is read in, and an edit in the hand is made again on it: the last
+    /// writer of a value wins. This is how a session opens.
+    Auto,
+    /// Edits stay in a draft until `save`, and a change from outside under
+    /// an unsaved draft is a conflict.
+    Manual,
+}
+
+/// One entry of history.
+pub(super) struct Step {
+    /// The film as it was before, while nothing outside has changed it since.
+    files: Option<Draft>,
+    /// For a change to the values of a layer: the edits that take it back
+    /// and make it again, on whatever its file has become.
+    values: Option<properties::ValueEdits>,
+}
 
 /// Read the text of every index and detail a document was loaded from.
 fn read_indexes(entry: &Path, document: &AuthoringDocument) -> anyhow::Result<Draft> {
@@ -709,14 +748,22 @@ pub struct EditorSession {
     /// A run of changes to one property that is still one history entry.
     scrub: Option<properties::Scrub>,
     conflict: bool,
+    saving: Saving,
+    /// Why the last write did not happen.
+    unsaved: Option<String>,
     saved: Draft,
     working: Draft,
-    undo: Vec<Draft>,
-    redo: Vec<Draft>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
 }
 
 impl EditorSession {
+    /// Open a film to edit. The session writes each edit as it is made.
     pub fn open(path: &Path) -> anyhow::Result<Self> {
+        Self::open_saving(path, Saving::Auto)
+    }
+
+    pub fn open_saving(path: &Path, saving: Saving) -> anyhow::Result<Self> {
         let path = Project::entry_path(path).canonicalize()?;
         ensure!(
             Project::is_index(&path),
@@ -752,6 +799,8 @@ impl EditorSession {
             media_preview: None,
             scrub: None,
             conflict: false,
+            saving,
+            unsaved: None,
             saved: Arc::clone(&saved),
             working: saved,
             undo: vec![],
@@ -783,6 +832,8 @@ impl EditorSession {
             tracks: self.tracks(&self.scope),
             dirty: self.dirty(),
             conflict: self.conflict,
+            autosave: self.saving == Saving::Auto,
+            unsaved: self.unsaved.clone(),
             can_undo: !self.undo.is_empty(),
             can_redo: !self.redo.is_empty(),
         }
@@ -1266,6 +1317,14 @@ impl EditorSession {
     }
 
     fn disk_conflict(&mut self) -> EditorError {
+        if self.saving == Saving::Auto {
+            // The change is read in when the watch reports it, and what is
+            // in the hand is made again on it. Nothing stays in conflict.
+            return EditorError::new(
+                "outsideChange",
+                "the film changed on disk, and the change is being read",
+            );
+        }
         if !self.conflict {
             self.conflict = true;
             self.hud_version += 1;
@@ -1285,8 +1344,39 @@ impl EditorSession {
             state: self.state(),
             change,
             placed: None,
+            notice: None,
             picture,
         }
+    }
+
+    /// Enter a change in history. `before` is the film it was made on.
+    fn remember(&mut self, before: Draft, values: Option<properties::ValueEdits>) {
+        self.undo.push(Step {
+            files: Some(before),
+            values,
+        });
+        self.redo.clear();
+    }
+
+    /// Whether an edit is still being made: a gesture is held, or a run of
+    /// changes to one value can take another step.
+    fn in_hand(&self) -> bool {
+        let revision = self.viewer.snapshot.revision;
+        self.transform.is_some()
+            || self.placement_move.is_some()
+            || self.scrub.as_ref().is_some_and(|run| run.open_at(revision))
+    }
+
+    /// Write what is finished, where the session writes as it goes.
+    fn settle(&mut self) {
+        if self.saving != Saving::Auto || self.in_hand() {
+            return;
+        }
+        if !self.dirty() {
+            self.unsaved = None;
+            return;
+        }
+        self.unsaved = self.save().err().map(|error| error.message);
     }
 
     /// Load a draft, or what is on disk, as the candidate for the next revision.
@@ -1327,7 +1417,14 @@ impl EditorSession {
                                 &next.inspection,
                                 layer,
                             );
+                            // An outside edit to the layer's own values changes
+                            // its branch and leaves it the layer it was.
                             old.is_some() && old == new
+                                || geometry::same_named_layer(
+                                    (self.project(), self.inspection()),
+                                    (&next.snapshot.document.project, &next.inspection),
+                                    layer,
+                                )
                         }
                         _ => true,
                     }
@@ -1411,8 +1508,7 @@ impl EditorSession {
         files.insert(file, bytes.into());
         let previous = Arc::clone(&self.working);
         let transition = self.install_edit(Arc::new(files))?;
-        self.undo.push(previous);
-        self.redo.clear();
+        self.remember(previous, None);
         Ok(self.result(Some(transition)))
     }
 
@@ -1696,8 +1792,7 @@ impl EditorSession {
         }
         let previous = Arc::clone(&self.working);
         let transition = self.install_move(draft, &renamed)?;
-        self.undo.push(previous);
-        self.redo.clear();
+        self.remember(previous, None);
         Ok(self.result(Some(transition)))
     }
 
@@ -1816,8 +1911,7 @@ impl EditorSession {
             return Err(EditorError::new("noGesture", "no placement move is active"));
         };
         if gesture.origin != self.working {
-            self.undo.push(gesture.origin);
-            self.redo.clear();
+            self.remember(gesture.origin, None);
         }
         self.hud_version += 1;
         Ok(self.state())
@@ -1845,26 +1939,52 @@ impl EditorSession {
             Ok(transition) => Ok(self.result(Some(transition))),
             Err(error) => {
                 // The draft stays open. Keep the way back to the first position.
-                self.undo.push(gesture.origin);
-                self.redo.clear();
+                self.remember(gesture.origin, None);
                 Err(error)
             }
         }
     }
 
+    /// Take the last change back, or make the last one taken back again. A
+    /// step that still has the film as it was puts those files back. One that
+    /// has outlived a change from outside makes its edits on the text as it
+    /// is now, which leaves what was written from outside.
     fn step_history(&mut self, undo: bool) -> Result<EditResult, EditorError> {
-        let source = if undo { &self.undo } else { &self.redo };
-        let Some(bytes) = source.last().cloned() else {
+        let source = if undo { &mut self.undo } else { &mut self.redo };
+        let Some(step) = source.pop() else {
             return Ok(self.result(None));
         };
+        let draft = match (&step.files, &step.values) {
+            (Some(files), _) => Arc::clone(files),
+            (None, Some(values)) => match values.made(&self.working, &values.back) {
+                Ok((draft, _)) => draft,
+                // The step is gone: what it changed is no longer there.
+                Err(reason) => {
+                    return Err(EditorError::new(
+                        "stepLost",
+                        format!("this step cannot be made on the film as it is now: {reason}"),
+                    ));
+                }
+            },
+            (None, None) => return Ok(self.result(None)),
+        };
         let previous = Arc::clone(&self.working);
-        let transition = self.install_edit(bytes)?;
+        let transition = match self.install_edit(draft) {
+            Ok(transition) => transition,
+            Err(error) => {
+                let source = if undo { &mut self.undo } else { &mut self.redo };
+                source.push(step);
+                return Err(error);
+            }
+        };
+        let reverse = Step {
+            files: step.files.is_some().then_some(previous),
+            values: step.values.map(properties::ValueEdits::reversed),
+        };
         if undo {
-            self.undo.pop();
-            self.redo.push(previous);
+            self.redo.push(reverse);
         } else {
-            self.redo.pop();
-            self.undo.push(previous);
+            self.undo.push(reverse);
         }
         Ok(self.result(Some(transition)))
     }
@@ -1930,8 +2050,107 @@ impl EditorSession {
         Ok(self.state())
     }
 
+    /// Take in a change from outside, where the session writes as it goes.
+    /// An edit in the hand, or one not yet written, is made again on the new
+    /// text, so it changes the values it names and leaves what came from
+    /// outside. History keeps the entries that are edits to values.
+    fn absorb(&mut self) -> Result<EditResult, EditorError> {
+        // Read what is on disk before anything is given up for it.
+        let disk = (|| -> anyhow::Result<_> {
+            let (change, next) = self.prepare(None)?;
+            // Nothing has changed since the loader looked, so these are the bytes it read.
+            let bytes = read_indexes(&self.path, &next.snapshot.document)?;
+            next.snapshot.inputs.check()?;
+            Ok((change, next, bytes))
+        })();
+        let (change, next, bytes) = disk.map_err(|error| {
+            self.watch.rejected(&error);
+            EditorError::operation(error)
+        })?;
+        let inputs = next.snapshot.inputs.clone();
+        let dirty = self.dirty();
+        let mut notice = None;
+        let dropped = |what: &str, why: &str| Some(format!("{what} was dropped: {why}"));
+        let outside = "the film changed outside while it was made";
+        let pending = if let Some(gesture) = self.transform.take() {
+            gesture.pending()
+        } else if self.placement_move.take().is_some() {
+            if dirty {
+                notice = dropped("The move in the hand", outside);
+            }
+            None
+        } else if dirty {
+            // What was not yet written is the last entry of history.
+            let values = match self.undo.last() {
+                Some(step) if step.values.is_some() => self.undo.pop().and_then(|step| step.values),
+                _ => None,
+            };
+            if values.is_none() {
+                notice = dropped("An edit that was not yet written", outside);
+            }
+            values
+        } else {
+            None
+        };
+        // A number that is being dragged goes on being dragged.
+        let run = self.scrub.take();
+        let mut candidate = (change, next);
+        let mut working = Arc::clone(&bytes);
+        let mut remade = None;
+        if let Some(values) = pending {
+            let made = values
+                .made(&bytes, &values.again)
+                .and_then(|(draft, before)| {
+                    let candidate = self
+                        .prepare(Some(&draft))
+                        .map_err(|error| format!("{error:#}"))?;
+                    Ok((draft, candidate, values.rebased(&before)))
+                });
+            match made {
+                Ok((draft, prepared, values)) => {
+                    candidate = prepared;
+                    working = draft;
+                    remade = Some(values);
+                }
+                Err(reason) => notice = dropped("An edit in the hand", &reason),
+            }
+        }
+        let (change, next) = candidate;
+        let transition = self
+            .activate(next, change, true)
+            .map_err(EditorError::operation)?;
+        self.saved = bytes;
+        self.working = working;
+        self.saved_inputs = inputs;
+        self.watch.accepted(&self.saved_inputs);
+        // A copy of the film as it was would undo what came from outside.
+        for stack in [&mut self.undo, &mut self.redo] {
+            stack.retain_mut(|step| {
+                step.files = None;
+                step.values.is_some()
+            });
+        }
+        if let Some(values) = remade {
+            self.undo.push(Step {
+                files: Some(Arc::clone(&self.saved)),
+                values,
+            });
+            self.redo.clear();
+            // The run takes its next step from the film as it now is.
+            self.scrub =
+                run.map(|run| run.carried(self.viewer.snapshot.revision, Arc::clone(&self.saved)));
+        }
+        self.conflict = false;
+        let mut result = self.result(Some(transition));
+        result.notice = notice;
+        Ok(result)
+    }
+
     fn reload(&mut self, discard: bool) -> Result<EditResult, EditorError> {
         let disk_changed = self.check_disk().is_err();
+        if self.saving == Saving::Auto && disk_changed && !discard {
+            return self.absorb();
+        }
         if self.dirty() && !discard && disk_changed {
             return Err(self.disk_conflict());
         }
@@ -1959,14 +2178,18 @@ impl EditorSession {
         self.redo.clear();
         self.placement_move = None;
         self.transform = None;
+        self.scrub = None;
         self.conflict = false;
         Ok(self.result(Some(transition)))
     }
 
     pub fn poll_changes(&mut self) -> Option<Result<Value, EditorError>> {
-        self.watch
-            .take_changed()
-            .then(|| self.reload(false).and_then(encode))
+        self.watch.take_changed().then(|| {
+            let mut result = self.reload(false)?;
+            self.settle();
+            result.state = self.state();
+            encode(result)
+        })
     }
 
     /// Sample the working edit using the accepted native renderer.
@@ -2000,7 +2223,18 @@ impl EditorSession {
         command: EditorCommand,
     ) -> Result<EditorReply, EditorError> {
         let mut transition = None;
-        let result = self.dispatch_command(command, &mut transition)?;
+        let mut result = self.dispatch_command(command, &mut transition)?;
+        // What the command finished is written before its reply says what is unwritten.
+        let unwritten = (self.dirty(), self.unsaved.clone());
+        self.settle();
+        if unwritten != (self.dirty(), self.unsaved.clone()) {
+            let state = encode(self.state())?;
+            if let Some(held) = result.get_mut("state") {
+                *held = state;
+            } else if result.get("sessionId").is_some() {
+                result = state;
+            }
+        }
         Ok(EditorReply { result, transition })
     }
 
@@ -2262,6 +2496,11 @@ impl EditorSession {
                 self.no_transform()?;
                 let frame = frame.unwrap_or(self.frame);
                 finish_edit(self.set_property(layer, &property, &value, continues, frame)?)
+            }
+            EditorCommand::EndRun { revision } => {
+                self.check_revision(revision)?;
+                self.scrub = None;
+                encode(self.state())
             }
             EditorCommand::SetKeyed {
                 revision,

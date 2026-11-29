@@ -88,7 +88,13 @@ enum Command {
     Session { project: PathBuf },
     /// Open an editor session with newline-delimited JSON requests and replies.
     #[cfg(feature = "host-audio")]
-    Editor { project: PathBuf },
+    Editor {
+        project: PathBuf,
+        /// Keep edits in a draft until a `save` request. Without this the
+        /// session writes each edit as it is made.
+        #[arg(long)]
+        manual_save: bool,
+    },
     /// Render exactly the requested frames, in order, through one engine instance.
     Render {
         project: PathBuf,
@@ -346,7 +352,10 @@ fn main() -> Result<()> {
         }
         Command::Session { project } => run_session(&project),
         #[cfg(feature = "host-audio")]
-        Command::Editor { project } => run_editor(&project),
+        Command::Editor {
+            project,
+            manual_save,
+        } => run_editor(&project, manual_save),
         Command::Render {
             project,
             frames,
@@ -368,8 +377,8 @@ fn main() -> Result<()> {
 }
 
 #[cfg(feature = "host-audio")]
-fn run_editor(project: &Path) -> Result<()> {
-    use n4_engine::editor::EditorSession;
+fn run_editor(project: &Path, manual_save: bool) -> Result<()> {
+    use n4_engine::editor::{EditorSession, Saving};
     use serde_json::json;
     use std::{
         sync::mpsc::{RecvTimeoutError, sync_channel},
@@ -377,7 +386,12 @@ fn run_editor(project: &Path) -> Result<()> {
         time::Duration,
     };
 
-    let mut session = EditorSession::open(project)?;
+    let saving = if manual_save {
+        Saving::Manual
+    } else {
+        Saving::Auto
+    };
+    let mut session = EditorSession::open_saving(project, saving)?;
     let (send, requests) = sync_channel(16);
     thread::Builder::new()
         .name("n4-editor-input".into())

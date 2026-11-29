@@ -55,4 +55,4 @@ test-invalidation: host-native host-deps
 
 # Exercise geometry, session commands and saved track state without a window.
 editor-test:
-    @cd spikes/engine && LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked --features host-audio,native-decode --lib --test editor_cli --test editor_svg --test editor_tracks --test editor_placements --test compositions --test editor_geometry
+    @cd spikes/engine && LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked --features host-audio,native-decode --lib --test editor_cli --test editor_svg --test editor_tracks --test editor_placements --test compositions --test editor_geometry --test editor_autosave

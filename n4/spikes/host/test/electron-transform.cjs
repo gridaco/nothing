@@ -55,9 +55,8 @@ async function run(win) {
     throw Error(message);
   };
   const save = async () => {
-    await waitFor('!' + role('save') + '.disabled', 'nothing to save');
-    await js(role('save') + '.click()');
-    await waitFor(role('save') + '.disabled', 'the save did not finish');
+    await waitFor(role('save') + ".dataset.saving === 'saved'", 'the harness does not say the film is saved');
+    assert.equal((await state()).dirty, false, 'an edit is not in its file');
     return readFileSync(artwork, 'utf8');
   };
   // Every transform the outline's canvas is given, so a lead the engine caught up with at once is still seen.

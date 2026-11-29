@@ -208,7 +208,7 @@ fn three_values_set_match_the_film_written_by_hand_through_undo_save_and_reopen(
     assert_ne!(before, wanted);
 
     let edit = film.set(TITLE, "copy", json!("NIGHT & DAY")).unwrap();
-    assert_eq!(edit["state"]["dirty"], true);
+    assert_eq!(edit["state"]["dirty"], false);
     film.set(TITLE, "fill", json!("#64baff")).unwrap();
     film.set(TITLE, "rotation", json!(-4)).unwrap();
     assert_eq!(film.everything(), wanted);

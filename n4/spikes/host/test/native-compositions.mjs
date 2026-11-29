@@ -92,13 +92,14 @@ test('an edit inside one use of a composition is written to its index and shows 
     assert.deepEqual(entered.result.tracks.find(track => track.track === 'V2'),
       {scope: 'V1:act@30', track: 'V2', enabled: true, editable: true});
     const moved = await editor({op: 'movePlacement', revision: 0, occurrence: 'V1:act@30/V2:badge@5', start: 12});
-    assert.equal(moved.result.state.dirty, true);
+    assert.equal(moved.result.state.dirty, false);
     assert.deepEqual(moved.result.change.timeline.occurrences.map(entry => entry.path),
       ['V1:act@0/V2:badge@12', 'V1:act@30/V2:badge@12']);
     assert.notDeepEqual(pixel(await session.seek(6, 4)), green);
     assert.deepEqual(pixel(await session.seek(14, 5)), green);
     assert.deepEqual(pixel(await session.seek(36, 6)), green);
-    assert.equal(await readFile(join(film, 'act/composition.n4'), 'utf8'), act);
+    // The move is in the act's index as soon as it is made.
+    assert.notEqual(await readFile(join(film, 'act/composition.n4'), 'utf8'), act);
 
     assert.equal((await editor({op: 'save', revision: 1})).result.dirty, false);
     assert.equal(await readFile(join(film, 'act/composition.n4'), 'utf8'),

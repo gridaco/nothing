@@ -230,9 +230,8 @@ async function run(win) {
   assert.equal((await position(42)).state, 'keyed');
 
   // The file takes the keys under each layer, and nothing else in it changes.
-  await waitFor('!' + role('save') + '.disabled', 'nothing to save');
-  await js(role('save') + '.click()');
-  await waitFor(role('save') + '.disabled', 'the save did not finish');
+  await waitFor(role('save') + ".dataset.saving === 'saved'", 'the harness does not say the film is saved');
+  assert.equal((await state()).dirty, false, 'an edit is not in its file');
   const tracks = (indent, keys) => ['x', 'y'].map((axis, at) =>
     `${indent}<animate attributeName="translate-${axis}">\n` +
     keys.map(([frame, value]) => `${indent}  <key frame="${frame}" value="${value[at]}"/>\n`).join('') +

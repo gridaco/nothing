@@ -2,7 +2,7 @@
 //! Moving, turning and scaling a layer by its handles, and what that writes.
 
 use anyhow::Result;
-use n4_engine::editor::{EditorCommand, EditorSession, HandleKind, LayerRef, hud::View};
+use n4_engine::editor::{EditorCommand, EditorSession, HandleKind, LayerRef, Saving, hud::View};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -33,11 +33,15 @@ struct Film {
 }
 
 fn film() -> Result<Film> {
+    film_saving(Saving::Auto)
+}
+
+fn film_saving(saving: Saving) -> Result<Film> {
     let folder = tempfile::tempdir()?;
     fs::write(folder.path().join("composition.n4"), INDEX)?;
     let card = folder.path().join("card.xml");
     fs::write(&card, CARD)?;
-    let session = EditorSession::open(folder.path())?;
+    let session = EditorSession::open_saving(folder.path(), saving)?;
     Ok(Film {
         _folder: folder,
         card,
@@ -166,11 +170,14 @@ fn a_drag_moves_a_layer_and_writes_only_its_position() -> Result<()> {
     let done = film.finish()?;
     assert_eq!(done["transform"], Value::Null);
     assert_eq!(done["canUndo"], true);
-    assert_eq!(done["dirty"], true);
+    assert_eq!(done["dirty"], false);
     // The pointer is still over the layer it let go of, where a press would move it again.
     assert_eq!(done["handle"]["kind"], "move");
-    // Nothing is on disk until a save, and then the file differs by that one value.
-    assert_eq!(fs::read_to_string(&film.card)?, CARD);
+    // The gesture is written when it is let go, and the file differs by that one value.
+    assert_eq!(
+        fs::read_to_string(&film.card)?,
+        CARD.replace(r#"position="40 30""#, r#"position="52.4 41""#)
+    );
     assert_eq!(
         film.saved()?,
         CARD.replace(r#"position="40 30""#, r#"position="52.4 41""#)
@@ -411,7 +418,9 @@ fn an_edit_in_the_picture_lands_on_the_matrix_asked_for_under_a_turned_scaled_gr
 
 #[test]
 fn an_outside_change_to_the_artwork_under_an_unsaved_move_is_a_conflict() -> Result<()> {
-    let mut film = film()?;
+    // A host that keeps a draft until Save. A session that writes as it goes
+    // takes the change in instead.
+    let mut film = film_saving(Saving::Manual)?;
     film.session.dispatch(EditorCommand::TransformLayer {
         revision: film.revision(),
         frame: 0,

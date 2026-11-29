@@ -183,7 +183,7 @@ fn keys_set_moved_and_eased_match_the_film_written_by_hand() -> Result<()> {
             json!({ "keyed": true, "frame": 14 }),
         )
         .unwrap();
-    assert_eq!(edit["state"]["dirty"], true);
+    assert_eq!(edit["state"]["dirty"], false);
     assert_eq!(frames(&film.property(PLATE, "position", 14)), [14]);
     film.key(
         "setProperty",

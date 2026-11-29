@@ -615,6 +615,8 @@ pub enum Edit {
         property: PropertyId,
         keys: Vec<Key>,
     },
+    /// Leave a property unstated, so the layer has its default. Its keys go.
+    Clear { node: Address, property: PropertyId },
     /// Take a layer out, with everything inside it.
     Remove { node: Address },
 }

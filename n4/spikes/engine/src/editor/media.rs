@@ -620,8 +620,7 @@ impl EditorSession {
         let landing = self.landing(drop)?;
         let previous = Arc::clone(&self.working);
         let transition = self.install_move(Arc::clone(&landing.draft), &landing.renamed)?;
-        self.undo.push(previous);
-        self.redo.clear();
+        self.remember(previous, None);
         if self.valid_target(&landing.select) {
             self.change_selection(vec![landing.select.clone()]);
         }

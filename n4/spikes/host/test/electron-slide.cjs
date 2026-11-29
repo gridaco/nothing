@@ -87,9 +87,9 @@ async function slide(win) {
   await delay(250);
   // The engine has installed the step by now. The clip still carries its filmstrip.
   assert.deepEqual(await poster(8), resting, 'The sliding clip lost its filmstrip');
-  assert.equal(readFileSync(master, 'utf8'), original, 'A drag wrote the master before Save');
+  assert.equal(readFileSync(master, 'utf8'), original, 'A drag wrote the master before it was let go');
   wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: end, y });
-  await waitFor(page('!' + role('undo') + '.disabled && !' + role('save') + '.disabled'), 'The drag left no undo step');
+  await waitFor(page('!' + role('undo') + '.disabled'), 'The drag left no undo step');
   await delay(300);
   const status = await wc.executeJavaScript(`(() => {
     const node = document.querySelector('[role=status]');
@@ -97,16 +97,15 @@ async function slide(win) {
   })()`);
   assert.notEqual(status.level, 'error', 'The drag reported: ' + status.text);
 
-  await wc.executeJavaScript(role('save') + '.click()');
+  // Let go, the drag is in the file. Nothing is saved by hand.
   const moved = original.replace(rows, '[0,128) A1 assets/pings.wav\n[8,64) V2 transmission\n');
-  await waitFor(() => readFileSync(master, 'utf8') === moved, 'Save did not write the moved row:\n' + readFileSync(master, 'utf8'));
+  await waitFor(() => readFileSync(master, 'utf8') === moved, 'The moved row was not written:\n' + readFileSync(master, 'utf8'));
+  await waitFor(page(role('save') + ".dataset.saving === 'saved' && " + role('save') + '.disabled'), 'The harness does not say the film is saved');
 
   // One undo returns the whole drag.
   await wc.executeJavaScript(role('undo') + '.click()');
   await waitFor(page(role('undo') + '.disabled && !' + role('redo') + '.disabled'), 'One undo did not return the drag');
-  await waitFor(page('!' + role('save') + '.disabled'), 'The undone edit is not ready to save');
-  await wc.executeJavaScript(role('save') + '.click()');
-  await waitFor(() => readFileSync(master, 'utf8') === original, 'Undo and Save did not restore the master');
+  await waitFor(() => readFileSync(master, 'utf8') === original, 'Undo did not restore the master');
   await reorder({ wc, role, page, waitFor, plot, perFrame, held });
   await trim({ wc, role, page, waitFor, plot, perFrame, held });
   await edges({ wc, role, page, waitFor, plot, perFrame, held });
@@ -133,33 +132,31 @@ async function edges({ wc, role, page, waitFor, plot, perFrame, held }) {
       await waitFor(page(`${frames}.includes(${role('preview')}.dataset.frame)`), 'The picture did not park on frame ' + playhead);
     }
     wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: to, y });
-    await waitFor(page('!' + role('save') + '.disabled'), 'The drag left nothing to save');
-    await wc.executeJavaScript(role('save') + '.click()');
   }
   const saved = async (row, why) => waitFor(() => text().includes(row), why + ':\n' + text());
 
   // The start of the overlay, eight frames later. What remains keeps its film frames,
   // and the playhead parks on the first frame it keeps.
   await drag(at(0) + 2, at(8) + 2, overlays, 8);
-  await saved('[0,128) A1 assets/pings.wav\n[8,40) V2 transmission in 8\n', 'Save did not write the trimmed start');
+  await saved('[0,128) A1 assets/pings.wav\n[8,40) V2 transmission in 8\n', 'The engine did not write the trimmed start');
 
   // Beside the cut at 64, the end of the first shot, eight frames earlier. The harness
   // ripples by default: the film after it closes up, and what starts there comes along.
   // The second sound would run into the score, which stays, so it lands on A2.
   await drag(at(64) - 4, at(56) - 4, shots, 55);
-  await saved('[0,56) V1 analysis\n', 'Save did not write the shorter shot');
-  await saved('[56,120) V1 survey\n[120,184) V1 survey\n', 'Save did not close the film up');
-  await saved('[120,184) V2 transmission\n[120,184) A2 assets/pings.wav in 128\n', 'Save did not move what starts after the shot');
+  await saved('[0,56) V1 analysis\n', 'The engine did not write the shorter shot');
+  await saved('[56,120) V1 survey\n[120,184) V1 survey\n', 'The engine did not close the film up');
+  await saved('[120,184) V2 transmission\n[120,184) A2 assets/pings.wav in 128\n', 'The engine did not move what starts after the shot');
 
   // The cut itself, now at 120, twelve frames later. It rolls: the shot after it starts
   // later into itself and its camera cuts keep their film frames.
   await drag(at(120, 184) - 1, at(132, 184) - 1, shots, [131, 132]);
-  await saved('[56,132) V1 survey\n', 'Save did not write the longer shot');
-  await saved('[132,184) V1 survey in 12\n  [0,36) CAM detail\n  [36,52) CAM wide\n', 'Save did not write the rolled shot');
+  await saved('[56,132) V1 survey\n', 'The engine did not write the longer shot');
+  await saved('[132,184) V1 survey in 12\n  [0,36) CAM detail\n  [36,52) CAM wide\n', 'The engine did not write the rolled shot');
 
   // The overlay over the second one. Its track is taken there, so it lands on V3.
   await drag(at(24, 184), at(124, 184), overlays);
-  await saved('[108,140) V3 transmission in 8\n', 'Save did not write the overlay on a free track');
+  await saved('[108,140) V3 transmission in 8\n', 'The engine did not write the overlay on a free track');
   assert.ok(text().includes('[120,184) V2 transmission\n'), 'The slide overwrote the clip it passed over');
   const status = await wc.executeJavaScript(`(() => {
     const node = document.querySelector('[role=status]');
@@ -203,10 +200,8 @@ async function trim({ wc, role, page, waitFor, plot, perFrame, held }) {
   await waitFor(page(role('timeline') + ".getAttribute('aria-valuenow') === '39'"), 'The playhead did not ride the edge');
   await waitFor(page(role('preview') + ".dataset.frame === '39'"), 'The picture did not park on the edge frame');
   wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: end, y });
-  await waitFor(page('!' + role('save') + '.disabled'), 'The trim left nothing to save');
-  await wc.executeJavaScript(role('save') + '.click()');
   const trimmed = saved.replace('[0,56) V2 transmission', '[0,40) V2 transmission');
-  await waitFor(() => readFileSync(master, 'utf8') === trimmed, 'Save did not write the trimmed row:\n' + readFileSync(master, 'utf8'));
+  await waitFor(() => readFileSync(master, 'utf8') === trimmed, 'The trimmed row was not written:\n' + readFileSync(master, 'utf8'));
 }
 
 // Drag the middle shot to the front. The first shot must make room before the engine answers.
@@ -249,15 +244,13 @@ async function reorder({ wc, role, page, waitFor, plot, perFrame, held }) {
     `A shot lost its filmstrip when it made room: ${carried} against ${resting}`);
   for (const fill of [[0x30, 0x30, 0x35, 255], [0x45, 0x45, 0x4c, 255]])
     assert.notDeepEqual(carried, fill, 'The shot that made room shows a bare clip');
-  assert.equal(readFileSync(master, 'utf8'), original, 'A drag wrote the master before Save');
+  assert.equal(readFileSync(master, 'utf8'), original, 'A drag wrote the master before it was let go');
   wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: end, y });
-  await waitFor(page('!' + role('save') + '.disabled'), 'The reorder left nothing to save');
-  await wc.executeJavaScript(role('save') + '.click()');
   const shots = '[0,64) V1 survey\n[0,56) V2 transmission\n[0,128) A1 assets/pings.wav\n[64,128) V1 analysis\n';
   assert.ok(original.includes(shots));
   const moved = original.replace(shots,
     '[0,64) V1 analysis\n[0,56) V2 transmission\n[0,128) A1 assets/pings.wav\n[64,128) V1 survey\n');
-  await waitFor(() => readFileSync(master, 'utf8') === moved, 'Save did not write the reordered shots:\n' + readFileSync(master, 'utf8'));
+  await waitFor(() => readFileSync(master, 'utf8') === moved, 'The reordered shots were not written:\n' + readFileSync(master, 'utf8'));
   const status = await wc.executeJavaScript(`(() => {
     const node = document.querySelector('[role=status]');
     return { level: node?.dataset.level, text: node?.textContent };

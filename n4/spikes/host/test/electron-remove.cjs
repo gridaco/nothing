@@ -128,9 +128,10 @@ async function run(win) {
   now = await edited(() => key('Backspace'), 'Backspace did not remove the dropped picture');
   assert.equal(now.selection, null);
   assert.deepEqual(await rows(), whole);
-  // The film is as it was opened, so there is nothing to save, and the artwork was never written.
+  // The rows are as the film was opened. The artwork the drop created was written with the
+  // drop, and stays in the folder to be placed again.
   assert.equal(now.dirty, false);
-  assert.equal(existsSync(join(film, 'relief.xml')), false);
+  assert.equal(existsSync(join(film, 'relief.xml')), true);
 
   // With nothing selected the keys do nothing.
   const quiet = now.revision;

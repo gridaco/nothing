@@ -33,6 +33,7 @@ const editorActions = document.querySelector<HTMLElement>('[data-role=editor-act
 const undo = document.querySelector<HTMLButtonElement>('[data-role=undo]')!;
 const redo = document.querySelector<HTMLButtonElement>('[data-role=redo]')!;
 const save = document.querySelector<HTMLButtonElement>('[data-role=save]')!;
+const saveLabel = save.querySelector<HTMLElement>('[data-role=save-label]')!;
 const timelineRoot = document.querySelector<HTMLElement>('[data-role=timeline-root]')!;
 const mediaRoot = document.querySelector<HTMLElement>('[data-role=media-pane]')!;
 const mediaDivider = document.querySelector<HTMLElement>('[data-role=media-divider]')!;
@@ -80,7 +81,14 @@ async function mount() {
     previewCanvas.toggleAttribute('data-editable', !!editorState);
     undo.disabled = refreshing || !editorState?.canUndo || editorState.conflict;
     redo.disabled = refreshing || !editorState?.canRedo || editorState.conflict;
-    save.disabled = refreshing || !editorState?.dirty || editorState.conflict;
+    // A session that writes as it goes has nothing to save by hand. The button says
+    // so, and is pressed only to try a write again that did not happen.
+    const auto = !!editorState?.autosave;
+    const failed = auto && !!editorState?.unsaved;
+    save.dataset.saving = !auto ? 'manual' : failed ? 'unsaved' : 'saved';
+    saveLabel.textContent = !auto ? 'Save' : failed ? 'Not saved' : 'Saved';
+    save.title = !auto ? 'Save project' : failed ? editorState!.unsaved! : 'Every edit is saved as it is made';
+    save.disabled = refreshing || !editorState?.dirty || editorState.conflict || (auto && !failed);
   }
   function setRefreshing(active: boolean) {
     refreshing = active;
@@ -118,6 +126,8 @@ async function mount() {
       if (!skimmed) stageName.textContent = doc.snapshot.name;
       report('');
     },
+    // An edit dropped because the film changed outside under it is told, and is no failure.
+    onNotice: text => report(text, 'warning'),
     onError: diagnostic,
   });
   title.textContent = stageName.textContent = viewer.document.snapshot.name;

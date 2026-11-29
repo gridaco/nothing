@@ -233,9 +233,8 @@ async function run(win) {
   assert.equal(await js("localStorage.getItem('n4.layout--media-width')"), String(Math.round(wide + 44)));
 
   // A save writes the rows and the artwork the image became. Three drops are three steps back.
-  await waitFor('!' + role('save') + '.disabled', 'nothing to save');
-  await js(role('save') + '.click()');
-  await waitFor(role('save') + '.disabled', 'the save did not finish');
+  await waitFor(role('save') + ".dataset.saving === 'saved'", 'the harness does not say the film is saved');
+  assert.equal((await state()).dirty, false, 'an edit is not in its file');
   const saved = readFileSync(index, 'utf8');
   assert.match(saved, /^\[64,88\) V1 assets\/clip\.mp4$/m);
   assert.match(saved, /^\[64,88\) A2 assets\/clip\.mp4$/m);
@@ -250,9 +249,8 @@ async function run(win) {
     for (let n = 0; n < 200 && (await state()).revision === revision; n++) await delay(40);
   }
   assert.equal((await state()).canUndo, false);
-  await waitFor('!' + role('save') + '.disabled', 'nothing to save after undo');
-  await js(role('save') + '.click()');
-  await waitFor(role('save') + '.disabled', 'the save did not finish');
+  await waitFor(role('save') + ".dataset.saving === 'saved'", 'the harness does not say the film is saved');
+  assert.equal((await state()).dirty, false, 'an edit is not in its file');
   assert.equal(readFileSync(index, 'utf8'), original);
 
   console.log(`A movie dragged from the media pane went in at the cut and played to frame ${reached}. ` +

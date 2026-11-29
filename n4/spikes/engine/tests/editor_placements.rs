@@ -1,7 +1,7 @@
 #![cfg(all(feature = "host-audio", unix))]
 
 use anyhow::Result;
-use n4_engine::editor::{Edge, EditorCommand, EditorSession, TrimMode};
+use n4_engine::editor::{Edge, EditorCommand, EditorSession, Saving, TrimMode};
 use serde_json::{Value, json};
 use std::{fs, os::unix::fs::symlink, path::Path, sync::Arc, time::Instant};
 use tempfile::TempDir;
@@ -182,7 +182,8 @@ fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()>
     })?;
     assert_eq!(finished["placementMove"], Value::Null);
     assert_eq!(finished["canUndo"], true);
-    assert_eq!(fs::read_to_string(&master)?, original);
+    // The drag is written when it is let go, and no step of it before.
+    assert_eq!(fs::read_to_string(&master)?, slid(&original));
 
     // The whole drag is one step.
     let undone = session.dispatch(EditorCommand::Undo {
@@ -301,7 +302,9 @@ fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> 
 fn an_external_write_during_a_drag_keeps_the_draft_and_the_way_back() -> Result<()> {
     let (project, original) = atlas(str::to_owned)?;
     let master = project.path().join("composition.n4");
-    let mut session = EditorSession::open(&master)?;
+    // A host that keeps a draft until Save. A session that writes as it goes
+    // takes the change in instead.
+    let mut session = EditorSession::open_saving(&master, Saving::Manual)?;
     session.dispatch(EditorCommand::BeginPlacementMove {
         revision: 0,
         occurrence: "V2:transmission@0".into(),
@@ -475,7 +478,7 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
         json!({"kind": "ranges", "ranges": [[0, 128]]})
     );
     session.dispatch(EditorCommand::FinishPlacementMove { revision: 4 })?;
-    assert_eq!(fs::read_to_string(&master)?, original);
+    assert_eq!(fs::read_to_string(&master)?, reordered(&original));
 
     let undone = session.dispatch(EditorCommand::Undo { revision: 4 })?;
     assert_eq!(undone["state"]["canUndo"], false);
@@ -510,6 +513,10 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
         traded["state"]["selection"],
         json!({"kind": "placement", "occurrence": "V1:survey@64"})
     );
+    // Taken back, the film on disk is the one before the trade.
+    session.dispatch(EditorCommand::Undo {
+        revision: revision(&session),
+    })?;
     drop(session);
     let mut reopened = EditorSession::open(&master)?;
     assert_eq!(pictures(&mut reopened)?, expected);
@@ -933,7 +940,7 @@ fn one_edge_takes_a_plain_trim_a_ripple_or_a_roll_as_the_host_asks() -> Result<(
         mode: Some(TrimMode::Ripple),
         track: None,
     })?;
-    assert_eq!(head["state"]["dirty"], true);
+    assert_eq!(head["state"]["dirty"], false);
     assert!(
         frame(&mut session, 76)? == before[3],
         "analysis frame 22 plays ten frames sooner"

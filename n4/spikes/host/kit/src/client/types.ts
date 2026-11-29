@@ -167,8 +167,16 @@ export interface EditorState {
   /** What the pointer would hold of the selected layer where it last hovered. */
   handle: EditorHandle | null;
   tracks: { scope: string; track: string; enabled: boolean; editable: boolean }[];
+  /**
+   * The working edit holds something its files do not. Where the session writes as it goes,
+   * that is so only while a gesture is in the hand or when a write failed.
+   */
   dirty: boolean;
   conflict: boolean;
+  /** The session writes each finished edit to its file and takes a change from outside in. Where it does not, `save` writes. */
+  autosave?: boolean;
+  /** Why the last write did not happen. The next one tries again. */
+  unsaved?: string;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -224,6 +232,8 @@ export type EditorCommand =
    * property before it, so a number that is dragged leaves one history entry.
    */
   | { op: 'setProperty'; revision: number; layer: LayerRef; property: string; value: PropertyValue; continues?: boolean; frame?: number }
+  /** End the run of changes that `setProperty` with `continues` began, so the session writes what it left. */
+  | { op: 'endRun'; revision: number }
   /**
    * Switch the keys of one property on or off. Switched on, it takes one key at `frame` with the
    * value it has. Switched off, it keeps the value it has at `frame`, and its keys go.
@@ -366,6 +376,8 @@ export interface EditorEditResult {
   change: RevisionChange | null;
   /** What a drop added. */
   placed?: MediaLanding;
+  /** What a person should be told: an edit that was dropped because the film changed outside under it. */
+  notice?: string;
 }
 
 type ResultForEditorOp<Op extends EditorCommand['op']> =

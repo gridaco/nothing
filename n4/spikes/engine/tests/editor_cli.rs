@@ -20,8 +20,13 @@ struct Client {
 
 impl Client {
     fn open(project: &Path) -> Result<Self> {
+        Self::open_with(project, &[])
+    }
+
+    fn open_with(project: &Path, flags: &[&str]) -> Result<Self> {
         let mut child = Command::new(env!("CARGO_BIN_EXE_n4"))
             .arg("editor")
+            .args(flags)
             .arg(project)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -224,7 +229,8 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
     assert_eq!(client.pixel(2)?, json!([0, 255, 0, 255]));
     assert_eq!(client.pixel(6)?, json!([0, 0, 255, 255]));
     let disabled = client.set_v2(false)?;
-    assert_eq!(disabled["state"]["dirty"], true);
+    assert_eq!(disabled["state"]["dirty"], false);
+    assert_eq!(disabled["state"]["autosave"], true);
     assert_eq!(disabled["state"]["canUndo"], true);
     client.set_v2(false)?;
     assert_eq!(client.state()?["revision"], disabled["state"]["revision"]);
@@ -233,7 +239,8 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
         json!([[0, 4], [8, 12]])
     );
     assert_eq!(disabled["change"]["damage"]["audio"]["kind"], "none");
-    assert_eq!(fs::read_to_string(&master)?, original);
+    // The switch is in the index as soon as it is made.
+    assert_ne!(fs::read_to_string(&master)?, original);
     assert_eq!(client.pixel(2)?, json!([255, 0, 0, 255]));
     assert_eq!(client.pixel(6)?, json!([0, 0, 255, 255]));
     let hidden = client.run(json!({
@@ -261,14 +268,30 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
         fs::read_to_string(&master)?,
         original.replacen("\r\n", "\r\ntrack V2 off\r\n", 1)
     );
+    // An undo is written as an edit is.
     let after_save = client.run(json!({"op":"undo","revision":redone["state"]["revision"]}))?;
-    assert_eq!(after_save["state"]["dirty"], true);
+    assert_eq!(after_save["state"]["dirty"], false);
+    assert_eq!(fs::read_to_string(&master)?, original);
     let back_to_save =
         client.run(json!({"op":"redo","revision":after_save["state"]["revision"]}))?;
     assert_eq!(back_to_save["state"]["dirty"], false);
+    // A write from outside is read in. The session keeps nothing against it.
+    let shorter = fs::read_to_string(&master)?.replace("[8,12) V2 badge", "[8,11) V2 badge");
+    fs::write(&master, &shorter)?;
+    assert_eq!(client.next()?["event"], "stateChanged");
+    let taken = client.state()?;
+    assert_eq!(taken["dirty"], false);
+    assert_eq!(taken["conflict"], false);
+    assert_eq!(fs::read_to_string(&master)?, shorter);
+    fs::write(
+        &master,
+        original.replacen("\r\n", "\r\ntrack V2 off\r\n", 1),
+    )?;
+    assert_eq!(client.next()?["event"], "stateChanged");
     client.close()?;
 
-    let mut reopened = Client::open(&master)?;
+    // A host that keeps a draft until Save is stopped by a write from outside.
+    let mut reopened = Client::open_with(&master, &["--manual-save"])?;
     let state = reopened.state()?;
     let root_v2 = state["tracks"]
         .as_array()

@@ -455,6 +455,33 @@ fn set(bytes: &[u8], address: &Address, edits: &[(PropertyId, &Value)]) -> Resul
     Ok(output)
 }
 
+/// Leave one property of one layer unstated. Its attribute and its tracks go.
+fn cleared(bytes: &[u8], address: &Address, id: PropertyId) -> Result<Vec<u8>> {
+    let document = site::parse(bytes)?;
+    let element = site::find(&document, address.indexes())?;
+    let kind = kind_of(element.tag_name().name()).expect("an address finds a layer");
+    let property = property(id);
+    let name = property.name;
+    ensure!(
+        property.applies_to(kind),
+        "<{}> has no {name}",
+        element.tag_name().name()
+    );
+    let Some(attribute) = attribute(id) else {
+        bail!("{name} cannot be left unstated");
+    };
+    if let Stated::Held(reason) = stated(element, kind, property) {
+        bail!("{reason}");
+    }
+    let mut splices = site::attributes(bytes, element, &[(attribute, None)])?;
+    for track_name in keying(id).tracks {
+        if let Some(animate) = track(element, track_name) {
+            splices.push(site::cut(bytes, animate));
+        }
+    }
+    Ok(site::spliced(bytes, splices))
+}
+
 fn key_text(frame: u32, value: f64, easing: Easing) -> String {
     let ease = easing_text(easing)
         .map(|ease| format!(" ease=\"{ease}\""))
@@ -650,6 +677,10 @@ pub fn apply(bytes: &[u8], edits: &[Edit]) -> Result<Vec<u8>> {
                 keys,
             } => {
                 text = keyed(&text, node, *property, keys)?;
+                at += 1;
+            }
+            Edit::Clear { node, property } => {
+                text = cleared(&text, node, *property)?;
                 at += 1;
             }
             Edit::Set { node, .. } => {
@@ -1199,6 +1230,36 @@ mod tests {
             read(still.as_bytes())?.layers[0].stated(PropertyId::Position),
             Some(&Stated::Written(Value::Pair([1., 2.])))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_value_cleared_is_left_unstated() -> Result<()> {
+        let clear = |text: &str, indexes: &[usize], property| -> Result<String> {
+            let edit = Edit::Clear {
+                node: place(indexes),
+                property,
+            };
+            Ok(String::from_utf8(apply(text.as_bytes(), &[edit])?)?)
+        };
+        // The attribute goes with the space before it.
+        assert_eq!(
+            clear(MOVING, &[1], PropertyId::Rotation)?,
+            MOVING.replace(r#"<rect rotation="30" width"#, "<rect width")
+        );
+        // A value set and cleared leaves the file as it was.
+        let set = set_one(MOVING, &[2], PropertyId::Skew, Value::Number(12.))?;
+        assert_eq!(clear(&set, &[2], PropertyId::Skew)?, MOVING);
+        // A value that is not stated stays so.
+        assert_eq!(clear(MOVING, &[2], PropertyId::Rotation)?, MOVING);
+        // A keyed value loses its tracks too.
+        let still = clear(MOVING, &[0], PropertyId::Position)?;
+        assert_eq!(
+            read(still.as_bytes())?.layers[0].stated(PropertyId::Position),
+            Some(&Stated::Default(Value::Pair([0.; 2])))
+        );
+        assert!(!still.contains("translate-x\"><key frame=\"4\""));
+        assert!(clear(MOVING, &[4], PropertyId::Scale).is_err());
         Ok(())
     }
 

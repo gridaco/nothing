@@ -448,12 +448,9 @@ fn a_picture_let_go_over_the_preview_becomes_a_layer_at_that_point() -> Result<(
         placed["state"]["selection"],
         json!({"kind": "layer", "occurrence": "V2:tall@30", "layers": [0]})
     );
-    assert_eq!(
-        film.read("composition.n4")?,
-        INDEX,
-        "nothing is written before a save"
-    );
-    assert!(!film.folder.path().join("tall.xml").exists());
+    // The drop is written as it is made: its row, and the artwork it created.
+    assert_ne!(film.read("composition.n4")?, INDEX);
+    assert!(film.folder.path().join("tall.xml").exists());
     // It is in the picture, over the card.
     let seen =
         film.send(json!({"op": "render", "frame": 30, "points": [[100, 90], [300, 170]]}))?;
@@ -482,7 +479,7 @@ fn a_picture_let_go_over_the_preview_becomes_a_layer_at_that_point() -> Result<(
     );
     reopens(&film)?;
 
-    // A second one gets a name of its own, and undo past a save leaves no row for the first.
+    // A second one gets a name of its own, and undone it leaves no row for the first.
     let placed =
         film.place(json!({"source": "assets/tall.mp4", "frame": 30, "point": [200, 90]}))?;
     assert_eq!(placed["placed"]["creates"], "tall-2");
@@ -493,11 +490,12 @@ fn a_picture_let_go_over_the_preview_becomes_a_layer_at_that_point() -> Result<(
     assert_eq!(film.index()?, INDEX);
     assert_eq!(film.session.state().dirty, false);
 
-    // On V1 a movie of another shape gets a ground to lie on.
-    film.place(json!({"source": "assets/tall.mp4", "track": "V1", "frame": 48}))?;
-    film.send(json!({"op": "save"}))?;
+    // On V1 a movie of another shape gets a ground to lie on. The artwork the
+    // undone drop wrote is still in the folder, so this one takes the next name.
+    let grounded = film.place(json!({"source": "assets/tall.mp4", "track": "V1", "frame": 48}))?;
+    assert_eq!(grounded["placed"]["creates"], "tall-3");
     assert!(
-        film.read("tall-2.xml")?
+        film.read("tall-3.xml")?
             .starts_with("<sequence background=\"#000000\">\n  <video ")
     );
     reopens(&film)?;

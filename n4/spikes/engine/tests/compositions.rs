@@ -653,7 +653,8 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
         "V1:act@0/V2:badge@7"
     );
     assert_eq!(slid["state"]["scope"], "V1:act@30");
-    assert_eq!(slid["state"]["dirty"], true);
+    // The slide is in its file as soon as it is made.
+    assert_eq!(slid["state"]["dirty"], false);
 
     // Trim its end with a gesture from the first use. The limits are the act's
     // own: the badge may run to the act's end at 30, in either use.
@@ -713,8 +714,11 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
     assert_eq!(reordered["state"]["scope"], "V1:act@30");
     let edited = rendered(&mut session, 0..50)?;
     assert!(edited != before);
-    // Nothing is written until a save.
-    assert!(changed_files(film.path(), &untouched)?.is_empty());
+    // Each edit is written as it is made, to the one index it changes.
+    assert_eq!(
+        changed_files(film.path(), &untouched)?,
+        ["act/composition.n4"]
+    );
 
     // Three steps back is the film as it was, and it is clean again.
     for _ in 0..3 {
@@ -725,6 +729,7 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
     let state = session.state();
     assert!(!state.dirty && !state.can_undo && state.can_redo);
     assert!(rendered(&mut session, 0..50)? == before);
+    assert!(changed_files(film.path(), &untouched)?.is_empty());
     for _ in 0..3 {
         session.dispatch(EditorCommand::Redo {
             revision: revision(&session),
@@ -732,7 +737,7 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
     }
     assert!(rendered(&mut session, 0..50)? == edited);
 
-    // Save writes the one index that changed.
+    // A save has nothing left to write.
     let saved = session.dispatch(EditorCommand::Save {
         revision: revision(&session),
     })?;
@@ -749,24 +754,36 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
     assert_eq!(fs::read_to_string(&index)?, expected);
     assert!(frames(film.path(), 0..50)? == edited);
 
-    // Each index is watched for its own conflicts. With an unsaved edit open, a
-    // write to the act's index from outside stops the next edit.
+    // Each index is watched. A write to the act's index from outside after an
+    // edit to it is the last word on that file: the session reads it in, and
+    // nothing is in conflict.
     session.dispatch(EditorCommand::SetTrackEnabled {
         revision: revision(&session),
         scope: "V1:act@30".into(),
         track: "V2".into(),
         enabled: false,
     })?;
-    assert!(session.state().dirty);
+    assert!(!session.state().dirty);
+    assert!(fs::read_to_string(&index)?.contains("track V2 off"));
     let hidden = rendered(&mut session, 0..50)?;
     assert!(hidden[8] != edited[8] && hidden[30] != edited[30]);
-    fs::write(&index, expected.replace("[7,12) V2", "[7,13) V2"))?;
-    let conflict = session
-        .dispatch(EditorCommand::Save {
-            revision: revision(&session),
-        })
-        .unwrap_err();
-    assert_eq!(conflict.code, "diskConflict");
+    let outside = expected.replace("[7,12) V2", "[7,13) V2");
+    fs::write(&index, &outside)?;
+    let mut taken = None;
+    for _ in 0..200 {
+        taken = session.poll_changes();
+        if taken.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let taken = taken.expect("the outside write is seen")?;
+    assert_eq!(taken["state"]["dirty"], false);
+    assert_eq!(taken["state"]["conflict"], false);
+    assert_eq!(fs::read_to_string(&index)?, outside);
+    // The track is on again, as the outside write has it.
+    let shown = rendered(&mut session, 0..50)?;
+    assert!(shown[8] == edited[8] && shown[12] != edited[12]);
     assert_eq!(
         fs::read_to_string(film.path().join("composition.n4"))?,
         format!("{HEADER}[0,30) V1 act\n[30,45) V1 act in 10\n[45,50) V1 plate\n")

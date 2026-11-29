@@ -45,7 +45,8 @@ fn public_root_overlay_edit_preserves_nested_artwork_and_round_trips() -> Result
     assert_ne!(edited.rgba, opening.rgba);
     assert_eq!(session.render(1, 86)?.rgba, gap.rgba);
     assert_ne!(session.render(1, 140)?.rgba, reprise.rgba);
-    assert_eq!(fs::read_to_string(&master)?, original);
+    // The switch is in the index as soon as it is made.
+    assert_ne!(fs::read_to_string(&master)?, original);
 
     session.dispatch(EditorCommand::Undo { revision: 1 })?;
     assert_eq!(session.render(2, 42)?.rgba, opening.rgba);

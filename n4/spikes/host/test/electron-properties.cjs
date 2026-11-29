@@ -209,9 +209,8 @@ async function run(win) {
   assert.equal((await valueOf('blend')).value, 'multiply');
 
   // The file takes each value where it is written, and nothing else in it changes.
-  await waitFor('!' + role('save') + '.disabled', 'nothing to save');
-  await js(role('save') + '.click()');
-  await waitFor(role('save') + '.disabled', 'the save did not finish');
+  await waitFor(role('save') + ".dataset.saving === 'saved'", 'the harness does not say the film is saved');
+  assert.equal((await state()).dirty, false, 'an edit is not in its file');
   const saved = readFileSync(artwork, 'utf8');
   const expected = original
     .replace('height="5" fill="#ef713d"', 'height="5" fill="#3366cc"')

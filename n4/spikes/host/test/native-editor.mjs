@@ -89,9 +89,11 @@ test('the editable sidecar shares parked picture, native HUD, and saved track st
     const disabled = await editor({op:'setTrackEnabled', revision:0, scope:'root', track:'V2', enabled:false});
     assert.equal(disabled.transition.parked.frame, 3);
     assert.deepEqual(pixel(disabled.transition.parked), [0, 0, 0, 255]);
-    assert.equal(disabled.result.state.dirty, true);
+    // The session writes the switch as it is made.
+    assert.equal(disabled.result.state.dirty, false);
+    assert.equal(disabled.result.state.autosave, true);
     assert.equal((await session.hud(1, 3)).tile, null);
-    assert.equal(await readFile(master, 'utf8'), original);
+    assert.equal(await readFile(master, 'utf8'), original.replace('\n', '\ntrack V2 off\n'));
     const undo = await editor({op:'undo', revision:1});
     assert.deepEqual(pixel(undo.transition.parked), [0, 255, 0, 255]);
     assert.ok((await session.hud(2, 3)).tile);
@@ -148,7 +150,8 @@ test('a placement slide installs each position, leaves one undo step and saves o
     assert.equal(second.result.state.placementMove.occurrence, 'V2:badge@4');
     const finished = await editor({op:'finishPlacementMove', revision:2});
     assert.deepEqual([finished.result.placementMove, finished.result.canUndo], [null, true]);
-    assert.equal(await readFile(master, 'utf8'), original);
+    // The drag is written when it is let go.
+    assert.equal(await readFile(master, 'utf8'), original.replace('[0,4) V2 badge', '[4,8) V2 badge'));
 
     const undone = await editor({op:'undo', revision:2});
     assert.equal(lit(undone.transition.parked), false);
