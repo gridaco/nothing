@@ -57,6 +57,8 @@ Open decisions. Each needs a policy first and then a regression test at the head
 
 ### Editing milestones
 
+Where this work stands, what waits for the owner and what was found and left is on one page, for whoever picks it up. [Where the editor stands](editor-status.md)
+
 Every edit so far rewrites one existing line of an index: a timeline row or a track switch. No edit yet writes inside a detail file, creates a thing or removes one. A review found that the model underneath is not ready for that, and [the authoring model under the editor](../../../rfcs/0012-authoring-model.md) records the decisions.
 
 Each milestone below ends in something a person can do in the editor that they could not do before. The engineering it needs is listed under it and is built for that milestone and no further. In each, the editor core decides what an action means, and the host draws it and reports input. They are in the order they build on each other.
