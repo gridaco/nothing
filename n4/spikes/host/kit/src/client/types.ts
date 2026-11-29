@@ -77,6 +77,12 @@ export interface LayerGeometry {
   }>;
 }
 
+/** A V2 or A1 placement slides to a start or stops at an end. A V1 placement takes a position among the shots. */
+export type PlacementDestination =
+  | { start: number; index?: never; end?: never }
+  | { index: number; start?: never; end?: never }
+  | { end: number; start?: never; index?: never };
+
 export interface EditorState {
   sessionId: string;
   revision: number;
@@ -89,6 +95,14 @@ export interface EditorState {
   hud: LayerGeometry | null;
   marquee: [number, number, number, number] | null;
   hover: LayerRef | null;
+  /** A slide in progress, in frames of the scope enclosing the placement. */
+  placementMove: {
+    /** A slide and a trim count frames of the enclosing scope. A reorder counts positions among its shots. */
+    kind: 'slide' | 'reorder' | 'trim';
+    occurrence: string;
+    from: number;
+    range: [number, number];
+  } | null;
   tracks: { scope: string; track: string; enabled: boolean; editable: boolean }[];
   dirty: boolean;
   conflict: boolean;
@@ -113,6 +127,11 @@ export type EditorCommand =
   | { op: 'layerGeometry'; revision: number; frame: number; layer: LayerRef }
   | { op: 'select'; revision: number; target: EditorTarget }
   | { op: 'setTrackEnabled'; revision: number; scope: string; track: string; enabled: boolean }
+  | ({ op: 'movePlacement'; revision: number; occurrence: string } & PlacementDestination)
+  | { op: 'beginPlacementMove'; revision: number; occurrence: string; edge?: 'end' }
+  | ({ op: 'updatePlacementMove'; revision: number } & PlacementDestination)
+  | { op: 'finishPlacementMove'; revision: number }
+  | { op: 'cancelPlacementMove'; revision: number }
   | { op: 'undo'; revision: number }
   | { op: 'redo'; revision: number }
   | { op: 'save'; revision: number }
@@ -128,7 +147,8 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'inspect' ? Inspection :
   Op extends 'hitTest' ? { hits: LayerRef[]; indeterminate: boolean; obstruction?: LayerRef; fallbackPlacement?: string } :
   Op extends 'layerGeometry' ? LayerGeometry :
-  Op extends 'setTrackEnabled' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
+  Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
+    'undo' | 'redo' | 'reload' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;
 

@@ -1,5 +1,5 @@
 import { app, BrowserWindow, dialog } from 'electron';
-import { resolve, join, dirname, extname } from 'node:path';
+import { resolve, join, dirname, basename } from 'node:path';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { bindViewer } from '@n4/host-kit/electron-main';
@@ -40,7 +40,8 @@ void app.whenReady().then(async () => {
   contents.on('did-navigate', () => exportWindow.dispose());
   contents.on('render-process-gone', () => exportWindow.dispose());
   const projectPath = resolve(project);
-  const editor = extname(projectPath) === '.proj' || existsSync(join(projectPath, 'project.proj'));
+  // A film is a composition folder. A single JSON fixture opens for viewing only.
+  const editor = basename(projectPath) === 'composition.n4' || existsSync(join(projectPath, 'composition.n4'));
   const viewer = bindViewer(contents, {
     executable,
     project: projectPath,

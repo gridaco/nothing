@@ -31,6 +31,8 @@ pub struct PreparedSound {
     mix: Option<Arc<tempfile::TempDir>>,
     frames: u64,
     pub peaks: Arc<[f32]>,
+    /// Samples each source of the accepted mix can supply.
+    pub(crate) sources: Arc<std::collections::HashMap<PathBuf, u64>>,
 }
 
 const MIX_FILENAME: &str = "timeline.f32le";
@@ -43,6 +45,7 @@ impl PreparedSound {
                 mix: None,
                 frames,
                 peaks: Arc::from([]),
+                sources: Arc::default(),
             });
         }
         let byte_len = frames
@@ -50,7 +53,7 @@ impl PreparedSound {
             .context("timeline audio exceeds file offsets")?;
         let dir = tempfile::tempdir()?;
         let path = dir.path().join(MIX_FILENAME);
-        export::write_pcm(project, &path)?;
+        let sources = export::write_pcm(project, &path)?;
         let mut file = File::open(&path)?;
         ensure!(
             file.metadata()?.len() == byte_len,
@@ -62,6 +65,7 @@ impl PreparedSound {
             mix: Some(Arc::new(dir)),
             frames,
             peaks: peaks.into(),
+            sources: Arc::new(sources),
         })
     }
 

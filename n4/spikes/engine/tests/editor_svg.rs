@@ -64,18 +64,18 @@ fn station_symbol_is_one_pickable_layer_with_a_native_outline() -> Result<()> {
 #[test]
 fn svg_holes_pick_through_and_rejected_assets_keep_the_accepted_pixels() -> Result<()> {
     let fixture = tempfile::tempdir()?;
-    let sequences = fixture.path().join("sequences");
-    fs::create_dir(&sequences)?;
+    let folder = fixture.path().to_path_buf();
+    fs::create_dir_all(&folder)?;
     fs::write(
-        fixture.path().join("project.proj"),
-        "project artwork fps 24/1 size 64x36\n[0,8) V1 plate\n[0,8) V2 ring\n",
+        fixture.path().join("composition.n4"),
+        "composition fps 24/1 size 64x36\n[0,8) V1 plate\n[0,8) V2 ring\n",
     )?;
     fs::write(
-        sequences.join("plate.xml"),
+        folder.join("plate.xml"),
         r##"<sequence background="#000000"><rect x="8" y="8" width="24" height="20" fill="#00ff00"/></sequence>"##,
     )?;
     fs::write(
-        sequences.join("ring.xml"),
+        folder.join("ring.xml"),
         r#"<sequence><svg name="Ring" position="8 8" source="ring.svg"/></sequence>"#,
     )?;
     let svg = fixture.path().join("ring.svg");

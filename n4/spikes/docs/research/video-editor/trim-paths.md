@@ -1,6 +1,6 @@
 # Stroke trim by distance
 
-A painted native path has two independently animatable scalar properties, `stroke-start` and `stroke-end`. They select the interval painted along its centerline. Redrawing a bend preserves the timing curves. Retiming the trailing tip preserves the path geometry and the leading tip. In Signal Atlas, the survey line reaches its full length at local frame 46. Change that key to adjust both occurrences in the master. [Survey sequence](../../../examples/signal-atlas/sequences/survey.xml) · [Sequence XML](sequence-xml.md#stroke-start-and-end)
+A painted native path has two independently animatable scalar properties, `stroke-start` and `stroke-end`. They select the interval painted along its centerline. Redrawing a bend preserves the timing curves. Retiming the trailing tip preserves the path geometry and the leading tip. In Signal Atlas, the survey line reaches its full length at local frame 46. Change that key to adjust both occurrences in the master. [Survey sequence](../../../examples/signal-atlas/survey.xml) · [Sequence XML](sequence-xml.md#stroke-start-and-end)
 
 ## Evaluation
 

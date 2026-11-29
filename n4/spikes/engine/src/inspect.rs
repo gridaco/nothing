@@ -9,11 +9,15 @@ use std::{
     path::{Path, PathBuf},
 };
 
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
 mod tracks;
 pub use tracks::{Layer, Track};
 
 pub(crate) enum Layout {
-    Master {
+    Film {
         name: String,
         placements: Vec<Placement>,
         root_v2_enabled: bool,
@@ -42,6 +46,9 @@ pub struct Placement {
     pub local: [u32; 2],
     /// Half-open range in the complete film.
     pub project: [u32; 2],
+    /// The frame of the definition's own clock shown at the placement's first frame.
+    #[serde(rename = "in", skip_serializing_if = "is_zero")]
+    pub inpoint: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub definition: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -52,6 +59,16 @@ pub struct Placement {
 }
 
 impl Placement {
+    /// The address of an index row under the row that encloses it.
+    pub(crate) fn address(parent: &str, track: &str, name: &str, start: u32) -> String {
+        let component = format!("{track}:{name}@{start}");
+        if parent.is_empty() {
+            component
+        } else {
+            format!("{parent}/{component}")
+        }
+    }
+
     pub(crate) fn new(
         parent: &str,
         origin: u32,
@@ -60,12 +77,7 @@ impl Placement {
         local: [u32; 2],
         definition: Option<String>,
     ) -> Result<Self> {
-        let component = format!("{track}:{name}@{}", local[0]);
-        let path = if parent.is_empty() {
-            component
-        } else {
-            format!("{parent}/{component}")
-        };
+        let path = Self::address(parent, track, name, local[0]);
         let start = origin
             .checked_add(local[0])
             .context("placement start exceeds project clock")?;
@@ -79,6 +91,7 @@ impl Placement {
             enabled: true,
             local,
             project: [start, end],
+            inpoint: 0,
             definition,
             children: vec![],
             owner: None,
@@ -113,6 +126,13 @@ pub struct Definition {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_camera: Option<String>,
     pub layers: Vec<Layer>,
+    /// The length of a composition, which is the extent of its own V1 rows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<u32>,
+    /// The rows of a composition's index on its own clock. Each use shows a
+    /// window of them, so a row can be absent from a use and present here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rows: Vec<Placement>,
 }
 
 impl Definition {
@@ -122,6 +142,15 @@ impl Definition {
             source: None,
             default_camera: None,
             layers: tracks::layers(graphics, &[]),
+            duration: None,
+            rows: vec![],
+        }
+    }
+    pub(crate) fn composition(file: &Path, duration: u32, rows: &[Placement]) -> Self {
+        Self {
+            duration: Some(duration),
+            rows: rows.to_vec(),
+            ..Self::graphics(file, &[])
         }
     }
     pub(crate) fn shot(file: &Path, shot: &Shot) -> Self {
@@ -130,6 +159,8 @@ impl Definition {
             source: shot.source.clone(),
             default_camera: shot.camera.clone(),
             layers: tracks::layers(&shot.graphics, &shot.cameras),
+            duration: None,
+            rows: vec![],
         }
     }
 

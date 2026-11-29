@@ -5,10 +5,12 @@ pub mod hud;
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Visibility};
 
 use crate::{
-    Frame, Project, RevisionChange,
+    AuthoringDocument, Frame, Project, RevisionChange,
     host::{PreparedSnapshot, Viewer},
     inspect::Inspection,
-    project::set_v2_enabled,
+    project::{
+        Drafts, MovedPlacement, move_placement, reorder_placement, set_v2_enabled, trim_placement,
+    },
     project_watch::{ProjectInputs, ProjectWatch},
     session::write_document,
 };
@@ -109,6 +111,35 @@ pub enum EditorCommand {
         track: String,
         enabled: bool,
     },
+    /// Move a placement in its enclosing scope as one edit. A V2 or A1 placement
+    /// slides to `start` or stops at `end`. A V1 placement takes position `index`
+    /// among the shots.
+    MovePlacement {
+        revision: u64,
+        occurrence: String,
+        start: Option<u32>,
+        index: Option<usize>,
+        end: Option<u32>,
+    },
+    /// A drag installs each position it visits and leaves one history entry.
+    /// Name the `edge` to trim it. Without one the whole placement moves.
+    BeginPlacementMove {
+        revision: u64,
+        occurrence: String,
+        edge: Option<Edge>,
+    },
+    UpdatePlacementMove {
+        revision: u64,
+        start: Option<u32>,
+        index: Option<usize>,
+        end: Option<u32>,
+    },
+    FinishPlacementMove {
+        revision: u64,
+    },
+    CancelPlacementMove {
+        revision: u64,
+    },
     Undo {
         revision: u64,
     },
@@ -180,11 +211,33 @@ pub struct EditorState {
     pub marquee: Option<[f64; 4]>,
     pub hover: Option<LayerRef>,
     pub hud: Option<LayerGeometry>,
+    pub placement_move: Option<PlacementMoveState>,
     pub tracks: Vec<TrackState>,
     pub dirty: bool,
     pub conflict: bool,
     pub can_undo: bool,
     pub can_redo: bool,
+}
+
+/// The side of a placement a trim changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Edge {
+    End,
+}
+
+/// A placement move in progress.
+#[derive(Debug, Clone, Serialize)]
+pub struct PlacementMoveState {
+    /// `slide` and `trim` count frames of the enclosing scope, a start or an end.
+    /// `reorder` counts positions among its shots.
+    pub kind: &'static str,
+    /// Address of the placement in the working revision.
+    pub occurrence: String,
+    /// Start or position before the gesture.
+    pub from: u32,
+    /// Inclusive starts that keep the lane disjoint and inside the picture, or positions.
+    pub range: [u32; 2],
 }
 
 #[derive(Debug, Serialize)]
@@ -206,7 +259,132 @@ pub struct EditorReply {
     pub transition: Option<(Frame, RevisionChange)>,
 }
 
-type Master = Arc<[u8]>;
+/// The text of every index of the film, by the path the reader opens it at.
+/// One revision of the working edit is one of these.
+type Draft = Arc<Drafts>;
+
+/// Read the text of every index a document was loaded from.
+fn read_indexes(entry: &Path, document: &AuthoringDocument) -> anyhow::Result<Draft> {
+    let mut files = Drafts::new();
+    for file in std::iter::once(entry).chain(document.nested_indexes()) {
+        let bytes = fs::read(file).with_context(|| format!("read {}", file.display()))?;
+        files.insert(file.to_owned(), bytes.into());
+    }
+    Ok(Arc::new(files))
+}
+
+/// Where a row is written. A row inside a use of a composition is written in
+/// that composition's index, so it has the same address under every use.
+struct RowSite {
+    file: PathBuf,
+    /// The row's address inside that index.
+    row: String,
+    /// The use the row was reached through. Empty in the opened index.
+    holder: String,
+    /// Every use of the composition that holds the row.
+    uses: Vec<String>,
+}
+
+fn under(holder: &str, row: &str) -> String {
+    if holder.is_empty() {
+        row.to_owned()
+    } else {
+        format!("{holder}/{row}")
+    }
+}
+
+/// The draft in which one row has moved, the row's new address under the use it
+/// was reached through, and every address the move changed, under each use.
+fn move_row(
+    draft: &Draft,
+    site: &RowSite,
+    to: MoveTo,
+) -> Result<(Draft, String, Vec<(String, String)>), EditorError> {
+    let bytes = draft
+        .get(&site.file)
+        .ok_or_else(|| EditorError::new("operationFailed", "the index is not part of the edit"))?;
+    let moved = to.apply(bytes, &site.row)?;
+    let renamed = site
+        .uses
+        .iter()
+        .flat_map(|holder| {
+            moved
+                .renamed
+                .iter()
+                .map(move |(from, to)| (under(holder, from), under(holder, to)))
+        })
+        .collect();
+    let mut files = Drafts::clone(draft);
+    files.insert(site.file.clone(), moved.bytes.into());
+    Ok((Arc::new(files), under(&site.holder, &moved.path), renamed))
+}
+
+struct PlacementMove {
+    /// The working text and the row's place in it when the gesture began.
+    origin: Draft,
+    site: RowSite,
+    /// Addresses the gesture has changed so far, from the origin to the working revision.
+    renamed: Vec<(String, String)>,
+    /// The playhead when the gesture began. A trim parks it on the edge.
+    frame: u32,
+    state: PlacementMoveState,
+}
+
+/// Where a move puts its placement.
+#[derive(Clone, Copy)]
+enum MoveTo {
+    Start(u32),
+    Position(usize),
+    End(u32),
+}
+
+impl MoveTo {
+    fn new(
+        start: Option<u32>,
+        index: Option<usize>,
+        end: Option<u32>,
+    ) -> Result<Self, EditorError> {
+        match (start, index, end) {
+            (Some(start), None, None) => Ok(Self::Start(start)),
+            (None, Some(index), None) => Ok(Self::Position(index)),
+            (None, None, Some(end)) => Ok(Self::End(end)),
+            _ => Err(EditorError::new(
+                "invalidRequest",
+                "supply one of start, index or end",
+            )),
+        }
+    }
+
+    /// The gesture that carries this destination.
+    fn kind(self) -> &'static str {
+        match self {
+            Self::Start(_) => "slide",
+            Self::Position(_) => "reorder",
+            Self::End(_) => "trim",
+        }
+    }
+
+    fn apply(self, rows: &[u8], occurrence: &str) -> Result<MovedPlacement, EditorError> {
+        match self {
+            Self::Start(start) => move_placement(rows, occurrence, start),
+            Self::Position(index) => reorder_placement(rows, occurrence, index),
+            Self::End(end) => trim_placement(rows, occurrence, end),
+        }
+        .map_err(EditorError::operation)
+    }
+}
+
+/// Follow a placement, or anything addressed inside it, to its new address.
+fn retarget(path: &mut String, renamed: &[(String, String)]) {
+    for (from, to) in renamed {
+        let rest = match path.strip_prefix(from.as_str()) {
+            Some(rest) if rest.is_empty() || rest.starts_with('/') => rest,
+            _ => continue,
+        };
+        *path = format!("{to}{rest}");
+        return;
+    }
+}
 
 #[derive(Clone, Copy)]
 struct Marquee {
@@ -246,25 +424,27 @@ pub struct EditorSession {
     selections: Vec<Target>,
     marquee: Option<Marquee>,
     hover: Option<(u32, LayerRef)>,
+    placement_move: Option<PlacementMove>,
     conflict: bool,
-    saved: Master,
-    working: Master,
-    undo: Vec<Master>,
-    redo: Vec<Master>,
+    saved: Draft,
+    working: Draft,
+    undo: Vec<Draft>,
+    redo: Vec<Draft>,
 }
 
 impl EditorSession {
     pub fn open(path: &Path) -> anyhow::Result<Self> {
         let path = Project::entry_path(path).canonicalize()?;
         ensure!(
-            Project::is_master(&path),
-            "editor requires a split project master"
+            Project::is_index(&path),
+            "editor requires a composition folder"
         );
-        let saved: Master = fs::read(&path)?.into();
         let viewer = Viewer::open(&path, 0)?;
         let saved_inputs = viewer.snapshot.inputs.clone();
+        // No input has changed since the loader first looked at it, so these
+        // are the bytes it read.
+        let saved = read_indexes(&path, &viewer.snapshot.document)?;
         saved_inputs.check()?;
-        ensure!(&*saved == fs::read(&path)?, "master changed while opening");
         let watch = ProjectWatch::new(&saved_inputs)?;
         let mut id = [0; 16];
         getrandom::fill(&mut id).context("identify editor session")?;
@@ -281,6 +461,7 @@ impl EditorSession {
             selections: vec![],
             marquee: None,
             hover: None,
+            placement_move: None,
             conflict: false,
             saved: Arc::clone(&saved),
             working: saved,
@@ -307,6 +488,7 @@ impl EditorSession {
             marquee: self.marquee.and_then(Marquee::bounds),
             hover: self.hover.as_ref().map(|(_, layer)| layer.clone()),
             hud,
+            placement_move: self.placement_move.as_ref().map(|m| m.state.clone()),
             tracks: self.tracks(&self.scope),
             dirty: self.dirty(),
             conflict: self.conflict,
@@ -392,24 +574,81 @@ impl EditorSession {
             .iter()
             .map(|placement| &placement.track)
             .collect();
+        // The overlay track of the film, or of the composition a use places.
+        let document = &self.viewer.snapshot.document;
+        let v2_enabled = if scope == ROOT {
+            document.root_v2_enabled()
+        } else {
+            self.composition_of(scope)
+                .and_then(|key| document.composition_v2_enabled(key))
+        };
         tracks
             .into_iter()
             .map(|track| {
-                let editable = scope == ROOT && track == "V2";
+                let editable = track == "V2" && v2_enabled.is_some();
                 TrackState {
                     scope: scope.into(),
                     track: track.clone(),
-                    enabled: !editable
-                        || self
-                            .viewer
-                            .snapshot
-                            .document
-                            .root_v2_enabled()
-                            .unwrap_or(true),
+                    enabled: !editable || v2_enabled.unwrap_or(true),
                     editable,
                 }
             })
             .collect()
+    }
+
+    /// The composition a use places, by its definition key.
+    fn composition_of(&self, occurrence: &str) -> Option<&str> {
+        let key = self
+            .inspection()
+            .placement(occurrence)?
+            .definition
+            .as_deref()?;
+        self.viewer
+            .snapshot
+            .document
+            .composition_index(key)
+            .map(|_| key)
+    }
+
+    /// Where the row at an occurrence path is written: in the index of the
+    /// nearest composition used above it, or else in the opened index.
+    fn row_site(&self, occurrence: &str) -> RowSite {
+        let mut scope = occurrence;
+        while let Some((parent, _)) = scope.rsplit_once('/') {
+            scope = parent;
+            let Some(key) = self.composition_of(parent) else {
+                continue;
+            };
+            let file = self.viewer.snapshot.document.composition_index(key);
+            return RowSite {
+                file: file.expect("a placed composition has an index").into(),
+                row: occurrence[parent.len() + 1..].into(),
+                holder: parent.into(),
+                uses: self
+                    .inspection()
+                    .uses(key)
+                    .iter()
+                    .map(|use_| use_.path.clone())
+                    .collect(),
+            };
+        }
+        RowSite {
+            file: self.path.clone(),
+            row: occurrence.into(),
+            holder: String::new(),
+            uses: vec![String::new()],
+        }
+    }
+
+    /// The film frame at which the clock a row is placed on reads zero. It lies
+    /// before the film where a window cuts the head of the use that holds the row.
+    fn clock_zero(&self, occurrence: &str) -> i64 {
+        occurrence
+            .rsplit_once('/')
+            .and_then(|(parent, _)| self.inspection().placement(parent))
+            .map_or(0, |parent| {
+                i64::from(parent.project[0]) - i64::from(parent.inpoint)
+            })
     }
 
     fn dirty(&self) -> bool {
@@ -629,12 +868,39 @@ impl EditorSession {
         }
     }
 
+    /// The index that states the rows at an occurrence path: the nearest use
+    /// of a composition at or above it, or else the opened index.
+    fn index_file(&self, scope: Option<&str>) -> Option<PathBuf> {
+        let inspection = self.inspection();
+        let mut scope = scope.filter(|path| !path.is_empty());
+        while let Some(path) = scope {
+            let composition = inspection
+                .placement(path)
+                .and_then(|use_| use_.definition.as_ref())
+                .and_then(|id| inspection.definitions.get(id))
+                .filter(|definition| definition.duration.is_some());
+            if let Some(composition) = composition {
+                return Some(composition.file.clone());
+            }
+            scope = path.rsplit_once('/').map(|(parent, _)| parent);
+        }
+        Some(self.path.file_name()?.into())
+    }
+
     fn selection_source(&self, target: &Target) -> Option<SourceAddress> {
         let (occurrence, layers) = match target {
             Target::Layer { layer } => (&layer.occurrence, layer.layers.clone()),
-            Target::Placement { .. } | Target::Track { .. } => {
+            // A row is written in the index of the composition that holds it.
+            Target::Placement { occurrence } => {
+                let holder = occurrence.rsplit_once('/').map(|(parent, _)| parent);
                 return Some(SourceAddress {
-                    file: self.path.file_name()?.into(),
+                    file: self.index_file(holder)?,
+                    layers: vec![],
+                });
+            }
+            Target::Track { scope, .. } => {
+                return Some(SourceAddress {
+                    file: self.index_file(Some(scope))?,
                     layers: vec![],
                 });
             }
@@ -650,10 +916,13 @@ impl EditorSession {
 
     fn check_disk(&self) -> anyhow::Result<()> {
         self.saved_inputs.check()?;
-        ensure!(
-            fs::read(&self.path)? == &*self.saved,
-            "master changed on disk"
-        );
+        for (file, bytes) in self.saved.iter() {
+            ensure!(
+                fs::read(file)? == **bytes,
+                "{} changed on disk",
+                file.display()
+            );
+        }
         Ok(())
     }
 
@@ -680,8 +949,12 @@ impl EditorSession {
         }
     }
 
-    fn prepare(&self, bytes: &[u8]) -> anyhow::Result<(RevisionChange, PreparedSnapshot)> {
-        let (document, inputs) = ProjectInputs::load_with_master(&self.path, bytes)?;
+    /// Load a draft, or what is on disk, as the candidate for the next revision.
+    fn prepare(&self, draft: Option<&Draft>) -> anyhow::Result<(RevisionChange, PreparedSnapshot)> {
+        let (document, inputs) = match draft {
+            Some(draft) => ProjectInputs::load_with_drafts(&self.path, draft)?,
+            None => ProjectInputs::load(&self.path)?,
+        };
         PreparedSnapshot::candidate(
             document,
             inputs,
@@ -738,11 +1011,11 @@ impl EditorSession {
         Ok((parked, change))
     }
 
-    fn install_edit(&mut self, bytes: Master) -> Result<(Frame, RevisionChange), EditorError> {
+    fn install_edit(&mut self, bytes: Draft) -> Result<(Frame, RevisionChange), EditorError> {
         if self.check_disk().is_err() {
             return Err(self.disk_conflict());
         }
-        let candidate = self.prepare(&bytes);
+        let candidate = self.prepare(Some(&bytes));
         if self.check_disk().is_err() {
             return Err(self.disk_conflict());
         }
@@ -760,8 +1033,8 @@ impl EditorSession {
         track: &str,
         enabled: bool,
     ) -> Result<EditResult, EditorError> {
-        // TODO(editor): Extend edits to nested tracks and V1 visibility.
-        // Distinguish authored audio mute from monitor mute.
+        // TODO(editor): Extend edits to V1 visibility. Distinguish authored
+        // audio mute from monitor mute.
         let Some(lane) = self
             .tracks(scope)
             .into_iter()
@@ -769,18 +1042,332 @@ impl EditorSession {
         else {
             return Err(EditorError::new(
                 "unsupportedTrack",
-                "the first editor slice can edit the root V2 track",
+                "the editor switches the V2 track of the film or of a composition",
             ));
         };
         if lane.enabled == enabled {
             return Ok(self.result(None));
         }
-        let bytes = set_v2_enabled(&self.working, enabled).map_err(EditorError::operation)?;
+        // The directive is written in the index of the composition the scope shows.
+        let document = &self.viewer.snapshot.document;
+        let file = match self.composition_of(scope) {
+            Some(key) => document.composition_index(key).map(Path::to_owned),
+            None => Some(self.path.clone()),
+        };
+        let current = file.as_ref().and_then(|file| self.working.get(file));
+        let (Some(file), Some(current)) = (file, current) else {
+            return Err(EditorError::new(
+                "operationFailed",
+                "the index is not part of the edit",
+            ));
+        };
+        let bytes = set_v2_enabled(current, enabled).map_err(EditorError::operation)?;
+        let mut files = Drafts::clone(&self.working);
+        files.insert(file, bytes.into());
         let previous = Arc::clone(&self.working);
-        let transition = self.install_edit(bytes.into())?;
+        let transition = self.install_edit(Arc::new(files))?;
         self.undo.push(previous);
         self.redo.clear();
         Ok(self.result(Some(transition)))
+    }
+
+    /// What a placement can do in its scope: the frames a V2 or A1 placement can
+    /// start on, or the positions a V1 placement can take among the shots.
+    fn placement_range(
+        &self,
+        occurrence: &str,
+        edge: Option<Edge>,
+    ) -> Result<PlacementMoveState, EditorError> {
+        let inspection = self.inspection();
+        let Some(placement) = inspection.placement(occurrence) else {
+            return Err(EditorError::new("invalidTarget", "unknown placement"));
+        };
+        // Inside a use of a composition the limits come from the composition's own
+        // rows. A row that this use's window hides is still in the way.
+        let (siblings, duration) = match occurrence.rsplit_once('/') {
+            Some((parent, _)) => {
+                let parent = inspection.placement(parent).expect("enclosing placement");
+                let composition = parent
+                    .definition
+                    .as_ref()
+                    .and_then(|key| inspection.definitions.get(key))
+                    .and_then(|definition| Some((&definition.rows, definition.duration?)));
+                match composition {
+                    Some((rows, duration)) => (rows.as_slice(), duration),
+                    None => (
+                        parent.children.as_slice(),
+                        parent.local[1] - parent.local[0],
+                    ),
+                }
+            }
+            None => (inspection.placements.as_slice(), inspection.duration),
+        };
+        let [start, end] = placement.local;
+        let lane = || {
+            siblings
+                .iter()
+                .filter(|other| other.track == placement.track)
+        };
+        let next = || {
+            lane()
+                .filter(|other| other.local[0] > start)
+                .map(|other| other.local[0])
+                .min()
+                .unwrap_or(duration)
+        };
+        let (kind, from, range) = match (placement.track.as_str(), edge) {
+            // An end may reach the next placement on the lane or the end of the picture,
+            // and a sound no further than its source supplies.
+            ("V2" | "A1", Some(Edge::End)) => {
+                let last = self
+                    .source_end(occurrence, placement, duration)
+                    .map_or(next(), |limit| limit.min(next()));
+                ("trim", end, [start + 1, last.max(end)])
+            }
+            (_, Some(Edge::End)) => {
+                return Err(EditorError::new(
+                    "unsupportedPlacement",
+                    "the first editor slice trims the end of a V2 or A1 placement",
+                ));
+            }
+            ("V1", None) => {
+                let position = lane().take_while(|other| other.local[0] < start).count();
+                ("reorder", position as u32, [0, lane().count() as u32 - 1])
+            }
+            ("V2" | "A1", None) => {
+                let low = lane()
+                    .filter(|other| other.local[0] < start)
+                    .map(|other| other.local[1])
+                    .max()
+                    .unwrap_or(0);
+                let last = next().saturating_sub(end - start).max(low);
+                ("slide", start, [low, last])
+            }
+            _ => {
+                return Err(EditorError::new(
+                    "unsupportedPlacement",
+                    "a camera cut does not move as a placement",
+                ));
+            }
+        };
+        Ok(PlacementMoveState {
+            kind,
+            occurrence: occurrence.to_owned(),
+            from,
+            range,
+        })
+    }
+
+    /// The last local end at which a sound placement still reads inside its
+    /// source, in a scope that is `duration` long.
+    fn source_end(
+        &self,
+        occurrence: &str,
+        placement: &crate::inspect::Placement,
+        duration: u32,
+    ) -> Option<u32> {
+        let Some(crate::project_watch::InputOwner::Audio(index)) = placement.owner else {
+            return None;
+        };
+        let project = self.project();
+        let clip = project.audio.get(index)?;
+        let supply = self.viewer.prepared.sources.get(&clip.source)?;
+        // The clip is the part of the row this use plays, from its first film frame.
+        let available = supply.checked_sub(clip.source_in_sample)?;
+        let zero = self.clock_zero(occurrence);
+        let fits = |end: u32| {
+            u32::try_from(zero + i64::from(end))
+                .ok()
+                .and_then(|frame| crate::export::sample_boundary(project.fps, frame).ok())
+                .is_some_and(|sample| sample.saturating_sub(clip.start_sample) <= available)
+        };
+        // The sample clock grows with the frame, so search for the last end that fits.
+        let (mut low, mut high) = (placement.local[1], duration.max(placement.local[1]));
+        if !fits(low) {
+            return Some(low);
+        }
+        while low < high {
+            let middle = low + (high - low).div_ceil(2);
+            if fits(middle) {
+                low = middle;
+            } else {
+                high = middle - 1;
+            }
+        }
+        Some(low)
+    }
+
+    /// A shot is reordered. An overlay or a sound slides, or its end is trimmed.
+    fn check_move(&self, occurrence: &str, to: MoveTo) -> Result<PlacementMoveState, EditorError> {
+        let edge = matches!(to, MoveTo::End(_)).then_some(Edge::End);
+        let state = self.placement_range(occurrence, edge)?;
+        match state.kind == to.kind() {
+            true => Ok(state),
+            false if state.kind == "reorder" => Err(EditorError::new(
+                "unsupportedPlacement",
+                "a V1 placement is reordered; supply an index",
+            )),
+            false => Err(EditorError::new(
+                "unsupportedPlacement",
+                "a V2 or A1 placement slides to a start or stops at an end",
+            )),
+        }
+    }
+
+    fn no_placement_move(&self) -> Result<(), EditorError> {
+        if self.placement_move.is_some() {
+            return Err(EditorError::new(
+                "gestureActive",
+                "finish or cancel the placement move first",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Install a draft in which placements changed their addresses, carrying
+    /// the selection and scope that named them.
+    fn install_move(
+        &mut self,
+        bytes: Draft,
+        renamed: &[(String, String)],
+    ) -> Result<(Frame, RevisionChange), EditorError> {
+        let selections = self.selections.clone();
+        let scope = self.scope.clone();
+        for target in &mut self.selections {
+            match target {
+                Target::Layer { layer } => retarget(&mut layer.occurrence, renamed),
+                Target::Placement { occurrence } => retarget(occurrence, renamed),
+                Target::Track { scope, .. } => retarget(scope, renamed),
+            }
+        }
+        retarget(&mut self.scope, renamed);
+        let transition = self.install_edit(bytes);
+        if transition.is_err() {
+            self.selections = selections;
+            self.scope = scope;
+        }
+        transition
+    }
+
+    fn move_placement(&mut self, occurrence: &str, to: MoveTo) -> Result<EditResult, EditorError> {
+        self.check_move(occurrence, to)?;
+        let (draft, _, renamed) = move_row(&self.working, &self.row_site(occurrence), to)?;
+        if draft == self.working {
+            return Ok(self.result(None));
+        }
+        let previous = Arc::clone(&self.working);
+        let transition = self.install_move(draft, &renamed)?;
+        self.undo.push(previous);
+        self.redo.clear();
+        Ok(self.result(Some(transition)))
+    }
+
+    fn begin_placement_move(
+        &mut self,
+        occurrence: String,
+        edge: Option<Edge>,
+    ) -> Result<EditorState, EditorError> {
+        self.no_placement_move()?;
+        let state = self.placement_range(&occurrence, edge)?;
+        self.placement_move = Some(PlacementMove {
+            origin: Arc::clone(&self.working),
+            site: self.row_site(&occurrence),
+            renamed: vec![],
+            frame: self.frame,
+            state,
+        });
+        self.hud_version += 1;
+        Ok(self.state())
+    }
+
+    /// Every position is computed from the text the gesture began with, so
+    /// returning to the first position restores it exactly.
+    fn update_placement_move(&mut self, to: MoveTo) -> Result<EditResult, EditorError> {
+        let Some(gesture) = &self.placement_move else {
+            return Err(EditorError::new("noGesture", "no placement move is active"));
+        };
+        if gesture.state.kind != to.kind() {
+            return Err(EditorError::new(
+                "invalidRequest",
+                "a slide takes a start, a reorder an index and a trim an end",
+            ));
+        }
+        let (draft, path, renamed) = move_row(&gesture.origin, &gesture.site, to)?;
+        if draft == self.working {
+            return Ok(self.result(None));
+        }
+        // Step from the addresses of the working revision to those of the new one.
+        let step: Vec<_> = renamed
+            .iter()
+            .map(|(origin, new)| {
+                let working = gesture.renamed.iter().find(|(from, _)| from == origin);
+                (working.map_or(origin, |(_, to)| to).clone(), new.clone())
+            })
+            .collect();
+        // A trim shows the last frame the placement keeps, so the cut is in view.
+        let playhead = self.frame;
+        if let MoveTo::End(end) = to
+            && let Some(placement) = self.inspection().placement(&gesture.state.occurrence)
+        {
+            // Where a window cuts the row, stay inside the use that shows it.
+            let occurrence = &gesture.state.occurrence;
+            let holder = occurrence
+                .rsplit_once('/')
+                .and_then(|(parent, _)| self.inspection().placement(parent))
+                .map_or(self.inspection().duration, |parent| parent.project[1]);
+            let last = self.clock_zero(occurrence) + i64::from(end) - 1;
+            let first = i64::from(placement.project[0]);
+            self.frame = last.clamp(first, first.max(i64::from(holder) - 1)) as u32;
+        }
+        let transition = self
+            .install_move(draft, &step)
+            .inspect_err(|_| self.frame = playhead)?;
+        if let Some(gesture) = &mut self.placement_move {
+            gesture.state.occurrence = path;
+            gesture.renamed = renamed;
+        }
+        Ok(self.result(Some(transition)))
+    }
+
+    fn finish_placement_move(&mut self) -> Result<EditorState, EditorError> {
+        let Some(gesture) = self.placement_move.take() else {
+            return Err(EditorError::new("noGesture", "no placement move is active"));
+        };
+        if gesture.origin != self.working {
+            self.undo.push(gesture.origin);
+            self.redo.clear();
+        }
+        self.hud_version += 1;
+        Ok(self.state())
+    }
+
+    fn cancel_placement_move(&mut self) -> Result<EditResult, EditorError> {
+        let Some(gesture) = self.placement_move.take() else {
+            return Ok(self.result(None));
+        };
+        self.hud_version += 1;
+        if gesture.origin == self.working {
+            return Ok(self.result(None));
+        }
+        let back: Vec<_> = gesture
+            .renamed
+            .iter()
+            .map(|(origin, working)| (working.clone(), origin.clone()))
+            .collect();
+        let parked = std::mem::replace(&mut self.frame, gesture.frame);
+        let restored = self.install_move(Arc::clone(&gesture.origin), &back);
+        if restored.is_err() {
+            self.frame = parked;
+        }
+        match restored {
+            Ok(transition) => Ok(self.result(Some(transition))),
+            Err(error) => {
+                // The draft stays open. Keep the way back to the first position.
+                self.undo.push(gesture.origin);
+                self.redo.clear();
+                Err(error)
+            }
+        }
     }
 
     fn step_history(&mut self, undo: bool) -> Result<EditResult, EditorError> {
@@ -807,26 +1394,41 @@ impl EditorSession {
         if !self.dirty() {
             return Ok(self.state());
         }
-        let result = write_document(&self.path, &self.saved, &self.working, || {
-            self.saved_inputs.check()
-        });
-        if let Err(error) = result {
+        // Write each index that changed, and no other file.
+        let mut inputs = self.saved_inputs.clone();
+        let mut saved = Drafts::clone(&self.saved);
+        let mut failure = None;
+        for (file, bytes) in self.working.iter() {
+            let baseline = &self.saved[file];
+            if bytes == baseline {
+                continue;
+            }
+            let written = write_document(file, baseline, bytes, || inputs.check())
+                .and_then(|()| inputs.refresh_observation(file));
+            match written {
+                Ok(()) => saved.insert(file.clone(), Arc::clone(bytes)),
+                Err(error) => {
+                    failure = Some(error);
+                    break;
+                }
+            };
+        }
+        // What was written is the baseline from here on, also when a later file failed.
+        if *self.saved != saved {
+            self.saved = Arc::new(saved);
+            self.saved_inputs = inputs;
+            self.watch.accepted(&self.saved_inputs);
+        }
+        if let Some(error) = failure {
             return if self.check_disk().is_err() {
                 Err(self.disk_conflict())
             } else {
                 Err(EditorError::operation(error))
             };
         }
-        let mut inputs = self.saved_inputs.clone();
-        inputs
-            .refresh_master_observation(&self.path)
-            .map_err(EditorError::operation)?;
-        if fs::read(&self.path).ok().as_deref() != Some(&*self.working) {
+        if self.check_disk().is_err() {
             return Err(self.disk_conflict());
         }
-        self.saved = Arc::clone(&self.working);
-        self.saved_inputs = inputs;
-        self.watch.accepted(&self.saved_inputs);
         self.conflict = false;
         self.hud_version += 1;
         Ok(self.state())
@@ -841,13 +1443,10 @@ impl EditorSession {
             return Ok(self.result(None));
         }
         let mut install = || -> anyhow::Result<_> {
-            let bytes: Master = fs::read(&self.path)?.into();
-            let (change, next) = self.prepare(&bytes)?;
+            let (change, next) = self.prepare(None)?;
+            // Nothing has changed since the loader looked, so these are the bytes it read.
+            let bytes = read_indexes(&self.path, &next.snapshot.document)?;
             next.snapshot.inputs.check()?;
-            ensure!(
-                &*bytes == fs::read(&self.path)?,
-                "master changed while reloading"
-            );
             let inputs = next.snapshot.inputs.clone();
             let transition = self.activate(next, change, true)?;
             Ok((bytes, inputs, transition))
@@ -862,6 +1461,7 @@ impl EditorSession {
         self.watch.accepted(&self.saved_inputs);
         self.undo.clear();
         self.redo.clear();
+        self.placement_move = None;
         self.conflict = false;
         Ok(self.result(Some(transition)))
     }
@@ -1024,18 +1624,60 @@ impl EditorSession {
                 enabled,
             } => {
                 self.check_revision(revision)?;
+                self.no_placement_move()?;
                 finish_edit(self.toggle_v2(&scope, &track, enabled)?)
+            }
+            EditorCommand::MovePlacement {
+                revision,
+                occurrence,
+                start,
+                index,
+                end,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                let to = MoveTo::new(start, index, end)?;
+                finish_edit(self.move_placement(&occurrence, to)?)
+            }
+            EditorCommand::BeginPlacementMove {
+                revision,
+                occurrence,
+                edge,
+            } => {
+                self.check_revision(revision)?;
+                encode(self.begin_placement_move(occurrence, edge)?)
+            }
+            EditorCommand::UpdatePlacementMove {
+                revision,
+                start,
+                index,
+                end,
+            } => {
+                self.check_revision(revision)?;
+                let to = MoveTo::new(start, index, end)?;
+                finish_edit(self.update_placement_move(to)?)
+            }
+            EditorCommand::FinishPlacementMove { revision } => {
+                self.check_revision(revision)?;
+                encode(self.finish_placement_move()?)
+            }
+            EditorCommand::CancelPlacementMove { revision } => {
+                self.check_revision(revision)?;
+                finish_edit(self.cancel_placement_move()?)
             }
             EditorCommand::Undo { revision } => {
                 self.check_revision(revision)?;
+                self.no_placement_move()?;
                 finish_edit(self.step_history(true)?)
             }
             EditorCommand::Redo { revision } => {
                 self.check_revision(revision)?;
+                self.no_placement_move()?;
                 finish_edit(self.step_history(false)?)
             }
             EditorCommand::Save { revision } => {
                 self.check_revision(revision)?;
+                self.no_placement_move()?;
                 encode(self.save()?)
             }
             EditorCommand::Reload {

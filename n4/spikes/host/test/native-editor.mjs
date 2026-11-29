@@ -11,14 +11,12 @@ const bin = process.env.N4_HOST_BIN || join(spikes, 'engine/target/debug/n4-host
 
 test('the editable sidecar shares parked picture, native HUD, and saved track state', { timeout: 30_000 }, async t => {
   const project = await mkdtemp(join(tmpdir(), 'n4-native-editor-'));
-  const master = join(project, 'project.proj');
-  const sequences = join(project, 'sequences');
-  const original = 'project editor fps 24/1 size 64x36\n[0,12) V1 plate\n[0,7) V2 badge\n';
-  await mkdir(sequences);
+  const master = join(project, 'composition.n4');
+  const original = 'composition fps 24/1 size 64x36\n[0,12) V1 plate\n[0,7) V2 badge\n';
   await writeFile(master, original);
-  await writeFile(join(sequences, 'plate.xml'),
+  await writeFile(join(project, 'plate.xml'),
     '<sequence background="#000000"><rect x="37" y="15" width="12" height="10" fill="#ff6600"/></sequence>');
-  await writeFile(join(sequences, 'badge.xml'),
+  await writeFile(join(project, 'badge.xml'),
     '<sequence><rect x="12" y="8" width="22" height="12" fill="#00ff00"/></sequence>');
   t.after(() => rm(project, { recursive: true, force: true }));
   const session = await NativeSession.open(bin, project, undefined, {editor:true});
@@ -94,5 +92,153 @@ test('the editable sidecar shares parked picture, native HUD, and saved track st
     assert.deepEqual(pixel(await reopened.seek(3, 1)), [0, 0, 0, 255]);
   } finally {
     await reopened.close();
+  }
+});
+
+test('a placement slide installs each position, leaves one undo step and saves one row', { timeout: 30_000 }, async t => {
+  const project = await mkdtemp(join(tmpdir(), 'n4-native-slide-'));
+  const master = join(project, 'composition.n4');
+  const original = 'composition fps 24/1 size 64x36\n[0,12) V1 plate\n[0,4) V2 badge  # cue\n[8,12) V2 badge\n';
+  await writeFile(master, original);
+  await writeFile(join(project, 'plate.xml'), '<sequence background="#000000"/>');
+  await writeFile(join(project, 'badge.xml'),
+    '<sequence><rect x="12" y="8" width="22" height="12" fill="#00ff00"/></sequence>');
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const session = await NativeSession.open(bin, project, undefined, {editor:true});
+  async function editor(command) {
+    const response = await session.editor(command);
+    assert.ok(!response.error, JSON.stringify(response));
+    return response;
+  }
+  const lit = picture => picture.rgba[(10 * picture.width + 16) * 4 + 1] === 255;
+  try {
+    assert.equal(lit(await session.seek(5, 1)), false);
+    await editor({op:'select', revision:0, target:{kind:'placement', occurrence:'V2:badge@0'}});
+    const began = await editor({op:'beginPlacementMove', revision:0, occurrence:'V2:badge@0'});
+    assert.deepEqual(began.result.placementMove, {kind:'slide', occurrence:'V2:badge@0', from:0, range:[0,4]});
+    const first = await editor({op:'updatePlacementMove', revision:0, start:2});
+    assert.equal(first.transition.parked.frame, 5);
+    assert.equal(lit(first.transition.parked), true);
+    assert.deepEqual(first.result.change.damage.picture, {kind:'ranges', ranges:[[0,6]]});
+    const span = [{path:'V2:badge@2', ranges:[[2,6]]}];
+    assert.deepEqual(first.result.change.timeline, {kind:'known', occurrences:span, thumbnails:span});
+    assert.deepEqual(first.result.state.selection, {kind:'placement', occurrence:'V2:badge@2'});
+    assert.ok(session.document.snapshot.placements.some(placement => placement.path === 'V2:badge@2'));
+    const blocked = await session.editor({op:'updatePlacementMove', revision:1, start:6});
+    assert.equal(blocked.error.code, 'operationFailed');
+    const second = await editor({op:'updatePlacementMove', revision:1, start:4});
+    assert.equal(second.result.state.placementMove.occurrence, 'V2:badge@4');
+    const finished = await editor({op:'finishPlacementMove', revision:2});
+    assert.deepEqual([finished.result.placementMove, finished.result.canUndo], [null, true]);
+    assert.equal(await readFile(master, 'utf8'), original);
+
+    const undone = await editor({op:'undo', revision:2});
+    assert.equal(lit(undone.transition.parked), false);
+    assert.equal(undone.result.state.canUndo, false);
+    const redone = await editor({op:'redo', revision:3});
+    assert.equal(lit(redone.transition.parked), true);
+    await editor({op:'save', revision:4});
+    assert.equal(await readFile(master, 'utf8'), original.replace('[0,4) V2 badge', '[4,8) V2 badge'));
+
+    const once = await editor({op:'movePlacement', revision:4, occurrence:'V2:badge@4', start:1});
+    assert.equal(lit(once.transition.parked), false);
+    assert.equal((await session.editor({op:'movePlacement', revision:5, occurrence:'V1:plate@0', start:1})).error.code,
+      'unsupportedPlacement');
+  } finally {
+    await session.close();
+  }
+});
+
+test('a shot reorder trades places as one undo step and leaves the overlay in film time', { timeout: 30_000 }, async t => {
+  const project = await mkdtemp(join(tmpdir(), 'n4-native-reorder-'));
+  const master = join(project, 'composition.n4');
+  const original = 'composition fps 24/1 size 64x36\n[0,4) V1 red\n[2,6) V2 badge\n[4,12) V1 blue\n';
+  await writeFile(master, original);
+  await writeFile(join(project, 'red.xml'), '<sequence background="#ff0000"/>');
+  await writeFile(join(project, 'blue.xml'), '<sequence background="#0000ff"/>');
+  await writeFile(join(project, 'badge.xml'),
+    '<sequence><rect x="12" y="8" width="22" height="12" fill="#00ff00"/></sequence>');
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const session = await NativeSession.open(bin, project, undefined, {editor:true});
+  async function editor(command) {
+    const response = await session.editor(command);
+    assert.ok(!response.error, JSON.stringify(response));
+    return response;
+  }
+  // The plate at the corner and the badge in the middle.
+  const colors = picture => [0, (10 * picture.width + 16) * 4].map(at => [...picture.rgba.subarray(at, at + 3)]);
+  try {
+    assert.deepEqual(colors(await session.seek(3, 1)), [[255, 0, 0], [0, 255, 0]]);
+    await editor({op:'select', revision:0, target:{kind:'placement', occurrence:'V1:blue@4'}});
+    const began = await editor({op:'beginPlacementMove', revision:0, occurrence:'V1:blue@4'});
+    assert.deepEqual(began.result.placementMove, {kind:'reorder', occurrence:'V1:blue@4', from:1, range:[0,1]});
+    const front = await editor({op:'updatePlacementMove', revision:0, index:0});
+    // Frame 3 now shows the blue shot. The badge is still on at frames 2 to 5.
+    assert.deepEqual(colors(front.transition.parked), [[0, 0, 255], [0, 255, 0]]);
+    assert.deepEqual(front.result.state.selection, {kind:'placement', occurrence:'V1:blue@0'});
+    assert.deepEqual(front.result.change.timeline, {
+      kind: 'known',
+      occurrences: [{path:'V1:blue@0', ranges:[[0,8]]}, {path:'V1:red@8', ranges:[[8,12]]}],
+      thumbnails: [{path:'V1:blue@0', ranges:[[0,8]]}, {path:'V1:red@8', ranges:[[8,12]]}],
+    });
+    assert.deepEqual(session.document.snapshot.placements.map(placement => placement.path),
+      ['V1:blue@0', 'V2:badge@2', 'V1:red@8']);
+    assert.equal((await session.editor({op:'updatePlacementMove', revision:1, start:3})).error.code, 'invalidRequest');
+    const finished = await editor({op:'finishPlacementMove', revision:1});
+    assert.deepEqual([finished.result.placementMove, finished.result.canUndo], [null, true]);
+    const undone = await editor({op:'undo', revision:1});
+    assert.deepEqual(colors(undone.transition.parked), [[255, 0, 0], [0, 255, 0]]);
+    await editor({op:'redo', revision:2});
+    await editor({op:'save', revision:3});
+    assert.equal(await readFile(master, 'utf8'),
+      'composition fps 24/1 size 64x36\n[0,8) V1 blue\n[2,6) V2 badge\n[8,12) V1 red\n');
+    const once = await editor({op:'movePlacement', revision:3, occurrence:'V1:red@8', index:0});
+    assert.deepEqual(colors(once.transition.parked), [[255, 0, 0], [0, 255, 0]]);
+  } finally {
+    await session.close();
+  }
+});
+
+test('a tail trim parks on the edge frame, is one undo step and saves one row', { timeout: 30_000 }, async t => {
+  const project = await mkdtemp(join(tmpdir(), 'n4-native-trim-'));
+  const master = join(project, 'composition.n4');
+  const original = 'composition fps 24/1 size 64x36\n[0,12) V1 plate\n[0,8) V2 badge  # cue\n';
+  await writeFile(master, original);
+  await writeFile(join(project, 'plate.xml'), '<sequence background="#000000"/>');
+  await writeFile(join(project, 'badge.xml'),
+    '<sequence><rect x="12" y="8" width="22" height="12" fill="#00ff00"/></sequence>');
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const session = await NativeSession.open(bin, project, undefined, {editor:true});
+  async function editor(command) {
+    const response = await session.editor(command);
+    assert.ok(!response.error, JSON.stringify(response));
+    return response;
+  }
+  const lit = picture => picture.rgba[(10 * picture.width + 16) * 4 + 1] === 255;
+  try {
+    assert.equal(lit(await session.seek(6, 1)), true);
+    const began = await editor({op:'beginPlacementMove', revision:0, occurrence:'V2:badge@0', edge:'end'});
+    assert.deepEqual(began.result.placementMove, {kind:'trim', occurrence:'V2:badge@0', from:8, range:[1,12]});
+    // The parked picture is the last frame the overlay keeps.
+    const cut = await editor({op:'updatePlacementMove', revision:0, end:4});
+    assert.deepEqual([cut.transition.parked.frame, lit(cut.transition.parked), cut.result.state.frame], [3, true, 3]);
+    assert.deepEqual(cut.result.change.damage.picture, {kind:'ranges', ranges:[[4,8]]});
+    assert.deepEqual(cut.result.change.timeline,
+      {kind:'known', occurrences:[{path:'V2:badge@0', ranges:[[0,4]]}], thumbnails:[]});
+    assert.equal(lit(await session.seek(6, 2)), false);
+    const grown = await editor({op:'updatePlacementMove', revision:1, end:11});
+    assert.deepEqual([grown.transition.parked.frame, lit(grown.transition.parked)], [10, true]);
+    assert.deepEqual(grown.result.change.timeline.thumbnails, [{path:'V2:badge@0', ranges:[[4,11]]}]);
+    assert.equal((await session.editor({op:'updatePlacementMove', revision:2, end:13})).error.code, 'operationFailed');
+    await editor({op:'finishPlacementMove', revision:2});
+    const undone = await editor({op:'undo', revision:2});
+    assert.equal(undone.result.state.canUndo, false);
+    await editor({op:'redo', revision:3});
+    await editor({op:'save', revision:4});
+    assert.equal(await readFile(master, 'utf8'), original.replace('[0,8) V2 badge', '[0,11) V2 badge'));
+    const once = await editor({op:'movePlacement', revision:4, occurrence:'V2:badge@0', end:2});
+    assert.equal(once.result.state.frame, 10);
+  } finally {
+    await session.close();
   }
 });

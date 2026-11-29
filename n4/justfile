@@ -2,7 +2,7 @@ set positional-arguments
 
 # List canonical example projects from the repository root.
 projects:
-    @for project in spikes/examples/*/project.proj; do dirname "$project"; done
+    @for project in spikes/examples/*/composition.n4; do dirname "$project"; done
 
 # Open the bundled eight-second motion example in the native viewer.
 demo: (play (justfile_directory() / "spikes/examples/signal-atlas"))
@@ -47,7 +47,7 @@ viewer project *args: host-build
 
 # Run the class-level tests, real inspection fixtures and sidecar pixel-parity checks.
 host-test: host-native host-deps
-    @cd spikes/host && pnpm run typecheck && pnpm test && node --test kit/test/timeline-native.ts && node test/native-contract.mjs && node --test test/native-watch.mjs test/native-editor.mjs test/live-reload.mjs test/selective-invalidation.mjs
+    @cd spikes/host && pnpm run typecheck && pnpm test && node --test kit/test/timeline-native.ts && node test/native-contract.mjs && node --test test/native-watch.mjs test/native-editor.mjs test/native-compositions.mjs test/live-reload.mjs test/selective-invalidation.mjs
 
 # Check a reused sequence, audio gain and camera cut against a fresh render.
 test-invalidation: host-native host-deps
@@ -55,4 +55,4 @@ test-invalidation: host-native host-deps
 
 # Exercise geometry, session commands and saved track state without a window.
 editor-test:
-    @cd spikes/engine && LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked --features host-audio,native-decode --lib --test editor_cli --test editor_svg --test editor_tracks --test editor_geometry
+    @cd spikes/engine && LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked --features host-audio,native-decode --lib --test editor_cli --test editor_svg --test editor_tracks --test editor_placements --test compositions --test editor_geometry

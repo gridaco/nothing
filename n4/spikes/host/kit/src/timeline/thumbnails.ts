@@ -10,6 +10,8 @@ interface ThumbnailTile {
 
 const targetWidth = 76; // Logical pixels per filmstrip tile.
 
+export const thumbnailKey = (path: string, frame: number) => `${path}\0${frame}`;
+
 export function planThumbnails(layout: TimelineLayout) {
   const tiles = new Map<string, ThumbnailTile[]>();
   const wanted = new Map<string, ThumbnailTile>();
@@ -28,7 +30,7 @@ export function planThumbnails(layout: TimelineLayout) {
       for (let start = lo + offset; start < Math.min(last, hi); start += stride) {
         const end = Math.min(start + stride, hi);
         const frame = start + Math.floor((end - start - 1) / 2);
-        const key = `${placement.path}\0${frame}`;
+        const key = thumbnailKey(placement.path, frame);
         visible.push({ placement, start, end, frame, key });
       }
       if (visible.length) {

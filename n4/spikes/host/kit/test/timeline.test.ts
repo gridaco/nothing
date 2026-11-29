@@ -72,6 +72,7 @@ test('projects the native pick and track state through the timeline without acce
   const state: EditorState = {
     sessionId: 'session', revision: 3, hudVersion: 4, frame: 111, scope: 'root',
     selection: selected, selections: [selected], selectionSource: null, hud: null, marquee: null, hover: null,
+    placementMove: null,
     tracks: [{ scope: 'root', track: 'V2', enabled: false, editable: true }],
     dirty: true, conflict: false, canUndo: true, canRedo: false,
   };
@@ -82,6 +83,7 @@ test('projects the native pick and track state through the timeline without acce
     select: target => selections.push(target),
     enterScope: scope => scopes.push(scope),
     setTrackEnabled: (...request) => trackChanges.push(request),
+    beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
   });
   c.resize(800, 360);
   c.setEditorState(state);
@@ -170,6 +172,284 @@ test('selection, shared definitions and local keys follow the selected occurrenc
   c.pointerDown(use.x + 1, 10);
   assert.equal(c.layout().scopePath, 'V1:card@0');
   assert.deepEqual(seeks.at(-1), { frame: 9, phase: 'exact' });
+});
+
+test('a pressed overlay or sound clip follows the pointer at once and settles on the engine', async () => {
+  const snapshot = structuredClone(doc);
+  snapshot.placements.push(
+    { path: 'V2:badge@20', name: 'badge', track: 'V2', local: [20, 60], project: [20, 60] },
+    { path: 'V2:badge@120', name: 'badge', track: 'V2', local: [120, 150], project: [120, 150] },
+    { path: 'A1:cue@0', name: 'cue', track: 'A1', local: [0, 40], project: [0, 40] },
+  );
+  const state: EditorState = {
+    sessionId: 'session', revision: 0, hudVersion: 0, frame: 0, scope: 'root',
+    selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
+    placementMove: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+  };
+  const calls: unknown[][] = [];
+  const record = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]); };
+  let settle = () => {};
+  const settled = (name: string) => () => {
+    calls.push([name]);
+    return new Promise<void>(resolve => { settle = resolve; });
+  };
+  const c = new TimelineController(snapshot, () => {}, undefined, {
+    select: record('select'), enterScope: record('enterScope'), setTrackEnabled: record('track'),
+    beginPlacementMove: record('begin'), updatePlacementMove: record('update'),
+    finishPlacementMove: settled('finish'), cancelPlacementMove: settled('cancel'),
+  });
+  c.resize(810, 360);
+  c.setEditorState(state);
+  const take = () => calls.splice(0).filter(([name]) => name !== 'select');
+  const row = (track: string) => c.layout().rows.find(item => item.id === 'lane/' + track)!;
+  const lane = (track: string) => row(track).top + 4;
+  // The clip in the hand is painted last. Find the first badge by position.
+  const badge = () => row('V2').clips.toSorted((a, b) => a.x - b.x)[0];
+  const shown = () => [c.frameAt(badge().x), badge().shift];
+  assert.equal(c.layout().pixelsPerFrame, 4);
+  const grab = c.frameToX(30);
+
+  // A click selects and parks without starting an edit.
+  c.pointerDown(grab, lane('V2'));
+  assert.deepEqual(calls, [['select', { kind: 'placement', occurrence: 'V2:badge@20' }]]);
+  assert.equal(c.dragging, true);
+  c.pointerMove(grab + 3);
+  c.pointerUp(grab + 3);
+  assert.deepEqual([take(), c.dragging, c.moving, c.cursor, badge().shift], [[], false, false, 30, undefined]);
+
+  // The clip is drawn under the pointer before the engine has answered anything.
+  c.pointerDown(grab, lane('V2'));
+  c.pointerMove(grab + 40);
+  assert.deepEqual([take(), c.moving], [[['begin', 'V2:badge@20'], ['update', { start: 30 }]], true]);
+  assert.deepEqual(shown(), [30, 10]);
+  // It stops at its lane neighbor without asking, then at the range the engine returns.
+  c.pointerMove(grab + 1000);
+  assert.deepEqual([take(), shown()], [[['update', { start: 80 }]], [80, 60]]);
+  c.setEditorState({ ...state, hudVersion: 1, placementMove: { kind: 'slide', occurrence: 'V2:badge@20', from: 20, range: [0, 70] } });
+  c.pointerMove(grab + 999);
+  c.pointerMove(grab - 1000);
+  assert.deepEqual([take(), shown()], [[['update', { start: 70 }], ['update', { start: 0 }]], [0, -20]]);
+
+  // An accepted revision moves the placement. The drawn clip stays with the pointer.
+  const accept = (start: number) => {
+    const next = structuredClone(snapshot);
+    Object.assign(next.placements[2], { path: 'V2:badge@' + start, local: [start, start + 40], project: [start, start + 40] });
+    c.replace(next);
+    return next.placements[2].path;
+  };
+  c.pointerMove(grab + 40);
+  accept(0);
+  assert.deepEqual([shown(), badge().placement.path], [[30, 30], 'V2:badge@0']);
+
+  // A release holds the last position until the engine has it.
+  c.pointerUp(grab + 20);
+  assert.deepEqual([take(), c.dragging, shown()], [[['update', { start: 30 }], ['update', { start: 25 }], ['finish']], false, [25, 25]]);
+  const path = accept(25);
+  c.setEditorState({ ...state, hudVersion: 2, selection: null });
+  assert.deepEqual(shown(), [25, 0]);
+  settle();
+  await Promise.resolve().then(() => {});
+  assert.deepEqual([c.frameAt(badge().x), badge().shift, path], [25, undefined, 'V2:badge@25']);
+
+  // Losing the pointer or pressing Escape draws the clip where it began while the engine restores it.
+  c.pointerDown(c.frameToX(30), lane('V2'));
+  c.pointerMove(c.frameToX(30) + 32);
+  c.pointerUp();
+  assert.deepEqual([take(), shown()], [[['begin', 'V2:badge@25'], ['update', { start: 33 }], ['cancel']], [25, 0]]);
+  settle();
+  await Promise.resolve().then(() => {});
+  c.pointerDown(c.frameToX(10), lane('A1'));
+  c.pointerMove(c.frameToX(10) + 8);
+  assert.equal(c.keyboard('Escape'), true);
+  c.pointerMove(c.frameToX(10) + 80);
+  c.pointerUp(c.frameToX(10) + 80);
+  assert.deepEqual([take(), c.dragging], [[['begin', 'A1:cue@0'], ['update', { start: 2 }], ['cancel']], false]);
+  settle();
+  await Promise.resolve().then(() => {});
+
+  // A gesture the engine ended, such as after an external reload, stops following.
+  c.pointerDown(c.frameToX(10), lane('A1'));
+  c.pointerMove(c.frameToX(10) + 16);
+  c.setEditorState({ ...state, hudVersion: 3, placementMove: { kind: 'slide', occurrence: 'A1:cue@4', from: 0, range: [0, 110] } });
+  c.setEditorState({ ...state, hudVersion: 4 });
+  c.pointerMove(c.frameToX(10) + 80);
+  c.pointerUp(c.frameToX(10) + 80);
+  assert.deepEqual([take(), c.dragging, row('A1').clips[0].shift], [[['begin', 'A1:cue@0'], ['update', { start: 4 }]], false, undefined]);
+
+});
+
+test('a placement with an in-point shows its layers and keys from that frame on', () => {
+  // The card's title runs over its frames 5 to 25 and has keys at its own frames 0 and 4.
+  const snapshot = structuredClone(doc);
+  snapshot.placements[1] = { ...snapshot.placements[1], in: 7 };
+  const c = new TimelineController(snapshot, () => {});
+  c.resize(810, 360);
+  c.enter('V1:card@100');
+  c.toggleLayer('layer/0');
+  const rows = c.layout().rows;
+  // Seven frames of the definition lie before the placement, so everything is seven frames earlier
+  // and what falls before film frame 100 is not shown.
+  assert.deepEqual(rows.find(row => row.id === 'layer/0')!.range, [100, 118]);
+  assert.deepEqual(rows.find(row => row.id === 'layer/0/t0')!.keys.map(key => key.frame), [102]);
+  c.enter('V1:card@0');
+  c.toggleLayer('layer/0');
+  assert.deepEqual(c.layout().rows.find(row => row.id === 'layer/0')!.range, [5, 25]);
+  assert.deepEqual(c.layout().rows.find(row => row.id === 'layer/0/t0')!.keys.map(key => key.frame), [5, 9]);
+});
+
+test('the end of an overlay or sound is a handle that trims it under the pointer', async () => {
+  const snapshot = structuredClone(doc);
+  snapshot.placements.push(
+    { path: 'V2:badge@20', name: 'badge', track: 'V2', local: [20, 60], project: [20, 60] },
+    { path: 'V2:badge@120', name: 'badge', track: 'V2', local: [120, 150], project: [120, 150] },
+  );
+  const state: EditorState = {
+    sessionId: 'session', revision: 0, hudVersion: 0, frame: 5, scope: 'root',
+    selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
+    placementMove: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+  };
+  const calls: unknown[][] = [];
+  const record = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]); };
+  let settle = () => {};
+  const settled = (name: string) => () => {
+    calls.push([name]);
+    return new Promise<void>(resolve => { settle = resolve; });
+  };
+  const seeks: SeekIntent[] = [];
+  const c = new TimelineController(snapshot, seek => seeks.push(seek), undefined, {
+    select: record('select'), enterScope: record('enterScope'), setTrackEnabled: record('track'),
+    beginPlacementMove: record('begin'), updatePlacementMove: record('update'),
+    finishPlacementMove: settled('finish'), cancelPlacementMove: settled('cancel'),
+  });
+  c.resize(810, 360);
+  c.setEditorState(state);
+  const take = () => calls.splice(0).filter(([name]) => name !== 'select');
+  const row = () => c.layout().rows.find(item => item.id === 'lane/V2')!;
+  const y = row().top + 4;
+  const badge = () => row().clips.toSorted((a, b) => a.x - b.x)[0];
+  const end = () => (badge().right - c.frameToX(0)) / 4;
+  const edge = c.frameToX(60) - 3;
+
+  // Only the last few pixels of the clip are the handle, and the base picture has none.
+  assert.equal(c.hitTest(edge, y)?.kind, 'edge');
+  assert.equal(c.hitTest(c.frameToX(60) - 10, y)?.kind, 'clip');
+  assert.equal(c.hitTest(c.frameToX(50) - 3, c.layout().rows[0].top + 4)?.kind, 'clip');
+
+  // Pressing the handle selects without moving the playhead. The edge then follows the pointer.
+  c.pointerDown(edge, y);
+  assert.deepEqual([calls.splice(0), seeks, c.cursor], [[['select', { kind: 'placement', occurrence: 'V2:badge@20' }]], [], 5]);
+  c.pointerMove(edge - 40);
+  assert.deepEqual([take(), c.trimming, end(), badge().grow, c.cursor],
+    [[['begin', 'V2:badge@20', 'end'], ['update', { end: 50 }]], true, 50, -10, 49]);
+  // It stops at the next clip on its lane and one frame after its own start.
+  c.pointerMove(edge + 1000);
+  c.pointerMove(edge - 1000);
+  assert.deepEqual([take(), end(), c.cursor], [[['update', { end: 120 }], ['update', { end: 21 }]], 21, 20]);
+
+  // An older answer from the engine does not pull the playhead off the edge.
+  c.setEditorState({ ...state, hudVersion: 1, frame: 49,
+    placementMove: { kind: 'trim', occurrence: 'V2:badge@20', from: 60, range: [21, 120] } });
+  assert.equal(c.cursor, 20);
+  c.pointerUp(edge - 80);
+  assert.deepEqual([take(), c.dragging, end()], [[['update', { end: 40 }], ['finish']], false, 40]);
+  // The engine accepts the end. The clip no longer needs its own drawing.
+  const next = structuredClone(snapshot);
+  Object.assign(next.placements[2], { local: [20, 40], project: [20, 40] });
+  c.replace(next, undefined, 'V2:badge@20');
+  c.setEditorState({ ...state, hudVersion: 2, frame: 39 });
+  settle();
+  await Promise.resolve().then(() => {});
+  assert.deepEqual([end(), badge().grow, c.cursor], [40, undefined, 39]);
+
+  // Escape draws the old end again while the engine restores it.
+  c.pointerDown(c.frameToX(40) - 3, y);
+  c.pointerMove(c.frameToX(40) + 37);
+  assert.equal(c.keyboard('Escape'), true);
+  assert.deepEqual([take(), end()], [[['begin', 'V2:badge@20', 'end'], ['update', { end: 50 }], ['cancel']], 40]);
+});
+
+test('a pressed shot lifts, the others make room, and it drops into the nearest gap', async () => {
+  const shot = (name: string, start: number, end: number) =>
+    ({ path: `V1:${name}@${start}`, name, track: 'V1', local: [start, end], project: [start, end] }) as Inspection['placements'][number];
+  const film = (...placements: Inspection['placements']): Inspection =>
+    ({ name: 'Film', fps: [30, 1], duration: 150, definitions: {}, placements });
+  const state: EditorState = {
+    sessionId: 'session', revision: 0, hudVersion: 0, frame: 0, scope: 'root',
+    selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
+    placementMove: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+  };
+  const calls: unknown[][] = [];
+  const record = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]); };
+  let settle = () => {};
+  const settled = (name: string) => () => {
+    calls.push([name]);
+    return new Promise<void>(resolve => { settle = resolve; });
+  };
+  const c = new TimelineController(
+    film(shot('a', 0, 30), shot('b', 30, 90), shot('c', 90, 150),
+      { path: 'V2:badge@20', name: 'badge', track: 'V2', local: [20, 60], project: [20, 60] }),
+    () => {}, undefined, {
+      select: record('select'), enterScope: record('enterScope'), setTrackEnabled: record('track'),
+      beginPlacementMove: record('begin'), updatePlacementMove: record('update'),
+      finishPlacementMove: settled('finish'), cancelPlacementMove: settled('cancel'),
+    });
+  c.resize(810, 360);
+  c.setEditorState(state);
+  const take = () => calls.splice(0).filter(([name]) => name !== 'select');
+  const rows = () => c.layout().rows;
+  const y = rows().find(row => row.id === 'lane/V1')!.top + 4;
+  // Each shot as drawn: its first frame, and whether it is the one in the hand.
+  const drawn = () => Object.fromEntries(rows().find(row => row.id === 'lane/V1')!.clips
+    .map(clip => [clip.placement.name, clip.lifted ? [c.frameAt(clip.x), 'lifted'] : c.frameAt(clip.x)]));
+  const grab = c.frameToX(10);
+
+  // Short of the next gap the lifted shot floats and nothing else has moved.
+  c.pointerDown(grab, y);
+  c.pointerMove(grab + 60);
+  assert.deepEqual([take(), drawn()], [[['begin', 'V1:a@0']], { a: [15, 'lifted'], b: 30, c: 90 }]);
+  // Nearer the gap after `b`: `b` closes up at once, before the engine has moved anything.
+  c.pointerMove(grab + 140);
+  assert.deepEqual([take(), drawn()], [[['update', { index: 1 }]], { a: [35, 'lifted'], b: 0, c: 90 }]);
+  assert.equal(rows().find(row => row.id === 'lane/V1')!.clips.at(-1)!.placement.name, 'a');
+  // The overlay keeps its film time.
+  assert.equal(c.frameAt(rows().find(row => row.id === 'lane/V2')!.clips[0].x), 20);
+
+  // The engine accepts the step. Nothing on screen moves.
+  c.replace(film(shot('b', 0, 60), shot('a', 60, 90), shot('c', 90, 150)), undefined, 'V1:a@60');
+  assert.deepEqual(drawn(), { a: [35, 'lifted'], b: 0, c: 90 });
+  c.pointerMove(grab + 1000);
+  assert.deepEqual([take(), drawn()], [[['update', { index: 2 }]], { a: [120, 'lifted'], b: 0, c: 60 }]);
+  c.pointerMove(grab + 420);
+  assert.deepEqual([take(), drawn()], [[], { a: [105, 'lifted'], b: 0, c: 60 }]);
+
+  // On release it drops into the open gap and holds there until the engine has it.
+  c.pointerUp(grab + 420);
+  assert.deepEqual([take(), c.dragging, drawn()], [[['finish']], false, { a: [120, 'lifted'], b: 0, c: 60 }]);
+  c.replace(film(shot('b', 0, 60), shot('c', 60, 120), shot('a', 120, 150)), undefined, 'V1:a@120');
+  settle();
+  await Promise.resolve().then(() => {});
+  assert.deepEqual(drawn(), { a: 120, b: 0, c: 60 });
+
+  // Escape opens the first gap again while the engine restores the order.
+  c.pointerDown(c.frameToX(130), y);
+  c.pointerMove(c.frameToX(130) - 400);
+  assert.deepEqual([take(), drawn()], [[['begin', 'V1:a@120'], ['update', { index: 0 }]], { a: [20, 'lifted'], b: 30, c: 90 }]);
+  assert.equal(c.keyboard('Escape'), true);
+  assert.deepEqual([take(), drawn()], [[['cancel']], { a: [120, 'lifted'], b: 0, c: 60 }]);
+  settle();
+  await Promise.resolve().then(() => {});
+
+  // A scope with a single shot has nowhere to move it.
+  const alone = new TimelineController(film(shot('a', 0, 150)), () => {}, undefined, {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove: record('begin'), updatePlacementMove: record('update'),
+    finishPlacementMove: record('finish'), cancelPlacementMove: record('cancel'),
+  });
+  alone.resize(810, 360);
+  alone.pointerDown(alone.frameToX(10), y);
+  alone.pointerMove(alone.frameToX(100));
+  alone.pointerUp(alone.frameToX(100));
+  assert.deepEqual([take(), alone.dragging], [[], false]);
 });
 
 test('drag keeps an immediate cursor and commits a clamped exact release', () => {

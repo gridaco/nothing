@@ -1,10 +1,10 @@
 # Authored cameras and editorial cuts
 
-A named camera describes a viewpoint in one picture detail. A cut selects a viewpoint for **one placement** of that picture. The project master exposes the cuts alongside the rest of the edit. Two placements can reuse the same artwork and camera animation with different cut schedules. [Master format and camera resolution](../../../engine/tests/camera.rs)
+A named camera describes a viewpoint in one picture detail. A cut selects a viewpoint for **one placement** of that picture. The index exposes the cuts alongside the rest of the edit. Two placements can reuse the same artwork and camera animation with different cut schedules. [Master format and camera resolution](../../../engine/tests/camera.rs)
 
 ## Placement-owned cuts
 
-From the Signal Atlas master, with times in project-rate frames:
+From the Signal Atlas index, with times in project-rate frames:
 
 ```text
 [128,192) V1 survey
@@ -14,7 +14,7 @@ From the Signal Atlas master, with times in project-rate frames:
 [128,192) V2 transmission
 ```
 
-The survey detail declares `<camera id="wide"/>` and `<camera id="detail" center-x="608" center-y="263" zoom="1.22"/>`. At frame 140 the detail camera takes over, the survey animation reaches its local frame 12, and the V2 transmission stays in output coordinates. The earlier use of the same survey has its own framing. [Survey artwork](../../../examples/signal-atlas/sequences/survey.xml) · [Master](../../../examples/signal-atlas/project.proj)
+The survey detail declares `<camera id="wide"/>` and `<camera id="detail" center-x="608" center-y="263" zoom="1.22"/>`. At frame 140 the detail camera takes over, the survey animation reaches its local frame 12, and the V2 transmission stays in output coordinates. The earlier use of the same survey has its own framing. [Survey artwork](../../../examples/signal-atlas/survey.xml) · [Master](../../../examples/signal-atlas/composition.n4)
 
 - Declare cameras as direct children of the picture's XML sequence. IDs are unique within that detail. Two different details may use the same ID. Declaration order has no effect on painting or camera selection.
 - A supplied `CAM` schedule covers its parent V1 placement exactly once, using contiguous half-open intervals in placement-local frames. Every ID resolves in that placement's detail. Gaps, overlap and unresolved IDs fail validation. A placement without a schedule uses the detail's static `camera` attribute, or identity framing when omitted.
@@ -24,7 +24,7 @@ The survey detail declares `<camera id="wide"/>` and `<camera id="detail" center
 
 An orthographic camera uses a center in logical project pixels, a positive zoom and a signed clockwise roll in degrees. Defaults are the project center, zoom 1 and roll 0. With project dimensions `W × H`, center `c`, zoom `z` and roll `r`, point `p` appears at `(W/2,H/2) + z × R(−r) × (p−c)` in a Y-down canvas. Panning right moves the artwork left. A preview drawn at half resolution shows the same logical region.
 
-A perspective camera adds vertical field of view, position in meters and rotation in degrees. Objects in one `<scene3d>` share its depth space. A scene filter can use resolved color and named object mattes before subsequent graphics are composited. The Field Unit project cuts between three views of one model. [Camera and scene syntax](sequence-xml.md#named-cameras) · [Field Unit master](../../../examples/field-unit/project.proj)
+A perspective camera adds vertical field of view, position in meters and rotation in degrees. Objects in one `<scene3d>` share its depth space. A scene filter can use resolved color and named object mattes before subsequent graphics are composited. The Field Unit project cuts between three views of one model. [Camera and scene syntax](sequence-xml.md#named-cameras) · [Field Unit master](../../../examples/field-unit/composition.n4)
 
 ## Rendering and editor ownership
 

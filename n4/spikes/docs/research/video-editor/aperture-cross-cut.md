@@ -4,7 +4,7 @@ A rectangular window over a moving picture involves three independent edits. Wid
 
 ## A window over moving artwork
 
-An isolated group owns its mask. Use an editable rectangle inside the mask and place the picture inside the group. The compositor combines the children before applying coverage. A held window can crop a moving picture, and an animated window can reveal a stationary picture. Painted and masking rectangles share the same evaluated contour. Signal Atlas uses a rounded mask over the relief image and survey line, so a radius edit changes a single edge shared by both. [Survey source](../../../examples/signal-atlas/sequences/survey.xml) · [Geometry evaluation](../../../engine/src/render/rect.rs)
+An isolated group owns its mask. Use an editable rectangle inside the mask and place the picture inside the group. The compositor combines the children before applying coverage. A held window can crop a moving picture, and an animated window can reveal a stationary picture. Painted and masking rectangles share the same evaluated contour. Signal Atlas uses a rounded mask over the relief image and survey line, so a radius edit changes a single edge shared by both. [Survey source](../../../examples/signal-atlas/survey.xml) · [Geometry evaluation](../../../engine/src/render/rect.rs)
 
 ## A placement across a cut
 

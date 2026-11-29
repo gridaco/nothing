@@ -21,7 +21,7 @@ fn tracer() -> bool {
 
 fn project(root: &Path, screen: &str, caption: &str, key_x: f32) -> Result<Project> {
     let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/field-unit/assets");
-    fs::create_dir_all(root.join("sequences"))?;
+    fs::create_dir_all(root)?;
     fs::create_dir_all(root.join("assets"))?;
     for name in ["field.usdc", "N4GridSans.ttf"] {
         if !root.join("assets").join(name).exists() {
@@ -35,11 +35,11 @@ fn project(root: &Path, screen: &str, caption: &str, key_x: f32) -> Result<Proje
         ""
     };
     fs::write(
-        root.join("project.proj"),
-        "project traced fps 24/1 size 160x90\n[0,2) V1 shot\n[0,2) V2 caption\n",
+        root.join("composition.n4"),
+        "composition fps 24/1 size 160x90\n[0,2) V1 shot\n[0,2) V2 caption\n",
     )?;
     fs::write(
-        root.join("sequences/shot.xml"),
+        root.join("shot.xml"),
         format!(
             r##"<sequence background="#0e1011" camera="close">
   <camera id="close" projection="perspective" position="0.15 0.118 0.215" rotation="-14.9 34.3 0" fov-y="27"/>
@@ -60,7 +60,7 @@ fn project(root: &Path, screen: &str, caption: &str, key_x: f32) -> Result<Proje
         ),
     )?;
     fs::write(
-        root.join("sequences/caption.xml"),
+        root.join("caption.xml"),
         format!(
             r##"<sequence><text name="Caption" position="6 70" font="assets/N4GridSans.ttf" size="12" width="150" fill="#ffffff"><copy>{caption}</copy></text></sequence>"##
         ),

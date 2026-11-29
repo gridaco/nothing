@@ -108,17 +108,22 @@ impl Drop for Client {
 #[test]
 fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
     let directory = tempfile::tempdir()?;
-    let master = directory.path().join("project.proj");
-    let sequences = directory.path().join("sequences");
+    let master = directory.path().join("composition.n4");
+    let folder = directory.path().to_path_buf();
     let original = concat!(
-        "project editor fps 24/1 size 64x36\r\n",
+        "composition fps 24/1 size 64x36\r\n",
         "# Keep the review notes and repeated overlays.\r\n",
         "[0,4) V1 plate\r\n[0,4) V2 badge\r\n",
-        "[4,8) V1 section\r\n  [0,4) V1 plate\r\n  [0,4) V2 nested\r\n",
+        "[4,8) V1 section\r\n",
         "[8,12) V1 plate\r\n[8,12) V2 badge\r\n",
     );
     fs::write(&master, original)?;
-    fs::create_dir(&sequences)?;
+    // The section is a composition of its own, which places files of the film.
+    fs::create_dir_all(folder.join("section"))?;
+    fs::write(
+        folder.join("section/composition.n4"),
+        "composition fps 24/1 size 64x36\r\n[0,4) V1 ../plate\r\n[0,4) V2 ../nested\r\n",
+    )?;
     for (name, color) in [
         ("plate", "#ff0000"),
         ("badge", "#00ff00"),
@@ -130,7 +135,7 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
             ""
         };
         fs::write(
-            sequences.join(format!("{name}.xml")),
+            folder.join(format!("{name}.xml")),
             format!(
                 r#"<sequence{background}><rect x="4" y="4" width="24" height="16" fill="{color}"/></sequence>"#
             ),
@@ -164,12 +169,12 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
     let placement = client.run(json!({
         "op":"select", "revision":revision, "target":{"kind":"placement","occurrence":"V2:badge@0"}
     }))?;
-    assert_eq!(placement["selectionSource"]["file"], "project.proj");
+    assert_eq!(placement["selectionSource"]["file"], "composition.n4");
     let picked = client.run(json!({
         "op":"selectAt", "revision":revision, "frame":2, "point":[10,8]
     }))?;
     assert_eq!(picked["selection"], selected);
-    assert_eq!(picked["selectionSource"]["file"], "sequences/badge.xml");
+    assert_eq!(picked["selectionSource"]["file"], "badge.xml");
     client.run(json!({"op":"clearSelection"}))?;
     client.run(json!({"op":"select", "revision":revision, "target":selected}))?;
     let state = client.state()?;
@@ -299,7 +304,7 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
         "op":"selectAt", "revision":reloaded["revision"], "frame":2, "point":[10,8]
     }))?;
     assert_eq!(picked["selection"]["occurrence"], "V1:plate@0");
-    let plate = sequences.join("plate.xml");
+    let plate = folder.join("plate.xml");
     let artwork = fs::read_to_string(&plate)?;
     let rect = artwork
         .split_once("<rect")

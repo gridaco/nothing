@@ -37,6 +37,7 @@ function range(value: unknown): boolean {
 function placement(value: unknown): boolean {
   return object(value) && typeof value.name === 'string' && typeof value.path === 'string' &&
     typeof value.track === 'string' && range(value.local) && range(value.project) &&
+    (value.in === undefined || Number.isSafeInteger(value.in) && Number(value.in) > 0) &&
     (value.enabled === undefined || typeof value.enabled === 'boolean') &&
     (value.definition === undefined || typeof value.definition === 'string') &&
     (value.children === undefined || Array.isArray(value.children) && value.children.every(placement));
@@ -162,7 +163,13 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
         typeof track.scope === 'string' && typeof track.track === 'string' &&
         typeof track.enabled === 'boolean' && typeof track.editable === 'boolean'))
     return false;
-  const { selection, selections, selectionSource, hud, marquee, hover } = value;
+  const { selection, selections, selectionSource, hud, marquee, hover, placementMove } = value;
+  if (placementMove !== null && !(object(placementMove) && typeof placementMove.occurrence === 'string' &&
+      ['slide', 'reorder', 'trim'].includes(String(placementMove.kind)) &&
+      Number.isSafeInteger(placementMove.from) && Array.isArray(placementMove.range) &&
+      placementMove.range.length === 2 && placementMove.range.every(Number.isSafeInteger) &&
+      0 <= placementMove.range[0] && placementMove.range[0] <= placementMove.range[1]))
+    return false;
   return Array.isArray(selections) && selections.every(editorTarget) &&
     (selections.length === 0 ? selection === null : editorTarget(selection) && sameEditorTarget(selection, selections[0])) &&
     (selectionSource === null || object(selectionSource) && typeof selectionSource.file === 'string' &&
@@ -177,6 +184,9 @@ function validateEditorResult(
   let valid;
   switch (command.op) {
     case 'setTrackEnabled':
+    case 'movePlacement':
+    case 'updatePlacementMove':
+    case 'cancelPlacementMove':
     case 'undo':
     case 'redo':
     case 'reload':

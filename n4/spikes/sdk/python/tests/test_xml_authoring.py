@@ -16,10 +16,9 @@ class XmlAuthoringTests(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        (self.root / "sequences").mkdir()
-        self.path = self.root / "sequences/title.xml"
-        self.master = self.root / "project.proj"
-        self.master.write_text("project test fps 30/1 size 128x128\n[0,12) V1 title\n")
+        self.path = self.root / "title.xml"
+        self.master = self.root / "composition.n4"
+        self.master.write_text("composition fps 30/1 size 128x128\n[0,12) V1 title\n")
         shutil.copy(ENGINE / "fixtures/fonts/N4GridSans.ttf", self.root / "font.ttf")
         self.copy = "A<&> \nB\rC "
         title = label("Title", self.copy, font="font.ttf", width=100, size=16)
@@ -87,7 +86,7 @@ class XmlAuthoringTests(unittest.TestCase):
         self.assertEqual(decode(encode_sequence(doc)), doc)
 
     def test_editing_a_camera_preserves_placement_cuts_and_independent_axes(self):
-        master = b"project test fps 30/1 size 128x128\n[0,12) V1 title\n  [0,5) CAM wide\n  [5,12) CAM close\n"
+        master = b"composition fps 30/1 size 128x128\n[0,12) V1 title\n  [0,5) CAM wide\n  [5,12) CAM close\n"
         self.master.write_bytes(master)
         self.path.write_bytes(b'<sequence background="#121212" camera="wide">'
                               b'<camera id="wide"/><camera id="close" projection="perspective" '
@@ -159,7 +158,7 @@ class XmlAuthoringTests(unittest.TestCase):
 
     def test_source_blur_on_footage_edits_on_its_own_clock(self):
         shutil.copy(ENGINE / "fixtures/numbered.mkv", self.root / "camera.mkv")
-        self.master.write_text("project test fps 30/1 size 641x360\n[0,12) V1 title\n")
+        self.master.write_text("composition fps 30/1 size 641x360\n[0,12) V1 title\n")
         original = (
             b'<sequence source="camera.mkv" source-in="7"><footage name="Plate">'
             b'<source-blur sigma="20"><focus-band half-width="3.5" feather="2">'
@@ -254,7 +253,7 @@ class XmlAuthoringTests(unittest.TestCase):
 
     def test_edit_footage_sequence_preserves_source_and_in_point(self):
         shutil.copy(ENGINE / "fixtures/numbered.mkv", self.root / "camera & sound.mkv")
-        self.master.write_text("project test fps 30/1 size 641x360\n[0,12) V1 title\n")
+        self.master.write_text("composition fps 30/1 size 641x360\n[0,12) V1 title\n")
         original = b'<sequence source="camera &amp; sound.mkv" source-in="7" />\n'
         self.path.write_bytes(original)
         seq = self.sequence()

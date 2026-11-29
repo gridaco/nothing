@@ -14,13 +14,13 @@ const CUT: &str = "[0,4) V1 art\n  [0,2) CAM wide\n  [2,4) CAM tight\n[0,8) V2 h
 
 fn setup(art: &str, rows: &str) -> Result<TempDir> {
     let dir = tempfile::tempdir()?;
-    let seq = dir.path().join("sequences");
-    fs::create_dir(&seq)?;
+    let seq = dir.path().to_path_buf();
+    fs::create_dir_all(&seq)?;
     fs::write(seq.join("art.xml"), art)?;
     fs::write(seq.join("hud.xml"), HUD)?;
     fs::write(
-        dir.path().join("project.proj"),
-        format!("project film fps 30/1 size 64x32\n{rows}"),
+        dir.path().join("composition.n4"),
+        format!("composition fps 30/1 size 64x32\n{rows}"),
     )?;
     Ok(dir)
 }
@@ -140,12 +140,12 @@ fn camera_cuts_belong_to_placements_and_resolve_local_ids() -> Result<()> {
         (
             ART.to_owned(),
             CUT.replace("V2 hud", "V2 hud\n  [0,8) CAM wide"),
-            "CAM must belong to a V1",
+            "a camera cut is indented under its V1 row",
         ),
         (
             ART.to_owned(),
             CUT.replace("  [2,4) CAM tight", "  [2,4) V1 art"),
-            "both camera cuts and a nested edit",
+            "by placing a composition folder",
         ),
         (
             ART.replace("center-x=\"72\"", "zoom=\"0\""),

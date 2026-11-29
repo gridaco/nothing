@@ -208,13 +208,28 @@ fn picture_damage(
         new_start = new_end;
     }
     for (index, (before, after)) in old.overlays.iter().zip(overlays).enumerate() {
-        if (before.enabled || after.enabled)
-            && (before != after || changed.contains(&InputOwner::Overlay(index)))
-        {
-            ranges.extend([
-                [before.start, before.start + before.duration],
-                [after.start, after.start + after.duration],
-            ]);
+        let resource = changed.contains(&InputOwner::Overlay(index));
+        if (before.enabled || after.enabled) && (before != after || resource) {
+            // Artwork runs on the placement's own clock from its first frame, so
+            // another end changes the picture only where the placement stops or goes on.
+            let only_end = !resource
+                && before.detail == after.detail
+                && before.start == after.start
+                && before.inpoint == after.inpoint
+                && before.enabled == after.enabled
+                && before.graphics == after.graphics;
+            if only_end {
+                let ends = [before.duration, after.duration];
+                ranges.push([
+                    before.start + ends[0].min(ends[1]),
+                    before.start + ends[0].max(ends[1]),
+                ]);
+            } else {
+                ranges.extend([
+                    [before.start, before.start + before.duration],
+                    [after.start, after.start + after.duration],
+                ]);
+            }
         }
     }
     OutputDamage::from_ranges(ranges, duration)
@@ -229,6 +244,7 @@ fn same_shot_artwork(before: &Shot, after: &Shot) -> bool {
         source,
         source_in,
         duration: _,
+        inpoint,
         background,
         graphics,
     } = after;
@@ -236,6 +252,7 @@ fn same_shot_artwork(before: &Shot, after: &Shot) -> bool {
         && before.camera == *camera
         && before.source == *source
         && before.source_in == *source_in
+        && before.inpoint == *inpoint
         && before.background == *background
         && before.graphics == *graphics
 }
@@ -255,7 +272,8 @@ fn compare_cuts(before: &Shot, after: &Shot, origin: u32, ranges: &mut Vec<[u32;
     boundaries.dedup();
     for ends in boundaries.windows(2) {
         let start = ends[0];
-        if before.camera_at(start) != after.camera_at(start) {
+        // Both shots share an in-point here, and their clocks start at it.
+        if before.camera_at(start + before.inpoint) != after.camera_at(start + after.inpoint) {
             ranges.push([origin + start, origin + ends[1]]);
         }
     }
@@ -322,15 +340,23 @@ mod tests {
         }
     }
 
+    /// A composition folder in the film, whose rows place the film's own files.
+    fn nest(root: &Path, name: &str, rows: &str) -> Result<std::path::PathBuf> {
+        let index = root.join(name).join("composition.n4");
+        fs::create_dir_all(root.join(name))?;
+        fs::write(&index, format!("composition fps 30/1 size 64x36\n{rows}"))?;
+        Ok(index)
+    }
+
     #[test]
     fn nested_shared_detail_and_same_path_media_edits_preserve_gaps() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let root = directory.path();
-        fs::create_dir(root.join("sequences"))?;
-        let master = root.join("project.proj");
-        let title = root.join("sequences/title.xml");
+        fs::create_dir_all(root)?;
+        let master = root.join("composition.n4");
+        let title = root.join("title.xml");
         let blank = r##"<sequence background="#ffffff"/>"##;
-        fs::write(root.join("sequences/blank.xml"), blank)?;
+        fs::write(root.join("blank.xml"), blank)?;
         fs::write(
             &title,
             r##"<sequence background="#000000"><g><image source="poster.png"/></g></sequence>"##,
@@ -338,10 +364,11 @@ mod tests {
         fs::write(root.join("poster.png"), "old")?;
         fs::write(
             &master,
-            "project test fps 30/1 size 64x36\n[0,5) V1 blank\n[5,10) V1 title\n[10,21) V1 nested\n  [0,6) V1 blank\n  [6,11) V1 title\n[21,26) V1 blank\n",
+            "composition fps 30/1 size 64x36\n[0,5) V1 blank\n[5,10) V1 title\n[10,21) V1 nested\n[21,26) V1 blank\n",
         )?;
+        nest(root, "nested", "[0,6) V1 ../blank\n[6,11) V1 ../title\n")?;
         let a = ProjectInputs::load(root)?;
-        fs::write(root.join("sequences/blank.xml"), format!("  {blank}\n"))?;
+        fs::write(root.join("blank.xml"), format!("  {blank}\n"))?;
         let formatted = ProjectInputs::load(root)?;
         assert_eq!(
             timeline(&a, &formatted),
@@ -389,21 +416,18 @@ mod tests {
     fn gain_and_shared_source_have_independent_output_ranges() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        fs::create_dir(root.join("sequences"))?;
+        fs::create_dir_all(root)?;
         fs::write(root.join("media.mov"), "one")?;
         fs::write(
-            root.join("project.proj"),
-            "project test fps 30000/1001 size 64x36\n[0,4) V1 video\n[1,3) A1 mix\n[4,10) V1 blank\n[7,9) A1 mix\n",
+            root.join("composition.n4"),
+            "composition fps 30000/1001 size 64x36\n[0,4) V1 video\n[1,3) A1 mix\n[4,10) V1 blank\n[7,9) A1 mix\n",
         )?;
+        fs::write(root.join("video.json"), r#"{"source":"media.mov"}"#)?;
         fs::write(
-            root.join("sequences/video.json"),
-            r#"{"source":"media.mov"}"#,
-        )?;
-        fs::write(
-            root.join("sequences/blank.xml"),
+            root.join("blank.xml"),
             r##"<sequence background="#ffffff"/>"##,
         )?;
-        let score = root.join("sequences/mix.json");
+        let score = root.join("mix.json");
         let write_gain = |gain| {
             fs::write(
                 &score,
@@ -465,16 +489,16 @@ mod tests {
     fn rolling_a_camera_cut_affects_only_its_changed_selection() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        fs::create_dir(root.join("sequences"))?;
+        fs::create_dir_all(root)?;
         fs::write(
-            root.join("sequences/shot.xml"),
+            root.join("shot.xml"),
             r##"<sequence background="#ffffff" camera="wide"><camera id="wide" projection="orthographic"/><camera id="close" projection="orthographic" zoom="2"/></sequence>"##,
         )?;
         let write_cut = |cut| {
             fs::write(
-                root.join("project.proj"),
+                root.join("composition.n4"),
                 format!(
-                    "project test fps 24/1 size 64x36\n[0,10) V1 shot\n[10,20) V1 shot\n  [0,{cut}) CAM wide\n  [{cut},10) CAM close\n"
+                    "composition fps 24/1 size 64x36\n[0,10) V1 shot\n[10,20) V1 shot\n  [0,{cut}) CAM wide\n  [{cut},10) CAM close\n"
                 ),
             )
         };
@@ -505,28 +529,64 @@ mod tests {
     }
 
     #[test]
-    fn moving_an_overlay_touches_old_and_new_spans_and_clock_changes_drop_everything() -> Result<()>
-    {
+    fn a_slid_overlay_keeps_other_thumbnails_and_clock_changes_drop_everything() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        fs::create_dir(root.join("sequences"))?;
+        fs::create_dir_all(root)?;
         fs::write(
-            root.join("sequences/bed.xml"),
+            root.join("bed.xml"),
             r##"<sequence background="#ffffff"/>"##,
         )?;
         fs::write(
-            root.join("sequences/card.xml"),
+            root.join("card.xml"),
             r##"<sequence><rect width="10" height="5" fill="#001122"/></sequence>"##,
         )?;
-        let master = root.join("project.proj");
-        let initial = "project test fps 30/1 size 64x36\n[0,20) V1 bed\n[2,5) V2 card\n";
+        let master = root.join("composition.n4");
+        let initial = "composition fps 30/1 size 64x36\n[0,20) V1 bed\n[2,5) V2 card\n";
         fs::write(&master, initial)?;
         let old = ProjectInputs::load(root)?;
         let moved = initial.replace("[2,5)", "[9,12)");
         fs::write(&master, &moved)?;
         let new = ProjectInputs::load(root)?;
-        assert_eq!(timeline(&old, &new), TimelineChange::Unknown);
-        assert!(!timeline(&old, &new).preserves_thumbnail("V1:bed@0", 12));
+        // The overlay is the same placement at a new address. The base picture's
+        // own samples never included it.
+        let slid = entry("V2:card@9", &[[9, 12]]);
+        assert_eq!(
+            timeline(&old, &new),
+            TimelineChange::Known {
+                occurrences: vec![slid.clone()],
+                thumbnails: vec![slid],
+            }
+        );
+        assert!(timeline(&old, &new).preserves_thumbnail("V1:bed@0", 12));
+        assert!(!timeline(&old, &new).preserves_thumbnail("V2:card@9", 10));
+        // Moved and resized at once is no longer the same placement.
+        fs::write(&master, initial.replace("[2,5)", "[9,13)"))?;
+        assert_eq!(
+            timeline(&old, &ProjectInputs::load(root)?),
+            TimelineChange::Unknown
+        );
+        // A longer tail damages only the frames it adds, in the picture and in its own samples.
+        fs::write(&master, initial.replace("[2,5)", "[2,9)"))?;
+        let longer = ProjectInputs::load(root)?;
+        assert_eq!(
+            timeline(&old, &longer),
+            TimelineChange::Known {
+                occurrences: vec![entry("V2:card@2", &[[2, 9]])],
+                thumbnails: vec![entry("V2:card@2", &[[5, 9]])],
+            }
+        );
+        assert_eq!(compare(&old, &longer).picture, ranges(&[[5, 9]]));
+        // A shorter one keeps every sample it still has.
+        assert_eq!(
+            timeline(&longer, &old),
+            TimelineChange::Known {
+                occurrences: vec![entry("V2:card@2", &[[2, 5]])],
+                thumbnails: vec![],
+            }
+        );
+        assert_eq!(compare(&longer, &old).picture, ranges(&[[5, 9]]));
+        fs::write(&master, &moved)?;
         assert_eq!(
             compare(&old, &new),
             ProjectDamage {
@@ -539,6 +599,231 @@ mod tests {
             compare(&new, &ProjectInputs::load(root)?),
             ProjectDamage::all()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn a_nested_slide_past_other_lanes_damages_its_ancestor_where_it_was_and_is() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        fs::create_dir_all(root)?;
+        fs::write(root.join("tone.wav"), "pcm")?;
+        fs::write(
+            root.join("plate.xml"),
+            r##"<sequence background="#ffffff"/>"##,
+        )?;
+        fs::write(
+            root.join("card.xml"),
+            r##"<sequence><rect width="10" height="5" fill="#112233"/></sequence>"##,
+        )?;
+        fs::write(
+            root.join("cue.json"),
+            r#"{"source":"tone.wav","source_in_sample":0}"#,
+        )?;
+        let master = root.join("composition.n4");
+        let initial = "composition fps 30/1 size 64x36\n[0,30) V1 parent\n[0,4) A1 cue\n";
+        fs::write(&master, initial)?;
+        let parent = nest(
+            root,
+            "parent",
+            "[0,10) V1 ../plate\n[2,6) V2 ../card\n[10,30) V1 ../plate\n",
+        )?;
+        let old = ProjectInputs::load(root)?;
+        // The row is the parent's own. It moves behind the second shot of its scope.
+        let moved = crate::project::move_placement(&fs::read(&parent)?, "V2:card@2", 20)?;
+        assert_eq!(
+            String::from_utf8(moved.bytes.clone())?,
+            "composition fps 30/1 size 64x36\n[0,10) V1 ../plate\n[10,30) V1 ../plate\n[20,24) V2 ../card\n"
+        );
+        fs::write(&parent, &moved.bytes)?;
+        let new = ProjectInputs::load(root)?;
+        let leaf = entry("V1:parent@0/V2:card@20", &[[20, 24]]);
+        assert_eq!(
+            timeline(&old, &new),
+            TimelineChange::Known {
+                occurrences: vec![leaf.clone()],
+                thumbnails: vec![entry("V1:parent@0", &[[2, 6], [20, 24]]), leaf],
+            }
+        );
+        let sound = crate::project::move_placement(initial.as_bytes(), "A1:cue@0", 12)?;
+        fs::write(&master, &sound.bytes)?;
+        assert_eq!(
+            timeline(&new, &ProjectInputs::load(root)?),
+            TimelineChange::Known {
+                occurrences: vec![entry("A1:cue@12", &[[12, 16]])],
+                thumbnails: vec![],
+            }
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn reordered_shots_keep_their_identity_and_name_only_what_changed_place() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        fs::create_dir_all(root)?;
+        fs::write(root.join("poster.png"), "old")?;
+        for (name, color) in [("a", "#111111"), ("b", "#222222"), ("c", "#333333")] {
+            fs::write(
+                root.join(format!("{name}.xml")),
+                format!(
+                    r##"<sequence background="{color}"><image source="poster.png"/></sequence>"##
+                ),
+            )?;
+        }
+        fs::write(
+            root.join("card.xml"),
+            r##"<sequence><rect width="10" height="5" fill="#112233"/></sequence>"##,
+        )?;
+        let master = root.join("composition.n4");
+        let initial = "composition fps 30/1 size 64x36\n[0,30) V1 act\n[0,8) V2 card\n[30,40) V1 c\n[40,50) V1 a\n";
+        fs::write(&master, initial)?;
+        let rows = "[0,10) V1 ../a\n[2,6) V2 ../card\n[10,30) V1 ../b\n";
+        let act = nest(root, "act", rows)?;
+        let old = ProjectInputs::load(root)?;
+
+        // Inside the act: the two shots trade places and the act's own samples change.
+        let inner = crate::project::reorder_placement(&fs::read(&act)?, "V1:b@10", 0)?;
+        fs::write(&act, &inner.bytes)?;
+        let swapped = ProjectInputs::load(root)?;
+        let a = entry("V1:act@0/V1:a@20", &[[20, 30]]);
+        let b = entry("V1:act@0/V1:b@0", &[[0, 20]]);
+        let change = timeline(&old, &swapped);
+        assert_eq!(
+            change,
+            TimelineChange::Known {
+                occurrences: vec![a.clone(), b.clone()],
+                thumbnails: vec![entry("V1:act@0", &[[0, 30]]), a, b],
+            }
+        );
+        // The overlay in the act kept its frames, and the shots after the act are untouched.
+        assert!(change.preserves_thumbnail("V1:act@0/V2:card@2", 3));
+        assert!(change.preserves_thumbnail("V1:c@30", 31));
+        assert_eq!(
+            compare(&old, &swapped),
+            ProjectDamage {
+                picture: ranges(&[[0, 30]]),
+                audio: OutputDamage::None
+            }
+        );
+
+        // At the root: the act moves behind `c`, and everything inside it has a new address.
+        nest(root, "act", rows)?;
+        let outer = crate::project::reorder_placement(initial.as_bytes(), "V1:act@0", 1)?;
+        fs::write(&master, &outer.bytes)?;
+        let moved = ProjectInputs::load(root)?;
+        let TimelineChange::Known {
+            occurrences,
+            thumbnails,
+        } = timeline(&old, &moved)
+        else {
+            panic!("a reorder is a known change");
+        };
+        assert_eq!(
+            occurrences,
+            [entry("V1:act@10", &[[10, 40]]), entry("V1:c@0", &[[0, 10]])]
+        );
+        let sampled: Vec<_> = thumbnails
+            .iter()
+            .map(|record| record.path.as_str())
+            .collect();
+        assert_eq!(
+            sampled,
+            [
+                "V1:act@10",
+                "V1:act@10/V1:a@0",
+                "V1:act@10/V1:b@10",
+                "V1:act@10/V2:card@2",
+                "V1:c@0"
+            ]
+        );
+        // The last shot and the root overlay stay where they were.
+        assert!(timeline(&old, &moved).preserves_thumbnail("V1:a@40", 41));
+        assert!(timeline(&old, &moved).preserves_thumbnail("V2:card@0", 1));
+
+        // A reorder together with a changed file cannot say which placement the file belongs to.
+        fs::write(root.join("poster.png"), "new pixels")?;
+        assert_eq!(
+            timeline(&old, &ProjectInputs::load(root)?),
+            TimelineChange::Unknown
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_placement_shorter_than_its_artwork_cuts_it_and_says_so() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        fs::create_dir_all(root)?;
+        fs::write(
+            root.join("bed.xml"),
+            r##"<sequence background="#ffffff"/>"##,
+        )?;
+        // The card's layer is timed for ten frames, inside a group that lives as long as its placement.
+        fs::write(
+            root.join("card.xml"),
+            r##"<sequence><g><rect name="Plate" span="0 10" width="10" height="5" fill="#001122"/></g></sequence>"##,
+        )?;
+        let master = root.join("composition.n4");
+        let full = "composition fps 30/1 size 64x36\n[0,20) V1 bed\n[2,12) V2 card\n";
+        fs::write(&master, full)?;
+        let old = ProjectInputs::load(root)?;
+        assert!(old.0.cut_artwork()?.is_empty());
+        let cut = crate::project::trim_placement(full.as_bytes(), "V2:card@2", 8)?;
+        fs::write(&master, &cut.bytes)?;
+        let new = ProjectInputs::load(root)?;
+        assert_eq!(new.0.project.active_overlays(7).count(), 1);
+        assert_eq!(new.0.project.active_overlays(8).count(), 0);
+        assert_eq!(compare(&old, &new).picture, ranges(&[[8, 12]]));
+        assert_eq!(
+            new.0.cut_artwork()?,
+            ["V2:card@2: Plate is timed to frame 10 and the placement ends at frame 6"]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn another_in_point_is_a_known_change_over_the_whole_placement() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        fs::create_dir_all(root)?;
+        for name in ["bed", "tail"] {
+            fs::write(
+                root.join(format!("{name}.xml")),
+                r##"<sequence background="#ffffff"/>"##,
+            )?;
+        }
+        fs::write(
+            root.join("card.xml"),
+            r##"<sequence><rect width="10" height="5" fill="#001122"/></sequence>"##,
+        )?;
+        let master = root.join("composition.n4");
+        let initial =
+            "composition fps 30/1 size 64x36\n[0,20) V1 bed\n[2,12) V2 card\n[20,30) V1 tail\n";
+        fs::write(&master, initial)?;
+        let old = ProjectInputs::load(root)?;
+        fs::write(&master, initial.replace("V2 card", "V2 card in 4"))?;
+        let overlay = ProjectInputs::load(root)?;
+        let card = entry("V2:card@2", &[[2, 12]]);
+        assert_eq!(
+            timeline(&old, &overlay),
+            TimelineChange::Known {
+                occurrences: vec![card.clone()],
+                thumbnails: vec![card],
+            }
+        );
+        assert_eq!(compare(&old, &overlay).picture, ranges(&[[2, 12]]));
+        fs::write(&master, initial.replace("V1 tail", "V1 tail in 4"))?;
+        let shot = ProjectInputs::load(root)?;
+        let tail = entry("V1:tail@20", &[[20, 30]]);
+        assert_eq!(
+            timeline(&old, &shot),
+            TimelineChange::Known {
+                occurrences: vec![tail.clone()],
+                thumbnails: vec![tail],
+            }
+        );
+        assert_eq!(compare(&old, &shot).picture, ranges(&[[20, 30]]));
         Ok(())
     }
 
@@ -570,19 +855,20 @@ mod tests {
     fn overlay_edit_invalidates_only_its_own_and_ancestor_thumbnails() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        fs::create_dir(root.join("sequences"))?;
+        fs::create_dir_all(root)?;
         fs::write(
-            root.join("project.proj"),
-            "project test fps 30/1 size 64x36\n[0,20) V1 parent\n  [0,20) V1 plate\n  [2,12) V2 card\n[0,20) V2 bug\n",
+            root.join("composition.n4"),
+            "composition fps 30/1 size 64x36\n[0,20) V1 parent\n[0,20) V2 bug\n",
         )?;
+        nest(root, "parent", "[0,20) V1 ../plate\n[2,12) V2 ../card\n")?;
         fs::write(
-            root.join("sequences/plate.xml"),
+            root.join("plate.xml"),
             r##"<sequence background="#ffffff"/>"##,
         )?;
-        let card = root.join("sequences/card.xml");
+        let card = root.join("card.xml");
         let art = r##"<sequence><rect width="10" height="5" fill="#112233"/></sequence>"##;
         fs::write(&card, art)?;
-        fs::write(root.join("sequences/bug.xml"), art)?;
+        fs::write(root.join("bug.xml"), art)?;
         let old = ProjectInputs::load(root)?;
         fs::write(&card, art.replace("#112233", "#445566"))?;
         let new = ProjectInputs::load(root)?;
@@ -604,40 +890,39 @@ mod tests {
     fn root_v2_toggle_preserves_nested_tracks_and_isolated_thumbnails() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        let master = root.join("project.proj");
-        let sequences = root.join("sequences");
-        fs::create_dir(&sequences)?;
+        let master = root.join("composition.n4");
+        let folder = root.to_path_buf();
+        fs::create_dir_all(&folder)?;
         fs::write(
-            sequences.join("plate.xml"),
+            folder.join("plate.xml"),
             r##"<sequence background="#ffffff"/>"##,
         )?;
         fs::write(
-            sequences.join("card.xml"),
+            folder.join("card.xml"),
             r##"<sequence><rect width="10" height="5" fill="#112233"/></sequence>"##,
         )?;
         let original = concat!(
-            "project test fps 30/1 size 64x36  # heading\r\n",
-            "# master note\r\n",
+            "composition fps 30/1 size 64x36  # heading\r\n",
+            "# film note\r\n",
             "[0,5) V1 plate\r\n",
             "[2,5) V2 card\r\n",
             "[5,15) V1 nested\r\n",
-            "  [0,10) V1 plate\r\n",
-            "  [0,10) V2 card\r\n",
             "[15,20) V1 plate\r\n",
             "[15,18) V2 card\r\n",
         );
         fs::write(&master, original)?;
+        nest(root, "nested", "[0,10) V1 ../plate\n[0,10) V2 ../card\n")?;
         let old = ProjectInputs::load(root)?;
         let off = crate::project::set_v2_enabled(original.as_bytes(), false)?;
-        let expected = original.replace("# master note", "track V2 off\r\n# master note");
+        let expected = original.replace("# film note", "track V2 off\r\n# film note");
         assert_eq!(off, expected.as_bytes());
         assert_eq!(fs::read(&master)?, original.as_bytes());
-        let decorated = b"project sample fps 24/1 size 10x10\r\ntrack V2\t off  # note\r\n";
+        let decorated = b"composition fps 24/1 size 10x10\r\ntrack V2\t off  # note\r\n";
         assert_eq!(
             crate::project::set_v2_enabled(decorated, true)?,
-            b"project sample fps 24/1 size 10x10\r\ntrack V2\t on  # note\r\n"
+            b"composition fps 24/1 size 10x10\r\ntrack V2\t on  # note\r\n"
         );
-        let mut new = ProjectInputs::load_with_master(root, &off)?;
+        let mut new = ProjectInputs::load_with_index(root, &off)?;
         new.1.check()?;
         assert_eq!(new.0.root_v2_enabled(), Some(false));
         let inspection = new.0.inspection()?;
@@ -670,7 +955,7 @@ mod tests {
         );
         fs::write(&master, &off)?;
         assert!(new.1.check().is_err());
-        new.1.refresh_master_observation(root)?;
+        new.1.refresh_index_observation(root)?;
         new.1.check()?;
         let saved = ProjectInputs::load(root)?;
         assert_eq!(saved.0.project, new.0.project);

@@ -9,10 +9,20 @@ use std::{fs, os::unix::fs::symlink, path::Path};
 fn public_root_overlay_edit_preserves_nested_artwork_and_round_trips() -> Result<()> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/signal-atlas");
     let temp = tempfile::tempdir()?;
-    let master = temp.path().join("project.proj");
-    fs::copy(source.join("project.proj"), &master)?;
-    for dir in ["assets", "sequences"] {
-        symlink(source.join(dir).canonicalize()?, temp.path().join(dir))?;
+    let master = temp.path().join("composition.n4");
+    fs::copy(source.join("composition.n4"), &master)?;
+    // Link the leaves and the assets. Copy the nested edit, which is a folder of its own.
+    for entry in fs::read_dir(&source)? {
+        let (path, name) = entry.map(|entry| (entry.path(), entry.file_name()))?;
+        if path.join("composition.n4").is_file() {
+            fs::create_dir(temp.path().join(&name))?;
+            fs::copy(
+                path.join("composition.n4"),
+                temp.path().join(&name).join("composition.n4"),
+            )?;
+        } else if name != "composition.n4" {
+            symlink(path.canonicalize()?, temp.path().join(&name))?;
+        }
     }
     let original = fs::read_to_string(&master)?;
     let mut session = EditorSession::open(&master)?;

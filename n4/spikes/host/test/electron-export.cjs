@@ -19,9 +19,9 @@ const movie = join(destination, 'N4 video.mp4');
 const cancelledMovie = join(destination, 'Cancelled.mp4');
 const closedMovie = join(destination, 'Closed.mp4');
 const quitMovie = join(destination, 'Quit.mp4');
-const detail = join(project, 'sequences', 'picture.xml');
+const detail = join(project, 'picture.xml');
 const plate = join(project, 'plate.png');
-mkdirSync(join(project, 'sequences'), { recursive: true });
+mkdirSync(project, { recursive: true });
 mkdirSync(destination);
 app.setPath('userData', join(temp, 'profile'));
 app.once('quit', () => rmSync(temp, { recursive: true, force: true }));
@@ -40,9 +40,9 @@ function setArtwork(background, color) {
     '-frames:v', '1', '-threads', '1', '-update', '1', plate);
 }
 
-writeFileSync(join(project, 'project.proj'),
-  `project Export-test fps 24000/1001 size ${width}x${height}\n[0,${frames}) V1 picture\n[0,${frames}) A1 tone\n`);
-writeFileSync(join(project, 'sequences', 'tone.json'), JSON.stringify({ source: 'tone.wav', source_in_sample: 0 }));
+writeFileSync(join(project, 'composition.n4'),
+  `composition fps 24000/1001 size ${width}x${height}\n[0,${frames}) V1 picture\n[0,${frames}) A1 tone\n`);
+writeFileSync(join(project, 'tone.json'), JSON.stringify({ source: 'tone.wav', source_in_sample: 0 }));
 function setTone(frequency) {
   ffmpeg('-y', '-f', 'lavfi', '-i', `sine=frequency=${frequency}:sample_rate=48000:duration=6`, join(project, 'tone.wav'));
 }

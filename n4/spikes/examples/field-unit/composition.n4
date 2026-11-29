@@ -1,4 +1,4 @@
-project field-unit fps 24/1 size 1920x1080
+composition fps 24/1 size 1920x1080
 [0,144) V1 instrument
   [0,50) CAM wide
   [50,101) CAM monitor

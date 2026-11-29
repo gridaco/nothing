@@ -9,13 +9,13 @@ fn packaged_card_can_be_relit_while_its_textures_remain_resident() -> Result<()>
     let source =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../spatial/openusd/tests/data/seam.usdz");
     let root = tempfile::tempdir()?;
-    fs::create_dir(root.path().join("sequences"))?;
+    fs::create_dir_all(root.path())?;
     fs::copy(source, root.path().join("card.usdz"))?;
     fs::write(
-        root.path().join("project.proj"),
-        "project relight fps 24/1 size 384x384\n[0,3) V1 card\n",
+        root.path().join("composition.n4"),
+        "composition fps 24/1 size 384x384\n[0,3) V1 card\n",
     )?;
-    let path = root.path().join("sequences/card.xml");
+    let path = root.path().join("card.xml");
     let scene = |direction: &str, environment: i32| {
         format!(
             r##"<sequence background="#09111d" camera="view">

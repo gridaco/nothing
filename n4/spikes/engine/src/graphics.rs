@@ -560,14 +560,44 @@ pub(crate) fn resolve(layers: &mut [Graphic], resolve_path: &mut dyn FnMut(&mut 
     }
 }
 
-pub(crate) fn validate(layers: &[Graphic], timeline_end: u32) -> Result<()> {
-    validate_scope(layers, timeline_end, timeline_end, false, [0; 2], None)
+/// Layers that live as long as their placement and are timed past its end,
+/// each with the local frame its span runs to. The placement cuts them there.
+pub(crate) fn cut_layers(layers: &[Graphic], end: u32, found: &mut Vec<(String, u32)>) {
+    for (index, layer) in layers.iter().enumerate() {
+        match (layer.span, &layer.content) {
+            (Some([_, last]), _) if last > end => {
+                let name = layer.name.clone();
+                found.push((name.unwrap_or_else(|| format!("layer {index}")), last));
+            }
+            (None, Content::Group { children } | Content::TransformGroup { children }) => {
+                cut_layers(children, end, found);
+            }
+            _ => {}
+        }
+    }
 }
 
+pub(crate) fn validate(layers: &[Graphic], timeline_end: u32) -> Result<()> {
+    validate_scope(
+        layers,
+        timeline_end,
+        timeline_end,
+        true,
+        false,
+        [0; 2],
+        None,
+    )
+}
+
+/// `placed` holds for layers that live as long as their placement: the ones it
+/// holds directly, and those inside a group with no span of its own. The end of
+/// the placement cuts them, so a trimmed placement keeps its artwork and shows
+/// less of it. A layer inside a group with a span must still fit that span.
 fn validate_scope(
     layers: &[Graphic],
     scope_end: u32,
     timeline_end: u32,
+    placed: bool,
     isolated: bool,
     parent_origin: [i64; 2],
     parent_limits: Option<TransformLimits>,
@@ -586,8 +616,9 @@ fn validate_scope(
         }
         let mut duration = scope_end;
         if let Some([start, end]) = layer.span {
+            ensure!(start < end, "layer span must not be empty");
             ensure!(
-                start < end && end <= scope_end,
+                placed || end <= scope_end,
                 "layer span must fit inside its parent"
             );
             duration = end - start;
@@ -787,11 +818,25 @@ fn validate_scope(
                         && layer.motion.iter().all(|key| key.opacity == 1.),
                     "transform_group accepts spatial motion only; apply paint and opacity to a drawable"
                 );
-                validate_scope(children, duration, timeline_end, isolated, origin, limits)?;
+                validate_scope(
+                    children,
+                    duration,
+                    timeline_end,
+                    placed && layer.span.is_none(),
+                    isolated,
+                    origin,
+                    limits,
+                )?;
             }
-            Content::Group { children } => {
-                validate_scope(children, duration, timeline_end, true, origin, limits)?
-            }
+            Content::Group { children } => validate_scope(
+                children,
+                duration,
+                timeline_end,
+                placed && layer.span.is_none(),
+                true,
+                origin,
+                limits,
+            )?,
             Content::Video(clip) => {
                 ensure!(clip.duration > 0, "video layer duration must be positive");
                 ensure!(
@@ -1859,8 +1904,16 @@ mod tests {
         label.type_on = None;
         label.span = Some([2, 2]);
         assert!(validate(std::slice::from_ref(&label), 10).is_err());
+        // The end of a placement cuts the layers that live as long as it does,
+        // through groups with no span. A layer inside a timed group must fit it.
         label.span = Some([5, 11]);
-        assert!(validate(std::slice::from_ref(&label), 10).is_err());
+        validate(std::slice::from_ref(&label), 10)?;
+        let mut group: Graphic = serde_json::from_value(serde_json::json!({
+            "content":{"type":"group","children":[serde_json::to_value(&label)?]}
+        }))?;
+        validate(std::slice::from_ref(&group), 10)?;
+        group.span = Some([0, 8]);
+        assert!(validate(std::slice::from_ref(&group), 10).is_err());
         Ok(())
     }
 

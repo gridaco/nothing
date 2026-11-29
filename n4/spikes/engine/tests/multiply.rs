@@ -92,14 +92,14 @@ fn two_marks_follow_moving_footage_and_an_intervening_layer_after_seeking() -> R
     let root = tempfile::tempdir()?;
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/numbered.mkv");
     fs::copy(source, root.path().join("picture.mkv"))?;
-    fs::create_dir(root.path().join("sequences"))?;
-    let master = root.path().join("project.proj");
+    fs::create_dir_all(root.path())?;
+    let master = root.path().join("composition.n4");
     fs::write(
         &master,
-        "project ink fps 30/1 size 641x360\n[0,3) V1 shot\n",
+        "composition fps 30/1 size 641x360\n[0,3) V1 shot\n",
     )?;
     fs::write(
-        root.path().join("sequences/shot.xml"),
+        root.path().join("shot.xml"),
         r##"
         <sequence source="picture.mkv" source-in="12">
           <rect x="10" y="338" width="30" height="13" fill="#ff8000" blend="multiply" />

@@ -9,8 +9,8 @@ use std::{fs, path::Path};
 fn rolling_a_cut_and_moving_a_nested_lower_third_preserve_independent_clocks() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let root = temp.path();
-    let details = root.join("sequences");
-    fs::create_dir(&details)?;
+    let details = root.to_path_buf();
+    fs::create_dir_all(&details)?;
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
     let take_a = fixtures.join("creator/take-a.mp4");
     let take_b = fixtures.join("creator/take-b.mp4");
@@ -44,10 +44,17 @@ fn rolling_a_cut_and_moving_a_nested_lower_third_preserve_independent_clocks() -
             details.join("speaker-b.json"),
             serde_json::to_vec(&json!({"source":take_b, "source_in":20+cut-5}))?,
         )?;
+        let header = "composition fps 30/1 size 96x54\n";
         fs::write(
-            root.join("project.proj"),
+            root.join("composition.n4"),
+            format!("{header}[0,4) V1 speaker-a\n[4,16) V1 conversation\n"),
+        )?;
+        // The conversation is an edit of its own. It places the film's takes and lower third.
+        fs::create_dir_all(root.join("conversation"))?;
+        fs::write(
+            root.join("conversation/composition.n4"),
             format!(
-                "project interview fps 30/1 size 96x54\n[0,4) V1 speaker-a\n[4,16) V1 conversation\n  [0,{cut}) V1 speaker-a\n  [{placement},{end}) V2 lower-third\n  [{cut},12) V1 speaker-b\n"
+                "{header}[0,{cut}) V1 ../speaker-a\n[{placement},{end}) V2 ../lower-third\n[{cut},12) V1 ../speaker-b\n"
             ),
         )?;
         let edit = Project::load(root)?;

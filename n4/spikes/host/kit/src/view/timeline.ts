@@ -1,10 +1,15 @@
 import { bodyTop, headerHeight, rowHeight } from '../timeline/index.ts';
 import type { Placement, TimelineController, TimelineLayout } from '../timeline/index.ts';
 import type { TimelineChange } from '../client/types.ts';
-import { planThumbnails } from '../timeline/thumbnails.ts';
+import { planThumbnails, thumbnailKey } from '../timeline/thumbnails.ts';
 import { timelineTicks } from '../timeline/time.ts';
 import { createTimelineControls } from './timeline-controls.ts';
 import { ThumbnailCache } from './thumbnail-cache.ts';
+
+/** An accepted step of the viewer's own move: where each occurrence was and where it is now. */
+export interface OwnSlide {
+  moved: { from: string; to: string; delta: number }[];
+}
 
 export interface TimelineMedia {
   peaks?: readonly number[];
@@ -162,12 +167,19 @@ export function mountTimeline(
           const posterHeight = height - labelHeight;
           const clipTiles = thumbnails.tiles.get(placement.path);
           if (clipTiles) {
+            // A clip trimmed in the hand shows only the part of its filmstrip it keeps.
+            g.save();
+            g.beginPath();
+            g.rect(x, top, cw, posterHeight);
+            g.clip();
             for (const sample of clipTiles) {
               const tile = bitmaps.forDisplay(sample.key, placement.path, sample.frame, sample.start, sample.end);
               if (!tile) continue;
-              const left = snapX(controller.frameToX(sample.start));
+              // A sliding clip carries its filmstrip with it.
+              const shift = clip.shift ?? 0;
+              const left = snapX(controller.frameToX(sample.start + shift));
               const divider = sample.end === placement.project[1] ? 1 : 0;
-              const width = snapX(controller.frameToX(sample.end) - divider) - left;
+              const width = snapX(controller.frameToX(sample.end + shift) - divider) - left;
               if (width <= 0) continue;
               const scale = Math.max(width / tile.width, posterHeight / tile.height);
               const sourceWidth = width / scale;
@@ -175,6 +187,7 @@ export function mountTimeline(
               g.drawImage(tile, (tile.width - sourceWidth) / 2, (tile.height - sourceHeight) / 2,
                 sourceWidth, sourceHeight, left, top, width, posterHeight);
             }
+            g.restore();
           }
           g.fillStyle = isSelected ? '#45454c' : '#27272a';
           g.fillRect(x, top + posterHeight, cw, labelHeight);
@@ -186,6 +199,12 @@ export function mountTimeline(
         if (isSelected) {
           g.fillStyle = '#aad2f5';
           g.fillRect(x, top, cw, 2);
+        }
+        if (clip.lifted) {
+          // The clip in the hand stands out from the ones making room.
+          g.strokeStyle = '#aad2f5';
+          g.lineWidth = 1;
+          g.strokeRect(x + 0.5, top + 0.5, cw - 1, height - 1);
         }
       }
       if (row.range) {
@@ -234,9 +253,18 @@ export function mountTimeline(
     const b = root.getBoundingClientRect();
     return { x: e.clientX - b.left, y: e.clientY - b.top };
   };
+  let overEdge = false;
   function skim(e: PointerEvent) {
     if (e.pointerType === 'touch' || e.buttons !== 0 || drag) return;
-    controller.skimAt(point(e).x);
+    const { x, y } = point(e);
+    overEdge = controller.hitTest(x, y)?.kind === 'edge';
+    showCursor();
+    controller.skimAt(x);
+  }
+  function showCursor() {
+    const cursor = controller.trimming || (overEdge && !controller.moving) ? 'ew-resize'
+      : controller.moving ? 'grabbing' : '';
+    if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
   }
   plot.addEventListener('pointermove', skim, { signal });
   plot.addEventListener('pointerleave', () => controller.clearSkim(), { signal });
@@ -314,6 +342,7 @@ export function mountTimeline(
       invalidate();
     }
     controls.cursor(next);
+    showCursor();
     // The controller publishes its state before dispatching a seek intent.
     if (!layoutChanged && !controller.dragging) queueMicrotask(sample);
   }
@@ -327,12 +356,20 @@ export function mountTimeline(
   observer.observe(root);
   window.addEventListener('resize', resize, { signal });
   resize();
-  function setMedia(next: TimelineMedia, change?: TimelineChange) {
+  function setMedia(next: TimelineMedia, change?: TimelineChange, slide?: OwnSlide) {
     media = next;
     thumbnailLayout = undefined;
+    if (slide?.moved.length) {
+      bitmaps.move(slide.moved, thumbnailKey);
+      // The engine reports a moved occurrence as new. Its isolated samples only changed address.
+      const carried = new Set(slide.moved.map(({ to }) => to));
+      if (change?.kind === 'known')
+        change = { ...change, thumbnails: change.thumbnails.filter(({ path }) => !carried.has(path)) };
+    }
     bitmaps.accept(change, (path, frame) => controller.containsSample(path, frame));
     controller.setAudioMix(!!next.peaks?.length);
-    controls.flashChanges(change);
+    // The person dragging already sees what changed.
+    controls.flashChanges(slide ? undefined : change);
     // Publish the first layout even if the window was mounted while occluded.
     cancelAnimationFrame(raf);
     draw();

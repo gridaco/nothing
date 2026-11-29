@@ -96,6 +96,34 @@ export class ThumbnailCache<T> {
     }
   }
 
+  /**
+   * Carry the samples of moved occurrences to their new addresses. Each sample keeps
+   * its local frame, so an isolated picture is still the right one `delta` frames on.
+   * Occurrences may trade addresses, so every sample leaves before any arrives.
+   */
+  move(moves: { from: string; to: string; delta: number }[], key: (path: string, frame: number) => string) {
+    const leaving = new Map(moves.map(move => [move.from, move]));
+    const moved = [...this.entries.values()].filter(entry => leaving.has(entry.path));
+    const destinations = moved.map(entry => leaving.get(entry.path)!);
+    for (const entry of moved) this.remove(entry);
+    for (const [index, entry] of moved.entries()) {
+      const { to, delta } = destinations[index];
+      entry.path = to;
+      entry.frame += delta;
+      entry.start += delta;
+      entry.end += delta;
+      entry.cleanStart += delta;
+      entry.cleanEnd += delta;
+      entry.key = key(to, entry.frame);
+      this.entries.set(entry.key, entry);
+      if (entry.value) {
+        const residents = this.residents.get(to) ?? new Set<Entry<T>>();
+        residents.add(entry);
+        this.residents.set(to, residents);
+      }
+    }
+  }
+
   trim(wanted: ReadonlyMap<string, { placement: { path: string }; frame: number; start: number; end: number }>) {
     if (this.entries.size <= this.limit) return;
     const keep = new Set(wanted.keys());

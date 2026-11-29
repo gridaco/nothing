@@ -148,8 +148,9 @@ impl Scope {
             Self::Picture(path) => {
                 let (shot, local) = project.shot_at(frame)?;
                 // Keep the shot and the contained overlays on their original clocks.
-                if frame > local {
-                    view.shots.push(neutral(frame - local));
+                let start = frame - (local - shot.inpoint);
+                if start > 0 {
+                    view.shots.push(neutral(start));
                 }
                 view.shots.push(shot.clone());
                 view.overlays = contained_overlays(project, overlays, path, frame)
@@ -192,6 +193,7 @@ fn neutral(duration: u32) -> Shot {
         source: None,
         source_in: 0,
         duration,
+        inpoint: 0,
         background: Some(Background {
             color: [24, 24, 27],
             grain: 0,
@@ -284,34 +286,37 @@ mod tests {
     fn thumbnails_isolate_overlaps_and_preserve_nested_clocks() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let path = directory.path();
-        let sequences = path.join("sequences");
-        fs::create_dir(&sequences)?;
+        let folder = path.to_path_buf();
+        fs::create_dir_all(&folder)?;
         fs::write(
-            path.join("project.proj"),
+            path.join("composition.n4"),
             concat!(
-                "project thumbnail fps 24/1 size 64x32\n",
+                "composition fps 24/1 size 64x32\n",
                 "track V2 off\n",
                 "[0,2) V1 intro\n",
                 "[2,6) V1 nested\n",
-                "  [0,4) V1 blue\n",
-                "  [0,4) V2 inner\n",
                 "[2,6) V2 outer\n",
             ),
         )?;
+        fs::create_dir(path.join("nested"))?;
         fs::write(
-            sequences.join("intro.xml"),
+            path.join("nested/composition.n4"),
+            "composition fps 24/1 size 64x32\n[0,4) V1 ../blue\n[0,4) V2 ../inner\n",
+        )?;
+        fs::write(
+            folder.join("intro.xml"),
             r##"<sequence background="#ffffff"/>"##,
         )?;
         fs::write(
-            sequences.join("blue.xml"),
+            folder.join("blue.xml"),
             r##"<sequence background="#0000ff"/>"##,
         )?;
         fs::write(
-            sequences.join("inner.xml"),
+            folder.join("inner.xml"),
             r##"<sequence><rect width="32" height="32" fill="#ff0000"/></sequence>"##,
         )?;
         fs::write(
-            sequences.join("outer.xml"),
+            folder.join("outer.xml"),
             r##"<sequence><rect width="64" height="32" fill="#00ff00"/></sequence>"##,
         )?;
         let document = crate::AuthoringDocument::load(path, None)?;

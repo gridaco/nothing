@@ -16,19 +16,26 @@ BINARY = os.getenv("N4_BIN", str(ENGINE / "target/debug/n4"))
 
 
 class NativeAuthoringTests(unittest.TestCase):
+    """A film whose details lie beside its index."""
+
+    def lay_out(self):
+        """Write the index. Return the folder of the details, their ids, and where a font path starts."""
+        (self.root / "composition.n4").write_text(
+            "composition fps 30/1 size 640x360\n[0,60) V1 first\n[60,120) V1 second\n"
+        )
+        return self.root, ("first", "second"), self.root
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
-        (self.root / "sequences").mkdir()
-        shutil.copy(ENGINE / "fixtures/fonts/N4GridSans.ttf", self.root / "font.ttf")
-        (self.root / "project.proj").write_text(
-            "project test fps 30/1 size 640x360\n[0,60) V1 first\n[60,120) V1 second\n"
-        )
-        self.file = self.root / "sequences/first.json"
+        self.folder, (self.first, self.second), assets = self.lay_out()
+        shutil.copy(ENGINE / "fixtures/fonts/N4GridSans.ttf", assets / "font.ttf")
+        self.beside = set(self.folder.iterdir())
+        self.file = self.folder / "first.json"
         group = {"name": "Scroll", "content": {"type": "transform_group", "children": []}}
         self.file.write_text(json.dumps({"background": {"color": [255, 255, 255]}, "graphics": [group]}))
-        self.other = self.root / "sequences/second.json"
+        self.other = self.folder / "second.json"
         self.other.write_text('{"background":{"color":[255,255,255]}}')
         self.project = Project.open(self.root, n4=BINARY)
 
@@ -36,8 +43,8 @@ class NativeAuthoringTests(unittest.TestCase):
         original = self.file.read_bytes()
         master = self.project.entry.read_bytes()
         second = self.other.read_bytes()
-        self.assertEqual(set(self.project.details), {"first", "second"})
-        s = self.project.sequence("first")
+        self.assertEqual(set(self.project.details), {self.first, self.second})
+        s = self.project.sequence(self.first)
         self.assertFalse(s.write())  # The original file has deliberately compact whitespace.
         name = label("Name", "Village", font="font.ttf", size=24, width=135)
         s.add(name, "Scroll")
@@ -48,26 +55,26 @@ class NativeAuthoringTests(unittest.TestCase):
         self.assertEqual(self.file.read_bytes(), original)
         self.assertTrue(s.write())
         self.assertFalse(s.write())
-        self.assertEqual(Project.open(self.root, n4=BINARY).sequence("first").layer("Scroll", "Name"), name)
+        self.assertEqual(Project.open(self.root, n4=BINARY).sequence(self.first).layer("Scroll", "Name"), name)
         self.assertEqual(self.project.entry.read_bytes(), master)
         self.assertEqual(self.other.read_bytes(), second)
 
     def test_rejected_candidate_keeps_the_previous_revision(self):
         original = self.file.read_bytes()
-        s = self.project.sequence("first")
+        s = self.project.sequence(self.first)
         s.add(label("Name", "Village", font="missing.ttf", size=24, width=135))
         with self.assertRaisesRegex(NativeError, "missing.ttf"):
             s.write()
         self.assertEqual(self.file.read_bytes(), original)
         s.layer("Name")["content"]["font"] = "font.ttf"
         self.assertTrue(s.write())
-        self.assertEqual(set(self.file.parent.iterdir()), {self.file, self.other})
+        self.assertEqual(set(self.folder.iterdir()), self.beside | {self.file, self.other})
 
     def test_orphans_and_ambiguous_layer_names(self):
-        (self.root / "sequences/orphan.json").write_text(self.other.read_text())
+        (self.folder / "orphan.json").write_text(self.other.read_text())
         with self.assertRaisesRegex(KeyError, "no placed detail"):
             self.project.sequence("orphan")
-        s = self.project.sequence("first")
+        s = self.project.sequence(self.first)
         for _ in range(2):
             s.add(label("Name", "Village", font="font.ttf", size=24, width=135), "Scroll")
         with self.assertRaisesRegex(KeyError, "Scroll / Name.+matched 2"):
@@ -77,7 +84,7 @@ class NativeAuthoringTests(unittest.TestCase):
         ready = threading.Barrier(2)
 
         def save(value):
-            s = self.project.sequence("first")
+            s = self.project.sequence(self.first)
             s.document["name"] = value
             ready.wait(timeout=5)
             try:
@@ -92,7 +99,7 @@ class NativeAuthoringTests(unittest.TestCase):
         self.assertIn(json.loads(self.file.read_bytes())["name"], wins)
 
     def test_detect_an_external_save_during_validation(self):
-        s = self.project.sequence("first")
+        s = self.project.sequence(self.first)
         s.document["name"] = "My change"
         external = self.file.read_bytes() + b"\n"
         native = self.project._run
@@ -106,7 +113,26 @@ class NativeAuthoringTests(unittest.TestCase):
             with self.assertRaisesRegex(ConcurrentEditError, "first.json changed on disk"):
                 s.write()
         self.assertEqual(self.file.read_bytes(), external)
-        self.assertEqual(set(self.file.parent.iterdir()), {self.file, self.other})
+        self.assertEqual(set(self.folder.iterdir()), self.beside | {self.file, self.other})
+
+
+class CompositionAuthoringTests(NativeAuthoringTests):
+    """The details lie in a composition the film places."""
+
+    def lay_out(self):
+        header = "composition fps 30/1 size 640x360\n"
+        act = self.root / "act"
+        act.mkdir()
+        (self.root / "composition.n4").write_text(header + "[0,120) V1 act\n")
+        (act / "composition.n4").write_text(header + "[0,60) V1 first\n[60,120) V1 second\n")
+        # A detail is named by its path from the opened folder, and a path
+        # inside it starts at its own folder.
+        return act, ("act/first", "act/second"), act
+
+    def test_the_act_opens_alone_with_short_names(self):
+        alone = Project.open(self.root / "act", n4=BINARY)
+        self.assertEqual(set(alone.details), {"first", "second"})
+        self.assertEqual(alone.sequence("first").path, self.file.resolve())
 
 
 if __name__ == "__main__":

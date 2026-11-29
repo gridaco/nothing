@@ -4,7 +4,7 @@ The Git checkout contains two kinds of redistributable inputs.
 
 | Location | What belongs here | Evidence of origin |
 | --- | --- | --- |
-| [Examples](../spikes/examples/README.md) | An editable, portable production worth watching. Include the master, artwork, inputs, a representative frame or export, and a concrete edit to try. | Each project's README identifies its inputs and CC0 dedication. A public project opens from a copy with its dependencies beside it. |
+| [Examples](../spikes/examples/README.md) | An editable, portable production worth watching. Include the index, artwork, inputs, a representative frame or export, and a concrete edit to try. | Each project's README identifies its inputs and CC0 dedication. A public project opens from a copy with its dependencies beside it. |
 | [Engine fixtures](../spikes/engine/fixtures/README.md) and [spatial fixtures](../spikes/spatial/openusd/fixtures/README.md) | Small controls with a known frame, sample, geometric or material property a test can assert. | Preserve an original generator, source drawing or documented external CC0 origin and the expected result. |
 
 Shared example artwork and test media must be CC0. Record the author and source or generator, the terms, and any derived files, including previews, textures and fonts. A free download, permissive software license, attribution, or link to a video does not establish CC0. For an original contribution the rights holder must be willing to dedicate it. Engine and SDK code, documentation and reusable kernels keep the repository's Apache license. Dependency licenses continue to apply to those dependencies. [Software license](../LICENSE) · [CC0 terms](../LICENSES/CC0-1.0.txt)

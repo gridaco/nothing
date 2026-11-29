@@ -29,11 +29,11 @@ fn authored_face_subsets_keep_their_enamel_and_normals() {
 fn prepared_mesh_survives_source_removal_and_a_failed_edit() -> anyhow::Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
-    let seq = root.join("sequences");
-    fs::create_dir(&seq)?;
+    let seq = root.to_path_buf();
+    fs::create_dir_all(&seq)?;
     fs::write(
-        root.join("project.proj"),
-        "project mesh fps 24/1 size 64x64\n[0,2) V1 card\n",
+        root.join("composition.n4"),
+        "composition fps 24/1 size 64x64\n[0,2) V1 card\n",
     )?;
     let sequence = r##"<sequence background="#ffffff" camera="main">
         <camera id="main" projection="perspective" position="0 0 3" fov-y="45"/>

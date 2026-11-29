@@ -77,11 +77,11 @@ caption = '''<sequence>
   <text name="Caption" position="96 960" font="assets/N4GridSans.ttf" size="34" width="900" fill="#e8e2c8"><copy>PATH TRACED FINAL</copy></text>
 </sequence>
 '''
-(OUT / "sequences").mkdir(parents=True, exist_ok=True)
+OUT.mkdir(parents=True, exist_ok=True)
 (OUT / "assets").mkdir(exist_ok=True)
 for name in ("field.usdc", "signal.mp4", "N4GridSans.ttf"):
     shutil.copy(EXAMPLE / "assets" / name, OUT / "assets" / name)
-(OUT / "sequences/reflection.xml").write_text(shot)
-(OUT / "sequences/caption.xml").write_text(caption)
-(OUT / "project.proj").write_text("project field-unit-reflection fps 24/1 size 1920x1080\n[0,51) V1 reflection\n[0,51) V2 caption\n")
+(OUT / "reflection.xml").write_text(shot)
+(OUT / "caption.xml").write_text(caption)
+(OUT / "composition.n4").write_text("composition fps 24/1 size 1920x1080\n[0,51) V1 reflection\n[0,51) V2 caption\n")
 print(f"wrote {OUT}")

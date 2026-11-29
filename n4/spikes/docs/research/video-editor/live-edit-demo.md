@@ -4,9 +4,9 @@ A creator can park on a frame, save an external edit and see the affected portio
 
 ## The demo to record
 
-Copy [Signal Atlas](../../../examples/signal-atlas/README.md) into a working directory. Open it in the viewer and park at frame 42. In `sequences/survey.xml`, add `<rgb-grade gain="1 1 0.65"/>` to the image named **Synthetic bathymetry** and save. The preview changes under the parked playhead. The viewer briefly outlines the survey at both ends of the timeline. Its middle shot stays clear.
+Copy [Signal Atlas](../../../examples/signal-atlas/README.md) into a working directory. Open it in the viewer and park at frame 42. In `survey.xml`, add `<rgb-grade gain="1 1 0.65"/>` to the image named **Synthetic bathymetry** and save. The preview changes under the parked playhead. The viewer briefly outlines the survey at both ends of the timeline. Its middle shot stays clear.
 
-In the master, change the reprise's touching camera boundaries from 12 to 13. Only film frame 140 changes view. Save again with only a whitespace edit. The viewer should preserve existing 2D thumbnails and show no change cue. [Runnable regression](../../../host/test/selective-invalidation.mjs)
+In `composition.n4`, change the reprise's touching camera boundaries from 12 to 13. Only film frame 140 changes view. Save again with only a whitespace edit. The viewer should preserve existing 2D thumbnails and show no change cue. [Runnable regression](../../../host/test/selective-invalidation.mjs)
 
 ## What the engine reports
 

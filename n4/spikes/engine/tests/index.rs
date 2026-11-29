@@ -5,11 +5,20 @@ use n4_engine::{
 use serde_json::json;
 use std::{fs, path::Path};
 
-const HEADER: &str = "project film fps 30000/1001 size 64x36\n";
+const HEADER: &str = "composition fps 30000/1001 size 64x36\n";
+
+/// A composition folder beside the given index, which places files from above it.
+fn nest(dir: &Path, name: &str, header: &str, rows: &str) -> Result<()> {
+    fs::create_dir_all(dir.join(name))?;
+    fs::write(
+        dir.join(name).join("composition.n4"),
+        format!("{header}{rows}"),
+    )?;
+    Ok(())
+}
 
 fn fixtures(dir: &Path) -> Result<()> {
-    let details = dir.join("sequences");
-    fs::create_dir(&details)?;
+    let details = dir;
     fs::write(
         details.join("intro.json"),
         r#"{"name":"Intro","background":{"color":[0,0,0]}}"#,
@@ -31,10 +40,10 @@ fn pending_detail_validates_every_placement_without_touching_the_saved_cut() -> 
     let root = dir.path();
     fixtures(root)?;
     fs::write(
-        root.join("project.proj"),
+        root.join("composition.n4"),
         format!("{HEADER}[0,8) V1 intro\n[8,10) V1 intro\n"),
     )?;
-    let detail = root.join("sequences/intro.json");
+    let detail = root.join("intro.json");
     let saved = fs::read(&detail)?;
     let pending = br#"{"name":"Candidate","background":{"color":[0,0,0]}}"#;
     let doc = AuthoringDocument::load(root, Some(("intro", pending)))?;
@@ -45,8 +54,13 @@ fn pending_detail_validates_every_placement_without_touching_the_saved_cut() -> 
             .iter()
             .all(|s| s.name.as_deref() == Some("Candidate"))
     );
+    // Artwork written for the eight-frame use is cut by the two-frame one, and reported.
     let longer = br#"{"background":{"color":[0,0,0]},"graphics":[{"span":[0,4],"content":{"type":"image","source":"a.png"}}]}"#;
-    assert!(AuthoringDocument::load(root, Some(("intro", longer))).is_err());
+    assert_eq!(
+        AuthoringDocument::load(root, Some(("intro", longer)))?.cut_artwork()?,
+        ["V1:intro@8: layer 0 is timed to frame 4 and the placement ends at frame 2"]
+    );
+    assert!(doc.cut_artwork()?.is_empty());
     assert!(AuthoringDocument::load(root, Some(("street", pending))).is_err());
     assert_eq!(fs::read(&detail)?, saved);
     Ok(())
@@ -57,14 +71,27 @@ fn nested_v1_and_scoped_audio_resolve_to_the_same_native_edit() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
-    let master = root.join("project.proj");
+    let master = root.join("composition.n4");
     fs::write(
         &master,
         format!(
             "{HEADER}# Opening then street scene\n\
-[0,3) V1 intro\n[3,10) V1 sequence\n  [0,2) V1 intro\n  [1,5) A1 music\n  [2,7) V1 inner\n    [0,5) V1 street\n\
+[0,3) V1 intro\n[3,10) V1 sequence\n\
 [10,12) V1 intro # Same artwork, another placement\n"
         ),
+    )?;
+    // Two levels of edit inside the edit, each a folder that places the film's files.
+    nest(
+        root,
+        "sequence",
+        HEADER,
+        "[0,2) V1 ../intro\n[1,5) A1 ../music\n[2,7) V1 inner\n",
+    )?;
+    nest(
+        &root.join("sequence"),
+        "inner",
+        HEADER,
+        "[0,5) V1 ../../street\n",
     )?;
     let rate = FrameRate(30000, 1001);
     let a = sample_boundary(rate, 4)?;
@@ -87,19 +114,19 @@ fn nested_v1_and_scoped_audio_resolve_to_the_same_native_edit() -> Result<()> {
     let original = fs::read(&master)?;
     let session = Session::open(&master)
         .err()
-        .expect("split session must decline before a save");
-    assert!(session.to_string().contains("edit the .proj master"));
+        .expect("a film of text files must decline before a save");
+    assert!(session.to_string().contains("edit its index"));
     assert!(
         Session::open(root)
             .err()
             .unwrap()
             .to_string()
-            .contains("edit the .proj master")
+            .contains("edit its index")
     );
     assert_eq!(fs::read(master)?, original);
-    fs::remove_file(root.join("project.proj"))?;
+    fs::remove_file(root.join("composition.n4"))?;
     let failure = Project::load(root).unwrap_err();
-    assert!(failure.to_string().contains("project.proj"));
+    assert!(failure.to_string().contains("composition.n4"));
     Ok(())
 }
 
@@ -108,43 +135,61 @@ fn rejects_unrepresentable_edits_and_details_that_shadow_master_timing() -> Resu
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
-    fs::write(root.join("sequences/overlay.json"), r#"{"graphics":[]}"#)?;
-    let master = root.join("project.proj");
+    fs::write(root.join("overlay.json"), r#"{"graphics":[]}"#)?;
+    let master = root.join("composition.n4");
+    nest(root, "part", HEADER, "[0,4) V1 ../intro\n")?;
+    nest(
+        root,
+        "unlike",
+        "composition fps 24/1 size 64x36\n",
+        "[0,4) V1 ../intro\n",
+    )?;
+    nest(root, "loop", HEADER, "[0,4) V1 ../loop\n")?;
     for (rows, cause) in [
         ("[0,4) V1 intro\n[3,6) V1 street", "gaps or overlaps"),
-        ("[0,4) V1 part\n  [0,2) V1 intro", "does not fill"),
-        ("[0,3) V1 part\n  [0,4) V1 intro", "exceeds parent duration"),
         (
-            "[0,4) V1 part\n    [0,4) V1 intro",
-            "unexpected indentation",
+            "[0,4) V1 part\n  [0,4) V1 intro",
+            "by placing a composition folder",
         ),
+        ("[0,6) V1 part", "of a composition that is 4 long"),
         (
-            "[0,3) V1 intro\n[0,1) A1 music\n  [0,1) V1 street",
-            "only V1",
+            "[0,4) V1 intro\n[0,4) V2 part",
+            "a composition is placed on V1",
+        ),
+        ("[0,4) V1 unlike", "frame rate and size of the film"),
+        ("[0,4) V1 loop", "a composition contains itself"),
+        (
+            "[0,3) V1 intro\n  [0,3) CAM wide\n    [0,3) CAM wide",
+            "a camera cut is indented under its V1 row",
         ),
         (
             "[0,3) V1 intro\n[0,2) A1 music\n[1,3) A1 music",
             "overlapping A1",
         ),
         ("[0,3) V1 intro\n[1,4) A1 music", "beyond the picture"),
-        ("[0,3) V1 film", "conflicting definition"),
+        ("[0,3) V1 film", "nothing to place at"),
         ("[0,3) V1 intro\n[0,3) V3 street", "unsupported track"),
         (
             "[0,7) V1 intro\n[1,5) V2 overlay\n[3,6) V2 overlay",
-            "overlapping V2 placements on lines 3 and 4",
+            "line 4: overlapping V2 placements",
         ),
         (
             "[0,3) V1 intro\n[2,5) V2 overlay",
             "V2 extends beyond the picture",
         ),
-        ("[0,3) V1 intro\n[1,3) V2 intro", "conflicting definition"),
+        (
+            "[0,3) V1 intro\n[1,3) V2 intro",
+            "placed on two kinds of track",
+        ),
         ("[0,3) V1 intro\n[1,3) V2 street", "unknown field"),
-        ("[0,3) V1 ../outside", "invalid definition ID"),
+        ("[0,3) V1 ../outside", "nothing to place at"),
+        ("[0,3) V1 in tro", "optional 'in <frames>'"),
+        ("[0,3) V1 intro.json", "invalid name"),
         (
             "[0,4) V1 intro\n[2,3) A1 music\n[1,2) A1 music",
             "time-first",
         ),
-        ("[0,3) V1 missing", "missing.json"),
+        ("[0,3) V1 missing", "expected composition.n4 in that folder"),
     ] {
         fs::write(&master, format!("{HEADER}{rows}\n"))?;
         let error = Project::load(&master).unwrap_err();
@@ -155,24 +200,34 @@ fn rejects_unrepresentable_edits_and_details_that_shadow_master_timing() -> Resu
             "intro",
             r#"{"duration":7}"#,
             "V1",
-            "duration belongs to the master",
+            "duration belongs to the row",
         ),
         ("intro", r#"{"shots":[]}"#, "V1", "unknown field"),
         (
             "music",
             r#"{"start_sample":6}"#,
             "A1",
-            "start_sample belongs to the master",
+            "start_sample belongs to the row",
         ),
         (
             "music",
             r#"{"samples":3}"#,
             "A1",
-            "samples belongs to the master",
+            "samples belongs to the row",
         ),
     ] {
-        fs::write(root.join("sequences").join(format!("{name}.json")), payload)?;
-        fs::write(&master, format!("{HEADER}[0,3) {track} {name}\n"))?;
+        fs::write(root.join(format!("{name}.json")), payload)?;
+        // A sound needs a picture to play under.
+        let picture = if track == "A1" {
+            fs::write(
+                root.join("intro.json"),
+                r#"{"background":{"color":[0,0,0]}}"#,
+            )?;
+            "[0,3) V1 intro\n"
+        } else {
+            ""
+        };
+        fs::write(&master, format!("{HEADER}{picture}[0,3) {track} {name}\n"))?;
         let error = Project::load(&master).unwrap_err();
         assert!(format!("{error:#}").contains(cause), "{error:#}");
     }
@@ -184,16 +239,20 @@ fn nested_graphics_details_share_the_native_index_and_validate_each_placement() 
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
-    let detail = root.join("sequences/band.json");
+    let detail = root.join("band.json");
     let layer = json!({"name":"stripe", "content":{"type":"path",
         "d":"M0 0H8V4H0Z", "fill":[100,20,10,255]}});
     let document = json!({"graphics":[layer]});
     fs::write(&detail, serde_json::to_vec(&document)?)?;
     fs::write(
-        root.join("project.proj"),
-        format!(
-            "{HEADER}[0,3) V1 intro\n[1,7) V2 band\n[3,9) V1 chapter\n  [0,6) V1 intro\n  [2,4) V2 band\n"
-        ),
+        root.join("composition.n4"),
+        format!("{HEADER}[0,3) V1 intro\n[1,7) V2 band\n[3,9) V1 chapter\n"),
+    )?;
+    nest(
+        root,
+        "chapter",
+        HEADER,
+        "[0,6) V1 ../intro\n[2,4) V2 ../band\n",
     )?;
     let accepted = AuthoringDocument::load(root, None)?;
     assert_eq!(accepted.detail_ids().collect::<Vec<_>>(), ["band", "intro"]);
@@ -214,7 +273,9 @@ fn nested_graphics_details_share_the_native_index_and_validate_each_placement() 
     let mut candidate = document.clone();
     candidate["graphics"][0]["span"] = json!([0, 3]);
     let bytes = serde_json::to_vec(&candidate)?;
-    assert!(AuthoringDocument::load(root, Some(("band", &bytes))).is_err());
+    let cut = AuthoringDocument::load(root, Some(("band", &bytes)))?.cut_artwork()?;
+    assert_eq!(cut.len(), 1, "{cut:?}");
+    assert!(cut[0].ends_with("stripe is timed to frame 3 and the placement ends at frame 2"));
     candidate["graphics"][0]["span"] = json!([0, 2]);
     candidate["graphics"][0]["name"] = json!("wide stripe");
     let bytes = serde_json::to_vec(&candidate)?;
@@ -238,13 +299,19 @@ fn trimmed_overlay_video_uses_placement_time_for_decode_and_paint() -> Result<()
     let video = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/numbered.mkv");
     fs::copy(&video, root.join("plate.mkv"))?;
     fs::write(
-        root.join("sequences/inset.xml"),
+        root.join("inset.xml"),
         r#"<sequence><video name="insert" source="plate.mkv" size="64 36"
            start="1" duration="3" source-in="17"/></sequence>"#,
     )?;
     fs::write(
-        root.join("project.proj"),
-        "project edit fps 30/1 size 64x36\n[0,3) V1 intro\n[3,12) V1 chapter\n  [0,4) V1 intro\n  [2,7) V2 inset\n  [4,9) V1 intro\n",
+        root.join("composition.n4"),
+        "composition fps 30/1 size 64x36\n[0,3) V1 intro\n[3,12) V1 chapter\n",
+    )?;
+    nest(
+        root,
+        "chapter",
+        "composition fps 30/1 size 64x36\n",
+        "[0,4) V1 ../intro\n[2,7) V2 ../inset\n[4,9) V1 ../intro\n",
     )?;
     let mut engine = Engine::new(Project::load(root)?)?;
     let direct: Project = serde_json::from_value(json!({"size":[64,36],"fps":[30,1],
@@ -290,10 +357,9 @@ fn trimmed_overlay_video_uses_placement_time_for_decode_and_paint() -> Result<()
 fn xml_definition_has_one_source_and_uses_the_same_placement_clock() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
-    let seq = root.join("sequences");
-    fs::create_dir(&seq)?;
+    let seq = root;
     fs::write(
-        root.join("project.proj"),
+        root.join("composition.n4"),
         format!("{HEADER}[0,8) V1 shot\n[2,6) V2 card\n"),
     )?;
     fs::write(
@@ -303,7 +369,7 @@ fn xml_definition_has_one_source_and_uses_the_same_placement_clock() -> Result<(
     let xml = br#"<sequence><rect name="Card" width="16" height="12" corner-radius="4 3 2 1"/></sequence>"#;
     fs::write(seq.join("card.xml"), xml)?;
     let doc = AuthoringDocument::load(root, None)?;
-    assert_eq!(doc.detail_files()["card"], Path::new("sequences/card.xml"));
+    assert_eq!(doc.detail_files()["card"], Path::new("card.xml"));
     let overlay = &doc.project.overlays[0];
     assert_eq!((overlay.start, overlay.duration), (2, 4));
     let override_xml = br#"<sequence><rect name="Card" width="24" height="12"/></sequence>"#;

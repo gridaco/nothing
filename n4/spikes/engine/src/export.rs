@@ -166,7 +166,8 @@ impl PcmSource {
 
 /// Write a new raw stereo f32le mix for a playback instrument or the offline encoder.
 /// Source PCM is spooled once per asset, with bounded working memory for mixing and seeking.
-pub fn write_pcm(project: &Project, out: &Path) -> Result<()> {
+/// Returns how many samples each source can supply.
+pub fn write_pcm(project: &Project, out: &Path) -> Result<HashMap<PathBuf, u64>> {
     project.validate()?;
     let mut sources = HashMap::new();
     for clip in &project.audio {
@@ -219,7 +220,10 @@ pub fn write_pcm(project: &Project, out: &Path) -> Result<()> {
     staging
         .persist_noclobber(out)
         .with_context(|| format!("publish PCM {}", out.display()))?;
-    Ok(())
+    Ok(sources
+        .into_iter()
+        .map(|(path, source)| (path.clone(), source.samples))
+        .collect())
 }
 
 fn parent_dir(path: &Path) -> &Path {

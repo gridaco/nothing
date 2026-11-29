@@ -608,13 +608,13 @@ mod tests {
     fn lens_mesh_and_matte_bindings_have_separate_authored_owners() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
-        std::fs::create_dir(root.join("sequences"))?;
+        std::fs::create_dir_all(root)?;
         std::fs::write(
-            root.join("project.proj"),
-            "project art fps 24/1 size 128x128\n[0,60) V1 graphic\n",
+            root.join("composition.n4"),
+            "composition fps 24/1 size 128x128\n[0,60) V1 graphic\n",
         )?;
         std::fs::write(
-            root.join("sequences/graphic.xml"),
+            root.join("graphic.xml"),
             r##"<sequence camera="close" background="#ffffff">
           <camera id="close" projection="perspective" position="0 0 3">
             <animate attributeName="fov-y"><key frame="44" value="11.6"/></animate>

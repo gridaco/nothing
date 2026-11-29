@@ -10,9 +10,9 @@ From the repository root on a Mac with Metal, FFmpeg and the [OpenUSD SDK](../..
 just inspect spikes/examples/field-unit
 ```
 
-- **Watch the cut.** Scrub across frame 50 or 101. The camera and screen content are defined on different clocks. The signal continues across both cuts. [Timeline](project.proj)
-- **Change the shot.** Edit the hinge angle at frame 47 or the printed model number in the shot XML. Watch the recorder’s guard occlude the moving display artwork. The screen uses an unlit material slot. The serial plate responds to lighting. [Instrument shot](sequences/instrument.xml)
-- **Change the titles.** Adjust the screen-space imprint while keeping the recorder and its material artwork fixed. [Title sequence](sequences/imprint.xml)
+- **Watch the cut.** Scrub across frame 50 or 101. The camera and screen content are defined on different clocks. The signal continues across both cuts. [Timeline](composition.n4)
+- **Change the shot.** Edit the hinge angle at frame 47 or the printed model number in the shot XML. Watch the recorder’s guard occlude the moving display artwork. The screen uses an unlit material slot. The serial plate responds to lighting. [Instrument shot](instrument.xml)
+- **Change the titles.** Adjust the screen-space imprint while keeping the recorder and its material artwork fixed. [Title sequence](imprint.xml)
 
 ## Asset sources
 

@@ -29,10 +29,10 @@ just demo
 just viewer spikes/examples/signal-atlas --frame=42
 ```
 
-- At **frame 42**, select the contour plate, its rounded mask area, the cream station symbol or the title. Edit the path in [survey.xml](sequences/survey.xml) and save. The first and last shots share that definition.
+- At **frame 42**, select the contour plate, its rounded mask area, the cream station symbol or the title. Edit the path in [survey.xml](survey.xml) and save. The first and last shots share that definition.
 - At **frame 76**, inspect the opacity key on **Sounder → Instrument → Signal lamp**. Its layer-local frame is 4, eight frames after the start of the nested sequence plus four frames into the animation.
 - Toggle **V2** to remove the station indicator from frames `[0,56)` and `[128,192)`. The middle sounding shot is unaffected. Undo restores both occurrences.
-- At **frame 142**, the second survey placement uses its own camera cut. The composition and camera schedule are visible in [project.proj](project.proj).
+- At **frame 142**, the second survey placement uses its own camera cut. The composition and camera schedule are visible in [composition.n4](composition.n4).
 
 ## Asset provenance
 

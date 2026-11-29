@@ -1,6 +1,6 @@
 # Layer and group transforms
 
-A drawable and either kind of group carry an editable local transform. A parent can reposition a diagram while a child keeps its own animation, stroke and mask. Signal Atlas places its sounding artwork under a shared parent. [Sounding sequence](../../../examples/signal-atlas/sequences/sounding.xml) · [Authoring syntax](sequence-xml.md#layer-and-group-transforms)
+A drawable and either kind of group carry an editable local transform. A parent can reposition a diagram while a child keeps its own animation, stroke and mask. Signal Atlas places its sounding artwork under a shared parent. [Sounding sequence](../../../examples/signal-atlas/sounding.xml) · [Authoring syntax](sequence-xml.md#layer-and-group-transforms)
 
 ## Coordinate contract
 

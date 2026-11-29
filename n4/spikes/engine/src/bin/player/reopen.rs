@@ -162,10 +162,10 @@ mod tests {
     fn stale_light_texture_and_display_reopens_never_replace_the_current_revision() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let dir = temp.path();
-        fs::create_dir(dir.join("sequences"))?;
+        fs::create_dir_all(dir)?;
         fs::write(
-            dir.join("project.proj"),
-            "project panel fps 24/1 size 128x80\n[0,4) V1 shot\n",
+            dir.join("composition.n4"),
+            "composition fps 24/1 size 128x80\n[0,4) V1 shot\n",
         )?;
         fs::write(
             dir.join("card.usda"),
@@ -192,7 +192,7 @@ def Material "Finish" {
 }
 "#,
         )?;
-        let detail = dir.join("sequences/shot.xml");
+        let detail = dir.join("shot.xml");
         let plate = dir.join("ink.png");
         let scene = r##"<sequence camera="eye" background="#080808">
             <camera id="eye" projection="perspective" position="0 0 3" fov-y="37"/>
@@ -248,11 +248,11 @@ def Material "Finish" {
         assert_eq!(prior.rgba, picture(&accepted, 2)?.rgba);
         texture(&plate, [189, 32, 48])?;
         fs::write(
-            dir.join("project.proj"),
-            "project panel fps 24/1 size 128x80\n[0,4) V1 shot\n[0,4) A1 broken\n",
+            dir.join("composition.n4"),
+            "composition fps 24/1 size 128x80\n[0,4) V1 shot\n[0,4) A1 broken\n",
         )?;
         fs::write(
-            dir.join("sequences/broken.json"),
+            dir.join("broken.json"),
             r#"{"source":"missing.wav","source_in_sample":0}"#,
         )?;
         reopen.request(&accepted.snapshot, Some(&accepted.sound))?;

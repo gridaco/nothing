@@ -11,9 +11,8 @@ import { fileURLToPath } from 'node:url';
 
 test('idle native service signals saved inputs and reissues the hint after a racing export', { timeout: 30_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'n4-wire-watch-'));
-  const detail = join(root, 'sequences', 'picture.xml');
-  await mkdir(join(root, 'sequences'));
-  await writeFile(join(root, 'project.proj'), 'project trial fps 30/1 size 320x180\n[0,600) V1 picture\n');
+  const detail = join(root, 'picture.xml');
+  await writeFile(join(root, 'composition.n4'), 'composition fps 30/1 size 320x180\n[0,600) V1 picture\n');
   await writeFile(detail, '<sequence background="#ffffff"/>');
   const bin = process.env.N4_HOST_BIN || fileURLToPath(new URL('../../engine/target/debug/n4-host', import.meta.url));
   const child = spawn(bin, [root], { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });

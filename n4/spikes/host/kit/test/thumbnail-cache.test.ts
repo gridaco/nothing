@@ -112,3 +112,41 @@ test('eviction preserves the visible fallback until all its replacements settle'
   assert.equal(tiles.get('left'), 'left');
   assert.equal(tiles.get('right'), 'right');
 });
+
+test('a slide carries finished and pending samples to the new address at the same local frame', () => {
+  const tiles = new ThumbnailCache<object>(64);
+  const key = (path: string, frame: number) => path + ' ' + frame;
+  const done = tiles.begin(key('V2:badge@20', 30), 'V2:badge@20', 30, 20, 40);
+  const picture = {};
+  tiles.complete(done, picture);
+  const pending = tiles.begin(key('V2:badge@20', 50), 'V2:badge@20', 50, 40, 60);
+  const other = tiles.begin(key('V1:shot@0', 30), 'V1:shot@0', 30);
+  tiles.complete(other, {});
+
+  tiles.move([{ from: 'V2:badge@20', to: 'V2:badge@28', delta: 8 }], key);
+  // The engine reports the moved occurrence as wholly new; the caller leaves it out.
+  tiles.accept(known(), (path, frame) => path === 'V1:shot@0' || path === 'V2:badge@28' && frame >= 28 && frame < 68);
+  assert.equal(tiles.get(key('V2:badge@28', 38)), picture);
+  assert.equal(tiles.has(key('V2:badge@20', 30)), false);
+  assert.equal(tiles.forDisplay(key('V2:badge@28', 40), 'V2:badge@28', 40, 28, 48), picture);
+  assert.equal(tiles.get(key('V1:shot@0', 30)) !== undefined, true);
+  // A request that was in flight completes under the new address.
+  const late = {};
+  tiles.complete(pending, late);
+  assert.equal(tiles.get(key('V2:badge@28', 58)), late);
+});
+
+test('shots that trade addresses carry their samples past each other', () => {
+  const tiles = new ThumbnailCache<object>(64);
+  const key = (path: string, frame: number) => path + ' ' + frame;
+  const first = {}, second = {};
+  tiles.complete(tiles.begin(key('V1:card@0', 3), 'V1:card@0', 3, 0, 10), first);
+  tiles.complete(tiles.begin(key('V1:card@10', 13), 'V1:card@10', 13, 10, 20), second);
+  tiles.move([
+    { from: 'V1:card@0', to: 'V1:card@10', delta: 10 },
+    { from: 'V1:card@10', to: 'V1:card@0', delta: -10 },
+  ], key);
+  assert.equal(tiles.get(key('V1:card@10', 13)), first);
+  assert.equal(tiles.get(key('V1:card@0', 3)), second);
+  assert.equal(tiles.forDisplay(key('V1:card@0', 5), 'V1:card@0', 5, 0, 10), second);
+});

@@ -26,9 +26,11 @@ for line in survey.metrics("Film title")["lines"]:
 survey.write()
 ```
 
-Both survey placements show the saved title. The master still owns the separate cuts and timings. To create a new label, import `label`, supply a project-relative font, set its position and append it with `sequence.add`. A recipe can use `encode_sequence(document)` to emit XML directly. A saved project can render independently of its generator. [Authoring format](../../../docs/project-format.md) · [Example artwork](../../examples/signal-atlas/sequences/survey.xml)
+Both survey placements show the saved title. The index still owns the separate cuts and timings. To create a new label, import `label`, supply a project-relative font, set its position and append it with `sequence.add`. A recipe can use `encode_sequence(document)` to emit XML directly. A saved project can render independently of its generator. [Authoring format](../../../docs/project-format.md) · [Example artwork](../../examples/signal-atlas/survey.xml)
 
 `project.details` lists the placed leaf definitions. `sequence.layer(*names)` follows direct children and reports a missing or ambiguous name. `sequence.document` exposes the full editable detail. `sequence.validate()` tests pending changes against every placement before saving. A write updates one detail atomically, preserves original bytes for a no-op, and detects intervening writes by cooperating clients. For XML containing comments or processing instructions, the SDK attempts an unambiguous edit and reports a conflict if it cannot preserve the source.
+
+`Project.open` takes a composition folder or its `composition.n4`. A detail is named by its path from the opened folder without the extension, such as `title` or `act/title`, and a font or image path inside it starts at the detail's own folder. [Compositions](../../rfcs/0011-compositions.md) · [Authoring tests](tests/test_authoring.py)
 
 For use outside the checkout, install the package into your virtual environment with `python3 -m pip install ./spikes/sdk/python` and supply `N4_BIN` or the `n4=` argument to `Project.open`. Run the native-backed regression suite from the repository root with the environment above.
 

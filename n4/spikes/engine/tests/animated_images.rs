@@ -57,17 +57,17 @@ impl Animation {
     }
 
     fn project(&self, root: &Path, shot: &str) -> Result<Project> {
-        fs::create_dir_all(root.join("sequences"))?;
+        fs::create_dir_all(root)?;
         fs::write(
-            root.join("project.proj"),
+            root.join("composition.n4"),
             format!(
-                "project alpha fps 50/1 size {}x{}\n[0,{}) V1 test\n",
+                "composition fps 50/1 size {}x{}\n[0,{}) V1 test\n",
                 self.width(),
                 self.height,
                 self.duration()
             ),
         )?;
-        fs::write(root.join("sequences/test.xml"), shot)?;
+        fs::write(root.join("test.xml"), shot)?;
         fs::copy(
             Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("fixtures")

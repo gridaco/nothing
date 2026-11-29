@@ -48,7 +48,7 @@ def render(project, out, store, frames=FRAMES, final=True, cwd=None):
 
 
 def edit(project, name, old, new):
-    path = project / "sequences" / name
+    path = project / name
     text = path.read_text()
     assert old in text, old
     path.write_text(text.replace(old, new, 1))

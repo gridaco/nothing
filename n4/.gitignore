@@ -1,5 +1,5 @@
 .DS_Store
-*.proj.lock
+*.n4.lock
 
 # Private production mirrors, third-party media, local receipts and recovery bundles.
 /.local/

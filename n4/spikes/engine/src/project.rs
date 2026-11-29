@@ -7,19 +7,35 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod composition;
 mod damage;
-mod master;
+mod rows;
 mod xml;
 
 use crate::project_watch::InputOwner;
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
-pub use master::set_v2_enabled;
+pub use rows::{MovedPlacement, move_placement, reorder_placement, set_v2_enabled, trim_placement};
 
-/// Runtime project together with the writable leaf definitions used by its master.
+/// Unsaved text of index files, by the path the reader opens each at.
+pub type Drafts = BTreeMap<PathBuf, std::sync::Arc<[u8]>>;
+
+/// Runtime project together with the writable leaf definitions its indexes place.
 pub struct AuthoringDocument {
     pub project: Project,
     layout: crate::inspect::Layout,
     details: BTreeMap<String, DetailFile>,
+    /// Compositions placed in the film, by their path under the opened folder.
+    compositions: BTreeMap<String, CompositionFile>,
+}
+
+/// A placed composition as its own index states it, before any use windows it.
+struct CompositionFile {
+    /// Its index under the opened folder, and where the reader opened it.
+    path: PathBuf,
+    source: PathBuf,
+    v2_enabled: bool,
+    duration: u32,
+    rows: Vec<crate::inspect::Placement>,
 }
 
 struct DetailFile {
@@ -32,6 +48,8 @@ enum Detail {
     Shot(usize),
     Overlay,
     Audio,
+    /// A picture file placed only in rows that no use in the opened film shows.
+    Hidden,
 }
 
 impl AuthoringDocument {
@@ -44,38 +62,45 @@ impl AuthoringDocument {
     pub(crate) fn load_observed(
         path: &Path,
         detail: Option<(&str, &[u8])>,
-        master_bytes: Option<&[u8]>,
+        drafts: Option<&Drafts>,
         observe: &mut dyn FnMut(&Path, InputOwner),
     ) -> Result<Self> {
         let path = Project::entry_path(path);
         observe(&path, InputOwner::Authoring);
+        // A film made before composition folders has a master beside its details.
+        let master = path.with_file_name("project.proj");
         ensure!(
-            master_bytes.is_none() || Project::is_master(&path),
-            "master edits require a split project master"
+            path != master && (path.is_file() || !master.is_file()),
+            "{} is a film in the older layout; convert it once with scripts/convert-to-compositions.py OLD_FOLDER NEW_FOLDER",
+            master.display()
+        );
+        ensure!(
+            drafts.is_none() || Project::is_index(&path),
+            "index edits require a composition folder"
         );
         let disk_bytes;
-        let bytes = if let Some(bytes) = master_bytes {
-            bytes
+        let bytes = if let Some(bytes) = drafts.and_then(|drafts| drafts.get(&path)) {
+            &**bytes
         } else {
             disk_bytes =
                 std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
             &disk_bytes
         };
         let base = path.parent().context("project needs a parent directory")?;
-        let mut document = if Project::is_master(&path) {
-            master::read(base, bytes, detail, &mut |path| {
+        let mut document = if Project::is_composition(&path) {
+            composition::read(base, bytes, drafts, detail, &mut |path| {
                 observe(path, InputOwner::Authoring)
-            })
-            .with_context(|| format!("read master {}", path.display()))?
+            })?
         } else {
             ensure!(
                 detail.is_none(),
-                "detail edits require a split project master"
+                "detail edits require a composition folder"
             );
             Self {
                 project: serde_json::from_slice(bytes)
                     .with_context(|| format!("parse fixture {}", path.display()))?,
                 details: BTreeMap::new(),
+                compositions: BTreeMap::new(),
                 layout: crate::inspect::Layout::Single(path.clone()),
             }
         };
@@ -83,25 +108,72 @@ impl AuthoringDocument {
         Ok(document)
     }
 
-    /// The persisted root overlay track state of a split master.
+    /// The persisted overlay track state of the opened index.
     pub fn root_v2_enabled(&self) -> Option<bool> {
         match &self.layout {
-            crate::inspect::Layout::Master {
+            crate::inspect::Layout::Film {
                 root_v2_enabled, ..
             } => Some(*root_v2_enabled),
             crate::inspect::Layout::Single(_) => None,
         }
     }
 
+    /// The index of each composition placed in the film, as the reader opened it.
+    pub(crate) fn nested_indexes(&self) -> impl Iterator<Item = &Path> {
+        self.compositions.values().map(|file| file.source.as_path())
+    }
+
+    /// The index of one placed composition, by its definition key.
+    pub(crate) fn composition_index(&self, key: &str) -> Option<&Path> {
+        Some(self.compositions.get(key)?.source.as_path())
+    }
+
+    /// The persisted overlay track state of one placed composition.
+    pub(crate) fn composition_v2_enabled(&self, key: &str) -> Option<bool> {
+        Some(self.compositions.get(key)?.v2_enabled)
+    }
+
     pub fn detail_ids(&self) -> impl Iterator<Item = &str> {
         self.details.keys().map(String::as_str)
+    }
+
+    /// Timed layers that a placement ends before. The placement cuts them, as a
+    /// trim does. An author who wrote the artwork for a longer use may want to know.
+    pub fn cut_artwork(&self) -> Result<Vec<String>> {
+        fn visit(
+            project: &Project,
+            placements: &[crate::inspect::Placement],
+            out: &mut Vec<String>,
+        ) {
+            for placement in placements {
+                let layers = match placement.owner {
+                    Some(InputOwner::Shot(index)) => project.shots[index].graphics.as_slice(),
+                    Some(InputOwner::Overlay(index)) => project.overlays[index].graphics.as_slice(),
+                    _ => &[],
+                };
+                // Inside a use that shows a window, a row plays for its film frames only.
+                let length = placement.inpoint + placement.project[1] - placement.project[0];
+                let mut cut = Vec::new();
+                crate::graphics::cut_layers(layers, length, &mut cut);
+                out.extend(cut.into_iter().map(|(layer, last)| {
+                    format!(
+                        "{}: {layer} is timed to frame {last} and the placement ends at frame {length}",
+                        placement.path
+                    )
+                }));
+                visit(project, &placement.children, out);
+            }
+        }
+        let mut warnings = Vec::new();
+        visit(&self.project, &self.inspection()?.placements, &mut warnings);
+        Ok(warnings)
     }
 
     /// The CLI and the player inspect the same accepted edit without opening a render device.
     pub fn inspection(&self) -> Result<crate::inspect::Inspection> {
         use crate::inspect::{Definition, Inspection, Layout};
         let (name, placements) = match &self.layout {
-            Layout::Master {
+            Layout::Film {
                 name, placements, ..
             } => (name, placements),
             Layout::Single(file) => return Inspection::single(&self.project, file),
@@ -119,13 +191,17 @@ impl AuthoringDocument {
                         .context("validated V2 definition has no placement")?;
                     Definition::graphics(&file.path, &overlay.graphics)
                 }
-                Detail::Audio => Definition::graphics(&file.path, &[]),
+                Detail::Audio | Detail::Hidden => Definition::graphics(&file.path, &[]),
             };
             definition.source = file
                 .authored
                 .get("source")
                 .and_then(|v| v.as_str())
                 .map(PathBuf::from);
+            definitions.insert(id.clone(), definition);
+        }
+        for (id, file) in &self.compositions {
+            let definition = Definition::composition(&file.path, file.duration, &file.rows);
             definitions.insert(id.clone(), definition);
         }
         Ok(Inspection {
@@ -137,7 +213,7 @@ impl AuthoringDocument {
         })
     }
 
-    /// Project-relative paths of the leaf definitions used by the master.
+    /// Paths of the placed leaf definitions, from the opened folder.
     pub fn detail_files(&self) -> BTreeMap<&str, &Path> {
         self.details
             .iter()
@@ -170,6 +246,7 @@ impl AuthoringDocument {
                 .graphics
                 .as_slice(),
             Detail::Audio => anyhow::bail!("text metrics require a picture detail"),
+            Detail::Hidden => anyhow::bail!("no use in this film shows {detail}"),
         };
         let mut found = None;
         for name in names {
@@ -246,6 +323,9 @@ pub struct GraphicsPlacement {
     pub detail: String,
     pub start: u32,
     pub duration: u32,
+    /// The frame of the artwork's own clock shown at the placement's first frame.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub inpoint: u32,
     #[serde(default = "default_enabled", skip_serializing_if = "is_enabled")]
     pub enabled: bool,
     pub graphics: Vec<Graphic>,
@@ -259,11 +339,29 @@ fn is_enabled(enabled: &bool) -> bool {
     *enabled
 }
 
+fn is_zero(value: &u32) -> bool {
+    *value == 0
+}
+
 impl GraphicsPlacement {
+    /// The artwork clock at a film frame inside the placement.
     pub(crate) fn local_frame(&self, frame: u32) -> Option<u32> {
         frame
             .checked_sub(self.start)
             .filter(|&age| age < self.duration)
+            .map(|age| age + self.inpoint)
+    }
+
+    /// The first artwork frame the placement no longer shows.
+    pub(crate) fn clock_end(&self) -> u32 {
+        self.inpoint.saturating_add(self.duration)
+    }
+}
+
+impl Shot {
+    /// The first artwork frame the placement no longer shows.
+    pub(crate) fn clock_end(&self) -> u32 {
+        self.inpoint.saturating_add(self.duration)
     }
 }
 
@@ -283,6 +381,10 @@ pub struct Shot {
     #[serde(default)]
     pub source_in: u32,
     pub duration: u32,
+    /// The frame of the shot's own clock shown at its first frame. Artwork and
+    /// footage both read it. Camera cuts stay in placement frames.
+    #[serde(default)]
+    pub inpoint: u32,
     #[serde(default)]
     pub background: Option<Background>,
     /// Shot-local graphics paint above the base and below project-wide graphics.
@@ -312,6 +414,9 @@ impl Serialize for Shot {
             shot.serialize_entry("source_in", &self.source_in)?;
         }
         shot.serialize_entry("duration", &self.duration)?;
+        if self.inpoint != 0 {
+            shot.serialize_entry("inpoint", &self.inpoint)?;
+        }
         if let Some(background) = &self.background {
             shot.serialize_entry("background", background)?;
         }
@@ -408,20 +513,31 @@ pub(crate) fn collect_video_clips<'a>(
 }
 
 impl Project {
+    /// A folder opens through its composition index.
     pub(crate) fn entry_path(path: &Path) -> PathBuf {
+        // One spelling for every path of a film: a row's `..` is resolved in
+        // the text, so the opened index is as well.
         if path.is_dir() {
-            path.join("project.proj")
+            composition::normalize(&path.join(composition::INDEX))
+        } else if Self::is_composition(path) {
+            composition::normalize(path)
         } else {
             path.to_owned()
         }
     }
 
-    pub fn load(path: &Path) -> Result<Self> {
-        Ok(AuthoringDocument::load(path, None)?.project)
+    pub(crate) fn is_composition(path: &Path) -> bool {
+        path.file_name()
+            .is_some_and(|name| name == composition::INDEX)
     }
 
-    pub(crate) fn is_master(path: &Path) -> bool {
-        path.extension().is_some_and(|ext| ext == "proj")
+    /// A text index of placements.
+    pub(crate) fn is_index(path: &Path) -> bool {
+        Self::is_composition(path)
+    }
+
+    pub fn load(path: &Path) -> Result<Self> {
+        Ok(AuthoringDocument::load(path, None)?.project)
     }
 
     pub fn duration(&self) -> Result<u32> {
@@ -439,11 +555,11 @@ impl Project {
     pub(crate) fn local_graphic_scopes(&self) -> impl Iterator<Item = (&[Graphic], u32)> {
         self.shots
             .iter()
-            .map(|s| (s.graphics.as_slice(), s.duration))
+            .map(|s| (s.graphics.as_slice(), s.clock_end()))
             .chain(
                 self.overlays
                     .iter()
-                    .map(|p| (p.graphics.as_slice(), p.duration)),
+                    .map(|p| (p.graphics.as_slice(), p.clock_end())),
             )
     }
 
@@ -529,7 +645,8 @@ impl Project {
                 "source_in requires a media source"
             );
             shot.source_in
-                .checked_add(shot.duration)
+                .checked_add(shot.inpoint)
+                .and_then(|first| first.checked_add(shot.duration))
                 .context("source range overflow")?;
             ensure!(
                 shot.source.is_some() || crate::graphics::history_depth(&shot.graphics, None) == 0,

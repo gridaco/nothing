@@ -155,30 +155,32 @@ fn inspect_document(
             let definition =
                 definition.context("choose a placement with an authored definition")?;
             let (owner, track) = definition.property(layers, name)?;
-            let origin = item.project[0]
-                .checked_add(owner.start)
-                .context("layer clock exceeds project")?;
-            let end = owner.end.map_or(item.project[1], |end| {
-                item.project[0].saturating_add(end).min(item.project[1])
+            // The placement shows its definition from the in-point on, so a key
+            // before it lies before the placement's first film frame.
+            let zero = i64::from(item.project[0]) - i64::from(item.inpoint);
+            let origin = zero + i64::from(owner.start);
+            let end = owner.end.map_or(i64::from(item.project[1]), |end| {
+                (zero + i64::from(end)).min(i64::from(item.project[1]))
             });
             let mut keys = Vec::with_capacity(track.keys.len());
             for key in &track.keys {
-                let film = u64::from(origin) + u64::from(key.frame);
+                let film = origin + i64::from(key.frame);
                 keys.push(json!({
                     "layer_frame": key.frame,
                     "project_frame": film,
                     "value": key.value,
                     "ease": key.ease,
-                    "inside_placement": film < u64::from(end),
+                    "inside_placement": film >= i64::from(item.project[0]) && film < end,
                 }));
             }
             let sample = match frame {
                 Some(frame) => {
+                    let first = origin.max(i64::from(item.project[0]));
                     ensure!(
-                        (origin..end).contains(&frame),
+                        (first..end).contains(&i64::from(frame)),
                         "property owner is inactive at project frame {frame}"
                     );
-                    let age = frame - origin;
+                    let age = u32::try_from(i64::from(frame) - origin)?;
                     Some(
                         json!({"project_frame": frame, "layer_frame": age, "value": track.sample(age, 0.)}),
                     )
@@ -224,9 +226,13 @@ fn main() -> Result<()> {
             let validate = || -> Result<_> {
                 let doc = authoring(&project, detail.as_deref())?;
                 doc.validate_assets()?;
-                Ok(
-                    serde_json::json!({"details": doc.detail_ids().collect::<Vec<_>>(), "detail_files":doc.detail_files()}),
-                )
+                // A placement shorter than its artwork cuts it. Report where, so the
+                // author of a detail can see which use shows less than was written.
+                Ok(serde_json::json!({
+                    "details": doc.detail_ids().collect::<Vec<_>>(),
+                    "detail_files": doc.detail_files(),
+                    "warnings": doc.cut_artwork()?,
+                }))
             };
             let receipt = validate().with_context(|| match detail {
                 Some(id) => format!("validate candidate detail {id} in {}", project.display()),

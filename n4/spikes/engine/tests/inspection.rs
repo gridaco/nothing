@@ -19,7 +19,8 @@ fn authored_hierarchy_keeps_group_and_property_clocks() -> Result<()> {
     let outer = view.placement("V1:analysis@64").unwrap();
     assert_eq!(outer.project, [64, 128]);
     assert_eq!(outer.children.len(), 1);
-    assert!(outer.definition.is_none());
+    // The nested edit is a composition of its own, placed like a leaf.
+    assert_eq!(outer.definition.as_deref(), Some("analysis"));
     let leaf = &outer.children[0];
     assert_eq!(leaf.name, "sounding");
     assert_eq!(leaf.local, [0, 64]);
@@ -95,7 +96,7 @@ fn repeated_definitions_keep_the_camera_schedule_owned_by_each_use() -> Result<(
     assert_eq!(cut.project, [140, 176]);
     assert_eq!(cut.local, [12, 48]);
     let def = &view.definitions["survey"];
-    assert_eq!(def.file, Path::new("sequences/survey.xml"));
+    assert_eq!(def.file, Path::new("survey.xml"));
     assert_eq!(def.default_camera.as_deref(), Some("wide"));
     assert!(view.placement("V1:survey@0/CAM:detail@12").is_none());
     Ok(())

@@ -324,7 +324,15 @@ impl Scene3d {
                     "surface {} must use independent artwork or video; sampling the containing scene or its footage creates a dependency cycle",
                     surface.slot
                 );
-                super::validate_scope(&surface.layers, duration, timeline_end, true, [0; 2], None)?;
+                super::validate_scope(
+                    &surface.layers,
+                    duration,
+                    timeline_end,
+                    false,
+                    true,
+                    [0; 2],
+                    None,
+                )?;
             }
         }
         for plane in &self.planes {

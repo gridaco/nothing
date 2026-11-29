@@ -727,11 +727,11 @@ mod tests {
     #[test]
     fn svg_mask_reads_the_accepted_alpha_after_source_removal() -> Result<()> {
         let fixture = tempfile::tempdir()?;
-        let sequences = fixture.path().join("sequences");
-        fs::create_dir(&sequences)?;
+        let folder = fixture.path().to_path_buf();
+        fs::create_dir_all(&folder)?;
         fs::write(
-            fixture.path().join("project.proj"),
-            "project mask fps 24/1 size 32x24\n[0,12) V1 shot\n",
+            fixture.path().join("composition.n4"),
+            "composition fps 24/1 size 32x24\n[0,12) V1 shot\n",
         )?;
         let source = fixture.path().join("mask.svg");
         fs::write(
@@ -739,7 +739,7 @@ mod tests {
             r##"<svg width="12" height="12"><path d="M0 0H6V12H0Z" fill="#ffffff"/></svg>"##,
         )?;
         fs::write(
-            sequences.join("shot.json"),
+            folder.join("shot.json"),
             r#"{
                 "background":{"color":[0,0,0]},
                 "graphics":[
@@ -779,13 +779,13 @@ mod tests {
     #[test]
     fn picks_masked_path_in_an_animated_group_on_each_occurrence_clock() -> Result<()> {
         let fixture = tempfile::tempdir()?;
-        fs::create_dir(fixture.path().join("sequences"))?;
+        fs::create_dir_all(fixture.path())?;
         fs::write(
-            fixture.path().join("project.proj"),
-            "project geometry fps 24/1 size 64x48\n[0,12) V1 shot\n[12,24) V1 shot\n",
+            fixture.path().join("composition.n4"),
+            "composition fps 24/1 size 64x48\n[0,12) V1 shot\n[12,24) V1 shot\n",
         )?;
         fs::write(
-            fixture.path().join("sequences/shot.json"),
+            fixture.path().join("shot.json"),
             r#"{
                 "background":{"color":[0,0,0]},
                 "graphics": [

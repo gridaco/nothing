@@ -11,15 +11,15 @@ fn webp_matches_png_for_a_moving_filtered_image_in_preview_and_export() -> Resul
     let folder = tempfile::tempdir()?;
     let project = |format: &str| -> Result<Project> {
         let root = folder.path().join(format);
-        fs::create_dir_all(root.join("sequences"))?;
+        fs::create_dir_all(&root)?;
         let asset = format!("decal.{format}");
         fs::copy(fixture.join(&asset), root.join(&asset))?;
         fs::write(
-            root.join("project.proj"),
-            "project still fps 24/1 size 64x32\n[0,5) V1 print\n",
+            root.join("composition.n4"),
+            "composition fps 24/1 size 64x32\n[0,5) V1 print\n",
         )?;
         fs::write(
-            root.join("sequences/print.xml"),
+            root.join("print.xml"),
             format!(
                 r##"<sequence background="#000000">
                       <rect x="32" width="32" height="32" fill="#ffffff"/>

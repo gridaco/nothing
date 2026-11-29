@@ -88,12 +88,13 @@ impl Project {
             .chain(std::iter::once((self.graphics.as_slice(), frame)))
     }
 
-    /// Each shot starts its artwork clock at zero, regardless of source trim.
+    /// The shot at a film frame and its own clock there. The clock reads the
+    /// shot's in-point at its first frame, regardless of source trim.
     pub(crate) fn shot_at(&self, frame: u32) -> Result<(&Shot, u32)> {
         let mut local = frame;
         for shot in &self.shots {
             if local < shot.duration {
-                return Ok((shot, local));
+                return Ok((shot, local + shot.inpoint));
             }
             local -= shot.duration;
         }
@@ -136,8 +137,10 @@ impl Project {
             source_frame: shot.source.as_ref().map(|_| shot.source_in + shot_frame),
             source_history: (1..=crate::graphics::history_depth(&shot.graphics, Some(shot_frame)))
                 .map(|age| {
+                    // History stops at the placement's first frame, wherever its clock starts.
                     shot_frame
                         .checked_sub(age)
+                        .filter(|&prior| prior >= shot.inpoint)
                         .map(|prior| shot.source_in + prior)
                 })
                 .collect(),
@@ -255,7 +258,7 @@ mod tests {
             json!({"duration":3,"source":"v.mov","background":fill}),
             json!({"duration":3,"source_in":1,"background":fill}),
             json!({"duration":3,"background":fill,"graphics":[
-                {"span":[2,4],"content":{"type":"path","d":"M0 0H1V1Z","fill":[0,0,0,255]}}]}),
+                {"span":[2,2],"content":{"type":"path","d":"M0 0H1V1Z","fill":[0,0,0,255]}}]}),
             json!({"duration":3,"background":fill,"graphics":[
                 {"content":{"type":"video","source":"v.mov","source_in":0,"start":2,"duration":2,"size":[2,2]}}]}),
         ] {
@@ -264,6 +267,11 @@ mod tests {
             let project: Project = serde_json::from_value(doc)?;
             assert!(project.validate().is_err());
         }
+        // A layer timed past the end of its shot is cut there, as after a trim.
+        let cut = json!({"duration":3,"background":fill,"graphics":[
+            {"span":[2,4],"content":{"type":"path","d":"M0 0H1V1Z","fill":[0,0,0,255]}}]});
+        let doc = json!({"size":[24,16],"fps":[30,1],"shots":[cut]});
+        serde_json::from_value::<Project>(doc)?.validate()?;
         Ok(())
     }
 

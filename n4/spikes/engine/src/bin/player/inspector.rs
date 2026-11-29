@@ -157,13 +157,15 @@ impl Inspector {
             .as_ref()
             .and_then(|p| layer_at(scope_layers(&self.model, &v.scope), p));
         let track = layer.and_then(|l| v.track.and_then(|i| l.tracks.get(i)));
+        // The scope shows its definition from the in-point on.
+        let inpoint = place.map_or(0, |p| p.inpoint);
         let layer_frame = layer.and_then(|l| {
-            let detail_frame = cursor.checked_sub(origin)?;
+            let detail_frame = cursor.checked_sub(origin)? + inpoint;
             (cursor < end && l.end.is_none_or(|e| detail_frame < e)).then_some(())?;
             detail_frame.checked_sub(l.start)
         });
         let keyframes = track.zip(layer).map(|(t,l)| t.keys.iter().map(|k|
-            json!({"frame":k.frame, "project_frame":origin + l.start + k.frame, "value":f32::from(k.value), "ease":k.ease})
+            json!({"frame":k.frame, "project_frame":i64::from(origin + l.start + k.frame) - i64::from(inpoint), "value":f32::from(k.value), "ease":k.ease})
         ).collect::<Vec<_>>());
         json!({
             "scope":place.map(|p|p.path.as_str()), "project_frame":cursor,

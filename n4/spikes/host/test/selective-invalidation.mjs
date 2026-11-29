@@ -20,8 +20,7 @@ const secondPrint = 'V1:survey@128';
 test('a shared grade, a soundtrack gain and a camera cut invalidate only their outputs', {timeout: 180_000}, async t => {
   const project = await mkdtemp(join(tmpdir(), 'n4-damage-'));
   t.after(() => rm(project, {recursive: true, force: true}));
-  const master = join(project, 'project.proj');
-  const sequences = join(project, 'sequences');
+  const master = join(project, 'composition.n4');
   await cp(join(spikes, 'examples/signal-atlas'), project, {recursive: true});
   const session = await NativeSession.open(bin, project);
   try {
@@ -39,7 +38,7 @@ test('a shared grade, a soundtrack gain and a camera cut invalidate only their o
     const initialThumbnails = await isolatedSamples(session);
     const initial = await session.stats();
     assert.equal(initial.audioPreparations, 1);
-    const print = join(sequences, 'survey.xml');
+    const print = join(project, 'survey.xml');
     const leaf = await readFile(print, 'utf8');
     const grade = leaf.replace('source="assets/relief.png"/>', 'source="assets/relief.png"><rgb-grade gain="1 1 0.65"/></image>');
     assert.notEqual(leaf, grade);
@@ -82,7 +81,7 @@ test('a shared grade, a soundtrack gain and a camera cut invalidate only their o
       repriseMisses: afterReprise.frames.misses - afterGap.frames.misses,
       residentBytes: afterReprise.frames.bytes, budgetBytes: afterReprise.frames.budgetBytes}));
 
-    const audio = join(sequences, 'reprise.json');
+    const audio = join(project, 'reprise.json');
     const source = JSON.parse(await readFile(audio, 'utf8'));
     await writeFile(audio, JSON.stringify({...source, gain: 0}));
     const muted = await session.reopen(140);

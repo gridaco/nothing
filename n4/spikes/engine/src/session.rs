@@ -27,8 +27,8 @@ impl Session {
             .canonicalize()
             .with_context(|| format!("open {}", path.display()))?;
         ensure!(
-            !Project::is_master(&path) && !Project::is_master(&file),
-            "split project: edit the .proj master or its sequence details directly, then reopen; session save currently supports single-file JSON"
+            !Project::is_index(&path) && !Project::is_index(&file),
+            "this film is a folder of text files: edit its index or the files it places directly, then reopen; session save currently supports single-file JSON"
         );
         let disk_bytes = fs::read(&file)?;
         let accepted: Project = serde_json::from_slice(&disk_bytes)?;

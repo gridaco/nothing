@@ -4,7 +4,7 @@ Authors cut, slip, replace, duplicate and temporarily disable parts of a timelin
 
 ## A virtual cut on a shared survey
 
-In Signal Atlas, the opening and reprise refer to one survey definition. Editing its plate changes both uses. Editing the reprise camera cut affects that occurrence alone. The inactive interval between the two occurrences matters to the creator, the renderer's cache and the timeline highlights. [Master](../../../examples/signal-atlas/project.proj) · [Damage walkthrough](live-edit-demo.md)
+In Signal Atlas, the opening and reprise refer to one survey definition. Editing its plate changes both uses. Editing the reprise camera cut affects that occurrence alone. The inactive interval between the two occurrences matters to the creator, the renderer's cache and the timeline highlights. [Master](../../../examples/signal-atlas/composition.n4) · [Damage walkthrough](live-edit-demo.md)
 
 For a proposed split command, split the placement interval at frame F, preserve the mapping into source time on both sides and retain the registered source. A split is reversible without copying media. When the creator wants one section to diverge, distinguish a second occurrence from a new definition that can be edited independently. Commands should make clear which operation was requested.
 

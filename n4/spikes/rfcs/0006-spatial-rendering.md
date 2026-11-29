@@ -16,7 +16,7 @@ For v1, **authoring a shot in N4** means placing and animating parts, choosing c
 | --- | --- |
 | A camera sees a mesh and a live graphic in the same depth space. The host can use the occluded samples in its own post-process. | [Headless GPU example](../spatial/wgpu/examples/headless.rs) |
 | The C++ reader composes references and exports polygonal geometry to Y-up meters, retaining the part tree, pivots, material slots and texture coordinates. | [Import profile](../spatial/openusd/PROFILE.md) · [Importer tests](../spatial/openusd/tests/rigid.rs) |
-| A studio render uses linear floating-point color, a filtered shadow map and an SDR delivery transform. A native text or video edit can update artwork bound to a material. | [Studio shader](../spatial/wgpu/src/shaders/studio.wgsl) · [Spatial pass](../engine/src/render/gpu/spatial.rs) · [Instrument shot](../examples/field-unit/sequences/instrument.xml) |
+| A studio render uses linear floating-point color, a filtered shadow map and an SDR delivery transform. A native text or video edit can update artwork bound to a material. | [Studio shader](../spatial/wgpu/src/shaders/studio.wgsl) · [Spatial pass](../engine/src/render/gpu/spatial.rs) · [Instrument shot](../examples/field-unit/instrument.xml) |
 
 ## The first shot and the edits that decide it
 
@@ -31,7 +31,7 @@ Agree on the stills **and the moving reference** before building to them. Artist
 
 ## Ownership and rendering contract
 
-Keep `project.proj` authoritative for editorial placement and cuts. A sequence owns local cameras, spatial instances and native artwork. A referenced USD stage owns its authored geometry, materials, internal transforms and source time. Each placement supplies its transform, time mapping and explicit overrides. Scope a binding by instance and USD prim path or material slot. Two placements of the same file can have different artwork. The ordinary N4 hierarchy remains the place to edit text, paths, video and effects. [Camera contract](../docs/research/video-editor/camera.md) · [USD and XML study](../docs/research/video-editor/usd-and-xml.md)
+Keep `composition.n4` authoritative for editorial placement and cuts. A sequence owns local cameras, spatial instances and native artwork. A referenced USD stage owns its authored geometry, materials, internal transforms and source time. Each placement supplies its transform, time mapping and explicit overrides. Scope a binding by instance and USD prim path or material slot. Two placements of the same file can have different artwork. The ordinary N4 hierarchy remains the place to edit text, paths, video and effects. [Camera contract](../docs/research/video-editor/camera.md) · [USD and XML study](../docs/research/video-editor/usd-and-xml.md)
 
 | Author’s intent | Renderer behavior |
 | --- | --- |
@@ -55,7 +55,7 @@ The spike workspace builds four private packages with one toolchain and lockfile
 n4/spikes/
   Cargo.toml, Cargo.lock, rust-toolchain.toml
   engine/                           n4-engine: existing product host
-    src/                            master, XML, timing, cameras, text, media, compositor, transport
+    src/                            index, XML, timing, cameras, text, media, compositor, transport
     native/video_decoder.c          FFmpeg shim
     src/render/gpu/spatial.rs       N4 shot → spatial draw inputs
     tests/                          USD fixtures, 2D regression, preview/export integration

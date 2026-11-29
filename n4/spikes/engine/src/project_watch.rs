@@ -1,6 +1,6 @@
 //! Observe the inputs consulted by the authoring loader. A settled change is a
 //! hint to try a new candidate. The host accepts a revision only after validation.
-use crate::{AuthoringDocument, Project};
+use crate::{AuthoringDocument, Project, project::Drafts};
 use anyhow::{Context, Result, ensure};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -63,15 +63,21 @@ impl ProjectInputs {
         Self::load_candidate(path, None)
     }
 
-    /// Evaluate a draft master while observing the same on-disk dependencies.
-    pub fn load_with_master(path: &Path, bytes: &[u8]) -> Result<(AuthoringDocument, Self)> {
-        Self::load_candidate(path, Some(bytes))
+    /// Evaluate a draft of the opened index while observing the same on-disk dependencies.
+    pub fn load_with_index(path: &Path, bytes: &[u8]) -> Result<(AuthoringDocument, Self)> {
+        let entry = Project::entry_path(&std::path::absolute(path)?);
+        Self::load_with_drafts(path, &Drafts::from([(entry, bytes.into())]))
     }
 
-    fn load_candidate(path: &Path, master: Option<&[u8]>) -> Result<(AuthoringDocument, Self)> {
+    /// Evaluate unsaved index files, each in place of its file on disk.
+    pub fn load_with_drafts(path: &Path, drafts: &Drafts) -> Result<(AuthoringDocument, Self)> {
+        Self::load_candidate(path, Some(drafts))
+    }
+
+    fn load_candidate(path: &Path, drafts: Option<&Drafts>) -> Result<(AuthoringDocument, Self)> {
         let path = std::path::absolute(path)?;
         let mut inputs = Self::default();
-        match AuthoringDocument::load_observed(&path, None, master, &mut |path, owner| {
+        match AuthoringDocument::load_observed(&path, None, drafts, &mut |path, owner| {
             inputs.observe(path);
             if owner != InputOwner::Authoring {
                 inputs
@@ -86,15 +92,19 @@ impl ProjectInputs {
         }
     }
 
-    /// After a saved draft replaces the master, retain the observed dependencies
+    /// After a saved draft replaces the opened index, retain the observed dependencies
     /// and update only the committed file's observation.
-    pub fn refresh_master_observation(&mut self, path: &Path) -> Result<()> {
-        let path = Project::entry_path(&std::path::absolute(path)?);
+    pub fn refresh_index_observation(&mut self, path: &Path) -> Result<()> {
+        self.refresh_observation(&Project::entry_path(&std::path::absolute(path)?))
+    }
+
+    /// The same for any index file the loader read, by the path it opened.
+    pub fn refresh_observation(&mut self, file: &Path) -> Result<()> {
         let observed = self
             .files
-            .get_mut(&path)
-            .with_context(|| format!("master was not observed: {}", path.display()))?;
-        *observed = stamp(&path);
+            .get_mut(file)
+            .with_context(|| format!("index was not observed: {}", file.display()))?;
+        *observed = stamp(file);
         Ok(())
     }
 
@@ -103,7 +113,7 @@ impl ProjectInputs {
     }
 
     // Compare direct binary inputs independently of authoring files. The resolved
-    // project already captures the meaning of an XML/JSON/master edit.
+    // project already captures the meaning of an XML, JSON or index edit.
     pub(crate) fn changed_resources(&self, other: &Self) -> BTreeSet<InputOwner> {
         let mut owners = BTreeSet::new();
         for (path, uses) in &self.resources {
@@ -263,21 +273,23 @@ mod tests {
 
     #[test]
     fn placed_files_and_assets_follow_the_loader_through_nested_artwork() -> Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/field-unit");
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../examples/field-unit")
+            .canonicalize()?;
         let (_, inputs) = ProjectInputs::load(&root)?;
         for relative in [
-            "project.proj",
-            "sequences/instrument.xml",
-            "sequences/score.json",
+            "composition.n4",
+            "instrument.xml",
+            "score.json",
             "assets/field.usdc",
             "assets/score.wav",
             "assets/N4GridSans.ttf",
             "assets/signal.mp4",
-            "sequences/imprint.xml",
+            "imprint.xml",
         ] {
             assert!(inputs.files[&root.join(relative)].is_some(), "{relative}");
         }
-        assert_eq!(inputs.files[&root.join("sequences/instrument.json")], None);
+        assert_eq!(inputs.files[&root.join("instrument.json")], None);
         inputs.check()
     }
 
@@ -286,15 +298,15 @@ mod tests {
     {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        let entry = root.join("project.proj");
-        fs::write(&entry, "project test fps 30/1 size 64x36\n[0,5) V1 new\n")?;
+        let entry = root.join("composition.n4");
+        fs::write(&entry, "composition fps 30/1 size 64x36\n[0,5) V1 new\n")?;
         let failure = ProjectInputs::load(root).err().expect("missing detail");
         let inputs = failure.downcast_ref::<ProjectInputs>().unwrap();
-        let leaf = root.join("sequences/new.xml");
+        let leaf = root.join("new.xml");
         assert_eq!(inputs.files[&leaf], None);
-        assert_eq!(inputs.files[&root.join("sequences/new.json")], None);
+        assert_eq!(inputs.files[&root.join("new.json")], None);
         inputs.check()?;
-        fs::create_dir(root.join("sequences"))?;
+        fs::create_dir_all(root)?;
         fs::write(&leaf, r##"<sequence background="#eeeeee"/>"##)?;
         assert!(inputs.check().is_err());
 
@@ -348,26 +360,26 @@ mod tests {
         };
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        let entry = root.join("project.proj");
-        let write_master = |name: &str| {
+        let entry = root.join("composition.n4");
+        let write_index = |name: &str| {
             fs::write(
                 &entry,
-                format!("project test fps 30/1 size 64x36\n[0,5) V1 {name}\n"),
+                format!("composition fps 30/1 size 64x36\n[0,5) V1 {name}\n"),
             )
         };
-        fs::create_dir(root.join("sequences"))?;
+        fs::create_dir_all(root)?;
         fs::write(
-            root.join("sequences/old.xml"),
+            root.join("old.xml"),
             r##"<sequence background="#ffffff"/>"##,
         )?;
-        write_master("old")?;
+        write_index("old")?;
         let (_, initial) = ProjectInputs::load(root)?;
         let mut watch = ProjectWatch::start(&initial, Duration::from_millis(5))?;
-        write_master("new")?;
+        write_index("new")?;
         wait(&watch)?;
         let failure = ProjectInputs::load(root).err().expect("new detail missing");
         // Repair happens before the session delivers feedback to the worker.
-        let leaf = root.join("sequences/new.xml");
+        let leaf = root.join("new.xml");
         fs::write(&leaf, r##"<sequence background="#eeeeee"/>"##)?;
         watch.rejected(&failure);
         wait(&watch)?;

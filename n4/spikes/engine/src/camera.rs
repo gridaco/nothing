@@ -1,4 +1,4 @@
-//! A detail declares viewpoints; a master placement selects one for each output frame.
+//! A detail declares viewpoints; a row of the index selects one for each output frame.
 use crate::Shot;
 use crate::graphics::{AnimatedScalar, Content, Graphic, SampleTime, Scalar, Transform};
 use crate::render::affine::{SampledPose, SampledTransform};
@@ -257,6 +257,8 @@ impl Shot {
         let id = if self.camera_cuts.is_empty() {
             self.camera.as_deref()?
         } else {
+            // Cuts are written in placement frames. The shot's clock starts at its in-point.
+            let frame = frame.saturating_sub(self.inpoint);
             let index = self.camera_cuts.partition_point(|cut| cut.end <= frame);
             self.camera_cuts.get(index)?.camera.as_str()
         };
@@ -293,9 +295,9 @@ impl crate::Project {
             Ok(())
         }
         for shot in &self.shots {
-            live_details(&shot.graphics, shot.duration, &mut visit)?;
+            live_details(&shot.graphics, shot.clock_end(), &mut visit)?;
             if shot.camera.is_none() && shot.camera_cuts.is_empty() {
-                visit(&shot.graphics, shot.duration, self.size, None)?;
+                visit(&shot.graphics, shot.clock_end(), self.size, None)?;
             } else {
                 for camera in shot
                     .cameras
@@ -304,7 +306,7 @@ impl crate::Project {
                 {
                     visit(
                         &shot.graphics,
-                        shot.duration,
+                        shot.clock_end(),
                         self.size,
                         camera.ortho_ranges(self.size)?,
                     )?;
@@ -312,7 +314,7 @@ impl crate::Project {
             }
         }
         for placement in &self.overlays {
-            visit(&placement.graphics, placement.duration, self.size, None)?;
+            visit(&placement.graphics, placement.clock_end(), self.size, None)?;
         }
         visit(&self.graphics, self.duration()?, self.size, None)
     }

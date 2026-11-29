@@ -479,14 +479,14 @@ mod tests {
     fn pending_thumbnail_survives_a_clean_reopen_and_expires_on_a_dirty_one() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let project = temp.path();
-        let sequences = project.join("sequences");
-        fs::create_dir(&sequences)?;
+        let folder = project.to_path_buf();
+        fs::create_dir_all(&folder)?;
         fs::write(
-            project.join("project.proj"),
-            "project film fps 24/1 size 32x16\n[0,8) V1 plate\n[0,8) V2 tag\n",
+            project.join("composition.n4"),
+            "composition fps 24/1 size 32x16\n[0,8) V1 plate\n[0,8) V2 tag\n",
         )?;
-        let card = sequences.join("tag.xml");
-        let plate = sequences.join("plate.xml");
+        let card = folder.join("tag.xml");
+        let plate = folder.join("plate.xml");
         fs::write(&plate, r##"<sequence background="#123456"/>"##)?;
         let art = r##"<sequence><rect width="32" height="16" fill="#ff0000"/></sequence>"##;
         fs::write(&card, art)?;

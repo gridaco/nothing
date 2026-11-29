@@ -1,9 +1,9 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
-import type { EditorCommand, EditorState, ReopenedDocument, RevisionChange, ViewerBridge, ViewerDocument } from '../client/types.ts';
+import type { EditorCommand, EditorState, PlacementDestination, ReopenedDocument, RevisionChange, ViewerBridge, ViewerDocument } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
-import { mountTimeline } from './timeline.ts';
+import { mountTimeline, type OwnSlide } from './timeline.ts';
 import { mountEditorHud } from './editor-hud.ts';
 
 export interface ViewerOptions {
@@ -44,6 +44,7 @@ export async function mountViewer(bridge: ViewerBridge, options: ViewerOptions) 
 
 type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
+    'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'beginMarquee' | 'updateMarquee' | 'finishMarquee' | 'cancelMarquee' | 'hoverAt' | 'clearHover'
 }>;
 
@@ -60,6 +61,26 @@ function mountDocument(
   let deferredSeek: number | undefined;
   let displayedFrame: number | undefined;
   let editorQueue = Promise.resolve();
+  // A drag keeps one install in flight and replaces the position waiting behind it.
+  // `path` follows the moving placement's address and `origin` is where it started.
+  const slide: { waiting?: PlacementDestination; busy: boolean; path?: string; origin?: string } = { busy: false };
+  function endSlide() {
+    slide.path = slide.origin = undefined;
+    updateBusy();
+  }
+  function sendSlide(to: PlacementDestination) {
+    return runEditor(revision => ({op: 'updatePlacementMove', revision, ...to}), true).catch(options.onError);
+  }
+  function pumpSlide() {
+    if (slide.busy || slide.waiting === undefined) return;
+    const to = slide.waiting;
+    slide.waiting = undefined;
+    slide.busy = true;
+    void sendSlide(to).finally(() => {
+      slide.busy = false;
+      pumpSlide();
+    });
+  }
   const hud = editor && options.hud && bridge.hud ? mountEditorHud(options.hud, bridge, options.onError) : undefined;
   const abort = new AbortController();
   const reload = new LiveReload(reopenDocument, {
@@ -84,6 +105,28 @@ function mountDocument(
       },
       setTrackEnabled(scope, track, enabled) {
         void runEditor(revision => ({op: 'setTrackEnabled', revision, scope, track, enabled}), true).catch(options.onError);
+      },
+      beginPlacementMove(occurrence, edge) {
+        slide.waiting = undefined;
+        slide.path = slide.origin = occurrence;
+        updateBusy();
+        void runEditor(revision => ({op: 'beginPlacementMove', revision, occurrence, ...(edge && {edge})}))
+          .catch(options.onError);
+      },
+      updatePlacementMove(to) {
+        slide.waiting = to;
+        pumpSlide();
+      },
+      finishPlacementMove() {
+        const to = slide.waiting;
+        slide.waiting = undefined;
+        if (to !== undefined) void sendSlide(to);
+        return runEditor(revision => ({op: 'finishPlacementMove', revision})).catch(options.onError).finally(endSlide);
+      },
+      cancelPlacementMove() {
+        slide.waiting = undefined;
+        return runEditor(revision => ({op: 'cancelPlacementMove', revision}), true)
+          .catch(options.onError).finally(endSlide);
       },
     },
   );
@@ -136,7 +179,8 @@ function mountDocument(
   }
 
   function updateBusy() {
-    const busy = reload.busy || editing;
+    // One busy span covers a whole drag, so controls do not flicker on every step.
+    const busy = reload.busy || editing || slide.path !== undefined;
     view.setRefreshing(busy);
     if (busy) preview.pause();
     timeline.setSkimmingEnabled(!busy && !playing);
@@ -164,10 +208,31 @@ function mountDocument(
   function installDocument(result: ReopenedDocument, state?: EditorState) {
     const { parked, change, ...accepted } = result;
     const transition = continuesSession(doc, accepted, change) ? change : undefined;
+    // A step of this viewer's own move: the clips already follow the pointer, so
+    // carry their filmstrips to the new addresses and skip the change marks.
+    let own: OwnSlide | undefined;
+    const from = state ? slide.path : undefined;
+    if (from === undefined) timeline.replace(accepted.snapshot, transition);
+    else {
+      // A cancelled move returns to the address it started from.
+      const to = state!.placementMove?.occurrence ?? slide.origin!;
+      const before = timeline.lane(from);
+      timeline.replace(accepted.snapshot, undefined, to);
+      const after = timeline.lane(to);
+      // The moved placement changes its address. The rest of its lane keeps its order.
+      const pair = (old?: Placement, now?: Placement) => old && now && old.path !== now.path
+        ? [{ from: old.path, to: now.path, delta: now.project[0] - old.project[0] }] : [];
+      const rest = (lane: Placement[], path: string) => lane.filter(placement => placement.path !== path);
+      const others = rest(after, to);
+      own = { moved: [
+        ...pair(before.find(placement => placement.path === from), after.find(placement => placement.path === to)),
+        ...rest(before, from).flatMap((old, index) => pair(old, others[index])),
+      ] };
+      slide.path = to;
+    }
     doc = accepted;
-    timeline.replace(doc.snapshot, transition);
     if (state) acceptState(state);
-    view.setMedia(media(doc), transition?.timeline);
+    view.setMedia(media(doc), transition?.timeline, own);
     if (!state && deferredSeek === undefined && timeline.cursor !== parked.frame) deferredSeek = timeline.cursor;
     preview.replace(doc, parked);
     options.onRefresh?.(doc, change);

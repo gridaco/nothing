@@ -100,8 +100,8 @@ fn clipped_raster_and_editable_title_match_their_rendered_pick_areas() -> Result
 fn image_click_area_uses_the_accepted_size_regardless_of_pixel_alpha() -> Result<()> {
     let fixture = tempfile::tempdir()?;
     let root = fixture.path();
-    let sequences = root.join("sequences");
-    fs::create_dir(&sequences)?;
+    let folder = root.to_path_buf();
+    fs::create_dir_all(&folder)?;
     let source = root.join("sample.png");
     let write_image = |width: u32| -> Result<()> {
         let mut encoder = png::Encoder::new(fs::File::create(&source)?, width, 6);
@@ -114,11 +114,11 @@ fn image_click_area_uses_the_accepted_size_regardless_of_pixel_alpha() -> Result
     };
     write_image(8)?;
     fs::write(
-        root.join("project.proj"),
-        "project image fps 30/1 size 40x30\n[0,4) V1 shot\n",
+        root.join("composition.n4"),
+        "composition fps 30/1 size 40x30\n[0,4) V1 shot\n",
     )?;
     fs::write(
-        sequences.join("shot.xml"),
+        folder.join("shot.xml"),
         r##"<sequence background="#000000">
           <rect width="40" height="30" fill="#ff0000"/>
           <image source="sample.png" position="10 8"/>
@@ -155,13 +155,13 @@ fn broken_webp_replacement_preserves_cold_frames_thumbnails_and_picking() -> Res
 
     let folder = tempfile::tempdir()?;
     let root = folder.path();
-    fs::create_dir(root.join("sequences"))?;
+    fs::create_dir_all(root)?;
     fs::write(
-        root.join("project.proj"),
-        "project still fps 24/1 size 120x60\n[0,8) V1 shot\n",
+        root.join("composition.n4"),
+        "composition fps 24/1 size 120x60\n[0,8) V1 shot\n",
     )?;
     fs::write(
-        root.join("sequences/shot.xml"),
+        root.join("shot.xml"),
         r##"<sequence background="#ffffff"><image name="Decal" source="art.bin" position="4 4"/></sequence>"##,
     )?;
     let asset = root.join("art.bin");
@@ -223,14 +223,14 @@ fn broken_webp_replacement_preserves_cold_frames_thumbnails_and_picking() -> Res
 fn rgb_grade_preserves_canvas_pick_area() -> Result<()> {
     let fixture = tempfile::tempdir()?;
     let root = fixture.path();
-    let sequences = root.join("sequences");
-    fs::create_dir(&sequences)?;
+    let folder = root.to_path_buf();
+    fs::create_dir_all(&folder)?;
     fs::write(
-        root.join("project.proj"),
-        "project grade fps 30/1 size 40x30\n[0,4) V1 shot\n",
+        root.join("composition.n4"),
+        "composition fps 30/1 size 40x30\n[0,4) V1 shot\n",
     )?;
     fs::write(
-        sequences.join("shot.xml"),
+        folder.join("shot.xml"),
         r##"<sequence background="#000000">
           <rect width="40" height="30" fill="#ff0000"/>
           <rect x="10" y="8" width="14" height="10" fill="#ffffff">
@@ -257,24 +257,24 @@ fn rgb_grade_preserves_canvas_pick_area() -> Result<()> {
 fn video_picks_follow_placement_time_and_exposed_footage_can_be_selected() -> Result<()> {
     let fixture = tempfile::tempdir()?;
     let root = fixture.path();
-    let sequences = root.join("sequences");
-    fs::create_dir(&sequences)?;
+    let folder = root.to_path_buf();
+    fs::create_dir_all(&folder)?;
     fs::copy(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/numbered.mkv"),
         root.join("plate.mkv"),
     )?;
     fs::write(
-        root.join("project.proj"),
-        "project media fps 30/1 size 64x36\n[0,8) V1 shot\n[1,7) V2 inset\n[8,12) V1 lifted\n",
+        root.join("composition.n4"),
+        "composition fps 30/1 size 64x36\n[0,8) V1 shot\n[1,7) V2 inset\n[8,12) V1 lifted\n",
     )?;
     fs::write(
-        sequences.join("shot.xml"),
+        folder.join("shot.xml"),
         r##"<sequence source="plate.mkv">
           <rect x="15" y="15" width="25" height="25" fill="#ff0000"/>
         </sequence>"##,
     )?;
     fs::write(
-        sequences.join("inset.xml"),
+        folder.join("inset.xml"),
         r#"<sequence>
           <video source="plate.mkv" size="32 18" position="36 12" rotation="90"
                  start="2" duration="3" source-in="17">
@@ -283,7 +283,7 @@ fn video_picks_follow_placement_time_and_exposed_footage_can_be_selected() -> Re
         </sequence>"#,
     )?;
     fs::write(
-        sequences.join("lifted.xml"),
+        folder.join("lifted.xml"),
         r#"<sequence source="plate.mkv">
           <footage position="4 6">
             <mask><rect x="4" y="4" width="24" height="15"/></mask>
@@ -366,14 +366,14 @@ fn video_picks_follow_placement_time_and_exposed_footage_can_be_selected() -> Re
 #[test]
 fn isolated_ancestor_masks_clip_children_in_each_placement() -> Result<()> {
     let fixture = tempfile::tempdir()?;
-    let sequences = fixture.path().join("sequences");
-    fs::create_dir(&sequences)?;
+    let folder = fixture.path().to_path_buf();
+    fs::create_dir_all(&folder)?;
     fs::write(
-        fixture.path().join("project.proj"),
-        "project clipping fps 24/1 size 64x48\n[0,8) V1 shot\n[8,16) V1 shot\n",
+        fixture.path().join("composition.n4"),
+        "composition fps 24/1 size 64x48\n[0,8) V1 shot\n[8,16) V1 shot\n",
     )?;
     fs::write(
-        sequences.join("shot.xml"),
+        folder.join("shot.xml"),
         r##"<sequence background="#000000">
           <rect width="64" height="48" fill="#00ff00"/>
           <g position="42 8" rotation="90">
@@ -464,17 +464,17 @@ fn isolated_ancestor_masks_clip_children_in_each_placement() -> Result<()> {
 #[test]
 fn type_on_uses_occupied_lines_and_text_anchors_follow_an_accepted_edit() -> Result<()> {
     let fixture = tempfile::tempdir()?;
-    let sequences = fixture.path().join("sequences");
-    fs::create_dir(&sequences)?;
+    let folder = fixture.path().to_path_buf();
+    fs::create_dir_all(&folder)?;
     fs::write(
-        fixture.path().join("project.proj"),
-        "project labels fps 24/1 size 180x132\n[0,8) V1 shot\n",
+        fixture.path().join("composition.n4"),
+        "composition fps 24/1 size 180x132\n[0,8) V1 shot\n",
     )?;
     fs::copy(
         example().join("assets/N4GridSans.ttf"),
         fixture.path().join("fixture.ttf"),
     )?;
-    let shot = sequences.join("shot.xml");
+    let shot = folder.join("shot.xml");
     let source = r##"<sequence background="#000000">
       <rect width="180" height="132" fill="#00ff00"/>
       <text position="12 8" font="fixture.ttf" width="150" size="24" fill="#000000">

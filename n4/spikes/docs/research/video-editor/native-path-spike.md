@@ -1,6 +1,6 @@
 # Native path geometry and coverage
 
-Use a native path when a creator needs to edit a contour, animate its shape or trim a stroke by distance. A path belongs to a visual sequence and can share a timeline placement with text, footage and other shapes. An imported SVG remains one external artwork source. [Editable survey path](../../../examples/signal-atlas/sequences/survey.xml) · [Sequence XML](sequence-xml.md#artwork-vocabulary)
+Use a native path when a creator needs to edit a contour, animate its shape or trim a stroke by distance. A path belongs to a visual sequence and can share a timeline placement with text, footage and other shapes. An imported SVG remains one external artwork source. [Editable survey path](../../../examples/signal-atlas/survey.xml) · [Sequence XML](sequence-xml.md#artwork-vocabulary)
 
 ## Authoring and paint
 

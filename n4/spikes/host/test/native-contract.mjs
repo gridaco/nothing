@@ -37,7 +37,7 @@ async function compare(project, frame, checkReload) {
       const thumbnail = await session.thumbnail(frame, 4);
       assert.ok(thumbnail.width > 0 && thumbnail.width < picture.width);
       assert.ok(session.document.peaks.length > 0);
-      const file = join(project, 'sequences/survey.xml');
+      const file = join(project, 'survey.xml');
       const original = readFileSync(file, 'utf8');
       const revision = session.document.revision;
       writeFileSync(file, '<sequence>');

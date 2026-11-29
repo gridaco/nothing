@@ -1,4 +1,4 @@
-"""Edit N4's split project documents and query the native text layout."""
+"""Edit the files a film places and query the native text layout."""
 
 import fcntl
 import json
@@ -10,6 +10,9 @@ import tempfile
 from xml.parsers.expat import ParserCreate
 
 from .xml import encode_sequence
+
+
+INDEX = "composition.n4"
 
 
 class NativeError(ValueError):
@@ -30,15 +33,19 @@ def label(name, text, *, font, size, width, rgb=(0, 0, 0)):
 
 
 class Project:
-    """A split project whose master and native validator determine its editable details."""
+    """A film whose index and native validator determine its editable details.
+
+    In a composition folder a detail is named by its path from that folder
+    without the extension, such as "title" or "act/title".
+    """
 
     @classmethod
     def open(cls, path, *, n4=None):
         entry = Path(path).resolve()
         if entry.is_dir():
-            entry = entry / "project.proj"
-        if entry.name != "project.proj":
-            raise ValueError(f"Expected a split project directory or project.proj: {entry}")
+            entry = entry / INDEX
+        if entry.name != INDEX:
+            raise ValueError(f"Expected a composition folder or its {INDEX}: {entry}")
         return cls(entry, n4 or os.environ.get("N4_BIN", "n4"))
 
     def __init__(self, entry, binary):
@@ -116,7 +123,7 @@ class Sequence:
             self.document.setdefault("graphics", []).append(graphic)
 
     def validate(self):
-        """Validate the pending detail in the context of the saved master and its assets."""
+        """Validate the pending detail in every place the saved film uses it, with its assets."""
         return self.project._run("validate", "--detail", self.id, candidate=self._encode())
 
     def metrics(self, *names):
@@ -185,7 +192,8 @@ class Sequence:
                 candidate = self._preserve_markup(candidate)
             self.project._run("validate", "--detail", self.id, candidate=candidate)
             mode = stat.S_IMODE(self.path.stat().st_mode)
-            with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=f".{self.id}-",
+            # A detail in another folder is named by a path. Stage it beside the file.
+            with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=f".{self.path.stem}-",
                                              delete=False) as stage:
                 staged = Path(stage.name)
                 try:

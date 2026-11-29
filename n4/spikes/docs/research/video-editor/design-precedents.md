@@ -1,6 +1,6 @@
 # Design precedents for the timeline, media sources and effects
 
-The syntax measurements describe exploratory documents. [Signal Atlas](../../../examples/signal-atlas/project.proj) shows the master grammar accepted by the contributor build.
+The syntax measurements describe exploratory documents. [Signal Atlas](../../../examples/signal-atlas/composition.n4) shows the row grammar accepted by the contributor build.
 
 Design direction for review, November 24, 2026. The canonical artifact is an editable text production document. The desktop editor, CLI and SDK read the same document. An author can search it, edit a trim with ordinary text tools and reopen the result. Code supplies new source and effect behavior when a declaration needs an implementation. The public syntax remains provisional.
 
@@ -60,6 +60,43 @@ MLT's producer API exposes seeking and its XML uses inclusive in/out frame posit
 An OpenFX _clip_ is a named image input or output on an effect instance. In our editor, _clip_ means a timed placement of a source. A custom transition can sample two inputs while the parent track continues to own the two editorial placements. [OpenFX image-effect contexts](https://openfx.readthedocs.io/en/latest/Reference/ofxImageEffectContexts.html)
 
 Study OpenFX's optional capabilities, concurrency rules, sequence-render lifecycle and acceleration interfaces when a real effect calls for them. A small WGSL compositor trial can test the image contract independently of the eventual public language. Hosting third-party OpenFX binaries would require implementing the corresponding ABI, suites, actions and supported contexts and exercising actual plug-ins. The reference applies to image effects. The production's timeline, audio mixer and custom clip lifecycle have their own contracts. [OpenFX contexts](https://openfx.readthedocs.io/en/latest/Reference/ofxImageEffectContexts.html) · [Parameters](https://openfx.readthedocs.io/en/latest/Reference/ofxParameter.html) · [Image-effect actions](https://openfx.readthedocs.io/en/latest/Reference/ofxImageEffectActions.html)
+
+## Moving clips in Final Cut Pro and Blender
+
+Checked November 29, 2026 against Apple's Final Cut Pro User Guide and Blender's 5.2 manual and sequencer source. N4's V1 forbids gaps, which makes it Final Cut's primary storyline. Blender has no base track.
+
+| Question | Final Cut Pro | Blender sequencer |
+| --- | --- | --- |
+| Drag a clip past another | The primary storyline reorders and ripples. No gap is left. | By default nothing else moves. On release the strip lands in the nearest free space (Shuffle). Overwrite trims or splits what it covers. Expand pushes every strip to the right on all channels as one group. |
+| What rides along | Connected clips move with the primary clip they are attached to when it is moved, trimmed or deleted. Holding the grave accent key leaves them at their exact time. | Nothing. Connect Strips selects strips together and is not consulted when moving. A meta strip moves its children as one strip. |
+| Content of a moved clip | Moves with the clip. | Moves with the strip. Slip Strip Contents is a separate tool. |
+
+N4 mirrors the primary storyline for V1: [a drag reorders the shots](../../../rfcs/0008-editor-session.md#history-and-writeback). Root V2 and A1 rows stay in film time, which is Final Cut with the connection overridden and Blender's default. Final Cut's connection is explicit and can be moved to another clip. Deriving it from where an overlay starts would attach a music bed to the first shot, and an overlay that leads its shot by a few frames to the shot before. A connection therefore needs its own spelling in the master before riders can travel. [Arrange clips](https://support.apple.com/guide/final-cut-pro/arrange-clips-in-the-timeline-verc147f195/mac) · [Connect clips](https://support.apple.com/guide/final-cut-pro/connect-clips-ver7a77ef9e/mac) · [Blender strip editing](https://docs.blender.org/manual/en/5.2/video_editing/edit/montage/editing.html) · [Blender strip transform source](https://projects.blender.org/blender/blender/src/branch/blender-v5.2-release/source/blender/sequencer/intern/strip_transform.cc)
+
+## Where a clip's in-point lives
+
+Checked November 30, 2026 against the primary documents of fourteen formats and data models. Each stores the offset into the source on the use. None stores it on the thing being used.
+
+| Family | Format | Field on the use |
+| --- | --- | --- |
+| Editorial interchange | OpenTimelineIO | `Clip.source_range` |
+| | Final Cut Pro XML | `start` on `clip`, `asset-clip` and `ref-clip` |
+| | Final Cut Pro 7 and Premiere XML | `in` on `clipitem` |
+| | CMX3600 EDL | Source IN of each event |
+| Mastering and exchange | AAF | `SourceClip::StartTime` |
+| | IMF and DCP composition playlists | `EntryPoint` on the resource |
+| | QuickTime and ISO base media edit list | `media_time`, on the track |
+| | MLT XML | `in` on a playlist `entry` |
+| | Matroska ordered chapters | `ChapterTimeStart` |
+| Scene and motion | OpenUSD | layer offset on the reference or sublayer arc |
+| | Lottie | `st` on the precomposition layer |
+| | SMIL | `clipBegin` |
+| Editor data models | After Effects | `startTime` and `inPoint` on the layer |
+| | Blender | handle offset and content trim on the strip |
+
+The definition declares its own extent and at most a zero point: OTIO's `available_range`, the asset's `start` in Final Cut Pro XML, AAF's slot `Origin`. A nested timeline is trimmed the same way, at its use: `source_range` on a nested OTIO track, `start` on a `ref-clip`, `st` on a Lottie precomposition layer. The use's value is counted in the definition's own time, as an integer at a declared rational rate. The mapping is an offset plus a scale, so speed belongs to the use as well. The formats differ on whether position in the parent is stored (Final Cut Pro XML, EDL) or follows from order and gaps (OTIO, AAF, IMF, MLT). N4 stores it.
+
+N4 therefore takes an `in <frames>` on the master row and keeps a footage or sound detail's own starting point as the zero point beneath it. [Project format](../../../../docs/project-format.md) The ISO field names come from a secondary source because that specification is not public. How Final Cut Pro and After Effects combine a use's start with the definition's is read from their examples. [OTIO time ranges](https://opentimelineio.readthedocs.io/en/latest/tutorials/time-ranges.html) · [FCPXML timing attributes](https://developer.apple.com/documentation/professional-video-applications/timing-attributes) · [AAF object specification](https://static.amwa.tv/ms-01-aaf-object-spec.pdf) · [IMF composition playlist](https://pub.smpte.org/doc/st2067-3/20160518-pub/st2067-3-2016.pdf) · [QuickTime edit list](https://developer.apple.com/documentation/quicktime-file-format/edit_list_atom) · [MLT XML](https://www.mltframework.org/docs/mltxml/) · [OpenUSD time and layer offsets](https://openusd.org/release/user_guides/time_and_animated_values.html) · [Lottie layers](https://lottie.github.io/lottie-spec/latest/specs/layers/)
 
 ## Evidence that would change a compatibility claim
 
