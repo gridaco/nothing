@@ -24,6 +24,11 @@ Set N4_BIN to the absolute path of spikes/engine/target/debug/n4 in the built ch
 - [Production recipes for editable motion graphics and explainers](spikes/docs/research/video-editor/production-recipes.md)
 - [Signal Atlas index showing a nested edit and shared shot](spikes/examples/signal-atlas/composition.n4)
 - [Survey title, clipped image and animated path](spikes/examples/signal-atlas/survey.xml)
+- [Kinetic headline: colour passes timed across the named parts of one paragraph](spikes/examples/kinetic-headline/README.md)
+- [Product demo: a masked camera window, a typed reply, an anchored chip and a notification](spikes/examples/product-demo/README.md)
+- [Map explainer: one plan through four cameras, a travelling focus, a highlighter and a drawn grid](spikes/examples/map-explainer/README.md)
+- [Print through type: footage, a knockout headline and a project halftone shader](spikes/examples/print-through-type/README.md)
+- [Liquid glass: one keyed number driving a project backdrop shader](spikes/examples/liquid-glass/README.md)
 - [Field Unit product spot with 3D camera cuts and a live display](spikes/examples/field-unit/README.md)
 
 ## Optional

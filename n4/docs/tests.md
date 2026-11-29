@@ -2,6 +2,10 @@
 
 An editor can land on the correct frame after the user lets go and still show a frozen movie while they drag. Keep a test for each behavior. The contracts below should survive changes to the project format, decoder, compositor and editor host.
 
+## The public examples
+
+Run `just examples-check` after changing the project format or the reader. It validates every film under `spikes/examples`, and CI runs the same loop. After a change to rendering, render the frame each example's README names as its poster and compare it with the checked-in `poster.jpg`. [Example films](../spikes/examples/README.md)
+
 ## Embedding the engine
 
 Run `just host-test` after changing the protocol or timeline. Compare a Node-requested picture at Signal Atlas frame 42 with the native CLI. With the OpenUSD SDK installed, `N4_TEST_OPENUSD=1 just host-test` also compares Field Unit at frame 70. Exercise nested keys and camera selection against native inspection data in Node. [Host tests and setup](../spikes/host/README.md)

@@ -1,0 +1,125 @@
+<sequence name="Ask about a photograph" background="#f7f4ee" camera="desk">
+  <camera id="desk">
+    <animate attributeName="center-x">
+      <key frame="0" value="960"/>
+    </animate>
+    <animate attributeName="center-y">
+      <key frame="0" value="540" ease="hold"/>
+      <key frame="34" value="540" ease="cubic(0.6 0 0.2 1)"/>
+      <key frame="48" value="500"/>
+    </animate>
+    <animate attributeName="zoom">
+      <key frame="0" value="1" ease="hold"/>
+      <key frame="34" value="1" ease="cubic(0.6 0 0.2 1)"/>
+      <key frame="48" value="1.5"/>
+      <key frame="125" value="1.56"/>
+    </animate>
+  </camera>
+  <g name="Camera" position="690 180">
+    <animate attributeName="scale">
+      <key frame="0" value="1" ease="hold"/>
+      <key frame="34" value="1" ease="cubic(0.6 0 0.2 1)"/>
+      <key frame="46" value="0.3056"/>
+    </animate>
+    <animate attributeName="translate-x">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="34" value="0" ease="cubic(0.6 0 0.2 1)"/>
+      <key frame="46" value="620"/>
+    </animate>
+    <animate attributeName="translate-y">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="34" value="0" ease="cubic(0.6 0 0.2 1)"/>
+      <key frame="46" value="24"/>
+    </animate>
+    <mask>
+      <rect>
+        <animate attributeName="x">
+          <key frame="0" value="250" ease="cubic(0.2 0.8 0.2 1)"/>
+          <key frame="12" value="0"/>
+        </animate>
+        <animate attributeName="y">
+          <key frame="0" value="340" ease="cubic(0.2 0.8 0.2 1)"/>
+          <key frame="12" value="0"/>
+        </animate>
+        <animate attributeName="width">
+          <key frame="0" value="40" ease="cubic(0.2 0.8 0.2 1)"/>
+          <key frame="12" value="540"/>
+        </animate>
+        <animate attributeName="height">
+          <key frame="0" value="40" ease="cubic(0.2 0.8 0.2 1)"/>
+          <key frame="12" value="720"/>
+        </animate>
+        <animate attributeName="corner-radius">
+          <key frame="0" value="20" ease="cubic(0.2 0.8 0.2 1)"/>
+          <key frame="12" value="64" ease="hold"/>
+          <key frame="34" value="64" ease="cubic(0.6 0 0.2 1)"/>
+          <key frame="46" value="88"/>
+        </animate>
+      </rect>
+    </mask>
+    <image name="Plant by the window" source="assets/plant.jpg"/>
+    <rect name="Shutter ring" x="224" y="594" span="0 34" width="92" height="92" corner-radius="46" fill="none" stroke="#ffffff" stroke-width="5"/>
+    <rect name="Shutter" position="234 604" pivot="36 36" span="0 34" width="72" height="72" corner-radius="36" fill="#ffffff">
+      <animate attributeName="scale">
+        <key frame="0" value="1" ease="hold"/>
+        <key frame="21" value="1"/>
+        <key frame="24" value="0.84" ease="cubic(0.2 0.8 0.3 1)"/>
+        <key frame="29" value="1"/>
+      </animate>
+    </rect>
+    <rect name="Flash" span="24 34" width="540" height="720" fill="#ffffff">
+      <animate attributeName="opacity">
+        <key frame="0" value="0"/>
+        <key frame="1" value="0.9" ease="cubic(0.2 0.6 0.4 1)"/>
+        <key frame="8" value="0"/>
+      </animate>
+    </rect>
+  </g>
+
+  <g name="Question" position="958 452" span="46 126">
+    <animate attributeName="opacity">
+      <key frame="0" value="0"/>
+      <key frame="4" value="1"/>
+    </animate>
+    <animate attributeName="translate-y">
+      <key frame="0" value="16" ease="cubic(0.2 0.8 0.3 1)"/>
+      <key frame="7" value="0"/>
+    </animate>
+    <rect name="Bubble" width="517" height="72" corner-radius="36" fill="#dcefe0"/>
+    <text name="Question copy" position="30 15" font="assets/Aileron-Regular.otf" size="34" width="470" fill="#16130f"><copy>How often should I water this?</copy></text>
+  </g>
+
+  <text name="Answer" position="445 592" span="60 126" font="assets/Aileron-Regular.otf" size="38" width="900" fill="#16130f">
+    <copy>About once a week. Let the top inch of soil dry out first, and give it less in winter. Want a reminder?</copy>
+    <text-animator fill="#00000000"/>
+    <text-animator fill="#16130fff">
+      <animate attributeName="end">
+        <key frame="0" value="0"/>
+        <key frame="30" value="1"/>
+      </animate>
+    </text-animator>
+  </text>
+
+  <g name="Reminder" position="0 40" pivot="248 30" span="94 126">
+    <text-anchor target="Answer" point="last-line-left-baseline"/>
+    <animate attributeName="opacity">
+      <key frame="0" value="0"/>
+      <key frame="5" value="1"/>
+    </animate>
+    <animate attributeName="translate-y">
+      <key frame="0" value="12" ease="cubic(0.2 0.8 0.3 1)"/>
+      <key frame="8" value="0"/>
+    </animate>
+    <animate attributeName="scale">
+      <key frame="0" value="1" ease="hold"/>
+      <key frame="15" value="1"/>
+      <key frame="18" value="0.955" ease="cubic(0.2 0.8 0.3 1)"/>
+      <key frame="24" value="1"/>
+    </animate>
+    <rect name="Chip" width="496" height="60" corner-radius="30" fill="#ffffff" stroke="#c7d0c2" stroke-width="2"/>
+    <rect name="Not yet set" x="20" y="16" span="0 18" width="28" height="28" corner-radius="14" fill="none" stroke="#8a968a" stroke-width="2.5"/>
+    <rect name="Set" x="20" y="16" span="18 32" width="28" height="28" corner-radius="14" fill="#29b765"/>
+    <path name="Tick" position="20 16" span="18 32" d="M8 14.5 L12.5 19 L20.5 10" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+    <text name="Reminder copy" position="62 14" font="assets/Aileron-SemiBold.otf" size="26" width="420" fill="#2c3a2e"><copy>Remind me every Sunday at 9 AM</copy></text>
+  </g>
+</sequence>

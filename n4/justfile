@@ -4,6 +4,13 @@ set positional-arguments
 projects:
     @for project in spikes/examples/*/composition.n4; do dirname "$project"; done
 
+# Validate every canonical example with the built CLI. Run `just host-native` first.
+examples-check:
+    @for project in spikes/examples/*/composition.n4; do \
+        dir=$(dirname "$project"); \
+        spikes/engine/target/debug/n4 validate "$dir" > /dev/null && echo "ok  $dir" || { echo "bad $dir"; exit 1; }; \
+    done
+
 # Open the bundled eight-second motion example in the native viewer.
 demo: (play (justfile_directory() / "spikes/examples/signal-atlas"))
 

@@ -39,6 +39,8 @@ The owner has a proposal for the first change of format and has held it back unt
 
 [The six steps](toolings.md#editing-milestones) say what remains after that. Step 2, the format change, is the large one: an id, a property under a row and an opacity each need a place in a file, so E5, E6 and E7 cannot be finished before it.
 
+The format change also has to carry the public examples. There are seven under [spikes/examples](../../../examples/README.md): Signal Atlas, Field Unit and five short films added on November 30, 2026, each showing one idea. All are written in today's format. Convert every one with the format, render its poster frame again and compare it with the checked-in `poster.jpg`. `just examples-check` validates them all, and CI runs the same check.
+
 What the slices already ask of the format:
 
 - An id on a layer and a row. Today a layer is found by its place among its siblings, and after an outside edit by its kind and its name.

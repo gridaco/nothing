@@ -1,0 +1,23 @@
+<sequence name="Version" background="#f7f4ee">
+  <text name="Major" position="626 284" font="assets/Aileron-Black.otf" size="420" width="900" fill="#16130f"><copy>2</copy></text>
+  <transform-group name="After the numeral">
+    <text-anchor target="Major" point="last-line-right-baseline"/>
+    <rect name="Dot · tomato" position="34 -301" span="0 4" width="300" height="300" corner-radius="150" fill="#ff5a36"/>
+    <rect name="Dot · marigold" position="34 -301" span="4 8" width="300" height="300" corner-radius="150" fill="#ffc23d"/>
+    <rect name="Dot · pink" position="34 -301" span="8 12" width="300" height="300" corner-radius="150" fill="#ff9ec7"/>
+    <rect name="Dot · lilac" position="34 -301" span="12 16" width="300" height="300" corner-radius="150" fill="#b7a3ff"/>
+    <rect name="Dot · sky" position="34 -301" span="16 20" width="300" height="300" corner-radius="150" fill="#3d9dff"/>
+    <rect name="Dot · leaf" position="34 -301" span="20 24" width="300" height="300" corner-radius="150" fill="#29b765"/>
+    <text name="Minor" position="0 -407.4" span="24 48" font="assets/Aileron-Black.otf" size="420" width="900" fill="#16130f">
+      <copy><span id="point">.</span><span id="digit">0</span></copy>
+      <text-animator fill="#00000000"/>
+      <text-animator target="point" fill="#16130fff"/>
+      <text-animator target="digit" fill="#16130fff">
+        <animate attributeName="end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="4" value="1"/>
+        </animate>
+      </text-animator>
+    </text>
+  </transform-group>
+</sequence>
