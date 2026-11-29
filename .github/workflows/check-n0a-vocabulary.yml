@@ -1,0 +1,20 @@
+name: Check N0A vocabulary
+on:
+  pull_request:
+    paths:
+      - 'n0-format/**'
+      - '.github/workflows/check-n0a-vocabulary.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'n0-format/**'
+      - '.github/workflows/check-n0a-vocabulary.yml'
+
+jobs:
+  vocabulary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 n0-format/tools/vocabulary.py --check
+      - run: python3 n0-format/conformance/check_composition.py
+      - run: cargo test --locked -p n0a-preview

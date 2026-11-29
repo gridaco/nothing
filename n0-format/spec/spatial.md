@@ -1,0 +1,141 @@
+# Level 1 spatial composition
+
+A `shape`, `group`, or `sequence` can place its visual result in the
+coordinates of its parent. A single drawable owns its own transform. When
+several children move together, a group can own the shared transform and
+leave the children's coordinates editable.
+
+## Groups
+
+A `group` is a drawable with zero or more ordered `shape`, `group`, or
+`sequence` children. It can occur directly under a scene, another group,
+or an inline sequence. Later drawable children paint over earlier ones.
+A group also admits its own property animations and at most one mask.
+Those children describe the group and occupy no drawing slots.
+
+Grouping introduces local coordinates and an isolated visual result.
+A group's coordinate plane extends beyond its children's bounds. Its visible
+extent follows the content and any explicit mask. A group uses its enclosing
+composition's time, frame rate, and viewport. A key at frame 12 keeps the
+same frame address when its owner is put in a group on that timeline. A
+sequence placement introduces the mapping from parent time to source time.
+[Sequence sampling](sequences.md#resolving-a-composition-at-time-t)
+
+## Local to parent
+
+The following attributes apply to `shape`, `group`, and `sequence`. Each
+is an independently keyable finite scalar. Missing attributes take their
+defaults.
+
+| Attributes                   | Default | Meaning                                                                                  |
+| ---------------------------- | ------- | ---------------------------------------------------------------------------------------- |
+| `translate-x`, `translate-y` | 0 each  | Move the result along the parent's x and y axes, in parent units.                        |
+| `pivot-x`, `pivot-y`         | 0 each  | Center for scaling and rotation, in the owner's local units.                             |
+| `scale-x`, `scale-y`         | 1 each  | Dimensionless factors along the owner's local axes. A negative factor reflects its axis. |
+| `rotate`                     | 0       | Angle in degrees, positive clockwise in the default y-down coordinate system.            |
+| `opacity`                    | 1       | Multiplier in [0, 1] on the completed visual result.                                     |
+
+For a local point `v`, pivot `p`, translation `d`, diagonal scale `S`,
+and rotation `R`, the point in the parent is `d + p + R × S × (v − p)`.
+At +90 degrees, `R` maps (1, 0) to (0, 1). Apply the child's map first,
+then each ancestor's map out to the scene. A zero on either scale axis
+collapses the visual result to zero area and contributes transparent pixels.
+Angle keys interpolate as ordinary numbers: a linear segment from 350 to
+370 passes through 360. An edit to geometry, a mask, or a group's child list
+preserves the authored pivot coordinates.
+
+For example, with pivot (4, 6), scale (2, 3), rotation 90, and translation
+(10, 20), the local pivot lands at (14, 26). A local point (5, 6) lands
+at (14, 28). If the parent then translates by (3, −2), the latter point
+lands at (17, 26) in the grandparent's coordinates. Stroke outlines, paint
+and coverage move with their owners, including under nonuniform scaling.
+
+## Compositing and coverage
+
+At each sample a drawable produces a local image on transparent black. A
+shape paints its fill and strokes in their defined order. A group composites
+its visual children in source order. A placement obtains an image from its
+active source. Each drawable's internal paint blending therefore starts
+within that drawable's own result. A paint's bottom blend mode can see
+earlier operations in the same shape. External siblings do not supply a
+backdrop to its paints. [Paint stacks](n0a.md#paint)
+
+1. Assemble the contents in the owner's local coordinates.
+2. If a `mask` is present, evaluate its single source shape in those same
+   coordinates. For geometry coverage apply that shape's local transform
+   to its filled contour. For alpha or luminance use its rendered visual
+   result. Multiply the owner's premultiplied color and alpha by the
+   mask coverage and by the owner's opacity once.
+3. Map the result into the parent's coordinates and composite source-over.
+   Implementations may evaluate directly at sample positions. An
+   intermediate bitmap and a particular rasterization resolution are
+   implementation choices.
+
+Two overlapping opaque children in a group at opacity 0.5 yield alpha 0.5
+throughout their union on a transparent destination. At a point admitted
+at half coverage by an alpha mask on that group, the resulting alpha is
+0.25, including in the overlap. Moving the group moves both children and
+the mask. Moving one child leaves the group's mask in place.
+[Mask sources](n0a.md#mask-on-a-shape)
+
+To mask several drawables together, place them in a group and attach the
+mask directly to that group. Moving a drawable across the mask declaration
+within the group keeps it masked. Moving it outside the group removes
+that group's coverage from it. Reordering drawables can still change which
+one is visible in an overlap. Two independently masked drawables each own
+their source shape in Level 1.
+
+Spatial attributes and masks act on the visual contribution. Sound from
+children passes through the group at the same time and amplitude. A
+placement's `gain` scales its audio mix. Setting visual opacity to zero or
+moving an object outside the viewport preserves its audible contribution.
+
+## Footage behind a stationary window
+
+This example assumes a square-pixel 1920 × 1080 movie with at least 13
+seconds available. The mask's rectangle is local to the group. The movie
+plays behind it, and the horizontal pan belongs to that placement.
+
+```xml
+<scene width="640" height="360" frame-rate="24">
+  <group translate-x="64" translate-y="36">
+    <sequence href="./take.mp4" begin="0s" dur="3s" source-start="10s"
+              scale-x="0.4" scale-y="0.4" translate-x="-96" translate-y="-72">
+      <animate attributeName="translate-x" fill="freeze">
+        <key frame="0" value="-96" ease="linear"/>
+        <key frame="48" value="-120"/>
+      </animate>
+    </sequence>
+    <mask type="geometry">
+      <shape><rect x="0" y="0" width="512" height="288"/></shape>
+    </mask>
+  </group>
+</scene>
+```
+
+At frame 0 the 512 × 288 window shows a 1280 × 720 source region starting
+at (240, 180). At frame 48 its source origin is (300, 180). In both cases
+the window starts at scene point (64, 36). Changing the mask width to
+480 keeps the source origin and narrows the visible source region to
+1200 units. Moving the group shifts the entire framed picture. A second
+shot placed later in the same group uses the same window with its own
+source in-point and pan. No fit to the new bounds occurs on resize.
+
+An ordinary still can use image paint on a rectangular shape. To position
+the still at native size inside the same window, use a rectangle matching
+the image's dimensions, then transform its shape. The image-paint fitting
+rule continues to apply inside the painted rectangle. [Image paint](n0a.md#paint)
+
+## Design evidence
+
+SVG groups and nested coordinate transformations establish the group as a
+spatial scope. CSS Transforms defines applying a transform relative to an
+origin by translating to the origin and translating back. Explicit components
+on the owner give an editor a separate patch target for a pan, scale axis,
+angle, or pivot coordinate. [SVG coordinate systems](https://www.w3.org/TR/SVG2/coords.html) · [CSS transform rendering model](https://www.w3.org/TR/css-transforms-1/#transform-rendering)
+
+Lottie specifies group-scoped transforms and opacity on the composited
+group. W3C Compositing defines an isolated group's initial transparent
+backdrop, and CSS Masking applies coverage to a composed image. These
+precedents give a single opacity and mask rule for an individual drawable
+or several children assembled into one result. [Lottie shape groups](https://lottie.github.io/lottie-spec/latest/specs/shapes/) · [Isolated groups](https://www.w3.org/TR/compositing-1/#isolatedgroups) · [CSS Masking](https://www.w3.org/TR/css-masking-1/)

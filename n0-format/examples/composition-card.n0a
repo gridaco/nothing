@@ -1,0 +1,54 @@
+<scene width="320" height="200" frame-rate="24">
+  <group pivot-x="160" pivot-y="100">
+    <group>
+      <mask type="geometry"><shape><rect x="16" y="16" width="128" height="72"/></shape></mask>
+      <sequence href="./card-picture.n0a" begin="0s" dur="3s" source-start="0s" translate-x="16" translate-y="16"/>
+    </group>
+    <group translate-x="160">
+      <mask type="geometry"><shape><rect x="16" y="16" width="128" height="72"/></shape></mask>
+      <sequence href="./card-picture.n0a" begin="0s" dur="3s" source-start="1s" translate-x="16" translate-y="16">
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="16" ease="linear"/>
+          <key frame="24" value="4"/>
+        </animate>
+      </sequence>
+    </group>
+    <shape>
+      <text x="160" y="128" text-anchor="middle" font-family="PT Serif" font-size="24" inline-size="288" line-height="30">Status <span font-weight="700">READY<fill><paint><solid color="#2060E0FF">
+          <animate attributeName="color" fill="freeze">
+            <key frame="0" value="#2060E0FF" ease="linear"/>
+            <key frame="24" value="#60C080FF"/>
+          </animate>
+        </solid></paint></fill><animate attributeName="value" fill="freeze">
+          <key frame="0" value="READY" ease="hold"/>
+          <key frame="24" value="WAIT"/>
+        </animate></span>.</text>
+      <fill><paint><solid color="#182C38FF"/></paint></fill>
+    </shape>
+    <shape>
+      <polyline points="16,174 96,174 96,134"/>
+      <stroke stroke-width="10"><paint><solid color="#687882FF"/></paint></stroke>
+      <stroke stroke-width="4">
+        <trim start="0" end="0">
+          <animate attributeName="end" fill="freeze">
+            <key frame="0" value="0" ease="linear"/>
+            <key frame="24" value="1"/>
+          </animate>
+        </trim>
+        <paint><solid color="#55E0B8FF"/></paint>
+      </stroke>
+    </shape>
+    <animate attributeName="scale-x" fill="freeze">
+      <key frame="48" value="1" ease="linear"/>
+      <key frame="72" value="0.8"/>
+    </animate>
+    <animate attributeName="scale-y" fill="freeze">
+      <key frame="48" value="1" ease="linear"/>
+      <key frame="72" value="0.8"/>
+    </animate>
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="48" value="1" ease="linear"/>
+      <key frame="72" value="0"/>
+    </animate>
+  </group>
+</scene>

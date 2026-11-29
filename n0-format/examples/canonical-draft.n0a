@@ -1,0 +1,132 @@
+<scene width="320" height="224" frame-rate="24">
+  <shape translate-x="0">
+    <rect x="0" y="0" width="64" height="48"/>
+    <fill>
+      <paint>
+        <solid color="#3366FFFF"/>
+      </paint>
+    </fill>
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="12" value="40" ease="linear"/>
+      <key frame="24" value="100"/>
+    </animate>
+  </shape>
+  <shape>
+    <circle cx="104" cy="24" r="24"/>
+    <fill>
+      <paint>
+        <gradient type="linear" x1="80" y1="24" x2="128" y2="24" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#083344FF"/>
+          <stop offset="0.4" stop-color="#0891B2FF">
+            <animate attributeName="offset" fill="freeze">
+              <key frame="0" value="0.4" ease="linear"/>
+              <key frame="12" value="0.65"/>
+            </animate>
+          </stop>
+          <stop offset="1" stop-color="#67E8F9FF"/>
+        </gradient>
+      </paint>
+    </fill>
+  </shape>
+  <shape>
+    <ellipse cx="176" cy="24" rx="32" ry="20"/>
+    <fill>
+      <paint>
+        <gradient type="radial" cx="176" cy="24" r="24" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#FEF3C7FF"/>
+          <stop offset="1" stop-color="#D97706FF"/>
+        </gradient>
+      </paint>
+    </fill>
+  </shape>
+  <shape>
+    <polygon points="256,0 288,24 256,48 224,24"/>
+    <fill>
+      <paint>
+        <gradient type="sweep" cx="256" cy="24">
+          <stop offset="0" stop-color="#7C3AEDFF"/>
+          <stop offset="0.5" stop-color="#F9A8D4FF"/>
+          <stop offset="1" stop-color="#7C3AEDFF"/>
+        </gradient>
+      </paint>
+    </fill>
+  </shape>
+  <shape>
+    <path d="M 0 100 L 16 76 Q 32 52 48 76 C 56 80 64 88 64 100 Z"/>
+    <fill>
+      <paint>
+        <gradient type="diamond" cx="32" cy="84" rx="32" ry="20">
+          <stop offset="0" stop-color="#F0FDF4FF"/>
+          <stop offset="1" stop-color="#15803DFF"/>
+        </gradient>
+      </paint>
+    </fill>
+  </shape>
+  <shape>
+    <rect x="80" y="64" width="48" height="48"/>
+    <fill>
+      <paint>
+        <image href="./assets/checker.png" preserveAspectRatio="xMidYMid slice"/>
+      </paint>
+    </fill>
+  </shape>
+  <shape>
+    <line x1="144" y1="104" x2="208" y2="72"/>
+    <stroke stroke-width="4">
+      <paint>
+        <solid color="#3366FFFF"/>
+      </paint>
+    </stroke>
+  </shape>
+  <shape>
+    <polyline points="224,100 240,76 264,100 288,76">
+      <animate attributeName="points" fill="freeze">
+        <key frame="0" value="224,100 240,76 264,100 288,76" ease="hold"/>
+        <key frame="12" value="224,100 240,88 264,100 288,76"/>
+      </animate>
+    </polyline>
+    <stroke stroke-width="12">
+      <paint><solid color="#27272AFF"/></paint>
+      <animate attributeName="stroke-width" fill="freeze">
+        <key frame="0" value="12" ease="linear"/>
+        <key frame="12" value="16"/>
+      </animate>
+    </stroke>
+    <stroke stroke-width="8">
+      <paint><solid color="#F4F4F5FF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <boolean type="subtraction">
+      <shape>
+        <rect x="0" y="128" width="96" height="64"/>
+      </shape>
+      <shape>
+        <circle cx="48" cy="160" r="16"/>
+      </shape>
+    </boolean>
+    <fill>
+      <paint>
+        <solid color="#3366FFFF"/>
+      </paint>
+    </fill>
+  </shape>
+  <shape>
+    <rect x="192" y="128" width="80" height="48"/>
+    <fill>
+      <paint><solid color="#204080FF"/></paint>
+      <paint><solid color="#FF800080"/></paint>
+    </fill>
+    <stroke stroke-width="4" stroke-align="inside">
+      <paint><solid color="#FFFFFFFF"/></paint>
+    </stroke>
+    <mask type="alpha">
+      <shape>
+        <circle cx="232" cy="152" r="32"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </mask>
+  </shape>
+  <sequence href="./graphic.n0a" begin="2s" dur="3s" source-start="0s"/>
+</scene>

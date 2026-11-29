@@ -1,0 +1,150 @@
+# N0A Level 1 specification
+
+**First review draft.** A `.n0a` file describes an editable 2D scene. The same
+source can be opened as artwork, sampled at a time, or placed in another
+composition. Level 1 defines the meaning of the source independently of any
+renderer, editor, or conversion tool. “Level 1” names this specification. It
+introduces no version attribute or file migration.
+
+Start here for the document contract. The chapters below define how its
+contents evaluate. A rule marked open identifies a limit of this draft.
+
+| Chapter                           | What it defines                                                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| [Graphics](n0a.md)                | Shape geometry, editable boolean operands, multiple paints and strokes, gradients, images, masks, and compositing |
+| [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
+| [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
+| [Spatial composition](spatial.md) | Groups, local coordinates, pivots, mask ownership, and composited opacity                                         |
+| [Text](text.md)                   | Editable copy, styled spans, font input, line layout, and replacement keys                                        |
+| [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
+
+## A complete document
+
+```xml
+<scene width="64" height="64">
+  <shape>
+    <rect x="8" y="8" width="40" height="40"/>
+    <fill><paint><solid color="#CD6843FF"/></paint></fill>
+  </shape>
+</scene>
+```
+
+This still has a transparent 64 × 64 canvas. The rectangle starts eight units
+from the left and top. A second fill paint would cover the same rectangle.
+A sibling stroke would follow its contour. Changing the canvas width and
+changing the rectangle width are distinct edits. To move the entire shape
+by (4, 8), set `translate-x="4" translate-y="8"` on the shape. Its paints
+and mask follow it. Each axis is an independently keyable scalar, with the
+same translation semantics as the two components of SVG translation.
+[SVG coordinate systems](https://www.w3.org/TR/SVG2/coords.html#TransformProperty)
+
+### Source and names
+
+Use UTF-8 XML 1.0 with one unnamespaced `scene` root. The ASCII vocabulary
+is case-sensitive. UTF-8 also accommodates literal copy, filenames and comments.
+An XML declaration is optional. XML quoting, numeric character references,
+and the five predefined entity references have their XML meanings. The
+document grammar admits comments and whitespace between elements. Character
+data is significant inside `text` and `span`; elsewhere only inter-element
+whitespace is permitted. See [text content](text.md) before indenting mixed
+content. A DTD, processing instruction, or unknown
+element or attribute requires a diagnostic. [XML 1.0](https://www.w3.org/TR/xml/)
+
+Read a scalar number as a finite signed decimal in local units unless its
+property gives another unit. The lexical form is an optional sign, decimal
+digits with an optional fractional part (or a leading dot followed by
+digits), and an optional decimal exponent with sign. For example, `8`,
+`0.5`, `.5`, and `5e-1` are numbers. Property ranges still apply. Clock
+values, frame rates, colors, point lists, and path data have their own
+grammars. Resolve names on their owning element. For example, `fill` on
+`animate` is an end-of-animation policy. Its spelling as a child of
+`shape` introduces a paint operation. [Keyword table](../docs/vocabulary.md)
+
+### Canvas and clock
+
+- Supply `width` and `height` together as positive finite numbers to give
+  the scene a fixed canvas. Its origin is the top left, x increases right,
+  and y increases down. The visible region spans zero to the declared
+  width and height. Geometry can extend beyond those boundaries.
+- With both dimensions omitted, the caller supplies the viewport for visual
+  sampling. A referenced scene without dimensions uses its enclosing
+  viewport. Rendering needs a known extent. A lone dimension is an error.
+  Changing an object's bounds never implicitly resizes the canvas.
+- The first SVG exchange case uses a matching viewport at one local unit per
+  CSS pixel. Export resolution is a separate input. Responsive sizing,
+  automatic fit on resize, and authored `viewBox` transforms remain open.
+  Sources with different dimensions can already be placed at their native
+  size and scaled explicitly. [Source coordinates](sequences.md#source-coordinates)
+  SVG distinguishes viewport establishment from
+  the transform into user coordinates. [SVG coordinate systems](https://www.w3.org/TR/SVG2/coords.html)
+- A scene containing a placement or a property track declares `frame-rate`.
+  A still containing neither can omit it. Canvas dimensions
+  and frame rate are document settings. Moving a key and changing the rate
+  have distinct meanings. [Frame and time addresses](animation.md#key-addresses)
+
+### From source to a sample
+
+A scene owns zero or more shapes, groups, and sequence placements in drawing order.
+Start with transparent pixels and silence. Resolve at Base to inspect
+authored properties, or at an explicit instant to obtain animated values.
+Each group passes the enclosing time to its children. For each active
+placement, map parent time to source time before resolving its contents.
+Resolve text and its font inputs before using glyph geometry. Each stroke
+can select part of the shared contour. Apply each drawable's local mask
+and opacity to its assembled picture, then place that result in the parent.
+Spatial operations preserve the audio mix. A composition
+contributes its composited picture and audio mix to its parent. The same
+document, resources, viewport, and sampling environment must give the same
+result when seeking back to an instant. [Shape evaluation](n0a.md) ·
+[Sampling sequences](sequences.md#resolving-a-composition-at-time-t)
+
+### Source-preserving editing
+
+An editor must be able to locate an authored element, property, or key in
+the specific source file that owns it. Syntax positions belong to a revision
+of that file. Two equal paint values on different strokes are distinct
+targets. A nested scene's placement belongs to the parent file, and an edit
+to the referenced artwork belongs to the referenced file.
+
+For a save without edits, preserve every byte. For a value change on an
+existing attribute, replace only the bytes of the selected value. Preserve
+the surrounding quotes, indentation, comments, sibling order, line endings,
+and the other occurrences of that value. A literal-copy edit targets the
+selected character-data range or held key in its owning text or span. Adding an absent property or a new
+key is a structural edit at its owner. Reopening the file must reproduce the
+edit. Full-fidelity syntax trees are one precedent for retaining tokens,
+trivia, and source locations. The format specifies the observable edit.
+[Roslyn syntax model](https://learn.microsoft.com/en-us/dotnet/csharp/roslyn-sdk/work-with-syntax)
+
+### Diagnostics and evidence
+
+A reader can recognize syntax that its renderer cannot evaluate. When a
+requested operation encounters malformed source, an invalid owner or value,
+a missing resource, or an unsupported construct, a strict reader reports the
+reason and refuses that result. A best-effort renderer identifies any
+degradation at its source. Include the file and an element or attribute
+location. For malformed XML, a byte position or line and column suffices.
+Source-preserving tools retain unedited source even when a construct is
+unavailable for rendering.
+
+The [rectangle exchange case](../conformance/rectangle.md) supplies a
+complete SVG input, native counterpart, expected samples, and a byte-local
+edit. The [composition cases](../conformance/README.md) exercise graphics and
+timing together. These are expectations for implementations. The
+[vocabulary check](../tools/vocabulary.py) checks the authoring examples
+against the inventory. The [moving card](../conformance/composition-card.md)
+exercises copy replacement, source slip, framing, stroke trim, and group opacity together.
+
+## Scope under review
+
+| Area                       | In this draft                                                                         | Decision still needed                                                                    |
+| -------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Content and geometry       | Basic shapes, paths and editable boolean geometry                                     | Standalone images, further path and shape coverage                                       |
+| Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
+| Structure and placement    | Spatial groups, pivoted scale and rotation, independent parent and source clocks      | Skew, arbitrary matrices and automatic fitting on resize                                 |
+| Appearance and compositing | Local masks and isolated opacity on visual results, ordered paints, animated RGBA     | Layer blend modes, general filters and host-defined shaders                              |
+| Geometry modifiers         | Independent strokes and stroke-local trim on a single contour                         | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md)      |
+| Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
+
+The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these
+decisions. The [authoring guide](../llms.txt) teaches the current vocabulary.

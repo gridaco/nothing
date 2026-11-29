@@ -1,0 +1,76 @@
+kind	owner	name	values	meaning
+element	document	scene		Document root with a canvas and, for a timed scene, an authored frame rate.
+element	scene group sequence boolean mask	shape		Editable drawable with one geometry.
+element	scene group sequence	group		Ordered drawables with a shared spatial transform and the enclosing clock.
+element	shape	text		Glyph geometry from editable horizontal text.
+element	text span	span		An authored text range with optional local styling and held copy.
+element	shape	rect		Rectangle from its top-left corner and dimensions.
+element	shape	circle		Circle from center and radius.
+element	shape	ellipse		Ellipse from center and two radii.
+element	shape	line		Straight segment between two endpoints.
+element	shape	polyline		Open chain of line segments.
+element	shape	polygon		Closed chain of line segments.
+element	shape	path		Contour described by path commands.
+element	shape	boolean		Combine ordered operand shapes into a region.
+element	shape span	fill		Paint the interior.
+element	shape	stroke		Paint a band along the contour. Repeat for independent widths.
+element	stroke	trim		Select a distance interval on the contour for this stroke.
+element	fill stroke	paint		One layer in the owner's bottom-to-top paint stack.
+element	paint	solid		Solid color paint.
+element	paint	image		Image paint from a referenced asset.
+element	paint	gradient		Gradient paint with ordered stops.
+element	gradient	stop		Color at a position on the ramp.
+element	shape group sequence	mask		Apply coverage from one source shape.
+element	scene group sequence	sequence		Place referenced media, a scene, or inline content in time.
+element	property owner	animate		Key one animatable property on the enclosing element.
+element	animate	key		Assign a typed value at a frame or exact time.
+attribute	scene	width height		Positive finite canvas dimensions supplied together. Omit both to use the caller's viewport.
+attribute	scene	frame-rate		Positive integer or rational frames per second.
+attribute	shape group sequence	translate-x translate-y		Horizontal and vertical translation in parent coordinates. Each defaults to zero.
+attribute	shape group sequence	opacity		Opacity of the composited picture, from zero to one.
+attribute	shape group sequence	pivot-x pivot-y		Center of scaling and rotation in local units, default zero per axis.
+attribute	shape group sequence	scale-x scale-y		Local-axis scale factor, default one per axis.
+attribute	shape group sequence	rotate		Rotation in degrees, clockwise in default scene coordinates.
+attribute	text	x y		Horizontal anchor and alphabetic baseline of the first line.
+attribute	text span	font-family		Family name in the supplied font environment.
+attribute	text span	font-size		Positive font size in local units.
+attribute	text span	font-weight		Exact integer weight from 1 to 1000.
+attribute	text	text-anchor	start middle end	Align each line relative to x and the base direction.
+attribute	text	direction	ltr rtl	Paragraph base direction.
+attribute	text	inline-size		Positive available width for line wrapping in local units.
+attribute	text	line-height		Positive baseline step in local units.
+attribute	trim	start end		Required positions in local contour lengths. Open contours use [0, 1]. Closed contours use unwrapped positions.
+attribute	rect	x y		Top-left coordinates.
+attribute	rect	width height		Rectangle dimensions in local units.
+attribute	circle ellipse gradient	cx cy		Center coordinates.
+attribute	circle gradient	r		Circle or radial gradient radius.
+attribute	ellipse gradient	rx ry		Ellipse or diamond gradient radii.
+attribute	line gradient	x1 y1 x2 y2		Endpoints of a line or linear gradient.
+attribute	polyline polygon	points		Ordered coordinate pairs.
+attribute	path	d		SVG path data. The specimen uses absolute M, L, Q, C, and Z.
+attribute	boolean	type	union intersection subtraction exclusion	Operation on operand regions in document order.
+attribute	stroke	stroke-width		Width of this stroke in local units.
+attribute	stroke	stroke-align	center inside outside	Placement relative to a closed contour. Open contours use center.
+attribute	stroke	stroke-linecap	butt round square	Shape of the stroke at an open endpoint.
+attribute	stroke	stroke-linejoin	miter round bevel	Shape of a join between segments.
+attribute	stroke	stroke-miterlimit		Miter limit, default 4.
+attribute	paint	blend-mode	normal multiply screen	How the paint blends with its destination.
+attribute	solid	color		Eight-digit hexadecimal RGBA.
+attribute	image sequence	href		Source reference relative to the declaring file.
+attribute	image	preserveAspectRatio		The specimen uses xMidYMid slice to center and cover.
+attribute	gradient	type	linear radial sweep diamond	How the ramp maps onto the shape.
+attribute	gradient	gradientUnits	userSpaceOnUse	Local coordinates for linear and radial gradients in the draft.
+attribute	stop	offset		Position on the ramp, from zero to one.
+attribute	stop	stop-color		Eight-digit hexadecimal RGBA at this stop.
+attribute	mask	type	geometry alpha luminance	How the source shape supplies coverage.
+attribute	sequence	begin dur source-start		Placement start, duration, and source in-point in exact seconds.
+attribute	sequence	gain		Linear audio amplitude multiplier, default 1.
+attribute	animate	attributeName		Name of the property on the parent element.
+attribute	animate	fill	remove freeze	Release the property or retain the final value. Default remove.
+attribute	animate	repeatCount		Positive iteration count, default 1.
+attribute	key	frame		Integer frame index on the owning timeline.
+attribute	key	time		Exact time in seconds as an alternative key address.
+attribute	key	value		Value in the target property's grammar.
+attribute	key	ease	hold linear spline	Interpolation of the outgoing segment.
+attribute	key	keySplines		Four cubic Bézier controls for spline easing.
+property	text span	value		Held replacement of literal character data on a text or span without child spans. Only legal as an animation target.

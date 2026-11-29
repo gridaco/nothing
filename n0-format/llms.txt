@@ -1,0 +1,132 @@
+# Authoring .n0a Level 1
+
+> Level 1 review draft of the n0 scene format. Use this guide to write a scene, predict what it does at a particular time, or patch a property in an existing file. The canonical specimen uses this vocabulary. Earlier migration examples retain their source dialects.
+
+## Start with the owner
+
+Write UTF-8 XML 1.0 with one unnamespaced `scene` root and case-sensitive ASCII vocabulary. Whitespace between elements is for formatting except inside `text` and `span`, where it contributes literal copy. A strict reader reports malformed XML, unknown or unsupported fields, invalid owners or values, and unavailable resources at their source location and refuses the requested result. A best-effort reader identifies each degradation. [Source and diagnostics](spec/README.md)
+
+For a fixed canvas, give it a positive finite `width` and `height` together. Its origin is (0, 0). With both dimensions omitted the caller supplies the viewport. Scene children draw in source order, later items over earlier ones.
+
+A shape owns one geometry, an optional fill, and any number of strokes. A still rectangle with one fill can be a complete scene.
+
+```xml
+<scene width="64" height="48">
+  <shape>
+    <rect x="8" y="8" width="48" height="32"/>
+    <fill><paint><solid color="#3366FFFF"/></paint></fill>
+  </shape>
+</scene>
+```
+
+To widen the rectangle, edit its `rect.width`. Editing `scene.width` changes the canvas. Flatten shared styles and component overrides into locally owned values when writing a scene. Preserve unrelated source bytes when patching it. A save with no edits preserves the original bytes.
+
+## Animate one owned value
+
+Give a timed scene a frame rate. Place an animation directly on the element that owns the property you want to change. Here a gradient owns the stops, and one stop owns a track.
+
+```xml
+<scene width="64" height="64" frame-rate="24">
+  <shape>
+    <circle cx="32" cy="32" r="24"/>
+    <fill>
+      <paint>
+        <gradient type="linear" x1="8" y1="32" x2="56" y2="32" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#083344FF"/>
+          <stop offset="0.4" stop-color="#0891B2FF">
+            <animate attributeName="offset" fill="freeze">
+              <key frame="0" value="0.4" ease="linear"/>
+              <key frame="12" value="0.65"/>
+            </animate>
+          </stop>
+          <stop offset="1" stop-color="#67E8F9FF"/>
+        </gradient>
+      </paint>
+    </fill>
+  </shape>
+</scene>
+```
+
+The middle stop is at 0.525 at frame 6. Drag it to 70% at the existing frame-12 key and the patch changes just `value="0.65"` to `value="0.70"`. At frame 6 it now samples to 0.55. The base offset stays 0.4. A seek to any frame reproduces its value independently of the previous frame.
+
+## Choose geometry
+
+- Coordinates increase rightward and downward. Use `rect` with `x y width height`, `circle` with `cx cy r`, `ellipse` with `cx cy rx ry`, or `line` with `x1 y1 x2 y2`. A `polyline` or `polygon` takes coordinate pairs in `points`. For a `path`, write the SVG path data in `d`. The canonical specimen uses explicit absolute M, L, Q, C and Z commands.
+- A `boolean` can occupy the geometry slot. Nest two or more operand shapes directly inside it. Use simple closed contours or filled text outlines. In `subtraction`, all later operands cut the first shape. Reordering the cutters preserves the region. In `union`, `intersection`, and `exclusion` (odd coverage), all operands can trade places with the same result. The enclosing shape paints the result. A text operand or geometry mask uses glyph outlines, including their holes, independently of its paints. Each operand stays editable.
+
+## Write a title
+
+```xml
+<shape>
+  <text x="160" y="64" text-anchor="middle" font-family="PT Serif" font-size="24">Status <span font-weight="700">READY<animate attributeName="value" fill="freeze">
+    <key frame="0" value="READY" ease="hold"/>
+    <key frame="24" value="WAIT"/>
+  </animate></span>.</text>
+  <fill><paint><solid color="#182C38FF"/></paint></fill>
+</shape>
+```
+
+This fragment belongs in a timed scene. Supply the exact regular and bold faces in the sampling environment. The font size and family on the text apply through its spans, with local overrides. Each line centers its shaped advance on x = 160. Add `inline-size` to wrap, and `line-height` to choose the baseline step. To color one phrase independently, add a `fill` directly inside its span. Spaces beside declarations inside mixed copy are significant. Indent inside the declaration itself. Only a text or span with no child spans may key its string `value`. Its base comes from literal copy. The span still owns the same key and paint after reflow. [Text and fonts](spec/text.md)
+
+## Paint a contour or its interior
+
+- Draw the fill first, then sibling strokes from bottom to top. Each stroke follows the same contour and owns its explicit `stroke-width`. Use `stroke-align` of `center`, `inside`, or `outside` on simple closed contours. Open contours use center alignment. Caps (`stroke-linecap`) are butt, round, or square. Joins (`stroke-linejoin`) are miter, round, or bevel. The defaults are butt caps, miter joins, and a `stroke-miterlimit` of 4.
+- A fill or stroke owns one or more `paint` children, bottom first. Each paint contains one `solid`, `image`, or `gradient`. Use `color="#RRGGBBAA"` on a solid and a document-relative `href` on an image. The specimen uses `preserveAspectRatio="xMidYMid slice"` to center and scale the image to cover the geometry bounds. Paint blend modes are `normal` (default), `multiply`, and `screen`. Upper paints blend into the lower paints in encoded sRGB. The bottom paint's mode composites the assembled stack into its destination with the stroke or fill coverage applied once.
+- A gradient owns its ordered stops. Use a unit-interval `offset` and `stop-color="#RRGGBBAA"` on each stop. Linear gradients use two endpoints, radial gradients use `cx cy r`, sweep gradients use `cx cy`, and diamond gradients use `cx cy rx ry`. For a linear gradient supply distinct endpoints. For radial and diamond gradients supply positive radii. Linear and radial gradients in local coordinates use `gradientUnits="userSpaceOnUse"`.
+
+Across a gradient, interpolate the encoded sRGB channels and alpha separately between adjacent stops. Extend the endpoint colors beyond the first and last stops. Read stops in source order. At a sample time, an offset below its predecessor takes the predecessor's effective offset. At a shared offset the last stop supplies the color. A single stop paints uniformly and an empty gradient contributes transparent paint.
+
+For a road, put a 12-unit dark stroke and an 8-unit light stroke on one polyline, in that order. They share the bend. To add a highlight of the same width to the light stroke, add a second paint inside it. To widen the casing, edit the dark stroke's width.
+
+To reveal just the light stroke, put `<trim start="0" end="1"/>` inside that stroke and animate its `end`. Both endpoints use the contour's local arc length as one unit. Open contours require values in [0, 1]. Closed contours accept unwrapped positions, including negatives. For example, `<trim start="0.875" end="1.125"/>` paints one continuous band across the seam. Key the head on `end` and the tail on `start`. A span of at least one lap paints the closed stroke once. Equal or crossed endpoints give empty coverage. Only the ends of a partial interval get caps. This profile covers single-contour basic shapes and single-subpath paths. [Contour trim](spec/contour-trim.md)
+
+## Position and composite the result
+
+A `group` holds ordered shapes, groups, and placements. Its children share the enclosing clock. A shape, group, or sequence can scale on local axes (`scale-x`, `scale-y`, default 1), then rotate clockwise in degrees (`rotate`), about an explicit local pivot (`pivot-x`, `pivot-y`), then translate along parent axes (`translate-x`, `translate-y`). Pivot, rotation and translation default to zero. Key the group's `opacity` (0 to 1, default 1) to fade overlapping children together.
+
+A shape, group or sequence may own one `mask`. The mask's parent supplies the content. The shape directly inside the mask supplies coverage in the owner's local coordinates. Put the mask anywhere among the owner's children. Its `type` selects the source's filled interior (`geometry`), rendered alpha (`alpha`), or luminance times alpha (`luminance`). Apply mask and opacity once to the assembled picture, then map it into the parent. Put the mask on a parent group and pan its child for a stationary window. Put the mask on the moving placement to carry it along. [Spatial composition](spec/spatial.md)
+
+## Key a property
+
+Put `animate` directly inside the element that owns the property. Its `attributeName` names that property. Give each track at least two keys in strictly increasing time. Each key has a `value` and exactly one address, such as `frame="12"` or `time="0.5s"`. Changing a scene from 24 to 30 fps moves frame 12 from 0.5s to 0.4s. The time address stays at 0.5s. Preserve the original address when editing a value. A timed scene declares a positive integer or rational frame rate, such as `24` or `30000/1001`.
+
+Give every key except the last an outgoing `ease`. Finite scalars and colors support `hold`, `linear`, and `spline` (with `keySplines="x1 y1 x2 y2"` and controls in [0,1]). Color keys interpolate straight encoded sRGB channels and alpha independently, retaining intermediate precision. Use holds for discrete values and structured values without defined continuous interpolation. Child order, resource references, placement timing, canvas dimensions, and the scene clock are outside property animation.
+
+Base evaluation uses the authored value or its specified default. Supply any required base attribute even when its owner carries a track. Before the first key a track contributes nothing. The interval from first to last key is one iteration. A positive integer `repeatCount` defaults to 1. At an interior repeat boundary the first key takes effect. After the final iteration, `fill="freeze"` on the animation holds the last value. The default `remove` releases the property. If tracks on one property overlap, the contributing track with the latest start wins. Equal starts use the later declaration.
+
+## Place footage, sound, or a composition
+
+```xml
+<sequence href="./voice.wav" begin="2s" dur="3s" source-start="10s"/>
+```
+
+Place a sequence inside a scene, group or inline sequence. Supply one source, either a relative `href` to audio, video, or a scene, or inline content. Both forms require `begin`, positive `dur`, and `source-start` in exact seconds, including fractions such as `1/48000s`. The example plays from parent time 2s up to 5s, exclusive. Source time equals `source-start + (parent time - begin)`.
+
+Choose the source around the intended edit. For a backdrop that moves or swaps as one piece, keep its editable artwork in a scene and place that scene once. An edit to the shot then targets the placement, and an edit to the artwork targets the shapes in its source.
+
+Resolve a reference from its declaring file. A movie starts at its native display size. A referenced scene uses its declared canvas, or the enclosing viewport if it omits dimensions. Inline children and referenced content use source time. The placement's own tracks and mask use parent time. Inline content inherits the scene rate. A referenced timed scene declares its own rate. Preserve the exact mapped instant when it falls between that scene's frames. Picture and sound share this mapping. For aligned sample grids and matching channel layouts, sum overlapping audio per channel at each output sample. Key `gain` on the sequence for an audio fade. It is a nonnegative linear multiplier with a base of 1. A compound clip applies its gain once to the mix of its children.
+
+## Draft scope
+
+For the first SVG interchange case, give both scenes the same fixed viewport and keep the rectangle's four geometry values. An opaque SVG `#RRGGBB` color acquires the alpha byte `FF` in N0A. [Rectangle exchange pair](conformance/rectangle.md)
+
+To study these owners together, edit one panel and a caption in the [moving card](examples/composition-card.n0a) and compare [expected samples](conformance/composition-card.md). An editor can produce timing from a transcript or generate keys from a preset. The scene stores the resulting copy, sources, properties and keys. Automatic fit constraints, selectors over generated lines, arbitrary geometry branches, filters, and host shaders remain open.
+
+## Working references
+
+Preview a timed scene from the repo root with `cargo run -p n0a-preview -- path/to/scene.n0a --frame 24 -o target/preview.svg`. Use `--time 1/3s` for an exact time. [Supported preview operations](tools/n0a-preview/README.md)
+
+The specification defines authoring behavior. The expanded single-file reference is deferred. [Canonical specimen](examples/canonical-draft.n0a) · [llms-full.txt](llms-full.txt)
+
+- [Format layout](README.md)
+- [Design doctrine (review draft)](DOCTRINE.md)
+- [Keyword table by owner](docs/vocabulary.md)
+- [Specifications](spec/README.md)
+- [SVG ↔ .n0a crosswalk](docs/svg-crosswalk.md)
+- [Inline property animation](spec/animation.md)
+- [RFCs and open proposals](rfcs/README.md)
+- [Supporting documentation](docs/README.md)
+- [Conformance](conformance/README.md)
+- [Examples](examples/README.md)
+- [Agent readiness](AGENT_READINESS.md)
+- [Contributing](CONTRIBUTING.md)

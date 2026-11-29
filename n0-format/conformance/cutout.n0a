@@ -1,0 +1,9 @@
+<scene width="96" height="64">
+  <shape>
+    <boolean type="subtraction">
+      <shape><rect x="0" y="0" width="96" height="64"/></shape>
+      <shape><circle cx="48" cy="32" r="16"/></shape>
+    </boolean>
+    <fill><paint><solid color="#3366FFFF"/></paint></fill>
+  </shape>
+</scene>

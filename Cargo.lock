@@ -3362,6 +3362,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "n0a-preview"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "clap",
+ "icu_segmenter",
+ "kurbo 0.12.0",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "png",
+ "roxmltree",
+ "rustybuzz",
+ "svgtypes",
+ "tempfile",
+]
+
+[[package]]
 name = "native-tls"
 version = "0.2.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"

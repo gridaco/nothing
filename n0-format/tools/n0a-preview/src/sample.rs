@@ -1,0 +1,481 @@
+//! Time remains rational through nesting, key selection and repeat boundaries.
+//! Only the interpolation of a visual property uses floating point.
+use num_bigint::BigInt;
+use num_rational::BigRational;
+use num_traits::{Signed, ToPrimitive};
+use roxmltree::Node;
+use std::fmt::Display;
+
+pub type Time = BigRational;
+type Result<T> = std::result::Result<T, String>;
+
+#[derive(Clone, Debug)]
+pub struct Sample {
+    pub time: Option<Time>,
+    pub rate: Option<Time>,
+}
+
+fn integer(s: &str) -> Result<BigInt> {
+    let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(format!("expected an integer, got {s:?}"));
+    }
+    s.parse::<BigInt>()
+        .map_err(|_| format!("expected an integer, got {s:?}"))
+}
+
+fn ratio(s: &str) -> Result<Time> {
+    if let Some((numerator, denominator)) = s.split_once('/') {
+        let denominator = integer(denominator)?;
+        if !denominator.is_positive() {
+            return Err("a time denominator must be positive".into());
+        }
+        Ok(Time::new(integer(numerator)?, denominator))
+    } else {
+        integer(s).map(Time::from_integer)
+    }
+}
+
+pub fn rate(s: &str) -> Result<Time> {
+    let value = ratio(s)?;
+    if !value.is_positive() {
+        return Err("frame-rate must be positive".into());
+    }
+    Ok(value)
+}
+
+pub fn frame_time(s: &str, rate: &Time) -> Result<Time> {
+    if !rate.is_positive() {
+        return Err("frame-rate must be positive".into());
+    }
+    Ok(Time::from_integer(integer(s)?) / rate)
+}
+
+pub fn seconds(s: &str) -> Result<Time> {
+    let number = s
+        .strip_suffix('s')
+        .ok_or_else(|| format!("expected seconds with s suffix, got {s:?}"))?;
+    let unsigned = number.strip_prefix(['+', '-']).unwrap_or(number);
+    if let Some((whole, fraction)) = unsigned.split_once('.') {
+        if whole.is_empty() && fraction.is_empty()
+            || !whole
+                .bytes()
+                .chain(fraction.bytes())
+                .all(|b| b.is_ascii_digit())
+        {
+            return Err(format!("invalid decimal time {s:?}"));
+        }
+        let digits =
+            u32::try_from(fraction.len()).map_err(|_| "time has too many decimal digits")?;
+        let mut numerator = integer(&format!("{whole}{fraction}"))?;
+        if number.starts_with('-') {
+            numerator = -numerator;
+        }
+        return Ok(Time::new(numerator, BigInt::from(10).pow(digits)));
+    }
+    ratio(number)
+}
+
+fn at(node: Node, message: impl Display) -> String {
+    let pos = node.document().text_pos_at(node.range().start);
+    format!(
+        "{}:{} <{}>: {message}",
+        pos.row,
+        pos.col,
+        node.tag_name().name()
+    )
+}
+
+fn finite(s: &str) -> Result<f64> {
+    s.parse::<f64>()
+        .ok()
+        .filter(|v| v.is_finite())
+        .ok_or_else(|| format!("expected a finite decimal, got {s:?}"))
+}
+
+fn valid_scalar(owner: Node, name: &str, v: f64) -> bool {
+    match (owner.tag_name().name(), name) {
+        (_, "opacity" | "offset") => (0.0..=1.0).contains(&v),
+        (_, "font-size" | "line-height" | "inline-size") | ("gradient", "r" | "rx" | "ry") => {
+            v > 0.0
+        }
+        (_, "r" | "rx" | "ry" | "width" | "height" | "stroke-width" | "gain") => v >= 0.0,
+        ("stroke", "stroke-miterlimit") => v >= 1.0,
+        _ => true,
+    }
+}
+
+fn parse_color(s: &str) -> Result<[f64; 4]> {
+    let hex = s
+        .strip_prefix('#')
+        .filter(|s| s.len() == 8 && s.bytes().all(|b| b.is_ascii_hexdigit()));
+    let hex = hex.ok_or_else(|| format!("expected #RRGGBBAA, got {s:?}"))?;
+    let mut color = [0.0; 4];
+    for (index, channel) in color.iter_mut().enumerate() {
+        let start = index * 2;
+        let byte = u8::from_str_radix(&hex[start..start + 2], 16)
+            .map_err(|_| format!("invalid color {s:?}"))?;
+        *channel = f64::from(byte) / 255.0;
+    }
+    Ok(color)
+}
+
+fn lerp(a: f64, b: f64, u: f64) -> f64 {
+    // Opposite-signed extreme finite endpoints can overflow b - a.
+    if a.is_sign_positive() == b.is_sign_positive() {
+        a + (b - a) * u
+    } else {
+        a * (1.0 - u) + b * u
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Ease {
+    Hold,
+    Linear,
+    Spline([f64; 4]),
+}
+
+impl Ease {
+    fn parse(key: Node, continuous: bool) -> Result<Self> {
+        let ease = key.attribute("ease").ok_or("missing outgoing ease")?;
+        let controls = key.attribute("keySplines");
+        if ease != "spline" && controls.is_some() {
+            return Err("only spline easing accepts keySplines".into());
+        }
+        match ease {
+            "hold" => Ok(Self::Hold),
+            "linear" if continuous => Ok(Self::Linear),
+            "spline" if continuous => {
+                let values = controls
+                    .ok_or("missing keySplines")?
+                    .split_ascii_whitespace()
+                    .map(finite)
+                    .collect::<Result<Vec<_>>>()?;
+                let tuple: [f64; 4] = values
+                    .try_into()
+                    .map_err(|_| "expected four keySplines controls")?;
+                if !tuple.iter().all(|v| (0.0..=1.0).contains(v)) {
+                    return Err("keySplines controls must lie between zero and one".into());
+                }
+                Ok(Self::Spline(tuple))
+            }
+            "linear" | "spline" => Err("a discrete value requires hold easing".into()),
+            _ => Err(format!("unknown easing {ease:?}")),
+        }
+    }
+
+    fn fraction(self, u: f64) -> f64 {
+        let Self::Spline([x1, y1, x2, y2]) = self else {
+            return u;
+        };
+        if u == 0.0 || u == 1.0 || (x1 == y1 && x2 == y2) {
+            return u;
+        }
+        let cubic = |t: f64, a: f64, b: f64| {
+            let s = 1.0 - t;
+            3.0 * s * s * t * a + 3.0 * s * t * t * b + t * t * t
+        };
+        let mut lo = 0.0;
+        let mut hi = 1.0;
+        for _ in 0..64 {
+            let mid = (lo + hi) * 0.5;
+            if cubic(mid, x1, x2) < u {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        cubic((lo + hi) * 0.5, y1, y2)
+    }
+}
+
+struct Key<T> {
+    time: Time,
+    value: T,
+    ease: Ease,
+}
+
+type Interpolate<T> = fn(&T, &T, f64) -> T;
+
+impl Sample {
+    fn key_time(&self, key: Node) -> Result<Time> {
+        match (key.attribute("frame"), key.attribute("time")) {
+            (Some(frame), None) => frame_time(
+                frame,
+                self.rate.as_ref().ok_or("frame key needs a frame-rate")?,
+            ),
+            (None, Some(time)) => seconds(time),
+            _ => Err("a key needs exactly one frame or time address".into()),
+        }
+    }
+
+    fn property<T: Clone>(
+        &self,
+        owner: Node,
+        name: &str,
+        base: T,
+        parse: impl Fn(&str) -> Result<T>,
+        interpolate: Option<Interpolate<T>>,
+    ) -> Result<T> {
+        let mut result = base;
+        let mut priority = None;
+        for track in owner
+            .children()
+            .filter(|n| n.has_tag_name("animate") && n.attribute("attributeName") == Some(name))
+        {
+            if self.rate.is_none() {
+                return Err(at(track, "a timed scene must declare a frame-rate"));
+            }
+            let repeats =
+                integer(track.attribute("repeatCount").unwrap_or("1")).map_err(|e| at(track, e))?;
+            if !repeats.is_positive() {
+                return Err(at(track, "repeatCount must be positive"));
+            }
+            let freeze = match track.attribute("fill").unwrap_or("remove") {
+                "remove" => false,
+                "freeze" => true,
+                _ => return Err(at(track, "fill must be remove or freeze")),
+            };
+            let mut children = track.children().filter(Node::is_element).peekable();
+            let mut keys: Vec<Key<T>> = Vec::new();
+            while let Some(key) = children.next() {
+                if !key.has_tag_name("key") {
+                    return Err(at(key, "expected a key inside animate"));
+                }
+                let time = self.key_time(key).map_err(|e| at(key, e))?;
+                if let Some(previous) = keys.last()
+                    && time <= previous.time
+                {
+                    return Err(at(
+                        key,
+                        format!(
+                            "key time {time}s must follow the preceding key at {}s",
+                            previous.time
+                        ),
+                    ));
+                }
+                let raw = key
+                    .attribute("value")
+                    .ok_or_else(|| at(key, "missing value"))?;
+                let value = parse(raw).map_err(|e| at(key, format!("{name}: {e}")))?;
+                let ease = if children.peek().is_some() {
+                    Ease::parse(key, interpolate.is_some()).map_err(|e| at(key, e))?
+                } else {
+                    if key.has_attribute("ease") || key.has_attribute("keySplines") {
+                        return Err(at(key, "the last key has no outgoing segment"));
+                    }
+                    Ease::Hold
+                };
+                keys.push(Key { time, value, ease });
+            }
+            if keys.len() < 2 {
+                return Err(at(track, "an animation needs at least two keys"));
+            }
+            let Some(time) = &self.time else { continue };
+            let first = &keys[0].time;
+            if time < first || priority.as_ref().is_some_and(|p| first < p) {
+                continue;
+            }
+            let last = keys.last().unwrap();
+            let duration = &last.time - first;
+            let elapsed = time - first;
+            let value = if elapsed >= &duration * repeats {
+                if !freeze {
+                    continue;
+                }
+                last.value.clone()
+            } else {
+                let q = first + (elapsed % &duration);
+                let right = keys.partition_point(|key| key.time <= q);
+                let left = &keys[right - 1];
+                if matches!(left.ease, Ease::Hold) || q == left.time {
+                    left.value.clone()
+                } else {
+                    let next = &keys[right];
+                    let u = ((q - &left.time) / (&next.time - &left.time))
+                        .to_f64()
+                        .ok_or_else(|| at(track, "interval fraction cannot be represented"))?;
+                    let blend =
+                        interpolate.ok_or_else(|| at(track, "missing interpolation rule"))?;
+                    blend(&left.value, &next.value, left.ease.fraction(u))
+                }
+            };
+            result = value;
+            priority = Some(first.clone());
+        }
+        Ok(result)
+    }
+
+    pub fn scalar(&self, owner: Node, name: &str, default: Option<f64>) -> Result<f64> {
+        self.scalar_checked(owner, name, default, |v| valid_scalar(owner, name, v))
+    }
+
+    pub fn scalar_checked(
+        &self,
+        owner: Node,
+        name: &str,
+        default: Option<f64>,
+        valid: impl Fn(f64) -> bool,
+    ) -> Result<f64> {
+        let validate = |v: f64| {
+            if v.is_finite() && valid(v) {
+                Ok(v)
+            } else {
+                Err(format!("invalid {name} value {v}"))
+            }
+        };
+        let parse = |s: &str| validate(finite(s)?);
+        let base = match owner.attribute(name) {
+            Some(s) => parse(s).map_err(|e| at(owner, e))?,
+            None => validate(default.ok_or_else(|| at(owner, format!("missing {name}")))?)
+                .map_err(|e| at(owner, e))?,
+        };
+        self.property(owner, name, base, parse, Some(|a, b, u| lerp(*a, *b, u)))
+    }
+
+    pub fn color(&self, owner: Node, name: &str) -> Result<[f64; 4]> {
+        let raw = owner
+            .attribute(name)
+            .ok_or_else(|| at(owner, format!("missing {name}")))?;
+        let base = parse_color(raw).map_err(|e| at(owner, e))?;
+        self.property(
+            owner,
+            name,
+            base,
+            parse_color,
+            Some(|a, b, u| std::array::from_fn(|i| lerp(a[i], b[i], u))),
+        )
+    }
+
+    pub fn string(&self, owner: Node, name: &str, base: &str) -> Result<String> {
+        let parse = |s: &str| Ok(s.to_owned());
+        self.property(
+            owner,
+            name,
+            owner.attribute(name).unwrap_or(base).to_owned(),
+            parse,
+            None,
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use roxmltree::Document;
+
+    fn sample(t: &str) -> Sample {
+        Sample {
+            time: Some(seconds(t).unwrap()),
+            rate: Some(rate("24").unwrap()),
+        }
+    }
+
+    #[test]
+    fn clocks_keep_fractional_frames_and_signed_seconds() {
+        let ntsc = rate("30000/1001").unwrap();
+        let first = frame_time("1", &ntsc).unwrap();
+        assert_eq!(first, seconds("1001/30000s").unwrap());
+        assert_eq!(
+            first + seconds("-.250s").unwrap(),
+            seconds("-6499/30000s").unwrap()
+        );
+        for bad in ["1_2s", "1e3s", ".s", "1/0s", "1/-2s", "1", "1.2.3s"] {
+            assert!(seconds(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn release_exposes_lower_priority_track_at_exact_end() {
+        let doc = Document::parse(
+            r#"<shape>
+          <animate attributeName="translate-x" fill="freeze" repeatCount="2">
+            <key frame="0" value="10" ease="linear"/><key time="1s" value="34"/>
+          </animate>
+          <animate attributeName="translate-x">
+            <key frame="12" value="90" ease="hold"/><key frame="18" value="91"/>
+          </animate></shape>"#,
+        )
+        .unwrap();
+        let owner = doc.root_element();
+        for (t, value) in [
+            ("-1s", 0.),
+            ("1/4s", 16.),
+            ("1/2s", 90.),
+            ("3/4s", 28.),
+            ("1s", 10.),
+            ("2s", 34.),
+            ("1/4s", 16.),
+        ] {
+            assert_eq!(
+                sample(t).scalar(owner, "translate-x", Some(0.)).unwrap(),
+                value,
+                "{t}"
+            );
+        }
+    }
+
+    #[test]
+    fn color_keys_use_straight_channels_and_spline_eases_time() {
+        let doc = Document::parse(
+            r##"<solid color="#FF000000">
+          <animate attributeName="color" fill="freeze">
+            <key frame="0" value="#FF000000" ease="spline" keySplines="0 0 1 0"/>
+            <key frame="24" value="#0000FFFF"/>
+          </animate></solid>"##,
+        )
+        .unwrap();
+        let value = sample("0.5s").color(doc.root_element(), "color").unwrap();
+        // Parametric t = 0.5 gives x = 0.5, y = 0.125.
+        assert_eq!(value, [0.875, 0., 0.125, 0.125]);
+        assert!(parse_color("#+0FFFFFF").is_err());
+    }
+
+    #[test]
+    fn base_checks_invalid_and_coincident_keys() {
+        let base = Sample {
+            time: None,
+            rate: Some(rate("24").unwrap()),
+        };
+        let xml = r#"<shape opacity="1"><animate attributeName="opacity">
+            <key time=".5s" value="0" ease="linear"/>
+            <key frame="12" value="1"/>
+        </animate></shape>"#;
+        let doc = Document::parse(xml).unwrap();
+        assert!(
+            base.scalar(doc.root_element(), "opacity", None)
+                .unwrap_err()
+                .contains("3:13 <key>")
+        );
+        let invalid = xml.replace("frame=\"12\" value=\"1\"", "frame=\"24\" value=\"1.5\"");
+        let doc = Document::parse(&invalid).unwrap();
+        assert!(
+            base.scalar(doc.root_element(), "opacity", None)
+                .unwrap_err()
+                .contains("invalid opacity")
+        );
+    }
+
+    #[test]
+    fn hold_replaces_a_leaf_string_and_uses_declaration_order_for_equal_starts() {
+        let doc = Document::parse(
+            r#"<span>base<animate attributeName="value" fill="freeze">
+          <key frame="0" value="first" ease="hold"/><key frame="24" value="first-final"/>
+        </animate><animate attributeName="value">
+          <key time="0s" value="second" ease="hold"/><key time="1s" value="second-final"/>
+        </animate></span>"#,
+        )
+        .unwrap();
+        let span = doc.root_element();
+        assert_eq!(sample("-1s").string(span, "value", "base").unwrap(), "base");
+        assert_eq!(
+            sample("0s").string(span, "value", "base").unwrap(),
+            "second"
+        );
+        assert_eq!(
+            sample("1s").string(span, "value", "base").unwrap(),
+            "first-final"
+        );
+    }
+}
