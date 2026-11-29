@@ -28,6 +28,9 @@ enum Target {
     Composition(usize),
     /// A file beside some index, by its path under the opened folder without extension.
     Leaf(String),
+    /// A movie or a sound a row names directly, by its path from the opened
+    /// folder with its extension.
+    Media(String),
 }
 
 struct Row {
@@ -73,7 +76,7 @@ pub(crate) fn normalize(path: &Path) -> PathBuf {
 }
 
 /// The path of `target` as written from `root`, with `..` where it lies outside.
-fn relative(root: &Path, target: &Path) -> String {
+pub(crate) fn relative(root: &Path, target: &Path) -> String {
     let root: Vec<_> = root.components().collect();
     let target: Vec<_> = target.components().collect();
     let shared = root.iter().zip(&target).take_while(|(a, b)| a == b).count();
@@ -201,51 +204,22 @@ impl Reader<'_> {
             *end = row.end;
             length = length.max(row.end);
             let base = normalize(&dir.join(row.name));
-            let nested = base.join(INDEX);
-            (self.observe)(&nested);
-            let file = ["xml", "json"]
-                .map(|extension| {
-                    let mut path = base.clone().into_os_string();
-                    path.push(format!(".{extension}"));
-                    PathBuf::from(path)
-                })
-                .into_iter()
-                .inspect(|path| (self.observe)(path))
-                .find(|path| path.is_file());
-            let target = if nested.is_file() {
-                // One name is one thing. A folder and a file would give two definitions one key.
-                if let Some(file) = file {
-                    bail!(
-                        "line {number}: {} names both the composition {} and the file {}",
-                        row.name,
-                        nested.display(),
-                        file.display()
-                    );
-                }
+            let target = if row.media {
+                (self.observe)(&base);
                 ensure!(
-                    kind == Lane::Picture,
-                    "line {number}: a composition is placed on V1; {} is on {}",
+                    base.is_file(),
+                    "line {number}: no media file at {}",
+                    base.display()
+                );
+                ensure!(
+                    matches!(kind, Lane::Picture | Lane::Sound(_)),
+                    "line {number}: {} is a media file on {}; a row places a movie on V1 and a sound on a sound track, and an overlay holds one as a layer of its artwork",
                     row.name,
                     row.track
                 );
-                let child = self.load(&base).with_context(|| format!("line {number}"))?;
-                // Checked here, so a use that some outer window hides is checked too.
-                let length = self.indexes[child].length;
-                let shown_to = row.inpoint.checked_add(row.end - row.start);
-                ensure!(
-                    shown_to.is_some_and(|end| end <= length),
-                    "line {number}: shows frames {} to {} of a composition that is {length} long",
-                    row.inpoint,
-                    u64::from(row.inpoint) + u64::from(row.end - row.start)
-                );
-                Target::Composition(child)
+                Target::Media(relative(&self.root, &base))
             } else {
-                ensure!(
-                    file.is_some(),
-                    "line {number}: nothing to place at {}: expected {INDEX} in that folder, or a .xml or .json file",
-                    base.display()
-                );
-                Target::Leaf(relative(&self.root, &base))
+                self.artwork_or_composition(&base, &row, kind)?
             };
             rows.push(Row {
                 line: number,
@@ -268,6 +242,75 @@ impl Reader<'_> {
             length,
         })
     }
+
+    /// What a row without an extension places: the composition in a folder of
+    /// that name, or the artwork file beside the index.
+    fn artwork_or_composition(
+        &mut self,
+        base: &Path,
+        row: &super::rows::Placement,
+        kind: Lane,
+    ) -> Result<Target> {
+        let number = row.line;
+        let drafts = self.drafts;
+        let nested = base.join(INDEX);
+        (self.observe)(&nested);
+        // A file the working edit has created is not on disk until it is saved.
+        let key = relative(&self.root, base);
+        let drafted = |extension: &str| {
+            drafts.is_some_and(|drafts| {
+                drafts.contains_key(&self.root.join(format!("{key}.{extension}")))
+            })
+        };
+        let drafted = ["xml", "json"].map(drafted);
+        let file = ["xml", "json"]
+            .map(|extension| {
+                let mut path = base.to_path_buf().into_os_string();
+                path.push(format!(".{extension}"));
+                PathBuf::from(path)
+            })
+            .into_iter()
+            .zip(drafted)
+            .inspect(|(path, _)| (self.observe)(path))
+            .find(|(path, drafted)| *drafted || path.is_file())
+            .map(|(path, _)| path);
+        let target = if nested.is_file() {
+            // One name is one thing. A folder and a file would give two definitions one key.
+            if let Some(file) = file {
+                bail!(
+                    "line {number}: {} names both the composition {} and the file {}",
+                    row.name,
+                    nested.display(),
+                    file.display()
+                );
+            }
+            ensure!(
+                kind == Lane::Picture,
+                "line {number}: a composition is placed on V1; {} is on {}",
+                row.name,
+                row.track
+            );
+            let child = self.load(base).with_context(|| format!("line {number}"))?;
+            // Checked here, so a use that some outer window hides is checked too.
+            let length = self.indexes[child].length;
+            let shown_to = row.inpoint.checked_add(row.end - row.start);
+            ensure!(
+                shown_to.is_some_and(|end| end <= length),
+                "line {number}: shows frames {} to {} of a composition that is {length} long",
+                row.inpoint,
+                u64::from(row.inpoint) + u64::from(row.end - row.start)
+            );
+            Target::Composition(child)
+        } else {
+            ensure!(
+                file.is_some(),
+                "line {number}: nothing to place at {}: expected {INDEX} in that folder, or a .xml or .json file",
+                base.display()
+            );
+            Target::Leaf(relative(&self.root, base))
+        };
+        Ok(target)
+    }
 }
 
 /// Turns the tree of indexes into the flat film the engine renders.
@@ -280,6 +323,8 @@ struct Film<'a> {
     observe: &'a mut dyn FnMut(&Path),
     project: Project,
     details: BTreeMap<String, DetailFile>,
+    /// The media files that rows name directly.
+    media: BTreeSet<String>,
 }
 
 impl Film<'_> {
@@ -430,6 +475,50 @@ impl Film<'_> {
                     let window = [inpoint, inpoint + length];
                     shown.definition = Some(inner.key.clone());
                     shown.children = self.place(*child, window, at, &shown.path)?;
+                }
+                (Target::Media(key), Lane::Picture) => {
+                    ensure!(
+                        row.cuts.is_empty(),
+                        "{}: a camera cut needs artwork with cameras, and {} is a movie",
+                        located(),
+                        row.name
+                    );
+                    // The movie fills the frame. The row's in-point is where it starts.
+                    let shot = Shot {
+                        cameras: vec![],
+                        camera: None,
+                        camera_cuts: vec![],
+                        name: None,
+                        source: Some(key.into()),
+                        source_in: 0,
+                        duration: length,
+                        inpoint,
+                        background: None,
+                        graphics: vec![],
+                    };
+                    shown.definition = Some(key.clone());
+                    shown.owner = Some(InputOwner::Shot(self.project.shots.len()));
+                    self.media.insert(key.clone());
+                    self.project.shots.push(shot);
+                }
+                (Target::Media(key), _) => {
+                    let fps = self.project.fps;
+                    let from = sample_boundary(fps, at)?;
+                    let to = sample_boundary(fps, at + length)?;
+                    // A sound on a track that is off keeps its place and is left out of the mix.
+                    let enabled = !composition.off.contains(&row.track);
+                    shown.enabled = enabled;
+                    shown.definition = Some(key.clone());
+                    shown.owner = Some(InputOwner::Audio(self.project.audio.len()));
+                    self.media.insert(key.clone());
+                    self.project.audio.push(AudioClip {
+                        source: key.into(),
+                        start_sample: from,
+                        source_in_sample: sample_boundary(fps, inpoint)?,
+                        samples: to - from,
+                        gain: 1.,
+                        enabled,
+                    });
                 }
                 (Target::Leaf(key), Lane::Picture) => {
                     let anchor = self.anchor(key);
@@ -600,14 +689,20 @@ pub(super) fn read(
         observe,
         project,
         details: BTreeMap::new(),
+        media: BTreeSet::new(),
     };
     let placements = film.place(opened, [0, indexes[opened].length], 0, "")?;
     for composition in &indexes {
         for row in &composition.rows {
-            if let Target::Leaf(key) = &row.target
-                && !film.details.contains_key(key)
-            {
-                film.hidden(composition, row, key)?;
+            match &row.target {
+                Target::Leaf(key) if !film.details.contains_key(key) => {
+                    film.hidden(composition, row, key)?
+                }
+                // A file that no use shows is still part of the film.
+                Target::Media(key) => {
+                    film.media.insert(key.clone());
+                }
+                _ => {}
             }
         }
     }
@@ -631,7 +726,7 @@ pub(super) fn read(
         for row in &index.rows {
             let definition = match &row.target {
                 Target::Composition(child) => indexes[*child].key.clone(),
-                Target::Leaf(key) => key.clone(),
+                Target::Leaf(key) | Target::Media(key) => key.clone(),
             };
             let span = [row.start, row.end];
             let mut listed =
@@ -655,6 +750,7 @@ pub(super) fn read(
     Ok(AuthoringDocument {
         project: film.project,
         details: film.details,
+        media: film.media,
         compositions,
         layout: Layout::Film {
             name,

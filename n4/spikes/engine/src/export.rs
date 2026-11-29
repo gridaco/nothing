@@ -180,6 +180,11 @@ impl PcmSource {
     }
 }
 
+/// How many samples of the mix clock a file supplies, by the decode the mix reads.
+pub(crate) fn source_samples(path: &Path) -> Result<u64> {
+    Ok(PcmSource::open(path)?.samples)
+}
+
 /// What writing a mix learned about its sounds.
 pub struct Mix {
     /// How many samples each source can supply.

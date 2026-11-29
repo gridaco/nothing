@@ -5,8 +5,8 @@
   height: 100%;
   overflow: hidden;
   isolation: isolate;
-  background: #18181b;
-  color: #e4e4e7;
+  background: var(--n4-timeline-background, #18181b);
+  color: var(--n4-timeline-text, #e4e4e7);
   font: 12px system-ui, sans-serif;
 }
 
@@ -18,7 +18,8 @@
   align-items: center;
   gap: 5px;
   padding-inline: 5px;
-  background: #222225;
+  background: var(--n4-timeline-panel, #222225);
+  box-shadow: inset 0 -1px var(--n4-timeline-line, transparent);
 }
 
 .n4-timeline-breadcrumb {
@@ -46,15 +47,16 @@
 
 .n4-timeline-action {
   height: 20px;
-  border-radius: 3px;
+  min-width: 22px;
+  border-radius: 4px;
   padding: 0 5px;
-  background: #303035;
+  background: var(--n4-timeline-control, #303035);
 }
 
 .n4-timeline-action:hover,
 .n4-timeline-row:hover,
 .n4-timeline-row[aria-pressed="true"] {
-  background: #3c3c42;
+  background: var(--n4-timeline-control-hover, #3c3c42);
 }
 
 .n4-timeline-sidebar {
@@ -63,8 +65,8 @@
   width: var(--n4-timeline-gutter, 0px);
   display: grid;
   grid-template-rows: var(--n4-timeline-ruler, 26px) minmax(0, 1fr);
-  background: #222225;
-  box-shadow: inset -1px 0 #303036;
+  background: var(--n4-timeline-panel, #222225);
+  box-shadow: inset -1px 0 var(--n4-timeline-line, #303036);
 }
 
 .n4-timeline-time {
@@ -72,7 +74,7 @@
   align-items: center;
   overflow: hidden;
   padding-inline: 10px;
-  background: #222225;
+  background: var(--n4-timeline-panel, #222225);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -85,7 +87,7 @@
 .n4-timeline-row {
   position: absolute;
   inset-inline: 0 1px;
-  border-bottom: 1px solid #303036;
+  border-bottom: 1px solid var(--n4-timeline-lane-line, #303036);
   background: transparent;
   text-align: left;
   padding-right: 7px;
@@ -99,11 +101,11 @@
 }
 
 .n4-timeline-row[data-track-editable="true"] {
-  padding-right: 52px;
+  padding-right: 40px;
 }
 
 .n4-timeline-row[data-track-disabled="true"] {
-  color: #a1a1aa;
+  color: var(--n4-timeline-muted, #a1a1aa);
 }
 
 .n4-timeline-track-controls {
@@ -116,27 +118,39 @@
 .n4-timeline-track-toggle {
   position: absolute;
   right: 8px;
-  width: 36px;
+  display: grid;
+  place-items: center;
+  width: 24px;
   height: 24px;
-  border: 1px solid #52525b;
-  border-radius: 4px;
-  background: #303035;
-  color: #d4d4d8;
-  font: inherit;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--n4-timeline-text, #d4d4d8);
   pointer-events: auto;
   cursor: pointer;
 }
 
-.n4-timeline-track-toggle:hover {
-  background: #414149;
+.n4-timeline-track-toggle svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.n4-timeline-track-toggle[aria-pressed="true"] {
-  color: var(--n4-timeline-accent);
+.n4-timeline-track-toggle:hover {
+  background: var(--n4-timeline-control-hover, #414149);
+}
+
+.n4-timeline-track-toggle[aria-pressed="false"] {
+  color: var(--n4-timeline-muted, #a1a1aa);
 }
 
 .n4-timeline-row[data-kind="property"] {
-  color: #a1a1aa;
+  color: var(--n4-timeline-muted, #a1a1aa);
 }
 
 .n4-timeline-row[aria-expanded]::before {
@@ -194,7 +208,7 @@
   inset: 0 auto 0 0;
   width: 1.5px;
   pointer-events: none;
-  background: var(--n4-timeline-accent);
+  background: var(--n4-timeline-playhead, var(--n4-timeline-accent));
 }
 
 .n4-timeline-skimmer {
@@ -202,7 +216,7 @@
   inset: 0 auto 0 0;
   width: 1px;
   pointer-events: none;
-  background: var(--n4-timeline-accent);
+  background: var(--n4-timeline-skimmer, var(--n4-timeline-accent));
   opacity: 0.65;
 }
 
@@ -224,7 +238,7 @@
   position: absolute;
   inset: 0 3px auto;
   height: 7px;
-  background: var(--n4-timeline-accent);
+  background: var(--n4-timeline-playhead, var(--n4-timeline-accent));
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 

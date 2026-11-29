@@ -82,8 +82,8 @@ test('clips drag inside a whole use of a composition and not inside a windowed o
     writeFileSync(join(project, 'analysis/composition.n4'),
       'composition fps 24/1 size 960x540\n[0,64) V1 ../sounding\n[8,40) V2 ../transmission\n');
     writeFileSync(join(project, 'composition.n4'), 'composition fps 24/1 size 960x540\n' +
-      '[0,64) V1 survey\n[0,56) V2 transmission\n[0,128) A1 score\n[64,128) V1 analysis\n' +
-      '[128,152) V1 analysis in 4\n[128,192) A1 reprise\n[152,192) V1 survey\n');
+      '[0,64) V1 survey\n[0,56) V2 transmission\n[0,128) A1 assets/pings.wav\n[64,128) V1 analysis\n' +
+      '[128,152) V1 analysis in 4\n[128,192) A1 assets/pings.wav in 128\n[152,192) V1 survey\n');
     const snapshot: Inspection = JSON.parse(execFileSync(
       process.env.N4_CLI ?? join(spikes, 'engine/target/debug/n4'), ['inspect', project], { encoding: 'utf8' }));
     assert.equal(snapshot.definitions.analysis.duration, 64);

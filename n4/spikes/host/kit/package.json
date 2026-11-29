@@ -9,6 +9,8 @@
     "./timeline": "./src/timeline/index.ts",
     "./timeline.css": "./src/view/timeline.css",
     "./timeline-view": "./src/view/timeline.ts",
+    "./media": "./src/view/media-pane.ts",
+    "./media.css": "./src/view/media.css",
     "./viewer": "./src/view/viewer.ts",
     "./preview": "./src/view/preview.ts",
     "./electron-main": "./src/electron/main.ts",

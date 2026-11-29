@@ -2,10 +2,13 @@
 mod geometry;
 mod handles;
 pub mod hud;
+mod media;
+mod remove;
 pub mod transform;
 
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 pub use handles::{Handle, HandleKind, TransformState};
+pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
 
 use crate::{
     AuthoringDocument, Frame, Project, RevisionChange,
@@ -216,6 +219,40 @@ pub enum EditorCommand {
         layer: LayerRef,
         matrix: [[f64; 3]; 2],
     },
+    /// The compositions, the artwork and the media under the opened folder.
+    ListMedia,
+    /// Make files from outside the film placeable. Each is copied beside the
+    /// film, or with `link` named where it is.
+    ImportMedia {
+        files: Vec<PathBuf>,
+        #[serde(default)]
+        link: bool,
+    },
+    /// What a drop would add and where, without changing anything.
+    LandMedia {
+        revision: u64,
+        #[serde(flatten)]
+        drop: Drop,
+    },
+    /// Bring one thing into the film as one edit, and select what was added.
+    PlaceMedia {
+        revision: u64,
+        #[serde(flatten)]
+        drop: Drop,
+    },
+    /// Take `targets` out of the film as one edit: clips from their index and
+    /// layers from their artwork. The selection where none are named. With
+    /// `close`, the film after a removed shot moves up to it. With `attached`,
+    /// an overlay or a sound that starts under a removed shot goes with it.
+    Remove {
+        revision: u64,
+        #[serde(default)]
+        targets: Option<Vec<Target>>,
+        #[serde(default)]
+        close: bool,
+        #[serde(default)]
+        attached: bool,
+    },
     Undo {
         revision: u64,
     },
@@ -363,6 +400,9 @@ pub struct SourceAddress {
 struct EditResult {
     state: EditorState,
     change: Option<RevisionChange>,
+    /// What a drop added.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    placed: Option<Landing>,
     #[serde(skip)]
     picture: Option<Frame>,
 }
@@ -605,6 +645,8 @@ pub struct EditorSession {
     handle: Option<Handle>,
     /// Where the pointer last was: the frame, the point and the size of a screen pixel.
     pointer: Option<(u32, [f64; 2], Option<f64>)>,
+    media_cache: media::MediaCache,
+    media_preview: Option<media::MediaPreview>,
     conflict: bool,
     saved: Draft,
     working: Draft,
@@ -645,6 +687,8 @@ impl EditorSession {
             transform: None,
             handle: None,
             pointer: None,
+            media_cache: Default::default(),
+            media_preview: None,
             conflict: false,
             saved: Arc::clone(&saved),
             working: saved,
@@ -1178,6 +1222,7 @@ impl EditorSession {
         EditResult {
             state: self.state(),
             change,
+            placed: None,
             picture,
         }
     }
@@ -1769,17 +1814,27 @@ impl EditorSession {
         if !self.dirty() {
             return Ok(self.state());
         }
-        // Write each index that changed, and no other file.
+        // Write each file that changed, and no other. The working edit may
+        // read files the saved one did not: what a drop brought in.
         let mut inputs = self.saved_inputs.clone();
+        inputs.adopt(&self.viewer.snapshot.inputs);
         let mut saved = Drafts::clone(&self.saved);
         let mut failure = None;
         for (file, bytes) in self.working.iter() {
-            let baseline = &self.saved[file];
-            if bytes == baseline {
-                continue;
+            let written = match self.saved.get(file) {
+                Some(baseline) if bytes == baseline => continue,
+                Some(baseline) => write_document(file, baseline, bytes, || inputs.check()),
+                // A file the edit created. One already there with other bytes is not ours.
+                None => match fs::read(file) {
+                    Ok(there) if there == **bytes => Ok(()),
+                    Ok(_) => Err(anyhow::anyhow!(
+                        "{} already exists; the edit would create it",
+                        file.display()
+                    )),
+                    Err(_) => inputs.check().and_then(|()| create_document(file, bytes)),
+                },
             }
-            let written = write_document(file, baseline, bytes, || inputs.check())
-                .and_then(|()| inputs.refresh_observation(file));
+            .and_then(|()| inputs.refresh_observation(file));
             match written {
                 Ok(()) => saved.insert(file.clone(), Arc::clone(bytes)),
                 Err(error) => {
@@ -1787,6 +1842,10 @@ impl EditorSession {
                     break;
                 }
             };
+        }
+        // A file an undone edit had created stays on disk and leaves the edit.
+        if failure.is_none() {
+            saved.retain(|file, _| self.working.contains_key(file));
         }
         // What was written is the baseline from here on, also when a later file failed.
         if *self.saved != saved {
@@ -2120,6 +2179,29 @@ impl EditorSession {
                 self.no_placement_move()?;
                 finish_edit(self.transform_layer(frame, &layer, matrix)?)
             }
+            EditorCommand::ListMedia => encode(json!({ "items": self.list_media()? })),
+            EditorCommand::ImportMedia { files, link } => {
+                encode(json!({ "sources": self.import_media(&files, link)? }))
+            }
+            EditorCommand::LandMedia { revision, drop } => {
+                self.check_revision(revision)?;
+                encode(self.landing(&drop)?)
+            }
+            EditorCommand::PlaceMedia { revision, drop } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.place_media(&drop)?)
+            }
+            EditorCommand::Remove {
+                revision,
+                targets,
+                close,
+                attached,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.remove(targets, close, attached)?)
+            }
             EditorCommand::Undo { revision } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
@@ -2168,6 +2250,17 @@ impl EditorSession {
             }
         }
     }
+}
+
+/// Write a file that is not there yet, whole or not at all.
+fn create_document(file: &Path, bytes: &[u8]) -> anyhow::Result<()> {
+    use std::io::Write;
+    let folder = file.parent().context("a file has a folder")?;
+    let mut pending = tempfile::NamedTempFile::new_in(folder)?;
+    pending.write_all(bytes)?;
+    pending.as_file().sync_all()?;
+    pending.persist_noclobber(file)?;
+    Ok(())
 }
 
 fn encode(value: impl Serialize) -> Result<Value, EditorError> {

@@ -184,7 +184,7 @@ impl Filmstrip {
     }
 }
 
-fn resample(picture: Frame, size: [u32; 2]) -> Result<Vec<u8>> {
+pub(crate) fn resample(picture: Frame, size: [u32; 2]) -> Result<Vec<u8>> {
     use skia_safe::{
         AlphaType, ColorType, FilterMode, ImageInfo, MipmapMode, Pixmap, SamplingOptions,
     };

@@ -18,7 +18,50 @@ export interface TimelineMedia {
   thumbnail?: (placement: Placement, frame: number) => Promise<ImageData | null>;
 }
 
+/** Where something dragged over the timeline would land, in film frames. */
+export interface TimelineGhost { track: string; start: number; end: number; label?: string }
+
 const thumbnailCacheLimit = 64;
+
+/**
+ * The colours the canvas draws with. A host sets them as custom properties on
+ * the timeline or above it, the same way it styles the rest of the surface.
+ */
+const paletteDefaults = {
+  background: '#18181b',
+  ruler: '#222225',
+  tick: '#52525b',
+  tickText: '#b4b4bc',
+  laneLine: '#27272a',
+  shot: '#303035',
+  composition: '#303035',
+  overlay: '#303035',
+  sound: '#303035',
+  wave: '#71717a',
+  clipText: '#ededf0',
+  selection: '#aad2f5',
+  accent: '#aad2f5',
+  key: '#a1a1aa',
+  range: '#3f3f46',
+};
+type Palette = typeof paletteDefaults;
+function readPalette(element: Element): Palette {
+  const style = getComputedStyle(element);
+  const palette = { ...paletteDefaults };
+  for (const name of Object.keys(palette) as (keyof Palette)[]) {
+    const property = '--n4-timeline-' + name.replace(/[A-Z]/g, c => '-' + c.toLowerCase());
+    const value = style.getPropertyValue(property).trim();
+    if (value) palette[name] = value;
+  }
+  return palette;
+}
+/** The fill of a clip, by what it places. */
+function clipColor(palette: Palette, placement: Placement) {
+  if (!placement.track.startsWith('V')) return palette.sound;
+  // A shot's camera cuts are its children too. A composition holds rows of its own.
+  if (placement.children?.some(child => child.track !== 'CAM')) return palette.composition;
+  return placement.track === 'V1' ? palette.shot : palette.overlay;
+}
 
 export function mountTimeline(
   mount: HTMLElement,
@@ -31,7 +74,9 @@ export function mountTimeline(
   if (!ctx) throw new Error('The timeline requires a 2D canvas');
   const g = ctx;
   mount.append(root);
+  const palette = readPalette(root);
   let media = initial;
+  let ghosts: TimelineGhost[] = [];
   let active = true;
   let raf = 0;
   let drag: { pointer: number; target: HTMLElement; offset: number } | null = null;
@@ -127,17 +172,17 @@ export function mountTimeline(
     const scaleX = bw / plotWidth;
     const scaleY = bh / plotHeight;
     g.setTransform(scaleX, 0, 0, scaleY, -gutter * scaleX, -headerHeight * scaleY);
-    g.fillStyle = '#18181b';
+    g.fillStyle = palette.background;
     g.fillRect(gutter, headerHeight, plotWidth, plotHeight);
-    g.fillStyle = '#222225';
+    g.fillStyle = palette.ruler;
     g.fillRect(gutter, headerHeight, plotWidth, bodyTop - headerHeight);
     g.textBaseline = 'middle';
     g.font = '12px system-ui, sans-serif';
     for (const tick of timelineTicks(l.visible, l.scope[0], controller.fps, plotWidth)) {
       const x = controller.frameToX(tick.frame);
-      g.fillStyle = '#52525b';
+      g.fillStyle = palette.tick;
       g.fillRect(x, bodyTop - 7, 1, 7);
-      text(tick.label, x + 4, bodyTop - 12, '#b4b4bc');
+      text(tick.label, x + 4, bodyTop - 12, palette.tickText);
     }
     // Round shared tile edges in bitmap space so fractional positions cannot leave seams.
     const snapX = (x: number) => gutter + Math.round((x - gutter) * scaleX) / scaleX;
@@ -149,7 +194,7 @@ export function mountTimeline(
       const y = row.top,
         mid = y + row.height / 2;
       const selected = row.selected || row.id === controller.selection?.id;
-      g.fillStyle = '#27272a';
+      g.fillStyle = palette.laneLine;
       g.fillRect(gutter, y + row.height - 1, plotWidth, 1);
       g.save();
       g.beginPath();
@@ -163,17 +208,24 @@ export function mountTimeline(
         const isPicture = placement.track.startsWith('V');
         const isSelected = clip.selected || placement.path === controller.selection?.id;
         if (placement.enabled === false) g.globalAlpha = 0.42;
-        g.fillStyle = isSelected ? '#45454c' : '#303035';
+        // Each clip is a rounded card in the colour of what it places.
+        g.save();
+        g.beginPath();
+        g.roundRect(x, top, cw, height, Math.min(4, cw / 2));
+        g.clip();
+        g.fillStyle = clipColor(palette, placement);
         g.fillRect(x, top, cw, height);
         if (isPicture) {
+          // The name rides above the filmstrip.
           const labelHeight = 18;
           const posterHeight = height - labelHeight;
+          const posterTop = top + labelHeight;
           const clipTiles = thumbnails.tiles.get(placement.path);
           if (clipTiles) {
             // A clip trimmed in the hand shows only the part of its filmstrip it keeps.
             g.save();
             g.beginPath();
-            g.rect(x, top, cw, posterHeight);
+            g.rect(x, posterTop, cw, posterHeight);
             g.clip();
             for (const sample of clipTiles) {
               const tile = bitmaps.forDisplay(sample.key, placement.path, sample.frame, sample.start, sample.end);
@@ -188,13 +240,11 @@ export function mountTimeline(
               const sourceWidth = width / scale;
               const sourceHeight = posterHeight / scale;
               g.drawImage(tile, (tile.width - sourceWidth) / 2, (tile.height - sourceHeight) / 2,
-                sourceWidth, sourceHeight, left, top, width, posterHeight);
+                sourceWidth, sourceHeight, left, posterTop, width, posterHeight);
             }
             g.restore();
           }
-          g.fillStyle = isSelected ? '#45454c' : '#27272a';
-          g.fillRect(x, top + posterHeight, cw, labelHeight);
-          text(placement.name, x + 6, top + posterHeight + labelHeight / 2, '#ededf0', cw - 12);
+          text(placement.name, x + 6, top + labelHeight / 2, palette.clipText, cw - 12);
         } else {
           const peaks = media.waveforms?.[placement.path];
           if (peaks?.length) {
@@ -202,7 +252,7 @@ export function mountTimeline(
             const [first, end] = placement.project;
             const start = first + (clip.shift ?? 0);
             const reach = (height - 4) / 2;
-            g.fillStyle = isSelected ? '#8f8f9a' : '#71717a';
+            g.fillStyle = palette.wave;
             // Include every bucket spanned by a column so a short transient survives zoom-out.
             for (let column = Math.ceil(x); column < x + cw; column += 2) {
               const at = (controller.frameAtExact(column) - start) / (end - first);
@@ -216,28 +266,35 @@ export function mountTimeline(
               g.fillRect(column, mid - tall / 2, 1.5, tall);
             }
           }
-          text(placement.name, x + 6, top + 11, '#ededf0', cw - 12);
+          text(placement.name, x + 6, top + 11, palette.clipText, cw - 12);
         }
+        g.restore();
         g.globalAlpha = 1;
+        const radius = Math.min(4, cw / 2);
         if (isSelected) {
-          g.fillStyle = '#aad2f5';
-          g.fillRect(x, top, cw, 2);
-        }
-        if (clip.lifted) {
+          // A selected clip is outlined all round, as an editor marks it.
+          g.strokeStyle = palette.selection;
+          g.lineWidth = 2;
+          g.beginPath();
+          g.roundRect(x + 1, top + 1, Math.max(0, cw - 2), height - 2, radius);
+          g.stroke();
+        } else if (clip.lifted) {
           // The clip in the hand stands out from the ones making room.
-          g.strokeStyle = '#aad2f5';
+          g.strokeStyle = palette.accent;
           g.lineWidth = 1;
-          g.strokeRect(x + 0.5, top + 0.5, cw - 1, height - 1);
+          g.beginPath();
+          g.roundRect(x + 0.5, top + 0.5, cw - 1, height - 1, radius);
+          g.stroke();
         }
       }
       if (row.range) {
         const x = controller.frameToX(row.range[0]),
           right = controller.frameToX(row.range[1]);
-        g.fillStyle = selected ? '#aad2f5' : '#3f3f46';
+        g.fillStyle = selected ? palette.selection : palette.range;
         g.fillRect(x, mid - 3, right - x, 6);
       }
       for (const k of row.keys) {
-        g.fillStyle = selected && controller.selection?.frame === k.frame ? '#aad2f5' : '#a1a1aa';
+        g.fillStyle = selected && controller.selection?.frame === k.frame ? palette.selection : palette.key;
         g.beginPath();
         g.moveTo(k.x, mid - 5);
         g.lineTo(k.x + 5, mid);
@@ -247,6 +304,24 @@ export function mountTimeline(
         g.fill();
       }
       g.restore();
+    }
+    for (const ghost of ghosts) {
+      const row = l.rows.find(row => row.id === 'lane/' + ghost.track);
+      // A track that has no clip yet has no row: video opens above the rows and sound below them.
+      const below = l.rows.reduce((bottom, row) => Math.max(bottom, row.top + row.height), bodyTop);
+      const top = row ? row.top + 3 : ghost.track.startsWith('V') ? bodyTop + 1 : Math.min(below + 1, h - 15);
+      const height = row ? row.height - 6 : 14;
+      const x = controller.frameToX(ghost.start);
+      const width = Math.max(2, controller.frameToX(ghost.end) - x - 1);
+      g.globalAlpha = 0.22;
+      g.fillStyle = palette.accent;
+      g.fillRect(x, top, width, height);
+      g.globalAlpha = 1;
+      g.strokeStyle = palette.accent;
+      g.lineWidth = 1;
+      g.strokeRect(x + 0.5, top + 0.5, width - 1, height - 1);
+      const label = row ? ghost.label : ghost.track + (ghost.label ? ' · ' + ghost.label : '');
+      if (label) text(label, x + 6, top + Math.min(11, height / 2), palette.clipText, width - 12);
     }
     g.restore();
     const paths = [...thumbnails.wanted.keys()];
@@ -392,6 +467,17 @@ export function mountTimeline(
   setMedia(initial);
   return {
     setMedia,
+    /** Show where something dragged over the timeline would land. An empty list clears it. */
+    setGhosts(next: TimelineGhost[]) {
+      if (!ghosts.length && !next.length) return;
+      ghosts = next;
+      invalidate();
+    },
+    /** The pointer in the coordinates the controller lays the timeline out in. */
+    point(client: { clientX: number; clientY: number }) {
+      const box = root.getBoundingClientRect();
+      return { x: client.clientX - box.left, y: client.clientY - box.top };
+    },
     setRefreshing(value: boolean) {
       refreshing = value;
       if (!value) queueMicrotask(sample);

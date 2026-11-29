@@ -1,8 +1,9 @@
-import type { EditorState, ViewerBridge } from '@n4/host-kit/types';
+import type { EditorState, MediaItem, MediaPicture, ViewerBridge } from '@n4/host-kit/types';
 import { mountViewer } from '@n4/host-kit/viewer';
+import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { formatElapsedTime, magneticEditing, trackEditing } from '@n4/host-kit/timeline';
-import { createIcons, Download, Pause, Play, Redo2, RotateCw, Save, Undo2 } from 'lucide';
-import { mountTimelineDivider } from './timeline-divider.ts';
+import { createIcons, Pause, Play, Redo2, RotateCw, Save, Share, Undo2 } from 'lucide';
+import { mountPanelDivider } from './panel-divider.ts';
 
 declare global {
   interface Window {
@@ -17,11 +18,12 @@ if (params.get('insetTitleBar') === '1') {
 }
 const play = document.querySelector<HTMLButtonElement>('[data-role=play]')!;
 const playLabel = play.querySelector('span')!;
+const stageName = document.querySelector<HTMLElement>('[data-role=stage-name]')!;
 const reopen = document.querySelector<HTMLButtonElement>('[data-role=reopen]')!;
 const exportButton = document.querySelector<HTMLButtonElement>('[data-role=export]')!;
 const status = document.querySelector<HTMLElement>('[role=status]')!;
 const title = document.querySelector<HTMLElement>('h1')!;
-const badge = document.querySelector<HTMLOutputElement>('output')!;
+const timecode = document.querySelector<HTMLOutputElement>('[data-role=timecode]')!;
 const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview]')!;
 const zoom = document.querySelector<HTMLSelectElement>('[data-role=zoom]')!;
 const otherZoom = zoom.querySelector<HTMLOptionElement>('option[value=other]')!;
@@ -31,9 +33,25 @@ const undo = document.querySelector<HTMLButtonElement>('[data-role=undo]')!;
 const redo = document.querySelector<HTMLButtonElement>('[data-role=redo]')!;
 const save = document.querySelector<HTMLButtonElement>('[data-role=save]')!;
 const timelineRoot = document.querySelector<HTMLElement>('[data-role=timeline-root]')!;
-const divider = document.querySelector<HTMLElement>('[data-role=timeline-divider]')!;
-const disposeDivider = mountTimelineDivider(document.body, divider, previewCanvas.parentElement!, timelineRoot);
-window.addEventListener('pagehide', disposeDivider, { once: true });
+const mediaRoot = document.querySelector<HTMLElement>('[data-role=media-pane]')!;
+const mediaDivider = document.querySelector<HTMLElement>('[data-role=media-divider]')!;
+const stage = document.querySelector<HTMLElement>('[data-role=viewer-stage]')!;
+const layout = document.body;
+const lengthOf = (property: string) => parseFloat(getComputedStyle(layout).getPropertyValue(property));
+// The timeline takes what the picture can spare, and the browser what the viewer can spare.
+const dividers = [
+  mountPanelDivider(layout, document.querySelector<HTMLElement>('[data-role=timeline-divider]')!, {
+    property: '--timeline-height', pane: timelineRoot, axis: 'height', after: true,
+    min: () => lengthOf('--timeline-min-height'),
+    max: () => Math.max(lengthOf('--timeline-min-height'), timelineRoot.clientHeight + stage.clientHeight - lengthOf('--preview-min-height')),
+  }),
+  mountPanelDivider(layout, mediaDivider, {
+    property: '--media-width', pane: mediaRoot, axis: 'width', after: false,
+    min: () => lengthOf('--media-min-width'),
+    max: () => Math.max(lengthOf('--media-min-width'), mediaRoot.clientWidth + stage.clientWidth - lengthOf('--stage-min-width')),
+  }),
+];
+window.addEventListener('pagehide', () => { for (const dispose of dividers) dispose(); }, { once: true });
 
 function report(message: string, level = 'info') {
   if (status.textContent !== message) status.textContent = message;
@@ -44,8 +62,9 @@ function diagnostic(error: unknown) {
   report(error instanceof Error ? error.message : String(error), 'error');
 }
 
+let skimmed = false;
 async function mount() {
-  createIcons({ icons: { Download, Pause, Play, Redo2, RotateCw, Save, Undo2 }, attrs: { 'aria-hidden': 'true' } });
+  createIcons({ icons: { Pause, Play, Redo2, RotateCw, Save, Share, Undo2 }, attrs: { 'aria-hidden': 'true' } });
   let refreshing = false;
   let editorState: EditorState | undefined;
   function updateEditorControls() {
@@ -68,9 +87,11 @@ async function mount() {
     timeline: timelineRoot,
     frame: Number(params.get('frame')) || 0,
     editing: params.get('editing') === 'tracks' ? trackEditing : magneticEditing,
-    onPicture(frame, _running, doc) { badge.textContent = formatElapsedTime(frame, doc.snapshot.fps); },
+    onPicture(frame, _running, doc) { timecode.textContent = formatElapsedTime(frame, doc.snapshot.fps); },
     onPlayback(active) {
       playLabel.textContent = active ? 'Pause' : 'Play';
+      play.dataset.playing = String(active);
+      play.title = active ? 'Pause (Space)' : 'Play (Space)';
     },
     onRefreshing: setRefreshing,
     onEditorState(state) {
@@ -86,11 +107,12 @@ async function mount() {
     },
     onRefresh(doc) {
       title.textContent = doc.snapshot.name;
+      if (!skimmed) stageName.textContent = doc.snapshot.name;
       report('');
     },
     onError: diagnostic,
   });
-  title.textContent = viewer.document.snapshot.name;
+  title.textContent = stageName.textContent = viewer.document.snapshot.name;
   setRefreshing(refreshing);
   play.onclick = () => { if (viewer.playing) viewer.pause(); else void viewer.play(); };
   zoom.disabled = false;
@@ -100,6 +122,21 @@ async function mount() {
     // Leave the keyboard with the film, so Space still plays.
     zoom.blur();
   };
+  if (viewer.media) {
+    // The kit lists what the film can place and decides what a drag means. This only gives it room.
+    mediaRoot.hidden = mediaDivider.hidden = false;
+    // The viewer names what it shows: the film, or the entry being skimmed.
+    const source = viewer.media;
+    const named: MediaSource = Object.assign(Object.create(source) as MediaSource, {
+      show(item: MediaItem | null, picture: MediaPicture | null) {
+        source.show?.(item, picture);
+        skimmed = !!(item && picture);
+        stageName.textContent = skimmed ? item!.name : viewer.document.snapshot.name;
+      },
+    });
+    const media = mountMediaPane(mediaRoot, named, diagnostic);
+    window.addEventListener('pagehide', () => media.dispose(), { once: true });
+  }
   if (viewer.editor) {
     undo.onclick = () => { void viewer.editor!.undo().catch(diagnostic); };
     redo.onclick = () => { void viewer.editor!.redo().catch(diagnostic); };

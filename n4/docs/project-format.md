@@ -33,23 +33,43 @@ composition fps 24/1 size 960x540
 
 ## What a row places
 
-A row names its target by a path relative to its own index. A plain name is a file or folder beside the index. A shared target is written with its path, such as `../intro` or `../shared/logo`. Each segment uses ASCII letters, digits, underscores and hyphens, and the row leaves out the file extension. There are no search paths.
+A row names its target by a path relative to its own index. A plain name is a file or folder beside the index. A shared target is written with its path, such as `../intro` or `../shared/logo`. There are no search paths.
 
-| Target | Kind |
-| --- | --- |
-| A folder holding `composition.n4` | A composition |
-| `<name>.xml` | Artwork: the layers of a shot or an overlay |
-| `<name>.json` | Media: a footage shot or a sound, or a native visual detail used by engine fixtures |
+| Target | Written as | Kind |
+| --- | --- | --- |
+| A folder holding `composition.n4` | The folder's name | A composition |
+| `<name>.xml` | The name without its extension | Artwork: the layers of a shot or an overlay |
+| A movie or a sound | The file's name with its extension | Media, placed as it is |
+| `<name>.json` | The name without its extension | A native detail used by engine fixtures |
 
-One name is one thing. A folder and a file under the same name, or an `.xml` and a `.json`, are an error. So are a missing target and a composition that contains itself. The message gives the path, and for a cycle the chain of folders.
+A name without an extension uses ASCII letters, digits, underscores and hyphens in each segment. One such name is one thing. A folder and a file under the same name, or an `.xml` and a `.json`, are an error. So are a missing target and a composition that contains itself. The message gives the path, and for a cycle the chain of folders.
+
+## Media in a row
+
+A name whose last segment has an extension is a media file, named as it is on disk:
+
+```text
+[0,128) A1 assets/pings.wav
+[128,192) A1 assets/pings.wav in 128
+[192,240) V1 "footage/harbour take 2.mov" in 36
+```
+
+- **A movie on V1** fills the frame. It must have the shape of the film. An animated GIF or WebP is a movie.
+- **A sound on a sound track** plays from the file. A movie can be named there for its sound.
+- **Where it starts** is the row's [in-point](#in-point), in frames. A file states no time of its own.
+- **Quotes.** Put the path in double quotes when it holds a space or a `#`. A path cannot hold a double quote.
+- **Not artwork.** `intro.xml`, `intro.json` and `composition.n4` are refused as media, so a slip does not turn artwork into footage.
+- **Other tracks.** An overlay track does not take a media row yet. A movie or an image above V1, and an image anywhere, is a `<video>` or an `<image>` layer of artwork.
+
+The editor writes these rows when media is dropped on the timeline. [Bringing media in](../spikes/rfcs/0008-editor-session.md#bringing-media-in)
 
 ## Rows
 
 | Row | Meaning in this alpha |
 | --- | --- |
-| `V1` | The base picture. A row places artwork, footage or a composition. Where no V1 row plays, the picture is black. |
+| `V1` | The base picture. A row places artwork, a movie or a composition. Where no V1 row plays, the picture is black. |
 | `V2`, `V3`, … | Graphics above the base picture. A higher track paints over a lower one. An overlay can cross a base-picture cut. |
-| `A1`, `A2`, … | Sound. Its `.json` detail identifies the source. The tracks are mixed together. The engine maps project-frame boundaries onto the stereo mix sample clock. |
+| `A1`, `A2`, … | Sound. A row names the sound file. The tracks are mixed together. The engine maps project-frame boundaries onto the stereo mix sample clock. |
 | `CAM` | A cut to a named camera of the V1 row above it, indented by two spaces. Camera cuts use that placement's frames and cover it. |
 
 Intervals are half-open integer project frames. The start is visible and the end belongs to the next interval. At 24/1 fps, `[0,48)` lasts two seconds. The header also accepts rational rates such as `24000/1001`. Order rows by start frame.
@@ -71,7 +91,7 @@ Camera cuts are the only indented rows. To put an edit inside an edit, place a c
 
 ## In-point
 
-A row may end with `in <frames>`. The placement then shows its target from that frame of the target's own clock, where a row without it starts at frame 0. `[117,326) V1 talk in 12` shows the same pictures at the same film frames as `[105,326) V1 talk` without its first 12. The count is in project frames. Artwork animation, footage and sound all read from it, and a footage or sound detail's own starting point is added underneath. Camera cut rows stay in the placement's frames. One target can so be placed from different points without a second file.
+A row may end with `in <frames>`. The placement then shows its target from that frame of the target's own clock, where a row without it starts at frame 0. `[117,326) V1 talk in 12` shows the same pictures at the same film frames as `[105,326) V1 talk` without its first 12. The count is in project frames. Artwork animation, a movie and a sound all read from it. Camera cut rows stay in the placement's frames. One target can so be placed from different points without a second file.
 
 ## A composition placed in another
 
@@ -104,5 +124,7 @@ A visual leaf owns paint order, transforms, masks, filters and local keyframes. 
 ## Tools
 
 Run `just host-native`, then `spikes/engine/target/debug/n4 inspect spikes/examples/signal-atlas` to see how Rust resolved this film's occurrences and keys. A placed composition is listed as a definition with its uses, its length and its rows. Open the same folder with the [Python SDK](../spikes/sdk/python/README.md) to edit a named layer and validate it against its placements before writing. A detail is named there by its path from the opened folder, such as `intro` or `reprise/close`.
+
+A film that places a movie or a sound through a one-line `.json` detail still opens. `python3 scripts/convert-media-rows.py FOLDER` rewrites those rows to name the file and removes the details. A detail that also holds a sound level stays, because a row has no level yet. [Converter](../scripts/convert-media-rows.py)
 
 A film made before this layout has a `sequences/` folder and indented rows. Convert it once with `python3 scripts/convert-to-compositions.py OLD_FOLDER NEW_FOLDER`. The script only reads the old folder and writes a new one. The engine does not open the older layout and names the script when it meets one. [Converter](../scripts/convert-to-compositions.py)

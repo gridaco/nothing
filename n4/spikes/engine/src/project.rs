@@ -13,10 +13,12 @@ mod rows;
 mod xml;
 
 use crate::project_watch::InputOwner;
+pub(crate) use composition::{INDEX, normalize, relative};
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
 pub use rows::{
-    Lane, MovedPlacement, Side, landing_track, lane, move_placement, move_to_track,
-    reorder_placement, ripple_trim, roll_cut, set_track_enabled, trim_placement, trim_start,
+    Lane, MovedPlacement, NewRow, PictureEdit, Side, index_extent, is_media, landing_track, lane,
+    leaf_name, move_placement, move_to_track, place_rows, remove_rows, reorder_placement,
+    ripple_trim, roll_cut, set_track_enabled, trim_placement, trim_start, written,
 };
 pub(crate) use xml::site as artwork;
 
@@ -28,6 +30,9 @@ pub struct AuthoringDocument {
     pub project: Project,
     layout: crate::inspect::Layout,
     details: BTreeMap<String, DetailFile>,
+    /// The movies and sounds that rows name directly, by their path from the
+    /// opened folder.
+    media: BTreeSet<String>,
     /// Compositions placed in the film, by their path under the opened folder.
     compositions: BTreeMap<String, CompositionFile>,
 }
@@ -107,6 +112,7 @@ impl AuthoringDocument {
                 project: serde_json::from_slice(bytes)
                     .with_context(|| format!("parse fixture {}", path.display()))?,
                 details: BTreeMap::new(),
+                media: BTreeSet::new(),
                 compositions: BTreeMap::new(),
                 layout: crate::inspect::Layout::Single(path.clone()),
             }
@@ -215,6 +221,11 @@ impl AuthoringDocument {
                 .and_then(|v| v.as_str())
                 .map(PathBuf::from);
             definitions.insert(id.clone(), definition);
+        }
+        for key in &self.media {
+            let mut definition = Definition::graphics(Path::new(key), &[]);
+            definition.source = Some(key.into());
+            definitions.insert(key.clone(), definition);
         }
         for (id, file) in &self.compositions {
             let definition = Definition::composition(&file.path, file.duration, &file.rows);

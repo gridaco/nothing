@@ -213,15 +213,73 @@ export type EditorCommand =
   | { op: 'cancelTransform'; revision: number }
   /** A change in the pixels of the picture, applied to one layer as one edit. */
   | { op: 'transformLayer'; revision: number; frame: number; layer: LayerRef; matrix: AffineRows }
+  /** The compositions, the artwork and the media under the opened folder. */
+  | { op: 'listMedia' }
+  /** Make files from outside the film placeable. Each is copied beside the film, or with `link` named where it is. */
+  | { op: 'importMedia'; files: string[]; link?: boolean }
+  /** What a drop would add and where, without changing anything. */
+  | ({ op: 'landMedia'; revision: number } & MediaDrop)
+  /** Bring one thing into the film as one edit, and select what was added. */
+  | ({ op: 'placeMedia'; revision: number } & MediaDrop)
+  /**
+   * Take clips and layers out as one edit: `targets`, or the selection. With `close` the film
+   * after a removed shot moves up to it. With `attached`, what starts under a removed shot goes too.
+   */
+  | { op: 'remove'; revision: number; targets?: EditorTarget[]; close?: boolean; attached?: boolean }
   | { op: 'undo'; revision: number }
   | { op: 'redo'; revision: number }
   | { op: 'save'; revision: number }
   | { op: 'reload'; revision: number; discardChanges?: boolean }
   | { op: 'render'; revision: number; frame: number; points?: [number, number][] };
 
+export type MediaKind = 'composition' | 'artwork' | 'movie' | 'image' | 'sound';
+
+/** One thing a film can place. */
+export interface MediaItem {
+  /** Its path from the opened folder, as a row of the opened index names it. */
+  source: string;
+  name: string;
+  kind: MediaKind;
+  /** The length of a movie, a sound or a composition in frames of the film. */
+  frames?: number;
+  /** The size of a movie or an image in pixels. */
+  size?: [number, number];
+  /** Whether a movie carries sound. */
+  sound: boolean;
+}
+
+/** How a new shot meets the shots already on V1. */
+export type PictureEdit = 'insert' | 'overwrite';
+
+/** What is brought in and where it was let go. */
+export interface MediaDrop {
+  source: string;
+  /** The composition whose index takes the rows. The scope the editor shows where left out. */
+  scope?: string;
+  /** A frame on the clock of that index. */
+  frame: number;
+  /** The track it was let go over. Without one it was let go over the picture. */
+  track?: string;
+  edit?: PictureEdit;
+  /** Where in the picture the middle of a new layer goes. */
+  point?: [number, number];
+  length?: number;
+}
+
+/** A row a drop adds, as it lands. */
+export interface LandedRow { occurrence: string; track: string; start: number; end: number }
+
+export interface MediaLanding {
+  rows: LandedRow[];
+  /** The artwork file the drop writes for a picture that no row places yet. */
+  creates?: string;
+}
+
 export interface EditorEditResult {
   state: EditorState;
   change: RevisionChange | null;
+  /** What a drop added. */
+  placed?: MediaLanding;
 }
 
 type ResultForEditorOp<Op extends EditorCommand['op']> =
@@ -229,8 +287,11 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'hitTest' ? { hits: LayerRef[]; indeterminate: boolean; obstruction?: LayerRef; fallbackPlacement?: string } :
   Op extends 'layerGeometry' ? LayerGeometry :
   Op extends 'handleAt' ? { handle: EditorHandle | null } :
+  Op extends 'listMedia' ? { items: MediaItem[] } :
+  Op extends 'importMedia' ? { sources: string[] } :
+  Op extends 'landMedia' ? MediaLanding :
   Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
-    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
+    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;
 
@@ -260,6 +321,16 @@ export interface HudView {
 export type HudTile = Picture & { x: number; y: number };
 /** A `hudVersion` below zero answers a request for a picture that an edit has since replaced. */
 export interface HudSample { hudVersion: number; tile: HudTile | null }
+
+/** A picture of one item of the media list at one of its frames. */
+export interface MediaPicture {
+  /** The frame shown, held to the item's last. */
+  frame: number;
+  frames: number;
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+}
 
 export type PlaybackSample = { picture: Picture | null; playing: boolean };
 
@@ -291,4 +362,8 @@ export interface ViewerBridge {
   reopen(frame?: number): Promise<ReopenedDocument>;
   editor?<C extends EditorCommand>(command: C): Promise<EditorReply<C>>;
   hud?(revision: number, frame: number, view?: HudView): Promise<HudSample>;
+  /** Where a file dragged in from outside the window is on disk. Empty where it has no path. */
+  pathForFile?(file: File): string;
+  /** A picture of an item of the media list, at most `width` pixels wide. Null for a sound. */
+  mediaPicture?(source: string, frame: number, width: number): Promise<MediaPicture | null>;
 }

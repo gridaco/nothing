@@ -16,7 +16,7 @@ app.setPath('userData', join(temp, 'profile'));
 for (const flag of ['disable-backgrounding-occluded-windows', 'disable-renderer-backgrounding']) app.commandLine.appendSwitch(flag);
 app.once('quit', () => rmSync(temp, { recursive: true, force: true }));
 const original = readFileSync(master, 'utf8');
-const rows = '[0,56) V2 transmission\n[0,128) A1 score\n';
+const rows = '[0,56) V2 transmission\n[0,128) A1 assets/pings.wav\n';
 assert.ok(original.includes(rows));
 
 async function slide(win) {
@@ -52,7 +52,7 @@ async function slide(win) {
   const poster = start => wc.executeJavaScript(`(() => {
     const canvas = ${role('timeline')};
     const scale = canvas.width / canvas.getBoundingClientRect().width;
-    const px = Math.round(${start + 10.5} * ${perFrame} * scale), py = Math.round((26 + 3 + 16) * scale);
+    const px = Math.round(${start + 10.5} * ${perFrame} * scale), py = Math.round((26 + 3 + 18 + 16) * scale);
     return [...canvas.getContext('2d').getImageData(px, py, 1, 1).data];
   })()`);
   await waitFor(page(role('timeline') + ".dataset.thumbnailsReady === 'true'"), 'The filmstrips did not load');
@@ -69,7 +69,7 @@ async function slide(win) {
   const reached = wc.executeJavaScript(`new Promise(resolve => {
     const canvas = ${role('timeline')};
     const scale = canvas.width / canvas.getBoundingClientRect().width;
-    const px = Math.round(60.5 * ${perFrame} * scale), py = Math.round((26 + 3 + 32 + 9) * scale);
+    const px = Math.round(60.5 * ${perFrame} * scale), py = Math.round((26 + 3 + 9) * scale);
     const began = performance.now();
     (function probe() {
       const [red] = canvas.getContext('2d').getImageData(px, py, 1, 1).data;
@@ -96,7 +96,7 @@ async function slide(win) {
   assert.notEqual(status.level, 'error', 'The drag reported: ' + status.text);
 
   await wc.executeJavaScript(role('save') + '.click()');
-  const moved = original.replace(rows, '[0,128) A1 score\n[8,64) V2 transmission\n');
+  const moved = original.replace(rows, '[0,128) A1 assets/pings.wav\n[8,64) V2 transmission\n');
   await waitFor(() => readFileSync(master, 'utf8') === moved, 'Save did not write the moved row:\n' + readFileSync(master, 'utf8'));
 
   // One undo returns the whole drag.
@@ -139,7 +139,7 @@ async function edges({ wc, role, page, waitFor, plot, perFrame, held }) {
   // The start of the overlay, eight frames later. What remains keeps its film frames,
   // and the playhead parks on the first frame it keeps.
   await drag(at(0) + 2, at(8) + 2, overlays, 8);
-  await saved('[0,128) A1 score\n[8,40) V2 transmission in 8\n', 'Save did not write the trimmed start');
+  await saved('[0,128) A1 assets/pings.wav\n[8,40) V2 transmission in 8\n', 'Save did not write the trimmed start');
 
   // Beside the cut at 64, the end of the first shot, eight frames earlier. The harness
   // ripples by default: the film after it closes up, and what starts there comes along.
@@ -147,7 +147,7 @@ async function edges({ wc, role, page, waitFor, plot, perFrame, held }) {
   await drag(at(64) - 4, at(56) - 4, shots, 55);
   await saved('[0,56) V1 analysis\n', 'Save did not write the shorter shot');
   await saved('[56,120) V1 survey\n[120,184) V1 survey\n', 'Save did not close the film up');
-  await saved('[120,184) V2 transmission\n[120,184) A2 reprise\n', 'Save did not move what starts after the shot');
+  await saved('[120,184) V2 transmission\n[120,184) A2 assets/pings.wav in 128\n', 'Save did not move what starts after the shot');
 
   // The cut itself, now at 120, twelve frames later. It rolls: the shot after it starts
   // later into itself and its camera cuts keep their film frames.
@@ -185,7 +185,7 @@ async function trim({ wc, role, page, waitFor, plot, perFrame, held }) {
   const cut = wc.executeJavaScript(`new Promise(resolve => {
     const canvas = ${role('timeline')};
     const scale = canvas.width / canvas.getBoundingClientRect().width;
-    const px = Math.round(50.5 * ${perFrame} * scale), py = Math.round((26 + 3 + 41) * scale);
+    const px = Math.round(50.5 * ${perFrame} * scale), py = Math.round((26 + 3 + 9) * scale);
     const began = performance.now();
     (function probe() {
       if (canvas.getContext('2d').getImageData(px, py, 1, 1).data[0] <= 30) resolve(performance.now() - began);
@@ -210,14 +210,14 @@ async function trim({ wc, role, page, waitFor, plot, perFrame, held }) {
 // Drag the middle shot to the front. The first shot must make room before the engine answers.
 async function reorder({ wc, role, page, waitFor, plot, perFrame, held }) {
   const y = Math.round(plot.y + 26 + 56 + 28);
-  // A pixel of the V1 lane's label strip or poster at a film frame.
+  // A pixel of the V1 lane's name band, the top 18 px of a clip, or of its filmstrip below, at a film frame.
   const sample = (frame, row) => `(() => {
     const canvas = ${role('timeline')};
     const scale = canvas.width / canvas.getBoundingClientRect().width;
     return [...canvas.getContext('2d').getImageData(
       Math.round(${frame + 0.5} * ${perFrame} * scale), Math.round((26 + 56 + 3 + ${row}) * scale), 1, 1).data];
   })()`;
-  const poster = frame => wc.executeJavaScript(sample(frame, 16));
+  const poster = frame => wc.executeJavaScript(sample(frame, 18 + 16));
   await waitFor(page(role('timeline') + ".dataset.thumbnailsReady === 'true'"), 'The filmstrips did not reload');
   // Local frame 60 of the first shot stays visible beside the lifted one.
   const resting = await poster(60);
@@ -230,7 +230,7 @@ async function reorder({ wc, role, page, waitFor, plot, perFrame, held }) {
   const cleared = wc.executeJavaScript(`new Promise(resolve => {
     const began = performance.now();
     (function probe() {
-      if (${sample(10, 41)}[0] <= 30) resolve(performance.now() - began);
+      if (${sample(10, 9)}[0] <= 30) resolve(performance.now() - began);
       else if (performance.now() - began > 2000) resolve(Infinity);
       else requestAnimationFrame(probe);
     })();
@@ -251,10 +251,10 @@ async function reorder({ wc, role, page, waitFor, plot, perFrame, held }) {
   wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: end, y });
   await waitFor(page('!' + role('save') + '.disabled'), 'The reorder left nothing to save');
   await wc.executeJavaScript(role('save') + '.click()');
-  const shots = '[0,64) V1 survey\n[0,56) V2 transmission\n[0,128) A1 score\n[64,128) V1 analysis\n';
+  const shots = '[0,64) V1 survey\n[0,56) V2 transmission\n[0,128) A1 assets/pings.wav\n[64,128) V1 analysis\n';
   assert.ok(original.includes(shots));
   const moved = original.replace(shots,
-    '[0,64) V1 analysis\n[0,56) V2 transmission\n[0,128) A1 score\n[64,128) V1 survey\n');
+    '[0,64) V1 analysis\n[0,56) V2 transmission\n[0,128) A1 assets/pings.wav\n[64,128) V1 survey\n');
   await waitFor(() => readFileSync(master, 'utf8') === moved, 'Save did not write the reordered shots:\n' + readFileSync(master, 'utf8'));
   const status = await wc.executeJavaScript(`(() => {
     const node = document.querySelector('[role=status]');

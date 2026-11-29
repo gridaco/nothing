@@ -22,11 +22,14 @@ test('a shared grade, a soundtrack gain and a camera cut invalidate only their o
   t.after(() => rm(project, {recursive: true, force: true}));
   const master = join(project, 'composition.n4');
   await cp(join(spikes, 'examples/signal-atlas'), project, {recursive: true});
+  // A sound's level still lives in a one-line detail, so the reprise is placed through one here.
+  await writeFile(join(project, 'reprise.json'), JSON.stringify({source: 'assets/pings.wav', source_in_sample: 256000}));
+  await writeFile(master, (await readFile(master, 'utf8')).replace('A1 assets/pings.wav in 128', 'A1 reprise'));
   const session = await NativeSession.open(bin, project);
   try {
     // Each sound placement has its own waveform, by its address.
     const peaks = session.document.waveforms;
-    assert.deepEqual(Object.keys(peaks), ['A1:reprise@128', 'A1:score@0']);
+    assert.deepEqual(Object.keys(peaks), ['A1:pings.wav@0', 'A1:reprise@128']);
     for (const wave of Object.values(peaks)) assert.ok(wave.some(value => value > 0));
     const before = new Map();
     for (const frame of [42, 140, 64]) before.set(frame, digest(await session.seek(frame)));
@@ -90,7 +93,7 @@ test('a shared grade, a soundtrack gain and a camera cut invalidate only their o
     assert.deepEqual(muted.change.damage, {picture: none, audio: ranges([128, 192])});
     assert.deepEqual(muted.change.timeline, {kind:'known', occurrences:[occurrence('A1:reprise@128', [128, 192])], thumbnails:[]});
     assert.equal(digest(muted.parked), reprise);
-    assert.deepEqual(muted.waveforms['A1:score@0'], peaks['A1:score@0']);
+    assert.deepEqual(muted.waveforms['A1:pings.wav@0'], peaks['A1:pings.wav@0']);
     assert.ok(muted.waveforms['A1:reprise@128'].every(value => value === 0));
     const afterGain = await session.stats();
     assert.equal(afterGain.audioPreparations, afterGrade.audioPreparations + 1);

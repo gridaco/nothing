@@ -784,7 +784,7 @@ fn slide_trim_and_reorder_inside_analysis_from_the_parent_film() -> Result<()> {
     fs::write(
         &index,
         format!(
-            "{header}[0,24) V1 ../survey\n[8,40) V2 ../transmission\n[16,64) A1 ../score in 16\n[24,64) V1 ../sounding\n"
+            "{header}[0,24) V1 ../survey\n[8,40) V2 ../transmission\n[16,64) A1 ../assets/pings.wav in 16\n[24,64) V1 ../sounding\n"
         ),
     )?;
     let untouched = tree(&film)?;
@@ -820,7 +820,7 @@ fn slide_trim_and_reorder_inside_analysis_from_the_parent_film() -> Result<()> {
     )?;
     let cue = step(
         &mut session,
-        "V1:analysis@64/A1:score@16",
+        "V1:analysis@64/A1:pings.wav@16",
         [Some(10), None, None],
     )?;
     assert_eq!(cue["change"]["damage"]["picture"]["kind"], "none");
@@ -854,7 +854,7 @@ fn slide_trim_and_reorder_inside_analysis_from_the_parent_film() -> Result<()> {
     assert_eq!(
         fs::read_to_string(&index)?,
         format!(
-            "{header}[0,40) V1 ../sounding\n[4,30) V2 ../transmission\n[10,58) A1 ../score in 16\n[40,64) V1 ../survey\n"
+            "{header}[0,40) V1 ../sounding\n[4,30) V2 ../transmission\n[10,58) A1 ../assets/pings.wav in 16\n[40,64) V1 ../survey\n"
         )
     );
     assert!(frames(&film, 60..130)? == edited);

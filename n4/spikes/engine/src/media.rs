@@ -14,6 +14,7 @@ mod image_file;
 mod movie;
 #[cfg(feature = "native-decode")]
 mod native;
+pub mod probe;
 pub(crate) mod still;
 mod webp;
 #[cfg(not(feature = "native-decode"))]

@@ -11,7 +11,7 @@ This folder is a complete editable N4 film. Start with [composition.n4](composit
 | “Move the station mark” | The imported [ring](assets/station.svg) is one layer inside the masked `Survey plate` group. Its `position` is measured from the plate's upper-left corner. |
 | “Show the status only during the first shot” | In the index, remove the second `V2 transmission` row. Editing [transmission.xml](transmission.xml) changes both uses. |
 | “Give the return shot a different lens” | Adjust the `CAM` cut under the second `survey` in the index, or the `detail` camera in the survey XML. The first occurrence uses the default `wide` camera. |
-| “Change the sound or its timing” | The `A1` placements read [score.json](score.json) and [reprise.json](reprise.json). They share a 48 kHz PCM [source](assets/pings.wav). Keep the two trims continuous when moving their cut. |
+| “Change the sound or its timing” | The two `A1` rows of [composition.n4](composition.n4) name one 48 kHz PCM [recording](assets/pings.wav). The second reads it from frame 128, with `in 128`. Keep the two continuous when moving their cut. |
 
 For a variant affecting only one use of a sequence, duplicate its definition with a new filename and change the corresponding placement name. Preserve the shared definition when the edit should reach both uses. Keep ordinary text, geometry and animation in the XML so another editor can inspect them. [generate.py](generate.py) makes the topography, echo field and audio stems.
 

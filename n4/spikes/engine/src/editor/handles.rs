@@ -132,7 +132,7 @@ fn number(text: Option<&String>, name: &str) -> Result<f64, EditorError> {
 }
 
 /// A value as a file states it: no more decimals than it needs, and no negative zero.
-fn written(value: f64, unit: f64) -> String {
+pub(super) fn written(value: f64, unit: f64) -> String {
     let rounded = (value * unit).round() / unit + 0.;
     let text = format!("{rounded:.4}");
     let text = text.trim_end_matches('0').trim_end_matches('.');

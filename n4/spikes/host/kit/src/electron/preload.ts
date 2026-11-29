@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { ViewerBridge } from '../client/types.ts';
 
 export function exposeViewer(name = 'n4Viewer') {
@@ -33,6 +33,8 @@ export function exposeViewer(name = 'n4Viewer') {
     presented: (f, g) => ipcRenderer.invoke('n4.viewer.presented', f, g),
     editor: command => ipcRenderer.invoke('n4.viewer.editor', command),
     hud: (revision, frame, view) => ipcRenderer.invoke('n4.viewer.hud', revision, frame, ...(view === undefined ? [] : [view])),
+    pathForFile: file => webUtils.getPathForFile(file),
+    mediaPicture: (source, frame, width) => ipcRenderer.invoke('n4.viewer.mediaPicture', source, frame, width),
   };
   contextBridge.exposeInMainWorld(name, bridge);
 }

@@ -18,6 +18,30 @@ function rowLabel(row: Row) {
   return (track[1] === 'V' ? 'Video ' : 'Audio ') + track[2];
 }
 
+// Shapes from Lucide (ISC licence), drawn on a 24-unit grid.
+const speaker = 'M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z';
+const icons = {
+  shown: ['M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0',
+    'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0'],
+  hidden: ['M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49',
+    'M14.084 14.158a3 3 0 0 1-4.242-4.242', 'M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143',
+    'm2 2 20 20'],
+  heard: [speaker, 'M16 9a5 5 0 0 1 0 6', 'M19.364 18.364a9 9 0 0 0 0-12.728'],
+  muted: [speaker, 'm22 9-6 6', 'm16 9 6 6'],
+};
+
+function icon(paths: string[]) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  for (const d of paths) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 export function createTimelineControls(controller: TimelineController) {
   const root = element('div', 'surface');
   const header = element('div', 'header');
@@ -149,10 +173,16 @@ export function createTimelineControls(controller: TimelineController) {
       const { enabled, track } = lane.track;
       toggle.dataset.track = track;
       toggle.style.top = lane.top - bodyTop + (lane.height - 24) / 2 + 'px';
-      const label = enabled ? 'On' : 'Off';
-      if (toggle.textContent !== label) toggle.textContent = label;
-      toggle.title = 'Toggle ' + rowLabel(lane);
-      toggle.setAttribute('aria-label', toggle.title);
+      // A picture track is shown or hidden, a sound track heard or muted.
+      const picture = track.startsWith('V');
+      const state = picture ? (enabled ? 'shown' : 'hidden') : (enabled ? 'heard' : 'muted');
+      if (toggle.dataset.state !== state) {
+        toggle.dataset.state = state;
+        toggle.replaceChildren(icon(icons[state]));
+      }
+      const name = rowLabel(lane);
+      toggle.title = (picture ? (enabled ? 'Hide ' : 'Show ') : (enabled ? 'Mute ' : 'Unmute ')) + name;
+      toggle.setAttribute('aria-label', name + (picture ? ' visible' : ' audible'));
       toggle.setAttribute('aria-pressed', String(enabled));
     }
     for (const [id, toggle] of toggles) {

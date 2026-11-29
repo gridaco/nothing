@@ -4,7 +4,7 @@
 
 1. **Live project reload — complete.** A save is validated by the open session. The windowless client and viewer consume the same accepted revision and damage report. [Reload contract](../../../host/README.md#live-project-reload)
 2. **Editor session.** A user selects an authored object in the picture, issues an edit and can reopen the result from disk. Rust owns interaction state, HUD geometry, history and writeback. Electron and MCP are development harnesses for the same editor contract. [Editor session RFC](../../../rfcs/0008-editor-session.md)
-3. **Editing what is in the film — the first of nine milestones is built.** A user changes a property, a key or a text, adds and removes things, and drops media in, beside an agent that writes the same files. [Editing milestones](#editing-milestones)
+3. **Editing what is in the film — the first two of nine milestones are built.** A user changes a property, a key or a text, adds and removes things, and drops media in, beside an agent that writes the same files. [Editing milestones](#editing-milestones)
 
 ### Editor session tasks
 
@@ -30,7 +30,7 @@
 - [ ] **Drag inside a use that shows a window of its composition.** The timeline lists only the rows in the window. Show the whole composition with the part outside the window shaded, as Final Cut Pro does for a compound clip.
 - [ ] **Let a drag make the film longer.** An end stops at the current end of the film. A command can go past it.
 - [ ] **Draw in-points in the SDL inspector.** Its reported frames account for an in-point. Its drawn layer bars and keys do not yet.
-- [ ] **Place the Signal Atlas reprise with an in-point.** `reprise.json` only starts `score.json`'s sound 128 frames in.
+- [x] **Place the Signal Atlas reprise with an in-point.** Both sound rows name `assets/pings.wav`, and the reprise reads it from frame 128. The two one-line details are gone.
 - [x] **Switch any overlay or sound track.** `track V3 off` and `track A1 off` are lines of the index, one for each track. The switch is authored: it is saved and the export follows it, as a track's eye and mute are in Premiere and Resolve. The timeline shows a switch on each such lane. [Format](../../../../docs/project-format.md) · [Headless test](../../../engine/tests/editor_tracks.rs)
 - [x] **Show each sound's waveform on its clip.** The mix writer keeps the peaks of each clip, and the timeline draws them on the clip in place of the single mix row. [Host](../../../host/README.md)
 - [x] **Select with a marquee in the timeline, and start one anywhere in the preview.** The host draws both rectangles under the pointer. The engine selects layers from the preview's area, and takes the clips a timeline rectangle covers as a list of targets. [Electron test](../../../host/test/electron-editor.cjs)
@@ -64,14 +64,16 @@ Each milestone below ends in something a person can do in the editor that they c
 | | A person can | The model work it carries |
 | --- | --- | --- |
 | E1 — built | Move, turn and scale a layer in the picture | The transform, and writing one value back into a detail |
-| E2 | See and change any value of a layer | One property type, one vocabulary, a version in every file |
-| E3 | Animate a value and shape its easing | One kind of key |
-| E4 | Add, delete, duplicate and copy | Identity, and the film kept as a tree |
-| E5 | Give a clip its own look and level | Properties of a use |
-| E6 | Bring media in by browsing and dropping | Media placed by a row, and one unit of time |
+| E2 — built | Bring media in by browsing and dropping | Media placed by a row, one unit of time, and adding a row and an artwork file |
+| E3 | See and change any value of a layer | One property type, one vocabulary, a version in every file |
+| E4 | Animate a value and shape its easing | One kind of key |
+| E5 — delete is built | Delete, duplicate, copy and add | Identity, and the film kept as a tree |
+| E6 | Give a clip its own look and level | Properties of a use |
 | E7 | Use a composition like any clip, and open it | A composition on any track |
 | E8 | Work beside an agent without losing work | A draft that survives outside changes and a crash |
 | E9 | Edit a long film | Measured cost of every step above at scale |
+
+Bringing media in came second. It builds on E1 and needs nothing from the properties pane or from keys. It did need the first edits that create something, a row and an artwork file, so those were built there and are reused when E5 adds the rest.
 
 #### E1 · Move, turn and scale a layer in the picture — built
 
@@ -88,15 +90,56 @@ Each milestone below ends in something a person can do in the editor that they c
   - The Electron test drags a layer, turns it, scales it, cancels a drag and undoes each, with real pointer input. [Electron test](../../../host/test/electron-transform.cjs)
   - One step of a drag takes 14 ms on Signal Atlas and 25 ms on a generated film of an hour with 2,160 rows over 40 files, in an optimized headless build on the development Mac. Each step still rereads the whole film. [Measurement](../../../engine/tests/measure_transform_drag.py)
 - **Short of the plan:**
-  - [ ] **Allow a scale of zero.** The reader refuses it and a handle stops a thousandth short. The painter's bounds divide by a scale. It matters once a scale is keyed from nothing, in E3.
+  - [ ] **Allow a scale of zero.** The reader refuses it and a handle stops a thousandth short. The painter's bounds divide by a scale. It matters once a scale is keyed from nothing, in E4.
   - [ ] **Hold several layers at once.** Handles appear for one selected layer. Scaling several together is what needs `skew`.
   - [ ] **Reach a handle outside the pane.** A layer turned or moved past the edge of the picture has corners the fitted pane does not show. This joins "Decide how far the preview pans and which keys zoom it".
   - [ ] **Move the pivot by hand.** A turn goes about the pivot the file states, which is the layer's origin unless written. The intent that moves a pivot and keeps the picture is not built.
-  - [ ] **Carry a position as one number in the model.** The reader splits a position into whole pixels and a remainder for the painter. E2 rebuilds the model on properties.
+  - [ ] **Carry a position as one number in the model.** The reader splits a position into whole pixels and a remainder for the painter. E3 rebuilds the model on properties.
   - [ ] **Measure a drag in Electron with an optimized sidecar.** The harness runs a debug sidecar, where the engine drew 7 of 30 pointer steps in 0.7 seconds. The headless numbers above are the optimized ones.
-- **Not yet:** a layer whose transform is keyed shows its outline without handles, until E3. Every handle changes `scale`; a rectangle and a text get handles for their own box in E2. A pivot is in pixels until E2.
+- **Not yet:** a layer whose transform is keyed shows its outline without handles, until E4. Every handle changes `scale`; a rectangle and a text get handles for their own box in E3. A pivot is in pixels until E3.
 
-#### E2 · See and change any value of a layer
+#### E2 · Bring media in by browsing and dropping — built
+
+- **A person can** see the compositions, the artwork and the media of a film in a pane, with the length and size of each, and drag one onto the timeline. Where it would land is drawn as it is dragged. Over V1 it goes in at the nearest cut and the film after it moves later, or with Option it overwrites what is there. Over another track it lands on the nearest free one. A movie or an image dragged onto the picture becomes a layer about the pointer, selected, with the handles of E1. A movie brings its sound. A file dragged in from the Finder is copied into the film and placed. One drop is one undo step. [What a drop means](../../../rfcs/0008-editor-session.md#bringing-media-in)
+- **In the file** a row names a movie or a sound as it is on disk, with its extension, and says where it starts with `in <frames>`. A path with a space is in double quotes. [Format](../../../../docs/project-format.md#media-in-a-row) · [Converter](../../../../scripts/convert-media-rows.py)
+- **Underneath:**
+  - Rows that name media, read into the same shot and sound the one-line details gave. [Reader](../../../engine/src/project/composition.rs)
+  - One edit that adds rows to an index: an insert that ripples, an overwrite that trims, removes and splits the shots under it, and a landing on a free track. The writer that removes a row is here, because an overwrite needs it. [Row edits](../../../engine/src/project/rows.rs)
+  - A file the working edit creates. It is part of the draft, is written by save and leaves with undo.
+  - The list, the measuring of a file as the engine will read it, the rules for each kind, and import. [Code](../../../engine/src/editor/media.rs) · [Probe](../../../engine/src/media/probe.rs)
+  - In the kit: the pane, a drag by pointer, ghosts on the timeline and the picture, and the drop from the Finder. The ghost is drawn from what the kit knows and redrawn when the engine has said where the drop lands. [Pane](../../../host/kit/src/view/media-pane.ts) · [Ghosts](../../../host/kit/src/view/media-drop.ts)
+- **Done:**
+  - Each kind of drop is compared byte for byte with the film written by hand, and the saved film equals a fresh open. [Headless tests](../../../engine/tests/editor_media.rs)
+  - The Electron test drags a movie onto the timeline, plays through it, drags an image onto the picture and holds it, and brings a sound in from outside, with real pointer input. [Electron test](../../../host/test/electron-media.cjs)
+  - Signal Atlas and Field Unit name their sound in the row.
+  - On Signal Atlas, in a debug build on the development Mac: the first list of its eight entries takes 84 ms and the next is answered from what was measured. The first landing of a sound takes 41 ms, which is the decode that counts it. Placing that sound takes 186 ms and placing an image on the picture 94 ms, each with the reread of the film an edit has today.
+- **The look, after E2.** The window now follows Final Cut Pro, with the person's reference as a second cue: a toolbar, the browser beside the viewer and the timeline under both, parted by hairlines that resize the browser and the timeline and are remembered. Clips are coloured by what they place, a selection is outlined in yellow, the playhead is white and the skimmer red, and a track's switch is an eye or a speaker. No feature was added for the look. [Host guide](../../../host/README.md)
+  - **Skim an entry in the browser.** Each entry shows a poster. Moving over it skims it in the entry and over the film in the viewer, as a browser clip does in Final Cut Pro. The engine draws the entry from an index of its own made in memory, so looking changes nothing. A `media` request, beside `hud`. [Session](../../../rfcs/0008-editor-session.md) · [Headless test](../../../engine/tests/editor_media.rs)
+- **Decided while building.** Each follows the editors named, and can be reopened.
+  - A drop onto the picture adds a clip at the playhead on a free track above V1, as a drop onto the viewer does in Premiere, Resolve and Final Cut Pro. It does not add a layer to the artwork of the shot under the pointer, which would change every use of that artwork.
+  - A drag onto V1 goes in at the nearest cut. Final Cut Pro splits a clip only for an insert at the playhead, which waits for the split in E5.
+  - A picture that a row cannot place yet becomes the one layer of an artwork file of its own, at its own size, as Premiere places a clip. A movie row on V1 fills the frame, as a footage shot always has.
+  - An import copies into `assets/`, as Final Cut Pro copies into its library by default. Linking is a flag of the command.
+  - A still lasts five seconds, as in Premiere and Resolve.
+- **Short of the plan:**
+  - [ ] **Retire the one-line details for a movie and a sound.** They still open, because a sound's level has no other home until E6, and the engine's own fixtures use the JSON vocabulary until E3. The examples, the editor and the format page use rows.
+  - [ ] **Give every layer the clock of its parent.** A `<video>` still reads the clock of its shot from inside a timed group. This changes what existing films show, and belongs with the one kind of key in E4. A dropped movie is a top-level layer, where both clocks agree.
+  - [ ] **Add a layer to an artwork file that exists.** A drop writes a new file with one layer. Adding into a file comes with the title and the rectangle of E5.
+  - [ ] **Tie a movie's sound to its picture.** The two rows are added together and move apart. This joins "Store a connection where the first frame is not the right one".
+  - [ ] **List an SVG, and artwork the draft has created.** An SVG needs its size without being painted. A new artwork file shows in the pane after a save.
+  - [ ] **Place every file of a drop from the Finder.** All are copied in and the first is placed.
+  - [ ] **Drive the drag from the Finder in a test.** The Electron test calls the import through the bridge.
+  - [ ] **Remove what an undone drop created.** A saved artwork file that an undo or a delete no longer uses stays on disk, and is listed to be placed again. A copied import stays too. A file that was never saved does leave with its row.
+  - [ ] **Hear a sound when it is skimmed, and show its waveform.** A sound's tile is a plain green card. Final Cut Pro plays audio while skimming. Open decision: whether a skim plays sound by default. Test needed: a headless `media` request that returns the peaks of a sound, and an Electron check that its tile draws them.
+  - [ ] **Choose a poster frame.** A poster is the first frame, which is blank for a film that fades in. Final Cut Pro uses the first frame and Premiere lets a person set one. Open decision: first frame, a set frame, or the first frame that is not empty. Test needed: a headless `media` request for an entry that fades in.
+  - [ ] **Draw the browser's posters and skimmed frames off the editor's thread.** A media picture is drawn on the session's own thread, between edits, like a `hud` tile. Measure on a long film with E9.
+  - [ ] **Measure a list and a drop on a long film.** Each file is measured once with `ffprobe` and kept while it does not change. A drop decodes the whole sound of a file to count it, as the mix does. This joins E9.
+- **Not yet:**
+  - A dropped clip cannot be fitted, scaled, faded or levelled as a clip, until E6. It lands as it is.
+  - A composition is dropped on V1 only, and a movie or an image above V1 is a layer in an artwork file of its own, until E7.
+  - What was dropped is selected by its place, as a row is today. Ids come with E5.
+
+#### E3 · See and change any value of a layer
 
 - **A person can** select a layer and read every value it has in a pane, at the playhead. They type a number or drag it, pick a colour, edit the copy of a text, set an opacity, and choose from a list where a value is a choice. A rectangle and a text are resized by their own box. A text is aligned, and a layer turns about its middle with `pivot="50% 50%"`.
 - **In the file** a value has one name wherever it is written. `opacity` is an attribute. Every colour may carry alpha. Every file states a version.
@@ -105,18 +148,19 @@ Each milestone below ends in something a person can do in the editor that they c
   - The reader goes from XML straight to the model through that table. The JSON layer vocabulary is retired. [Decision 6](../../../rfcs/0012-authoring-model.md#decision-6--the-source-text)
   - A request that lists the properties of the selection, and one that sets a property. The kit draws a field for each type and knows no layer kinds.
   - A pivot as a share of the layer's box, and an alignment for text.
-- **Not yet:** a keyed value is shown as keyed and cannot be changed, until E3. Masks, effects and 3D have no fields.
+- **Not yet:** a keyed value is shown as keyed and cannot be changed, until E4. Masks, effects and 3D have no fields.
 - **Done when:**
   - A headless test lists the properties of a text, sets three, and matches the same film written by hand through undo, redo, save and reopen.
   - A wrong value is refused and the revision stays.
   - The Electron test types a new width and a new colour and sees the picture change.
 
-#### E3 · Animate a value and shape its easing
+#### E4 · Animate a value and shape its easing
 
 - **A person can** switch keys on for a value, move the playhead and change the value in the pane or by a handle, which sets a key there. Keys show as marks under the clip. A key is dragged in time and deleted. The easing between two keys is chosen as linear, hold or steps, or shaped as a curve in a graph.
 - **In the file** every keyed value is written one way, under the name of the value it belongs to.
 - **Underneath:**
   - One key type and one easing type. The nine key mechanisms of today become this one, and a converter rewrites existing films. [Decision 2](../../../rfcs/0012-authoring-model.md#decision-2--values-and-properties)
+  - One rule for every clock: a layer reads the clock of its parent, a `<video>` included. [Decision 6](../../../rfcs/0012-authoring-model.md#decision-6--the-source-text)
   - A pair keyed whole or split. A gesture on a keyed value takes a key at the playhead.
   - A request that samples a value's curve, for the graph.
   - The name that replaces `<animate attributeName>`, which is still open.
@@ -126,18 +170,29 @@ Each milestone below ends in something a person can do in the editor that they c
   - A headless test adds a key, moves it and changes its easing, and compares sampled values with a fresh open.
   - The Electron test keys a move across two frames and plays it.
 
-#### E4 · Add, delete, duplicate and copy
+#### E5 · Delete, duplicate, copy and add — delete is built
 
 - **A person can** delete a clip with or without closing the gap, split a clip at the playhead, slip it, and duplicate, copy and paste a clip or a layer. They add a title and a rectangle, and delete a layer. An edit acts on every selected clip. The selection stays on the same thing through each of these.
 - **In the file** a row or a layer the editor has touched carries an `id`.
+- **Built ahead of the rest: delete.** A drop could not be taken back except by undo, so removing came first.
+  - Delete or Backspace removes the selected clips and layers as one undo step, wherever the focus is. With `magneticEditing` a shot's gap closes and what starts under it goes too, and Shift keeps the gap and keeps them. With `trackEditing` it leaves a gap, and Shift or Option closes it. An overlay or a sound goes alone. [Rules](../../../rfcs/0008-editor-session.md#removing-clips-and-layers)
+  - A layer leaves its artwork in every use. The one layer of a dropped picture takes its clip with it.
+  - Backspace no longer steps out of a scope. Escape does.
+  - Each case is compared byte for byte with the film written by hand, through undo, save and reopen. [Headless tests](../../../engine/tests/editor_remove.rs) · [Electron test](../../../host/test/electron-remove.cjs)
+  - [ ] **Remove an emptied group.** A group whose last child is deleted stays, empty. Figma removes it.
+  - [ ] **Remove the last row of an index.** The reader does not open an empty film, so the last row is refused.
+  - [ ] **Remove a camera cut.** A cut is selected on the timeline and Delete refuses it.
+  - [ ] **Say why a layer cannot go.** A layer another one refers to is refused with the reader's message, which names the reference and not the delete.
+  - [ ] **Close a gap as Premiere and Resolve do.** The film after the shot moves by the ripple rule of Final Cut Pro, as "Mirror the ripple of Premiere and Resolve in the track model" records.
+  - [ ] **Delete from the media pane.** An entry has no delete. Final Cut Pro moves a clip to the Trash from its browser.
 - **Underneath:**
   - Ids, written on first edit and used by selection, undo and references. [Decision 5](../../../rfcs/0012-authoring-model.md#decision-5--identity)
   - The model keeps the film as a tree, with what the files say apart from what is resolved. [Decision 3](../../../rfcs/0012-authoring-model.md#decision-3--the-structure-of-a-film)
-  - Writers that add and remove a row and an element.
+  - A writer that adds a layer to an artwork file. Adding a row is E2's, and removing a row and a layer came with delete.
 - **Not yet:** a transition between two shots.
 - **Done when:** each edit matches the same film written by hand, and a selection held across a slide, a reorder, a delete of its neighbour and an outside edit still names the same thing.
 
-#### E5 · Give a clip its own look and level
+#### E6 · Give a clip its own look and level
 
 - **A person can** select a clip on the timeline and set its opacity, its sound level, and its place and size in the picture, by the pane or by handles on the clip. They key any of them, so a clip fades in and a sound fades out. Two uses of one sound play at two levels.
 - **In the file** a row has a block of properties beneath it. A sound's level leaves its detail.
@@ -146,17 +201,6 @@ Each milestone below ends in something a person can do in the editor that they c
   - A clip with a transform, an opacity or an effect is drawn apart from the rest. The mix reads a keyed level.
 - **Not yet:** speed, and a transition as its own thing.
 - **Done when:** the picture and the mix of a faded clip match a film that fades the same layers by hand, and the Electron test fades a clip from the timeline.
-
-#### E6 · Bring media in by browsing and dropping
-
-- **A person can** see the files and compositions of a film in a pane, drag one onto the timeline as an insert, an overwrite or a connected clip, and drag one onto the picture, where it becomes a layer at that point. A file dropped from the desktop is brought into the film.
-- **In the file** a row names a movie, an image or a sound directly, with its starting point in frames.
-- **Underneath:**
-  - Media placed by a row. The one-line details for footage and sound go away, and samples leave the format. One rule for every clock. [Decision 6](../../../rfcs/0012-authoring-model.md#decision-6--the-source-text)
-  - A listing of a film's files with their length, size and sound, and what a drop means, decided in the core following Final Cut Pro, Premiere and Resolve.
-  - Import that copies or links a file and adds it to the asset registry.
-  - In Electron: the list, the drag from it, a drop from the desktop and the ghost under the pointer.
-- **Done when:** the listing and each kind of drop pass as intents without a window, and the Electron test drops a movie on the timeline and plays it.
 
 #### E7 · Use a composition like any clip, and open it
 

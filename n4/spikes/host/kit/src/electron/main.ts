@@ -51,12 +51,12 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     return session;
   }
 
-  const operations = ['inspect', 'seek', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'hud'] as const;
+  const operations = ['inspect', 'seek', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
     contents.ipc.handle('n4.viewer.' + op, async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
           event.senderFrame.url !== options.rendererURL) throw new Error('Unknown viewer origin');
-      if ((op === 'editor' || op === 'hud') && !options.editor) throw new Error('Editor session is unavailable');
+      if ((op === 'editor' || op === 'hud' || op === 'mediaPicture') && !options.editor) throw new Error('Editor session is unavailable');
       const last = args[2];
       const placement = op === 'thumbnail' && args.length === 3 && typeof last === 'string' && last.length > 0
         ? last : undefined;
@@ -67,7 +67,11 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       const numbers = placement === undefined && previewOnly === undefined && view === undefined ? args : args.slice(0, 2);
       const arity = op === 'seek' || op === 'play' || op === 'presented' || op === 'thumbnail' || op === 'hud' ? 2 :
         op === 'next' || op === 'pause' ? 1 : 0;
-      if (op === 'editor') {
+      if (op === 'mediaPicture') {
+        if (args.length !== 3 || typeof args[0] !== 'string' ||
+            args.slice(1).some(v => !Number.isSafeInteger(v) || Number(v) < 0))
+          throw new Error('Invalid media picture arguments');
+      } else if (op === 'editor') {
         const command = args[0];
         if (args.length !== 1 || typeof command !== 'object' || command === null ||
             typeof (command as Record<string, unknown>).op !== 'string')
@@ -115,6 +119,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
             if (error instanceof Error && /^stale revision/.test(error.message)) return { hudVersion: -1, tile: null };
             throw error;
           }
+        case 'mediaPicture': return session.mediaPicture(String(args[0]), Number(args[1]), Number(args[2]));
         case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly);
         case 'thumbnail': {
           const lifetime = childLifetime;

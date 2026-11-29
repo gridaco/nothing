@@ -12,8 +12,10 @@ const FRAMES: [u32; 6] = [4, 42, 60, 86, 100, 140];
 fn atlas(edit: impl Fn(&str) -> String) -> Result<(TempDir, String)> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/signal-atlas");
     let temp = tempfile::tempdir()?;
-    let text = fs::read_to_string(source.join("composition.n4"))?
-        .replace("[0,128) A1 score", "[0,96) A1 score  # opening cue");
+    let text = fs::read_to_string(source.join("composition.n4"))?.replace(
+        "[0,128) A1 assets/pings.wav",
+        "[0,96) A1 assets/pings.wav  # opening cue",
+    );
     let text = edit(&text);
     fs::write(temp.path().join("composition.n4"), &text)?;
     // Link the leaves and the assets. Copy the nested edit, which is a folder of its own.
@@ -49,8 +51,8 @@ fn fresh(edit: impl Fn(&str) -> String) -> Result<Vec<Arc<Vec<u8>>>> {
 
 fn slid(text: &str) -> String {
     text.replace(
-        "[0,56) V2 transmission\n[0,96) A1 score  # opening cue\n",
-        "[0,96) A1 score  # opening cue\n[8,64) V2 transmission\n",
+        "[0,56) V2 transmission\n[0,96) A1 assets/pings.wav  # opening cue\n",
+        "[0,96) A1 assets/pings.wav  # opening cue\n[8,64) V2 transmission\n",
     )
 }
 
@@ -228,7 +230,7 @@ fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> 
     let overrun = session
         .dispatch(EditorCommand::MovePlacement {
             revision: 0,
-            occurrence: "A1:score@0".into(),
+            occurrence: "A1:pings.wav@0".into(),
             start: Some(40),
             index: None,
             end: None,
@@ -242,7 +244,7 @@ fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> 
 
     let moved = session.dispatch(EditorCommand::MovePlacement {
         revision: 0,
-        occurrence: "A1:score@0".into(),
+        occurrence: "A1:pings.wav@0".into(),
         start: Some(16),
         index: None,
         end: None,
@@ -257,7 +259,7 @@ fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> 
     assert_eq!(pictures(&mut session)?, before);
     let same = session.dispatch(EditorCommand::MovePlacement {
         revision: 1,
-        occurrence: "A1:score@16".into(),
+        occurrence: "A1:pings.wav@16".into(),
         start: Some(16),
         index: None,
         end: None,
@@ -269,7 +271,7 @@ fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> 
 
     let began = session.dispatch(EditorCommand::BeginPlacementMove {
         revision: 1,
-        occurrence: "A1:reprise@128".into(),
+        occurrence: "A1:pings.wav@128".into(),
         edge: None,
         mode: None,
     })?;
@@ -287,7 +289,7 @@ fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> 
     session.dispatch(EditorCommand::Save { revision: 3 })?;
     assert_eq!(
         fs::read_to_string(&master)?,
-        original.replace("[0,96) A1 score", "[16,112) A1 score")
+        original.replace("[0,96) A1 assets/pings.wav", "[16,112) A1 assets/pings.wav")
     );
     // The cancelled drag left no step of its own: one undo returns to the opening state.
     let undone = session.dispatch(EditorCommand::Undo { revision: 3 })?;
@@ -313,7 +315,10 @@ fn an_external_write_during_a_drag_keeps_the_draft_and_the_way_back() -> Result<
         end: None,
         track: None,
     })?;
-    let external = original.replace("[128,192) A1 reprise", "[130,192) A1 reprise");
+    let external = original.replace(
+        "[128,192) A1 assets/pings.wav in 128",
+        "[130,192) A1 assets/pings.wav in 128",
+    );
     fs::write(&master, &external)?;
     let conflict = session
         .dispatch(EditorCommand::UpdatePlacementMove {
@@ -338,8 +343,8 @@ fn an_external_write_during_a_drag_keeps_the_draft_and_the_way_back() -> Result<
 
 fn reordered(text: &str) -> String {
     text.replace(
-        "[0,64) V1 survey\n[0,56) V2 transmission\n[0,96) A1 score  # opening cue\n[64,128) V1 analysis\n",
-        "[0,64) V1 analysis\n[0,56) V2 transmission\n[0,96) A1 score  # opening cue\n[64,128) V1 survey\n",
+        "[0,64) V1 survey\n[0,56) V2 transmission\n[0,96) A1 assets/pings.wav  # opening cue\n[64,128) V1 analysis\n",
+        "[0,64) V1 analysis\n[0,56) V2 transmission\n[0,96) A1 assets/pings.wav  # opening cue\n[64,128) V1 survey\n",
     )
 }
 
@@ -617,7 +622,7 @@ fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
     assert_eq!(once["state"]["frame"], 20);
     let sound = session.dispatch(EditorCommand::MovePlacement {
         revision: revision(&session),
-        occurrence: "A1:score@0".into(),
+        occurrence: "A1:pings.wav@0".into(),
         start: None,
         index: None,
         end: Some(64),
@@ -634,7 +639,7 @@ fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
     })?;
     assert_eq!(
         fs::read_to_string(&master)?,
-        shorter(&original).replace("[0,96) A1 score", "[0,64) A1 score")
+        shorter(&original).replace("[0,96) A1 assets/pings.wav", "[0,64) A1 assets/pings.wav")
     );
     session.dispatch(EditorCommand::Undo {
         revision: revision(&session),
@@ -654,7 +659,7 @@ fn a_sound_cannot_be_trimmed_past_the_end_of_its_source() -> Result<()> {
     let mut session = EditorSession::open(&project.path().join("composition.n4"))?;
     session.dispatch(EditorCommand::MovePlacement {
         revision: 0,
-        occurrence: "A1:reprise@128".into(),
+        occurrence: "A1:pings.wav@128".into(),
         start: Some(120),
         index: None,
         end: None,
@@ -665,7 +670,7 @@ fn a_sound_cannot_be_trimmed_past_the_end_of_its_source() -> Result<()> {
     // The handle stops where the source ends, eight frames short of the picture.
     let began = session.dispatch(EditorCommand::BeginPlacementMove {
         revision: 1,
-        occurrence: "A1:reprise@120".into(),
+        occurrence: "A1:pings.wav@120".into(),
         edge: Some(Edge::End),
         mode: None,
     })?;
@@ -673,7 +678,7 @@ fn a_sound_cannot_be_trimmed_past_the_end_of_its_source() -> Result<()> {
     session.dispatch(EditorCommand::CancelPlacementMove { revision: 1 })?;
     let overrun = session.dispatch(EditorCommand::MovePlacement {
         revision: 1,
-        occurrence: "A1:reprise@120".into(),
+        occurrence: "A1:pings.wav@120".into(),
         start: None,
         index: None,
         end: Some(192),
@@ -741,8 +746,8 @@ fn a_front_trim_keeps_what_remains_on_its_film_frames() -> Result<()> {
     assert_eq!(
         fs::read_to_string(&index)?,
         original.replace(
-            "[0,56) V2 transmission\n[0,96) A1 score  # opening cue\n",
-            "[0,96) A1 score  # opening cue\n[8,56) V2 transmission in 8\n"
+            "[0,56) V2 transmission\n[0,96) A1 assets/pings.wav  # opening cue\n",
+            "[0,96) A1 assets/pings.wav  # opening cue\n[8,56) V2 transmission in 8\n"
         )
     );
     // Back out to where it began: one undo step for the drag.
@@ -903,7 +908,7 @@ fn one_edge_takes_a_plain_trim_a_ripple_or_a_roll_as_the_host_asks() -> Result<(
         "{saved}"
     );
     assert!(
-        saved.contains("[120,184) V2 transmission\n[120,184) A1 reprise\n"),
+        saved.contains("[120,184) V2 transmission\n[120,184) A1 assets/pings.wav in 128\n"),
         "{saved}"
     );
     // One undo returns the whole ripple.

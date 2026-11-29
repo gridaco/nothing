@@ -108,6 +108,21 @@ impl ProjectInputs {
         Ok(())
     }
 
+    /// Take on what another load read that this one did not, as that load saw it.
+    pub fn adopt(&mut self, other: &Self) {
+        for (path, stamp) in &other.files {
+            self.files
+                .entry(path.clone())
+                .or_insert_with(|| stamp.clone());
+        }
+        for (path, owners) in &other.resources {
+            self.resources
+                .entry(path.clone())
+                .or_default()
+                .extend(owners);
+        }
+    }
+
     fn observe(&mut self, path: &Path) {
         self.files.entry(path.into()).or_insert_with(|| stamp(path));
     }
@@ -280,7 +295,6 @@ mod tests {
         for relative in [
             "composition.n4",
             "instrument.xml",
-            "score.json",
             "assets/field.usdc",
             "assets/score.wav",
             "assets/N4GridSans.ttf",

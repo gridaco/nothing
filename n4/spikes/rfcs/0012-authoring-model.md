@@ -238,7 +238,7 @@ Read at the source: [Lottie properties](https://lottie.github.io/lottie-spec/lat
 - **A composition is a clip like any other.** It can sit on any picture track and carry its own properties. It is drawn apart from the rest when it has a transform, an opacity or an effect, and in place otherwise.
 - **V1 is a track.** A gap is the absence of a clip. Cameras, 3D scenes and footage are limits of what a clip holds, and no longer of the track it is on.
 
-This is the largest change and lands in two parts. The tree and the split of authored from resolved come with adding and removing things, which need them. A composition on any track follows on its own.
+This is the largest change and lands in two parts. The tree and the split of authored from resolved come with deleting and copying things, which need them. A composition on any track follows on its own.
 
 ## Decision 4 — Properties of a use
 
@@ -274,7 +274,7 @@ Ids are not required, so a film written by hand stays short. This is [question 4
 
 - **One vocabulary.** The names in the XML are the names in the model, the inspector and the wire. The JSON layer vocabulary is retired.
 - **The reader keeps positions.** XML is read straight into the authored tree with the byte range of every element and attribute, so an edit rewrites one value and leaves the rest of the file as written.
-- **Media is placed directly.** A row names a movie or a sound file. The one-line JSON details for footage and sound go away, and a source's starting point is the row's in-point, in frames.
+- **Media is placed directly.** A row names a movie or a sound file. The one-line JSON details for footage and sound go away, and a source's starting point is the row's in-point, in frames. Built in E2: a row names the file with its extension, in double quotes where its path has a space. The details still open until a sound's level has a home on the row. [Format](../../docs/project-format.md#media-in-a-row)
 - **Frames are the unit of time in every file**, at the rate in the header. Samples leave the format. A film has one rate, and changing it is a tool's job.
 - **One clock rule.** Every layer reads the clock of its parent, a `<video>` included.
 - **Every file states a version:** `composition 1 fps 24/1 size 960x540`, and `<sequence version="1">`.
@@ -286,15 +286,16 @@ No decision is built on its own. Each lands inside a milestone that ends in some
 
 | Decision | Lands in | With this for a person |
 | --- | --- | --- |
-| 1 · The transform | E1 | Move, turn and scale a layer in the picture |
-| 6 · The source text: positions kept | E1 | The file changes by the values that moved |
-| 2 · Values and the property table | E2 | See and change any value of a layer |
-| 6 · One vocabulary and a version | E2 | A value has one name wherever it is written |
-| 2 · One kind of key | E3 | Animate a value and shape its easing |
-| 5 · Identity | E4 | A selection stays on the same thing through an edit |
-| 3 · The film kept as a tree | E4 | Add, delete, duplicate and copy |
-| 4 · Properties of a use | E5 | Give a clip its own look and level |
-| 6 · Media placed by a row, frames only | E6 | Bring media in by browsing and dropping |
+| 1 · The transform | E1, built | Move, turn and scale a layer in the picture |
+| 6 · The source text: positions kept | E1, built | The file changes by the values that moved |
+| 6 · Media placed by a row, frames only | E2, built | Bring media in by browsing and dropping |
+| 6 · One clock rule | E4 | A value is keyed on the clock of its parent |
+| 2 · Values and the property table | E3 | See and change any value of a layer |
+| 6 · One vocabulary and a version | E3 | A value has one name wherever it is written |
+| 2 · One kind of key | E4 | Animate a value and shape its easing |
+| 5 · Identity | E5 | A selection stays on the same thing through an edit |
+| 3 · The film kept as a tree | E5 | Delete, duplicate, copy and add |
+| 4 · Properties of a use | E6 | Give a clip its own look and level |
 | 3 · A composition on any track | E7 | Use a composition like any clip, and open it |
 
 ## Proofs

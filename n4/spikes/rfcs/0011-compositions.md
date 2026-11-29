@@ -72,8 +72,6 @@ signal-atlas/
   survey.xml
   sounding.xml
   transmission.xml
-  score.json
-  reprise.json
   analysis/
     composition.n4
   assets/
@@ -85,14 +83,14 @@ signal-atlas/
 composition fps 24/1 size 960x540
 [0,64) V1 survey
 [0,56) V2 transmission
-[0,128) A1 score
+[0,128) A1 assets/pings.wav
 [64,128) V1 analysis
 [128,192) V1 survey
   [0,12) CAM wide
   [12,48) CAM detail
   [48,64) CAM wide
 [128,192) V2 transmission
-[128,192) A1 reprise
+[128,192) A1 assets/pings.wav in 128
 ```
 
 `signal-atlas/analysis/composition.n4`:
@@ -104,7 +102,7 @@ composition fps 24/1 size 960x540
 
 `analysis` is now placed like any shot. `[64,100) V1 analysis in 28` shows its last 36 frames. A second row can place it again.
 
-The example is what the converter wrote, so two things could still be tidied by hand. `sounding.xml` could move into `analysis/`, with its asset paths rewritten as `../assets/…`. And `reprise.json` reads the same sound file as `score.json` from 128 frames in, so its row could be `[128,192) A1 score in 128` and the file could go.
+The example is what the converter wrote, so one thing could still be tidied by hand. `sounding.xml` could move into `analysis/`, with its asset paths rewritten as `../assets/…`. Its two sound rows have since been tidied: each names `assets/pings.wav`, and the second reads it from frame 128. [Media in a row](../../docs/project-format.md#media-in-a-row)
 
 ## Rules for a text an agent edits
 

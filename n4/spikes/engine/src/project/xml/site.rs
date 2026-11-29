@@ -55,6 +55,14 @@ fn parse(bytes: &[u8]) -> Result<Document<'_>> {
     )?)
 }
 
+/// Whether artwork is a shot: it states the picture beneath its layers, a
+/// background or footage. Artwork without one is an overlay.
+pub fn is_shot(bytes: &[u8]) -> Result<bool> {
+    let root = parse(bytes)?;
+    let root = root.root_element();
+    Ok(root.has_attribute("background") || root.has_attribute("source"))
+}
+
 pub fn layer(bytes: &[u8], layers: &[usize]) -> Result<LayerText> {
     let document = parse(bytes)?;
     let node = find(&document, layers)?;
@@ -76,6 +84,39 @@ pub fn layer(bytes: &[u8], layers: &[usize]) -> Result<LayerText> {
         }
     }
     Ok(text)
+}
+
+/// How many layers lie directly under the root.
+pub fn layer_count(bytes: &[u8]) -> Result<usize> {
+    let document = parse(bytes)?;
+    Ok(document
+        .root_element()
+        .children()
+        .filter(|child| child.is_element() && LAYERS.contains(&child.tag_name().name()))
+        .count())
+}
+
+/// Cut one layer out of the file, with everything inside it. Where it stands
+/// alone on its lines, the lines go too. Every other byte stays.
+pub fn remove_layer(bytes: &[u8], layers: &[usize]) -> Result<Vec<u8>> {
+    let document = parse(bytes)?;
+    let range = find(&document, layers)?.range();
+    let (mut start, mut end) = (range.start, range.end);
+    let line = bytes[..start]
+        .iter()
+        .rposition(|&byte| byte == b'\n')
+        .map_or(0, |at| at + 1);
+    let next = bytes[end..]
+        .iter()
+        .position(|&byte| byte == b'\n')
+        .map_or(bytes.len(), |at| end + at + 1);
+    let blank = |part: &[u8]| part.iter().all(u8::is_ascii_whitespace);
+    if blank(&bytes[line..start]) && blank(&bytes[end..next]) {
+        (start, end) = (line, next);
+    }
+    let mut output = bytes.to_vec();
+    output.drain(start..end);
+    Ok(output)
 }
 
 /// Write `values` on one layer. An attribute that is there has its value
@@ -178,6 +219,31 @@ mod tests {
         let edited = set_attributes(ART.as_bytes(), &[0], &[("name", "Card")])?;
         assert_eq!(String::from_utf8(edited)?, ART.replace("'Plate'", "'Card'"));
         assert!(set_attributes(ART.as_bytes(), &[0], &[("name", "a\"b")]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_removed_layer_takes_its_lines_and_leaves_every_other_byte() -> Result<()> {
+        assert_eq!(layer_count(ART.as_bytes())?, 2);
+        // The plate goes with its keys and its mask. The comment above it stays.
+        let edited = String::from_utf8(remove_layer(ART.as_bytes(), &[0])?)?;
+        let from = ART.find("  <rect name='Plate'").unwrap();
+        let to = ART.find("  <g>").unwrap();
+        assert_eq!(edited, format!("{}{}", &ART[..from], &ART[to..]));
+        // A child of a group leaves the group and its sibling.
+        let edited = String::from_utf8(remove_layer(ART.as_bytes(), &[1, 0])?)?;
+        assert_eq!(
+            edited,
+            ART.replace(
+                "    <text position=\"1 2\"><copy>A &amp; B</copy></text>\n",
+                ""
+            )
+        );
+        // Beside something else on its line, only the element goes.
+        let inline = "<sequence><rect width=\"1\"/><g/> </sequence>";
+        let edited = String::from_utf8(remove_layer(inline.as_bytes(), &[0])?)?;
+        assert_eq!(edited, "<sequence><g/> </sequence>");
+        assert!(remove_layer(ART.as_bytes(), &[2]).is_err());
         Ok(())
     }
 }

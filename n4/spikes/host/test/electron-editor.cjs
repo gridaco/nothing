@@ -13,7 +13,7 @@ const film = join(temp, 'film');
 cpSync(resolve(__dirname, '../../examples/signal-atlas'), film, { recursive: true });
 // A second sound track and a third video track, so every kind of lane is on screen.
 const index = join(film, 'composition.n4');
-writeFileSync(index, readFileSync(index, 'utf8').replace('[64,128) V1 analysis\n', '[20,80) A2 reprise\n[64,128) V1 analysis\n[70,120) V3 transmission\n'));
+writeFileSync(index, readFileSync(index, 'utf8').replace('[64,128) V1 analysis\n', '[20,80) A2 assets/pings.wav in 128\n[64,128) V1 analysis\n[70,120) V3 transmission\n'));
 process.argv = [process.argv[0], process.argv[1], film, '--frame=42'];
 app.setPath('userData', join(temp, 'profile'));
 // Another window in front must not pause the animation frames this test waits on.
@@ -32,8 +32,8 @@ async function run(win) {
   await waitFor(role('preview') + '?.dataset.frame !== undefined', 'no picture');
   await waitFor(role('timeline') + ".dataset.thumbnailsReady === 'true'", 'no filmstrips');
   await delay(300);
-  const toggles = await js(`[...document.querySelectorAll('[data-role=timeline-track-toggle]')].map(b => b.dataset.track + ':' + b.textContent)`);
-  assert.deepEqual(toggles.sort(), ['A1:On', 'A2:On', 'V2:On', 'V3:On']);
+  const toggles = await js(`[...document.querySelectorAll('[data-role=timeline-track-toggle]')].map(b => b.dataset.track + ':' + b.dataset.state)`);
+  assert.deepEqual(toggles.sort(), ['A1:heard', 'A2:heard', 'V2:shown', 'V3:shown']);
   assert.equal(await js(`[...document.querySelectorAll('[data-role=timeline-row]')].some(b => b.textContent === 'Audio mix')`), false);
 
   // Space with a button focused plays, and the button is not pressed.
@@ -54,7 +54,7 @@ async function run(win) {
   await waitFor(playing, 'Space on a focused switch did not play');
   key('Space');
   await waitFor('!(' + playing + ')', 'Space did not pause');
-  assert.equal(await js(`document.querySelector('[data-role=timeline-track-toggle][data-track=A2]').textContent`), 'On', 'Space pressed the switch');
+  assert.equal(await js(`document.querySelector('[data-role=timeline-track-toggle][data-track=A2]').getAttribute('aria-pressed')`), 'true', 'Space pressed the switch');
 
   // A pointer three screen pixels from a hairline still points at it. The engine draws its outline.
   // The outline is drawn on a canvas that covers the pane in screen pixels. The rule runs
@@ -174,11 +174,11 @@ async function run(win) {
   let flashed = 0;
   await js(`new MutationObserver(list => { for (const m of list) for (const n of m.addedNodes) if (n.className === 'n4-timeline-change-cue') window.__flashes = (window.__flashes || 0) + 1; }).observe(document.querySelector('.n4-timeline-plot'), { childList: true })`);
   await js(`document.querySelector('[data-role=timeline-track-toggle][data-track=A1]').click()`);
-  await waitFor(`document.querySelector('[data-role=timeline-track-toggle][data-track=A1]').textContent === 'Off'`, 'A1 did not switch off');
+  await waitFor(`document.querySelector('[data-role=timeline-track-toggle][data-track=A1]').getAttribute('aria-pressed') === 'false'`, 'A1 did not switch off');
   await waitFor('!' + role('undo') + '.disabled', 'undo not ready');
   await delay(300);
   await js(role('undo') + '.click()');
-  await waitFor(`document.querySelector('[data-role=timeline-track-toggle][data-track=A1]').textContent === 'On'`, 'undo did not switch A1 on');
+  await waitFor(`document.querySelector('[data-role=timeline-track-toggle][data-track=A1]').getAttribute('aria-pressed') === 'true'`, 'undo did not switch A1 on');
   await delay(300);
   flashed = await js('window.__flashes || 0');
   assert.equal(flashed, 0);

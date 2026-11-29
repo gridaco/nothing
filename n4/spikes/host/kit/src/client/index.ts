@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
-  EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudView, Picture,
+  EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudView, MediaPicture, Picture,
   PlaybackSample, ReopenedDocument, RevisionChange, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
@@ -191,6 +191,12 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
     (marquee === null || marqueeBounds(marquee, doc.size)) && (hover === null || layerRef(hover));
 }
 
+function landing(value: unknown) {
+  return object(value) && Array.isArray(value.rows) && value.rows.every(row =>
+    object(row) && typeof row.occurrence === 'string' && typeof row.track === 'string' &&
+    Number.isSafeInteger(row.start) && Number.isSafeInteger(row.end));
+}
+
 function validateEditorResult(
   command: EditorCommand, result: unknown, doc: ViewerDocument, transition?: ReopenedDocument,
 ) {
@@ -204,6 +210,8 @@ function validateEditorResult(
     case 'updateTransform':
     case 'cancelTransform':
     case 'transformLayer':
+    case 'placeMedia':
+    case 'remove':
     case 'undo':
     case 'redo':
     case 'reload':
@@ -211,13 +219,24 @@ function validateEditorResult(
         (transition
           ? object(result.change) && result.change.fromRevision === transition.change.fromRevision &&
             result.change.toRevision === transition.change.toRevision
-          : result.change === null);
+          : result.change === null) &&
+        (result.placed === undefined || landing(result.placed));
       break;
     case 'layerGeometry':
       valid = geometry(result);
       break;
     case 'handleAt':
       valid = result.handle === null || object(result.handle) && typeof result.handle.kind === 'string';
+      break;
+    case 'listMedia':
+      valid = Array.isArray(result.items) && result.items.every(item =>
+        object(item) && typeof item.source === 'string' && typeof item.name === 'string' && typeof item.kind === 'string');
+      break;
+    case 'importMedia':
+      valid = Array.isArray(result.sources) && result.sources.every(source => typeof source === 'string');
+      break;
+    case 'landMedia':
+      valid = landing(result);
       break;
     case 'hitTest':
       valid = typeof result.indeterminate === 'boolean' && Array.isArray(result.hits) &&
@@ -466,6 +485,18 @@ export class NativeSession implements ViewerBridge {
     if (tile.revision !== revision || tile.width + x > surface[0] || tile.height + y > surface[1])
       throw new Error('Host returned a mismatched HUD tile');
     return { hudVersion, tile: { ...tile, x, y } };
+  }
+
+  /** A picture of an item of the media list. The film is not changed. Null for a sound. */
+  async mediaPicture(source: string, frame: number, width: number): Promise<MediaPicture | null> {
+    if (!this.document.editable) throw new Error('The media list is unavailable');
+    const reply = await this.request('media', { source, frame, width });
+    if (reply.fields.empty === true && !reply.rgba) return null;
+    const shown = picture(reply, integer(reply.fields.generation, 'generation'));
+    if (shown.width > width || shown.width * shown.height * 4 !== shown.rgba.length)
+      throw new Error('Host returned a mismatched media picture');
+    return { frame: shown.frame, frames: integer(reply.fields.frames, 'frames'),
+      width: shown.width, height: shown.height, rgba: shown.rgba };
   }
 
   async seek(frame: number, generation = 1, previewOnly = false) {

@@ -54,6 +54,12 @@ enum Command {
         #[serde(default)]
         view: Option<n4_engine::editor::hud::View>,
     },
+    /// A picture of one thing the media list names, for its poster and for skimming it.
+    Media {
+        source: String,
+        frame: u32,
+        width: u32,
+    },
     Thumbnail {
         frame: u32,
         generation: u64,
@@ -356,6 +362,23 @@ impl Service {
         reply(id, fields)
     }
 
+    fn media(&mut self, id: u64, source: &str, frame: u32, width: u32) -> Result<()> {
+        let Session::Editable(editor) = &mut self.session else {
+            bail!("the native session is read-only");
+        };
+        let Some(picture) = editor.media_picture(source, frame, width)? else {
+            return reply(id, json!({"empty":true}));
+        };
+        let target = Target {
+            id,
+            frame: picture.frame,
+            generation: self.generation,
+        };
+        let mut fields = self.queue_pixels(target, picture.size, picture.rgba.into())?;
+        fields["frames"] = json!(picture.frames);
+        reply(id, fields)
+    }
+
     fn command(&mut self, req: Request) -> Result<bool> {
         self.refresh_export();
         let id = req.id;
@@ -406,6 +429,11 @@ impl Service {
             }
             Command::Editor { command } => self.editor_command(id, command)?,
             Command::Hud { frame, view } => self.hud(id, frame, view)?,
+            Command::Media {
+                source,
+                frame,
+                width,
+            } => self.media(id, &source, frame, width)?,
             Command::Seek {
                 frame,
                 generation,

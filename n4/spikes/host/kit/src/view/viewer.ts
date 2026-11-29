@@ -1,5 +1,5 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
-import type { EditorCommand, EditorState, PlacementDestination, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument } from '../client/types.ts';
+import type { EditorCommand, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
@@ -8,6 +8,8 @@ import { mountEditorHud } from './editor-hud.ts';
 import { mountMarquee } from './marquee.ts';
 import { PreviewViewport } from './viewport.ts';
 import { gestureMatrix, handleCursor, type Matrix } from './transform-preview.ts';
+import { guessedLanding, landedGhosts, pictureBox, trackDrop } from './media-drop.ts';
+import type { MediaSource } from './media-pane.ts';
 
 /** `level` counts screen pixels for one picture pixel, so one is true size. */
 export interface PreviewZoom { level: number; fitted: boolean }
@@ -64,7 +66,7 @@ type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'beginMarquee' | 'updateMarquee' | 'finishMarquee' | 'cancelMarquee' | 'hoverAt' | 'clearHover' |
-    'beginTransform' | 'updateTransform' | 'finishTransform' | 'cancelTransform'
+    'beginTransform' | 'updateTransform' | 'finishTransform' | 'cancelTransform' | 'placeMedia' | 'remove'
 }>;
 
 function mountDocument(
@@ -80,6 +82,9 @@ function mountDocument(
   let deferredSeek: number | undefined;
   let displayedFrame: number | undefined;
   let editorQueue = Promise.resolve();
+  /** Told when what the film can place may have changed. */
+  const mediaListeners = new Set<() => void>();
+  const mediaChanged = () => { for (const listener of mediaListeners) listener(); };
   // A drag keeps one install in flight and replaces the position waiting behind it.
   // `path` follows the moving placement's address and `origin` is where it started.
   const slide: { waiting?: PlacementDestination; busy: boolean; path?: string; origin?: string } = { busy: false };
@@ -304,6 +309,8 @@ function mountDocument(
     view.setMedia(media(doc), transition?.timeline, carried, own);
     if (!state && deferredSeek === undefined && timeline.cursor !== parked.frame) deferredSeek = timeline.cursor;
     preview.replace(doc, parked);
+    // A reload can follow files that came or went.
+    if (!own) mediaChanged();
     options.onRefresh?.(doc, change);
   }
 
@@ -627,7 +634,213 @@ function mountDocument(
       event.stopPropagation();
       cancel();
     }, { capture: true, signal });
+    // Delete and Backspace remove what is selected, wherever the focus is, except where they edit text.
+    // Shift asks for the other way of removing a shot, as it does in Final Cut Pro and Resolve, and
+    // Option does too, as in Premiere.
+    window.addEventListener('keydown', event => {
+      if ((event.key !== 'Delete' && event.key !== 'Backspace') || event.metaKey || event.ctrlKey || event.repeat) return;
+      if (gesture || typesText(event.target) || !removable()) return;
+      event.preventDefault();
+      void removeSelected(event.shiftKey || event.altKey).catch(options.onError);
+    }, { signal });
   }
+
+  /** Whether a key pressed on this element goes into text. */
+  function typesText(target: EventTarget | null) {
+    if (!(target instanceof HTMLElement)) return false;
+    if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+    return target instanceof HTMLInputElement &&
+      !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'color', 'file', 'image'].includes(target.type);
+  }
+  /** A clip or a layer is selected. A track is switched off and never removed. */
+  function removable() {
+    return editor?.selections.some(target => target.kind !== 'track') === true;
+  }
+  /**
+   * Remove the selected clips and layers as one edit. The editing model says
+   * whether the film closes up behind a shot and whether what is attached to it goes too.
+   */
+  function removeSelected(alternate = false) {
+    if (!removable() || reload.busy || editing || slide.path !== undefined || lead.grab) return Promise.resolve();
+    const choice = alternate ? timeline.editing.removeAlternate : timeline.editing.remove;
+    if (playing) preview.pause();
+    return runEditor(revision => {
+      const targets = editor?.selections.filter(target => target.kind !== 'track') ?? [];
+      return targets.length ? {op: 'remove', revision, targets, ...choice} : undefined;
+    }, true);
+  }
+
+  /**
+   * Bringing media in. Where a dragged entry would land is drawn at once from
+   * what this view knows, and redrawn when the engine has said where it lands.
+   */
+  function mountMedia(): MediaSource & { importFiles(files: string[]): Promise<MediaItem[]> } {
+    const { signal } = abort;
+    const listeners = mediaListeners;
+    const box = document.createElement('div');
+    box.className = 'n4-media-ghost';
+    box.dataset.role = 'media-ghost';
+    box.hidden = true;
+    pane.append(box);
+    signal.addEventListener('abort', () => box.remove(), { once: true });
+    // One question to the engine at a time, and only the latest is worth an answer.
+    let shown: string | undefined;
+    let refused: string | undefined;
+    let asking = false;
+    let wanted: { key: string; item: MediaItem; drop: MediaDrop } | undefined;
+    type Pointer = { clientX: number; clientY: number };
+    function inside(element: HTMLElement, { clientX, clientY }: Pointer) {
+      const area = element.getBoundingClientRect();
+      return clientX >= area.left && clientX < area.right && clientY >= area.top && clientY < area.bottom;
+    }
+    /** What letting `item` go here asks for, and where to draw it until the engine answers. */
+    function aim(item: MediaItem, pointer: Pointer, alternate: boolean) {
+      if (reload.busy || editing || slide.path !== undefined || lead.grab) return;
+      const model = timeline.editing;
+      const spot = inside(options.timeline, pointer) ? timeline.dropAt(view.point(pointer).x, view.point(pointer).y) : null;
+      if (spot) {
+        const drop = trackDrop(item, spot, alternate ? model.dropAlternate : model.drop);
+        return { drop, ghosts: guessedLanding(item, drop, spot, timeline.insertCut(spot.film), timeline.fps) };
+      }
+      if (!inside(pane, pointer) || displayedFrame === undefined) return;
+      // Over the picture it starts at the frame shown, in the scope the timeline shows.
+      const frame = displayedFrame - timeline.scopeZero;
+      if (frame < 0) return;
+      const point = viewport.toPicture(inPane(pointer));
+      const drop: MediaDrop = { source: item.source, scope: timeline.shownScope, frame, point };
+      return { drop, picture: pictureBox(item, point, doc.size) };
+    }
+    function clear() {
+      shown = refused = wanted = undefined;
+      box.hidden = true;
+      view.setGhosts([]);
+    }
+    async function ask() {
+      if (asking || !wanted || !bridge.editor) return;
+      const { key, item, drop } = wanted;
+      wanted = undefined;
+      asking = true;
+      try {
+        const reply = await bridge.editor({op: 'landMedia', revision: doc.revision, ...drop});
+        if (shown !== key) return;
+        if ('error' in reply) {
+          // A stale revision says nothing about the drop. Anything else says it cannot go there.
+          if (reply.error.code !== 'staleRevision') {
+            refused = key;
+            box.hidden = true;
+            view.setGhosts([]);
+          }
+        } else if (drop.track !== undefined) view.setGhosts(landedGhosts(item, reply.result, timeline.scopeZero));
+      } catch (error) {
+        options.onError(error);
+      } finally {
+        asking = false;
+        void ask();
+      }
+    }
+    function dragOver(item: MediaItem, pointer: Pointer, alternate: boolean) {
+      const aimed = aim(item, pointer, alternate);
+      if (!aimed) {
+        clear();
+        return false;
+      }
+      const key = JSON.stringify(aimed.drop);
+      if (aimed.picture) {
+        const scale = viewport.scale, [left, top] = viewport.origin;
+        box.style.left = left + aimed.picture.left * scale + 'px';
+        box.style.top = top + aimed.picture.top * scale + 'px';
+        box.style.width = aimed.picture.width * scale + 'px';
+        box.style.height = aimed.picture.height * scale + 'px';
+        box.hidden = refused === key;
+        view.setGhosts([]);
+      } else box.hidden = true;
+      if (key !== shown) {
+        shown = key;
+        refused = undefined;
+        if (aimed.ghosts) view.setGhosts(aimed.ghosts);
+        wanted = { key, item, drop: aimed.drop };
+        void ask();
+      }
+      return refused !== key;
+    }
+    async function drop(item: MediaItem, pointer: Pointer, alternate: boolean) {
+      const aimed = aim(item, pointer, alternate);
+      clear();
+      if (!aimed) return;
+      if (playing) preview.pause();
+      await runEditor(revision => ({op: 'placeMedia', revision, ...aimed.drop}), true);
+    }
+    async function list() {
+      if (!bridge.editor) return [];
+      const reply = await bridge.editor({op: 'listMedia'});
+      if ('error' in reply) throw new Error(reply.error.message);
+      return reply.result.items;
+    }
+    async function importFiles(files: string[]) {
+      if (!bridge.editor || !files.length) return [];
+      const reply = await bridge.editor({op: 'importMedia', files});
+      if ('error' in reply) throw new Error(reply.error.message);
+      const sources = new Set(reply.result.sources);
+      mediaChanged();
+      return (await list()).filter(item => sources.has(item.source));
+    }
+    // Files dragged in from outside the window. What they are is not known
+    // until they are let go, so only that they can be dropped is shown.
+    const fromOutside = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true;
+    for (const zone of [pane, options.timeline]) {
+      zone.addEventListener('dragover', event => {
+        if (!fromOutside(event)) return;
+        event.preventDefault();
+        event.dataTransfer!.dropEffect = 'copy';
+      }, { signal });
+      zone.addEventListener('drop', event => {
+        if (!fromOutside(event)) return;
+        event.preventDefault();
+        const files = [...event.dataTransfer!.files].map(file => bridge.pathForFile?.(file) ?? '').filter(Boolean);
+        const pointer = { clientX: event.clientX, clientY: event.clientY }, alternate = event.altKey;
+        // Every file is brought in, and the first is placed where they were let go.
+        void importFiles(files).then(items => items[0] && drop(items[0], pointer, alternate)).catch(options.onError);
+      }, { signal });
+    }
+    // An entry skimmed in the media pane shows over the film, as a browser
+    // clip shows in the viewer. Letting go of it shows the film again.
+    const skim = document.createElement('canvas');
+    skim.className = 'n4-media-skim';
+    skim.dataset.role = 'media-skim';
+    skim.hidden = true;
+    skim.setAttribute('aria-hidden', 'true');
+    pane.append(skim);
+    signal.addEventListener('abort', () => skim.remove(), { once: true });
+    const skimContext = skim.getContext('2d');
+    function show(item: MediaItem | null, picture: MediaPicture | null) {
+      if (!item || !picture || !skimContext) {
+        skim.hidden = true;
+        delete skim.dataset.source;
+        delete skim.dataset.frame;
+        return;
+      }
+      if (skim.width !== picture.width) skim.width = picture.width;
+      if (skim.height !== picture.height) skim.height = picture.height;
+      skimContext.putImageData(imageData({ ...picture, generation: 0, revision: doc.revision }), 0, 0);
+      skim.dataset.source = item.source;
+      skim.dataset.frame = String(picture.frame);
+      skim.hidden = false;
+    }
+    return {
+      get fps() { return timeline.fps; },
+      /** Wide enough to fill the picture pane, within what the engine draws. */
+      get pictureWidth() { return Math.min(1024, Math.round(pane.clientWidth * (window.devicePixelRatio || 1))); },
+      picture: bridge.mediaPicture ? (item, frame, width) => bridge.mediaPicture!(item.source, frame, width) : undefined,
+      show,
+      list, importFiles, dragOver, drop,
+      dragEnd: clear,
+      onChange(listener) {
+        listeners.add(listener);
+        return () => { listeners.delete(listener); };
+      },
+    };
+  }
+  const mediaSource = editor ? mountMedia() : undefined;
 
   seek(options.frame ?? 0);
   const viewer = {
@@ -651,10 +864,15 @@ function mountDocument(
       to(level: number) { viewport.zoomTo(level); layout(); },
       step(direction: 1 | -1) { viewport.step(direction); layout(); },
     },
+    /** What the film can place, and what dragging one of those over this viewer does. For a media pane. */
+    media: mediaSource,
     editor: editor && {
       undo: () => runEditor(revision => ({op: 'undo', revision}), true),
+      /** What Delete does. `alternate` is what Shift-Delete does. */
+      remove: removeSelected,
       redo: () => runEditor(revision => ({op: 'redo', revision}), true),
-      save: () => runEditor(revision => ({op: 'save', revision})),
+      // A save writes the artwork a drop created, which can then be placed again.
+      save: () => runEditor(revision => ({op: 'save', revision})).then(mediaChanged),
     },
     dispose() {
       if (disposed) return;

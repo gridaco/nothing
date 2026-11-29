@@ -64,11 +64,32 @@ export interface EditingModel {
   shotEdgeAlternate: 'trim' | 'ripple';
   /** Dragging the centre of a cut between two touching shots. Without it the centre belongs to the edges. */
   cut?: 'roll';
+  /** Letting something go over V1: it goes in between two shots, or over what is there. */
+  drop: 'insert' | 'overwrite';
+  /** The same with the alternate key held. */
+  dropAlternate: 'insert' | 'overwrite';
+  /** What Delete does to a shot. */
+  remove: RemoveChoice;
+  /** The same with Shift or the alternate key held. */
+  removeAlternate: RemoveChoice;
 }
+/**
+ * How the film meets a removed shot. With `close` it moves up to fill the gap.
+ * With `attached`, an overlay or a sound that starts under the shot goes with it.
+ */
+export interface RemoveChoice { close: boolean; attached: boolean }
 /** Final Cut Pro and iMovie: the film closes up behind a trimmed shot. A gap is the deliberate act. */
-export const magneticEditing: EditingModel = { shotEdge: 'ripple', shotEdgeAlternate: 'trim', cut: 'roll' };
+export const magneticEditing: EditingModel = {
+  shotEdge: 'ripple', shotEdgeAlternate: 'trim', cut: 'roll', drop: 'insert', dropAlternate: 'overwrite',
+  // Delete closes up and takes connected clips. Shift-Delete leaves a gap, and they stay over it.
+  remove: { close: true, attached: true }, removeAlternate: { close: false, attached: false },
+};
 /** Premiere, Resolve and Kdenlive: an edge moves alone. A ripple is the deliberate act. */
-export const trackEditing: EditingModel = { shotEdge: 'trim', shotEdgeAlternate: 'ripple', cut: 'roll' };
+export const trackEditing: EditingModel = {
+  shotEdge: 'trim', shotEdgeAlternate: 'ripple', cut: 'roll', drop: 'overwrite', dropAlternate: 'insert',
+  // Delete leaves a gap. The ripple delete closes it, and removes nothing on another track.
+  remove: { close: false, attached: false }, removeAlternate: { close: true, attached: false },
+};
 
 interface PlacementDrag {
   path: string;
@@ -595,6 +616,42 @@ export class TimelineController {
 
   frameToX(frame: number) {
     return this.gutter + (frame - this.first) * this.pixelsPerFrame;
+  }
+
+  /**
+   * Where something dragged in from outside would go: the track under the
+   * pointer and the frame on the clock of the scope shown, which may lie after
+   * its end. Nothing where the pointer is not over the tracks.
+   */
+  dropAt(x: number, y: number): { scope: string; track?: string; frame: number; film: number } | null {
+    const layout = this.layout();
+    if (x < layout.gutter || x > layout.width || y < bodyTop || y > layout.height) return null;
+    const row = layout.rows.find(row => row.kind === 'lane' && row.label !== 'CAM' && y >= row.top && y < row.top + row.height);
+    const film = Math.max(this.scopeRange()[0], Math.floor(this.frameAtExact(x) + 1e-9));
+    return { scope: this.shownScope, ...(row && { track: row.label }), frame: film - this.scopeZero, film };
+  }
+
+  /** The scope shown, as the editor names it. */
+  get shownScope() {
+    return this.scopePath || 'root';
+  }
+
+  /** The film frame at which the clock of the scope shown reads zero. */
+  get scopeZero() {
+    const use = this.placements.get(this.scopePath);
+    return use ? use.project[0] - (use.in ?? 0) : 0;
+  }
+
+  /**
+   * Where a new shot let go at a film frame would go in: the nearer end of the
+   * shot under it, or the frame itself between shots. The engine has the same rule.
+   */
+  insertCut(film: number) {
+    const use = this.placements.get(this.scopePath);
+    const shots = (use ? use.children ?? [] : this.snapshot.placements).filter(placement => placement.track === 'V1');
+    const under = shots.find(shot => shot.project[0] < film && film < shot.project[1]);
+    if (!under) return film;
+    return film - under.project[0] <= under.project[1] - film ? under.project[0] : under.project[1];
   }
 
   /** The continuous frame coordinate under a pixel, for drawing between frames. */
@@ -1304,9 +1361,7 @@ export class TimelineController {
         }
         this.up();
         break;
-      case 'Backspace':
-        this.up();
-        break;
+      // Backspace removes what is selected, as Delete does. Escape leaves a scope.
       case 'Enter':
         if (this.editor) {
           const selected = this.editorState?.selection;

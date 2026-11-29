@@ -37,10 +37,15 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `handleAt` | Supply `revision`, `frame`, `point` and `pixel`. Return `handle`: what the pointer would hold of the selected layer, or null. `hoverAt` reports the same in the state's `handle`. |
 | `beginTransform`, `updateTransform`, `finishTransform`, `cancelTransform` | Begin with a `revision`, `frame`, `point` and `pixel`. State then carries `transform`. Each update sends the current `revision`, a `point` and an optional `constrain`. Finish leaves one history entry. Cancel puts the layer back. [Moving, turning and scaling a layer](#moving-turning-and-scaling-a-layer) |
 | `transformLayer` | Supply `revision`, `frame`, a `layer` and a `matrix`: a change in the pixels of the picture, as two affine rows. Apply it to the layer as one history entry. Return state and damage. |
+| `listMedia` | Return `items`: the compositions, the artwork and the media under the opened folder. Each has a `source`, which is its path from that folder as a row names it, a `name`, a `kind` of `composition`, `artwork`, `movie`, `image` or `sound`, and where known its `frames`, its `size` and whether a movie has `sound`. [Bringing media in](#bringing-media-in) |
+| `importMedia` | Supply `files` by their full paths. Copy each beside the film, or with `link` name it where it is. Return the `sources` they are listed at. Nothing in the film changes. |
+| `landMedia` | Supply `revision` and a drop: a `source`, a `frame`, and the `track` or the `point` in the picture it was let go over. Optionally a `scope`, an `edit` of `insert` or `overwrite`, and a `length`. Return the `rows` the drop would add and the artwork file it `creates`. Nothing changes. |
+| `placeMedia` | The same request. Add the rows as one history entry and select what was added. Return state and damage, with `placed` as `landMedia` reports it. |
+| `remove` | Supply `revision` and optionally `targets`, a list of clips and layers. Without it the selection is removed. With `close` the film after a removed shot moves up to it. With `attached`, an overlay or a sound that starts under a removed shot goes too. Remove them as one history entry and leave nothing selected. Return state and damage. [Removing clips and layers](#removing-clips-and-layers) |
 | `undo`, `redo`, `save`, `reload` | Supply `revision`. `reload` accepts `discardChanges: true` to discard a dirty draft explicitly. |
 | `render` | Sample the working document at `revision` and `frame`. Optional `points` request a bounded list of RGBA pixels for headless checks. |
 
-The CLI control pipe can announce a `stateChanged` event after an external save or conflict. The Electron harness opens `n4-host --editor PROJECT` and sends the same commands through its existing control pipe. An accepted edit sends the new inspection and parked picture together. A `hud` request supplies the displayed revision and frame, and the `view` the host shows the picture in. It returns a versioned transparent RGBA tile with an origin in the pixels of that view. Without a view the tile is in picture pixels. Rust draws that tile. The presenter blits it over the matching picture, separately from the film that it exports. [The view an outline is drawn for](#the-view-an-outline-is-drawn-for) [Run the editor harness](../host/README.md#try-the-editor)
+The CLI control pipe can announce a `stateChanged` event after an external save or conflict. The Electron harness opens `n4-host --editor PROJECT` and sends the same commands through its existing control pipe. An accepted edit sends the new inspection and parked picture together. A `hud` request supplies the displayed revision and frame, and the `view` the host shows the picture in. It returns a versioned transparent RGBA tile with an origin in the pixels of that view. Without a view the tile is in picture pixels. Rust draws that tile. A `media` request names a `source` from `listMedia`, a `frame` and a `width` of at most 1024 pixels. It returns a picture of that entry, with its `frames`, or `empty` for a sound. A movie and an image keep their own shape; a composition and artwork are drawn at the film's size, and an overlay over grey squares. The picture comes from an index made in memory that places the one entry, so the film, its history and its files are untouched, and one engine serves every entry while the draft stays the same. The presenter blits it over the matching picture, separately from the film that it exports. [The view an outline is drawn for](#the-view-an-outline-is-drawn-for) [Run the editor harness](../host/README.md#try-the-editor)
 
 ## Geometry and HUD
 
@@ -123,6 +128,67 @@ The change is applied in the pixels of the picture, under the layer's parents: `
 **State for the host.** `transform` carries the `layer`, the `kind` and `edge` held, the `matrix` from layer pixels to picture pixels when the gesture began, the pointer's `from`, the `center` of a turn, and the `anchor` and `held` points of a scale in layer pixels. With these a host draws the outline under the pointer before the engine has answered a step. The kit does so, and the engine's picture and outline replace it as they arrive.
 
 While a transform is active, other edits, undo, redo and save answer `gestureActive`. An accepted external reload ends it.
+
+### Bringing media in
+
+A drop names what is brought in and where it was let go. The engine decides what that means, and a host draws it. [Rules](../engine/src/editor/media.rs) · [Row edits](../engine/src/project/rows.rs) · [Headless tests](../engine/tests/editor_media.rs)
+
+**What can be placed.** `listMedia` reads the opened folder six levels deep. It lists a folder with an index of the film's rate and size as a composition, an `.xml` file as artwork, and a file with the extension of a movie, an image or a sound as that. A length comes from the container, so a decode can fall a frame short of it. A drop measures the file as the engine will read it and uses that.
+
+**Where the kind sends it.** The kind of the thing decides the tracks it can go to, as it does in Final Cut Pro, Premiere and Resolve. The track it was let go over chooses among those.
+
+| Kind | Over V1 | Over another picture track, or the picture | Over a sound track |
+| --- | --- | --- | --- |
+| Sound | A row on `A1` | A row on `A1` | A row on that track |
+| Composition, or artwork that states a background or footage | A row on V1 | A row on V1 | A row on V1 |
+| Artwork without either | A row on `V2` | A row on that track, or on `V2` | A row on `V2` |
+| Movie in the shape of the film | A row on V1 that names the file | Artwork of its own on that track, or on `V2` | Its sound alone, on that track |
+| Movie in another shape | Artwork of its own on V1 | The same, above V1 | Its sound alone |
+| Image | Artwork of its own on V1 | The same, above V1 | Artwork of its own on `V2` |
+
+A movie with sound adds a second row for the sound, on `A1` or the sound track it was let go over. The two rows are not tied together afterwards.
+
+**Artwork of its own.** A row can place a movie on V1 and a sound on a sound track. It cannot yet place an image, a movie above V1, or a movie in another shape than the film. Such a picture becomes the one layer of a new artwork file beside the index: an `<image>`, or a `<video>` as long as the row. The file takes the name of the media, with a number where that is taken. On V1 it states a black background. The layer lies at its own size with its middle on `point`, or in the middle of the frame without one. Let go over the picture, the layer is selected, so its handles are there at once. Otherwise the new row is selected.
+
+**How a shot goes in.** `edit` applies to a row on V1.
+
+- `insert`, the default, puts the shot at the nearest cut where the frame is inside a shot, and at the frame itself in a gap or after the last shot. Every row that starts there or later moves by the length of the shot, as a ripple moves them. A row that spans the cut on another track stays.
+- `overwrite` puts the shot on the frame. A shot under it loses its end, loses its start with its in-point moved, is removed, or is split in two around it. Camera cuts follow their shot through each. No other track changes.
+
+An overlay or a sound starts where the shot beside it lands, or on the frame without one. It never covers another: where its track is taken it lands on the nearest free one, as a slide does.
+
+**Length.** A movie, a sound and a composition come in whole unless `length` is shorter. Artwork and an image last `length`, or five seconds, which is the default for a still in Premiere and Resolve.
+
+**Scope and clock.** The rows go into the index of `scope`, a use of a composition, or of the scope the editor shows. `frame` counts on that index's clock. A path inside a new row or a new artwork file is written from the folder it is in.
+
+**Import.** A file from outside the film is copied into `assets/` under the opened folder, so the folder stays one unit that can be moved. The same file brought in twice is one file, and another file of that name gets a number. With `link`, nothing is copied and the row names the file where it is. A file already under the opened folder is used in place. Import is not part of the edit: undo does not remove the copy.
+
+**New files in the draft.** An artwork file a drop creates is part of the working edit. It is written by `save` and not before. Undo takes the row and the file out together. A file that was saved and then undone stays on disk, unused.
+
+### Removing clips and layers
+
+One command takes clips and layers out as one edit. What it does to the film around a shot is the request's choice, because the editors differ, and a host maps its keys onto the two flags. [Command](../engine/src/editor/remove.rs) · [Row edit](../engine/src/project/rows.rs) · [Layer cut](../engine/src/project/xml/site.rs) · [Headless tests](../engine/tests/editor_remove.rs)
+
+| Editor | Delete | With Shift, or Option in Premiere |
+| --- | --- | --- |
+| Final Cut Pro | Closes the gap, and connected clips go with their clip | Leaves a gap, and they stay over it |
+| Premiere and Resolve | Leaves a gap | Closes the gap, and removes nothing on another track |
+
+**A clip.** Its row leaves the index with the comment lines directly above it and, for a shot, its camera cuts. A row inside a use of a composition leaves that composition's index, so it is gone from every use.
+
+- With `close`, each row moves earlier by the length of every removed shot that ends at or before its start. An overlay or a sound that moves onto a taken track lands on a free one, as a ripple does. One that started under the removed shot keeps its film frames.
+- With `attached`, an overlay or a sound that starts under a removed shot is removed too. This is the rule a ripple already uses for what belongs to a shot.
+- An overlay or a sound goes alone. Neither flag changes that.
+
+**A layer.** It is cut out of its artwork file with everything inside it, so it is gone from every use of that artwork. Where the element stands alone on its lines the lines go too, and every other byte stays. A group named together with one of its children goes once.
+
+**The one layer of an overlay.** Artwork with no layers and no background shows nothing. Where a layer's removal would leave that and one row places the artwork, the row is removed in place of the layer. So Delete on a picture that was dropped on the viewer takes its clip away. Artwork placed more than once keeps its rows and loses the layer.
+
+**Files.** An artwork file that the working edit created and never saved leaves the draft with its last row, so a drop followed by a delete leaves nothing to save. A file on disk stays, and is listed to be placed again.
+
+**Afterwards.** Nothing is selected and the playhead stays, moved back only where the film got shorter. One undo restores everything the edit took.
+
+**Refused.** The last row of an index, since a composition needs one. A camera cut, which is changed by trimming its shot. A track, which is switched off. A layer that is not written in an artwork file. A result the reader does not accept, such as a layer another one refers to. The film stays as it was.
 
 ## History and writeback
 
