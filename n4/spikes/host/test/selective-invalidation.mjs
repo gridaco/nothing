@@ -24,8 +24,10 @@ test('a shared grade, a soundtrack gain and a camera cut invalidate only their o
   await cp(join(spikes, 'examples/signal-atlas'), project, {recursive: true});
   const session = await NativeSession.open(bin, project);
   try {
-    const peaks = session.document.peaks;
-    assert.ok(peaks.some(value => value > 0));
+    // Each sound placement has its own waveform, by its address.
+    const peaks = session.document.waveforms;
+    assert.deepEqual(Object.keys(peaks), ['A1:reprise@128', 'A1:score@0']);
+    for (const wave of Object.values(peaks)) assert.ok(wave.some(value => value > 0));
     const before = new Map();
     for (const frame of [42, 140, 64]) before.set(frame, digest(await session.seek(frame)));
     const samples = [[firstPrint, 42], ['V2:transmission@0', 42], ['V1:analysis@64', 64],
@@ -50,7 +52,7 @@ test('a shared grade, a soundtrack gain and a camera cut invalidate only their o
     const byPath = entries => [...entries].sort((a,b) => a.path.localeCompare(b.path));
     assert.deepEqual(byPath(graded.change.timeline.occurrences), byPath(affected));
     assert.deepEqual(byPath(graded.change.timeline.thumbnails), byPath(affected));
-    assert.deepEqual(graded.peaks, peaks);
+    assert.deepEqual(graded.waveforms, peaks);
     assert.notEqual(digest(graded.parked), before.get(42));
     const afterGrade = await session.stats();
     assert.equal(afterGrade.audioPreparations, initial.audioPreparations);
@@ -88,7 +90,8 @@ test('a shared grade, a soundtrack gain and a camera cut invalidate only their o
     assert.deepEqual(muted.change.damage, {picture: none, audio: ranges([128, 192])});
     assert.deepEqual(muted.change.timeline, {kind:'known', occurrences:[occurrence('A1:reprise@128', [128, 192])], thumbnails:[]});
     assert.equal(digest(muted.parked), reprise);
-    assert.notDeepEqual(muted.peaks, peaks);
+    assert.deepEqual(muted.waveforms['A1:score@0'], peaks['A1:score@0']);
+    assert.ok(muted.waveforms['A1:reprise@128'].every(value => value === 0));
     const afterGain = await session.stats();
     assert.equal(afterGain.audioPreparations, afterGrade.audioPreparations + 1);
     assert.equal(digest(await session.seek(64)), gap);
@@ -110,7 +113,7 @@ test('a shared grade, a soundtrack gain and a camera cut invalidate only their o
     assert.notEqual(digest(camera.parked), reprise);
     const oracle = await NativeSession.open(bin, project);
     try {
-      assert.deepEqual(muted.peaks, oracle.document.peaks);
+      assert.deepEqual(muted.waveforms, oracle.document.waveforms);
       for (const frame of [139, 140, 141]) {
         const pixels = digest(await session.seek(frame));
         assert.equal(pixels, digest(await oracle.seek(frame)));

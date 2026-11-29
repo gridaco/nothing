@@ -494,6 +494,21 @@ pub(super) fn raster_envelope(path: &NativePath) -> Result<super::RasterEnvelope
     raster_box(bounds).map(super::RasterEnvelope::fixed)
 }
 
+/// The line an editor traces to say where a path is: its geometry, or for an
+/// unfilled stroke drawn part of the way, the part that is drawn.
+#[cfg(feature = "host-audio")]
+pub(crate) fn contour(path: &NativePath) -> Result<SkPath> {
+    let source = geometry(&path.d)?;
+    let interval = path.interval()?;
+    if path.fill.is_some() || interval == [0., 1.] {
+        return Ok(source);
+    }
+    if interval[0] >= interval[1] {
+        return Ok(SkPath::new());
+    }
+    MeasuredPath::from_geometry(source)?.segment(interval)
+}
+
 pub(crate) fn validate_path(path: &NativePath) -> Result<()> {
     raster_bounds(path).map(|_| ())
 }

@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
-  EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, Picture,
+  EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudView, Picture,
   PlaybackSample, ReopenedDocument, RevisionChange, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
@@ -53,18 +53,19 @@ function layer(value: unknown): boolean {
 }
 
 function document(fields: Json): ViewerDocument {
-  const { size, snapshot, peaks } = fields;
-  if (fields.protocol !== 4 || typeof fields.sessionId !== 'string' || !fields.sessionId || !Array.isArray(size) || size.length !== 2 ||
+  const { size, snapshot, waveforms } = fields;
+  if (fields.protocol !== 5 || typeof fields.sessionId !== 'string' || !fields.sessionId || !Array.isArray(size) || size.length !== 2 ||
       !object(snapshot) || !Array.isArray(snapshot.fps) || snapshot.fps.length !== 2 ||
       !Array.isArray(snapshot.placements) || !snapshot.placements.every(placement) || !object(snapshot.definitions) ||
       !Object.values(snapshot.definitions).every(d => object(d) && Array.isArray(d.layers) && d.layers.every(layer)) ||
-      typeof snapshot.name !== 'string' || !Array.isArray(peaks) || peaks.some(v => !Number.isFinite(v)))
+      typeof snapshot.name !== 'string' || !object(waveforms) ||
+      !Object.values(waveforms).every(peaks => Array.isArray(peaks) && peaks.every(v => Number.isFinite(v))))
     throw new Error('Invalid N4 host handshake or inspection');
   const width = integer(size[0], 'width', 8192), height = integer(size[1], 'height', 8192);
   if (!width || !height || !integer(snapshot.duration, 'duration') ||
       snapshot.fps.some(v => !integer(v, 'fps'))) throw new Error('Empty N4 project profile');
   return { sessionId: fields.sessionId, revision: integer(fields.revision, 'revision'), size: [width, height],
-    snapshot: snapshot as unknown as ViewerDocument['snapshot'], peaks,
+    snapshot: snapshot as unknown as ViewerDocument['snapshot'], waveforms: waveforms as ViewerDocument['waveforms'],
     ...(fields.editable === true && { editable: true as const }) };
 }
 
@@ -122,7 +123,8 @@ function isRevisionChange(value: unknown, snapshot: ViewerDocument['snapshot']):
     for (const item of items) {
       if (!object(item) || typeof item.path !== 'string' || seen.has(item.path)) return false;
       const p = placements.get(item.path);
-      if (!p || (thumbnails && p.track !== 'V1' && p.track !== 'V2') ||
+      // Every video track has filmstrips: the picture and each overlay track.
+      if (!p || (thumbnails && !/^V[1-9]\d*$/.test(p.track)) ||
           !validRanges(item.ranges, p.project[0], p.project[1])) return false;
       seen.add(item.path);
     }
@@ -165,7 +167,9 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
     return false;
   const { selection, selections, selectionSource, hud, marquee, hover, placementMove } = value;
   if (placementMove !== null && !(object(placementMove) && typeof placementMove.occurrence === 'string' &&
-      ['slide', 'reorder', 'trim'].includes(String(placementMove.kind)) &&
+      ['slide', 'reorder', 'trim', 'ripple', 'roll'].includes(String(placementMove.kind)) &&
+      (placementMove.edge === undefined || placementMove.edge === 'start' || placementMove.edge === 'end') &&
+      typeof placementMove.track === 'string' &&
       Number.isSafeInteger(placementMove.from) && Array.isArray(placementMove.range) &&
       placementMove.range.length === 2 && placementMove.range.every(Number.isSafeInteger) &&
       0 <= placementMove.range[0] && placementMove.range[0] <= placementMove.range[1]))
@@ -434,15 +438,16 @@ export class NativeSession implements ViewerBridge {
     }
   }
 
-  async hud(revision: number, frame: number): Promise<HudSample> {
+  async hud(revision: number, frame: number, view?: HudView): Promise<HudSample> {
     const doc = this.document;
     if (!doc.editable) throw new Error('Editor HUD is unavailable');
-    const reply = await this.request('hud', { revision, frame });
+    const surface = view?.size ?? doc.size;
+    const reply = await this.request('hud', { revision, frame, ...(view && { view }) });
     const hudVersion = integer(reply.fields.hudVersion, 'HUD version');
     if (reply.fields.empty === true && !reply.rgba) return { hudVersion, tile: null };
     const tile = picture(reply, integer(reply.fields.generation, 'generation'), frame);
     const x = integer(reply.fields.x, 'HUD x'), y = integer(reply.fields.y, 'HUD y');
-    if (tile.revision !== revision || tile.width + x > doc.size[0] || tile.height + y > doc.size[1])
+    if (tile.revision !== revision || tile.width + x > surface[0] || tile.height + y > surface[1])
       throw new Error('Host returned a mismatched HUD tile');
     return { hudVersion, tile: { ...tile, x, y } };
   }

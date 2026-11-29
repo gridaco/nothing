@@ -66,5 +66,46 @@ fn public_root_overlay_edit_preserves_nested_artwork_and_round_trips() -> Result
     assert!(!state.dirty && !state.can_undo);
     assert_eq!(reopened.render(0, 42)?.rgba, edited.rgba);
     assert_eq!(reopened.render(0, 86)?.rgba, gap.rgba);
+
+    // Every overlay and sound track has a switch. The picture track has none.
+    let switches: Vec<_> = state
+        .tracks
+        .iter()
+        .map(|lane| (lane.track.as_str(), lane.editable))
+        .collect();
+    assert_eq!(switches, [("A1", true), ("V1", false), ("V2", true)]);
+    let muted = reopened.dispatch(EditorCommand::SetTrackEnabled {
+        revision: 0,
+        scope: "root".into(),
+        track: "A1".into(),
+        enabled: false,
+    })?;
+    assert_eq!(
+        muted["change"]["damage"],
+        json!({"picture": {"kind": "none"}, "audio": {"kind": "all"}})
+    );
+    let inspection = reopened.dispatch(EditorCommand::Inspect)?;
+    let sounds: Vec<_> = inspection["placements"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|placement| placement["track"] == "A1")
+        .map(|placement| placement["enabled"].clone())
+        .collect();
+    assert_eq!(sounds, [json!(false), json!(false)]);
+    reopened.dispatch(EditorCommand::Save { revision: 1 })?;
+    assert_eq!(
+        fs::read_to_string(&master)?,
+        format!("{header}\ntrack V2 off\ntrack A1 off\n{body}")
+    );
+    let refused = reopened
+        .dispatch(EditorCommand::SetTrackEnabled {
+            revision: 1,
+            scope: "root".into(),
+            track: "V1".into(),
+            enabled: false,
+        })
+        .unwrap_err();
+    assert_eq!(refused.code, "unsupportedTrack");
     Ok(())
 }

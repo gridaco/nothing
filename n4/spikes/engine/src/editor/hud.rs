@@ -1,56 +1,143 @@
-//! Rasterize the selection outline independently of the film picture.
-use super::{LayerGeometry, Visibility};
+//! Rasterize the selection outline independently of the film picture. A host
+//! draws its own pointer gestures, such as the marquee.
+//!
+//! The outline is drawn in the pixels of the surface that shows it, so a line
+//! keeps its width and stays sharp however far the picture is zoomed.
+use super::{LayerGeometry, Mark, Outline, Visibility};
 use anyhow::{Context, Result, ensure};
+use serde::Deserialize;
 use skia_safe::{
-    AlphaType, Canvas, Color, ColorType, ImageInfo, Paint, PathBuilder, Rect, paint, surfaces,
+    AlphaType, Canvas, Color, ColorType, ImageInfo, Matrix, Paint, Path, PathBuilder, paint,
+    surfaces,
 };
 use std::sync::Arc;
 
 pub struct HudImage {
+    /// Where the tile sits on the surface of its view.
     pub origin: [u32; 2],
     pub size: [u32; 2],
     /// Straight RGBA8 for a host's transparent presentation surface.
     pub rgba: Arc<Vec<u8>>,
 }
 
-type Quad = [[f64; 2]; 4];
-
-fn outline_quad(geometry: &LayerGeometry) -> Option<Quad> {
-    geometry.composition_quad.filter(|_| {
-        matches!(
-            geometry.visibility,
-            Visibility::Visible | Visibility::Indeterminate
-        )
-    })
+/// Where a host shows the picture on its own surface. The host owns zoom and
+/// pan. It reports the result here with each request and the session keeps none of it.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct View {
+    /// Surface pixels for one picture pixel.
+    pub scale: f64,
+    /// Where the corner of the picture lands on the surface.
+    pub origin: [f64; 2],
+    /// The surface in pixels. A tile never leaves it.
+    pub size: [u32; 2],
+    /// Surface pixels for one point of line width: two on a dense display.
+    #[serde(default = "View::plain")]
+    pub density: f64,
 }
 
+impl View {
+    /// The longest side of a surface. It bounds the memory of one tile.
+    pub const LIMIT: u32 = 16_384;
+
+    fn plain() -> f64 {
+        1.
+    }
+
+    /// The picture at its own size: one surface pixel for each picture pixel.
+    pub fn picture(size: [u32; 2]) -> Self {
+        Self {
+            scale: 1.,
+            origin: [0.; 2],
+            size,
+            density: 1.,
+        }
+    }
+
+    pub fn check(&self) -> Result<()> {
+        ensure!(
+            self.scale.is_finite() && self.scale > 0.,
+            "scale is the positive number of surface pixels for one picture pixel"
+        );
+        ensure!(
+            self.origin.iter().all(|v| v.is_finite()),
+            "origin is where the picture's corner lands on the surface"
+        );
+        ensure!(
+            self.size
+                .iter()
+                .all(|&side| (1..=Self::LIMIT).contains(&side)),
+            "size is the surface in pixels, at most {} on a side",
+            Self::LIMIT
+        );
+        ensure!(
+            self.density.is_finite() && (0.25..=16.).contains(&self.density),
+            "density is the number of surface pixels for one point"
+        );
+        Ok(())
+    }
+
+    fn place(&self, [x, y]: [f64; 2]) -> [f64; 2] {
+        [
+            x * self.scale + self.origin[0],
+            y * self.scale + self.origin[1],
+        ]
+    }
+
+    fn matrix(&self) -> Matrix {
+        let (scale, [x, y]) = (self.scale as f32, self.origin);
+        Matrix::new_all(scale, 0., x as f32, 0., scale, y as f32, 0., 0., 1.)
+    }
+}
+
+fn outline_of(geometry: &LayerGeometry) -> Option<&Outline> {
+    geometry
+        .outline
+        .as_ref()
+        .filter(|outline| !outline.showing.is_empty())
+        .filter(|_| {
+            matches!(
+                geometry.visibility,
+                Visibility::Visible | Visibility::Indeterminate
+            )
+        })
+}
+
+/// A selected layer shows its box and the marks of its kind. A hovered layer
+/// shows its marks, or its box where it has none, in a lighter line.
 pub fn render_selection(
     geometries: &[LayerGeometry],
-    marquee: Option<[f64; 4]>,
     hovered: Option<&LayerGeometry>,
-    canvas: [u32; 2],
+    view: &View,
 ) -> Result<Option<HudImage>> {
-    let selected: Vec<_> = geometries.iter().filter_map(outline_quad).collect();
-    let hover = hovered.and_then(outline_quad);
-    let rectangle = marquee.map(|[l, t, r, b]| [[l, t], [r, t], [r, b], [l, b]]);
-    if selected.is_empty() && hover.is_none() && rectangle.is_none() {
+    view.check()?;
+    let selected: Vec<_> = geometries.iter().filter_map(outline_of).collect();
+    let hover = hovered.and_then(outline_of);
+    if selected.is_empty() && hover.is_none() {
         return Ok(None);
     }
-    let quads = selected.iter().chain(hover.iter()).chain(rectangle.iter());
+    let corners = || {
+        selected
+            .iter()
+            .chain(hover.iter())
+            .flat_map(|outline| outline.showing.iter())
+            .map(|&corner| view.place(corner))
+    };
     ensure!(
-        quads.clone().flatten().flatten().all(|v| v.is_finite()),
+        corners().flatten().all(|v| v.is_finite()),
         "invalid HUD geometry"
     );
     let mut origin = [0; 2];
     let mut size = [0; 2];
-    // Leave room for the outline and its antialiasing, then clip to the picture.
+    // Leave room for the outline and its antialiasing, then clip to the surface.
+    let room = (4. * view.density).ceil();
     for axis in 0..2 {
-        let extent = quads.clone().flatten().map(|p| p[axis]);
+        let extent = corners().map(|p| p[axis]);
         let low = extent.clone().fold(f64::INFINITY, f64::min);
         let high = extent.fold(f64::NEG_INFINITY, f64::max);
-        let limit = f64::from(canvas[axis]);
-        let start = (low.floor() - 4.).clamp(0., limit) as u32;
-        let end = (high.ceil() + 4.).clamp(0., limit) as u32;
+        let limit = f64::from(view.size[axis]);
+        let start = (low.floor() - room).clamp(0., limit) as u32;
+        let end = (high.ceil() + room).clamp(0., limit) as u32;
         if end <= start {
             return Ok(None);
         }
@@ -62,29 +149,18 @@ pub fn render_selection(
     let mut surface = surfaces::raster(&info, None, None).context("allocate selection outline")?;
     let raster = surface.canvas();
     raster.clear(Color::TRANSPARENT);
-    if let Some(quad) = hover {
-        outline(raster, quad, origin, true);
+    raster.translate((-(origin[0] as f32), -(origin[1] as f32)));
+    let pen = |line: Line| Pen::new(line, view);
+    if let Some(outline) = hover {
+        if outline.marks.is_empty() {
+            pen(Line::HOVER).polygon(raster, &outline.showing, true);
+        } else {
+            pen(Line::HOVER).marks(raster, outline);
+        }
     }
-    for quad in selected {
-        outline(raster, quad, origin, false);
-    }
-    if let Some([l, t, r, b]) = marquee {
-        let x = f64::from(origin[0]);
-        let y = f64::from(origin[1]);
-        let rect = Rect::new(
-            (l - x) as f32,
-            (t - y) as f32,
-            (r - x) as f32,
-            (b - y) as f32,
-        );
-        let mut paint = Paint::default();
-        paint.set_anti_alias(true);
-        paint.set_color(Color::from_argb(38, 108, 174, 247));
-        raster.draw_rect(rect, &paint);
-        paint.set_style(paint::Style::Stroke);
-        paint.set_stroke_width(1.5);
-        paint.set_color(Color::from_rgb(170, 210, 245));
-        raster.draw_rect(rect, &paint);
+    for outline in selected {
+        pen(Line::SELECTED).polygon(raster, &outline.showing, true);
+        pen(Line::MARK).marks(raster, outline);
     }
 
     let row_bytes = size[0] as usize * 4;
@@ -101,36 +177,124 @@ pub fn render_selection(
     }))
 }
 
-fn outline(raster: &Canvas, quad: Quad, origin: [u32; 2], hover: bool) {
-    let mut path = PathBuilder::new();
-    for (index, [x, y]) in quad.into_iter().enumerate() {
-        let point = (
-            (x - f64::from(origin[0])) as f32,
-            (y - f64::from(origin[1])) as f32,
-        );
-        if index == 0 {
-            path.move_to(point);
-        } else {
-            path.line_to(point);
+/// A light line over a dark one, so it reads on any picture. Widths are in
+/// points, so a line is as wide on the screen at every zoom.
+#[derive(Clone, Copy)]
+struct Line {
+    width: f64,
+    /// The dark line shows this far on each side of the light one.
+    halo: f64,
+    alpha: u8,
+    shade: u8,
+}
+
+impl Line {
+    const SELECTED: Self = Self {
+        width: 1.5,
+        halo: 0.75,
+        alpha: 255,
+        shade: 192,
+    };
+    const MARK: Self = Self {
+        width: 1.,
+        halo: 0.75,
+        alpha: 255,
+        shade: 160,
+    };
+    const HOVER: Self = Self {
+        width: 1.,
+        halo: 0.75,
+        alpha: 192,
+        shade: 122,
+    };
+}
+
+/// A line made ready for one view: whole surface pixels wide, and placed so
+/// that a straight edge fills whole pixels.
+struct Pen<'a> {
+    view: &'a View,
+    line: Line,
+    width: f32,
+    under: f32,
+    /// A line an odd number of pixels wide runs through the middle of a pixel.
+    nudge: f64,
+}
+
+impl<'a> Pen<'a> {
+    fn new(line: Line, view: &'a View) -> Self {
+        let whole = |points: f64| (points * view.density).round().max(1.);
+        let (width, halo) = (whole(line.width), whole(line.halo));
+        Self {
+            view,
+            line,
+            width: width as f32,
+            under: (width + 2. * halo) as f32,
+            nudge: if width % 2. == 1. { 0.5 } else { 0. },
         }
     }
-    path.close();
-    let path = path.detach();
-    let mut paint = Paint::default();
-    paint.set_anti_alias(true);
-    paint.set_style(paint::Style::Stroke);
-    paint.set_stroke_join(paint::Join::Round);
-    paint.set_stroke_width(if hover { 3. } else { 4. });
-    paint.set_color(Color::from_argb(if hover { 122 } else { 192 }, 14, 26, 43));
-    raster.draw_path(&path, &paint);
-    paint.set_stroke_width(if hover { 1. } else { 2. });
-    paint.set_color(Color::from_argb(
-        if hover { 192 } else { 255 },
-        170,
-        210,
-        245,
-    ));
-    raster.draw_path(&path, &paint);
+
+    /// Straight edges, with each corner moved to the nearest pixel.
+    fn polygon(&self, raster: &Canvas, points: &[[f64; 2]], closed: bool) {
+        let snap = |v: f64| (v - self.nudge).round() + self.nudge;
+        let placed: Vec<_> = points
+            .iter()
+            .map(|&point| self.view.place(point).map(snap))
+            .collect();
+        self.stroke(raster, &polygon(&placed, closed));
+    }
+
+    /// The marks of a layer's kind, drawn only where its ancestors let it show.
+    fn marks(&self, raster: &Canvas, outline: &Outline) {
+        if outline.marks.is_empty() {
+            return;
+        }
+        let window: Vec<_> = outline
+            .window
+            .iter()
+            .map(|&corner| self.view.place(corner))
+            .collect();
+        raster.save();
+        raster.clip_path(&polygon(&window, true), None, true);
+        for mark in &outline.marks {
+            match mark {
+                Mark::Contour { d } => {
+                    if let Some(path) = Path::from_svg(d) {
+                        self.stroke(raster, &path.with_transform(&self.view.matrix()));
+                    }
+                }
+                Mark::Baseline { from, to } => self.polygon(raster, &[*from, *to], false),
+            }
+        }
+        raster.restore();
+    }
+
+    fn stroke(&self, raster: &Canvas, path: &Path) {
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true);
+        paint.set_style(paint::Style::Stroke);
+        paint.set_stroke_join(paint::Join::Round);
+        paint.set_stroke_width(self.under);
+        paint.set_color(Color::from_argb(self.line.shade, 14, 26, 43));
+        raster.draw_path(path, &paint);
+        paint.set_stroke_width(self.width);
+        paint.set_color(Color::from_argb(self.line.alpha, 170, 210, 245));
+        raster.draw_path(path, &paint);
+    }
+}
+
+fn polygon(points: &[[f64; 2]], closed: bool) -> Path {
+    let mut path = PathBuilder::new();
+    for (index, &[x, y]) in points.iter().enumerate() {
+        if index == 0 {
+            path.move_to((x as f32, y as f32));
+        } else {
+            path.line_to((x as f32, y as f32));
+        }
+    }
+    if closed {
+        path.close();
+    }
+    path.detach()
 }
 
 #[cfg(test)]
@@ -138,9 +302,9 @@ mod tests {
     use super::*;
     use crate::editor::LayerRef;
 
-    #[test]
-    fn selection_outline_is_tight_and_has_a_transparent_interior() -> Result<()> {
-        let mut geometry = LayerGeometry {
+    fn boxed(quad: [[f64; 2]; 4], marks: Vec<Mark>, window: [f64; 4]) -> LayerGeometry {
+        let [l, t, r, b] = window;
+        LayerGeometry {
             target: LayerRef {
                 occurrence: "V2:card@0".into(),
                 layers: vec![0],
@@ -149,21 +313,124 @@ mod tests {
             local_frame: Some(0),
             local_bounds: None,
             local_to_composition: None,
-            composition_quad: Some([[10., 5.], [30., 5.], [30., 20.], [10., 20.]]),
+            composition_quad: Some(quad),
             clips: Vec::new(),
-        };
-        let image =
-            render_selection(std::slice::from_ref(&geometry), None, None, [32, 24])?.unwrap();
+            outline: Some(Outline {
+                showing: quad.to_vec(),
+                marks,
+                window: vec![[l, t], [r, t], [r, b], [l, b]],
+            }),
+        }
+    }
+
+    fn pixel(image: &HudImage, x: usize, y: usize) -> [u8; 4] {
+        let offset = (y * image.size[0] as usize + x) * 4;
+        image.rgba[offset..offset + 4].try_into().unwrap()
+    }
+
+    #[test]
+    fn selection_outline_is_tight_and_has_a_transparent_interior() -> Result<()> {
+        let quad = [[10., 5.], [30., 5.], [30., 20.], [10., 20.]];
+        let mut geometry = boxed(quad, Vec::new(), [0., 0., 32., 24.]);
+        let image = render_selection(
+            std::slice::from_ref(&geometry),
+            None,
+            &View::picture([32, 24]),
+        )?
+        .unwrap();
         assert_eq!(image.origin, [6, 1]);
         assert_eq!(image.size, [26, 23]);
-        let pixel = |x: usize, y: usize| {
-            let offset = (y * image.size[0] as usize + x) * 4;
-            &image.rgba[offset..offset + 4]
-        };
-        assert_eq!(pixel(14, 4), [170, 210, 245, 255]);
-        assert_eq!(pixel(14, 12), [0, 0, 0, 0]);
+        assert_eq!(pixel(&image, 14, 4), [170, 210, 245, 255]);
+        assert_eq!(pixel(&image, 14, 12), [0, 0, 0, 0]);
         geometry.visibility = Visibility::Disabled;
-        assert!(render_selection(&[geometry], None, None, [32, 24])?.is_none());
+        assert!(render_selection(&[geometry], None, &View::picture([32, 24]))?.is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn a_zoomed_view_keeps_the_line_as_wide_and_the_tile_on_the_surface() -> Result<()> {
+        let quad = [[10., 5.], [30., 5.], [30., 20.], [10., 20.]];
+        let geometry = boxed(quad, Vec::new(), [0., 0., 32., 24.]);
+        // A dense display shows the picture at five times its size, pushed left.
+        let view = View {
+            scale: 5.,
+            origin: [-80., 7.],
+            size: [60, 90],
+            density: 2.,
+        };
+        let image = render_selection(std::slice::from_ref(&geometry), None, &view)?.unwrap();
+        // The box lands on x -30..70 and y 32..107. The surface cuts three of its sides.
+        assert_eq!(image.origin, [0, 24]);
+        assert_eq!(image.size, [60, 66]);
+        // Its top edge is three pixels of line with two dark ones on each side.
+        let rows = |keep: fn([u8; 4]) -> bool| -> Vec<u32> {
+            (0..image.size[1])
+                .filter(|&y| keep(pixel(&image, 20, y as usize)))
+                .map(|y| y + image.origin[1])
+                .collect()
+        };
+        assert_eq!(rows(|pixel| pixel == [170, 210, 245, 255]), [31, 32, 33]);
+        assert_eq!(rows(|pixel| pixel[3] != 0), [29, 30, 31, 32, 33, 34, 35]);
+        // The same box in picture pixels has a line two pixels wide.
+        let plain = render_selection(&[geometry], None, &View::picture([32, 24]))?.unwrap();
+        let light = (0..plain.size[1] as usize)
+            .filter(|&y| pixel(&plain, 14, y) == [170, 210, 245, 255])
+            .count();
+        assert_eq!(light, 4);
+        for broken in [
+            View { scale: 0., ..view },
+            View {
+                size: [0, 90],
+                ..view
+            },
+            View {
+                size: [View::LIMIT + 1, 90],
+                ..view
+            },
+            View {
+                origin: [f64::NAN, 0.],
+                ..view
+            },
+            View {
+                density: 0.,
+                ..view
+            },
+        ] {
+            assert!(render_selection(&[], None, &broken).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn marks_say_what_a_layer_is_and_stop_where_it_stops_showing() -> Result<()> {
+        let quad = [[4., 4.], [60., 4.], [60., 28.], [4., 28.]];
+        let line = Mark::Baseline {
+            from: [8., 20.],
+            to: [56., 20.],
+        };
+        let curve = Mark::Contour {
+            d: "M8 10L56 10".into(),
+        };
+        // Its ancestors show the left half of the picture only.
+        let geometry = boxed(quad, vec![line, curve], [0., 0., 32., 32.]);
+        let lit = |image: &HudImage, x: usize, y: usize| pixel(image, x, y)[3] != 0;
+        let selected = render_selection(
+            std::slice::from_ref(&geometry),
+            None,
+            &View::picture([64, 32]),
+        )?
+        .unwrap();
+        assert_eq!(selected.origin, [0, 0]);
+        // The baseline and the contour are drawn inside the box, up to the window's edge.
+        assert!(lit(&selected, 20, 20) && lit(&selected, 20, 10));
+        assert!(!lit(&selected, 44, 20) && !lit(&selected, 44, 10));
+        assert!(!lit(&selected, 20, 15));
+        // The box itself is drawn in full: `showing` is already what is left of it.
+        assert!(lit(&selected, 44, 4));
+        // A hovered layer with marks shows them without its box.
+        let hovered = render_selection(&[], Some(&geometry), &View::picture([64, 32]))?.unwrap();
+        assert!(lit(&hovered, 20, 20) && lit(&hovered, 20, 10));
+        assert!(!lit(&hovered, 44, 4) && !lit(&hovered, 4, 16));
         Ok(())
     }
 }

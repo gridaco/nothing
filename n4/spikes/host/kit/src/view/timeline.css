@@ -135,8 +135,7 @@
   color: var(--n4-timeline-accent);
 }
 
-.n4-timeline-row[data-kind="property"],
-.n4-timeline-row[data-kind="mix"] {
+.n4-timeline-row[data-kind="property"] {
   color: #a1a1aa;
 }
 

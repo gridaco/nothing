@@ -32,7 +32,7 @@ export function exposeViewer(name = 'n4Viewer') {
     pause: g => ipcRenderer.invoke('n4.viewer.pause', g),
     presented: (f, g) => ipcRenderer.invoke('n4.viewer.presented', f, g),
     editor: command => ipcRenderer.invoke('n4.viewer.editor', command),
-    hud: (revision, frame) => ipcRenderer.invoke('n4.viewer.hud', revision, frame),
+    hud: (revision, frame, view) => ipcRenderer.invoke('n4.viewer.hud', revision, frame, ...(view === undefined ? [] : [view])),
   };
   contextBridge.exposeInMainWorld(name, bridge);
 }

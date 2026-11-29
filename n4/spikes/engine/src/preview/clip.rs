@@ -90,9 +90,9 @@ impl ClipThumbnails {
             (start..end).contains(&frame),
             "thumbnail frame is outside this placement"
         );
-        let scope = match placement.track.as_str() {
-            "V1" => Scope::Picture(placement.path.clone()),
-            "V2" => Scope::Overlay(placement.path.clone()),
+        let scope = match crate::project::lane(&placement.track) {
+            Some(crate::project::Lane::Picture) => Scope::Picture(placement.path.clone()),
+            Some(crate::project::Lane::Overlay(_)) => Scope::Overlay(placement.path.clone()),
             _ => bail!("only picture placements have thumbnails"),
         };
         Ok(self.submit(ClipFrame { frame, scope }))

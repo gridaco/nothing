@@ -6,7 +6,11 @@ export interface ViewerDocument {
   revision: number;
   size: [number, number];
   snapshot: Inspection;
-  peaks: number[];
+  /**
+   * The loudness of each sound placement, by its address: peaks from 0 to 255,
+   * spread evenly over the frames it plays.
+   */
+  waveforms: Record<string, number[]>;
   /** Present when this binding grants an editable native session. */
   editable?: true;
 }
@@ -75,13 +79,35 @@ export interface LayerGeometry {
     wipeRight?: number;
     empty: boolean;
   }>;
+  /** What the engine draws to point the layer out, in picture pixels. */
+  outline?: {
+    /** The layer's box where masks and wipes above it leave it showing. */
+    showing: [number, number][];
+    /** What says which kind of layer it is: the baselines of text, the edge of a vector shape. */
+    marks?: Array<
+      | { kind: 'contour'; d: string }
+      | { kind: 'baseline'; from: [number, number]; to: [number, number] }
+    >;
+  };
 }
 
-/** A V2 or A1 placement slides to a start or stops at an end. A V1 placement takes a position among the shots. */
+/**
+ * An overlay or a sound slides to a start, on `track` or where its own is taken on
+ * the nearest free one. A shot takes a position among the shots. A trimmed end takes
+ * an end, a trimmed start a start, and a rolled cut the frame it moves to.
+ */
 export type PlacementDestination =
-  | { start: number; index?: never; end?: never }
-  | { index: number; start?: never; end?: never }
-  | { end: number; start?: never; index?: never };
+  | { start: number; track?: string; index?: never; end?: never }
+  | { index: number; start?: never; end?: never; track?: never }
+  | { end: number; start?: never; index?: never; track?: never };
+/** The side of a placement an edit holds. */
+export type PlacementEdge = 'start' | 'end';
+/**
+ * What dragging an edge does to the rest of the film. A plain trim moves that
+ * edge alone. A ripple moves the film after a shot with it. A roll moves the cut
+ * between two touching shots.
+ */
+export type TrimMode = 'trim' | 'ripple' | 'roll';
 
 export interface EditorState {
   sessionId: string;
@@ -98,8 +124,12 @@ export interface EditorState {
   /** A slide in progress, in frames of the scope enclosing the placement. */
   placementMove: {
     /** A slide and a trim count frames of the enclosing scope. A reorder counts positions among its shots. */
-    kind: 'slide' | 'reorder' | 'trim';
+    kind: 'slide' | 'reorder' | TrimMode;
+    /** The edge a trim, a ripple or a roll holds. */
+    edge?: PlacementEdge;
     occurrence: string;
+    /** The track it is on now. A slide can land on another track of its kind. */
+    track: string;
     from: number;
     range: [number, number];
   } | null;
@@ -116,19 +146,25 @@ export type EditorCommand =
   | { op: 'clearSelection' }
   | { op: 'seek'; frame: number }
   | { op: 'enterScope'; revision: number; scope: string }
-  | { op: 'hitTest'; revision: number; frame: number; point: [number, number] }
-  | { op: 'selectAt'; revision: number; frame: number; point: [number, number] }
-  | { op: 'beginMarquee'; revision: number; frame: number; point: [number, number]; threshold?: number }
+  /**
+   * `pixel` is the size of one screen pixel in picture pixels. A command that carries it
+   * comes from a pointer, and the engine lets a near miss pick a slender layer.
+   */
+  | { op: 'hitTest'; revision: number; frame: number; point: [number, number]; pixel?: number }
+  | { op: 'selectAt'; revision: number; frame: number; point: [number, number]; pixel?: number }
+  | { op: 'beginMarquee'; revision: number; frame: number; point: [number, number]; threshold?: number; pixel?: number }
   | { op: 'updateMarquee'; revision: number; point: [number, number] }
   | { op: 'finishMarquee'; revision: number; point: [number, number] }
   | { op: 'cancelMarquee'; revision: number }
-  | { op: 'hoverAt'; revision: number; frame: number; point: [number, number] }
+  | { op: 'hoverAt'; revision: number; frame: number; point: [number, number]; pixel?: number }
   | { op: 'clearHover'; revision: number }
   | { op: 'layerGeometry'; revision: number; frame: number; layer: LayerRef }
   | { op: 'select'; revision: number; target: EditorTarget }
+  /** Several at once, the primary first. An empty list clears the selection. */
+  | { op: 'select'; revision: number; targets: EditorTarget[] }
   | { op: 'setTrackEnabled'; revision: number; scope: string; track: string; enabled: boolean }
-  | ({ op: 'movePlacement'; revision: number; occurrence: string } & PlacementDestination)
-  | { op: 'beginPlacementMove'; revision: number; occurrence: string; edge?: 'end' }
+  | ({ op: 'movePlacement'; revision: number; occurrence: string; edge?: PlacementEdge; mode?: TrimMode } & PlacementDestination)
+  | { op: 'beginPlacementMove'; revision: number; occurrence: string; edge?: PlacementEdge; mode?: TrimMode }
   | ({ op: 'updatePlacementMove'; revision: number } & PlacementDestination)
   | { op: 'finishPlacementMove'; revision: number }
   | { op: 'cancelPlacementMove'; revision: number }
@@ -158,7 +194,23 @@ export type EditorReply<C extends EditorCommand = EditorCommand> =
   | { result: EditorResult<C>; transition?: ReopenedDocument }
   | { error: { code: string; message: string } };
 
-/** An already rasterized, transparent region in picture coordinates. */
+/**
+ * Where a host shows the picture on its own surface, in the pixels of that
+ * surface. The engine draws an outline for this view, so a line keeps its
+ * width at every zoom.
+ */
+export interface HudView {
+  /** Surface pixels for one picture pixel. */
+  scale: number;
+  /** Where the picture's corner lands on the surface. */
+  origin: [number, number];
+  /** The surface in pixels. A tile never leaves it. */
+  size: [number, number];
+  /** Surface pixels for one point of line width: two on a dense display. */
+  density: number;
+}
+
+/** An already rasterized, transparent region of the view it was asked for, or of the picture without one. */
 export type HudTile = Picture & { x: number; y: number };
 export interface HudSample { hudVersion: number; tile: HudTile | null }
 
@@ -191,5 +243,5 @@ export interface ViewerBridge {
   pause(generation: number): Promise<void>;
   reopen(frame?: number): Promise<ReopenedDocument>;
   editor?<C extends EditorCommand>(command: C): Promise<EditorReply<C>>;
-  hud?(revision: number, frame: number): Promise<HudSample>;
+  hud?(revision: number, frame: number, view?: HudView): Promise<HudSample>;
 }

@@ -4,7 +4,7 @@
 
 use anyhow::Result;
 use n4_engine::AuthoringDocument;
-use n4_engine::editor::EditorSession;
+use n4_engine::editor::{EditorCommand, EditorSession, LayerRef};
 use std::{fs, sync::Arc};
 use tempfile::TempDir;
 
@@ -127,6 +127,47 @@ fn a_sound_reads_on_from_its_detail_and_the_inspection_reports_each_in_point() -
             panic!("{rows} should not load");
         };
         assert!(format!("{error:#}").contains(reason), "{rows}: {error:#}");
+    }
+    Ok(())
+}
+
+/// The outline of a selected layer is drawn where the painter draws the layer.
+#[test]
+fn the_outline_of_a_layer_follows_the_in_point_of_its_placement() -> Result<()> {
+    let dir = film("[0,12) V1 plate\n[5,10) V2 slider in 3\n[12,20) V1 shot in 4\n")?;
+    let mut session = EditorSession::open(&dir.path().join("composition.n4"))?;
+    for (occurrence, frame) in [("V2:slider@5", 7), ("V1:shot@12", 14)] {
+        let picture = session.render(0, frame)?;
+        let green: Vec<[u32; 2]> = (0..36)
+            .flat_map(|y| (0..64).map(move |x| [x, y]))
+            .filter(|&[x, y]| {
+                let at = (4 * (y * 64 + x)) as usize;
+                picture.rgba[at..at + 3] == [0, 255, 0]
+            })
+            .collect();
+        assert!(!green.is_empty(), "{occurrence} paints its dot");
+        let geometry = session.dispatch(EditorCommand::LayerGeometry {
+            revision: 0,
+            frame,
+            layer: LayerRef {
+                occurrence: occurrence.into(),
+                layers: vec![0],
+            },
+        })?;
+        let quad: Vec<[f64; 2]> = serde_json::from_value(geometry["compositionQuad"].clone())?;
+        for axis in 0..2 {
+            let low = quad.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min);
+            let high = quad
+                .iter()
+                .map(|p| p[axis])
+                .fold(f64::NEG_INFINITY, f64::max);
+            let first = green.iter().map(|p| p[axis]).min().unwrap();
+            let last = green.iter().map(|p| p[axis]).max().unwrap() + 1;
+            assert!(
+                (low - f64::from(first)).abs() <= 1. && (high - f64::from(last)).abs() <= 1.,
+                "{occurrence} axis {axis}: outline {low}..{high}, paint {first}..{last}"
+            );
+        }
     }
     Ok(())
 }

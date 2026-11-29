@@ -2,14 +2,15 @@
 mod geometry;
 pub mod hud;
 
-pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Visibility};
+pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 
 use crate::{
     AuthoringDocument, Frame, Project, RevisionChange,
     host::{PreparedSnapshot, Viewer},
     inspect::Inspection,
     project::{
-        Drafts, MovedPlacement, move_placement, reorder_placement, set_v2_enabled, trim_placement,
+        Drafts, Lane, MovedPlacement, Side, landing_track, lane, move_placement, move_to_track,
+        reorder_placement, ripple_trim, roll_cut, set_track_enabled, trim_placement, trim_start,
     },
     project_watch::{ProjectInputs, ProjectWatch},
     session::write_document,
@@ -60,20 +61,29 @@ pub enum EditorCommand {
         revision: u64,
         scope: String,
     },
+    /// With `pixel`, the size of one screen pixel in picture pixels, the point
+    /// comes from a pointer: a near miss of a slender layer still picks it.
+    /// Without it the point is exact.
     HitTest {
         revision: u64,
         frame: u32,
         point: [f64; 2],
+        #[serde(default)]
+        pixel: Option<f64>,
     },
     SelectAt {
         revision: u64,
         frame: u32,
         point: [f64; 2],
+        #[serde(default)]
+        pixel: Option<f64>,
     },
     HoverAt {
         revision: u64,
         frame: u32,
         point: [f64; 2],
+        #[serde(default)]
+        pixel: Option<f64>,
     },
     ClearHover {
         revision: u64,
@@ -83,6 +93,9 @@ pub enum EditorCommand {
         frame: u32,
         point: [f64; 2],
         threshold: Option<f64>,
+        /// For the click a drag below the threshold ends as.
+        #[serde(default)]
+        pixel: Option<f64>,
     },
     UpdateMarquee {
         revision: u64,
@@ -100,9 +113,14 @@ pub enum EditorCommand {
         frame: u32,
         layer: LayerRef,
     },
+    /// Replace the selection with one `target`, or with `targets` in the order
+    /// given, of which the first is the primary. An empty list clears it.
     Select {
         revision: u64,
-        target: Target,
+        #[serde(default)]
+        target: Option<Target>,
+        #[serde(default)]
+        targets: Option<Vec<Target>>,
     },
     ClearSelection,
     SetTrackEnabled {
@@ -111,15 +129,25 @@ pub enum EditorCommand {
         track: String,
         enabled: bool,
     },
-    /// Move a placement in its enclosing scope as one edit. A V2 or A1 placement
-    /// slides to `start` or stops at `end`. A V1 placement takes position `index`
-    /// among the shots.
+    /// Move a placement in its enclosing scope as one edit. An overlay or a sound
+    /// slides to `start`, on `track` or on the nearest free track of its kind. A
+    /// shot takes position `index` among the shots. With an `edge`, the placement
+    /// is trimmed there: its `end` moves, or its `start` moves and what it shows
+    /// stays on its film frames. Where two shots touch, the edge is their cut, and
+    /// the cut rolls.
     MovePlacement {
         revision: u64,
         occurrence: String,
         start: Option<u32>,
         index: Option<usize>,
         end: Option<u32>,
+        #[serde(default)]
+        edge: Option<Edge>,
+        /// With an edge: `trim`, `ripple` or `roll`. A plain trim where left out.
+        #[serde(default)]
+        mode: Option<TrimMode>,
+        #[serde(default)]
+        track: Option<String>,
     },
     /// A drag installs each position it visits and leaves one history entry.
     /// Name the `edge` to trim it. Without one the whole placement moves.
@@ -127,12 +155,16 @@ pub enum EditorCommand {
         revision: u64,
         occurrence: String,
         edge: Option<Edge>,
+        #[serde(default)]
+        mode: Option<TrimMode>,
     },
     UpdatePlacementMove {
         revision: u64,
         start: Option<u32>,
         index: Option<usize>,
         end: Option<u32>,
+        #[serde(default)]
+        track: Option<String>,
     },
     FinishPlacementMove {
         revision: u64,
@@ -220,24 +252,57 @@ pub struct EditorState {
 }
 
 /// The side of a placement a trim changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Edge {
+    Start,
     End,
+}
+
+/// What dragging an edge does to the rest of the film. The host chooses: an
+/// editor in the manner of Final Cut Pro ripples by default, one in the manner
+/// of Premiere or Resolve trims, and both roll on the cut itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TrimMode {
+    /// Only this edge moves. A shorter shot leaves a gap, and a longer one
+    /// stops at the next placement on its track.
+    #[default]
+    Trim,
+    /// The film after a shot moves with its edge, so no gap opens or closes.
+    Ripple,
+    /// The cut between two touching shots moves. One gets longer and the other shorter.
+    Roll,
 }
 
 /// A placement move in progress.
 #[derive(Debug, Clone, Serialize)]
 pub struct PlacementMoveState {
-    /// `slide` and `trim` count frames of the enclosing scope, a start or an end.
+    /// `slide`, `trim`, `ripple` and `roll` count frames of the enclosing scope.
     /// `reorder` counts positions among its shots.
     pub kind: &'static str,
+    /// The edge a trim, a ripple or a roll holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edge: Option<Edge>,
     /// Address of the placement in the working revision.
     pub occurrence: String,
-    /// Start or position before the gesture.
+    /// The track it is on in the working revision.
+    pub track: String,
+    /// Start, end, cut or position before the gesture.
     pub from: u32,
-    /// Inclusive starts that keep the lane disjoint and inside the picture, or positions.
+    /// The inclusive values the gesture can take.
     pub range: [u32; 2],
+    /// For a roll, the shot before the cut, as its index addresses it.
+    #[serde(skip)]
+    cut: Option<String>,
+    /// For a slide, the other placements of its kind in the scope: track and interval.
+    #[serde(skip)]
+    lanes: Vec<(String, [u32; 2])>,
+    /// The track the gesture began on, and for a slide the placement's length.
+    #[serde(skip)]
+    origin_track: String,
+    #[serde(skip)]
+    length: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -298,12 +363,15 @@ fn under(holder: &str, row: &str) -> String {
 fn move_row(
     draft: &Draft,
     site: &RowSite,
+    state: &PlacementMoveState,
     to: MoveTo,
+    track: Option<&str>,
+    stepping: bool,
 ) -> Result<(Draft, String, Vec<(String, String)>), EditorError> {
     let bytes = draft
         .get(&site.file)
         .ok_or_else(|| EditorError::new("operationFailed", "the index is not part of the edit"))?;
-    let moved = to.apply(bytes, &site.row)?;
+    let moved = to.apply(state, track, bytes, &site.row, stepping)?;
     let renamed = site
         .uses
         .iter()
@@ -316,7 +384,13 @@ fn move_row(
         .collect();
     let mut files = Drafts::clone(draft);
     files.insert(site.file.clone(), moved.bytes.into());
-    Ok((Arc::new(files), under(&site.holder, &moved.path), renamed))
+    // The row the gesture holds may be one of several the edit renamed.
+    let held = moved
+        .renamed
+        .iter()
+        .find(|(from, _)| *from == site.row)
+        .map_or(site.row.as_str(), |(_, to)| to.as_str());
+    Ok((Arc::new(files), under(&site.holder, held), renamed))
 }
 
 struct PlacementMove {
@@ -355,20 +429,59 @@ impl MoveTo {
         }
     }
 
-    /// The gesture that carries this destination.
-    fn kind(self) -> &'static str {
-        match self {
-            Self::Start(_) => "slide",
-            Self::Position(_) => "reorder",
-            Self::End(_) => "trim",
-        }
+    /// The edge a request names, or the one its value implies.
+    fn edge(self, edge: Option<Edge>) -> Option<Edge> {
+        edge.or(matches!(self, Self::End(_)).then_some(Edge::End))
     }
 
-    fn apply(self, rows: &[u8], occurrence: &str) -> Result<MovedPlacement, EditorError> {
-        match self {
-            Self::Start(start) => move_placement(rows, occurrence, start),
-            Self::Position(index) => reorder_placement(rows, occurrence, index),
-            Self::End(end) => trim_placement(rows, occurrence, end),
+    /// Rewrite the rows of one index for a gesture of this kind.
+    fn apply(
+        self,
+        state: &PlacementMoveState,
+        track: Option<&str>,
+        rows: &[u8],
+        row: &str,
+        stepping: bool,
+    ) -> Result<MovedPlacement, EditorError> {
+        let (cut, held) = (state.cut.as_deref(), state.edge);
+        match (state.kind, self, cut) {
+            ("slide", Self::Start(start), _) => match track {
+                Some(track) => move_to_track(rows, row, start, track),
+                None => move_placement(rows, row, start),
+            },
+            ("reorder", Self::Position(index), _) => reorder_placement(rows, row, index),
+            ("trim", Self::End(end), _) if held == Some(Edge::End) => {
+                trim_placement(rows, row, end)
+            }
+            ("trim", Self::Start(start), _) if held == Some(Edge::Start) => {
+                trim_start(rows, row, start)
+            }
+            ("ripple", Self::End(frame), _) if held == Some(Edge::End) => {
+                ripple_trim(rows, row, Side::End, frame)
+            }
+            ("ripple", Self::Start(frame), _) if held == Some(Edge::Start) => {
+                ripple_trim(rows, row, Side::Start, frame)
+            }
+            ("roll", Self::Start(frame) | Self::End(frame), Some(before)) => {
+                roll_cut(rows, before, frame)
+            }
+            _ => {
+                // A step of a gesture that takes another value is a bad request.
+                // A one-step move that names the wrong value does not fit the placement.
+                return Err(EditorError::new(
+                    if stepping {
+                        "invalidRequest"
+                    } else {
+                        "unsupportedPlacement"
+                    },
+                    match state.kind {
+                        "reorder" => "a V1 placement is reordered; supply an index",
+                        "trim" | "ripple" => "an end edge takes an end and a start edge a start",
+                        "roll" => "a cut takes the frame it moves to, as start or end",
+                        _ => "an overlay or a sound slides to a start",
+                    },
+                ));
+            }
         }
         .map_err(EditorError::operation)
     }
@@ -386,12 +499,24 @@ fn retarget(path: &mut String, renamed: &[(String, String)]) {
     }
 }
 
+/// The size of one screen pixel in picture pixels, as a pointer command reports it.
+fn screen_pixel(pixel: Option<f64>) -> Result<Option<f64>, EditorError> {
+    match pixel {
+        Some(size) if !size.is_finite() || size <= 0. => Err(EditorError::new(
+            "invalidRequest",
+            "pixel is the positive size of a screen pixel in picture pixels",
+        )),
+        pixel => Ok(pixel),
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Marquee {
     frame: u32,
     anchor: [f64; 2],
     point: [f64; 2],
     threshold: f64,
+    pixel: Option<f64>,
     dragging: bool,
 }
 
@@ -534,8 +659,20 @@ impl EditorSession {
     }
 
     /// Select a picture time independently of the transient scrub preview.
-    pub fn render_hud(&self, frame: u32) -> Result<Option<hud::HudImage>, EditorError> {
+    ///
+    /// `view` is where the host shows the picture. Without one the outline is
+    /// drawn in picture pixels.
+    pub fn render_hud(
+        &self,
+        frame: u32,
+        view: Option<&hud::View>,
+    ) -> Result<Option<hud::HudImage>, EditorError> {
         self.frame_in_project(frame)?;
+        let view = view
+            .copied()
+            .unwrap_or_else(|| hud::View::picture(self.project().size));
+        view.check()
+            .map_err(|error| EditorError::new("invalidRequest", format!("{error:#}")))?;
         let geometry = self
             .selections
             .iter()
@@ -544,18 +681,13 @@ impl EditorSession {
                 _ => None,
             })
             .collect::<Result<Vec<_>, _>>()?;
-        let marquee = self
-            .marquee
-            .filter(|gesture| gesture.frame == frame)
-            .and_then(Marquee::bounds);
         let hover = self
             .hover
             .as_ref()
             .filter(|(hover_frame, _)| *hover_frame == frame)
             .map(|(_, layer)| self.geometry(frame, layer))
             .transpose()?;
-        hud::render_selection(&geometry, marquee, hover.as_ref(), self.project().size)
-            .map_err(EditorError::operation)
+        hud::render_selection(&geometry, hover.as_ref(), &view).map_err(EditorError::operation)
     }
 
     fn project(&self) -> &Project {
@@ -574,23 +706,25 @@ impl EditorSession {
             .iter()
             .map(|placement| &placement.track)
             .collect();
-        // The overlay track of the film, or of the composition a use places.
+        // An overlay or a sound track of the film, or of the composition a use
+        // places, has a switch in that index.
         let document = &self.viewer.snapshot.document;
-        let v2_enabled = if scope == ROOT {
-            document.root_v2_enabled()
-        } else {
-            self.composition_of(scope)
-                .and_then(|key| document.composition_v2_enabled(key))
-        };
+        let composition = self.composition_of(scope);
         tracks
             .into_iter()
             .map(|track| {
-                let editable = track == "V2" && v2_enabled.is_some();
+                let enabled = if !lane(track).is_some_and(Lane::is_free) {
+                    None
+                } else if scope == ROOT {
+                    document.root_track_enabled(track)
+                } else {
+                    composition.and_then(|key| document.composition_track_enabled(key, track))
+                };
                 TrackState {
                     scope: scope.into(),
                     track: track.clone(),
-                    enabled: !editable || v2_enabled.unwrap_or(true),
-                    editable,
+                    enabled: enabled.unwrap_or(true),
+                    editable: enabled.is_some(),
                 }
             })
             .collect()
@@ -725,7 +859,12 @@ impl EditorSession {
         })
     }
 
-    fn hit_test(&self, frame: u32, point: [f64; 2]) -> Result<HitTest, EditorError> {
+    fn hit_test(
+        &self,
+        frame: u32,
+        point: [f64; 2],
+        pixel: Option<f64>,
+    ) -> Result<HitTest, EditorError> {
         self.frame_in_project(frame)?;
         geometry::hit_test(
             self.project(),
@@ -733,12 +872,18 @@ impl EditorSession {
             self.geometry_assets(),
             frame,
             point,
+            screen_pixel(pixel)?,
         )
         .map_err(EditorError::operation)
     }
 
-    fn select_at(&mut self, frame: u32, point: [f64; 2]) -> Result<(), EditorError> {
-        let hit = self.hit_test(frame, point)?;
+    fn select_at(
+        &mut self,
+        frame: u32,
+        point: [f64; 2],
+        pixel: Option<f64>,
+    ) -> Result<(), EditorError> {
+        let hit = self.hit_test(frame, point, pixel)?;
         if hit.hits.is_empty() && hit.indeterminate {
             return Err(EditorError::new(
                 "indeterminateHit",
@@ -765,7 +910,12 @@ impl EditorSession {
         }
     }
 
-    fn hover_at(&mut self, frame: u32, point: [f64; 2]) -> Result<(), EditorError> {
+    fn hover_at(
+        &mut self,
+        frame: u32,
+        point: [f64; 2],
+        pixel: Option<f64>,
+    ) -> Result<(), EditorError> {
         if self.marquee.is_some() {
             return Ok(());
         }
@@ -776,6 +926,7 @@ impl EditorSession {
             self.geometry_assets(),
             frame,
             point,
+            screen_pixel(pixel)?,
         )
         .map_err(EditorError::operation)?;
         self.change_hover(
@@ -801,8 +952,10 @@ impl EditorSession {
         frame: u32,
         point: [f64; 2],
         threshold: Option<f64>,
+        pixel: Option<f64>,
     ) -> Result<(), EditorError> {
         self.frame_in_project(frame)?;
+        let pixel = screen_pixel(pixel)?;
         let point = self.marquee_point(point)?;
         let threshold = threshold.unwrap_or(3.);
         if !threshold.is_finite() || threshold < 0. {
@@ -818,6 +971,7 @@ impl EditorSession {
             anchor: point,
             point,
             threshold,
+            pixel,
             dragging: false,
         });
         Ok(())
@@ -835,15 +989,17 @@ impl EditorSession {
         Ok(())
     }
 
-    fn finish_marquee(&mut self, point: [f64; 2]) -> Result<(), EditorError> {
-        let point = self.marquee_point(point)?;
+    fn finish_marquee(&mut self, released: [f64; 2]) -> Result<(), EditorError> {
+        let point = self.marquee_point(released)?;
         let Some(mut gesture) = self.marquee else {
             return Ok(());
         };
         self.cancel_marquee();
         gesture.move_to(point);
         let Some(area) = gesture.bounds() else {
-            return self.select_at(gesture.frame, point);
+            // A click is taken where it was made. Beside the picture it hits
+            // nothing, which lets go of the selection.
+            return self.select_at(gesture.frame, released, gesture.pixel);
         };
         let layers = geometry::marquee_hits(
             self.project(),
@@ -1027,14 +1183,15 @@ impl EditorSession {
         Ok(transition)
     }
 
-    fn toggle_v2(
+    fn toggle_track(
         &mut self,
         scope: &str,
         track: &str,
         enabled: bool,
     ) -> Result<EditResult, EditorError> {
-        // TODO(editor): Extend edits to V1 visibility. Distinguish authored
-        // audio mute from monitor mute.
+        // The switch is authored: it is saved in the index and export follows it,
+        // as a track's eye and mute do in Premiere and Resolve.
+        // TODO(editor): Switch V1. Add a monitor-only solo.
         let Some(lane) = self
             .tracks(scope)
             .into_iter()
@@ -1042,7 +1199,7 @@ impl EditorSession {
         else {
             return Err(EditorError::new(
                 "unsupportedTrack",
-                "the editor switches the V2 track of the film or of a composition",
+                "the editor switches an overlay or a sound track of the film or of a composition",
             ));
         };
         if lane.enabled == enabled {
@@ -1061,7 +1218,7 @@ impl EditorSession {
                 "the index is not part of the edit",
             ));
         };
-        let bytes = set_v2_enabled(current, enabled).map_err(EditorError::operation)?;
+        let bytes = set_track_enabled(current, track, enabled).map_err(EditorError::operation)?;
         let mut files = Drafts::clone(&self.working);
         files.insert(file, bytes.into());
         let previous = Arc::clone(&self.working);
@@ -1077,6 +1234,7 @@ impl EditorSession {
         &self,
         occurrence: &str,
         edge: Option<Edge>,
+        mode: TrimMode,
     ) -> Result<PlacementMoveState, EditorError> {
         let inspection = self.inspection();
         let Some(placement) = inspection.placement(occurrence) else {
@@ -1103,58 +1261,145 @@ impl EditorSession {
             None => (inspection.placements.as_slice(), inspection.duration),
         };
         let [start, end] = placement.local;
-        let lane = || {
+        let kind = lane(&placement.track);
+        let same_row = |other: &&crate::inspect::Placement| {
+            other.track == placement.track
+                && other.local == placement.local
+                && other.name == placement.name
+        };
+        // The row's own in-point. In a use that cuts its head, the placement's is later.
+        let inpoint = siblings
+            .iter()
+            .find(same_row)
+            .map_or(placement.inpoint, |row| row.inpoint);
+        let on_track = || {
             siblings
                 .iter()
                 .filter(|other| other.track == placement.track)
         };
-        let next = || {
-            lane()
-                .filter(|other| other.local[0] > start)
-                .map(|other| other.local[0])
-                .min()
-                .unwrap_or(duration)
+        // Where the placements beside it on its track stop and start.
+        let before = on_track()
+            .filter(|other| other.local[1] <= start)
+            .max_by_key(|other| other.local[1]);
+        let after = on_track()
+            .filter(|other| other.local[0] >= end)
+            .min_by_key(|other| other.local[0]);
+        let floor = before.map_or(0, |other| other.local[1]);
+        let ceiling = after.map_or(duration.max(end), |other| other.local[0]);
+        // A start can go no earlier than the first frame of what it shows.
+        let earliest = floor.max(start.saturating_sub(inpoint));
+        let row_address = |other: &crate::inspect::Placement| {
+            crate::inspect::Placement::address("", &other.track, &other.name, other.local[0])
         };
-        let (kind, from, range) = match (placement.track.as_str(), edge) {
-            // An end may reach the next placement on the lane or the end of the picture,
-            // and a sound no further than its source supplies.
-            ("V2" | "A1", Some(Edge::End)) => {
-                let last = self
-                    .source_end(occurrence, placement, duration)
-                    .map_or(next(), |limit| limit.min(next()));
-                ("trim", end, [start + 1, last.max(end)])
-            }
-            (_, Some(Edge::End)) => {
-                return Err(EditorError::new(
-                    "unsupportedPlacement",
-                    "the first editor slice trims the end of a V2 or A1 placement",
-                ));
-            }
-            ("V1", None) => {
-                let position = lane().take_while(|other| other.local[0] < start).count();
-                ("reorder", position as u32, [0, lane().count() as u32 - 1])
-            }
-            ("V2" | "A1", None) => {
-                let low = lane()
-                    .filter(|other| other.local[0] < start)
-                    .map(|other| other.local[1])
-                    .max()
-                    .unwrap_or(0);
-                let last = next().saturating_sub(end - start).max(low);
-                ("slide", start, [low, last])
-            }
-            _ => {
+        // The last end a use of a composition can have: it shows no more than there is.
+        let supply = |shot: &crate::inspect::Placement| {
+            let length = inspection
+                .definitions
+                .get(shot.definition.as_ref()?)?
+                .duration?;
+            Some(shot.local[0] + length.saturating_sub(shot.inpoint))
+        };
+        let (mut cut, mut lanes) = (None, Vec::new());
+        let no_cut = || {
+            EditorError::new(
+                "unsupportedPlacement",
+                "no shot touches this edge; a cut rolls between two touching shots",
+            )
+        };
+        let (kind, from, range) = match (kind, edge, mode) {
+            (Some(Lane::Camera) | None, ..) => {
                 return Err(EditorError::new(
                     "unsupportedPlacement",
                     "a camera cut does not move as a placement",
                 ));
             }
+            (Some(Lane::Picture), None, _) => {
+                let position = on_track().filter(|other| other.local[0] < start).count();
+                (
+                    "reorder",
+                    position as u32,
+                    [0, on_track().count() as u32 - 1],
+                )
+            }
+            // An overlay or a sound goes anywhere in its scope. Where its own track
+            // is taken, it lands on another.
+            (Some(Lane::Overlay(_) | Lane::Sound(_)), None, _) => {
+                let same_kind = |other: &&crate::inspect::Placement| {
+                    lane(&other.track).is_some_and(|other| {
+                        std::mem::discriminant(&other) == std::mem::discriminant(&kind.unwrap())
+                    })
+                };
+                lanes = siblings
+                    .iter()
+                    .filter(same_kind)
+                    .filter(|other| !same_row(other))
+                    .map(|other| (other.track.clone(), other.local))
+                    .collect();
+                let last = duration.max(end) - (end - start);
+                ("slide", start, [0, last])
+            }
+            // The cut between two touching shots rolls: one gets longer, the other
+            // shorter, and no picture leaves its film frame. It can be held from either side.
+            (Some(Lane::Picture), Some(Edge::End), TrimMode::Roll) => {
+                let Some(next) = after.filter(|next| next.local[0] == end) else {
+                    return Err(no_cut());
+                };
+                cut = Some(row_address(placement));
+                let low = (start + 1).max(end.saturating_sub(next.inpoint));
+                let high =
+                    supply(placement).map_or(next.local[1] - 1, |most| most.min(next.local[1] - 1));
+                ("roll", end, [low.min(end), high.max(end)])
+            }
+            (Some(Lane::Picture), Some(Edge::Start), TrimMode::Roll) => {
+                let Some(last) = before.filter(|last| last.local[1] == start) else {
+                    return Err(no_cut());
+                };
+                cut = Some(row_address(last));
+                let low = (last.local[0] + 1).max(start.saturating_sub(inpoint));
+                let high = supply(last).map_or(end - 1, |most| most.min(end - 1));
+                ("roll", start, [low.min(start), high.max(start)])
+            }
+            // A ripple moves the film after the shot with its edge. The end goes
+            // as far as the shot has pictures. The start counts the frames that
+            // come off the head, back to the first frame the shot has.
+            (Some(Lane::Picture), Some(Edge::End), TrimMode::Ripple) => {
+                let last = supply(placement).map_or(duration.max(end), |most| most);
+                ("ripple", end, [start + 1, last.max(end)])
+            }
+            (Some(Lane::Picture), Some(Edge::Start), TrimMode::Ripple) => {
+                ("ripple", start, [start.saturating_sub(inpoint), end - 1])
+            }
+            (_, Some(_), TrimMode::Ripple | TrimMode::Roll) => {
+                return Err(EditorError::new(
+                    "unsupportedPlacement",
+                    "an overlay or a sound is trimmed; a ripple or a roll edits the shots",
+                ));
+            }
+            // A plain trim moves one edge. An end may reach the next placement on
+            // its track or the end of the scope, and a sound no further than its
+            // source supplies.
+            (_, Some(Edge::End), TrimMode::Trim) => {
+                let last = self
+                    .source_end(occurrence, placement, duration)
+                    .map_or(ceiling, |limit| limit.min(ceiling));
+                let last = supply(placement).map_or(last, |most| most.min(last));
+                ("trim", end, [start + 1, last.max(end)])
+            }
+            (_, Some(Edge::Start), TrimMode::Trim) => {
+                ("trim", start, [earliest.min(start), end - 1])
+            }
         };
         Ok(PlacementMoveState {
             kind,
+            edge,
             occurrence: occurrence.to_owned(),
+            track: placement.track.clone(),
             from,
             range,
+            cut,
+            lanes,
+            origin_track: placement.track.clone(),
+            length: (kind == "slide").then_some(end - start),
         })
     }
 
@@ -1197,21 +1442,15 @@ impl EditorSession {
         Some(low)
     }
 
-    /// A shot is reordered. An overlay or a sound slides, or its end is trimmed.
-    fn check_move(&self, occurrence: &str, to: MoveTo) -> Result<PlacementMoveState, EditorError> {
-        let edge = matches!(to, MoveTo::End(_)).then_some(Edge::End);
-        let state = self.placement_range(occurrence, edge)?;
-        match state.kind == to.kind() {
-            true => Ok(state),
-            false if state.kind == "reorder" => Err(EditorError::new(
-                "unsupportedPlacement",
-                "a V1 placement is reordered; supply an index",
-            )),
-            false => Err(EditorError::new(
-                "unsupportedPlacement",
-                "a V2 or A1 placement slides to a start or stops at an end",
-            )),
-        }
+    /// What a one-step move does to a placement, given the edge it names.
+    fn check_move(
+        &self,
+        occurrence: &str,
+        to: MoveTo,
+        edge: Option<Edge>,
+        mode: Option<TrimMode>,
+    ) -> Result<PlacementMoveState, EditorError> {
+        self.placement_range(occurrence, to.edge(edge), mode.unwrap_or_default())
     }
 
     fn no_placement_move(&self) -> Result<(), EditorError> {
@@ -1249,9 +1488,19 @@ impl EditorSession {
         transition
     }
 
-    fn move_placement(&mut self, occurrence: &str, to: MoveTo) -> Result<EditResult, EditorError> {
-        self.check_move(occurrence, to)?;
-        let (draft, _, renamed) = move_row(&self.working, &self.row_site(occurrence), to)?;
+    fn move_placement(
+        &mut self,
+        occurrence: &str,
+        to: MoveTo,
+        edge: Option<Edge>,
+        mode: Option<TrimMode>,
+        track: Option<String>,
+    ) -> Result<EditResult, EditorError> {
+        let state = self.check_move(occurrence, to, edge, mode)?;
+        let track = Self::slide_track(&state, to, track);
+        let site = self.row_site(occurrence);
+        let (draft, _, renamed) =
+            move_row(&self.working, &site, &state, to, track.as_deref(), false)?;
         if draft == self.working {
             return Ok(self.result(None));
         }
@@ -1262,13 +1511,32 @@ impl EditorSession {
         Ok(self.result(Some(transition)))
     }
 
+    /// The track a slide writes: the one asked for, or where the placement
+    /// lands when its own track is taken. Nothing when it stays on its own.
+    fn slide_track(
+        state: &PlacementMoveState,
+        to: MoveTo,
+        asked: Option<String>,
+    ) -> Option<String> {
+        let ("slide", MoveTo::Start(start)) = (state.kind, to) else {
+            return None;
+        };
+        let span = [
+            start,
+            start.saturating_add(state.length.unwrap_or_default()),
+        ];
+        let track = asked.unwrap_or_else(|| landing_track(&state.origin_track, span, &state.lanes));
+        (track != state.origin_track).then_some(track)
+    }
+
     fn begin_placement_move(
         &mut self,
         occurrence: String,
         edge: Option<Edge>,
+        mode: Option<TrimMode>,
     ) -> Result<EditorState, EditorError> {
         self.no_placement_move()?;
-        let state = self.placement_range(&occurrence, edge)?;
+        let state = self.placement_range(&occurrence, edge, mode.unwrap_or_default())?;
         self.placement_move = Some(PlacementMove {
             origin: Arc::clone(&self.working),
             site: self.row_site(&occurrence),
@@ -1282,48 +1550,72 @@ impl EditorSession {
 
     /// Every position is computed from the text the gesture began with, so
     /// returning to the first position restores it exactly.
-    fn update_placement_move(&mut self, to: MoveTo) -> Result<EditResult, EditorError> {
+    fn update_placement_move(
+        &mut self,
+        to: MoveTo,
+        track: Option<String>,
+    ) -> Result<EditResult, EditorError> {
         let Some(gesture) = &self.placement_move else {
             return Err(EditorError::new("noGesture", "no placement move is active"));
         };
-        if gesture.state.kind != to.kind() {
-            return Err(EditorError::new(
-                "invalidRequest",
-                "a slide takes a start, a reorder an index and a trim an end",
-            ));
-        }
-        let (draft, path, renamed) = move_row(&gesture.origin, &gesture.site, to)?;
+        let track = Self::slide_track(&gesture.state, to, track);
+        let (draft, path, renamed) = move_row(
+            &gesture.origin,
+            &gesture.site,
+            &gesture.state,
+            to,
+            track.as_deref(),
+            true,
+        )?;
         if draft == self.working {
             return Ok(self.result(None));
         }
-        // Step from the addresses of the working revision to those of the new one.
-        let step: Vec<_> = renamed
-            .iter()
-            .map(|(origin, new)| {
-                let working = gesture.renamed.iter().find(|(from, _)| from == origin);
-                (working.map_or(origin, |(_, to)| to).clone(), new.clone())
-            })
-            .collect();
-        // A trim shows the last frame the placement keeps, so the cut is in view.
+        // Step from the addresses of the working revision to those of the new
+        // one. An address the last step changed may be back where it began.
+        let find = |list: &[(String, String)], origin: &String| {
+            list.iter()
+                .find(|(from, _)| from == origin)
+                .map(|(_, to)| to.clone())
+        };
+        let mut step = Vec::new();
+        for (origin, working) in &gesture.renamed {
+            let new = find(&renamed, origin).unwrap_or_else(|| origin.clone());
+            if *working != new {
+                step.push((working.clone(), new));
+            }
+        }
+        for (origin, new) in &renamed {
+            if find(&gesture.renamed, origin).is_none() {
+                step.push((origin.clone(), new.clone()));
+            }
+        }
+        // A trim or a roll shows the frame at the edge, so the cut is in view:
+        // the last frame an end keeps, or the first frame a start keeps.
         let playhead = self.frame;
-        if let MoveTo::End(end) = to
-            && let Some(placement) = self.inspection().placement(&gesture.state.occurrence)
-        {
+        let edge = match (gesture.state.kind, to) {
+            ("trim" | "roll" | "ripple", MoveTo::End(end)) => Some(i64::from(end) - 1),
+            ("trim" | "roll", MoveTo::Start(start)) => Some(i64::from(start)),
+            // A rippled shot keeps its first film frame and shows a later picture on it.
+            ("ripple", MoveTo::Start(_)) => Some(i64::from(gesture.state.from)),
+            _ => None,
+        };
+        if let Some(edge) = edge {
             // Where a window cuts the row, stay inside the use that shows it.
             let occurrence = &gesture.state.occurrence;
-            let holder = occurrence
+            let [first, end] = occurrence
                 .rsplit_once('/')
                 .and_then(|(parent, _)| self.inspection().placement(parent))
-                .map_or(self.inspection().duration, |parent| parent.project[1]);
-            let last = self.clock_zero(occurrence) + i64::from(end) - 1;
-            let first = i64::from(placement.project[0]);
-            self.frame = last.clamp(first, first.max(i64::from(holder) - 1)) as u32;
+                .map_or([0, self.inspection().duration], |parent| parent.project);
+            let frame = self.clock_zero(occurrence) + edge;
+            let last = i64::from(end.max(first + 1)) - 1;
+            self.frame = frame.clamp(i64::from(first), last) as u32;
         }
         let transition = self
             .install_move(draft, &step)
             .inspect_err(|_| self.frame = playhead)?;
         if let Some(gesture) = &mut self.placement_move {
             gesture.state.occurrence = path;
+            gesture.state.track = track.unwrap_or_else(|| gesture.state.origin_track.clone());
             gesture.renamed = renamed;
         }
         Ok(self.result(Some(transition)))
@@ -1542,26 +1834,29 @@ impl EditorSession {
                 revision,
                 frame,
                 point,
+                pixel,
             } => {
                 self.check_revision(revision)?;
-                encode(self.hit_test(frame, point)?)
+                encode(self.hit_test(frame, point, pixel)?)
             }
             EditorCommand::SelectAt {
                 revision,
                 frame,
                 point,
+                pixel,
             } => {
                 self.check_revision(revision)?;
-                self.select_at(frame, point)?;
+                self.select_at(frame, point, pixel)?;
                 encode(self.state())
             }
             EditorCommand::HoverAt {
                 revision,
                 frame,
                 point,
+                pixel,
             } => {
                 self.check_revision(revision)?;
-                self.hover_at(frame, point)?;
+                self.hover_at(frame, point, pixel)?;
                 encode(self.state())
             }
             EditorCommand::ClearHover { revision } => {
@@ -1574,9 +1869,10 @@ impl EditorSession {
                 frame,
                 point,
                 threshold,
+                pixel,
             } => {
                 self.check_revision(revision)?;
-                self.begin_marquee(frame, point, threshold)?;
+                self.begin_marquee(frame, point, threshold, pixel)?;
                 encode(self.state())
             }
             EditorCommand::UpdateMarquee { revision, point } => {
@@ -1602,15 +1898,38 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 encode(self.geometry(frame, &layer)?)
             }
-            EditorCommand::Select { revision, target } => {
+            EditorCommand::Select {
+                revision,
+                target,
+                targets,
+            } => {
                 self.check_revision(revision)?;
-                if !self.valid_target(&target) {
+                let mut chosen = match (target, targets) {
+                    (Some(target), None) => vec![target],
+                    (None, Some(targets)) => targets,
+                    _ => {
+                        return Err(EditorError::new(
+                            "invalidRequest",
+                            "select takes one target or a list of targets",
+                        ));
+                    }
+                };
+                if !chosen.iter().all(|target| self.valid_target(target)) {
                     return Err(EditorError::new(
                         "invalidTarget",
                         "unknown selection target",
                     ));
                 }
-                self.change_selection(vec![target]);
+                // The first mention of a target keeps its place.
+                let mut seen = Vec::with_capacity(chosen.len());
+                chosen.retain(|target| {
+                    let fresh = !seen.contains(target);
+                    if fresh {
+                        seen.push(target.clone());
+                    }
+                    fresh
+                });
+                self.change_selection(chosen);
                 encode(self.state())
             }
             EditorCommand::ClearSelection => {
@@ -1625,7 +1944,7 @@ impl EditorSession {
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
-                finish_edit(self.toggle_v2(&scope, &track, enabled)?)
+                finish_edit(self.toggle_track(&scope, &track, enabled)?)
             }
             EditorCommand::MovePlacement {
                 revision,
@@ -1633,29 +1952,34 @@ impl EditorSession {
                 start,
                 index,
                 end,
+                edge,
+                mode,
+                track,
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
                 let to = MoveTo::new(start, index, end)?;
-                finish_edit(self.move_placement(&occurrence, to)?)
+                finish_edit(self.move_placement(&occurrence, to, edge, mode, track)?)
             }
             EditorCommand::BeginPlacementMove {
                 revision,
                 occurrence,
                 edge,
+                mode,
             } => {
                 self.check_revision(revision)?;
-                encode(self.begin_placement_move(occurrence, edge)?)
+                encode(self.begin_placement_move(occurrence, edge, mode)?)
             }
             EditorCommand::UpdatePlacementMove {
                 revision,
                 start,
                 index,
                 end,
+                track,
             } => {
                 self.check_revision(revision)?;
                 let to = MoveTo::new(start, index, end)?;
-                finish_edit(self.update_placement_move(to)?)
+                finish_edit(self.update_placement_move(to, track)?)
             }
             EditorCommand::FinishPlacementMove { revision } => {
                 self.check_revision(revision)?;

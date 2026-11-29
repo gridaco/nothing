@@ -67,9 +67,14 @@
     display: none;
   }
 
-  [data-role="preview"][data-editable] {
+  /* A press anywhere in the pane starts a selection, also beside the picture. */
+  [data-role="preview-pane"]:has(> [data-role="preview"][data-editable]) {
     cursor: crosshair;
     touch-action: none;
+  }
+
+  select.viewer-button {
+    @apply px-2 tabular-nums;
   }
 
   :focus-visible {

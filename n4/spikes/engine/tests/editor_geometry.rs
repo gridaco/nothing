@@ -35,6 +35,7 @@ fn pick(
         revision,
         frame,
         point: center(point),
+        pixel: None,
     })
 }
 
@@ -66,6 +67,7 @@ fn clipped_raster_and_editable_title_match_their_rendered_pick_areas() -> Result
         revision: 0,
         frame,
         point: center(center_point),
+        pixel: None,
     })?;
     let outline = session.state().hud.context("the relief has no outline")?;
     assert_eq!(outline.target, plate);
@@ -88,6 +90,7 @@ fn clipped_raster_and_editable_title_match_their_rendered_pick_areas() -> Result
         revision: 0,
         frame,
         point: center(glyph),
+        pixel: None,
     })?;
     let outline = session.state().hud.context("the title has no outline")?;
     assert_eq!(outline.target, title);
@@ -345,6 +348,7 @@ fn video_picks_follow_placement_time_and_exposed_footage_can_be_selected() -> Re
         revision: 0,
         frame: 3,
         point: center(exposed),
+        pixel: None,
     })?;
     assert_eq!(
         selection["selection"],
@@ -453,6 +457,7 @@ fn isolated_ancestor_masks_clip_children_in_each_placement() -> Result<()> {
             frame: 9,
             point: [point[0] - 2., point[1] - 2.],
             threshold: Some(0.),
+            pixel: None,
         })?;
         let selection = session.dispatch(EditorCommand::FinishMarquee { revision: 0, point })?;
         assert_eq!(selection["selection"]["occurrence"], "V1:shot@8");

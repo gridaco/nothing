@@ -55,6 +55,7 @@ fn mix_overlaps_at_exact_samples_across_blocks_and_rejects_source_overrun() -> R
             source_in_sample: 1,
             samples: 3,
             gain: 0.5,
+            enabled: true,
         },
         AudioClip {
             source: wave,
@@ -62,6 +63,7 @@ fn mix_overlaps_at_exact_samples_across_blocks_and_rejects_source_overrun() -> R
             source_in_sample: 3,
             samples: 1,
             gain: 1.0,
+            enabled: true,
         },
     ];
     let pcm = tmp.path().join("mix.f32le");
@@ -136,6 +138,7 @@ fn session_rejects_broken_audio_and_checks_exact_resampled_bounds_before_accepti
         source_in_sample: 0,
         samples,
         gain: 1.0,
+        enabled: true,
     });
     let project_path = tmp.path().join("session.json");
     fs::write(&project_path, serde_json::to_vec(&edit)?)?;

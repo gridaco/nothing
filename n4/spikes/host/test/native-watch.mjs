@@ -41,7 +41,7 @@ test('idle native service signals saved inputs and reissues the hint after a rac
   }
 
   const initial = await command('inspect');
-  assert.equal(initial.protocol, 4);
+  assert.equal(initial.protocol, 5);
   assert.equal(initial.revision, 0);
   await writeFile(detail, '<sequence background="#00ff00"/>');
   // No command, registration or status polling between the save and the notice.

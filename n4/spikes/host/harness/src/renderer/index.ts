@@ -1,6 +1,6 @@
 import type { EditorState, ViewerBridge } from '@n4/host-kit/types';
 import { mountViewer } from '@n4/host-kit/viewer';
-import { formatElapsedTime } from '@n4/host-kit/timeline';
+import { formatElapsedTime, magneticEditing, trackEditing } from '@n4/host-kit/timeline';
 import { createIcons, Download, Pause, Play, Redo2, RotateCw, Save, Undo2 } from 'lucide';
 import { mountTimelineDivider } from './timeline-divider.ts';
 
@@ -23,6 +23,8 @@ const status = document.querySelector<HTMLElement>('[role=status]')!;
 const title = document.querySelector<HTMLElement>('h1')!;
 const badge = document.querySelector<HTMLOutputElement>('output')!;
 const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview]')!;
+const zoom = document.querySelector<HTMLSelectElement>('[data-role=zoom]')!;
+const otherZoom = zoom.querySelector<HTMLOptionElement>('option[value=other]')!;
 const hudCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview-hud]')!;
 const editorActions = document.querySelector<HTMLElement>('[data-role=editor-actions]')!;
 const undo = document.querySelector<HTMLButtonElement>('[data-role=undo]')!;
@@ -65,6 +67,7 @@ async function mount() {
     hud: hudCanvas,
     timeline: timelineRoot,
     frame: Number(params.get('frame')) || 0,
+    editing: params.get('editing') === 'tracks' ? trackEditing : magneticEditing,
     onPicture(frame, _running, doc) { badge.textContent = formatElapsedTime(frame, doc.snapshot.fps); },
     onPlayback(active) {
       playLabel.textContent = active ? 'Pause' : 'Play';
@@ -73,6 +76,13 @@ async function mount() {
     onEditorState(state) {
       editorState = state;
       updateEditorControls();
+    },
+    onZoom({ level, fitted }) {
+      // A level reached by a pinch is not in the list. Show it without offering it.
+      const listed = [...zoom.options].find(option => Number(option.value) === level);
+      otherZoom.textContent = Math.round(level * 100) + '%';
+      zoom.value = fitted ? 'fit' : listed ? listed.value : 'other';
+      zoom.dataset.level = String(level);
     },
     onRefresh(doc) {
       title.textContent = doc.snapshot.name;
@@ -83,6 +93,13 @@ async function mount() {
   title.textContent = viewer.document.snapshot.name;
   setRefreshing(refreshing);
   play.onclick = () => { if (viewer.playing) viewer.pause(); else void viewer.play(); };
+  zoom.disabled = false;
+  zoom.onchange = () => {
+    if (zoom.value === 'fit') viewer.zoom.fit();
+    else if (zoom.value !== 'other') viewer.zoom.to(Number(zoom.value));
+    // Leave the keyboard with the film, so Space still plays.
+    zoom.blur();
+  };
   if (viewer.editor) {
     undo.onclick = () => { void viewer.editor!.undo().catch(diagnostic); };
     redo.onclick = () => { void viewer.editor!.redo().catch(diagnostic); };
@@ -98,11 +115,31 @@ async function mount() {
         return;
       }
     }
-    if (event.code === 'Space' && !event.repeat && !(event.target instanceof HTMLButtonElement)) {
-      event.preventDefault();
-      play.click();
-    }
   });
+  // Shift+1 and Shift+Z fit the picture. Shift+0 shows it at true size.
+  window.addEventListener('keydown', event => {
+    if (!event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.repeat || typesText(event.target)) return;
+    if (event.code === 'Digit1' || event.code === 'KeyZ') viewer.zoom.fit();
+    else if (event.code === 'Digit0') viewer.zoom.to(1);
+    else return;
+    event.preventDefault();
+  });
+  // Space plays and pauses wherever the focus is, except where it types a space.
+  // A focused button would otherwise take it as a click.
+  function typesText(target: EventTarget | null) {
+    if (!(target instanceof HTMLElement)) return false;
+    if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
+    return target instanceof HTMLInputElement &&
+      !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'color', 'file', 'image'].includes(target.type);
+  }
+  function transportKey(event: KeyboardEvent) {
+    if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey || typesText(event.target)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.type === 'keydown' && !event.repeat) play.click();
+  }
+  window.addEventListener('keydown', transportKey, { capture: true });
+  window.addEventListener('keyup', transportKey, { capture: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) viewer.pause(); });
   reopen.onclick = () => { void viewer.reopen().catch(diagnostic); };
   exportButton.onclick = async () => {

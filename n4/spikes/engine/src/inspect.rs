@@ -20,7 +20,8 @@ pub(crate) enum Layout {
     Film {
         name: String,
         placements: Vec<Placement>,
-        root_v2_enabled: bool,
+        /// The overlay and sound tracks the opened index switches off.
+        off: std::collections::BTreeSet<String>,
     },
     Single(PathBuf),
 }

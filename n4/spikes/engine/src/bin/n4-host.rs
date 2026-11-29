@@ -50,6 +50,9 @@ enum Command {
     },
     Hud {
         frame: u32,
+        /// Where the host shows the picture. Without one the tile is in picture pixels.
+        #[serde(default)]
+        view: Option<n4_engine::editor::hud::View>,
     },
     Thumbnail {
         frame: u32,
@@ -230,11 +233,11 @@ impl Service {
     }
 
     fn include_inspection(&self, fields: &mut Value) {
-        fields["protocol"] = json!(4);
+        fields["protocol"] = json!(5);
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
         fields["snapshot"] = json!(self.session.viewer().inspection);
-        fields["peaks"] = json!(self.session.viewer().prepared.peaks.as_ref());
+        fields["waveforms"] = json!(self.session.viewer().waveforms());
         fields["size"] = json!(self.session.viewer().snapshot.document.project.size);
         if matches!(self.session, Session::Editable(_)) {
             fields["editable"] = json!(true);
@@ -333,12 +336,12 @@ impl Service {
         reply(id, metadata)
     }
 
-    fn hud(&self, id: u64, frame: u32) -> Result<()> {
+    fn hud(&self, id: u64, frame: u32, view: Option<n4_engine::editor::hud::View>) -> Result<()> {
         let Session::Editable(editor) = &self.session else {
             bail!("the native session is read-only");
         };
         let hud_version = editor.hud_version();
-        let Some(image) = editor.render_hud(frame)? else {
+        let Some(image) = editor.render_hud(frame, view.as_ref())? else {
             return reply(id, json!({"empty":true,"hudVersion":hud_version}));
         };
         let target = Target {
@@ -402,7 +405,7 @@ impl Service {
                 reply(id, self.finish_transition(id, picture, change)?)?;
             }
             Command::Editor { command } => self.editor_command(id, command)?,
-            Command::Hud { frame } => self.hud(id, frame)?,
+            Command::Hud { frame, view } => self.hud(id, frame, view)?,
             Command::Seek {
                 frame,
                 generation,

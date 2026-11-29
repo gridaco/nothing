@@ -13,7 +13,7 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
     await writeFile(script, `#!${process.execPath}
       import { createInterface } from 'node:readline';
       import { writeSync } from 'node:fs';
-      const doc={sessionId:'test',revision:0,size:[1,1],protocol:4,peaks:[],
+      const doc={sessionId:'test',revision:0,size:[1,1],protocol:5,waveforms:{},
         snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{}}};
       for await (const line of createInterface({ input:process.stdin })) {
         const {op,id,frame,generation}=JSON.parse(line);

@@ -3,7 +3,7 @@
 use super::{Detail, DetailFile, FrameRate, Project, Title};
 use crate::inspect::Placement as InspectedPlacement;
 use anyhow::{Context, Result, bail, ensure};
-use std::{borrow::Cow, fs, path::Path};
+use std::{borrow::Cow, collections::HashMap, fs, path::Path};
 
 /// A row names what it places by a path relative to its index: `survey`,
 /// `../shared/logo`. Each segment is a plain name or `..`.
@@ -33,6 +33,42 @@ fn id(value: &str) -> Result<()> {
         "invalid name {value:?}; use letters, digits, '-' or '_'"
     );
     Ok(())
+}
+
+/// What a track carries. `V1` is the base picture. `V2` and up are overlays,
+/// painted in the order of their numbers. `A1` and up are sound, mixed together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lane {
+    Picture,
+    Overlay(u32),
+    Sound(u32),
+    Camera,
+}
+
+/// The kind of a track name, or nothing for a name the format does not have.
+pub fn lane(track: &str) -> Option<Lane> {
+    match track {
+        "V1" => return Some(Lane::Picture),
+        "CAM" => return Some(Lane::Camera),
+        _ => {}
+    }
+    let number = track.get(1..)?;
+    // One spelling for each track: no sign, no leading zero.
+    if number.starts_with('0') || !number.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    match (track.as_bytes()[0], number.parse().ok()?) {
+        (b'V', number @ 2..) => Some(Lane::Overlay(number)),
+        (b'A', number @ 1..) => Some(Lane::Sound(number)),
+        _ => None,
+    }
+}
+
+impl Lane {
+    /// An overlay or a sound: a placement that slides and trims on its own.
+    pub fn is_free(self) -> bool {
+        matches!(self, Self::Overlay(_) | Self::Sound(_))
+    }
 }
 
 pub(super) fn pair(value: &str, separator: char) -> Result<(u32, u32)> {
@@ -87,48 +123,67 @@ pub(super) fn lines(source: &str) -> impl Iterator<Item = IndexLine<'_>> {
         .filter(|line| !line.code.is_empty())
 }
 
-pub(super) fn take_v2_directive<'a>(
+/// The `track <name> on|off` lines after the header. Each switches one overlay
+/// or sound track of this composition. A track without a line is on.
+pub(super) fn take_track_directives<'a>(
     lines: &mut std::iter::Peekable<impl Iterator<Item = IndexLine<'a>>>,
-) -> Result<Option<(IndexLine<'a>, bool)>> {
-    let Some(line) =
+) -> Result<Vec<(IndexLine<'a>, &'a str, bool)>> {
+    let mut directives: Vec<(IndexLine<'a>, &'a str, bool)> = Vec::new();
+    while let Some(line) =
         lines.next_if(|line| line.code.split_ascii_whitespace().next() == Some("track"))
-    else {
-        return Ok(None);
-    };
-    let words: Vec<_> = line.code.split_ascii_whitespace().collect();
-    let enabled = match words.as_slice() {
-        ["track", "V2", "on"] if line.code.starts_with("track") => true,
-        ["track", "V2", "off"] if line.code.starts_with("track") => false,
-        _ => bail!(
-            "line {}: expected a root 'track V2 on' or 'track V2 off' directive",
+    {
+        let words: Vec<_> = line.code.split_ascii_whitespace().collect();
+        let (track, enabled) = match words.as_slice() {
+            ["track", track, "on"] if line.code.starts_with("track") => (*track, true),
+            ["track", track, "off"] if line.code.starts_with("track") => (*track, false),
+            _ => bail!(
+                "line {}: expected a directive such as 'track V2 off' or 'track A1 on'",
+                line.number
+            ),
+        };
+        ensure!(
+            lane(track).is_some_and(Lane::is_free),
+            "line {}: a switch names an overlay track such as V2 or a sound track such as A1, not {track}",
             line.number
-        ),
-    };
-    Ok(Some((line, enabled)))
+        );
+        ensure!(
+            directives.iter().all(|(_, other, _)| *other != track),
+            "line {}: track {track} is switched twice",
+            line.number
+        );
+        directives.push((line, track, enabled));
+    }
+    Ok(directives)
 }
 
-/// Change only the root track directive, preserving the original index text.
-pub fn set_v2_enabled(bytes: &[u8], enabled: bool) -> Result<Vec<u8>> {
+/// Switch one overlay or sound track of an index, preserving the rest of its text.
+pub fn set_track_enabled(bytes: &[u8], track: &str, enabled: bool) -> Result<Vec<u8>> {
+    ensure!(
+        lane(track).is_some_and(Lane::is_free),
+        "a switch names an overlay track such as V2 or a sound track such as A1, not {track}"
+    );
     let mut lines = lines(std::str::from_utf8(bytes)?).peekable();
     let header_line = lines.next().context("the index is empty")?;
     composition_header(header_line.code).with_context(|| format!("line {}", header_line.number))?;
-    let current = take_v2_directive(&mut lines)?;
+    let directives = take_track_directives(&mut lines)?;
     let mut result = bytes.to_vec();
-    match current {
-        Some((line, previous)) if previous != enabled => {
+    match directives.iter().find(|(_, name, _)| *name == track) {
+        Some((line, _, previous)) if *previous != enabled => {
             let end = line.offset + line.code.len();
-            let previous_len = if previous { "on".len() } else { "off".len() };
+            let previous_len = if *previous { "on".len() } else { "off".len() };
             let value = if enabled { "on" } else { "off" };
             result.splice(end - previous_len..end, value.bytes());
         }
         None if !enabled => {
-            let end = header_line.offset + header_line.raw.len();
-            let directive = if header_line.raw.ends_with("\r\n") {
-                "track V2 off\r\n"
-            } else if header_line.raw.ends_with('\n') {
-                "track V2 off\n"
+            // After the switches already there, or else after the header.
+            let last = directives.last().map_or(&header_line, |(line, ..)| line);
+            let end = last.offset + last.raw.len();
+            let directive = if last.raw.ends_with("\r\n") {
+                format!("track {track} off\r\n")
+            } else if last.raw.ends_with('\n') {
+                format!("track {track} off\n")
             } else {
-                "\ntrack V2 off"
+                format!("\ntrack {track} off")
             };
             result.splice(end..end, directive.bytes());
         }
@@ -140,7 +195,8 @@ pub fn set_v2_enabled(bytes: &[u8], enabled: bool) -> Result<Vec<u8>> {
 /// A index with placement rows rewritten.
 pub struct MovedPlacement {
     pub bytes: Vec<u8>,
-    /// The moved placement's address in the new index.
+    /// The address in the new index of the first row the edit names.
+    #[cfg_attr(not(test), allow(dead_code))]
     pub path: String,
     /// The former and new address of each placement whose address the edit decides.
     pub renamed: Vec<(String, String)>,
@@ -160,7 +216,7 @@ impl<'a> IndexRows<'a> {
         let header_line = code.next().context("the index is empty")?;
         composition_header(header_line.code)
             .with_context(|| format!("line {}", header_line.number))?;
-        take_v2_directive(&mut code)?;
+        take_track_directives(&mut code)?;
         let mut scope: Vec<String> = Vec::new();
         let mut rows = Vec::new();
         for line in code {
@@ -258,6 +314,439 @@ impl<'a> IndexRows<'a> {
     }
 }
 
+/// One row with another interval or track. `head` is how many frames the edit
+/// takes off the front of what the row shows: the in-point grows by it, and the
+/// camera cuts of a shot move so that each still falls on the same film frame.
+struct Change {
+    row: usize,
+    start: u32,
+    end: u32,
+    track: Option<String>,
+    head: i64,
+}
+
+impl IndexRows<'_> {
+    /// The byte ranges of a row's words in its line, before any comment.
+    fn words(&self, row: usize) -> Vec<std::ops::Range<usize>> {
+        let raw = self.raws[self.rows[row].0.line - 1];
+        let code = raw.split('#').next().unwrap_or_default();
+        let mut words = Vec::new();
+        let mut start = None;
+        for (at, c) in code.char_indices().chain([(code.len(), ' ')]) {
+            match (start, c.is_ascii_whitespace()) {
+                (None, false) => start = Some(at),
+                (Some(from), true) => {
+                    words.push(from..at);
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        words
+    }
+
+    /// A row's line with other values and the rest of its text.
+    fn rewritten(
+        &self,
+        row: usize,
+        [start, end]: [u32; 2],
+        track: Option<&str>,
+        inpoint: u32,
+    ) -> Result<String> {
+        let raw = self.raws[self.rows[row].0.line - 1];
+        let words = self.words(row);
+        let [span, lane, name] = [&words[0], &words[1], &words[2]];
+        let mut line = String::with_capacity(raw.len() + 8);
+        line.push_str(&raw[..span.start]);
+        line.push_str(&format!("[{start},{end})"));
+        line.push_str(&raw[span.end..lane.start]);
+        line.push_str(track.unwrap_or(&raw[lane.clone()]));
+        line.push_str(&raw[lane.end..name.end]);
+        // `in <frames>` follows the name when the row has one.
+        let after = match (words.get(4), inpoint) {
+            (Some(frames), 1..) => {
+                line.push_str(&raw[name.end..frames.start]);
+                line.push_str(&inpoint.to_string());
+                frames.end
+            }
+            (Some(frames), 0) => frames.end,
+            (None, 1..) => {
+                line.push_str(&format!(" in {inpoint}"));
+                name.end
+            }
+            (None, 0) => name.end,
+        };
+        line.push_str(&raw[after..]);
+        Ok(line)
+    }
+
+    /// Rewrite rows and the camera cuts beneath them, and put the rows back in
+    /// time-first order. Blocks of rows trade places; the lines between two
+    /// blocks stay where they are. A row whose start changed follows the rows
+    /// that already start on its new frame.
+    fn arrange(&self, changes: &[Change]) -> Result<MovedPlacement> {
+        let (rows, raws) = (&self.rows, &self.raws);
+        let siblings: Vec<usize> = (0..rows.len())
+            .filter(|&row| rows[row].0.depth == 0)
+            .collect();
+        let children =
+            |row: usize| (row + 1..rows.len()).take_while(|&child| rows[child].0.depth > 0);
+        // A line maps to its new text, or to nothing where a camera cut is gone.
+        let mut lines: HashMap<usize, Option<String>> = HashMap::new();
+        let mut starts: HashMap<usize, u32> = HashMap::new();
+        let mut renamed = Vec::new();
+        let mut path = String::new();
+        for change in changes {
+            let (row, old) = &rows[change.row];
+            ensure!(
+                row.depth == 0 && change.start < change.end,
+                "line {}: a placement lasts at least one frame",
+                row.line
+            );
+            let inpoint = u32::try_from(i64::from(row.inpoint) + change.head)
+                .ok()
+                .with_context(|| {
+                    format!(
+                        "line {}: {} has nothing before its first frame",
+                        row.line, row.name
+                    )
+                })?;
+            let track = change.track.as_deref();
+            let text = self.rewritten(change.row, [change.start, change.end], track, inpoint)?;
+            lines.insert(row.line - 1, Some(text));
+            starts.insert(change.row, change.start);
+            let address = InspectedPlacement::address(
+                "",
+                track.unwrap_or(row.track),
+                leaf_name(row.name),
+                change.start,
+            );
+            // The cuts cover the shot. Each keeps its film frames where the shot still plays.
+            let length = i64::from(change.end - change.start);
+            let mut cuts: Vec<(usize, i64, i64)> = children(change.row)
+                .map(|cut| {
+                    let (cut_row, _) = &rows[cut];
+                    let from = (i64::from(cut_row.start) - change.head).clamp(0, length);
+                    let to = (i64::from(cut_row.end) - change.head).clamp(0, length);
+                    (cut, from, to)
+                })
+                .collect();
+            for &(cut, ..) in cuts.iter().filter(|(_, from, to)| from >= to) {
+                lines.insert(rows[cut].0.line - 1, None);
+            }
+            cuts.retain(|(_, from, to)| from < to);
+            if let Some(first) = cuts.first_mut() {
+                first.1 = 0;
+            }
+            if let Some(last) = cuts.last_mut() {
+                last.2 = length;
+            }
+            for (cut, from, to) in cuts {
+                let (cut_row, cut_path) = &rows[cut];
+                let text = self.with_span(cut, from as u32, to as u32)?;
+                lines.insert(cut_row.line - 1, Some(text));
+                let moved = InspectedPlacement::address(&address, "CAM", cut_row.name, from as u32);
+                if *cut_path != moved {
+                    renamed.push((cut_path.clone(), moved));
+                }
+            }
+            if *old != address {
+                renamed.push((old.clone(), address.clone()));
+            }
+            if path.is_empty() {
+                path = address;
+            }
+        }
+
+        let last_line = |row: usize| children(row).last().map_or(row, |cut| cut);
+        let blocks: Vec<std::ops::Range<usize>> = siblings
+            .iter()
+            .map(|&row| self.block_start(row)..rows[last_line(row)].0.line)
+            .collect();
+        let mut arranged: Vec<usize> = (0..siblings.len()).collect();
+        arranged.sort_by_key(|&slot| {
+            let row = siblings[slot];
+            let start = starts.get(&row).copied().unwrap_or(rows[row].0.start);
+            (start, start != rows[row].0.start, slot)
+        });
+        let mut output: Vec<&str> = Vec::with_capacity(raws.len());
+        let mut line = 0;
+        for (slot, block) in blocks.iter().enumerate() {
+            output.extend(&raws[line..block.start]);
+            for at in blocks[arranged[slot]].clone() {
+                match lines.get(&at) {
+                    Some(Some(text)) => output.push(text),
+                    Some(None) => {}
+                    None => output.push(raws[at]),
+                }
+            }
+            line = block.end;
+        }
+        output.extend(&raws[line..]);
+        Ok(MovedPlacement {
+            bytes: self.join(&output),
+            path,
+            renamed,
+        })
+    }
+}
+
+/// Change where a placement starts and keep where it ends. What it shows stays
+/// on the same film frames: the in-point moves with the start.
+pub fn trim_start(bytes: &[u8], occurrence: &str, start: u32) -> Result<MovedPlacement> {
+    let table = IndexRows::read(bytes)?;
+    let index = table.find(occurrence)?;
+    let row = &table.rows[index].0;
+    ensure!(
+        lane(row.track).is_some_and(|lane| lane != Lane::Camera),
+        "line {}: a camera cut is not trimmed as a placement",
+        row.line
+    );
+    if start == row.start {
+        return Ok(MovedPlacement {
+            bytes: bytes.to_vec(),
+            path: occurrence.to_owned(),
+            renamed: vec![],
+        });
+    }
+    table.arrange(&[Change {
+        row: index,
+        start,
+        end: row.end,
+        track: None,
+        head: i64::from(start) - i64::from(row.start),
+    }])
+}
+
+/// Move the cut between a shot and the shot that starts where it ends. One gets
+/// longer and the other shorter, and both keep their pictures on the same film
+/// frames. `occurrence` is the shot before the cut.
+pub fn roll_cut(bytes: &[u8], occurrence: &str, frame: u32) -> Result<MovedPlacement> {
+    let table = IndexRows::read(bytes)?;
+    let before = table.find(occurrence)?;
+    let left = &table.rows[before].0;
+    ensure!(
+        lane(left.track) == Some(Lane::Picture),
+        "line {}: a cut is rolled between two V1 placements",
+        left.line
+    );
+    let after = table
+        .rows
+        .iter()
+        .position(|(row, _)| row.depth == 0 && row.track == "V1" && row.start == left.end)
+        .with_context(|| {
+            format!(
+                "line {}: no shot starts where {} ends",
+                left.line, left.name
+            )
+        })?;
+    let right = &table.rows[after].0;
+    ensure!(
+        left.start < frame && frame < right.end,
+        "line {}: the cut stays between the start of {} and the end of {}",
+        left.line,
+        left.name,
+        right.name
+    );
+    if frame == left.end {
+        return Ok(MovedPlacement {
+            bytes: bytes.to_vec(),
+            path: occurrence.to_owned(),
+            renamed: vec![],
+        });
+    }
+    table.arrange(&[
+        Change {
+            row: before,
+            start: left.start,
+            end: frame,
+            track: None,
+            head: 0,
+        },
+        Change {
+            row: after,
+            start: frame,
+            end: right.end,
+            track: None,
+            head: i64::from(frame) - i64::from(left.end),
+        },
+    ])
+}
+
+/// One end of a placement.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Start,
+    End,
+}
+
+/// The track an overlay or a sound lands on when it comes to rest over
+/// `[start, end)`: its own where that is free, or else the nearest free track
+/// of its kind, counting up first. A track above the highest is always free,
+/// so nothing is ever overwritten. Final Cut Pro moves a connected clip to
+/// another lane the same way.
+pub fn landing_track(own: &str, [start, end]: [u32; 2], others: &[(String, [u32; 2])]) -> String {
+    let (letter, lowest, number) = match lane(own) {
+        Some(Lane::Overlay(number)) => ('V', 2, number),
+        Some(Lane::Sound(number)) => ('A', 1, number),
+        _ => return own.to_owned(),
+    };
+    let free = |candidate: u32| {
+        let name = format!("{letter}{candidate}");
+        !others
+            .iter()
+            .any(|(track, [from, to])| *track == name && start < *to && *from < end)
+    };
+    (0..)
+        .flat_map(|distance| [number.checked_add(distance), number.checked_sub(distance)])
+        .flatten()
+        .find(|&candidate| candidate >= lowest && free(candidate))
+        .map_or_else(|| own.to_owned(), |found| format!("{letter}{found}"))
+}
+
+/// Trim one end of a shot and move the film after it by as much, so that no gap
+/// opens and nothing is covered. `frame` is where the dragged edge would be if
+/// nothing else moved: the new end, or the frame of the shot that becomes its first.
+///
+/// An overlay or a sound goes with the shot under its first frame, as a
+/// connected clip does in Final Cut Pro. One that starts after the shot moves
+/// with the film. One that starts inside the shot stays with the picture it
+/// started on. A row that moves onto a taken track lands on a free one.
+pub fn ripple_trim(
+    bytes: &[u8],
+    occurrence: &str,
+    side: Side,
+    frame: u32,
+) -> Result<MovedPlacement> {
+    let table = IndexRows::read(bytes)?;
+    let index = table.find(occurrence)?;
+    let shot = &table.rows[index].0;
+    ensure!(
+        lane(shot.track) == Some(Lane::Picture),
+        "line {}: a ripple trims a V1 placement; {} is on {}",
+        shot.line,
+        shot.name,
+        shot.track
+    );
+    let (start, end) = (shot.start, shot.end);
+    // How many frames come off the head, and how far the film after the shot moves.
+    let (head, shift) = match side {
+        Side::End => (0, i64::from(frame) - i64::from(end)),
+        Side::Start => {
+            let head = i64::from(frame) - i64::from(start);
+            (head, -head)
+        }
+    };
+    let length = i64::from(end - start) + shift;
+    ensure!(
+        length > 0,
+        "line {}: a placement lasts at least one frame",
+        shot.line
+    );
+    if shift == 0 {
+        return Ok(MovedPlacement {
+            bytes: bytes.to_vec(),
+            path: occurrence.to_owned(),
+            renamed: vec![],
+        });
+    }
+    let moved = |row: &Placement| -> Option<i64> {
+        let at = i64::from(row.start);
+        match (lane(row.track)?, side) {
+            (Lane::Camera, _) => None,
+            // Everything after the shot moves with the film.
+            (_, _) if row.start >= end => Some(at + shift),
+            // What started on a picture that moved goes with it, no earlier than the shot.
+            (Lane::Overlay(_) | Lane::Sound(_), Side::Start) if row.start >= start => {
+                Some((at + shift).max(i64::from(start)))
+            }
+            _ => None,
+        }
+    };
+    let mut changes = vec![Change {
+        row: index,
+        start,
+        end: start + length as u32,
+        track: None,
+        head,
+    }];
+    // Rows that stay hold their tracks. A row that moves onto one lands beside it.
+    let free = |row: &Placement| lane(row.track).is_some_and(Lane::is_free);
+    let mut taken: Vec<(String, [u32; 2])> = Vec::new();
+    let mut moving = Vec::new();
+    for (at, (row, _)) in table.rows.iter().enumerate() {
+        if at == index || row.depth > 0 {
+            continue;
+        }
+        match moved(row).filter(|&to| to != i64::from(row.start)) {
+            Some(to) => moving.push((at, to)),
+            None if free(row) => taken.push((row.track.to_owned(), [row.start, row.end])),
+            None => {}
+        }
+    }
+    for (at, to) in moving {
+        let (row, _) = &table.rows[at];
+        let to = u32::try_from(to).context("a placement starts before the film")?;
+        let span = [
+            to,
+            to.checked_add(row.end - row.start)
+                .context("placement end exceeds the project clock")?,
+        ];
+        let track = if free(row) {
+            let track = landing_track(row.track, span, &taken);
+            taken.push((track.clone(), span));
+            (track != row.track).then_some(track)
+        } else {
+            None
+        };
+        changes.push(Change {
+            row: at,
+            start: span[0],
+            end: span[1],
+            track,
+            head: 0,
+        });
+    }
+    table.arrange(&changes)
+}
+
+/// Slide an overlay or a sound to `start` on another track of its kind.
+pub fn move_to_track(
+    bytes: &[u8],
+    occurrence: &str,
+    start: u32,
+    track: &str,
+) -> Result<MovedPlacement> {
+    let table = IndexRows::read(bytes)?;
+    let index = table.find(occurrence)?;
+    let row = &table.rows[index].0;
+    let same_kind = match (lane(row.track), lane(track)) {
+        (Some(Lane::Overlay(_)), Some(Lane::Overlay(_))) => true,
+        (Some(Lane::Sound(_)), Some(Lane::Sound(_))) => true,
+        _ => false,
+    };
+    ensure!(
+        same_kind,
+        "line {}: {} on {} does not move to {track}; an overlay moves among V2 and up, a sound among A1 and up",
+        row.line,
+        row.name,
+        row.track
+    );
+    if track == row.track {
+        return move_placement(bytes, occurrence, start);
+    }
+    let end = start
+        .checked_add(row.end - row.start)
+        .context("placement end exceeds the project clock")?;
+    table.arrange(&[Change {
+        row: index,
+        start,
+        end,
+        track: Some(track.to_owned()),
+        head: 0,
+    }])
+}
+
 /// Slide a V2 or A1 placement to `start` in its enclosing scope, keeping its length.
 /// Only that row's interval is rewritten. The row keeps its position unless the
 /// time-first order of its scope requires a new one. It then takes the comment
@@ -268,8 +757,8 @@ pub fn move_placement(bytes: &[u8], occurrence: &str, start: u32) -> Result<Move
     let index = table.find(occurrence)?;
     let row = &rows[index].0;
     ensure!(
-        matches!(row.track, "V2" | "A1"),
-        "line {}: a {} row cannot slide; move a V2 or A1 placement",
+        lane(row.track).is_some_and(Lane::is_free),
+        "line {}: a {} row cannot slide; move an overlay or a sound",
         row.line,
         row.track
     );
@@ -343,16 +832,27 @@ pub fn trim_placement(bytes: &[u8], occurrence: &str, end: u32) -> Result<MovedP
     let index = table.find(occurrence)?;
     let row = &table.rows[index].0;
     ensure!(
-        matches!(row.track, "V2" | "A1"),
-        "line {}: a {} row ends where the shots put it; trim a V2 or A1 placement",
-        row.line,
-        row.track
-    );
-    ensure!(
         end > row.start,
         "line {}: a placement lasts at least one frame",
         row.line
     );
+    match lane(row.track) {
+        Some(Lane::Overlay(_) | Lane::Sound(_)) => {}
+        // A shot's camera cuts cover it, so they end where it ends.
+        Some(Lane::Picture) => {
+            return table.arrange(&[Change {
+                row: index,
+                start: row.start,
+                end,
+                track: None,
+                head: 0,
+            }]);
+        }
+        _ => bail!(
+            "line {}: a camera cut is not trimmed as a placement",
+            row.line
+        ),
+    }
     let rewritten = table.with_span(index, row.start, end)?;
     let mut output = table.raws.clone();
     output[row.line - 1] = &rewritten;
@@ -367,11 +867,13 @@ pub fn trim_placement(bytes: &[u8], occurrence: &str, end: u32) -> Result<MovedP
     })
 }
 
-/// Move a V1 placement to position `index` among the shots of its scope. Each shot
-/// keeps its length and everything nested in it, and the shots tile the scope again
-/// from its first frame. V2 and A1 rows of the scope keep their intervals. Blocks of
-/// rows trade places in time-first order; the lines between two blocks stay where
-/// they are. With equal starts a shot comes before an overlay or a sound.
+/// Move a V1 placement to position `index` among the shots of its index. Each shot
+/// keeps its length and its camera cuts. The shots and the gaps between them are
+/// laid out again in their new order: the space the shot leaves closes, and it
+/// lands directly before the shot that had its new position. Overlay and sound
+/// rows keep their intervals. Blocks of rows trade places in time-first order;
+/// the lines between two blocks stay where they are. With equal starts a shot
+/// comes before an overlay or a sound.
 pub fn reorder_placement(bytes: &[u8], occurrence: &str, index: usize) -> Result<MovedPlacement> {
     let table = IndexRows::read(bytes)?;
     let (rows, raws) = (&table.rows, &table.raws);
@@ -398,21 +900,55 @@ pub fn reorder_placement(bytes: &[u8], occurrence: &str, index: usize) -> Result
         shots.len()
     );
     let from = shots.iter().position(|&row| row == moved).expect("a shot");
-    let mut order = shots.clone();
-    order.remove(from);
-    order.insert(index, moved);
-
-    // Tile the shots from the scope's first frame in their new order.
-    let parent = occurrence.rsplit_once('/').map_or("", |(parent, _)| parent);
-    let mut cursor = rows[shots[0]].0.start;
-    let mut placed = std::collections::HashMap::new();
-    for &row in &order {
+    // The shots and the gaps between them, in time order. A gap keeps its place
+    // in that order, as a gap clip does in Final Cut Pro.
+    enum Item {
+        Gap(u32),
+        Shot(usize),
+    }
+    let mut items = Vec::new();
+    let mut cursor = 0;
+    for &row in &shots {
         let (shot, _) = &rows[row];
-        let end = cursor
-            .checked_add(shot.end - shot.start)
-            .context("placement end exceeds the project clock")?;
-        placed.insert(row, (cursor, end));
-        cursor = end;
+        if shot.start > cursor {
+            items.push(Item::Gap(shot.start - cursor));
+        }
+        items.push(Item::Shot(row));
+        cursor = shot.end;
+    }
+    let is = |item: &Item, row: usize| matches!(item, Item::Shot(shot) if *shot == row);
+    let lifted = items
+        .iter()
+        .position(|item| is(item, moved))
+        .expect("a shot");
+    items.remove(lifted);
+    // It lands directly before the shot that now has its position, or at the end.
+    let others: Vec<usize> = shots.iter().copied().filter(|&row| row != moved).collect();
+    let landing = others.get(index).map_or(items.len(), |&next| {
+        items
+            .iter()
+            .position(|item| is(item, next))
+            .expect("a shot")
+    });
+    items.insert(landing, Item::Shot(moved));
+
+    let parent = occurrence.rsplit_once('/').map_or("", |(parent, _)| parent);
+    let mut cursor = 0u32;
+    let mut order = Vec::with_capacity(shots.len());
+    let mut placed = std::collections::HashMap::new();
+    for item in &items {
+        match *item {
+            Item::Gap(frames) => cursor += frames,
+            Item::Shot(row) => {
+                let (shot, _) = &rows[row];
+                let end = cursor
+                    .checked_add(shot.end - shot.start)
+                    .context("placement end exceeds the project clock")?;
+                placed.insert(row, (cursor, end));
+                order.push(row);
+                cursor = end;
+            }
+        }
     }
     let address = |row: usize| {
         let (shot, _) = &rows[row];
@@ -801,6 +1337,39 @@ mod tests {
     }
 
     #[test]
+    fn a_gap_keeps_its_place_among_reordered_shots() {
+        // Five black frames lie between `a` and `b`, and two before `a`.
+        let source = concat!(
+            "composition fps 30/1 size 64x36\n",
+            "[2,12) V1 a\n",
+            "[17,27) V1 b\n",
+            "[27,47) V1 c\n",
+        );
+        // `c` goes to the front: it lands before `a`, after the gap that leads the film.
+        let (text, _) = reorder(source, "V1:c@27", 0);
+        assert_eq!(
+            text,
+            concat!(
+                "composition fps 30/1 size 64x36\n",
+                "[2,22) V1 c\n",
+                "[22,32) V1 a\n",
+                "[37,47) V1 b\n",
+            )
+        );
+        // `a` goes to the end. The space it leaves closes, and both gaps stay in order.
+        let (text, _) = reorder(source, "V1:a@2", 2);
+        assert_eq!(
+            text,
+            concat!(
+                "composition fps 30/1 size 64x36\n",
+                "[7,17) V1 b\n",
+                "[17,37) V1 c\n",
+                "[37,47) V1 a\n",
+            )
+        );
+    }
+
+    #[test]
     fn a_trim_rewrites_only_the_end_of_an_overlay_or_sound_row() {
         let trim = |occurrence, end| {
             let trimmed = trim_placement(ATLAS.as_bytes(), occurrence, end).unwrap();
@@ -818,11 +1387,7 @@ mod tests {
             )
         );
         assert_eq!(trim("A1:score@0", 128), ATLAS);
-        for (occurrence, end) in [
-            ("V1:survey@0", 60),
-            ("A1:reprise@128", 128),
-            ("A1:none@0", 4),
-        ] {
+        for (occurrence, end) in [("A1:reprise@128", 128), ("A1:none@0", 4)] {
             assert!(trim_placement(ATLAS.as_bytes(), occurrence, end).is_err());
         }
     }
@@ -853,6 +1418,197 @@ mod tests {
                 "[30,40) V1 short in 5  # late start\n",
             )
         );
+    }
+
+    fn text(moved: super::MovedPlacement) -> String {
+        String::from_utf8(moved.bytes).unwrap()
+    }
+
+    #[test]
+    fn track_names_have_one_spelling_and_a_kind() {
+        use super::{Lane, lane};
+        assert_eq!(lane("V1"), Some(Lane::Picture));
+        assert_eq!(lane("V2"), Some(Lane::Overlay(2)));
+        assert_eq!(lane("V12"), Some(Lane::Overlay(12)));
+        assert_eq!(lane("A1"), Some(Lane::Sound(1)));
+        assert_eq!(lane("A3"), Some(Lane::Sound(3)));
+        assert_eq!(lane("CAM"), Some(Lane::Camera));
+        for name in ["V0", "V02", "A0", "V", "A", "V+2", "B1", "v2", "V2x", ""] {
+            assert_eq!(lane(name), None, "{name}");
+        }
+    }
+
+    #[test]
+    fn a_front_trim_moves_the_start_and_the_in_point_together() {
+        // Eight frames off the front: what remains plays on the same film frames.
+        let moved = super::trim_start(ATLAS.as_bytes(), "V2:transmission@0", 8).unwrap();
+        assert_eq!(moved.path, "V2:transmission@8");
+        assert_eq!(
+            moved.renamed,
+            pairs(&[("V2:transmission@0", "V2:transmission@8")])
+        );
+        // The row now starts later than the score, so it follows it.
+        let trimmed = text(moved);
+        assert_eq!(
+            trimmed,
+            ATLAS.replace(
+                "[0,56) V2 transmission  # badge\n[0,128) A1 score\n",
+                "[0,128) A1 score\n[8,56) V2 transmission in 8  # badge\n"
+            )
+        );
+        // Back out again: the in-point returns to nothing and leaves the row as it was.
+        let back = super::trim_start(trimmed.as_bytes(), "V2:transmission@8", 0).unwrap();
+        assert!(text(back).contains("[0,56) V2 transmission  # badge\n"));
+        // A placement has nothing before its first frame.
+        let error = super::trim_start(ATLAS.as_bytes(), "A1:reprise@128", 120).err();
+        assert!(format!("{:#}", error.unwrap()).contains("nothing before its first frame"));
+        let late = ATLAS.replace("A1 reprise", "A1 reprise in 20");
+        let earlier = super::trim_start(late.as_bytes(), "A1:reprise@128", 120).unwrap();
+        assert!(text(earlier).contains("[120,192) A1 reprise in 12\n"));
+    }
+
+    #[test]
+    fn a_roll_moves_one_cut_and_keeps_every_picture_on_its_frame() {
+        // The cut at 128 moves to 140. The analysis runs on, the survey starts later
+        // into itself, and its camera cuts stay on the film frames they had.
+        let moved = super::roll_cut(ATLAS.as_bytes(), "V1:analysis@64", 140).unwrap();
+        assert_eq!(moved.path, "V1:analysis@64");
+        assert_eq!(
+            moved.renamed,
+            pairs(&[
+                ("V1:survey@128/CAM:detail@12", "V1:survey@140/CAM:detail@0"),
+                ("V1:survey@128", "V1:survey@140"),
+            ])
+        );
+        assert_eq!(
+            text(moved),
+            concat!(
+                "composition fps 24/1 size 960x540\n",
+                "[0,64) V1 survey\n",
+                "[0,56) V2 transmission  # badge\n",
+                "[0,128) A1 score\n",
+                "[64,140) V1 analysis\n",
+                "[128,192) V2 transmission\n",
+                "[128,192) A1 reprise\n",
+                "[140,192) V1 survey in 12\n",
+                "  [0,52) CAM detail\n",
+            )
+        );
+        // Earlier is possible only into frames the later shot has before its start.
+        assert!(super::roll_cut(ATLAS.as_bytes(), "V1:analysis@64", 120).is_err());
+        let late = ATLAS.replace("[128,192) V1 survey", "[128,192) V1 survey in 10");
+        let earlier = text(super::roll_cut(late.as_bytes(), "V1:analysis@64", 120).unwrap());
+        assert!(earlier.contains(concat!(
+            "[64,120) V1 analysis\n",
+            "[120,192) V1 survey in 2\n",
+            "  [0,20) CAM wide\n",
+            "  [20,72) CAM detail\n",
+        )));
+        // Where no shot follows, there is no cut to roll.
+        assert!(super::roll_cut(ATLAS.as_bytes(), "V1:survey@128", 150).is_err());
+        assert!(super::roll_cut(ATLAS.as_bytes(), "V1:analysis@64", 192).is_err());
+    }
+
+    #[test]
+    fn a_shot_trims_into_a_gap_with_its_camera_cuts() {
+        let shorter = trim_placement(ATLAS.as_bytes(), "V1:survey@128", 150).unwrap();
+        assert!(text(shorter).ends_with(concat!(
+            "[128,150) V1 survey\n",
+            "  [0,12) CAM wide\n",
+            "  [12,22) CAM detail\n",
+            "[128,192) V2 transmission\n",
+            "[128,192) A1 reprise\n",
+        )));
+        let gone = text(trim_placement(ATLAS.as_bytes(), "V1:survey@128", 138).unwrap());
+        assert!(gone.contains("[128,138) V1 survey\n  [0,10) CAM wide\n[128,192) V2"));
+        // A front trim opens a gap before the shot.
+        let later = text(super::trim_start(ATLAS.as_bytes(), "V1:analysis@64", 70).unwrap());
+        assert!(later.contains("[0,128) A1 score\n[70,128) V1 analysis in 6\n"));
+    }
+
+    #[test]
+    fn a_ripple_trims_a_shot_and_the_film_after_it_follows() {
+        use super::{Side, ripple_trim};
+        // The first shot ends eight frames early. Every later shot closes up, and what
+        // starts after it comes along. The score starts under the first shot and stays.
+        let moved = ripple_trim(ATLAS.as_bytes(), "V1:survey@0", Side::End, 56).unwrap();
+        assert_eq!(moved.path, "V1:survey@0");
+        assert_eq!(
+            text(moved),
+            concat!(
+                "composition fps 24/1 size 960x540\n",
+                "[0,56) V1 survey\n",
+                "[0,56) V2 transmission  # badge\n",
+                "[0,128) A1 score\n",
+                "[56,120) V1 analysis\n",
+                "[120,184) V1 survey\n",
+                "  [0,12) CAM wide\n",
+                "  [12,64) CAM detail\n",
+                "[120,184) V2 transmission\n",
+                "[120,184) A2 reprise\n",
+            )
+        );
+        // The reprise would have run into the score on A1, so it came to rest on A2.
+        // Longer again by the same amount puts every interval back.
+        let shorter = ripple_trim(ATLAS.as_bytes(), "V1:survey@0", Side::End, 56).unwrap();
+        let back = text(ripple_trim(&shorter.bytes, "V1:survey@0", Side::End, 64).unwrap());
+        assert_eq!(back, ATLAS.replace("A1 reprise", "A2 reprise"));
+
+        // The middle shot loses its first ten frames. It still starts at 64, shows
+        // itself from ten frames in, and the film after it moves ten frames earlier.
+        let head = ripple_trim(ATLAS.as_bytes(), "V1:analysis@64", Side::Start, 74).unwrap();
+        assert_eq!(
+            head.renamed,
+            pairs(&[
+                ("V1:survey@128/CAM:wide@0", "V1:survey@118/CAM:wide@0"),
+                ("V1:survey@128/CAM:detail@12", "V1:survey@118/CAM:detail@12"),
+                ("V1:survey@128", "V1:survey@118"),
+                ("V2:transmission@128", "V2:transmission@118"),
+                ("A1:reprise@128", "A2:reprise@118"),
+            ])
+        );
+        let head = text(head);
+        assert!(head.contains("[64,118) V1 analysis in 10\n[118,182) V1 survey\n"));
+        assert!(head.contains("[118,182) V2 transmission\n[118,182) A2 reprise\n"));
+        // An overlay that starts inside the trimmed shot goes with its picture,
+        // and no earlier than the shot.
+        let inside = ATLAS.replace(
+            "[128,192) V1 survey\n",
+            "[70,90) V2 note\n[100,110) V3 late\n[128,192) V1 survey\n",
+        );
+        let trimmed =
+            text(ripple_trim(inside.as_bytes(), "V1:analysis@64", Side::Start, 74).unwrap());
+        assert!(
+            trimmed.contains("[64,84) V2 note\n[90,100) V3 late\n"),
+            "{trimmed}"
+        );
+
+        // Only a shot ripples, and it keeps at least one frame.
+        assert!(ripple_trim(ATLAS.as_bytes(), "V2:transmission@0", Side::End, 40).is_err());
+        assert!(ripple_trim(ATLAS.as_bytes(), "V1:survey@0", Side::End, 0).is_err());
+        assert!(ripple_trim(ATLAS.as_bytes(), "V1:analysis@64", Side::Start, 128).is_err());
+        // Earlier than its first frame there is nothing to show.
+        assert!(ripple_trim(ATLAS.as_bytes(), "V1:analysis@64", Side::Start, 60).is_err());
+    }
+
+    #[test]
+    fn an_overlay_or_a_sound_moves_to_another_track_of_its_kind() {
+        let moved = super::move_to_track(ATLAS.as_bytes(), "V2:transmission@0", 100, "V3").unwrap();
+        assert_eq!(moved.path, "V3:transmission@100");
+        assert_eq!(
+            moved.renamed,
+            pairs(&[("V2:transmission@0", "V3:transmission@100")])
+        );
+        let hopped = text(moved);
+        assert!(hopped.contains("[64,128) V1 analysis\n[100,156) V3 transmission  # badge\n"));
+        // The same track is a slide, and a track of another kind is refused.
+        let same = super::move_to_track(ATLAS.as_bytes(), "V2:transmission@0", 4, "V2").unwrap();
+        assert_eq!(text(same), slide(ATLAS, "V2:transmission@0", 4).0);
+        for track in ["A1", "V1", "CAM", "V0"] {
+            assert!(super::move_to_track(ATLAS.as_bytes(), "V2:transmission@0", 4, track).is_err());
+        }
+        let sound = super::move_to_track(ATLAS.as_bytes(), "A1:reprise@128", 128, "A2").unwrap();
+        assert!(text(sound).ends_with("[128,192) A2 reprise\n"));
     }
 
     #[test]

@@ -32,6 +32,7 @@ fn station_symbol_is_one_pickable_layer_with_a_native_outline() -> Result<()> {
         revision: 0,
         frame,
         point: ink.map(|coordinate| coordinate as f64 + 0.5),
+        pixel: None,
     })?;
     assert_eq!(pick["hits"][0], json!(logo));
     assert_eq!(pick["indeterminate"], false);
@@ -41,6 +42,7 @@ fn station_symbol_is_one_pickable_layer_with_a_native_outline() -> Result<()> {
             revision: 0,
             frame,
             point: point.map(|coordinate| coordinate as f64 + 0.5),
+            pixel: None,
         })?;
         assert!(!pick["hits"].as_array().unwrap().contains(&json!(logo)));
         assert_eq!(pick["indeterminate"], false);
@@ -51,12 +53,15 @@ fn station_symbol_is_one_pickable_layer_with_a_native_outline() -> Result<()> {
         revision: 0,
         frame,
         point: ink.map(|coordinate| coordinate as f64 + 0.5),
+        pixel: None,
     })?;
     let geometry = session.state().hud.context("logo has no HUD geometry")?;
     assert_eq!(geometry.target, logo);
     assert_eq!(geometry.visibility, Visibility::Visible);
     assert_eq!(geometry.local_bounds, Some([0., 0., 16., 16.]));
-    let tile = session.render_hud(frame)?.context("logo has no outline")?;
+    let tile = session
+        .render_hud(frame, None)?
+        .context("logo has no outline")?;
     assert!(tile.rgba.chunks_exact(4).any(|pixel| pixel[3] != 0));
     Ok(())
 }
@@ -92,6 +97,7 @@ fn svg_holes_pick_through_and_rejected_assets_keep_the_accepted_pixels() -> Resu
             revision,
             frame,
             point,
+            pixel: None,
         })?["hover"]
             .clone())
     };

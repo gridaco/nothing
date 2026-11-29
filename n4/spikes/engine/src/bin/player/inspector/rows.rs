@@ -52,11 +52,16 @@ pub(super) fn body(
     let layers = scope_layers(doc, scope);
     let query = v.query.trim().to_lowercase();
     let mut rows = Vec::new();
-    for lane in ["CAM", "V2", "V1", "A1"] {
-        if placements.iter().any(|p| p.track == lane) {
-            rows.push(Row::Lane(lane));
-        }
-    }
+    // Camera cuts, then overlays from the top track down, the picture, and sound.
+    let mut lanes: Vec<&str> = placements.iter().map(|p| p.track.as_str()).collect();
+    lanes.sort_by_key(|track| match n4_engine::lane(track) {
+        Some(n4_engine::Lane::Camera) | None => (0, 0),
+        Some(n4_engine::Lane::Overlay(number)) => (1, u32::MAX - number),
+        Some(n4_engine::Lane::Picture) => (2, 0),
+        Some(n4_engine::Lane::Sound(number)) => (3, number),
+    });
+    lanes.dedup();
+    rows.extend(lanes.into_iter().map(Row::Lane));
     layer_rows(layers, &mut Vec::new(), v, &query, &mut rows);
     let mut scroll = ScrollArea::vertical()
         .id_salt(("n4-inspector-rows", scope))
@@ -103,11 +108,11 @@ pub(super) fn body(
                         ui,
                         name_rect.left_center() + vec2(48., 0.),
                         Align2::LEFT_CENTER,
-                        match *name {
-                            "CAM" => "Camera cuts",
-                            "V2" => "Overlay",
-                            "A1" => "Audio",
-                            _ => "Picture",
+                        match n4_engine::lane(name) {
+                            Some(n4_engine::Lane::Overlay(_)) => "Overlay",
+                            Some(n4_engine::Lane::Sound(_)) => "Audio",
+                            Some(n4_engine::Lane::Picture) => "Picture",
+                            _ => "Camera cuts",
                         },
                         12.,
                         TEXT,
@@ -381,10 +386,10 @@ pub(super) fn body(
 }
 
 fn lane_color(name: &str) -> Color32 {
-    match name {
-        "CAM" => Color32::from_rgb(222, 175, 109),
-        "A1" => Color32::from_rgb(102, 183, 158),
-        "V2" => Color32::from_rgb(176, 150, 210),
-        _ => Color32::from_rgb(126, 157, 216),
+    match n4_engine::lane(name) {
+        Some(n4_engine::Lane::Sound(_)) => Color32::from_rgb(102, 183, 158),
+        Some(n4_engine::Lane::Overlay(_)) => Color32::from_rgb(176, 150, 210),
+        Some(n4_engine::Lane::Picture) => Color32::from_rgb(126, 157, 216),
+        _ => Color32::from_rgb(222, 175, 109),
     }
 }

@@ -110,6 +110,8 @@ fn artwork_bounds(
 pub(super) struct LeafGeometry {
     pub(super) raster: RasterBounds,
     region: HitRegion,
+    /// For text, the baseline of each line that shows: left, right and height.
+    pub(super) baselines: Vec<[f64; 3]>,
 }
 
 enum HitRegion {
@@ -147,6 +149,7 @@ pub(super) fn evaluate_leaf(
             return Ok(Some(LeafGeometry {
                 raster: text.raster_bounds,
                 region: HitRegion::Text(text.regions),
+                baselines: text.baselines,
             }));
         }
         // TODO(editor): Use accepted image alpha when transparent regions
@@ -162,6 +165,7 @@ pub(super) fn evaluate_leaf(
                 artwork_bounds(content, assets.rasters)?.map(|raster| LeafGeometry {
                     raster,
                     region: HitRegion::Alpha,
+                    baselines: Vec::new(),
                 }),
             );
         }
@@ -169,6 +173,7 @@ pub(super) fn evaluate_leaf(
     Ok(media_size.map(|size| LeafGeometry {
         raster: ([0; 2], size),
         region: HitRegion::Opaque,
+        baselines: Vec::new(),
     }))
 }
 

@@ -37,11 +37,13 @@ test('external saves update a parked picture, recover a missing linked asset and
     const result = JSON.parse(line.value);
     assert.deepEqual([result.event, result.revision, result.frame], [event, revision, frame], line.value);
     if (event === 'refreshed') {
-      const map = [{path:'V1:map@0', ranges:[[0,12]]}];
+      // A film of another length is drawn again in full. Its timeline still says
+      // that the one shot is the same shot, now four frames long.
+      const map = [{path:'V1:map@0', ranges:[[0, revision === 3 ? 4 : 12]]}];
       assert.deepEqual(result.change, {
         fromRevision: revision - 1, toRevision: revision,
         damage: {picture:{kind:'all'}, audio:{kind:revision === 3 ? 'all' : 'none'}},
-        timeline: revision === 3 ? {kind:'unknown'} : {kind:'known', occurrences:map, thumbnails:map},
+        timeline: {kind:'known', occurrences:map, thumbnails:map},
       });
     }
     return result;

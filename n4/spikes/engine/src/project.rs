@@ -3,7 +3,7 @@ use crate::graphics::{Content, Graphic, VideoClip};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
 };
 
@@ -14,7 +14,10 @@ mod xml;
 
 use crate::project_watch::InputOwner;
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
-pub use rows::{MovedPlacement, move_placement, reorder_placement, set_v2_enabled, trim_placement};
+pub use rows::{
+    Lane, MovedPlacement, Side, landing_track, lane, move_placement, move_to_track,
+    reorder_placement, ripple_trim, roll_cut, set_track_enabled, trim_placement, trim_start,
+};
 
 /// Unsaved text of index files, by the path the reader opens each at.
 pub type Drafts = BTreeMap<PathBuf, std::sync::Arc<[u8]>>;
@@ -33,7 +36,8 @@ struct CompositionFile {
     /// Its index under the opened folder, and where the reader opened it.
     path: PathBuf,
     source: PathBuf,
-    v2_enabled: bool,
+    /// The overlay and sound tracks its index switches off.
+    off: BTreeSet<String>,
     duration: u32,
     rows: Vec<crate::inspect::Placement>,
 }
@@ -108,12 +112,11 @@ impl AuthoringDocument {
         Ok(document)
     }
 
-    /// The persisted overlay track state of the opened index.
-    pub fn root_v2_enabled(&self) -> Option<bool> {
+    /// Whether the opened index leaves a track switched on. Nothing for a
+    /// project that is not a film.
+    pub fn root_track_enabled(&self, track: &str) -> Option<bool> {
         match &self.layout {
-            crate::inspect::Layout::Film {
-                root_v2_enabled, ..
-            } => Some(*root_v2_enabled),
+            crate::inspect::Layout::Film { off, .. } => Some(!off.contains(track)),
             crate::inspect::Layout::Single(_) => None,
         }
     }
@@ -128,9 +131,9 @@ impl AuthoringDocument {
         Some(self.compositions.get(key)?.source.as_path())
     }
 
-    /// The persisted overlay track state of one placed composition.
-    pub(crate) fn composition_v2_enabled(&self, key: &str) -> Option<bool> {
-        Some(self.compositions.get(key)?.v2_enabled)
+    /// Whether the index of one placed composition leaves a track switched on.
+    pub(crate) fn composition_track_enabled(&self, key: &str, track: &str) -> Option<bool> {
+        Some(!self.compositions.get(key)?.off.contains(track))
     }
 
     pub fn detail_ids(&self) -> impl Iterator<Item = &str> {

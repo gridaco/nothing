@@ -219,6 +219,32 @@ impl ThumbnailTicket {
 }
 
 impl Viewer {
+    /// The peaks of each sound placement of the accepted revision, by its
+    /// address, from 0 to 255 across the frames the placement plays.
+    pub fn waveforms(&self) -> std::collections::BTreeMap<&str, &[u8]> {
+        fn visit<'a>(
+            placements: &'a [crate::inspect::Placement],
+            peaks: &'a [Vec<u8>],
+            found: &mut std::collections::BTreeMap<&'a str, &'a [u8]>,
+        ) {
+            for placement in placements {
+                if let Some(crate::project_watch::InputOwner::Audio(index)) = placement.owner
+                    && let Some(peaks) = peaks.get(index)
+                {
+                    found.insert(&placement.path, peaks);
+                }
+                visit(&placement.children, peaks, found);
+            }
+        }
+        let mut found = std::collections::BTreeMap::new();
+        visit(
+            &self.inspection.placements,
+            &self.prepared.waveforms,
+            &mut found,
+        );
+        found
+    }
+
     pub fn open(path: &Path, revision: u64) -> Result<Self> {
         let next = PreparedSnapshot::load(path, revision)?;
         let mut controller = Controller::new(next.inspection.duration, next.inspection.fps);

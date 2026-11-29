@@ -8,7 +8,7 @@ function picture(frame: number, revision: number, generation = 1): Picture {
   return { frame, revision, generation, width: 1, height: 1, rgba: new Uint8Array(4) };
 }
 function document(revision: number): ViewerDocument {
-  return { sessionId: 'test', revision, size: [1, 1], peaks: [], snapshot: {
+  return { sessionId: 'test', revision, size: [1, 1], waveforms: {}, snapshot: {
     name: 'test', fps: [30, 1], duration: 100, placements: [], definitions: {},
   } };
 }

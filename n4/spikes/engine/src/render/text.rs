@@ -480,6 +480,8 @@ impl ShapedLabel {
         style_for: Option<impl Fn(Range<usize>) -> GlyphStyle>,
     ) -> Result<crate::graphics::TextGeometry> {
         let mut regions = Vec::new();
+        // The stretch of each line that shows glyphs, wherever an animator has moved them.
+        let mut shown: Vec<Option<[f64; 2]>> = vec![None; self.metrics.lines.len()];
         let raster_bounds = if let Some(style_for) = style_for {
             let (origin, extent, styles) = self.measure_styles(style_for, underline)?;
             let mut styled = styles.into_iter();
@@ -505,6 +507,10 @@ impl ShapedLabel {
                         right.max(ink.right)
                     };
                     let offset = f64::from(run.origin.x + style.offset[0]);
+                    let span = [f64::from(left) + offset, f64::from(right) + offset];
+                    shown[run.line] = Some(
+                        shown[run.line].map_or(span, |[l, r]| [l.min(span[0]), r.max(span[1])]),
+                    );
                     regions.push([
                         f64::from(left) + offset,
                         line.top + f64::from(style.offset[1]),
@@ -521,6 +527,9 @@ impl ShapedLabel {
                     .iter()
                     .map(|l| [l.left, l.top, l.right, l.bottom]),
             );
+            for (line, shown) in self.metrics.lines.iter().zip(&mut shown) {
+                *shown = Some([line.left, line.right]);
+            }
             self.decoration_bounds(underline)
         };
         if let Some(Underline::Dotted {
@@ -559,8 +568,17 @@ impl ShapedLabel {
             ];
         }
         regions.retain(|[left, top, right, bottom]| left < right && top < bottom);
+        let baselines = self
+            .metrics
+            .lines
+            .iter()
+            .zip(shown)
+            .filter_map(|(line, shown)| shown.map(|[left, right]| [left, right, line.baseline]))
+            .filter(|[left, right, _]| left < right)
+            .collect();
         Ok(crate::graphics::TextGeometry {
             regions,
+            baselines,
             raster_bounds,
         })
     }

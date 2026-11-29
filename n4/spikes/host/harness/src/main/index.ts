@@ -21,6 +21,9 @@ void app.whenReady().then(async () => {
   const url = pathToFileURL(join(__dirname, 'index.html'));
   const start = args.find(a => /^--frame=\d+$/.test(a));
   if (start) url.searchParams.set('frame', start.slice(8));
+  // --editing=tracks trims an edge alone, as Premiere and Resolve do. The default ripples.
+  const editing = args.find(a => /^--editing=(magnetic|tracks)$/.test(a));
+  if (editing) url.searchParams.set('editing', editing.slice(10));
   if (insetTitleBar) url.searchParams.set('insetTitleBar', '1');
   const win = new BrowserWindow({
     title: 'N4 Viewer', width: 1160, height: 820, minWidth: 600, minHeight: 460,

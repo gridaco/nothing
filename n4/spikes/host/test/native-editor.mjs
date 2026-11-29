@@ -50,12 +50,21 @@ test('the editable sidecar shares parked picture, native HUD, and saved track st
     const box = await editor({op:'updateMarquee', revision:0, point:[10,6]});
     assert.deepEqual(box.result.marquee, [10,6,52,27]);
     assert.deepEqual(box.result.selections, []);
-    assert.ok((await session.hud(0, 3)).tile);
+    // The host draws the rectangle. The engine reports its area and draws only outlines.
+    assert.equal((await session.hud(0, 3)).tile, null);
     const multiple = await editor({op:'finishMarquee', revision:0, point:[10,6]});
     assert.deepEqual(multiple.result.selections.map(target => target.occurrence), ['V2:badge@0', 'V1:plate@0']);
     assert.equal(multiple.result.marquee, null);
     assert.equal(multiple.result.dirty, false);
     assert.equal(multiple.result.canUndo, false);
+
+    // A host that found several things itself, as a timeline marquee does, names them in order.
+    const plate = {kind:'placement', occurrence:'V1:plate@0'}, badge = {kind:'placement', occurrence:'V2:badge@0'};
+    const several = await editor({op:'select', revision:0, targets:[plate, badge, plate]});
+    assert.deepEqual([several.result.selection, several.result.selections], [plate, [plate, badge]]);
+    assert.deepEqual((await editor({op:'select', revision:0, targets:[]})).result.selections, []);
+    const refused = await session.editor({op:'select', revision:0, target:plate, targets:[badge]});
+    assert.equal(refused.error.code, 'invalidRequest');
 
     const selection = await editor({op:'selectAt', revision:0, frame:3, point:[16,10]});
     assert.equal(selection.result.frame, 3);
@@ -68,6 +77,14 @@ test('the editable sidecar shares parked picture, native HUD, and saved track st
     assert.ok(hud.tile.rgba.some((v, i) => i % 4 === 3 && v !== 0));
     assert.ok(hud.tile.rgba.some((v, i) => i % 4 === 3 && v === 0));
     assert.equal((await session.hud(0, 8)).tile, null);
+    // With a view, the tile is in the pixels of the host's surface: eight times the size, moved right.
+    const view = {scale: 8, origin: [100, 0], size: [612, 288], density: 2};
+    const zoomed = await session.hud(0, 3, view);
+    assert.ok(zoomed.tile.x > hud.tile.x * 8 + 50 && zoomed.tile.width > hud.tile.width * 4);
+    assert.ok(zoomed.tile.x + zoomed.tile.width <= 612 && zoomed.tile.y + zoomed.tile.height <= 288);
+    // A view that shows another part of the picture has no outline in it.
+    assert.equal((await session.hud(0, 3, {...view, origin: [-4000, 0]})).tile, null);
+    await assert.rejects(session.hud(0, 3, {...view, scale: 0}), /scale/);
 
     const disabled = await editor({op:'setTrackEnabled', revision:0, scope:'root', track:'V2', enabled:false});
     assert.equal(disabled.transition.parked.frame, 3);
@@ -115,7 +132,7 @@ test('a placement slide installs each position, leaves one undo step and saves o
     assert.equal(lit(await session.seek(5, 1)), false);
     await editor({op:'select', revision:0, target:{kind:'placement', occurrence:'V2:badge@0'}});
     const began = await editor({op:'beginPlacementMove', revision:0, occurrence:'V2:badge@0'});
-    assert.deepEqual(began.result.placementMove, {kind:'slide', occurrence:'V2:badge@0', from:0, range:[0,4]});
+    assert.deepEqual(began.result.placementMove, {kind:'slide', occurrence:'V2:badge@0', track:'V2', from:0, range:[0,8]});
     const first = await editor({op:'updatePlacementMove', revision:0, start:2});
     assert.equal(first.transition.parked.frame, 5);
     assert.equal(lit(first.transition.parked), true);
@@ -124,7 +141,8 @@ test('a placement slide installs each position, leaves one undo step and saves o
     assert.deepEqual(first.result.change.timeline, {kind:'known', occurrences:span, thumbnails:span});
     assert.deepEqual(first.result.state.selection, {kind:'placement', occurrence:'V2:badge@2'});
     assert.ok(session.document.snapshot.placements.some(placement => placement.path === 'V2:badge@2'));
-    const blocked = await session.editor({op:'updatePlacementMove', revision:1, start:6});
+    // Named, the track is taken as asked, and the reader refuses the overlap with the other badge.
+    const blocked = await session.editor({op:'updatePlacementMove', revision:1, start:6, track:'V2'});
     assert.equal(blocked.error.code, 'operationFailed');
     const second = await editor({op:'updatePlacementMove', revision:1, start:4});
     assert.equal(second.result.state.placementMove.occurrence, 'V2:badge@4');
@@ -171,7 +189,7 @@ test('a shot reorder trades places as one undo step and leaves the overlay in fi
     assert.deepEqual(colors(await session.seek(3, 1)), [[255, 0, 0], [0, 255, 0]]);
     await editor({op:'select', revision:0, target:{kind:'placement', occurrence:'V1:blue@4'}});
     const began = await editor({op:'beginPlacementMove', revision:0, occurrence:'V1:blue@4'});
-    assert.deepEqual(began.result.placementMove, {kind:'reorder', occurrence:'V1:blue@4', from:1, range:[0,1]});
+    assert.deepEqual(began.result.placementMove, {kind:'reorder', occurrence:'V1:blue@4', track:'V1', from:1, range:[0,1]});
     const front = await editor({op:'updatePlacementMove', revision:0, index:0});
     // Frame 3 now shows the blue shot. The badge is still on at frames 2 to 5.
     assert.deepEqual(colors(front.transition.parked), [[0, 0, 255], [0, 255, 0]]);
@@ -218,7 +236,7 @@ test('a tail trim parks on the edge frame, is one undo step and saves one row', 
   try {
     assert.equal(lit(await session.seek(6, 1)), true);
     const began = await editor({op:'beginPlacementMove', revision:0, occurrence:'V2:badge@0', edge:'end'});
-    assert.deepEqual(began.result.placementMove, {kind:'trim', occurrence:'V2:badge@0', from:8, range:[1,12]});
+    assert.deepEqual(began.result.placementMove, {kind:'trim', edge:'end', occurrence:'V2:badge@0', track:'V2', from:8, range:[1,12]});
     // The parked picture is the last frame the overlay keeps.
     const cut = await editor({op:'updatePlacementMove', revision:0, end:4});
     assert.deepEqual([cut.transition.parked.frame, lit(cut.transition.parked), cut.result.state.frame], [3, true, 3]);
@@ -229,7 +247,8 @@ test('a tail trim parks on the edge frame, is one undo step and saves one row', 
     const grown = await editor({op:'updatePlacementMove', revision:1, end:11});
     assert.deepEqual([grown.transition.parked.frame, lit(grown.transition.parked)], [10, true]);
     assert.deepEqual(grown.result.change.timeline.thumbnails, [{path:'V2:badge@0', ranges:[[4,11]]}]);
-    assert.equal((await session.editor({op:'updatePlacementMove', revision:2, end:13})).error.code, 'operationFailed');
+    // An end past the last frame would make the film longer, which is allowed. An end at the start is not.
+    assert.equal((await session.editor({op:'updatePlacementMove', revision:2, end:0})).error.code, 'operationFailed');
     await editor({op:'finishPlacementMove', revision:2});
     const undone = await editor({op:'undo', revision:2});
     assert.equal(undone.result.state.canUndo, false);

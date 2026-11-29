@@ -32,8 +32,8 @@ use std::sync::Arc;
 
 pub use plan::{CameraSelection, FrameRequest, OverlayFrameRequest, VideoFrameRequest};
 pub use project::{
-    AuthoringDocument, Background, Backplate, FrameRate, GraphicsPlacement, OccurrenceRanges,
-    OutputDamage, Project, ProjectDamage, RevisionChange, Shot, TimelineChange, Title,
+    AuthoringDocument, Background, Backplate, FrameRate, GraphicsPlacement, Lane, OccurrenceRanges,
+    OutputDamage, Project, ProjectDamage, RevisionChange, Shot, TimelineChange, Title, lane,
 };
 pub use render::path_trace::FinalCancel;
 

@@ -3,12 +3,12 @@
 //! clock of its own, each by a path relative to the index. The film is the
 //! composition that was opened.
 use super::rows::{
-    OverlayDetail, composition_header, detail, leaf_name, lines, placement, read_detail,
-    take_v2_directive,
+    Lane, OverlayDetail, composition_header, detail, lane, leaf_name, lines, placement,
+    read_detail, take_track_directives,
 };
 use super::{
-    AuthoringDocument, CompositionFile, Detail, DetailFile, Drafts, GraphicsPlacement, Project,
-    Shot,
+    AuthoringDocument, Background, CompositionFile, Detail, DetailFile, Drafts, GraphicsPlacement,
+    Project, Shot,
 };
 use crate::camera::CameraCut;
 use crate::export::{AudioClip, sample_boundary};
@@ -16,7 +16,7 @@ use crate::inspect::{Layout, Placement as InspectedPlacement};
 use crate::project_watch::InputOwner;
 use anyhow::{Context, Result, bail, ensure};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     path::{Component, Path, PathBuf},
 };
@@ -35,6 +35,7 @@ struct Row {
     start: u32,
     end: u32,
     track: String,
+    lane: Lane,
     /// The last segment of the reference: the name used in an address.
     name: String,
     inpoint: u32,
@@ -47,9 +48,10 @@ struct Index {
     file: PathBuf,
     /// Its folder as written from the opened folder. Empty for the opened one.
     key: String,
-    v2_enabled: bool,
+    /// The overlay and sound tracks this index switches off.
+    off: BTreeSet<String>,
     rows: Vec<Row>,
-    /// The extent of its own V1 rows.
+    /// The extent of its rows on every track. Where no V1 row plays, the picture is black.
     length: u32,
 }
 
@@ -145,9 +147,15 @@ impl Reader<'_> {
             "line {}: a placed composition must have the frame rate and size of the film that places it",
             first.number
         );
-        let v2_enabled = take_v2_directive(&mut code)?.is_none_or(|(_, enabled)| enabled);
+        let off: BTreeSet<String> = take_track_directives(&mut code)?
+            .into_iter()
+            .filter(|(_, _, enabled)| !enabled)
+            .map(|(_, track, _)| track.to_owned())
+            .collect();
         let mut rows: Vec<Row> = Vec::new();
-        let (mut video_end, mut audio_end, mut overlay_end, mut previous_start) = (0, 0, 0, 0);
+        // Where the last row on each track ends. One track holds one thing at a time.
+        let mut ends: HashMap<String, u32> = HashMap::new();
+        let (mut length, mut previous_start) = (0, 0);
         for line in code {
             let number = line.number;
             let row = placement(number, line.code).with_context(|| format!("line {number}"))?;
@@ -178,30 +186,20 @@ impl Reader<'_> {
                 "line {number}: expected time-first placement order"
             );
             previous_start = row.start;
-            match row.track {
-                "V1" => {
-                    ensure!(
-                        row.start == video_end,
-                        "line {number}: V1 must cover the picture without gaps or overlaps"
-                    );
-                    video_end = row.end;
-                }
-                "V2" => {
-                    ensure!(
-                        row.start >= overlay_end,
-                        "line {number}: overlapping V2 placements"
-                    );
-                    overlay_end = row.end;
-                }
-                "A1" => {
-                    ensure!(
-                        row.start >= audio_end,
-                        "line {number}: overlapping A1 placements"
-                    );
-                    audio_end = row.end;
-                }
-                other => bail!("line {number}: unsupported track {other}; expected V1, V2 or A1"),
-            }
+            let Some(kind) = lane(row.track) else {
+                bail!(
+                    "line {number}: unsupported track {}; expected V1, an overlay track from V2 up, or a sound track from A1 up",
+                    row.track
+                );
+            };
+            let end = ends.entry(row.track.to_owned()).or_insert(0);
+            ensure!(
+                row.start >= *end,
+                "line {number}: overlapping {} placements",
+                row.track
+            );
+            *end = row.end;
+            length = length.max(row.end);
             let base = normalize(&dir.join(row.name));
             let nested = base.join(INDEX);
             (self.observe)(&nested);
@@ -225,7 +223,7 @@ impl Reader<'_> {
                     );
                 }
                 ensure!(
-                    row.track == "V1",
+                    kind == Lane::Picture,
                     "line {number}: a composition is placed on V1; {} is on {}",
                     row.name,
                     row.track
@@ -254,21 +252,20 @@ impl Reader<'_> {
                 start: row.start,
                 end: row.end,
                 track: row.track.to_owned(),
+                lane: kind,
                 name: leaf_name(row.name).to_owned(),
                 inpoint: row.inpoint,
                 cuts: vec![],
                 target,
             });
         }
-        ensure!(video_end > 0, "a composition needs at least one V1 row");
-        ensure!(audio_end <= video_end, "A1 extends beyond the picture");
-        ensure!(overlay_end <= video_end, "V2 extends beyond the picture");
+        ensure!(length > 0, "a composition needs at least one row");
         Ok(Index {
             file: file.to_path_buf(),
             key: relative(&self.root, dir),
-            v2_enabled,
+            off,
             rows,
-            length: video_end,
+            length,
         })
     }
 }
@@ -311,8 +308,8 @@ impl Film<'_> {
     fn hidden(&mut self, composition: &Index, row: &Row, key: &str) -> Result<()> {
         let located = || format!("{} line {}", composition.file.display(), row.line);
         let length = u64::from(row.end - row.start);
-        let kind = match row.track.as_str() {
-            "A1" => Detail::Audio,
+        let kind = match row.lane {
+            Lane::Sound(_) => Detail::Audio,
             _ => Detail::Hidden,
         };
         let file = read_detail(
@@ -323,8 +320,8 @@ impl Film<'_> {
             self.candidate,
             self.observe,
         )?;
-        match row.track.as_str() {
-            "V1" => {
+        match row.lane {
+            Lane::Picture => {
                 let fields = [("duration", length), ("inpoint", u64::from(row.inpoint))];
                 let mut shot: Shot = detail(Some(&file), &fields).with_context(located)?;
                 ensure!(
@@ -336,10 +333,10 @@ impl Film<'_> {
                 shot.validate_cameras()
                     .with_context(|| format!("{}: {}", located(), row.name))?;
             }
-            "V2" => {
+            Lane::Overlay(_) => {
                 detail::<OverlayDetail>(Some(&file), &[]).with_context(located)?;
             }
-            _ => {
+            Lane::Sound(_) | Lane::Camera => {
                 let samples = sample_boundary(self.project.fps, row.end - row.start)?;
                 let fields = [("start_sample", 0), ("samples", samples)];
                 detail::<AudioClip>(Some(&file), &fields).with_context(located)?;
@@ -347,6 +344,27 @@ impl Film<'_> {
         }
         self.details.insert(key.to_owned(), file);
         Ok(())
+    }
+
+    /// Black picture where no V1 row plays, so the shots still tile the film.
+    fn gap(&mut self, frames: u32) {
+        let black = Background {
+            color: [0, 0, 0],
+            grain: 0,
+            seed: 0,
+        };
+        self.project.shots.push(Shot {
+            cameras: vec![],
+            camera: None,
+            camera_cuts: vec![],
+            name: None,
+            source: None,
+            source_in: 0,
+            duration: frames,
+            inpoint: 0,
+            background: Some(black),
+            graphics: vec![],
+        });
     }
 
     /// Paths inside a leaf are written from its own folder.
@@ -368,6 +386,8 @@ impl Film<'_> {
         let composition = &indexes[index];
         let mut placements = Vec::new();
         let mut overlays = Vec::new();
+        // The film frame up to which this use has picture so far.
+        let mut pictured = film;
         for row in &composition.rows {
             let line = row.line;
             let located = || format!("{} line {line}", composition.file.display());
@@ -383,6 +403,12 @@ impl Film<'_> {
                 .checked_add(cut_from_head)
                 .context("in-point overflow")?;
             let at = film + (start - first);
+            if row.lane == Lane::Picture {
+                if at > pictured {
+                    self.gap(at - pictured);
+                }
+                pictured = at + length;
+            }
             let mut shown = InspectedPlacement::new(
                 parent,
                 0,
@@ -393,7 +419,7 @@ impl Film<'_> {
             )?;
             shown.project = [at, at + length];
             shown.inpoint = inpoint;
-            match (&row.target, row.track.as_str()) {
+            match (&row.target, row.lane) {
                 (Target::Composition(child), _) => {
                     let inner = &indexes[*child];
                     // The row's own window fits its composition, and this is a part of it.
@@ -401,7 +427,7 @@ impl Film<'_> {
                     shown.definition = Some(inner.key.clone());
                     shown.children = self.place(*child, window, at, &shown.path)?;
                 }
-                (Target::Leaf(key), "V1") => {
+                (Target::Leaf(key), Lane::Picture) => {
                     let anchor = self.anchor(key);
                     let file = self.leaf(key, Detail::Shot(self.project.shots.len()))?;
                     let fields = [
@@ -464,7 +490,7 @@ impl Film<'_> {
                     }
                     self.project.shots.push(shot);
                 }
-                (Target::Leaf(key), "V2") => {
+                (Target::Leaf(key), Lane::Overlay(number)) => {
                     let anchor = self.anchor(key);
                     let file = self.leaf(key, Detail::Overlay)?;
                     let mut artwork: OverlayDetail =
@@ -474,16 +500,18 @@ impl Film<'_> {
                             *path = normalize(&folder.join(&*path))
                         });
                     }
+                    let enabled = !composition.off.contains(&row.track);
                     shown.definition = Some(key.clone());
-                    shown.enabled = composition.v2_enabled;
+                    shown.enabled = enabled;
                     overlays.push((
+                        number,
                         placements.len(),
                         GraphicsPlacement {
                             detail: key.clone(),
                             start: at,
                             duration: length,
                             inpoint,
-                            enabled: composition.v2_enabled,
+                            enabled,
                             graphics: artwork.graphics,
                         },
                     ));
@@ -504,6 +532,9 @@ impl Film<'_> {
                     if let Some(folder) = anchor {
                         clip.source = normalize(&folder.join(&clip.source));
                     }
+                    // A sound on a track that is off keeps its place and is left out of the mix.
+                    clip.enabled = !composition.off.contains(&row.track);
+                    shown.enabled = clip.enabled;
                     shown.definition = Some(key.clone());
                     shown.owner = Some(InputOwner::Audio(self.project.audio.len()));
                     self.project.audio.push(clip);
@@ -511,9 +542,13 @@ impl Film<'_> {
             }
             placements.push(shown);
         }
+        if pictured < film + (last - first) {
+            self.gap(film + (last - first) - pictured);
+        }
         // Compositions placed here have added their overlays already, so the
-        // overlays of this one paint above them.
-        for (slot, overlay) in overlays {
+        // overlays of this one paint above them, a higher track above a lower.
+        overlays.sort_by_key(|&(number, ..)| number);
+        for (_, slot, overlay) in overlays {
             placements[slot].owner = Some(InputOwner::Overlay(self.project.overlays.len()));
             self.project.overlays.push(overlay);
         }
@@ -597,7 +632,7 @@ pub(super) fn read(
             let mut listed =
                 InspectedPlacement::new("", 0, &row.name, &row.track, span, Some(definition))?;
             listed.inpoint = row.inpoint;
-            listed.enabled = row.track != "V2" || index.v2_enabled;
+            listed.enabled = !index.off.contains(&row.track);
             listed.set_cuts(&row.cuts)?;
             rows.push(listed);
         }
@@ -606,7 +641,7 @@ pub(super) fn read(
             CompositionFile {
                 path: Path::new(&index.key).join(INDEX),
                 source: index.file.clone(),
-                v2_enabled: index.v2_enabled,
+                off: index.off.clone(),
                 duration: index.length,
                 rows,
             },
@@ -619,7 +654,7 @@ pub(super) fn read(
         layout: Layout::Film {
             name,
             placements,
-            root_v2_enabled: indexes[opened].v2_enabled,
+            off: indexes[opened].off.clone(),
         },
     })
 }

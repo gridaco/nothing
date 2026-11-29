@@ -47,12 +47,25 @@ One name is one thing. A folder and a file under the same name, or an `.xml` and
 
 | Row | Meaning in this alpha |
 | --- | --- |
-| `V1` | The base picture. Its intervals cover the composition continuously from frame 0. A row places artwork, footage or a composition. |
-| `V2` | A graphics placement above the base picture. It can cross a base-picture cut. A `track V2 off` directive after the header temporarily disables the overlays of that composition. |
-| `A1` | An audio placement. Its `.json` detail identifies the source. The engine maps project-frame boundaries onto the stereo mix sample clock. |
+| `V1` | The base picture. A row places artwork, footage or a composition. Where no V1 row plays, the picture is black. |
+| `V2`, `V3`, … | Graphics above the base picture. A higher track paints over a lower one. An overlay can cross a base-picture cut. |
+| `A1`, `A2`, … | Sound. Its `.json` detail identifies the source. The tracks are mixed together. The engine maps project-frame boundaries onto the stereo mix sample clock. |
 | `CAM` | A cut to a named camera of the V1 row above it, indented by two spaces. Camera cuts use that placement's frames and cover it. |
 
-Intervals are half-open integer project frames. The start is visible and the end belongs to the next interval. At 24/1 fps, `[0,48)` lasts two seconds. The header also accepts rational rates such as `24000/1001`. Order rows by start frame. The format accepts one V1, V2 and A1 lane per composition. V2 and A1 may contain gaps. Placements on a single lane must be disjoint and end within the picture.
+Intervals are half-open integer project frames. The start is visible and the end belongs to the next interval. At 24/1 fps, `[0,48)` lasts two seconds. The header also accepts rational rates such as `24000/1001`. Order rows by start frame.
+
+A track holds one thing at a time: two rows on the same track cannot share a frame. To show two things at once, put them on two tracks. Any track may have gaps. A composition is as long as its longest track, so sound or a title can run on over black after the last shot. A track name has one spelling: `V1`, then `V2` and up, and `A1` and up, without leading zeros.
+
+This follows the track model of Premiere, Resolve, Blender and Kdenlive. [Precedent](../spikes/docs/research/video-editor/design-precedents.md#tracks-gaps-and-overlaps)
+
+An overlay or a sound track can be switched off. Write `track V3 off` or `track A1 off` on a line of its own after the header, one line for each track. The rows of that track stay in the edit. Its overlays are not painted and its sounds are left out of the mix, in the preview and in the export. A composition placed inside keeps its own switches. `V1` has no switch.
+
+```text
+composition fps 24/1 size 960x540
+track V2 off
+track A2 off
+[0,48) V1 intro
+```
 
 Camera cuts are the only indented rows. To put an edit inside an edit, place a composition.
 
@@ -62,7 +75,7 @@ A row may end with `in <frames>`. The placement then shows its target from that 
 
 ## A composition placed in another
 
-A composition has a clock that starts at zero and a length, which is the extent of its own V1 rows. A row shows a window of it: `[64,100) V1 reprise in 12` shows frames 12 to 47 of `reprise`. The window must lie inside the composition. Shots, overlays, sound and camera cuts inside are cut to the window.
+A composition has a clock that starts at zero and a length, which is the end of its last row on any track. A row shows a window of it: `[64,100) V1 reprise in 12` shows frames 12 to 47 of `reprise`. The window must lie inside the composition. Shots, overlays, sound and camera cuts inside are cut to the window.
 
 - **Reuse.** A composition can be placed more than once. Each use shows the same edit, and a change to its index reaches every use.
 - **Rate and size.** Every index declares both, so any composition opens as a film on its own. A placed composition must match the film that places it.

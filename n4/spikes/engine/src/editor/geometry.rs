@@ -1,5 +1,6 @@
 //! Nominal-frame geometry in composition pixels, using the painter's evaluated spaces.
 mod coverage;
+mod outline;
 
 use crate::{
     Project,
@@ -14,6 +15,7 @@ use coverage::{
     intersect_polygon, point_coverage, sample_clip, uncertain_paint,
 };
 pub(super) use coverage::{GeometryAssets, NativeCoverageCache};
+pub use outline::{Mark, Outline};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 
@@ -55,6 +57,10 @@ pub struct LayerGeometry {
     /// Local geometric clip bounds from ancestors through the layer itself.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub clips: Vec<GeometryClip>,
+    /// What to draw to point the layer out: the part of its box that shows,
+    /// and the marks of its kind.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline: Option<Outline>,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -186,6 +192,7 @@ pub(super) fn resolve(
         local_to_composition: None,
         composition_quad: None,
         clips: Vec::new(),
+        outline: None,
     };
     if !placement.enabled {
         view.visibility = Visibility::Disabled;
@@ -196,7 +203,8 @@ pub(super) fn resolve(
         return Ok(view);
     }
     let mut siblings = layers_at(project, placement).unwrap();
-    let scope_clock = frame - start;
+    // The painter reads a placement from its in-point on, and so must its outline.
+    let scope_clock = frame - start + placement.inpoint;
     let mut clock = scope_clock;
     let mut space = root_space(project, placement.owner, clock);
     let mut clips = Vec::new();
@@ -288,6 +296,16 @@ pub(super) fn resolve(
     let quad = corners(local_bounds).map(|p| sample.space.to_composition(p));
     view.local_bounds = Some(local_bounds);
     view.composition_quad = Some(quad);
+    view.outline = Some(outline::describe(
+        &outline::Subject {
+            content: &content,
+            space: sample.space,
+            leaf: leaf.as_ref(),
+        },
+        quad,
+        &clips,
+        project.size,
+    ));
     let intersects = |region| {
         let polygon = corners(region)
             .map(|p| sample.space.to_composition(p))
@@ -369,8 +387,48 @@ fn find_owner(placements: &[Placement], owner: InputOwner) -> Option<&Placement>
 }
 
 enum PickArea {
-    Point { at: Point },
+    /// A point, and the points around it at which a slender layer still counts
+    /// as picked. `live` is false once an ancestor's mask has excluded the
+    /// point itself and only the points around it are left.
+    Point {
+        at: Point,
+        live: bool,
+        near: Vec<Probe>,
+    },
     Marquee(Vec<Point>),
+}
+
+/// A point a little way from the pointer, and one a target's width further
+/// out in the same direction.
+#[derive(Clone, Copy)]
+struct Probe {
+    at: Point,
+    beyond: Point,
+}
+
+// TODO(editor): The frontmost layer wins. Decide how a second click reaches the
+// layer beneath and when a click picks a group.
+/// How far from a slender layer a pointer still picks it, in screen pixels,
+/// and the width below which a layer counts as slender.
+pub(super) const PICK_SLOP: f64 = 3.;
+const SLENDER: f64 = 2. * PICK_SLOP;
+
+/// The points to try around `at` when it misses, nearest first. `pixel` is the
+/// size of a screen pixel in picture pixels.
+fn probes(at: Point, pixel: f64) -> Vec<Probe> {
+    let mut probes = Vec::with_capacity(16);
+    for ring in [0.5, 1.] {
+        let distance = PICK_SLOP * ring * pixel;
+        for step in 0..8 {
+            let (y, x) = (f64::from(step) * std::f64::consts::FRAC_PI_4).sin_cos();
+            let reach = |length: f64| [at[0] + x * length, at[1] + y * length];
+            probes.push(Probe {
+                at: reach(distance),
+                beyond: reach(distance + SLENDER * pixel),
+            });
+        }
+    }
+    probes
 }
 
 struct Picker<'a> {
@@ -443,10 +501,28 @@ impl Picker<'_> {
                     )?;
                     let clipped;
                     let area = match area {
-                        PickArea::Point { at }
+                        PickArea::Point { at, live, near }
                             if layer.underlay.is_none() && clip.constrained() =>
                         {
-                            clip.contains(*at, self.assets)?.then_some(area)
+                            // The mask lets through the point, some of the points around it, or neither.
+                            let live = *live && clip.contains(*at, self.assets)?;
+                            let mut kept = Vec::with_capacity(near.len());
+                            for probe in near {
+                                if clip.contains(probe.at, self.assets)? {
+                                    kept.push(*probe);
+                                }
+                            }
+                            clipped = PickArea::Point {
+                                at: *at,
+                                live,
+                                near: kept,
+                            };
+                            match &clipped {
+                                PickArea::Point { live, near, .. } if *live || !near.is_empty() => {
+                                    Some(&clipped)
+                                }
+                                _ => None,
+                            }
                         }
                         PickArea::Marquee(polygon) if clip.constrained() => {
                             let polygon = clip.shape(polygon.clone());
@@ -467,7 +543,7 @@ impl Picker<'_> {
                                 scope_clock,
                                 area,
                             )?;
-                        } else if matches!(area, PickArea::Point { .. }) {
+                        } else if matches!(area, PickArea::Point { live: true, .. }) {
                             self.report(Coverage::Unknown, occurrence, path);
                         }
                     }
@@ -494,20 +570,45 @@ impl Picker<'_> {
         scope_clock: u32,
         area: &PickArea,
     ) -> Result<Coverage> {
+        // What cannot be known is reported for the point itself, not for the points around it.
+        let exact = matches!(area, PickArea::Point { live: true, .. });
         if layer.underlay.is_some() && matches!(area, PickArea::Point { .. }) {
             // A shadow can extend beyond either the source or its clip.
-            return Ok(Coverage::Unknown);
+            return Ok(if exact {
+                Coverage::Unknown
+            } else {
+                Coverage::Outside
+            });
         }
         let Some(leaf) = evaluate_leaf(layer, content, sample.frame, self.assets)? else {
-            return Ok(match area {
-                PickArea::Point { .. } => Coverage::Unknown,
-                PickArea::Marquee(_) => Coverage::Outside,
+            return Ok(if exact {
+                Coverage::Unknown
+            } else {
+                Coverage::Outside
             });
         };
         let clip = sample_clip(layer, sample, scope_clock, leaf.raster, self.assets.rasters)?;
         match area {
-            PickArea::Point { at } => {
-                point_coverage(layer, content, &leaf, &clip, *at, self.assets)
+            PickArea::Point { at, live, near } => {
+                let covers =
+                    |point| point_coverage(layer, content, &leaf, &clip, point, self.assets);
+                if *live {
+                    let coverage = covers(*at)?;
+                    if !matches!(coverage, Coverage::Outside) {
+                        return Ok(coverage);
+                    }
+                }
+                // A near miss picks a slender layer: something is there a few
+                // pixels away, and nothing a target's width beyond it. The edge
+                // of a large shape fails the second test and stays exact.
+                for probe in near {
+                    if matches!(covers(probe.at)?, Coverage::Inside)
+                        && matches!(covers(probe.beyond)?, Coverage::Outside)
+                    {
+                        return Ok(Coverage::Inside);
+                    }
+                }
+                Ok(Coverage::Outside)
             }
             PickArea::Marquee(polygon) => {
                 if uncertain_paint(layer) {
@@ -560,8 +661,9 @@ pub(super) fn hit_test(
     assets: GeometryAssets<'_>,
     frame: u32,
     point: Point,
+    pixel: Option<f64>,
 ) -> Result<HitTest> {
-    point_hits(project, inspection, assets, frame, point, false)
+    point_hits(project, inspection, assets, frame, point, pixel, false)
 }
 
 pub(super) fn hover_target(
@@ -570,19 +672,26 @@ pub(super) fn hover_target(
     assets: GeometryAssets<'_>,
     frame: u32,
     point: Point,
+    pixel: Option<f64>,
 ) -> Result<Option<LayerRef>> {
-    Ok(point_hits(project, inspection, assets, frame, point, true)?
-        .hits
-        .into_iter()
-        .next())
+    Ok(
+        point_hits(project, inspection, assets, frame, point, pixel, true)?
+            .hits
+            .into_iter()
+            .next(),
+    )
 }
 
+/// With `pixel`, the size of a screen pixel in picture pixels, the pick comes
+/// from a pointer and forgives a near miss of a slender layer. Without it the
+/// point is taken exactly.
 fn point_hits(
     project: &Project,
     inspection: &Inspection,
     assets: GeometryAssets<'_>,
     frame: u32,
     point: Point,
+    pixel: Option<f64>,
     front_only: bool,
 ) -> Result<HitTest> {
     ensure!(
@@ -601,7 +710,11 @@ fn point_hits(
         inspection,
         assets,
         frame,
-        &PickArea::Point { at: point },
+        &PickArea::Point {
+            at: point,
+            live: true,
+            near: pixel.map_or_else(Vec::new, |pixel| probes(point, pixel)),
+        },
         front_only,
     )
 }
@@ -681,7 +794,7 @@ fn pick(
             area,
         )?;
     }
-    if let PickArea::Point { at } = area
+    if let PickArea::Point { at, .. } = area
         && !front_only
         && picker.result.hits.is_empty()
         && !picker.result.indeterminate
@@ -763,7 +876,7 @@ mod tests {
         };
 
         for (point, expected) in [([9.5, 6.5], vec![1, 0]), ([16.5, 6.5], vec![0])] {
-            let hits = hit_test(&project, &inspection, assets, 3, point)?;
+            let hits = hit_test(&project, &inspection, assets, 3, point, None)?;
             assert!(!hits.indeterminate);
             assert_eq!(
                 hits.hits
@@ -863,7 +976,7 @@ mod tests {
                 ),
                 ([11.5 + move_x, 28.5], vec![back], [255, 0, 0]),
             ] {
-                let hits = hit_test(&project, &inspection, assets, frame, point)?;
+                let hits = hit_test(&project, &inspection, assets, frame, point, None)?;
                 assert_eq!(hits.hits, expected);
                 assert!(!hits.indeterminate);
                 let i = 4 * (point[1] as usize * 64 + point[0] as usize);
@@ -894,7 +1007,7 @@ mod tests {
             amount: 100,
             mattes: Vec::new(),
         });
-        let uncertain = hit_test(&filtered, &inspection, assets, 5, [19.5, 22.5])?;
+        let uncertain = hit_test(&filtered, &inspection, assets, 5, [19.5, 22.5], None)?;
         assert!(uncertain.indeterminate);
         assert!(uncertain.hits.is_empty());
         assert_eq!(uncertain.obstruction.unwrap().layers, vec![1, 0]);

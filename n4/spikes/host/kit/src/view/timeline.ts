@@ -5,6 +5,7 @@ import { planThumbnails, thumbnailKey } from '../timeline/thumbnails.ts';
 import { timelineTicks } from '../timeline/time.ts';
 import { createTimelineControls } from './timeline-controls.ts';
 import { ThumbnailCache } from './thumbnail-cache.ts';
+import { mountMarquee } from './marquee.ts';
 
 /** An accepted step of the viewer's own move: where each occurrence was and where it is now. */
 export interface OwnSlide {
@@ -12,7 +13,8 @@ export interface OwnSlide {
 }
 
 export interface TimelineMedia {
-  peaks?: readonly number[];
+  /** Peaks from 0 to 255 for each sound placement, by its address. */
+  waveforms?: Readonly<Record<string, readonly number[]>>;
   thumbnail?: (placement: Placement, frame: number) => Promise<ImageData | null>;
 }
 
@@ -43,6 +45,7 @@ export function mountTimeline(
   let playing = false;
   let seeking = false;
   const bitmaps = new ThumbnailCache<HTMLCanvasElement>(thumbnailCacheLimit);
+  const band = mountMarquee(plot);
   const abort = new AbortController();
   const signal = abort.signal;
 
@@ -193,7 +196,27 @@ export function mountTimeline(
           g.fillRect(x, top + posterHeight, cw, labelHeight);
           text(placement.name, x + 6, top + posterHeight + labelHeight / 2, '#ededf0', cw - 12);
         } else {
-          text(placement.name, x + 6, mid, '#ededf0', cw - 12);
+          const peaks = media.waveforms?.[placement.path];
+          if (peaks?.length) {
+            // The sound stays on its film frames under a trimmed edge and rides a sliding clip.
+            const [first, end] = placement.project;
+            const start = first + (clip.shift ?? 0);
+            const reach = (height - 4) / 2;
+            g.fillStyle = isSelected ? '#8f8f9a' : '#71717a';
+            // Include every bucket spanned by a column so a short transient survives zoom-out.
+            for (let column = Math.ceil(x); column < x + cw; column += 2) {
+              const at = (controller.frameAtExact(column) - start) / (end - first);
+              const next = (controller.frameAtExact(column + 2) - start) / (end - first);
+              if (next <= 0 || at >= 1) continue;
+              const a = Math.max(0, Math.floor(at * peaks.length));
+              const b = Math.min(peaks.length, Math.max(a + 1, Math.ceil(next * peaks.length)));
+              let peak = 0;
+              for (let i = a; i < b; ++i) peak = Math.max(peak, peaks[i]!);
+              const tall = Math.max(1, (peak / 255) * reach * 2);
+              g.fillRect(column, mid - tall / 2, 1.5, tall);
+            }
+          }
+          text(placement.name, x + 6, top + 11, '#ededf0', cw - 12);
         }
         g.globalAlpha = 1;
         if (isSelected) {
@@ -222,22 +245,6 @@ export function mountTimeline(
         g.lineTo(k.x - 5, mid);
         g.closePath();
         g.fill();
-      }
-      if (row.kind === 'mix' && media.peaks?.length) {
-        const peaks = media.peaks;
-        g.fillStyle = '#a1a1aa';
-        // Include every bucket spanned by a pixel so a short transient survives zoom-out.
-        for (let x = gutter; x < w; x += 2) {
-          const a = Math.floor((controller.frameAt(x) * peaks.length) / controller.duration);
-          const b = Math.min(
-            peaks.length,
-            Math.ceil(((controller.frameAt(x + 2) + 1) * peaks.length) / controller.duration),
-          );
-          let amp = 0;
-          for (let i = a; i < b; ++i) amp = Math.max(amp, Math.abs(peaks[i]!));
-          const height = Math.min(1, amp) * (row.height - 5);
-          g.fillRect(x, mid - height / 2, 1.5, height);
-        }
       }
       g.restore();
     }
@@ -277,7 +284,8 @@ export function mountTimeline(
     if (e.button !== 0 || drag) return;
     const { x, y } = point(e);
     canvas.focus({ preventScroll: true });
-    controller.pointerDown(x, y);
+    // Option or Alt asks for the other edit on a shot's edge.
+    controller.pointerDown(x, y, 1, e.altKey);
     if (controller.dragging) capture(canvas, e.pointerId, 0);
   }, { signal });
   handle.addEventListener('pointerdown', (e) => {
@@ -297,13 +305,13 @@ export function mountTimeline(
     if (controller.hitTest(x, y)?.kind === 'clip') controller.pointerDown(x, y, 2);
   }, { signal });
   root.addEventListener('pointermove', (e) => {
-    if (drag && e.pointerId === drag.pointer) controller.pointerMove(point(e).x + drag.offset);
+    if (drag && e.pointerId === drag.pointer) controller.pointerMove(point(e).x + drag.offset, point(e).y);
   }, { signal });
   root.addEventListener('pointerup', (e) => {
     if (!drag || e.pointerId !== drag.pointer) return;
     const { offset } = drag;
     drag = null;
-    controller.pointerUp(point(e).x + offset);
+    controller.pointerUp(point(e).x + offset, point(e).y);
   }, { signal });
   function cancel(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.pointer) return;
@@ -343,6 +351,14 @@ export function mountTimeline(
     }
     controls.cursor(next);
     showCursor();
+    const area = controller.marquee;
+    if (area) {
+      // The rectangle stays under the ruler and inside the plot.
+      const b = root.getBoundingClientRect();
+      const left = b.left + next.gutter, top = b.top + bodyTop;
+      band.show([b.left + area[0], b.top + area[1]], [b.left + area[2], b.top + area[3]],
+        new DOMRect(left, top, b.right - left, b.bottom - top));
+    } else band.hide();
     // The controller publishes its state before dispatching a seek intent.
     if (!layoutChanged && !controller.dragging) queueMicrotask(sample);
   }
@@ -356,7 +372,8 @@ export function mountTimeline(
   observer.observe(root);
   window.addEventListener('resize', resize, { signal });
   resize();
-  function setMedia(next: TimelineMedia, change?: TimelineChange, slide?: OwnSlide) {
+  /** `quiet` leaves out the marks that point out a change. The person who made it has seen it. */
+  function setMedia(next: TimelineMedia, change?: TimelineChange, slide?: OwnSlide, quiet = false) {
     media = next;
     thumbnailLayout = undefined;
     if (slide?.moved.length) {
@@ -367,9 +384,7 @@ export function mountTimeline(
         change = { ...change, thumbnails: change.thumbnails.filter(({ path }) => !carried.has(path)) };
     }
     bitmaps.accept(change, (path, frame) => controller.containsSample(path, frame));
-    controller.setAudioMix(!!next.peaks?.length);
-    // The person dragging already sees what changed.
-    controls.flashChanges(slide ? undefined : change);
+    controls.flashChanges(slide || quiet ? undefined : change);
     // Publish the first layout even if the window was mounted while occluded.
     cancelAnimationFrame(raf);
     draw();
@@ -401,6 +416,7 @@ export function mountTimeline(
       cancelAnimationFrame(raf);
       bitmaps.clear();
       drag = null;
+      band.dispose();
       root.remove();
     },
   };

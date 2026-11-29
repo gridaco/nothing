@@ -1,13 +1,24 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
 import type { EditorCommand, EditorState, PlacementDestination, ReopenedDocument, RevisionChange, ViewerBridge, ViewerDocument } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
-import { TimelineController, type Placement } from '../timeline/index.ts';
+import { TimelineController, magneticEditing, type EditingModel, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
 import { mountTimeline, type OwnSlide } from './timeline.ts';
 import { mountEditorHud } from './editor-hud.ts';
+import { mountMarquee } from './marquee.ts';
+import { PreviewViewport } from './viewport.ts';
+
+/** `level` counts screen pixels for one picture pixel, so one is true size. */
+export interface PreviewZoom { level: number; fitted: boolean }
 
 export interface ViewerOptions {
+  /**
+   * The canvas that shows the film. The viewer places it inside its parent
+   * element, which is the pane the picture is zoomed and panned in. The pane
+   * should be positioned and should hide what overflows it.
+   */
   preview: HTMLCanvasElement;
+  /** A canvas that covers the same pane. The outline is drawn on it in screen pixels. */
   hud?: HTMLCanvasElement;
   timeline: HTMLElement;
   frame?: number;
@@ -16,6 +27,12 @@ export interface ViewerOptions {
   onRefreshing?: (refreshing: boolean) => void;
   onRefresh?: (document: ViewerDocument, change: RevisionChange) => void;
   onEditorState?: (state: EditorState) => void;
+  onZoom?: (zoom: PreviewZoom) => void;
+  /**
+   * What dragging the edge of a shot does. `magneticEditing` ripples, as Final Cut
+   * Pro does. `trackEditing` moves the edge alone, as Premiere and Resolve do.
+   */
+  editing?: EditingModel;
   onError: PreviewEvents['error'];
 }
 
@@ -83,6 +100,32 @@ function mountDocument(
   }
   const hud = editor && options.hud && bridge.hud ? mountEditorHud(options.hud, bridge, options.onError) : undefined;
   const abort = new AbortController();
+  const surface = options.preview;
+  const parent = surface.parentElement;
+  if (!parent) throw new Error('The preview canvas needs a parent element to be zoomed and panned in');
+  const pane: HTMLElement = parent;
+  // Zoom and pan belong to this view. The engine hears of them only as the view of an outline.
+  const viewport = new PreviewViewport(doc.size);
+  let announced: PreviewZoom | undefined;
+  /** A pointer position in the pane, in CSS pixels. */
+  function inPane(event: { clientX: number; clientY: number }): [number, number] {
+    const box = pane.getBoundingClientRect();
+    return [event.clientX - box.left - pane.clientLeft, event.clientY - box.top - pane.clientTop];
+  }
+  function layout() {
+    const [width, height] = doc.size, scale = viewport.scale, [x, y] = viewport.origin;
+    const style = surface.style;
+    style.position = 'absolute';
+    style.left = x + 'px';
+    style.top = y + 'px';
+    style.width = width * scale + 'px';
+    style.height = height * scale + 'px';
+    // Magnified, the film shows the pixels it has. The outline over it stays sharp.
+    style.imageRendering = viewport.zoom >= 2 ? 'pixelated' : '';
+    refreshHud();
+    const zoom = { level: viewport.zoom, fitted: viewport.fitted };
+    if (announced?.level !== zoom.level || announced.fitted !== zoom.fitted) options.onZoom?.(announced = zoom);
+  }
   const reload = new LiveReload(reopenDocument, {
     onError: options.onError,
     onBusy: updateBusy,
@@ -97,7 +140,8 @@ function mountDocument(
     editor && {
       select(target) {
         const revision = doc.revision;
-        void runEditor(() => ({op: 'select', revision, target})).catch(options.onError);
+        void runEditor(() => Array.isArray(target) ? {op: 'select', revision, targets: target} : {op: 'select', revision, target})
+          .catch(options.onError);
       },
       enterScope(scope) {
         const revision = doc.revision;
@@ -106,11 +150,11 @@ function mountDocument(
       setTrackEnabled(scope, track, enabled) {
         void runEditor(revision => ({op: 'setTrackEnabled', revision, scope, track, enabled}), true).catch(options.onError);
       },
-      beginPlacementMove(occurrence, edge) {
+      beginPlacementMove(occurrence, edge, mode) {
         slide.waiting = undefined;
         slide.path = slide.origin = occurrence;
         updateBusy();
-        void runEditor(revision => ({op: 'beginPlacementMove', revision, occurrence, ...(edge && {edge})}))
+        void runEditor(revision => ({op: 'beginPlacementMove', revision, occurrence, ...(edge && {edge, mode})}))
           .catch(options.onError);
       },
       updatePlacementMove(to) {
@@ -153,20 +197,21 @@ function mountDocument(
       if (!reload.busy && !editing && !disposed) options.onError(error);
     },
   });
-  const media = ({ peaks, revision }: ViewerDocument) => ({
-    peaks,
+  const media = ({ waveforms, revision }: ViewerDocument) => ({
+    waveforms,
     thumbnail: async (placement: Placement, frame: number) => {
       const picture = await bridge.thumbnail(frame, 0, placement.path);
       return picture?.revision === revision ? imageData(picture) : null;
     },
   });
+  timeline.editing = options.editing ?? magneticEditing;
   const view = mountTimeline(options.timeline, timeline, media(doc));
 
   function refreshHud() {
     if (!hud) return;
-    const visible = editor && (editor.hover || editor.marquee || editor.selections.some(target => target.kind === 'layer'));
+    const visible = editor && (editor.hover || editor.selections.some(target => target.kind === 'layer'));
     if (!editor || playing || displayedFrame === undefined || !visible) hud.clear();
-    else hud.draw(doc, displayedFrame, editor.hudVersion);
+    else hud.draw(doc, displayedFrame, editor.hudVersion, viewport.view);
   }
 
   function acceptState(state: EditorState) {
@@ -205,34 +250,47 @@ function mountDocument(
     requestSeek(timeline.cursor, 'exact');
   }
 
-  function installDocument(result: ReopenedDocument, state?: EditorState) {
+  /** `own` is an edit this viewer asked for. Only a change from outside is pointed out. */
+  function installDocument(result: ReopenedDocument, state?: EditorState, own = false) {
     const { parked, change, ...accepted } = result;
     const transition = continuesSession(doc, accepted, change) ? change : undefined;
+    let carried: OwnSlide | undefined;
     // A step of this viewer's own move: the clips already follow the pointer, so
     // carry their filmstrips to the new addresses and skip the change marks.
-    let own: OwnSlide | undefined;
     const from = state ? slide.path : undefined;
-    if (from === undefined) timeline.replace(accepted.snapshot, transition);
+    if (from === undefined) timeline.replace(accepted.snapshot, own ? undefined : transition);
     else {
       // A cancelled move returns to the address it started from.
       const to = state!.placementMove?.occurrence ?? slide.origin!;
-      const before = timeline.lane(from);
+      const before = timeline.siblings(from);
       timeline.replace(accepted.snapshot, undefined, to);
-      const after = timeline.lane(to);
-      // The moved placement changes its address. The rest of its lane keeps its order.
+      const after = timeline.siblings(to);
+      // The moved placement changes its address. A ripple moves clips on every
+      // lane. The rest of each lane keeps its order, so they pair up in place.
+      // A trimmed start or a rolled cut changes an address and leaves every
+      // picture on its film frame, so those filmstrips are carried without a shift.
+      const gesture = state!.placementMove;
+      const still = gesture?.kind === 'roll' || (gesture?.kind === 'trim' && gesture.edge === 'start');
       const pair = (old?: Placement, now?: Placement) => old && now && old.path !== now.path
-        ? [{ from: old.path, to: now.path, delta: now.project[0] - old.project[0] }] : [];
-      const rest = (lane: Placement[], path: string) => lane.filter(placement => placement.path !== path);
-      const others = rest(after, to);
-      own = { moved: [
+        ? [{ from: old.path, to: now.path, delta: still ? 0 : now.project[0] - old.project[0] }] : [];
+      const lane = (scope: Placement[], track: string, held: string) =>
+        scope.filter(placement => placement.track === track && placement.path !== held);
+      const tracks = [...new Set(before.map(placement => placement.track))];
+      carried = { moved: [
         ...pair(before.find(placement => placement.path === from), after.find(placement => placement.path === to)),
-        ...rest(before, from).flatMap((old, index) => pair(old, others[index])),
+        // A lane that gained or lost a clip has no clip in its place to carry to.
+        ...tracks.flatMap(track => {
+          const was = lane(before, track, from), now = lane(after, track, to);
+          return was.length === now.length ? was.flatMap((old, index) => pair(old, now[index])) : [];
+        }),
       ] };
       slide.path = to;
     }
     doc = accepted;
+    viewport.setPicture(doc.size);
     if (state) acceptState(state);
-    view.setMedia(media(doc), transition?.timeline, own);
+    layout();
+    view.setMedia(media(doc), transition?.timeline, carried, own);
     if (!state && deferredSeek === undefined && timeline.cursor !== parked.frame) deferredSeek = timeline.cursor;
     preview.replace(doc, parked);
     options.onRefresh?.(doc, change);
@@ -258,7 +316,7 @@ function mountDocument(
           throw new Error(reply.error.message);
         }
         const state = 'state' in reply.result ? reply.result.state : reply.result;
-        if (reply.transition) installDocument(reply.transition, state);
+        if (reply.transition) installDocument(reply.transition, state, request.op !== 'reload');
         else acceptState(state);
       } finally {
         if (changesPicture && !disposed) {
@@ -285,23 +343,73 @@ function mountDocument(
     return doc;
   }
 
+  {
+    const { signal } = abort;
+    const measure = (size: [number, number], device?: [number, number]) => {
+      viewport.resize(size, window.devicePixelRatio, device);
+      layout();
+    };
+    const observer = new ResizeObserver(entries => {
+      const entry = entries[entries.length - 1];
+      const device = entry.devicePixelContentBoxSize?.[0];
+      measure([entry.contentRect.width, entry.contentRect.height], device && [device.inlineSize, device.blockSize]);
+    });
+    // The pane's size in screen pixels also changes when the window moves to another display.
+    try { observer.observe(pane, { box: 'device-pixel-content-box' }); } catch { observer.observe(pane); }
+    signal.addEventListener('abort', () => {
+      observer.disconnect();
+      // Hand the canvas back as it was given.
+      for (const property of ['position', 'left', 'top', 'width', 'height', 'image-rendering'])
+        surface.style.removeProperty(property);
+    }, { once: true });
+    measure([pane.clientWidth, pane.clientHeight]);
+    // A pinch, or the wheel with Control or Command, zooms about the pointer. The wheel alone pans.
+    pane.addEventListener('wheel', event => {
+      event.preventDefault();
+      if (event.ctrlKey || event.metaKey) {
+        const lines = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : 1;
+        const delta = Math.max(-50, Math.min(50, event.deltaY * lines));
+        viewport.zoomBy(Math.exp(-delta * 0.01), inPane(event));
+      } else viewport.pan(-event.deltaX, -event.deltaY);
+      layout();
+    }, { passive: false, signal });
+    // The middle button drags the picture.
+    let grip: { id: number; x: number; y: number } | undefined;
+    pane.addEventListener('pointerdown', event => {
+      if (event.button !== 1 || grip) return;
+      event.preventDefault();
+      grip = { id: event.pointerId, x: event.clientX, y: event.clientY };
+      pane.setPointerCapture(event.pointerId);
+    }, { signal });
+    pane.addEventListener('pointermove', event => {
+      if (grip?.id !== event.pointerId) return;
+      viewport.pan(event.clientX - grip.x, event.clientY - grip.y);
+      grip.x = event.clientX;
+      grip.y = event.clientY;
+      layout();
+    }, { signal });
+    const release = (event: PointerEvent) => {
+      if (grip?.id === event.pointerId) grip = undefined;
+    };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+      pane.addEventListener(type, release, { signal });
+  }
+
   if (editor) {
     acceptState(editor);
-    const surface = options.preview;
     const { signal } = abort;
-    let gesture: { id: number; revision: number } | undefined;
+    // The rectangle follows the pointer over the whole pane, not only over the picture.
+    const band = mountMarquee(pane);
+    signal.addEventListener('abort', () => band.dispose(), { once: true });
+    let gesture: { id: number; revision: number; from: [number, number] } | undefined;
     let latest: ViewerEditorCommand | undefined;
     let scheduled = 0;
     let pending = false;
+    /** `scale` is CSS pixels for one picture pixel: a pointer is as precise as one of those. */
     function pointer(event: PointerEvent) {
-      const { width, height, left, top } = surface.getBoundingClientRect();
       const [w, h] = doc.size;
-      const scale = Math.min(width / w, height / h);
-      if (!(scale > 0)) return undefined;
-      // The preview and HUD share the centered, object-contain picture rectangle.
-      const x = (event.clientX - left - (width - w * scale) / 2) / scale;
-      const y = (event.clientY - top - (height - h * scale) / 2) / scale;
-      return { point: [x, y] as [number, number], scale, inside: x >= 0 && x < w && y >= 0 && y < h };
+      const point = viewport.toPicture(inPane(event)), [x, y] = point;
+      return { point, scale: viewport.scale, inside: x >= 0 && x < w && y >= 0 && y < h };
     }
     function send(command: ViewerEditorCommand) {
       return runEditor(revision => revision === command.revision ? command : undefined).catch(options.onError);
@@ -330,56 +438,60 @@ function mountDocument(
       scheduled = 0;
     }
     signal.addEventListener('abort', resetPointer, { once: true });
-    surface.addEventListener('pointerdown', event => {
+    pane.addEventListener('pointerdown', event => {
       if (event.button !== 0 || gesture || displayedFrame === undefined || reload.busy || editing) return;
+      // A press beside the picture starts a rectangle too. The engine keeps its area inside the picture.
       const input = pointer(event);
-      if (!input?.inside) return;
       event.preventDefault();
       resetPointer();
       const frame = displayedFrame, revision = doc.revision;
       if (playing) preview.pause();
-      gesture = { id: event.pointerId, revision };
-      surface.setPointerCapture(event.pointerId);
-      void send({op: 'beginMarquee', revision, frame, point: input.point, threshold: 4 / input.scale});
+      gesture = { id: event.pointerId, revision, from: [event.clientX, event.clientY] };
+      pane.setPointerCapture(event.pointerId);
+      // The engine decides how forgiving a pick is. It only needs the size of a screen pixel.
+      void send({op: 'beginMarquee', revision, frame, point: input.point, threshold: 4 / input.scale, pixel: 1 / input.scale});
     }, { signal });
-    surface.addEventListener('pointermove', event => {
+    pane.addEventListener('pointermove', event => {
       const input = pointer(event);
-      if (!input) return;
       if (gesture) {
-        if (gesture.id === event.pointerId)
-          schedulePointer({op: 'updateMarquee', revision: gesture.revision, point: input.point});
+        if (gesture.id !== event.pointerId) return;
+        const [x, y] = gesture.from;
+        if (Math.hypot(event.clientX - x, event.clientY - y) >= 4)
+          band.show(gesture.from, [event.clientX, event.clientY], pane.getBoundingClientRect());
+        schedulePointer({op: 'updateMarquee', revision: gesture.revision, point: input.point});
       } else if (event.pointerType !== 'touch' && !event.buttons && !playing && !reload.busy && !editing && displayedFrame !== undefined) {
         const revision = doc.revision;
         schedulePointer(input.inside
-          ? {op: 'hoverAt', revision, frame: displayedFrame, point: input.point}
+          ? {op: 'hoverAt', revision, frame: displayedFrame, point: input.point, pixel: 1 / input.scale}
           : {op: 'clearHover', revision});
       }
     }, { signal });
-    surface.addEventListener('pointerleave', () => {
+    pane.addEventListener('pointerleave', () => {
       if (!gesture) schedulePointer({op: 'clearHover', revision: doc.revision});
     }, { signal });
     function cancel() {
       if (!gesture) return;
       const { revision, id } = gesture;
       gesture = undefined;
+      band.hide();
       resetPointer();
-      if (surface.hasPointerCapture(id)) surface.releasePointerCapture(id);
+      if (pane.hasPointerCapture(id)) pane.releasePointerCapture(id);
       void send({op: 'cancelMarquee', revision});
     }
-    surface.addEventListener('pointerup', event => {
+    pane.addEventListener('pointerup', event => {
       if (gesture?.id !== event.pointerId) return;
       const input = pointer(event);
-      if (!input) return cancel();
       const { revision } = gesture;
       gesture = undefined;
+      band.hide();
       resetPointer();
       void send({op: 'finishMarquee', revision, point: input.point});
     }, { signal });
     function lost(event: PointerEvent) {
       if (gesture?.id === event.pointerId) cancel();
     }
-    surface.addEventListener('pointercancel', lost, { signal });
-    surface.addEventListener('lostpointercapture', lost, { signal });
+    pane.addEventListener('pointercancel', lost, { signal });
+    pane.addEventListener('lostpointercapture', lost, { signal });
     window.addEventListener('blur', () => {
       if (gesture) cancel();
       else {
@@ -409,6 +521,14 @@ function mountDocument(
       timeline.clearSkim();
     },
     reopen: () => reload.refresh(),
+    /** Zoom of the preview. A level of one shows the picture at true size. */
+    zoom: {
+      get level() { return viewport.zoom; },
+      get fitted() { return viewport.fitted; },
+      fit() { viewport.fit(); layout(); },
+      to(level: number) { viewport.zoomTo(level); layout(); },
+      step(direction: 1 | -1) { viewport.step(direction); layout(); },
+    },
     editor: editor && {
       undo: () => runEditor(revision => ({op: 'undo', revision}), true),
       redo: () => runEditor(revision => ({op: 'redo', revision}), true),

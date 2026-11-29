@@ -67,6 +67,8 @@ pub struct TextMetrics {
 pub(crate) struct TextGeometry {
     /// Selectable rectangles in the sampled label's local coordinates.
     pub regions: Vec<[f64; 4]>,
+    /// The baseline of each line that shows text: its left, its right and its height.
+    pub baselines: Vec<[f64; 3]>,
     /// The paint surface, including the unused wrap width and animated offsets.
     pub raster_bounds: ([i32; 2], [u32; 2]),
 }

@@ -27,15 +27,14 @@ export function createTimelineControls(controller: TimelineController) {
   const time = element('output', 'time', 'timeline-time');
   const labels = element('div', 'labels');
   const trackControls = element('div', 'track-controls');
-  const trackToggle = element('button', 'track-toggle', 'timeline-track-toggle');
-  trackToggle.type = 'button';
-  trackToggle.hidden = true;
   const plot = element('div', 'plot');
   const canvas = element('canvas', 'canvas', 'timeline');
   const playhead = element('div', 'playhead-wrap');
   const skimmer = element('div', 'skimmer', 'skimmer');
   const handle = element('div', 'playhead', 'playhead');
   const rows = new Map<string, HTMLButtonElement>();
+  // One switch for each lane the editor can turn off.
+  const toggles = new Map<string, HTMLButtonElement>();
   let changeCue: HTMLDivElement | undefined;
 
   const up = element('button', 'action');
@@ -77,7 +76,6 @@ export function createTimelineControls(controller: TimelineController) {
   skimmer.setAttribute('aria-hidden', 'true');
   playhead.append(handle);
   plot.append(canvas, skimmer, playhead);
-  trackControls.append(trackToggle);
   sidebar.append(time, labels, trackControls);
   header.append(up, breadcrumb, actions);
   root.append(header, sidebar, plot);
@@ -136,20 +134,32 @@ export function createTimelineControls(controller: TimelineController) {
       button.style.width = item.width + 'px';
     }
     const focused = document.activeElement;
-    const editableLane = view.rows.find(row => row.track?.editable);
-    if (editableLane?.track) {
-      const { enabled, track } = editableLane.track;
-      trackToggle.hidden = false;
-      trackToggle.dataset.track = track;
-      trackToggle.style.top = editableLane.top - bodyTop + (editableLane.height - 24) / 2 + 'px';
-      trackToggle.textContent = enabled ? 'On' : 'Off';
-      trackToggle.title = 'Toggle ' + rowLabel(editableLane);
-      trackToggle.setAttribute('aria-label', trackToggle.title);
-      trackToggle.setAttribute('aria-pressed', String(enabled));
-      trackToggle.onclick = () => controller.toggleTrack(editableLane.id);
-    } else {
-      if (trackToggle === focused) canvas.focus({ preventScroll: true });
-      trackToggle.hidden = true;
+    const switched = new Set<string>();
+    for (const lane of view.rows) {
+      if (!lane.track?.editable) continue;
+      switched.add(lane.id);
+      let toggle = toggles.get(lane.id);
+      if (!toggle) {
+        toggle = element('button', 'track-toggle', 'timeline-track-toggle');
+        toggle.type = 'button';
+        toggle.onclick = () => controller.toggleTrack(lane.id);
+        toggles.set(lane.id, toggle);
+        trackControls.append(toggle);
+      }
+      const { enabled, track } = lane.track;
+      toggle.dataset.track = track;
+      toggle.style.top = lane.top - bodyTop + (lane.height - 24) / 2 + 'px';
+      const label = enabled ? 'On' : 'Off';
+      if (toggle.textContent !== label) toggle.textContent = label;
+      toggle.title = 'Toggle ' + rowLabel(lane);
+      toggle.setAttribute('aria-label', toggle.title);
+      toggle.setAttribute('aria-pressed', String(enabled));
+    }
+    for (const [id, toggle] of toggles) {
+      if (switched.has(id)) continue;
+      if (toggle === focused) canvas.focus({ preventScroll: true });
+      toggles.delete(id);
+      toggle.remove();
     }
     const visible = new Set(view.rows.map((row) => row.id));
     for (const [id, button] of rows) {

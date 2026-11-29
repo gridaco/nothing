@@ -2,6 +2,7 @@ use super::{compare_cuts, merge_ranges, same_shot_artwork};
 use crate::{
     AuthoringDocument, Project,
     inspect::{Inspection, Layout, Placement},
+    project::Lane,
     project_watch::InputOwner,
 };
 use anyhow::Result;
@@ -48,6 +49,25 @@ impl TimelineChange {
 }
 
 type RangesByPath = BTreeMap<String, Vec<[u32; 2]>>;
+
+/// The placements a scope matches among themselves.
+#[derive(Clone, Copy, PartialEq)]
+enum Kind {
+    Picture,
+    Overlay,
+    Sound,
+}
+
+impl Kind {
+    fn of(track: &str) -> Option<Self> {
+        match crate::project::lane(track)? {
+            Lane::Picture => Some(Self::Picture),
+            Lane::Overlay(_) => Some(Self::Overlay),
+            Lane::Sound(_) => Some(Self::Sound),
+            Lane::Camera => None,
+        }
+    }
+}
 
 fn placements(doc: &AuthoringDocument) -> Result<Cow<'_, [Placement]>> {
     match &doc.layout {
@@ -104,58 +124,68 @@ fn records(map: RangesByPath) -> Vec<OccurrenceRanges> {
         .collect()
 }
 
-/// The same overlay or sound placement at another start in the same scope.
-fn slid(a: &Placement, b: &Placement) -> bool {
-    let scope = |p: &Placement| p.path.rsplit_once('/').map(|(parent, _)| parent.to_owned());
-    matches!(b.track.as_str(), "V2" | "A1")
-        && a.name == b.name
-        && a.local != b.local
-        && a.local[1] - a.local[0] == b.local[1] - b.local[0]
-        && a.children.is_empty()
-        && b.children.is_empty()
-        && scope(a) == scope(b)
+/// What happened to an overlay or a sound between two revisions, where its
+/// content is the same file.
+#[derive(Clone, Copy, PartialEq)]
+enum Shift {
+    /// The same interval on the same track.
+    None,
+    /// Another end. The start and the address stay.
+    Tail,
+    /// Another start with the same end: what it shows stays on its film frames.
+    Front,
+    /// The same length at another start or on another track.
+    Slide,
 }
 
-/// The same overlay or sound placement with another end.
-fn trimmed(a: &Placement, b: &Placement) -> bool {
-    matches!(b.track.as_str(), "V2" | "A1")
-        && a.path == b.path
-        && a.local[1] != b.local[1]
-        && a.children.is_empty()
-        && b.children.is_empty()
+fn shift(a: &Placement, b: &Placement) -> Option<Shift> {
+    let leaf = a.children.is_empty() && b.children.is_empty();
+    let length = |p: &Placement| p.local[1] - p.local[0];
+    Some(if a.track == b.track && a.local == b.local {
+        Shift::None
+    } else if !leaf {
+        return None;
+    } else if a.path == b.path {
+        Shift::Tail
+    } else if a.track == b.track && a.local[1] == b.local[1] {
+        Shift::Front
+    } else if length(a) == length(b) {
+        Shift::Slide
+    } else {
+        return None;
+    })
 }
 
-/// Pair the shots of a scope across a reorder. A shot that kept its place is
-/// itself. The others pair up in order by detail and length.
-fn match_shots<'a, 'b>(
+/// Pair the placements of one kind across two revisions. One that kept its
+/// track, name and interval is itself. `also` lists what else makes two of
+/// them the same placement, tried in order.
+fn pair<'a, 'b>(
     old: &[&'a Placement],
     new: &[&'b Placement],
+    also: &[&dyn Fn(&Placement, &Placement) -> bool],
 ) -> Option<Vec<(&'a Placement, &'b Placement)>> {
+    if old.len() != new.len() {
+        return None;
+    }
     let mut free: Vec<Option<&Placement>> = old.iter().copied().map(Some).collect();
-    let mut take = |same: &dyn Fn(&Placement) -> bool| {
-        free.iter_mut()
-            .find(|a| a.is_some_and(same))
-            .and_then(Option::take)
-    };
-    let mut pairs: Vec<_> = new
-        .iter()
-        .map(|b| take(&|a| a.name == b.name && a.local == b.local))
-        .collect();
-    for (pair, b) in pairs.iter_mut().zip(new) {
-        if pair.is_none() {
-            let length = b.local[1] - b.local[0];
-            *pair = Some(take(&|a| {
-                a.name == b.name && a.local[1] - a.local[0] == length
-            })?);
+    let mut pairs: Vec<Option<&Placement>> = vec![None; new.len()];
+    let kept: &dyn Fn(&Placement, &Placement) -> bool =
+        &|a, b| a.track == b.track && a.name == b.name && a.local == b.local;
+    for same in [kept].iter().chain(also) {
+        for (pair, b) in pairs.iter_mut().zip(new) {
+            if pair.is_none() {
+                *pair = free
+                    .iter_mut()
+                    .find(|a| a.is_some_and(|a| same(a, b)))
+                    .and_then(Option::take);
+            }
         }
     }
-    Some(
-        pairs
-            .into_iter()
-            .flatten()
-            .zip(new.iter().copied())
-            .collect(),
-    )
+    pairs
+        .into_iter()
+        .zip(new.iter().copied())
+        .map(|(a, b)| Some((a?, b)))
+        .collect()
 }
 
 struct Changes<'a> {
@@ -173,37 +203,61 @@ impl Changes<'_> {
     fn visit(&mut self, old: &[Placement], new: &[Placement], moved: bool) -> bool {
         // CAM rows can move while their owning V1 retains its identity. The shot
         // comparison below can then report precisely where camera selection differs.
-        // Match each lane on its own. A slide keeps the order of its lane and
-        // may carry its row past rows of the others.
-        let tracks: BTreeSet<&str> = old
-            .iter()
-            .chain(new)
-            .map(|p| p.track.as_str())
-            .filter(|&track| track != "CAM")
-            .collect();
-        for track in tracks {
-            let before: Vec<&Placement> = old.iter().filter(|p| p.track == track).collect();
-            let after: Vec<&Placement> = new.iter().filter(|p| p.track == track).collect();
-            if before.len() != after.len() {
-                return false;
-            }
-            let pairs = if track == "V1" {
-                match_shots(&before, &after)
+        // Match each kind on its own. A slide may carry a row past rows of the
+        // other kinds, and to another track of its own.
+        let length = |p: &Placement| p.local[1] - p.local[0];
+        let same_name: &dyn Fn(&Placement, &Placement) -> bool = &|a, b| a.name == b.name;
+        for kind in [Kind::Picture, Kind::Overlay, Kind::Sound] {
+            let of = |p: &&Placement| Kind::of(&p.track) == Some(kind);
+            let before: Vec<&Placement> = old.iter().filter(of).collect();
+            let after: Vec<&Placement> = new.iter().filter(of).collect();
+            let same_order = before.len() == after.len()
+                && before.iter().zip(&after).all(|(a, b)| a.name == b.name);
+            let pairs = if kind == Kind::Picture && same_order {
+                // A trim, a roll or a ripple changes lengths and starts and keeps the
+                // shots in their order, so each is the one in its place.
+                Some(before.iter().copied().zip(after.iter().copied()).collect())
+            } else if kind == Kind::Picture {
+                // A reordered shot keeps its length.
+                pair(
+                    &before,
+                    &after,
+                    &[
+                        &|a, b| same_name(a, b) && length(a) == length(b),
+                        &|a, b| same_name(a, b) && a.local[0] == b.local[0],
+                        &|a, b| same_name(a, b) && a.local[1] == b.local[1],
+                    ],
+                )
             } else {
-                Some(before.into_iter().zip(after).collect())
+                // On its track a row keeps its order. Across tracks it keeps its length.
+                pair(
+                    &before,
+                    &after,
+                    &[
+                        &|a, b| same_name(a, b) && a.path == b.path,
+                        &|a, b| same_name(a, b) && a.track == b.track && a.local[1] == b.local[1],
+                        &|a, b| same_name(a, b) && a.track == b.track && length(a) == length(b),
+                        &|a, b| same_name(a, b) && length(a) == length(b),
+                    ],
+                )
             };
             let Some(pairs) = pairs else {
                 return false;
             };
+            let picture = kind != Kind::Sound;
             for (a, b) in pairs {
-                // Within matched parents, the name and local interval are the address.
-                let shifted = a.local != b.local;
-                let trimmed = shifted && trimmed(a, b);
-                let kind = |p: &Placement| p.owner.as_ref().map(std::mem::discriminant);
+                // Within matched parents, the track, name and local interval are the address.
+                let shifted = a.local != b.local || a.track != b.track;
+                let change = if kind == Kind::Picture {
+                    Some(Shift::Slide)
+                } else {
+                    shift(a, b)
+                };
+                let owner = |p: &Placement| p.owner.as_ref().map(std::mem::discriminant);
                 if a.name != b.name
                     || a.definition != b.definition
-                    || kind(a) != kind(b)
-                    || shifted && (moved || track != "V1" && !trimmed && !slid(a, b))
+                    || owner(a) != owner(b)
+                    || shifted && (moved || change.is_none())
                 {
                     return false;
                 }
@@ -224,12 +278,23 @@ impl Changes<'_> {
                         .push(b.project);
                     self.add_thumbnail_ranges(&b.path, &[b.project]);
                 }
-                if trimmed {
+                let parent = b.path.rsplit_once('/').map(|(parent, _)| parent);
+                if shifted {
                     self.occurrences
                         .entry(b.path.clone())
                         .or_default()
                         .push(b.project);
-                    if track != "A1" {
+                }
+                match change {
+                    _ if !shifted => {
+                        if moved && picture {
+                            self.thumbnails
+                                .entry(b.path.clone())
+                                .or_default()
+                                .push(b.project);
+                        }
+                    }
+                    Some(Shift::Tail) if picture => {
                         // The samples it keeps are the same. Only a longer overlay has
                         // new ones, and each ancestor composite changes over the tail.
                         let [before, after] = [a.project[1], b.project[1]];
@@ -239,29 +304,33 @@ impl Changes<'_> {
                                 .or_default()
                                 .push([before, after]);
                         }
-                        if let Some((parent, _)) = b.path.rsplit_once('/') {
+                        if let Some(parent) = parent {
                             let tail = [before.min(after), before.max(after)];
                             self.add_thumbnail_ranges(parent, &[tail]);
                         }
                     }
-                } else if shifted {
-                    self.occurrences
-                        .entry(b.path.clone())
-                        .or_default()
-                        .push(b.project);
-                    if track != "A1" {
+                    Some(Shift::Front) if picture => {
+                        // It has another address, so its own samples are new there.
+                        // Each ancestor composite changes over the frames it gave up or took.
+                        self.thumbnails
+                            .entry(b.path.clone())
+                            .or_default()
+                            .push(b.project);
+                        if let Some(parent) = parent {
+                            let [before, after] = [a.project[0], b.project[0]];
+                            let head = [before.min(after), before.max(after)];
+                            self.add_thumbnail_ranges(parent, &[head]);
+                        }
+                    }
+                    _ if picture => {
                         // Its samples are new at this address. Each ancestor
                         // composite changes where the placement was and where it is.
                         self.add_thumbnail_ranges(&b.path, &[b.project]);
-                        if let Some((parent, _)) = b.path.rsplit_once('/') {
+                        if let Some(parent) = parent {
                             self.add_thumbnail_ranges(parent, &[a.project]);
                         }
                     }
-                } else if moved && track != "A1" {
-                    self.thumbnails
-                        .entry(b.path.clone())
-                        .or_default()
-                        .push(b.project);
+                    _ => {}
                 }
                 if !self.visit(&a.children, &b.children, moved || shifted || rewindowed) {
                     return false;

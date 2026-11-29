@@ -108,3 +108,54 @@ These cases give the existing [PoC gates](poc-gates.md) editorial and rendering 
 4. **Effect and runtime.** Request a custom shot forward, backward and by direct seek. Apply one dry-ink definition to a graphic, footage and a mixed group. Compare the approved preview with the pre-encode export. An MLT interoperability claim would additionally need a real MLT project and identified services. An OpenFX hosting claim would need a named plug-in, host platform and exercised capabilities.
 
 Codec and container names describe a separate delivery promise. For example, an H.264/AAC MP4 export is judged by its encoded streams, timestamps, metadata and playback in an independent decoder. Similarity to an OTIO timeline, MLT graph or OpenFX effect descriptor gives no evidence about that file.
+
+## Tracks, gaps and overlaps
+
+The first reader allowed one overlay lane and one sound lane, required V1 to cover the film without a gap, and ended every overlay and sound inside the picture. None of that is how editors or interchange formats work, so the format now follows them. This section records what they do. It is written from the tools' documented behavior and has not been re-checked against each manual.
+
+| Question | Premiere, Resolve, Avid | Blender | Kdenlive | Final Cut Pro | Formats |
+| --- | --- | --- | --- | --- | --- |
+| Several video and sound tracks | Yes, numbered, higher video on top | Yes, channels | Yes | Lanes above and below the storyline | Tracks in OTIO, AAF, MLT. Lanes in FCPXML |
+| Two clips on the same frames of one track | No | No | No | No | No. A crossfade is a transition item between two adjacent clips |
+| A gap on a track | Yes, shown black or silent | Yes | Yes | An explicit gap clip | OTIO `Gap`, FCPXML `gap`, AAF filler, MLT `blank` |
+| A drop onto an occupied span | Overwrites, or pushes later clips with a modifier | "Shuffle" moves the strip to free space. "Overwrite" and "Expand" are options | Refused in normal mode | The storyline inserts and ripples. A connected clip moves to another lane | Not a format question |
+
+What N4 takes from this:
+
+- **Tracks.** `V2` and up are overlays and `A1` and up are sound. A higher video track paints over a lower one.
+- **Track switches.** Premiere and Resolve give every track a switch, an eye for video and a mute for sound. The state is saved with the project and a track that is off is left out of the export. N4 writes it as `track V3 off` in the index. Final Cut Pro has no tracks and disables single clips instead. A solo in those tools is for monitoring.
+- **Gaps.** A stretch no V1 row covers is black. N4 rows carry explicit intervals, so a gap needs no row of its own. The sequential formats need a gap item because they derive each position from the order.
+- **Length.** A composition is as long as its longest track, as a sequence is in a track editor.
+- **A slide onto a taken span lands on the nearest free track of its kind.** This is Final Cut Pro's behavior for connected clips and close to Blender's default. It never destroys a clip, which the overwrite of Premiere and Resolve does.
+- **A reordered shot leaves the gaps in their place in the order**, as a gap clip stays in Final Cut Pro's storyline.
+
+## Trimming a shot
+
+Three edits exist for the edge of a clip.
+
+| Edit | What moves |
+| --- | --- |
+| Plain trim | Only the clip's edge. A shorter clip leaves a gap. |
+| Ripple | The clip's edge, and everything after it by the same amount. |
+| Roll | The cut between two clips: one gets longer and the other shorter. |
+
+Editors differ in which one the pointer tool does. Two manuals could be read on November 29, 2026. The others would not load, so their rows are from memory.
+
+| Editor | Pointer tool on an edge | Roll | Source |
+| --- | --- | --- | --- |
+| Final Cut Pro | Ripple: the change "ripples outward, moving all subsequent clips" | Trim tool, on the centre of the edit point | Read |
+| Kdenlive | Plain trim. Ripple is a separate tool that shifts "following clips in the track" | No roll tool listed | Read |
+| Premiere Pro | Plain trim. Ripple and roll are separate tools or a modifier | Rolling Edit tool | Memory |
+| DaVinci Resolve | Plain trim in Selection mode, ripple in Trim mode | Centre of the cut | Memory |
+| Blender | Plain trim | None | Memory |
+| Avid | Trim mode opens on a cut as a roll | Default in trim mode | Memory |
+
+So there are two schools. Track editors trim by default and make a ripple the deliberate act. Magnetic editors ripple by default and make a gap the deliberate act. Roll is easy to reach where it is the centre of the cut.
+
+N4 has all three in the engine and lets the host choose. The request names its mode. The kit holds the choice as an editing model, and ships one for each school. Its harness uses the magnetic one, because V1 already closes up when shots are reordered.
+
+A ripple has to say what happens to clips on other tracks. Final Cut Pro's guide answers for connected clips: they are "connected to the primary storyline at their first frame", and when storyline clips are rippled, clips connected to them are "moved or deleted along with" them. N4 has no stored connection, so it reads the same rule from the rows: an overlay or a sound belongs to the shot under its first frame. One that starts on a later shot moves with the film. One that starts on the trimmed shot stays with its picture. One that would run into a row that stayed lands on a free track, as a connected clip takes another lane.
+
+What Premiere and Resolve do with a clip on another track that spans a rippled edge could not be read and is not mirrored. Final Cut Pro's grave accent key, which holds connected clips in place during an edit, is not built: N4's ripple always carries them, and its reorder never does.
+
+[Extend or shorten clips](https://support.apple.com/guide/final-cut-pro/extend-or-shorten-clips-ver9847ec25/mac) · [Connect clips](https://support.apple.com/guide/final-cut-pro/connect-clips-ver7a77ef9e/mac) · [Make roll edits](https://support.apple.com/guide/final-cut-pro/make-roll-edits-ver1632d9ae/mac) · [Kdenlive editing](https://docs.kdenlive.org/en/cutting_and_assembling/editing.html)

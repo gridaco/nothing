@@ -121,16 +121,17 @@ impl ProjectDamage {
         let Ok(duration) = new.duration() else {
             return (Self::all(), None);
         };
-        if old.fps != new.fps
-            || old.duration().ok() != Some(duration)
-            || !previous_inputs.observed()
-            || !candidate_inputs.observed()
-        {
+        if old.fps != new.fps || !previous_inputs.observed() || !candidate_inputs.observed() {
             return (Self::all(), None);
         }
 
         let mut changed = previous_inputs.changed_resources(candidate_inputs);
         changed.extend(candidate_inputs.changed_resources(previous_inputs));
+        // A film of another length is drawn and mixed again in full. Its timeline
+        // can still say which placements moved, as after a ripple.
+        if old.duration().ok() != Some(duration) {
+            return (Self::all(), Some(changed));
+        }
         let damage = Self {
             picture: picture_damage(old, new, &changed, duration),
             audio: audio_damage(old, new, &changed, duration),
@@ -476,6 +477,7 @@ mod tests {
             source_in_sample: 0,
             samples: 2,
             gain: 1.0,
+            enabled: true,
         };
         assert_eq!(audio_span(&clip, rate, 300), [256, 258]);
         clip.samples = 1;
@@ -913,18 +915,28 @@ mod tests {
         fs::write(&master, original)?;
         nest(root, "nested", "[0,10) V1 ../plate\n[0,10) V2 ../card\n")?;
         let old = ProjectInputs::load(root)?;
-        let off = crate::project::set_v2_enabled(original.as_bytes(), false)?;
+        let off = crate::project::set_track_enabled(original.as_bytes(), "V2", false)?;
         let expected = original.replace("# film note", "track V2 off\r\n# film note");
         assert_eq!(off, expected.as_bytes());
         assert_eq!(fs::read(&master)?, original.as_bytes());
         let decorated = b"composition fps 24/1 size 10x10\r\ntrack V2\t off  # note\r\n";
         assert_eq!(
-            crate::project::set_v2_enabled(decorated, true)?,
+            crate::project::set_track_enabled(decorated, "V2", true)?,
             b"composition fps 24/1 size 10x10\r\ntrack V2\t on  # note\r\n"
         );
+        // A second switch goes after the first, and each flips on its own line.
+        let both = crate::project::set_track_enabled(&off, "A1", false)?;
+        let expected =
+            original.replace("# film note", "track V2 off\r\ntrack A1 off\r\n# film note");
+        assert_eq!(both, expected.as_bytes());
+        assert_eq!(
+            crate::project::set_track_enabled(&both, "A1", true)?,
+            expected.replace("A1 off", "A1 on").as_bytes()
+        );
+        assert!(crate::project::set_track_enabled(&off, "V1", false).is_err());
         let mut new = ProjectInputs::load_with_index(root, &off)?;
         new.1.check()?;
-        assert_eq!(new.0.root_v2_enabled(), Some(false));
+        assert_eq!(new.0.root_track_enabled("V2"), Some(false));
         let inspection = new.0.inspection()?;
         assert!(!inspection.placement("V2:card@2").unwrap().enabled);
         assert!(

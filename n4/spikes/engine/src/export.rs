@@ -29,6 +29,22 @@ pub struct AudioClip {
     pub samples: u64,
     #[serde(default = "unity")]
     pub gain: f32,
+    /// The reader clears it for a sound on a track that is switched off. The
+    /// sound keeps its place in the edit and is left out of the mix.
+    #[serde(
+        skip_deserializing,
+        default = "enabled",
+        skip_serializing_if = "is_enabled"
+    )]
+    pub enabled: bool,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+fn is_enabled(enabled: &bool) -> bool {
+    *enabled
 }
 
 fn unity() -> f32 {
@@ -164,10 +180,24 @@ impl PcmSource {
     }
 }
 
+/// What writing a mix learned about its sounds.
+pub struct Mix {
+    /// How many samples each source can supply.
+    pub sources: HashMap<PathBuf, u64>,
+    /// The loudest sample of each stretch of each clip, in the order of the
+    /// project's sounds and with the clip's gain. A clip on a track that is
+    /// switched off has one too, though the mix leaves it out.
+    pub waveforms: Vec<Vec<f32>>,
+}
+
+/// One peak for about every hundredth of a second, and no more than a clip can show.
+fn waveform_bins(samples: u64) -> u64 {
+    samples.div_ceil(480).clamp(1, 1024)
+}
+
 /// Write a new raw stereo f32le mix for a playback instrument or the offline encoder.
 /// Source PCM is spooled once per asset, with bounded working memory for mixing and seeking.
-/// Returns how many samples each source can supply.
-pub fn write_pcm(project: &Project, out: &Path) -> Result<HashMap<PathBuf, u64>> {
+pub fn write_pcm(project: &Project, out: &Path) -> Result<Mix> {
     project.validate()?;
     let mut sources = HashMap::new();
     for clip in &project.audio {
@@ -184,12 +214,17 @@ pub fn write_pcm(project: &Project, out: &Path) -> Result<HashMap<PathBuf, u64>>
     let mut staging = NamedTempFile::new_in(parent_dir(out))?;
     let mut bytes = vec![0u8; BLOCK * BYTES_PER_SAMPLE_FRAME];
     let mut mix = vec![0.0_f64; BLOCK * 2];
+    let mut waveforms: Vec<Vec<f32>> = project
+        .audio
+        .iter()
+        .map(|clip| vec![0.0; waveform_bins(clip.samples) as usize])
+        .collect();
     let mut start = 0;
     while start < end {
         let count = (end - start).min(BLOCK as u64) as usize;
         mix[..count * 2].fill(0.0);
         let stop = start + count as u64;
-        for clip in &project.audio {
+        for (clip, peaks) in project.audio.iter().zip(&mut waveforms) {
             let first = start.max(clip.start_sample);
             let last = stop.min(clip.start_sample + clip.samples);
             if first >= last {
@@ -206,8 +241,16 @@ pub fn write_pcm(project: &Project, out: &Path) -> Result<HashMap<PathBuf, u64>>
             let slice = &mut bytes[..(last - first) as usize * BYTES_PER_SAMPLE_FRAME];
             source.read_exact(slice)?;
             let offset = (first - start) as usize * 2;
+            let bins = peaks.len() as u64;
+            let into_clip = first - clip.start_sample;
             for (i, sample) in slice.as_chunks::<4>().0.iter().enumerate() {
-                mix[offset + i] += f64::from(f32::from_le_bytes(*sample)) * f64::from(clip.gain);
+                let value = f32::from_le_bytes(*sample) * clip.gain;
+                let bin = ((into_clip + i as u64 / 2) * bins / clip.samples) as usize;
+                peaks[bin] = peaks[bin].max(value.abs());
+                if clip.enabled {
+                    mix[offset + i] +=
+                        f64::from(f32::from_le_bytes(*sample)) * f64::from(clip.gain);
+                }
             }
         }
         let encoded = &mut bytes[..count * BYTES_PER_SAMPLE_FRAME];
@@ -220,10 +263,13 @@ pub fn write_pcm(project: &Project, out: &Path) -> Result<HashMap<PathBuf, u64>>
     staging
         .persist_noclobber(out)
         .with_context(|| format!("publish PCM {}", out.display()))?;
-    Ok(sources
-        .into_iter()
-        .map(|(path, source)| (path.clone(), source.samples))
-        .collect())
+    Ok(Mix {
+        sources: sources
+            .into_iter()
+            .map(|(path, source)| (path.clone(), source.samples))
+            .collect(),
+        waveforms,
+    })
 }
 
 fn parent_dir(path: &Path) -> &Path {

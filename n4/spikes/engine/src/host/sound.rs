@@ -33,6 +33,8 @@ pub struct PreparedSound {
     pub peaks: Arc<[f32]>,
     /// Samples each source of the accepted mix can supply.
     pub(crate) sources: Arc<std::collections::HashMap<PathBuf, u64>>,
+    /// The peaks of each sound of the project, in its order, from 0 to 255.
+    pub(crate) waveforms: Arc<[Vec<u8>]>,
 }
 
 const MIX_FILENAME: &str = "timeline.f32le";
@@ -46,6 +48,7 @@ impl PreparedSound {
                 frames,
                 peaks: Arc::from([]),
                 sources: Arc::default(),
+                waveforms: Arc::from([]),
             });
         }
         let byte_len = frames
@@ -53,7 +56,7 @@ impl PreparedSound {
             .context("timeline audio exceeds file offsets")?;
         let dir = tempfile::tempdir()?;
         let path = dir.path().join(MIX_FILENAME);
-        let sources = export::write_pcm(project, &path)?;
+        let export::Mix { sources, waveforms } = export::write_pcm(project, &path)?;
         let mut file = File::open(&path)?;
         ensure!(
             file.metadata()?.len() == byte_len,
@@ -66,6 +69,13 @@ impl PreparedSound {
             frames,
             peaks: peaks.into(),
             sources: Arc::new(sources),
+            waveforms: waveforms
+                .into_iter()
+                .map(|peaks| {
+                    let level = |peak: &f32| (peak.min(1.) * 255.).round() as u8;
+                    peaks.iter().map(level).collect()
+                })
+                .collect(),
         })
     }
 

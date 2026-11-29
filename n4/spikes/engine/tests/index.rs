@@ -146,7 +146,7 @@ fn rejects_unrepresentable_edits_and_details_that_shadow_master_timing() -> Resu
     )?;
     nest(root, "loop", HEADER, "[0,4) V1 ../loop\n")?;
     for (rows, cause) in [
-        ("[0,4) V1 intro\n[3,6) V1 street", "gaps or overlaps"),
+        ("[0,4) V1 intro\n[3,6) V1 street", "overlapping V1"),
         (
             "[0,4) V1 part\n  [0,4) V1 intro",
             "by placing a composition folder",
@@ -166,16 +166,17 @@ fn rejects_unrepresentable_edits_and_details_that_shadow_master_timing() -> Resu
             "[0,3) V1 intro\n[0,2) A1 music\n[1,3) A1 music",
             "overlapping A1",
         ),
-        ("[0,3) V1 intro\n[1,4) A1 music", "beyond the picture"),
         ("[0,3) V1 film", "nothing to place at"),
-        ("[0,3) V1 intro\n[0,3) V3 street", "unsupported track"),
+        ("[0,3) V1 intro\n[0,3) B1 street", "unsupported track"),
+        ("[0,3) V1 intro\n[0,3) V02 overlay", "unsupported track"),
+        ("[0,3) V1 intro\n[0,3) A0 music", "unsupported track"),
+        (
+            "[0,7) V1 intro\n[1,5) V3 overlay\n[3,6) V3 overlay",
+            "line 4: overlapping V3 placements",
+        ),
         (
             "[0,7) V1 intro\n[1,5) V2 overlay\n[3,6) V2 overlay",
             "line 4: overlapping V2 placements",
-        ),
-        (
-            "[0,3) V1 intro\n[2,5) V2 overlay",
-            "V2 extends beyond the picture",
         ),
         (
             "[0,3) V1 intro\n[1,3) V2 intro",
@@ -390,5 +391,134 @@ fn xml_definition_has_one_source_and_uses_the_same_placement_clock() -> Result<(
     fs::write(seq.join("card.json"), b"{}")?;
     let ambiguous = Project::load(root).unwrap_err();
     assert!(format!("{ambiguous:#}").contains("ambiguous detail card"));
+    Ok(())
+}
+
+#[test]
+fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    fixtures(root)?;
+    let header = "composition fps 30/1 size 64x36\n";
+    for (name, color, fill) in [("red", "#ff0000", ""), ("blue", "#0000ff", "")] {
+        fs::write(
+            root.join(format!("{name}.xml")),
+            format!(r#"<sequence background="{color}">{fill}</sequence>"#),
+        )?;
+    }
+    // Two overlays cover the same corner. The higher track paints last.
+    for (name, color) in [("under", "#00ff00"), ("top", "#ffff00")] {
+        fs::write(
+            root.join(format!("{name}.xml")),
+            format!(
+                r#"<sequence><rect x="40" y="8" width="16" height="16" fill="{color}"/></sequence>"#
+            ),
+        )?;
+    }
+    fs::write(
+        root.join("composition.n4"),
+        format!(
+            "{header}[0,12) V3 top\n[0,14) A1 music\n[2,6) V1 red\n[3,9) A2 music\n[4,8) V2 under\n[8,10) V1 blue\n"
+        ),
+    )?;
+    let document = AuthoringDocument::load(root, None)?;
+    let project = &document.project;
+    // The film is as long as its longest track. Black fills the picture between the shots.
+    assert_eq!(project.duration()?, 14);
+    let lengths: Vec<_> = project.shots.iter().map(|shot| shot.duration).collect();
+    assert_eq!(lengths, [2, 4, 2, 2, 4]);
+    let overlays: Vec<_> = project
+        .overlays
+        .iter()
+        .map(|overlay| overlay.detail.as_str())
+        .collect();
+    assert_eq!(overlays, ["under", "top"]);
+    assert_eq!(project.audio.len(), 2);
+    let inspection = document.inspection()?;
+    assert_eq!(inspection.duration, 14);
+    assert!(
+        inspection.placement("V3:top@0").is_some() && inspection.placement("A2:music@3").is_some()
+    );
+
+    // The sound has no file here, so render the picture alone.
+    fs::write(
+        root.join("composition.n4"),
+        format!(
+            "{header}[0,12) V3 top\n[2,6) V1 red\n[4,8) V2 under\n[8,10) V1 blue\n[10,14) V2 under\n"
+        ),
+    )?;
+    let mut engine = Engine::new(Project::load(root)?)?;
+    let pixel = |picture: &n4_engine::Frame, x: usize, y: usize| -> [u8; 4] {
+        let at = (y * 64 + x) * 4;
+        picture.rgba[at..at + 4].try_into().unwrap()
+    };
+    for (frame, base, corner) in [
+        (0, [0, 0, 0, 255], [255, 255, 0, 255]),
+        (3, [255, 0, 0, 255], [255, 255, 0, 255]),
+        (5, [255, 0, 0, 255], [255, 255, 0, 255]),
+        (7, [0, 0, 0, 255], [255, 255, 0, 255]),
+        (9, [0, 0, 255, 255], [255, 255, 0, 255]),
+        (12, [0, 0, 0, 255], [0, 255, 0, 255]),
+    ] {
+        let picture = engine.render(frame)?;
+        assert_eq!(pixel(&picture, 4, 4), base, "frame {frame}");
+        assert_eq!(pixel(&picture, 48, 16), corner, "frame {frame}");
+    }
+
+    // Any overlay or sound track has a switch. A track that is off keeps its rows.
+    let rows = "[0,12) V3 top\n[0,14) A1 music\n[2,6) V1 red\n[3,9) A2 music\n[4,8) V2 under\n";
+    fs::write(
+        root.join("composition.n4"),
+        format!("{header}track V3 off\ntrack A2 off\ntrack V2 on\n{rows}"),
+    )?;
+    let document = AuthoringDocument::load(root, None)?;
+    let inspection = document.inspection()?;
+    for (path, enabled) in [
+        ("V3:top@0", false),
+        ("V2:under@4", true),
+        ("A1:music@0", true),
+        ("A2:music@3", false),
+    ] {
+        assert_eq!(
+            inspection.placement(path).unwrap().enabled,
+            enabled,
+            "{path}"
+        );
+    }
+    let heard: Vec<_> = document
+        .project
+        .audio
+        .iter()
+        .map(|clip| clip.enabled)
+        .collect();
+    assert_eq!(heard, [true, false]);
+    assert_eq!(document.root_track_enabled("V3"), Some(false));
+    assert_eq!(document.root_track_enabled("A1"), Some(true));
+    // With the top track off, the overlay beneath it shows.
+    fs::write(
+        root.join("composition.n4"),
+        format!("{header}track V3 off\n[0,12) V3 top\n[2,6) V1 red\n[4,8) V2 under\n"),
+    )?;
+    let mut engine = Engine::new(Project::load(root)?)?;
+    assert_eq!(pixel(&engine.render(3)?, 48, 16), [255, 0, 0, 255]);
+    assert_eq!(pixel(&engine.render(5)?, 48, 16), [0, 255, 0, 255]);
+    for (directives, message) in [
+        ("track V1 off\n", "not V1"),
+        ("track CAM off\n", "not CAM"),
+        ("track V2 off\ntrack V2 on\n", "track V2 is switched twice"),
+        (
+            "track V2 hidden\n",
+            "expected a directive such as 'track V2 off'",
+        ),
+    ] {
+        fs::write(
+            root.join("composition.n4"),
+            format!("{header}{directives}{rows}"),
+        )?;
+        let Err(error) = AuthoringDocument::load(root, None) else {
+            panic!("{directives:?} was accepted");
+        };
+        assert!(format!("{error:#}").contains(message), "{error:#}");
+    }
     Ok(())
 }

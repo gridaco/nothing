@@ -36,7 +36,7 @@ async function compare(project, frame, checkReload) {
       await assert.rejects(session.seek(frame + 2, 2), /stale generation/);
       const thumbnail = await session.thumbnail(frame, 4);
       assert.ok(thumbnail.width > 0 && thumbnail.width < picture.width);
-      assert.ok(session.document.peaks.length > 0);
+      assert.ok(Object.values(session.document.waveforms).some(peaks => peaks.some(value => value > 0)));
       const file = join(project, 'survey.xml');
       const original = readFileSync(file, 'utf8');
       const revision = session.document.revision;

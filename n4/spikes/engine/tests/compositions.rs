@@ -292,6 +292,9 @@ fn a_composition_opens_as_a_film_and_takes_the_row_edits() -> Result<()> {
         start: None,
         index: Some(1),
         end: None,
+        edge: None,
+        track: None,
+        mode: None,
     })?;
     assert_eq!(moved["state"]["revision"], 1);
     session.dispatch(EditorCommand::Save { revision: 1 })?;
@@ -346,7 +349,10 @@ fn a_composition_is_a_definition_and_a_use_lists_what_its_window_shows() -> Resu
     let mut source = |occurrence: &str| -> Result<Value> {
         let picked = session.dispatch(EditorCommand::Select {
             revision: 0,
-            target: serde_json::from_value(json!({"kind": "placement", "occurrence": occurrence}))?,
+            target: Some(serde_json::from_value(
+                json!({"kind": "placement", "occurrence": occurrence}),
+            )?),
+            targets: None,
         })?;
         Ok(picked["selectionSource"]["file"].clone())
     };
@@ -620,9 +626,10 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
     );
     session.dispatch(EditorCommand::Select {
         revision: 0,
-        target: serde_json::from_value(
+        target: Some(serde_json::from_value(
             json!({"kind": "placement", "occurrence": "V1:act@0/V2:badge@5"}),
-        )?,
+        )?),
+        targets: None,
     })?;
 
     // Slide the badge from inside the second use. The row is the act's, so the
@@ -633,6 +640,9 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
         start: Some(7),
         index: None,
         end: None,
+        edge: None,
+        track: None,
+        mode: None,
     })?;
     assert_eq!(
         paths(&slid["change"]["timeline"]["occurrences"]),
@@ -652,6 +662,7 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
             revision: revision(&session),
             occurrence: occurrence.into(),
             edge: Some(Edge::End),
+            mode: None,
         })?;
         assert_eq!(
             began["placementMove"]["range"],
@@ -663,6 +674,7 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
             start: None,
             index: None,
             end: Some(17),
+            track: None,
         })?;
         assert_eq!(trimmed["change"], Value::Null);
         let trimmed = session.dispatch(EditorCommand::UpdatePlacementMove {
@@ -670,6 +682,7 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
             start: None,
             index: None,
             end: Some(12),
+            track: None,
         })?;
         // The playhead parks on the last frame the badge keeps, act frame 11,
         // where the use it was held in shows that frame.
@@ -693,6 +706,9 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
         start: None,
         index: Some(0),
         end: None,
+        edge: None,
+        track: None,
+        mode: None,
     })?;
     assert_eq!(reordered["state"]["scope"], "V1:act@30");
     let edited = rendered(&mut session, 0..50)?;
@@ -782,6 +798,9 @@ fn slide_trim_and_reorder_inside_analysis_from_the_parent_film() -> Result<()> {
             start: to[0],
             index: to[1].map(|index| index as usize),
             end: to[2],
+            edge: None,
+            track: None,
+            mode: None,
         })
     };
     let slid = step(

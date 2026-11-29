@@ -12,6 +12,8 @@ const project = join(temp, 'film');
 const master = join(project, 'composition.n4');
 cpSync(resolve(__dirname, '../../examples/signal-atlas'), project, { recursive: true });
 app.setPath('userData', join(temp, 'profile'));
+// Another window in front must not pause the animation frames this test waits on.
+for (const flag of ['disable-backgrounding-occluded-windows', 'disable-renderer-backgrounding']) app.commandLine.appendSwitch(flag);
 app.once('quit', () => rmSync(temp, { recursive: true, force: true }));
 const original = readFileSync(master, 'utf8');
 const rows = '[0,56) V2 transmission\n[0,128) A1 score\n';
@@ -22,6 +24,7 @@ async function slide(win) {
   win.show();
   win.focus();
   const wc = win.webContents;
+  wc.setBackgroundThrottling(false);
   const role = name => `document.querySelector('[data-role=${name}]')`;
   async function waitFor(check, message) {
     const deadline = Date.now() + 15000;
@@ -35,13 +38,13 @@ async function slide(win) {
   await waitFor(page(role('preview') + '?.dataset.frame !== undefined'), 'Native picture did not arrive');
   await waitFor(page(role('undo') + '.disabled'), 'The editor controls did not settle');
 
-  // The canvas holds the plot: a 26 px ruler, then the 56 px V1 and V2 lanes, fitted to 192 frames.
+  // The canvas holds the plot: a 26 px ruler, then the 56 px V2 lane above the V1 lane, fitted to 192 frames.
   const plot = await wc.executeJavaScript(`(() => {
     const bounds = ${role('timeline')}.getBoundingClientRect();
     return { x: bounds.x, y: bounds.y, width: bounds.width };
   })()`);
   const perFrame = plot.width / 192;
-  const y = Math.round(plot.y + 26 + 56 + 28);
+  const y = Math.round(plot.y + 26 + 28);
   const x = Math.round(plot.x + 20 * perFrame);
   const end = x + Math.round(8 * perFrame);
   const held = { modifiers: ['leftButtonDown'] };
@@ -49,7 +52,7 @@ async function slide(win) {
   const poster = start => wc.executeJavaScript(`(() => {
     const canvas = ${role('timeline')};
     const scale = canvas.width / canvas.getBoundingClientRect().width;
-    const px = Math.round(${start + 10.5} * ${perFrame} * scale), py = Math.round((26 + 56 + 3 + 16) * scale);
+    const px = Math.round(${start + 10.5} * ${perFrame} * scale), py = Math.round((26 + 3 + 16) * scale);
     return [...canvas.getContext('2d').getImageData(px, py, 1, 1).data];
   })()`);
   await waitFor(page(role('timeline') + ".dataset.thumbnailsReady === 'true'"), 'The filmstrips did not load');
@@ -66,7 +69,7 @@ async function slide(win) {
   const reached = wc.executeJavaScript(`new Promise(resolve => {
     const canvas = ${role('timeline')};
     const scale = canvas.width / canvas.getBoundingClientRect().width;
-    const px = Math.round(60.5 * ${perFrame} * scale), py = Math.round((26 + 56 + 3 + 32 + 9) * scale);
+    const px = Math.round(60.5 * ${perFrame} * scale), py = Math.round((26 + 3 + 32 + 9) * scale);
     const began = performance.now();
     (function probe() {
       const [red] = canvas.getContext('2d').getImageData(px, py, 1, 1).data;
@@ -104,11 +107,68 @@ async function slide(win) {
   await waitFor(() => readFileSync(master, 'utf8') === original, 'Undo and Save did not restore the master');
   await reorder({ wc, role, page, waitFor, plot, perFrame, held });
   await trim({ wc, role, page, waitFor, plot, perFrame, held });
+  await edges({ wc, role, page, waitFor, plot, perFrame, held });
+}
+
+// The start of a clip, a cut between two shots, and a slide onto a taken track.
+// The film now has the overlay at [0,40) and the shots analysis, survey, survey.
+async function edges({ wc, role, page, waitFor, plot, perFrame, held }) {
+  const overlays = Math.round(plot.y + 26 + 28), shots = Math.round(plot.y + 26 + 56 + 28);
+  // The plot is fitted to the film, which the ripple below makes eight frames shorter.
+  const at = (frame, duration = 192) => Math.round(plot.x + frame * plot.width / duration);
+  const text = () => readFileSync(master, 'utf8');
+  async function drag(from, to, y, playhead) {
+    wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, x: from, y });
+    for (const x of [from + Math.sign(to - from) * 6, Math.round((from + to) / 2), to]) {
+      wc.sendInputEvent({ type: 'mouseMove', x, y, ...held });
+      await delay(120);
+    }
+    if (playhead !== undefined) {
+      // A cut is held from either side: the playhead is on the last frame before it or the first after.
+      const frames = JSON.stringify([playhead].flat().map(String));
+      await waitFor(page(`${frames}.includes(${role('timeline')}.getAttribute('aria-valuenow'))`),
+        'The playhead did not ride the edge to frame ' + playhead);
+      await waitFor(page(`${frames}.includes(${role('preview')}.dataset.frame)`), 'The picture did not park on frame ' + playhead);
+    }
+    wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, x: to, y });
+    await waitFor(page('!' + role('save') + '.disabled'), 'The drag left nothing to save');
+    await wc.executeJavaScript(role('save') + '.click()');
+  }
+  const saved = async (row, why) => waitFor(() => text().includes(row), why + ':\n' + text());
+
+  // The start of the overlay, eight frames later. What remains keeps its film frames,
+  // and the playhead parks on the first frame it keeps.
+  await drag(at(0) + 2, at(8) + 2, overlays, 8);
+  await saved('[0,128) A1 score\n[8,40) V2 transmission in 8\n', 'Save did not write the trimmed start');
+
+  // Beside the cut at 64, the end of the first shot, eight frames earlier. The harness
+  // ripples by default: the film after it closes up, and what starts there comes along.
+  // The second sound would run into the score, which stays, so it lands on A2.
+  await drag(at(64) - 4, at(56) - 4, shots, 55);
+  await saved('[0,56) V1 analysis\n', 'Save did not write the shorter shot');
+  await saved('[56,120) V1 survey\n[120,184) V1 survey\n', 'Save did not close the film up');
+  await saved('[120,184) V2 transmission\n[120,184) A2 reprise\n', 'Save did not move what starts after the shot');
+
+  // The cut itself, now at 120, twelve frames later. It rolls: the shot after it starts
+  // later into itself and its camera cuts keep their film frames.
+  await drag(at(120, 184) - 1, at(132, 184) - 1, shots, [131, 132]);
+  await saved('[56,132) V1 survey\n', 'Save did not write the longer shot');
+  await saved('[132,184) V1 survey in 12\n  [0,36) CAM detail\n  [36,52) CAM wide\n', 'Save did not write the rolled shot');
+
+  // The overlay over the second one. Its track is taken there, so it lands on V3.
+  await drag(at(24, 184), at(124, 184), overlays);
+  await saved('[108,140) V3 transmission in 8\n', 'Save did not write the overlay on a free track');
+  assert.ok(text().includes('[120,184) V2 transmission\n'), 'The slide overwrote the clip it passed over');
+  const status = await wc.executeJavaScript(`(() => {
+    const node = document.querySelector('[role=status]');
+    return { level: node?.dataset.level, text: node?.textContent };
+  })()`);
+  assert.notEqual(status.level, 'error', 'The edge gestures reported: ' + status.text);
 }
 
 // Drag the end of the opening overlay sixteen frames earlier. The reordered master has it at [0,56).
 async function trim({ wc, role, page, waitFor, plot, perFrame, held }) {
-  const y = Math.round(plot.y + 26 + 56 + 28);
+  const y = Math.round(plot.y + 26 + 28);
   const saved = readFileSync(master, 'utf8');
   assert.ok(saved.includes('[0,56) V2 transmission'));
   const x = Math.round(plot.x + 56 * perFrame) - 3;
@@ -125,7 +185,7 @@ async function trim({ wc, role, page, waitFor, plot, perFrame, held }) {
   const cut = wc.executeJavaScript(`new Promise(resolve => {
     const canvas = ${role('timeline')};
     const scale = canvas.width / canvas.getBoundingClientRect().width;
-    const px = Math.round(50.5 * ${perFrame} * scale), py = Math.round((26 + 56 + 3 + 41) * scale);
+    const px = Math.round(50.5 * ${perFrame} * scale), py = Math.round((26 + 3 + 41) * scale);
     const began = performance.now();
     (function probe() {
       if (canvas.getContext('2d').getImageData(px, py, 1, 1).data[0] <= 30) resolve(performance.now() - began);
@@ -149,13 +209,13 @@ async function trim({ wc, role, page, waitFor, plot, perFrame, held }) {
 
 // Drag the middle shot to the front. The first shot must make room before the engine answers.
 async function reorder({ wc, role, page, waitFor, plot, perFrame, held }) {
-  const y = Math.round(plot.y + 26 + 28);
+  const y = Math.round(plot.y + 26 + 56 + 28);
   // A pixel of the V1 lane's label strip or poster at a film frame.
   const sample = (frame, row) => `(() => {
     const canvas = ${role('timeline')};
     const scale = canvas.width / canvas.getBoundingClientRect().width;
     return [...canvas.getContext('2d').getImageData(
-      Math.round(${frame + 0.5} * ${perFrame} * scale), Math.round((26 + 3 + ${row}) * scale), 1, 1).data];
+      Math.round(${frame + 0.5} * ${perFrame} * scale), Math.round((26 + 56 + 3 + ${row}) * scale), 1, 1).data];
   })()`;
   const poster = frame => wc.executeJavaScript(sample(frame, 16));
   await waitFor(page(role('timeline') + ".dataset.thumbnailsReady === 'true'"), 'The filmstrips did not reload');
@@ -206,7 +266,7 @@ async function reorder({ wc, role, page, waitFor, plot, perFrame, held }) {
 app.once('browser-window-created', (_, win) => {
   win.webContents.once('did-finish-load', () => {
     slide(win).then(() => {
-      console.log('Sliding an overlay, reordering a shot and trimming an end each save as one edit.');
+      console.log('Slide, reorder, both trims, a ripple, a rolled cut and a slide onto a free track each save as one edit.');
       win.close();
     }).catch(error => { console.error(error); app.exit(1); });
   });

@@ -39,7 +39,7 @@ Per-use overrides are the known hazard. Unity addresses some overrides by positi
 1. **A composition is a folder with one index file of a fixed name.** The folder's name is the composition's name. Any composition opens as a film.
 2. **A row places a thing by a path relative to its own index.** A plain name is a file or folder beside the index. A shared thing is written with its relative path, such as `../shared/logo`. There are no search paths and no globs.
 3. **A name resolves to exactly one of three kinds.** A folder holding an index is a composition. An `.xml` file is artwork. A `.json` file is media. Two candidates for one name are an error, as two detail files are today.
-4. **Everything placeable keeps the same contract.** It has a clock that starts at zero. A row shows it over an interval, from an optional in-point. A composition's length is the extent of its own V1 rows. A row may show any window inside that length.
+4. **Everything placeable keeps the same contract.** It has a clock that starts at zero. A row shows it over an interval, from an optional in-point. A composition's length is the end of its last row on any track. A row may show any window inside that length.
 5. **Nesting is always by reference.** Indented V1, V2 and A1 rows under a V1 row are removed from the grammar. Two ways to nest would keep the weak one alive.
 6. **Data about one use stays on the row.** That is the interval, the in-point and the camera cut rows beneath a shot. A use does not change what it places.
 7. **Paths inside a composition are relative to its folder.** This includes fonts, images and footage named by its artwork. A folder that keeps its assets inside it can be copied or moved as one unit.

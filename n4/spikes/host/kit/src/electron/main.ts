@@ -1,6 +1,6 @@
 import type { WebContents, IpcMainInvokeEvent } from 'electron';
 import { NativeSession } from '../client/index.ts';
-import type { EditorCommand, ExportStatus } from '../client/types.ts';
+import type { EditorCommand, ExportStatus, HudView } from '../client/types.ts';
 import { ViewerExport, type ChooseExportPath } from './export.ts';
 
 export interface BindingOptions {
@@ -61,7 +61,10 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       const placement = op === 'thumbnail' && args.length === 3 && typeof last === 'string' && last.length > 0
         ? last : undefined;
       const previewOnly = op === 'seek' && args.length === 3 && typeof last === 'boolean' ? last : undefined;
-      const numbers = placement === undefined && previewOnly === undefined ? args : args.slice(0, 2);
+      // The native session checks the numbers of a view. Only its shape is checked here.
+      const view = op === 'hud' && args.length === 3 && typeof last === 'object' && last !== null
+        ? last as HudView : undefined;
+      const numbers = placement === undefined && previewOnly === undefined && view === undefined ? args : args.slice(0, 2);
       const arity = op === 'seek' || op === 'play' || op === 'presented' || op === 'thumbnail' || op === 'hud' ? 2 :
         op === 'next' || op === 'pause' ? 1 : 0;
       if (op === 'editor') {
@@ -103,7 +106,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       switch (op) {
         case 'inspect': return session.document;
         case 'editor': return session.editor(args[0] as EditorCommand);
-        case 'hud': return session.hud(Number(args[0]), Number(args[1]));
+        case 'hud': return session.hud(Number(args[0]), Number(args[1]), view);
         case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly);
         case 'thumbnail': {
           const lifetime = childLifetime;
