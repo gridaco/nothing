@@ -115,6 +115,85 @@ test('projects the native pick and track state through the timeline without acce
   assert.equal(c.layout().rows.find(row => row.id === 'layer/1/0')?.selected, true);
 });
 
+test('a key of the selected layer is drawn under its clip and follows the pointer until the engine has moved it', async () => {
+  const snapshot = structuredClone(doc);
+  snapshot.definitions.card.layers = [{ ...snapshot.definitions.card.layers[0]!, authoredPath: [0], tracks: [] }];
+  const layer = { occurrence: 'V1:card@100', layers: [0] };
+  const selected: EditorTarget = { kind: 'layer', ...layer };
+  const state: EditorState = {
+    sessionId: 'session', revision: 3, hudVersion: 4, frame: 111, scope: 'root',
+    selection: selected, selections: [selected], selectionSource: null, hud: null, marquee: null, hover: null,
+    placementMove: null, transform: null, handle: null, tracks: [],
+    dirty: false, conflict: false, canUndo: false, canRedo: false,
+  };
+  const moves: [string, number, number][] = [];
+  let moved = () => {};
+  const seeks: SeekIntent[] = [];
+  const c = new TimelineController(snapshot, seek => seeks.push(seek), undefined, {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+    moveKey(_, property, frame, to) {
+      moves.push([property, frame, to]);
+      return new Promise<void>(resolve => { moved = resolve; });
+    },
+  });
+  c.resize(800, 360);
+  c.setEditorState(state);
+  assert.equal(c.layout().rows.filter(row => row.kind === 'property').length, 0);
+  c.setLayerKeys([{ layer, properties: [
+    { name: 'position', label: 'Position', frames: [110, 120] },
+    { name: 'rotation', label: 'Rotation', frames: [115] },
+  ] }]);
+  const tracks = () => c.layout().rows.filter(row => row.kind === 'property');
+  assert.deepEqual(tracks().map(row => [row.label, row.keys.map(key => key.frame)]),
+    [['Position', [110, 120]], ['Rotation', [115]]]);
+  // A press holds the key and parks the playhead on it.
+  const [position] = tracks();
+  const mark = position!.keys[1]!;
+  const y = position!.top + position!.height / 2;
+  c.pointerDown(mark.x, y);
+  assert.deepEqual(seeks.at(-1), { frame: 120, phase: 'exact' });
+  assert.deepEqual(c.heldKey, { layer, property: 'position', frame: 120 });
+  assert.ok(c.dragging && !c.movingKey);
+  // Past the threshold the mark follows the pointer, and the engine has heard nothing.
+  const frame = c.frameToX(1) - c.frameToX(0);
+  c.pointerMove(mark.x + 2, y);
+  assert.equal(tracks()[0]!.keys[1]!.x, mark.x);
+  c.pointerMove(mark.x + 6 * frame, y);
+  assert.ok(c.movingKey);
+  assert.equal(tracks()[0]!.keys[1]!.x, c.frameToX(126));
+  assert.deepEqual(moves, []);
+  // Let go, the engine is asked once and the mark stays until the keys arrive.
+  c.pointerUp(mark.x + 6 * frame, y);
+  assert.deepEqual(moves, [['position', 120, 126]]);
+  assert.ok(!c.dragging);
+  assert.equal(tracks()[0]!.keys[1]!.x, c.frameToX(126));
+  c.setLayerKeys([{ layer, properties: [{ name: 'position', label: 'Position', frames: [110, 126] }] }]);
+  moved();
+  await Promise.resolve();
+  assert.deepEqual(tracks()[0]!.keys.map(key => [key.frame, key.held ?? false]), [[110, false], [126, true]]);
+  assert.deepEqual(c.heldKey, { layer, property: 'position', frame: 126 });
+  // Escape puts a dragged mark back, and a press elsewhere lets go of the key.
+  const again = tracks()[0]!.keys[0]!;
+  c.pointerDown(again.x, y);
+  c.pointerMove(again.x + 8 * frame, y);
+  c.cancelDrag();
+  c.pointerUp();
+  assert.equal(tracks()[0]!.keys[0]!.x, c.frameToX(110));
+  assert.equal(moves.length, 1);
+  c.pointerDown(again.x + 200, bodyTop + 4);
+  c.pointerUp(again.x + 200, bodyTop + 4);
+  assert.equal(c.heldKey, null);
+  // A key that is gone is held no more.
+  c.pointerDown(tracks()[0]!.keys[0]!.x, y);
+  c.pointerUp(tracks()[0]!.keys[0]!.x, y);
+  const held = () => c.heldKey;
+  assert.equal(held()?.frame, 110);
+  c.setLayerKeys([]);
+  assert.equal(c.heldKey, null);
+  assert.equal(tracks().length, 0);
+});
+
 test('accepted change marks name the two uses, preserve gaps and expose a one-frame cut when zoomed out', () => {
   const card0 = 'V1:card@0', card1 = 'V1:card@100', child = card1 + '/CAM:detail@1';
   const snapshot = structuredClone(doc);

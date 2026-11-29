@@ -17,6 +17,9 @@ const CARD: &str = r##"<sequence background="#102030">
   <rect name="Keyed" position="10 150" width="20" height="10" fill="#ff0000">
     <animate attributeName="translate-x"><key frame="0" value="0"/><key frame="10" value="20"/></animate>
   </rect>
+  <rect name="Posed" position="300 170" width="10" height="5" fill="#00ff00">
+    <motion><key frame="0" x="0" y="0"/><key frame="10" x="4" y="0"/></motion>
+  </rect>
 </sequence>
 "##;
 
@@ -259,17 +262,31 @@ fn the_pointer_holds_a_side_a_corner_the_layer_or_a_turn() -> Result<()> {
         assert_eq!(lit(corner[0] + 5, corner[1] - 5), [235, 244, 252, 255]);
     }
 
-    // A layer whose place is keyed is selected and cannot be held.
+    // A layer whose place is keyed is held like any other, and a move keys
+    // its place at the playhead.
     let keyed = film.begin([15., 155.], Some(1.))?;
     assert_eq!(keyed["selection"]["layers"], json!([2]));
-    assert_eq!(keyed["transform"], Value::Null);
-    assert_eq!(film.handle([15., 155.], Some(1.))?, Value::Null);
+    assert_eq!(keyed["transform"]["kind"], "move");
+    film.update([20., 155.], false)?;
+    film.finish()?;
+    assert_eq!(
+        film.saved()?,
+        CARD.replace(
+            r#"<key frame="0" value="0"/><key frame="10" value="20"/>"#,
+            r#"<key frame="0" value="5"/><key frame="10" value="20"/>"#
+        )
+    );
+    // One keyed by grouped poses is selected and cannot be held.
+    let posed = film.begin([305., 172.], Some(1.))?;
+    assert_eq!(posed["selection"]["layers"], json!([3]));
+    assert_eq!(posed["transform"], Value::Null);
+    assert_eq!(film.handle([305., 172.], Some(1.))?, Value::Null);
     let error = film
         .session
         .dispatch(EditorCommand::TransformLayer {
             revision: film.revision(),
             frame: 0,
-            layer: layer(&[2]),
+            layer: layer(&[3]),
             matrix: [[1., 0., 5.], [0., 1., 0.]],
         })
         .unwrap_err();

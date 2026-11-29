@@ -116,6 +116,61 @@ fn layer_source<'a>(
     siblings.get(*last)
 }
 
+/// Where the clock of a layer stands against the film's, in one use of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct LayerClock {
+    /// A frame of the film less the frame of the layer's clock it shows.
+    pub offset: i64,
+    /// The frames of the film through which the clock runs, the last left out.
+    pub runs: [i64; 2],
+}
+
+impl LayerClock {
+    /// The frame of the layer's clock that `frame` of the film shows, where
+    /// the clock runs then.
+    pub fn local(&self, frame: u32) -> Option<u32> {
+        let frame = i64::from(frame);
+        (self.runs[0]..self.runs[1])
+            .contains(&frame)
+            .then(|| u32::try_from(frame - self.offset).ok())?
+    }
+
+    /// The frame of the layer's clock nearest to `frame` of the film.
+    pub fn nearest(&self, frame: u32) -> u32 {
+        let last = (self.runs[1] - 1).max(self.runs[0]);
+        let frame = i64::from(frame).clamp(self.runs[0], last);
+        u32::try_from(frame - self.offset).unwrap_or(0)
+    }
+}
+
+/// The clock of a layer: a use starts it at its in-point, and each span on
+/// the way down to the layer starts it again.
+pub(super) fn layer_clock(
+    project: &Project,
+    inspection: &Inspection,
+    layer: &LayerRef,
+) -> Option<LayerClock> {
+    let placement = inspection.placement(&layer.occurrence)?;
+    let mut siblings = layers_at(project, placement)?;
+    let [start, end] = placement.project.map(i64::from);
+    let mut clock = LayerClock {
+        offset: start - i64::from(placement.inpoint),
+        runs: [start, end],
+    };
+    for &index in &layer.layers {
+        let graphic = siblings.get(index)?;
+        if let Some([from, to]) = graphic.span.map(|span| span.map(i64::from)) {
+            clock.runs = [
+                clock.runs[0].max(clock.offset + from),
+                clock.runs[1].min(clock.offset + to),
+            ];
+            clock.offset += from;
+        }
+        siblings = children(graphic);
+    }
+    Some(clock)
+}
+
 pub fn layer_exists(project: &Project, inspection: &Inspection, layer: &LayerRef) -> bool {
     layer_source(project, inspection, layer).is_some()
 }

@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { bindViewer } from '@n4/host-kit/electron-main';
 import { ExportWindow } from './export-window.ts';
+import { followAppearance, windowBackground } from './appearance.ts';
 
 app.setName('N4 Viewer');
 app.on('window-all-closed', () => app.quit());
@@ -27,10 +28,11 @@ void app.whenReady().then(async () => {
   if (insetTitleBar) url.searchParams.set('insetTitleBar', '1');
   const win = new BrowserWindow({
     title: 'N4 Viewer', width: 1160, height: 820, minWidth: 600, minHeight: 460,
-    backgroundColor: '#151618',
+    backgroundColor: windowBackground(),
     ...(insetTitleBar && { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 } }),
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
   });
+  followAppearance(win);
   const contents = win.webContents;
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', (event, destination) => { if (destination !== url.href) event.preventDefault(); });

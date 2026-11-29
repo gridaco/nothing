@@ -77,15 +77,15 @@
   overflow: hidden;
   border-radius: 5px;
   background: var(--n4-media-tile, #0f0f10);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
+  box-shadow: inset 0 0 0 1px var(--n4-media-outline, rgb(255 255 255 / 6%));
 }
 
 .n4-media-item:hover .n4-media-poster {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 22%);
+  box-shadow: inset 0 0 0 1px var(--n4-media-outline-hover, rgb(255 255 255 / 22%));
 }
 
 .n4-media[data-dragging] .n4-media-item[data-source] .n4-media-poster {
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
+  box-shadow: inset 0 0 0 1px var(--n4-media-outline, rgb(255 255 255 / 6%));
 }
 
 .n4-media-picture {
@@ -166,10 +166,10 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   padding: 3px 8px;
-  border: 1px solid #52525b;
+  border: 1px solid var(--n4-media-line, #52525b);
   border-radius: 4px;
-  background: #27272a;
-  color: #ededf0;
+  background: var(--n4-media-bar, #27272a);
+  color: var(--n4-media-text, #ededf0);
   font: 12px system-ui, sans-serif;
   pointer-events: none;
   opacity: 0.75;

@@ -2,12 +2,14 @@
 //!
 //! A gesture is a change to the matrix a layer is drawn through. What it writes
 //! is the layer's five values in its artwork file, and only the ones that moved.
+//! A value that is keyed takes the change as a key at the playhead.
 use super::{
     Draft, EditResult, EditorError, EditorSession, EditorState, LayerRef, Target,
+    properties::edit_at,
     transform::{Affine, Values},
 };
 use crate::{
-    model::{Address, Edit, Node, PropertyId, Stated, Value},
+    model::{Edit, Node, PropertyId, Value},
     project::{Drafts, artwork},
 };
 use serde::{Deserialize, Serialize};
@@ -84,6 +86,10 @@ pub(super) struct TransformGesture {
 struct Subject {
     layer: LayerRef,
     file: PathBuf,
+    /// The layer as its file states it, and the frame of its clock in view.
+    node: Node,
+    local: u32,
+    /// What the five values are at that frame.
     values: Values,
     /// Layer pixels to picture pixels.
     world: Affine,
@@ -97,30 +103,28 @@ fn refused(reason: impl Into<String>) -> EditorError {
     EditorError::new("notTransformable", reason)
 }
 
-/// The one value a layer has for `id`, or why its handles cannot change it.
-fn constant(node: &Node, id: PropertyId) -> Result<&Value, EditorError> {
+/// The value a layer has for `id` at `local` of its clock, or why its
+/// handles cannot change it.
+fn value(node: &Node, id: PropertyId, local: u32) -> Result<Value, EditorError> {
     match node.stated(id) {
-        Some(Stated::Written(value) | Stated::Default(value)) => Ok(value),
-        // TODO(editor): A keyed transform takes a key at the playhead once keys
-        // are one kind of thing. Until then it has no handles.
-        Some(Stated::Keyed) => Err(refused(
-            "the layer's place is keyed, and keys cannot be edited here yet",
-        )),
-        Some(Stated::Held(reason)) => Err(refused(reason.clone())),
+        Some(crate::model::Stated::Held(reason)) => Err(refused(reason.clone())),
+        Some(stated) => stated
+            .at(local)
+            .ok_or_else(|| refused("the layer's place cannot be read at this frame")),
         None => Err(refused("the layer has no place of its own")),
     }
 }
 
-fn pair(node: &Node, id: PropertyId) -> Result<[f64; 2], EditorError> {
-    match constant(node, id)? {
-        Value::Pair(pair) => Ok(*pair),
+fn pair(node: &Node, id: PropertyId, local: u32) -> Result<[f64; 2], EditorError> {
+    match value(node, id, local)? {
+        Value::Pair(pair) => Ok(pair),
         _ => Err(refused("the layer's place is not two numbers")),
     }
 }
 
-fn number(node: &Node, id: PropertyId) -> Result<f64, EditorError> {
-    match constant(node, id)? {
-        Value::Number(number) => Ok(*number),
+fn number(node: &Node, id: PropertyId, local: u32) -> Result<f64, EditorError> {
+    match value(node, id, local)? {
+        Value::Number(number) => Ok(number),
         _ => Err(refused("the layer's turn is not a number")),
     }
 }
@@ -164,14 +168,14 @@ impl Subject {
         [along(edge[0], left, right), along(edge[1], top, bottom)]
     }
 
-    /// An edit for each value that differs from what the file says.
+    /// An edit for each value that differs from what the layer has at this
+    /// frame. A keyed value takes a key there.
     fn changes(&self, next: Values) -> Vec<Edit> {
         let was = self.values;
         let differs = |a: f64, b: f64, unit: f64| (a - b).abs() * unit > 0.5;
-        let set = |property, value| Edit::Set {
-            node: Address::place(&self.layer.layers),
-            property,
-            value,
+        let set = |property, value| {
+            let stated = self.node.stated(property).expect("the value was read");
+            edit_at(&self.layer, property, stated, self.local, value)
         };
         let mut changes = Vec::new();
         if (0..2).any(|axis| differs(next.position[axis], was.position[axis], PLACE)) {
@@ -203,17 +207,20 @@ impl EditorSession {
         let (file, node) = self
             .authored_layer(layer)
             .map_err(|error| refused(error.message))?;
-        let values = Values {
-            position: pair(&node, PropertyId::Position)?,
-            pivot: pair(&node, PropertyId::Pivot)?,
-            rotation: number(&node, PropertyId::Rotation)?,
-            skew: number(&node, PropertyId::Skew)?,
-            scale: pair(&node, PropertyId::Scale)?,
-        };
         let geometry = self.geometry(frame, layer)?;
-        let (Some(rows), Some(bounds)) = (geometry.local_to_composition, geometry.local_bounds)
-        else {
+        let (Some(rows), Some(bounds), Some(local)) = (
+            geometry.local_to_composition,
+            geometry.local_bounds,
+            geometry.local_frame,
+        ) else {
             return Err(refused("the layer does not show at this frame"));
+        };
+        let values = Values {
+            position: pair(&node, PropertyId::Position, local)?,
+            pivot: pair(&node, PropertyId::Pivot, local)?,
+            rotation: number(&node, PropertyId::Rotation, local)?,
+            skew: number(&node, PropertyId::Skew, local)?,
+            scale: pair(&node, PropertyId::Scale, local)?,
         };
         let world = Affine::from_rows(rows);
         let parent = values
@@ -225,6 +232,8 @@ impl EditorSession {
         Ok(Subject {
             layer: layer.clone(),
             file,
+            node,
+            local,
             values,
             world,
             parent,

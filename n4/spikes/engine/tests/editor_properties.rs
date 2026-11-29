@@ -163,10 +163,10 @@ fn a_layer_lists_every_property_of_its_kind_with_what_its_file_states() -> Resul
     assert_eq!(film.property(&[0], "copy"), Value::Null);
     assert_eq!(film.properties(&[2])["kind"], "group");
     assert_eq!(film.property(&[2], "fill"), Value::Null);
-    // A keyed value is said to be keyed, and has no one value to show.
+    // A keyed value is said to be keyed, and shows what it is at the playhead.
     let keyed = film.property(SPINNER, "rotation");
     assert_eq!(keyed["state"], "keyed");
-    assert_eq!(keyed.get("value"), None);
+    assert_eq!(keyed["value"], 0.0);
     Ok(())
 }
 
@@ -263,7 +263,7 @@ fn a_wrong_value_is_refused_and_the_revision_stays() -> Result<()> {
     let mut film = film("properties")?;
     let revision = film.revision();
     let before = film.everything();
-    let cases: [(&[usize], &str, Value, &str, &str); 11] = [
+    let cases: [(&[usize], &str, Value, &str, &str); 10] = [
         (TITLE, "rotation", json!("12"), "invalidValue", "a number"),
         (
             TITLE,
@@ -293,7 +293,6 @@ fn a_wrong_value_is_refused_and_the_revision_stays() -> Result<()> {
         ),
         (TITLE, "opacity", json!(0.5), "unknownProperty", "opacity"),
         (&[0], "copy", json!("A"), "unknownProperty", "no copy"),
-        (SPINNER, "rotation", json!(10), "notEditable", "keyed"),
     ];
     for (layers, name, value, code, said) in cases {
         let (refused, message) = film

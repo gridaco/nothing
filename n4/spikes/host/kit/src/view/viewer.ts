@@ -1,5 +1,5 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
-import type { EditorCommand, EditorState, LayerProperties, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyValue, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument } from '../client/types.ts';
+import type { EditorCommand, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
@@ -11,6 +11,7 @@ import { gestureMatrix, handleCursor, type Matrix } from './transform-preview.ts
 import { guessedLanding, landedGhosts, pictureBox, trackDrop } from './media-drop.ts';
 import type { MediaSource } from './media-pane.ts';
 import type { PropertyRun, PropertySource } from './properties-pane.ts';
+import { labelOf } from './property-fields.ts';
 
 /** `level` counts screen pixels for one picture pixel, so one is true size. */
 export interface PreviewZoom { level: number; fitted: boolean }
@@ -67,7 +68,8 @@ type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'beginMarquee' | 'updateMarquee' | 'finishMarquee' | 'cancelMarquee' | 'hoverAt' | 'clearHover' |
-    'beginTransform' | 'updateTransform' | 'finishTransform' | 'cancelTransform' | 'setProperty' | 'placeMedia' | 'remove'
+    'beginTransform' | 'updateTransform' | 'finishTransform' | 'cancelTransform' | 'setProperty' | 'setKeyed' | 'moveKey' |
+    'removeKey' | 'setEasing' | 'placeMedia' | 'remove'
 }>;
 
 function mountDocument(
@@ -86,9 +88,15 @@ function mountDocument(
   /** Told when what the film can place may have changed. */
   const mediaListeners = new Set<() => void>();
   const mediaChanged = () => { for (const listener of mediaListeners) listener(); };
-  /** Told when the selection or a value of a layer may have changed. */
+  /** Told when the selection, a value of a layer or the playhead under a keyed value may have changed. */
   const propertyListeners = new Set<() => void>();
   let propertiesOf: string | undefined;
+  /** The last list of the selection's values, asked once for the pane and the timeline. */
+  let listing: { of: string; frame: number; list: Promise<PropertyList | undefined> } | undefined;
+  /** Whether that list has a keyed value, which is another value at another frame. */
+  let keyedShown = false;
+  /** Lists asked for and not yet answered. A film that plays asks for one at a time. */
+  let listsWaiting = 0;
   /** Values being dragged. One busy span covers each run. */
   let scrubs = 0;
   // A drag keeps one install in flight and replaces the position waiting behind it.
@@ -190,6 +198,11 @@ function mountDocument(
         return runEditor(revision => ({op: 'cancelPlacementMove', revision}), true)
           .catch(options.onError).finally(endSlide);
       },
+      moveKey(layer, property, frame, to) {
+        // Settled once the timeline has the keys the move left, or the ones it had.
+        return runEditor(revision => ({op: 'moveKey', revision, layer, property, frame, to}), true)
+          .catch(options.onError).then(showKeys);
+      },
     },
   );
   const preview = mountPreview(options.preview, bridge, doc, {
@@ -197,6 +210,7 @@ function mountDocument(
       displayedFrame = frame;
       if (running) timeline.setPlaybackFrame(frame);
       refreshHud();
+      followPlayhead();
       options.onPicture?.(frame, running, doc);
     },
     playback(active, startFrame) {
@@ -245,8 +259,78 @@ function mountDocument(
     const shown = state.revision + ' ' + JSON.stringify(state.selections);
     if (shown !== propertiesOf) {
       propertiesOf = shown;
-      for (const listener of propertyListeners) listener();
+      propertiesChanged();
     }
+  }
+
+  function propertiesChanged() {
+    for (const listener of propertyListeners) listener();
+    void showKeys();
+  }
+
+  /**
+   * A keyed value is another value at another frame, so the list is asked
+   * again where the playhead has moved on. While one answer is on its way
+   * the next waits, so a film that plays faster than the engine answers
+   * skips frames and leaves no line of questions behind it.
+   */
+  function followPlayhead() {
+    if (keyedShown && listsWaiting === 0 && listing?.frame !== timeline.cursor) propertiesChanged();
+  }
+
+  /**
+   * What each selected layer has at the playhead. One question answers the
+   * pane and the timeline, until an edit, the selection or the playhead moves on.
+   */
+  function listProperties(): Promise<PropertyList | undefined> {
+    const frame = timeline.cursor;
+    const of = propertiesOf + ' ' + frame;
+    if (listing?.of === of) return listing.list;
+    let listed: PropertyList | undefined;
+    // After the edits already asked for, so it names the revision they leave.
+    const next = editorQueue.then(async () => {
+      if (disposed || !editor || !bridge.editor) return;
+      if (!editor.selections.some(target => target.kind === 'layer')) {
+        listed = { frame, easings: [], layers: [] };
+        return;
+      }
+      const asked = doc.revision;
+      try {
+        const reply = await bridge.editor({op: 'properties', revision: asked, frame});
+        if ('result' in reply) listed = reply.result;
+        else if (reply.error.code !== 'staleRevision') throw new Error(reply.error.message);
+      } catch (error) {
+        // A reload from outside overtook the question. The change it brings asks again.
+        if (doc.revision === asked && !/stale revision/i.test(String(error))) throw error;
+      }
+    });
+    editorQueue = next.catch(() => {});
+    listsWaiting++;
+    const list = next.then(() => {
+      if (listed && listing?.of === of)
+        keyedShown = listed.layers.some(layer => layer.properties.some(property => property.state === 'keyed'));
+      return listed;
+    }).finally(() => {
+      listsWaiting--;
+      if (!disposed) followPlayhead();
+    });
+    listing = { of, frame, list };
+    return list;
+  }
+
+  /** Give the timeline the keys of the selected layers, which it draws under their clips. */
+  async function showKeys() {
+    if (!editor) return;
+    const list = await listProperties().catch(() => undefined);
+    if (!list || disposed) return;
+    timeline.setLayerKeys(list.layers.map(({ layer, properties }) => ({
+      layer,
+      properties: properties.filter(property => property.keys?.length).map(property => ({
+        name: property.name,
+        label: labelOf(property.name),
+        frames: property.keys!.map(key => key.frame),
+      })),
+    })));
   }
 
   function updateBusy() {
@@ -673,6 +757,12 @@ function mountDocument(
    * whether the film closes up behind a shot and whether what is attached to it goes too.
    */
   function removeSelected(alternate = false) {
+    // A key held on the timeline goes before the layer it belongs to.
+    const key = timeline.heldKey;
+    if (key && !reload.busy && !editing && !lead.grab) {
+      const { layer, property, frame } = key;
+      return runEditor(revision => ({op: 'removeKey', revision, layer, property, frame}), true);
+    }
     if (!removable() || reload.busy || editing || slide.path !== undefined || lead.grab) return Promise.resolve();
     const choice = alternate ? timeline.editing.removeAlternate : timeline.editing.remove;
     if (playing) preview.pause();
@@ -860,37 +950,30 @@ function mountDocument(
    */
   function mountProperties(): PropertySource {
     return {
-      async list() {
-        let listed: LayerProperties[] | undefined;
-        // After the edits already asked for, so it names the revision they leave.
-        const next = editorQueue.then(async () => {
-          if (disposed || !editor || !bridge.editor) return;
-          const asked = doc.revision;
-          try {
-            const reply = await bridge.editor({op: 'properties', revision: asked});
-            if ('result' in reply) listed = reply.result.layers;
-            else if (reply.error.code !== 'staleRevision') throw new Error(reply.error.message);
-          } catch (error) {
-            // A reload from outside overtook the question. The change it brings asks again.
-            if (doc.revision === asked && !/stale revision/i.test(String(error))) throw error;
-          }
-        });
-        editorQueue = next.catch(() => {});
-        await next;
-        return listed;
-      },
+      list: listProperties,
       onChange(listener) {
         propertyListeners.add(listener);
         return () => { propertyListeners.delete(listener); };
       },
       set(layer, property, value) {
-        return runEditor(revision => ({op: 'setProperty', revision, layer, property, value}), true);
+        return runEditor(revision => ({op: 'setProperty', revision, layer, property, value, frame: timeline.cursor}), true);
+      },
+      setKeyed(layer, property, keyed) {
+        return runEditor(revision => ({op: 'setKeyed', revision, layer, property, keyed, frame: timeline.cursor}), true);
+      },
+      removeKey(layer, property, frame) {
+        return runEditor(revision => ({op: 'removeKey', revision, layer, property, frame}), true);
+      },
+      setEasing(layer, property, frame, easing) {
+        return runEditor(revision => ({op: 'setEasing', revision, layer, property, frame, easing}), true);
       },
       run(layer, property): PropertyRun {
         // One value on its way and the newest waiting behind it, as a drag on the timeline is sent.
         let waiting: PropertyValue | undefined;
         let sending = false;
         let ended: (() => void) | undefined;
+        // A keyed value is dragged at the frame the drag began on.
+        const frame = timeline.cursor;
         scrubs++;
         updateBusy();
         const pump = () => {
@@ -904,7 +987,7 @@ function mountDocument(
           const value = waiting;
           waiting = undefined;
           sending = true;
-          void runEditor(revision => ({op: 'setProperty', revision, layer, property, value, continues: true}), true)
+          void runEditor(revision => ({op: 'setProperty', revision, layer, property, value, continues: true, frame}), true)
             .catch(options.onError)
             .finally(() => {
               sending = false;

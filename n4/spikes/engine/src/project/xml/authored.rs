@@ -9,8 +9,8 @@
 // the same values.
 use super::site;
 use crate::model::{
-    Address, Authored, Colour, Edit, LayerKind, NewArtwork, Node, Property, PropertyId, Stated,
-    TABLE, Value, ValueType, property,
+    Address, Authored, Colour, Easing, Edit, Key, LayerKind, NewArtwork, Node, Property,
+    PropertyId, Stated, TABLE, Value, ValueType, property,
 };
 use anyhow::{Result, bail, ensure};
 use roxmltree::Node as Element;
@@ -50,14 +50,44 @@ fn attribute(id: PropertyId) -> Option<&'static str> {
     })
 }
 
-/// The `<animate>` names that put keys on a property, and whether grouped
-/// pose keys do.
-fn keyed_by(id: PropertyId) -> (&'static [&'static str], bool) {
+/// How this format keys a property.
+struct Keying {
+    /// The `<animate>` name that holds each number of the value.
+    tracks: &'static [&'static str],
+    /// Whether a key is counted from the value the attribute states, as a
+    /// `translate` is from a `position`. Where it is not, a keyed property
+    /// has no attribute.
+    offset: bool,
+    /// Other ways a file keys the property, which are edited in the file:
+    /// `<animate>` names, and whether grouped pose keys do.
+    other: &'static [&'static str],
+    poses: bool,
+}
+
+fn keying(id: PropertyId) -> Keying {
+    let none = Keying {
+        tracks: &[],
+        offset: false,
+        other: &[],
+        poses: false,
+    };
     match id {
-        PropertyId::Position => (&["translate-x", "translate-y"], true),
-        PropertyId::Rotation => (&["rotation"], false),
-        PropertyId::Scale => (&["scale", "scale-x", "scale-y"], true),
-        _ => (&[], false),
+        PropertyId::Position => Keying {
+            tracks: &["translate-x", "translate-y"],
+            offset: true,
+            poses: true,
+            ..none
+        },
+        PropertyId::Rotation => Keying {
+            tracks: &["rotation"],
+            ..none
+        },
+        PropertyId::Scale => Keying {
+            other: &["scale", "scale-x", "scale-y"],
+            poses: true,
+            ..none
+        },
+        _ => none,
     }
 }
 
@@ -71,6 +101,11 @@ fn number_text(value: f64) -> String {
     } else {
         text.into()
     }
+}
+
+/// No more decimals than a file keeps, so a sum reads as it would be written.
+fn tidy(value: f64) -> f64 {
+    (value * 10_000.).round() / 10_000. + 0.
 }
 
 fn numbers(text: &str) -> Option<Vec<f64>> {
@@ -135,21 +170,80 @@ fn part<'a, 'i>(element: Element<'a, 'i>, tag: &str) -> Option<Element<'a, 'i>> 
         .find(|child| child.is_element() && child.tag_name().name() == tag)
 }
 
-fn stated(element: Element, kind: LayerKind, property: &Property) -> Stated {
-    let (names, poses) = keyed_by(property.id);
-    let animated = element.children().any(|child| {
+/// The `<animate>` child of a layer that keys `name`.
+fn track<'a, 'i>(element: Element<'a, 'i>, name: &str) -> Option<Element<'a, 'i>> {
+    element.children().find(|child| {
         child.is_element()
             && child.tag_name().name() == "animate"
-            && child
-                .attribute("attributeName")
-                .is_some_and(|name| names.contains(&name))
-    });
-    if animated || poses && part(element, "motion").is_some() {
-        return Stated::Keyed;
+            && child.attribute("attributeName") == Some(name)
+    })
+}
+
+/// One `<key>` of a track that holds a number.
+struct Mark<'a, 'i> {
+    frame: u32,
+    value: f64,
+    easing: Easing,
+    element: Element<'a, 'i>,
+}
+
+fn easing_of(text: &str) -> Option<Easing> {
+    match text {
+        "linear" => return Some(Easing::Linear),
+        "hold" => return Some(Easing::Hold),
+        _ => {}
     }
-    if property.id == PropertyId::Position && part(element, "text-anchor").is_some() {
-        return Stated::Held("the layer follows a point of a text".into());
+    let inner = text.strip_prefix("cubic(")?.strip_suffix(')')?;
+    match numbers(inner)?.as_slice() {
+        [x1, y1, x2, y2] => Some(Easing::Cubic([*x1, *y1, *x2, *y2])),
+        _ => None,
     }
+    .filter(|easing| easing.check().is_ok())
+}
+
+fn easing_text(easing: Easing) -> Option<String> {
+    match easing {
+        Easing::Linear => None,
+        Easing::Hold => Some("hold".into()),
+        Easing::Cubic(points) => Some(format!("cubic({})", points.map(number_text).join(" "))),
+    }
+}
+
+/// The keys of a track, in the order of their frames. `None` where the track
+/// holds anything this module does not write.
+fn marks<'a, 'i>(animate: Element<'a, 'i>) -> Option<Vec<Mark<'a, 'i>>> {
+    let mut found: Vec<Mark> = Vec::new();
+    for child in animate.children() {
+        if !child.is_element() {
+            continue;
+        }
+        if child.tag_name().name() != "key" {
+            return None;
+        }
+        let frame: u32 = child.attribute("frame")?.parse().ok()?;
+        if found.last().is_some_and(|last| last.frame >= frame) {
+            return None;
+        }
+        let value = match numbers(child.attribute("value")?)?.as_slice() {
+            [value] => *value,
+            _ => return None,
+        };
+        let easing = match child.attribute("ease") {
+            Some(text) => easing_of(text)?,
+            None => Easing::Linear,
+        };
+        found.push(Mark {
+            frame,
+            value,
+            easing,
+            element: child,
+        });
+    }
+    (!found.is_empty()).then_some(found)
+}
+
+/// The value the attribute of a property states, or its default.
+fn constant(element: Element, kind: LayerKind, property: &Property) -> Stated {
     let Some(name) = attribute(property.id) else {
         return copy_of(element);
     };
@@ -159,6 +253,95 @@ fn stated(element: Element, kind: LayerKind, property: &Property) -> Stated {
             Ok(value) => Stated::Written(value),
             Err(reason) => Stated::Held(reason),
         },
+    }
+}
+
+/// The keys of a property whose tracks hold one number each, with every
+/// number of a key at one frame and under one easing.
+fn keys_of(element: Element, property: &Property, base: &[f64]) -> Result<Vec<Key>, String> {
+    let name = property.name;
+    let keying = keying(property.id);
+    let mut axes: Vec<Option<Vec<Mark>>> = Vec::new();
+    for track_name in keying.tracks {
+        axes.push(match track(element, track_name) {
+            Some(animate) => Some(marks(animate).ok_or_else(|| {
+                format!("{name} has keys that cannot be read here, and are edited in its file")
+            })?),
+            None => None,
+        });
+    }
+    let first = axes.iter().flatten().next().expect("a keyed property");
+    let alike = axes.iter().flatten().all(|marks| {
+        marks.len() == first.len()
+            && marks
+                .iter()
+                .zip(first)
+                .all(|(a, b)| a.frame == b.frame && a.easing == b.easing)
+    });
+    if !alike {
+        return Err(format!(
+            "{name} is keyed on each axis apart, which is edited in its file"
+        ));
+    }
+    Ok((0..first.len())
+        .map(|at| {
+            // An axis with no track of its own stays where the attribute puts it.
+            let number = |axis: usize| {
+                let offset = axes[axis].as_ref().map_or(0., |marks| marks[at].value);
+                tidy(base.get(axis).copied().unwrap_or_default() + offset)
+            };
+            Key {
+                frame: first[at].frame,
+                value: if axes.len() == 2 {
+                    Value::Pair([number(0), number(1)])
+                } else {
+                    Value::Number(number(0))
+                },
+                easing: first[at].easing,
+            }
+        })
+        .collect())
+}
+
+fn stated(element: Element, kind: LayerKind, property: &Property) -> Stated {
+    let name = property.name;
+    let keying = keying(property.id);
+    if property.id == PropertyId::Position && part(element, "text-anchor").is_some() {
+        return Stated::Held("the layer follows a point of a text".into());
+    }
+    if keying.poses && part(element, "motion").is_some() {
+        return Stated::Held(format!(
+            "{name} is keyed by grouped poses, which are edited in its file"
+        ));
+    }
+    if keying
+        .other
+        .iter()
+        .any(|other| track(element, other).is_some())
+    {
+        return Stated::Held(format!(
+            "{name} is keyed, and its keys are edited in its file"
+        ));
+    }
+    if !keying
+        .tracks
+        .iter()
+        .any(|name| track(element, name).is_some())
+    {
+        return constant(element, kind, property);
+    }
+    let base = match constant(element, kind, property) {
+        Stated::Held(reason) => return Stated::Held(reason),
+        Stated::Written(Value::Pair(pair)) | Stated::Default(Value::Pair(pair))
+            if keying.offset =>
+        {
+            pair.to_vec()
+        }
+        _ => Vec::new(),
+    };
+    match keys_of(element, property, &base) {
+        Ok(keys) => Stated::Keyed(keys),
+        Err(reason) => Stated::Held(reason),
     }
 }
 
@@ -221,12 +404,14 @@ fn written(property: &Property, kind: LayerKind, value: &Value) -> Result<String
     })
 }
 
-/// Set properties of one layer, in the order given.
+/// Set properties of one layer, in the order given. A property that was
+/// keyed loses its tracks.
 fn set(bytes: &[u8], address: &Address, edits: &[(PropertyId, &Value)]) -> Result<Vec<u8>> {
     let document = site::parse(bytes)?;
     let element = site::find(&document, address.indexes())?;
     let kind = kind_of(element.tag_name().name()).expect("an address finds a layer");
     let mut attributes: Vec<(&str, String)> = Vec::new();
+    let mut splices = Vec::new();
     let mut copy = None;
     for &(id, value) in edits {
         let property = property(id);
@@ -240,9 +425,15 @@ fn set(bytes: &[u8], address: &Address, edits: &[(PropertyId, &Value)]) -> Resul
             bail!(reason);
         }
         match stated(element, kind, property) {
-            Stated::Keyed => bail!("{name} is keyed, and keys cannot be edited here yet"),
-            Stated::Held(reason) if attribute(id).is_none() => bail!(reason),
-            _ => {}
+            Stated::Held(reason) => bail!(reason),
+            Stated::Keyed(_) => {
+                for track_name in keying(id).tracks {
+                    if let Some(animate) = track(element, track_name) {
+                        splices.push(site::cut(bytes, animate));
+                    }
+                }
+            }
+            Stated::Written(_) | Stated::Default(_) => {}
         }
         match (attribute(id), value) {
             (Some(attribute), value) => {
@@ -252,19 +443,193 @@ fn set(bytes: &[u8], address: &Address, edits: &[(PropertyId, &Value)]) -> Resul
             (None, _) => bail!("{name} is a text"),
         }
     }
-    let pairs: Vec<(&str, &str)> = attributes
+    let pairs: Vec<(&str, Option<&str>)> = attributes
         .iter()
-        .map(|(name, value)| (*name, value.as_str()))
+        .map(|(name, value)| (*name, Some(value.as_str())))
         .collect();
-    let mut output = if pairs.is_empty() {
-        bytes.to_vec()
-    } else {
-        site::set_attributes(bytes, address.indexes(), &pairs)?
-    };
+    splices.extend(site::attributes(bytes, element, &pairs)?);
+    let mut output = site::spliced(bytes, splices);
     if let Some(text) = copy {
         output = site::set_child_text(&output, address.indexes(), "copy", text)?;
     }
     Ok(output)
+}
+
+fn key_text(frame: u32, value: f64, easing: Easing) -> String {
+    let ease = easing_text(easing)
+        .map(|ease| format!(" ease=\"{ease}\""))
+        .unwrap_or_default();
+    format!(
+        "<key frame=\"{frame}\" value=\"{}\"{ease}/>",
+        number_text(value)
+    )
+}
+
+/// The splices that leave a track with the keys `next` and no others. A key
+/// that stays keeps every byte but a value or an easing that changed. A new
+/// key is parted from its neighbour as the keys beside it are.
+fn track_splices(
+    bytes: &[u8],
+    marks: &[Mark],
+    next: &[(u32, f64, Easing)],
+) -> Result<Vec<site::Splice>> {
+    let text = |&(frame, value, easing): &(u32, f64, Easing)| key_text(frame, value, easing);
+    let wanted = |frame: u32| next.iter().find(|key| key.0 == frame);
+    let kept: Vec<&Mark> = marks
+        .iter()
+        .filter(|mark| wanted(mark.frame).is_some())
+        .collect();
+    let (Some(first), Some(last)) = (marks.first(), marks.last()) else {
+        bail!("a track has at least one key");
+    };
+    if kept.is_empty() {
+        // None stays, so the new keys stand where the old ones stood.
+        let between = site::lead(bytes, first.element);
+        let all: Vec<String> = next.iter().map(text).collect();
+        return Ok(vec![(
+            first.element.range().start..last.element.range().end,
+            all.join(between),
+        )]);
+    }
+    let mut splices = Vec::new();
+    for mark in marks {
+        let range = mark.element.range();
+        match wanted(mark.frame) {
+            None => {
+                let lead = site::lead(bytes, mark.element).len();
+                splices.push((range.start - lead..range.end, String::new()));
+            }
+            Some(&(_, value, easing)) => {
+                let number = number_text(value);
+                let ease = easing_text(easing);
+                let mut values: Vec<(&str, Option<&str>)> = Vec::new();
+                if number_text(mark.value) != number {
+                    values.push(("value", Some(&number)));
+                }
+                if mark.easing != easing {
+                    values.push(("ease", ease.as_deref()));
+                }
+                splices.extend(site::attributes(bytes, mark.element, &values)?);
+            }
+        }
+    }
+    // Each new key goes after the nearest key before it that stays, or
+    // before the first that stays.
+    let mut before = String::new();
+    let mut after: Vec<String> = vec![String::new(); kept.len()];
+    for key in next {
+        if marks.iter().any(|mark| mark.frame == key.0) {
+            continue;
+        }
+        match kept.iter().rposition(|mark| mark.frame < key.0) {
+            Some(at) => {
+                after[at].push_str(site::lead(bytes, kept[at].element));
+                after[at].push_str(&text(key));
+            }
+            None => {
+                before.push_str(&text(key));
+                before.push_str(site::lead(bytes, kept[0].element));
+            }
+        }
+    }
+    if !before.is_empty() {
+        let start = kept[0].element.range().start;
+        splices.push((start..start, before));
+    }
+    for (mark, text) in kept.iter().zip(after) {
+        if !text.is_empty() {
+            let end = mark.element.range().end;
+            splices.push((end..end, text));
+        }
+    }
+    Ok(splices)
+}
+
+/// Give one property of one layer `keys` and no others.
+fn keyed(bytes: &[u8], address: &Address, id: PropertyId, keys: &[Key]) -> Result<Vec<u8>> {
+    let document = site::parse(bytes)?;
+    let element = site::find(&document, address.indexes())?;
+    let kind = kind_of(element.tag_name().name()).expect("an address finds a layer");
+    let property = property(id);
+    let name = property.name;
+    let keying = keying(id);
+    ensure!(
+        property.applies_to(kind),
+        "<{}> has no {name}",
+        element.tag_name().name()
+    );
+    ensure!(
+        property.keyable && !keying.tracks.is_empty(),
+        "{name} cannot be keyed"
+    );
+    ensure!(!keys.is_empty(), "a keyed value has at least one key");
+    ensure!(
+        keys.windows(2).all(|pair| pair[0].frame < pair[1].frame),
+        "no two keys of {name} are at one frame"
+    );
+    for key in keys {
+        if let Err(reason) = property.check(&key.value).and(key.easing.check()) {
+            bail!(reason);
+        }
+    }
+    let was = stated(element, kind, property);
+    if let Stated::Held(reason) = &was {
+        bail!("{reason}");
+    }
+    let base = match constant(element, kind, property) {
+        Stated::Written(Value::Pair(pair)) | Stated::Default(Value::Pair(pair))
+            if keying.offset =>
+        {
+            pair
+        }
+        _ => [0.; 2],
+    };
+    let mut splices = Vec::new();
+    // A property keyed whole has no attribute beside its keys.
+    if !keying.offset
+        && let Some(attribute) = attribute(id)
+    {
+        splices.extend(site::attributes(bytes, element, &[(attribute, None)])?);
+    }
+    let fresh = !matches!(was, Stated::Keyed(_));
+    let mut lines = Vec::new();
+    for (axis, track_name) in keying.tracks.iter().enumerate() {
+        let next: Vec<(u32, f64, Easing)> = keys
+            .iter()
+            .map(|key| {
+                let number = match &key.value {
+                    Value::Number(number) => *number,
+                    Value::Pair(pair) => pair[axis],
+                    _ => unreachable!("a keyed value is a number or two"),
+                };
+                (key.frame, tidy(number - base[axis]), key.easing)
+            })
+            .collect();
+        match track(element, track_name) {
+            Some(animate) => {
+                let marks = marks(animate).expect("the keys were read");
+                splices.extend(track_splices(bytes, &marks, &next)?);
+            }
+            // An axis that stays where the attribute puts it needs no track,
+            // beside one that has a track.
+            None if fresh || next.iter().any(|key| key.1 != 0.) => {
+                lines.push(format!("<animate attributeName=\"{track_name}\">"));
+                lines.extend(next.iter().map(|&(frame, value, easing)| {
+                    format!("  {}", key_text(frame, value, easing))
+                }));
+                lines.push("</animate>".into());
+            }
+            None => {}
+        }
+    }
+    if !lines.is_empty() {
+        let last = element
+            .children()
+            .filter(|child| child.is_element() && child.tag_name().name() == "animate")
+            .last();
+        splices.push(site::children(bytes, element, last, &lines)?);
+    }
+    Ok(site::spliced(bytes, splices))
 }
 
 /// Apply `edits` to an artwork file in the order given. Only the bytes an
@@ -277,6 +642,14 @@ pub fn apply(bytes: &[u8], edits: &[Edit]) -> Result<Vec<u8>> {
         match &edits[at] {
             Edit::Remove { node } => {
                 text = site::remove_layer(&text, node.indexes())?;
+                at += 1;
+            }
+            Edit::Keys {
+                node,
+                property,
+                keys,
+            } => {
+                text = keyed(&text, node, *property, keys)?;
                 at += 1;
             }
             Edit::Set { node, .. } => {
@@ -407,7 +780,14 @@ mod tests {
             plate.stated(PropertyId::Position).cloned(),
             written(Value::Pair([10., 20.]))
         );
-        assert_eq!(plate.stated(PropertyId::Rotation), Some(&Stated::Keyed));
+        assert_eq!(
+            plate.stated(PropertyId::Rotation),
+            Some(&Stated::Keyed(vec![Key {
+                frame: 0,
+                value: Value::Number(0.),
+                easing: Easing::Linear,
+            }]))
+        );
         assert_eq!(
             plate.stated(PropertyId::Scale),
             Some(&Stated::Default(Value::Pair([1.; 2])))
@@ -485,8 +865,8 @@ mod tests {
         );
         // Grouped pose keys move and scale a layer, and leave its turn alone.
         let posed = &art.layers[3];
-        assert_eq!(posed.stated(PropertyId::Position), Some(&Stated::Keyed));
-        assert_eq!(posed.stated(PropertyId::Scale), Some(&Stated::Keyed));
+        assert!(held(posed, PropertyId::Position).contains("grouped poses"));
+        assert!(held(posed, PropertyId::Scale).contains("grouped poses"));
         assert_eq!(
             posed.stated(PropertyId::Rotation),
             Some(&Stated::Default(Value::Number(0.)))
@@ -573,8 +953,6 @@ mod tests {
                 .unwrap_err()
                 .to_string()
         };
-        // Keys cannot be edited yet, and a constant beside them would be a second definition.
-        assert!(refused(&[0], PropertyId::Rotation, Value::Number(10.)).contains("keyed"));
         assert!(refused(&[0], PropertyId::Copy, Value::Text("A".into())).contains("no copy"));
         assert!(refused(&[0], PropertyId::Scale, Value::Pair([0., 1.])).contains("zero"));
         assert!(refused(&[0], PropertyId::Position, Value::Number(1.)).contains("two numbers"));
@@ -584,6 +962,273 @@ mod tests {
         let alpha = Value::Colour(Colour::from_hex("#00000080").unwrap());
         assert!(refused(&[1, 0], PropertyId::Fill, alpha).contains("opaque"));
         assert!(refused(&[4], PropertyId::Rotation, Value::Number(10.)).contains("no layer"));
+    }
+
+    const MOVING: &str = r##"<sequence>
+  <rect name="Card" position="10 20" width="8" height="8">
+    <animate attributeName="rotation">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="12" value="90"/>
+    </animate>
+    <animate attributeName="translate-x"><key frame="4" value="0"/><key frame="8" value="30.5" ease="cubic(0.42 0 1 1)"/></animate>
+    <animate attributeName="translate-y"><key frame="4" value="-5"/><key frame="8" value="0" ease="cubic(0.42 0 1 1)"/></animate>
+  </rect>
+  <rect rotation="30" width="8" height="8"/>
+  <rect position="3 4"><animate attributeName="translate-x"><key frame="2" value="6"/></animate></rect>
+  <rect><animate attributeName="translate-x"><key frame="2" value="6"/></animate>
+    <animate attributeName="translate-y"><key frame="3" value="6"/></animate></rect>
+  <rect><animate attributeName="scale"><key frame="0" value="2"/></animate></rect>
+</sequence>
+"##;
+
+    fn number_key(frame: u32, value: f64, easing: Easing) -> Key {
+        Key {
+            frame,
+            value: Value::Number(value),
+            easing,
+        }
+    }
+
+    fn pair_key(frame: u32, value: [f64; 2], easing: Easing) -> Key {
+        Key {
+            frame,
+            value: Value::Pair(value),
+            easing,
+        }
+    }
+
+    fn keys_of_layer(text: &str, indexes: &[usize], property: PropertyId) -> Vec<Key> {
+        let art = read(text.as_bytes()).unwrap();
+        match art.node(&place(indexes)).unwrap().stated(property) {
+            Some(Stated::Keyed(keys)) => keys.clone(),
+            other => panic!("{property:?} is {other:?}"),
+        }
+    }
+
+    fn key_all(
+        text: &str,
+        indexes: &[usize],
+        property: PropertyId,
+        keys: Vec<Key>,
+    ) -> Result<String> {
+        let edit = Edit::Keys {
+            node: place(indexes),
+            property,
+            keys,
+        };
+        Ok(String::from_utf8(apply(text.as_bytes(), &[edit])?)?)
+    }
+
+    #[test]
+    fn keys_read_as_values_of_the_property_they_move() -> Result<()> {
+        let ease_in = Easing::Cubic([0.42, 0., 1., 1.]);
+        assert_eq!(
+            keys_of_layer(MOVING, &[0], PropertyId::Rotation),
+            [
+                number_key(0, 0., Easing::Hold),
+                number_key(12, 90., Easing::Linear)
+            ]
+        );
+        // A key of a position is counted from the position the layer states.
+        assert_eq!(
+            keys_of_layer(MOVING, &[0], PropertyId::Position),
+            [
+                pair_key(4, [10., 15.], Easing::Linear),
+                pair_key(8, [40.5, 20.], ease_in)
+            ]
+        );
+        // One axis keyed leaves the other where the layer states it.
+        assert_eq!(
+            keys_of_layer(MOVING, &[2], PropertyId::Position),
+            [pair_key(2, [9., 4.], Easing::Linear)]
+        );
+        let art = read(MOVING.as_bytes())?;
+        let held = |at: usize, id| match art.layers[at].stated(id) {
+            Some(Stated::Held(reason)) => reason.clone(),
+            other => panic!("{id:?} is {other:?}"),
+        };
+        assert!(held(3, PropertyId::Position).contains("each axis apart"));
+        assert!(held(4, PropertyId::Scale).contains("edited in its file"));
+        Ok(())
+    }
+
+    #[test]
+    fn a_key_changed_leaves_every_other_byte() -> Result<()> {
+        let rotation = keys_of_layer(MOVING, &[0], PropertyId::Rotation);
+        // A value, and an easing taken off and put on.
+        let mut next = rotation.clone();
+        next[0] = number_key(0, 15.5, Easing::Linear);
+        next[1].easing = Easing::Hold;
+        assert_eq!(
+            key_all(MOVING, &[0], PropertyId::Rotation, next)?,
+            MOVING
+                .replace(
+                    r#"<key frame="0" value="0" ease="hold"/>"#,
+                    r#"<key frame="0" value="15.5"/>"#
+                )
+                .replace(
+                    r#"<key frame="12" value="90"/>"#,
+                    r#"<key frame="12" value="90" ease="hold"/>"#
+                )
+        );
+        // A key between two, one before the first and one after the last,
+        // each on a line as its neighbours are.
+        let mut next = rotation.clone();
+        next.insert(1, number_key(6, 45., Easing::Linear));
+        next.push(number_key(20, 0., Easing::Linear));
+        let added = key_all(MOVING, &[0], PropertyId::Rotation, next)?;
+        assert_eq!(
+            added,
+            MOVING.replace(
+                "      <key frame=\"12\" value=\"90\"/>\n",
+                "      <key frame=\"6\" value=\"45\"/>\n      <key frame=\"12\" value=\"90\"/>\n      <key frame=\"20\" value=\"0\"/>\n"
+            )
+        );
+        // Taken away again, the file is as it was.
+        assert_eq!(
+            key_all(&added, &[0], PropertyId::Rotation, rotation.clone())?,
+            MOVING
+        );
+        // A key moved is one taken away and one put in.
+        let moved = vec![number_key(3, 0., Easing::Hold), rotation[1].clone()];
+        assert_eq!(
+            key_all(MOVING, &[0], PropertyId::Rotation, moved)?,
+            MOVING.replace(
+                r#"<key frame="0" value="0" ease="hold"/>"#,
+                r#"<key frame="3" value="0" ease="hold"/>"#
+            )
+        );
+        // Every key moved: the new ones stand where the old ones stood.
+        let both = vec![
+            number_key(1, 0., Easing::Hold),
+            number_key(13, 90., Easing::Linear),
+        ];
+        assert_eq!(
+            key_all(MOVING, &[0], PropertyId::Rotation, both)?,
+            MOVING
+                .replace(r#"frame="0" value="0""#, r#"frame="1" value="0""#)
+                .replace(r#"frame="12" value="90""#, r#"frame="13" value="90""#)
+        );
+        // Keys written on one line stay on one line, on both axes.
+        let mut position = keys_of_layer(MOVING, &[0], PropertyId::Position);
+        position.insert(0, pair_key(0, [10., 20.], Easing::Linear));
+        position[2] = pair_key(8, [50., 20.], Easing::Linear);
+        assert_eq!(
+            key_all(MOVING, &[0], PropertyId::Position, position)?,
+            MOVING
+                .replace(
+                    r#"<key frame="4" value="0"/><key frame="8" value="30.5" ease="cubic(0.42 0 1 1)"/>"#,
+                    r#"<key frame="0" value="0"/><key frame="4" value="0"/><key frame="8" value="40"/>"#
+                )
+                .replace(
+                    r#"<key frame="4" value="-5"/><key frame="8" value="0" ease="cubic(0.42 0 1 1)"/>"#,
+                    r#"<key frame="0" value="0"/><key frame="4" value="-5"/><key frame="8" value="0"/>"#
+                )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_value_takes_keys_and_gives_them_up() -> Result<()> {
+        // A turn keyed whole has no attribute beside its keys.
+        let keyed = key_all(
+            MOVING,
+            &[1],
+            PropertyId::Rotation,
+            vec![
+                number_key(5, 30., Easing::Linear),
+                number_key(9, 60., Easing::Hold),
+            ],
+        )?;
+        assert_eq!(
+            keyed,
+            MOVING.replace(
+                "  <rect rotation=\"30\" width=\"8\" height=\"8\"/>\n",
+                "  <rect width=\"8\" height=\"8\">\n    <animate attributeName=\"rotation\">\n      <key frame=\"5\" value=\"30\"/>\n      <key frame=\"9\" value=\"60\" ease=\"hold\"/>\n    </animate>\n  </rect>\n"
+            )
+        );
+        // A position keeps what it states, and its keys are counted from it.
+        // New tracks stand after the ones the layer has.
+        let moved = key_all(
+            &keyed,
+            &[1],
+            PropertyId::Position,
+            vec![pair_key(5, [0., 0.], Easing::Linear)],
+        )?;
+        assert_eq!(
+            moved,
+            keyed.replace(
+                "    </animate>\n  </rect>\n  <rect position=\"3 4\">",
+                "    </animate>\n    <animate attributeName=\"translate-x\">\n      <key frame=\"5\" value=\"0\"/>\n    </animate>\n    <animate attributeName=\"translate-y\">\n      <key frame=\"5\" value=\"0\"/>\n    </animate>\n  </rect>\n  <rect position=\"3 4\">"
+            )
+        );
+        // An axis with no track takes one when a key leaves the stated place on it.
+        let lifted = key_all(
+            MOVING,
+            &[2],
+            PropertyId::Position,
+            vec![
+                pair_key(2, [9., 4.], Easing::Linear),
+                pair_key(6, [9., 1.5], Easing::Linear),
+            ],
+        )?;
+        assert_eq!(
+            keys_of_layer(&lifted, &[2], PropertyId::Position),
+            [
+                pair_key(2, [9., 4.], Easing::Linear),
+                pair_key(6, [9., 1.5], Easing::Linear)
+            ]
+        );
+        assert!(
+            lifted.contains(r#"<key frame="2" value="6"/><key frame="6" value="6"/></animate>"#)
+        );
+        assert!(lifted.contains(
+            "\n    <animate attributeName=\"translate-y\">\n      <key frame=\"2\" value=\"0\"/>\n      <key frame=\"6\" value=\"-2.5\"/>\n    </animate></rect>"
+        ));
+        // One value for every frame takes the keys away.
+        assert_eq!(
+            set_one(MOVING, &[0], PropertyId::Rotation, Value::Number(45.))?,
+            MOVING.replace(
+                "width=\"8\" height=\"8\">\n    <animate attributeName=\"rotation\">\n      <key frame=\"0\" value=\"0\" ease=\"hold\"/>\n      <key frame=\"12\" value=\"90\"/>\n    </animate>\n",
+                "width=\"8\" height=\"8\" rotation=\"45\">\n"
+            )
+        );
+        let still = set_one(MOVING, &[0], PropertyId::Position, Value::Pair([1., 2.]))?;
+        assert!(!still.contains("translate-x\"><key frame=\"4\""));
+        assert_eq!(
+            read(still.as_bytes())?.layers[0].stated(PropertyId::Position),
+            Some(&Stated::Written(Value::Pair([1., 2.])))
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn keys_a_layer_cannot_take_are_refused() {
+        let refused = |indexes: &[usize], property, keys| {
+            key_all(MOVING, indexes, property, keys)
+                .unwrap_err()
+                .to_string()
+        };
+        let one = || vec![number_key(0, 1., Easing::Linear)];
+        assert!(refused(&[1], PropertyId::Skew, one()).contains("cannot be keyed"));
+        assert!(refused(&[1], PropertyId::Rotation, vec![]).contains("at least one key"));
+        let twice = vec![
+            number_key(4, 1., Easing::Linear),
+            number_key(4, 2., Easing::Linear),
+        ];
+        assert!(refused(&[1], PropertyId::Rotation, twice).contains("one frame"));
+        let wild = vec![number_key(0, 1., Easing::Cubic([0., 0., 2., 1.]))];
+        assert!(refused(&[1], PropertyId::Rotation, wild).contains("from 0 to 1"));
+        let pair = vec![pair_key(0, [1., 2.], Easing::Linear)];
+        assert!(refused(&[1], PropertyId::Rotation, pair.clone()).contains("a number"));
+        assert!(refused(&[3], PropertyId::Position, pair).contains("each axis apart"));
+        // A value held cannot be set either.
+        assert!(
+            set_one(MOVING, &[4], PropertyId::Scale, Value::Pair([1., 1.]))
+                .unwrap_err()
+                .to_string()
+                .contains("edited in its file")
+        );
     }
 
     #[test]
@@ -718,6 +1363,27 @@ mod tests {
         })
     }
 
+    /// The painter's value of a keyed property at one of its keys.
+    fn painted_key(layer: &Json, id: PropertyId, at: usize, frame: u32) -> Value {
+        let channels = &layer["channels"];
+        let number = |name: &str| {
+            let keys = channels[name].as_array()?;
+            assert_eq!(keys[at]["frame"].as_u64(), Some(u64::from(frame)));
+            keys[at]["value"].as_f64()
+        };
+        match id {
+            PropertyId::Rotation => Value::Number(number("rotation").unwrap()),
+            PropertyId::Position => {
+                let Some(Value::Pair(base)) = painted(layer, LayerKind::Rect, id) else {
+                    unreachable!()
+                };
+                let on = |axis: usize, name: &str| tidy(base[axis] + number(name).unwrap_or(0.));
+                Value::Pair([on(0, "x"), on(1, "y")])
+            }
+            other => panic!("{other:?} is not keyed here"),
+        }
+    }
+
     fn agree(
         file: &std::path::Path,
         authored: &[Node],
@@ -736,9 +1402,22 @@ mod tests {
             };
             assert_eq!(node.kind, kind, "{}", file.display());
             for (id, stated) in &node.values {
+                if let Stated::Keyed(keys) = stated {
+                    for (at, key) in keys.iter().enumerate() {
+                        assert_eq!(
+                            key.value,
+                            painted_key(layer, *id, at, key.frame),
+                            "{} {id:?} of {:?}",
+                            file.display(),
+                            layer["name"]
+                        );
+                        *checked += 1;
+                    }
+                    continue;
+                }
                 // The painter's reader would have refused the file over a
                 // value this one holds, so none is held here but a copy with
-                // spans and a shape without a fill.
+                // spans, a shape without a fill, and keys edited in the file.
                 let Some(value) = stated.constant() else {
                     continue;
                 };

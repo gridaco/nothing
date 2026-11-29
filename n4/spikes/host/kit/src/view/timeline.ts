@@ -3,6 +3,7 @@ import type { Placement, TimelineController, TimelineLayout } from '../timeline/
 import type { TimelineChange } from '../client/types.ts';
 import { planThumbnails, thumbnailKey } from '../timeline/thumbnails.ts';
 import { timelineTicks } from '../timeline/time.ts';
+import { waveLevel } from '../timeline/wave.ts';
 import { createTimelineControls } from './timeline-controls.ts';
 import { ThumbnailCache } from './thumbnail-cache.ts';
 import { mountMarquee } from './marquee.ts';
@@ -25,7 +26,9 @@ const thumbnailCacheLimit = 64;
 
 /**
  * The colours the canvas draws with. A host sets them as custom properties on
- * the timeline or above it, the same way it styles the rest of the surface.
+ * the timeline or above it, the same way it styles the rest of the surface,
+ * and may give each colour scheme its own. The canvas reads them again when
+ * the system switches between light and dark.
  */
 const paletteDefaults = {
   background: '#18181b',
@@ -74,7 +77,9 @@ export function mountTimeline(
   if (!ctx) throw new Error('The timeline requires a 2D canvas');
   const g = ctx;
   mount.append(root);
-  const palette = readPalette(root);
+  // Read when drawn, so the host's stylesheet has applied; read again when the scheme or the page's styles change.
+  let palette = paletteDefaults;
+  let paletteStale = true;
   let media = initial;
   let ghosts: TimelineGhost[] = [];
   let active = true;
@@ -157,6 +162,10 @@ export function mountTimeline(
 
   function draw() {
     raf = 0;
+    if (paletteStale) {
+      palette = readPalette(root);
+      paletteStale = false;
+    }
     if (!active) return;
     const l = controller.layout();
     updateThumbnails(l);
@@ -251,7 +260,10 @@ export function mountTimeline(
             // The sound stays on its film frames under a trimmed edge and rides a sliding clip.
             const [first, end] = placement.project;
             const start = first + (clip.shift ?? 0);
-            const reach = (height - 4) / 2;
+            // The wave stands on the bottom of the clip and rises towards the name, as editors draw one.
+            const nameHeight = 18;
+            const floor = top + height - 1;
+            const reach = Math.max(1, height - nameHeight - 2);
             g.fillStyle = palette.wave;
             // Include every bucket spanned by a column so a short transient survives zoom-out.
             for (let column = Math.ceil(x); column < x + cw; column += 2) {
@@ -262,8 +274,9 @@ export function mountTimeline(
               const b = Math.min(peaks.length, Math.max(a + 1, Math.ceil(next * peaks.length)));
               let peak = 0;
               for (let i = a; i < b; ++i) peak = Math.max(peak, peaks[i]!);
-              const tall = Math.max(1, (peak / 255) * reach * 2);
-              g.fillRect(column, mid - tall / 2, 1.5, tall);
+              const tall = Math.max(1, waveLevel(peak) * reach);
+              // Columns meet, so the wave reads as one filled shape.
+              g.fillRect(column, floor - tall, 2, tall);
             }
           }
           text(placement.name, x + 6, top + 11, palette.clipText, cw - 12);
@@ -294,7 +307,7 @@ export function mountTimeline(
         g.fillRect(x, mid - 3, right - x, 6);
       }
       for (const k of row.keys) {
-        g.fillStyle = selected && controller.selection?.frame === k.frame ? palette.selection : palette.key;
+        g.fillStyle = k.held || (selected && controller.selection?.frame === k.frame) ? palette.selection : palette.key;
         g.beginPath();
         g.moveTo(k.x, mid - 5);
         g.lineTo(k.x + 5, mid);
@@ -344,13 +357,20 @@ export function mountTimeline(
     controller.skimAt(x);
   }
   function showCursor() {
-    const cursor = controller.trimming || (overEdge && !controller.moving) ? 'ew-resize'
+    const cursor = controller.trimming || controller.movingKey || (overEdge && !controller.moving) ? 'ew-resize'
       : controller.moving ? 'grabbing' : '';
     if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
   }
   plot.addEventListener('pointermove', skim, { signal });
   plot.addEventListener('pointerleave', () => controller.clearSkim(), { signal });
   window.addEventListener('blur', () => controller.clearSkim(), { signal });
+  // The surface's own colours follow the scheme in CSS. The canvas draws with what it read, so it reads again.
+  const restyle = () => {
+    paletteStale = true;
+    invalidate();
+  };
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle, { signal });
+  if (document.readyState !== 'complete') window.addEventListener('load', restyle, { once: true, signal });
   function capture(target: HTMLElement, pointer: number, offset: number) {
     drag = { pointer, target, offset };
     target.setPointerCapture(pointer);

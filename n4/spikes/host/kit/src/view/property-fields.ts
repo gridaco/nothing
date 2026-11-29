@@ -1,7 +1,7 @@
 // What a field of the properties pane shows and what a drag or a typed text
 // means, apart from the page. A field is chosen by the type of its property
 // alone: this knows no kind of layer and no file format.
-import type { LayerProperties, LayerProperty } from '../client/types.ts';
+import type { KeyEasing, LayerProperties, LayerProperty, PropertyKey } from '../client/types.ts';
 
 /** How far one pixel of a drag, or one press of an arrow key, takes a number. */
 export function stepOf(property: Pick<LayerProperty, 'unit'>) {
@@ -58,9 +58,33 @@ export function labelOf(name: string) {
   return name.charAt(0).toUpperCase() + name.slice(1).replaceAll('-', ' ');
 }
 
-/** A property that has one value and can be given another. */
-export function settable(property: LayerProperty) {
-  return property.state === 'written' || property.state === 'default';
+/**
+ * A property that has a value at the frame shown and can be given another. A
+ * keyed one takes it as a key at that frame.
+ */
+export function settable(property: Pick<LayerProperty, 'state' | 'value'>) {
+  return property.state !== 'held' && property.value !== undefined;
+}
+
+/** The key of a property that stands at `frame` of the film. */
+export function keyAt(property: Pick<LayerProperty, 'keys'>, frame: number): PropertyKey | undefined {
+  return property.keys?.find(key => key.frame === frame);
+}
+
+/**
+ * The key a value is leaving at `frame`: the last one at or before it that
+ * has a key after it. Its easing is how the value goes from there. Before
+ * the first key and from the last one on, the value stays and leaves none.
+ */
+export function keyLeft(property: Pick<LayerProperty, 'keys'>, frame: number): PropertyKey | undefined {
+  const keys = property.keys ?? [];
+  const at = keys.findLastIndex(key => key.frame <= frame);
+  return at >= 0 && at < keys.length - 1 ? keys[at] : undefined;
+}
+
+/** What a list of easings shows for one: its name, or `custom` for a curve of one's own. */
+export function easingName(easing: KeyEasing) {
+  return typeof easing === 'string' ? easing : 'custom';
 }
 
 /** One number of a pair replaced. */

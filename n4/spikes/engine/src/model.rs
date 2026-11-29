@@ -185,7 +185,7 @@ pub struct Property {
     pub choices: &'static [&'static str],
     /// Whether a text may run over several lines.
     pub lines: bool,
-    /// Whether it may hold keys, once keys are edited.
+    /// Whether it may hold keys.
     pub keyable: bool,
     /// The kinds of layer that have it. Every kind where empty.
     pub on: &'static [LayerKind],
@@ -268,8 +268,9 @@ pub const TABLE: [Property; 9] = [
             Stock::Number(0.),
         )
     },
+    // TODO(editor): Key a scale. The painter takes a keyed scale above zero
+    // only, and a file states it as one factor or as two.
     Property {
-        keyable: true,
         ..row(
             PropertyId::Scale,
             "scale",
@@ -373,6 +374,145 @@ impl Property {
     }
 }
 
+/// How a value goes from one key to the next.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Easing {
+    Linear,
+    /// The value stays until the next key.
+    Hold,
+    /// A cubic curve from (0, 0) to (1, 1) through two control points, as
+    /// `cubic-bezier` of CSS: time across and progress up.
+    Cubic([f64; 4]),
+}
+
+/// The easings a person chooses from, by name.
+pub const EASINGS: [(&str, Easing); 5] = [
+    ("linear", Easing::Linear),
+    ("hold", Easing::Hold),
+    ("ease-in", Easing::Cubic([0.42, 0., 1., 1.])),
+    ("ease-out", Easing::Cubic([0., 0., 0.58, 1.])),
+    ("ease-in-out", Easing::Cubic([0.42, 0., 0.58, 1.])),
+];
+
+impl Easing {
+    /// How far the value has gone when `elapsed` of the time has, each from
+    /// zero to one. The painter draws by the same curve.
+    pub fn progress(self, elapsed: f64) -> f64 {
+        match self {
+            Self::Linear => elapsed,
+            Self::Hold => 0.,
+            Self::Cubic([x1, y1, x2, y2]) => {
+                let cubic = |t: f64, p1, p2| {
+                    let s = 1. - t;
+                    3. * s * s * t * p1 + 3. * s * t * t * p2 + t * t * t
+                };
+                // Elapsed time is the x coordinate, not the curve parameter.
+                // Bisection also handles a vertical tangent (zero dx/dt).
+                let (mut low, mut high) = (0., 1.);
+                for _ in 0..44 {
+                    let middle = (low + high) * 0.5;
+                    let x = cubic(middle, x1, x2);
+                    if x == elapsed {
+                        return cubic(middle, y1, y2);
+                    } else if x < elapsed {
+                        low = middle;
+                    } else {
+                        high = middle;
+                    }
+                }
+                cubic((low + high) * 0.5, y1, y2)
+            }
+        }
+    }
+
+    /// Whether a curve can be drawn: its control points keep time going forward.
+    pub fn check(self) -> Result<(), String> {
+        match self {
+            Self::Cubic(points) if !points.iter().all(|p| (0. ..=1.).contains(p)) => {
+                Err("the controls of a curve are from 0 to 1".into())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The easing as a request or a reply carries it: its name where it has
+    /// one, and `{"cubic": [x1, y1, x2, y2]}` for any other curve.
+    pub fn wire(self) -> serde_json::Value {
+        match EASINGS.iter().find(|(_, easing)| *easing == self) {
+            Some((name, _)) => (*name).into(),
+            None => match self {
+                Self::Cubic(points) => serde_json::json!({ "cubic": points }),
+                Self::Linear | Self::Hold => unreachable!("both have a name"),
+            },
+        }
+    }
+
+    pub fn from_wire(wire: &serde_json::Value) -> Option<Self> {
+        if let Some(name) = wire.as_str() {
+            return EASINGS
+                .iter()
+                .find(|(known, _)| *known == name)
+                .map(|(_, easing)| *easing);
+        }
+        match wire.get("cubic")?.as_array()?.as_slice() {
+            [x1, y1, x2, y2] => Some(Self::Cubic([
+                x1.as_f64()?,
+                y1.as_f64()?,
+                x2.as_f64()?,
+                y2.as_f64()?,
+            ])),
+            _ => None,
+        }
+    }
+}
+
+/// A value at a frame of the layer's own clock, and how it leaves for the
+/// next key.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Key {
+    pub frame: u32,
+    pub value: Value,
+    pub easing: Easing,
+}
+
+/// The value keys give at `frame`. It holds before the first key and after
+/// the last. `None` where there is no key, or the values are not numbers.
+pub fn value_at(keys: &[Key], frame: u32) -> Option<Value> {
+    let next = keys.partition_point(|key| key.frame <= frame);
+    let Some(before) = next.checked_sub(1).map(|at| &keys[at]) else {
+        return keys.first().map(|key| key.value.clone());
+    };
+    let Some(after) = keys.get(next) else {
+        return Some(before.value.clone());
+    };
+    if before.frame == frame {
+        return Some(before.value.clone());
+    }
+    let elapsed = f64::from(frame - before.frame) / f64::from(after.frame - before.frame);
+    let t = before.easing.progress(elapsed);
+    let between = |a: f64, b: f64| a * (1. - t) + b * t;
+    match (&before.value, &after.value) {
+        (Value::Number(a), Value::Number(b)) => Some(Value::Number(between(*a, *b))),
+        (Value::Pair(a), Value::Pair(b)) => {
+            Some(Value::Pair([between(a[0], b[0]), between(a[1], b[1])]))
+        }
+        _ => None,
+    }
+}
+
+/// `keys` with `key` at its frame: in place of the key that is there, or
+/// between its neighbours.
+pub fn with_key(keys: &[Key], key: Key) -> Vec<Key> {
+    let mut keys: Vec<Key> = keys
+        .iter()
+        .filter(|other| other.frame != key.frame)
+        .cloned()
+        .collect();
+    let at = keys.partition_point(|other| other.frame < key.frame);
+    keys.insert(at, key);
+    keys
+}
+
 /// What a file says of one property of one layer.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Stated {
@@ -380,8 +520,9 @@ pub enum Stated {
     Written(Value),
     /// The file states none, and the layer has this one.
     Default(Value),
-    /// The value changes over time. Keys cannot be edited yet.
-    Keyed,
+    /// The value changes over time, through these keys in the order of
+    /// their frames. There is at least one.
+    Keyed(Vec<Key>),
     /// The value cannot be read or set here, and why.
     Held(String),
 }
@@ -391,7 +532,15 @@ impl Stated {
     pub fn constant(&self) -> Option<&Value> {
         match self {
             Self::Written(value) | Self::Default(value) => Some(value),
-            Self::Keyed | Self::Held(_) => None,
+            Self::Keyed(_) | Self::Held(_) => None,
+        }
+    }
+
+    /// The value at `frame` of the layer's clock.
+    pub fn at(&self, frame: u32) -> Option<Value> {
+        match self {
+            Self::Keyed(keys) => value_at(keys, frame),
+            other => other.constant().cloned(),
         }
     }
 }
@@ -453,10 +602,18 @@ impl Authored {
 /// One change to an artwork file. A format applies it to the text.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
+    /// Give a property one value for every frame. Its keys go.
     Set {
         node: Address,
         property: PropertyId,
         value: Value,
+    },
+    /// Give a property these keys, and no others. There is at least one, and
+    /// no two are at one frame.
+    Keys {
+        node: Address,
+        property: PropertyId,
+        keys: Vec<Key>,
     },
     /// Take a layer out, with everything inside it.
     Remove { node: Address },
@@ -571,5 +728,83 @@ mod tests {
             Value::from_wire(ValueType::Pair, &serde_json::json!([1, 2, 3])),
             None
         );
+    }
+
+    fn key(frame: u32, value: f64, easing: Easing) -> Key {
+        Key {
+            frame,
+            value: Value::Number(value),
+            easing,
+        }
+    }
+
+    #[test]
+    fn keys_give_a_value_at_every_frame() {
+        let keys = [
+            key(10, 0., Easing::Linear),
+            key(20, 100., Easing::Hold),
+            key(30, 50., Easing::Linear),
+        ];
+        let at = |frame| value_at(&keys, frame);
+        // The value holds before the first key and after the last.
+        assert_eq!(at(0), Some(Value::Number(0.)));
+        assert_eq!(at(10), Some(Value::Number(0.)));
+        assert_eq!(at(15), Some(Value::Number(50.)));
+        assert_eq!(at(20), Some(Value::Number(100.)));
+        assert_eq!(at(29), Some(Value::Number(100.)));
+        assert_eq!(at(30), Some(Value::Number(50.)));
+        assert_eq!(at(99), Some(Value::Number(50.)));
+        assert_eq!(value_at(&[], 3), None);
+        let pair = |frame, value| Key {
+            frame,
+            value: Value::Pair(value),
+            easing: Easing::Linear,
+        };
+        assert_eq!(
+            value_at(&[pair(0, [0., 10.]), pair(4, [8., 30.])], 1),
+            Some(Value::Pair([2., 15.]))
+        );
+    }
+
+    #[test]
+    fn a_curve_eases_and_an_easing_crosses_the_wire_by_name() {
+        let [_, _, (_, ease_in), (_, ease_out), (_, both)] = EASINGS;
+        assert!(ease_in.progress(0.5) < 0.5);
+        assert!(ease_out.progress(0.5) > 0.5);
+        assert!((both.progress(0.5) - 0.5).abs() < 1e-9);
+        for easing in [ease_in, ease_out, both] {
+            assert!(easing.progress(0.).abs() < 1e-9);
+            assert!((easing.progress(1.) - 1.).abs() < 1e-9);
+        }
+        for (name, easing) in EASINGS {
+            assert_eq!(easing.wire(), serde_json::json!(name));
+            assert_eq!(Easing::from_wire(&serde_json::json!(name)), Some(easing));
+        }
+        let own = Easing::Cubic([0.2, 0., 0.3, 1.]);
+        assert_eq!(
+            own.wire(),
+            serde_json::json!({ "cubic": [0.2, 0.0, 0.3, 1.0] })
+        );
+        assert_eq!(Easing::from_wire(&own.wire()), Some(own));
+        assert_eq!(Easing::from_wire(&serde_json::json!("bounce")), None);
+        assert!(own.check().is_ok());
+        assert!(Easing::Cubic([0.2, 0., 1.3, 1.]).check().is_err());
+    }
+
+    #[test]
+    fn a_key_takes_its_place_by_its_frame() {
+        let keys = [key(10, 0., Easing::Hold), key(20, 1., Easing::Linear)];
+        let frames = |keys: &[Key]| keys.iter().map(|key| key.frame).collect::<Vec<_>>();
+        assert_eq!(
+            frames(&with_key(&keys, key(15, 2., Easing::Linear))),
+            [10, 15, 20]
+        );
+        assert_eq!(
+            frames(&with_key(&keys, key(0, 2., Easing::Linear))),
+            [0, 10, 20]
+        );
+        let replaced = with_key(&keys, key(10, 5., Easing::Linear));
+        assert_eq!(frames(&replaced), [10, 20]);
+        assert_eq!(replaced[0].value, Value::Number(5.));
     }
 }

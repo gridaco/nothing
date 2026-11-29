@@ -10,7 +10,7 @@ pub mod transform;
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 pub use handles::{Handle, HandleKind, TransformState};
 pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
-pub use properties::{LayerProperties, PropertyState};
+pub use properties::{KeyState, LayerProperties, PropertyList, PropertyState};
 
 use crate::{
     AuthoringDocument, Frame, Project, RevisionChange,
@@ -222,13 +222,17 @@ pub enum EditorCommand {
         matrix: [[f64; 3]; 2],
     },
     /// What each selected layer has, or what `layer` has: every property of
-    /// its kind, with the value its file states.
+    /// its kind, with the value its file states. A keyed value is read at
+    /// `frame`, or at the playhead where none is given.
     Properties {
         revision: u64,
         #[serde(default)]
         layer: Option<LayerRef>,
+        #[serde(default)]
+        frame: Option<u32>,
     },
-    /// Give one property of one layer a value as one edit. With `continues`,
+    /// Give one property of one layer a value as one edit. A keyed property
+    /// takes it as a key at `frame`, or at the playhead. With `continues`,
     /// the edit joins the run of changes to the same property before it, so
     /// a number that is dragged leaves one history entry.
     SetProperty {
@@ -238,6 +242,41 @@ pub enum EditorCommand {
         value: Value,
         #[serde(default)]
         continues: bool,
+        #[serde(default)]
+        frame: Option<u32>,
+    },
+    /// Switch the keys of one property on or off, at `frame` or the playhead.
+    SetKeyed {
+        revision: u64,
+        layer: LayerRef,
+        property: String,
+        keyed: bool,
+        #[serde(default)]
+        frame: Option<u32>,
+    },
+    /// Move the key at `frame` of the film to the frame `to`.
+    MoveKey {
+        revision: u64,
+        layer: LayerRef,
+        property: String,
+        frame: i64,
+        to: i64,
+    },
+    /// Take the key at `frame` of the film away.
+    RemoveKey {
+        revision: u64,
+        layer: LayerRef,
+        property: String,
+        frame: i64,
+    },
+    /// Choose how a value leaves the key at `frame` of the film: an easing
+    /// by name, or `{"cubic": [x1, y1, x2, y2]}`.
+    SetEasing {
+        revision: u64,
+        layer: LayerRef,
+        property: String,
+        frame: i64,
+        easing: Value,
     },
     /// The compositions, the artwork and the media under the opened folder.
     ListMedia,
@@ -2202,9 +2241,13 @@ impl EditorSession {
                 self.no_placement_move()?;
                 finish_edit(self.transform_layer(frame, &layer, matrix)?)
             }
-            EditorCommand::Properties { revision, layer } => {
+            EditorCommand::Properties {
+                revision,
+                layer,
+                frame,
+            } => {
                 self.check_revision(revision)?;
-                encode(json!({ "layers": self.properties(layer)? }))
+                encode(self.properties(layer, frame.unwrap_or(self.frame))?)
             }
             EditorCommand::SetProperty {
                 revision,
@@ -2212,11 +2255,61 @@ impl EditorSession {
                 property,
                 value,
                 continues,
+                frame,
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
                 self.no_transform()?;
-                finish_edit(self.set_property(layer, &property, &value, continues)?)
+                let frame = frame.unwrap_or(self.frame);
+                finish_edit(self.set_property(layer, &property, &value, continues, frame)?)
+            }
+            EditorCommand::SetKeyed {
+                revision,
+                layer,
+                property,
+                keyed,
+                frame,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                self.no_transform()?;
+                let frame = frame.unwrap_or(self.frame);
+                finish_edit(self.set_keyed(layer, &property, keyed, frame)?)
+            }
+            EditorCommand::MoveKey {
+                revision,
+                layer,
+                property,
+                frame,
+                to,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                self.no_transform()?;
+                finish_edit(self.move_key(layer, &property, frame, to)?)
+            }
+            EditorCommand::RemoveKey {
+                revision,
+                layer,
+                property,
+                frame,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                self.no_transform()?;
+                finish_edit(self.remove_key(layer, &property, frame)?)
+            }
+            EditorCommand::SetEasing {
+                revision,
+                layer,
+                property,
+                frame,
+                easing,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                self.no_transform()?;
+                finish_edit(self.set_easing(layer, &property, frame, &easing)?)
             }
             EditorCommand::ListMedia => encode(json!({ "items": self.list_media()? })),
             EditorCommand::ImportMedia { files, link } => {

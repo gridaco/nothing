@@ -211,6 +211,10 @@ function validateEditorResult(
     case 'cancelTransform':
     case 'transformLayer':
     case 'setProperty':
+    case 'setKeyed':
+    case 'moveKey':
+    case 'removeKey':
+    case 'setEasing':
     case 'placeMedia':
     case 'remove':
     case 'undo':
@@ -230,11 +234,15 @@ function validateEditorResult(
       valid = result.handle === null || object(result.handle) && typeof result.handle.kind === 'string';
       break;
     case 'properties':
-      valid = Array.isArray(result.layers) && result.layers.every(listed =>
-        object(listed) && layerRef(listed.layer) && typeof listed.kind === 'string' &&
-        Array.isArray(listed.properties) && listed.properties.every(property =>
-          object(property) && typeof property.name === 'string' && typeof property.type === 'string' &&
-          typeof property.state === 'string'));
+      valid = Number.isSafeInteger(result.frame) && Array.isArray(result.easings) &&
+        result.easings.every(name => typeof name === 'string') &&
+        Array.isArray(result.layers) && result.layers.every(listed =>
+          object(listed) && layerRef(listed.layer) && typeof listed.kind === 'string' &&
+          Array.isArray(listed.properties) && listed.properties.every(property =>
+            object(property) && typeof property.name === 'string' && typeof property.type === 'string' &&
+            typeof property.state === 'string' &&
+            (property.keys === undefined || Array.isArray(property.keys) && property.keys.every(key =>
+              object(key) && Number.isSafeInteger(key.frame)))));
       break;
     case 'listMedia':
       valid = Array.isArray(result.items) && result.items.every(item =>

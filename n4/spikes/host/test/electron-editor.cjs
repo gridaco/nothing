@@ -113,8 +113,11 @@ async function run(win) {
   assert.ok(near.s > picture.s * 3, 'the picture did not grow: ' + JSON.stringify(near));
   // The picture point under the pointer stayed there, to within a screen pixel. The fitted
   // picture is centered across the pane until it is wider than the pane, so it may slip a little that way.
+  // The fitted picture stands on a whole screen pixel, so the point read from it is known to half
+  // of one, and the zoom carries that along.
+  const snap = 0.5 / (picture.s * picture.d) * near.s;
   const now = under(near);
-  assert.ok(Math.abs(now[1] - held[1]) * near.s <= 1 && Math.abs(now[0] - held[0]) * near.s <= 8, `${held} moved to ${now}`);
+  assert.ok(Math.abs(now[1] - held[1]) * near.s <= 1 + snap && Math.abs(now[0] - held[0]) * near.s <= 8 + snap, `${held} moved to ${now}`);
   await steady('zoomed in, the outline is not as wide as it should be');
   // The wheel alone moves a picture that is larger than its pane, and stops at its edge.
   wc.sendInputEvent({ type: 'mouseWheel', ...pointer, deltaX: 0, deltaY: 60, canScroll: true });

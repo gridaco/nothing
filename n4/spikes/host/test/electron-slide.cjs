@@ -1,6 +1,6 @@
 // Run from spikes/host with pnpm exec electron test/electron-slide.cjs.
 // Real pointer input drags an overlay clip in the harness timeline. The native editor saves it.
-const { app } = require('electron');
+const { app, nativeTheme } = require('electron');
 const assert = require('node:assert/strict');
 const { cpSync, mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
@@ -12,6 +12,8 @@ const project = join(temp, 'film');
 const master = join(project, 'composition.n4');
 cpSync(resolve(__dirname, '../../examples/signal-atlas'), project, { recursive: true });
 app.setPath('userData', join(temp, 'profile'));
+// The probes below tell a clip from the empty lane by its red channel, which holds for the dark lane.
+nativeTheme.themeSource = 'dark';
 // Another window in front must not pause the animation frames this test waits on.
 for (const flag of ['disable-backgrounding-occluded-windows', 'disable-renderer-backgrounding']) app.commandLine.appendSwitch(flag);
 app.once('quit', () => rmSync(temp, { recursive: true, force: true }));

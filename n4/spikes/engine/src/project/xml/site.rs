@@ -59,11 +59,38 @@ pub(super) fn parse(bytes: &[u8]) -> Result<Document<'_>> {
     )?)
 }
 
-/// Cut one layer out of the file, with everything inside it. Where it stands
-/// alone on its lines, the lines go too. Every other byte stays.
-pub(super) fn remove_layer(bytes: &[u8], layers: &[usize]) -> Result<Vec<u8>> {
-    let document = parse(bytes)?;
-    let range = find(&document, layers)?.range();
+/// One change to the text: these bytes become this text.
+pub(super) type Splice = (std::ops::Range<usize>, String);
+
+/// The text with every splice made. The splices were read against `bytes`
+/// and must not overlap. Two at one place land in the order given.
+pub(super) fn spliced(bytes: &[u8], mut splices: Vec<Splice>) -> Vec<u8> {
+    // From the end of the file back, so each place is still where it was
+    // read. At one place the wider goes first, so what is put in beside a
+    // cut stays, and the later of two insertions goes first to land second.
+    splices.reverse();
+    splices.sort_by_key(|(range, _)| std::cmp::Reverse((range.start, range.end)));
+    let mut output = bytes.to_vec();
+    for (range, text) in splices {
+        output.splice(range, text.into_bytes());
+    }
+    output
+}
+
+/// The white space that stands before an element, back to what precedes it.
+pub(super) fn lead<'b>(bytes: &'b [u8], node: Node) -> &'b str {
+    let start = node.range().start;
+    let from = bytes[..start]
+        .iter()
+        .rposition(|byte| !byte.is_ascii_whitespace())
+        .map_or(0, |at| at + 1);
+    std::str::from_utf8(&bytes[from..start]).unwrap_or("")
+}
+
+/// One element cut out, with everything inside it. Where it stands alone on
+/// its lines, the lines go too.
+pub(super) fn cut(bytes: &[u8], node: Node) -> Splice {
+    let range = node.range();
     let (mut start, mut end) = (range.start, range.end);
     let line = bytes[..start]
         .iter()
@@ -77,28 +104,43 @@ pub(super) fn remove_layer(bytes: &[u8], layers: &[usize]) -> Result<Vec<u8>> {
     if blank(&bytes[line..start]) && blank(&bytes[end..next]) {
         (start, end) = (line, next);
     }
-    let mut output = bytes.to_vec();
-    output.drain(start..end);
-    Ok(output)
+    (start..end, String::new())
 }
 
-/// Write `values` on one layer. An attribute that is there has its value
-/// replaced between its quotes. One that is not is added after the last
-/// attribute, in the order given. Nothing else in the file changes.
-pub(super) fn set_attributes(
-    bytes: &[u8],
-    layers: &[usize],
-    values: &[(&str, &str)],
-) -> Result<Vec<u8>> {
+/// Cut one layer out of the file, with everything inside it. Every other
+/// byte stays.
+pub(super) fn remove_layer(bytes: &[u8], layers: &[usize]) -> Result<Vec<u8>> {
     let document = parse(bytes)?;
-    let node = find(&document, layers)?;
-    let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+    Ok(spliced(bytes, vec![cut(bytes, find(&document, layers)?)]))
+}
+
+/// The splices that write `values` on one element. An attribute that is
+/// there has its value replaced between its quotes, or with no value goes
+/// with the space before it. One that is not there is added after the last
+/// attribute, in the order given.
+pub(super) fn attributes(
+    bytes: &[u8],
+    node: Node,
+    values: &[(&str, Option<&str>)],
+) -> Result<Vec<Splice>> {
+    let mut edits: Vec<Splice> = Vec::new();
     let mut added = String::new();
     for &(name, value) in values {
-        let value = escaped(value, true);
-        match node.attributes().find(|attribute| attribute.name() == name) {
-            Some(attribute) => edits.push((attribute.range_value(), value)),
-            None => added.push_str(&format!(" {name}=\"{value}\"")),
+        let written = node.attributes().find(|attribute| attribute.name() == name);
+        match (written, value) {
+            (Some(attribute), Some(value)) => {
+                edits.push((attribute.range_value(), escaped(value, true)))
+            }
+            (Some(attribute), None) => {
+                let range = attribute.range();
+                let from = bytes[..range.start]
+                    .iter()
+                    .rposition(|byte| !byte.is_ascii_whitespace())
+                    .map_or(range.start, |at| at + 1);
+                edits.push((from..range.end, String::new()));
+            }
+            (None, Some(value)) => added.push_str(&format!(" {name}=\"{}\"", escaped(value, true))),
+            (None, None) => {}
         }
     }
     if !added.is_empty() {
@@ -115,13 +157,68 @@ pub(super) fn set_attributes(
         };
         edits.push((end..end, added));
     }
-    // From the end of the file back, so each place is still where it was read.
-    edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
-    let mut output = bytes.to_vec();
-    for (range, text) in edits {
-        output.splice(range, text.into_bytes());
+    Ok(edits)
+}
+
+/// The splice that puts new children into `parent`: after `after`, or first
+/// where there is none. Each of `lines` is one line of the new children,
+/// indented from its own first column. An element written in one tag opens
+/// to take them.
+pub(super) fn children(
+    bytes: &[u8],
+    parent: Node,
+    after: Option<Node>,
+    lines: &[String],
+) -> Result<Splice> {
+    let range = parent.range();
+    let tag = parent.tag_name().name();
+    let line = bytes[..range.start]
+        .iter()
+        .rposition(|&byte| byte == b'\n')
+        .map_or(0, |at| at + 1);
+    // An element that does not begin its line is indented as nothing is.
+    let indent = std::str::from_utf8(&bytes[line..range.start])
+        .ok()
+        .filter(|before| before.chars().all(|c| c == ' ' || c == '\t'))
+        .unwrap_or("");
+    let mut text: String = lines
+        .iter()
+        .map(|line| format!("\n{indent}  {line}"))
+        .collect();
+    if let Some(after) = after {
+        let end = after.range().end;
+        return Ok((end..end, text));
     }
-    Ok(output)
+    let written = &bytes[range.clone()];
+    if !parent.has_children() && written.ends_with(b"/>") {
+        let from = written[..written.len() - 2]
+            .iter()
+            .rposition(|byte| !byte.is_ascii_whitespace())
+            .map_or(0, |at| at + 1);
+        text = format!(">{text}\n{indent}</{tag}>");
+        return Ok((range.start + from..range.end, text));
+    }
+    let open = match parent.first_child() {
+        Some(first) => first.range().start,
+        None => {
+            range.start
+                + written
+                    .windows(2)
+                    .rposition(|pair| pair == b"</")
+                    .with_context(|| format!("cannot find the end of <{tag}>"))?
+        }
+    };
+    // What stood on the line of the opening tag goes to a line of its own.
+    let rest = &bytes[open..range.end];
+    let next = rest.iter().position(|&byte| byte == b'<').unwrap_or(0);
+    if !rest[..next].contains(&b'\n') {
+        if parent.has_children() {
+            text.push_str(&format!("\n{indent}  "));
+        } else {
+            text.push_str(&format!("\n{indent}"));
+        }
+    }
+    Ok((open..open, text))
 }
 
 /// Replace the characters inside the `child` element of one layer. The
@@ -174,6 +271,16 @@ pub(super) fn set_child_text(
 mod tests {
     use super::*;
 
+    fn set_attributes(bytes: &[u8], layers: &[usize], values: &[(&str, &str)]) -> Result<Vec<u8>> {
+        let document = parse(bytes)?;
+        let node = find(&document, layers)?;
+        let values: Vec<(&str, Option<&str>)> = values
+            .iter()
+            .map(|&(name, value)| (name, Some(value)))
+            .collect();
+        Ok(spliced(bytes, attributes(bytes, node, &values)?))
+    }
+
     const ART: &str = r##"<sequence background="#102030">
   <!-- The plate. -->
   <camera id="wide"/>
@@ -213,6 +320,18 @@ mod tests {
         // An attribute in single quotes keeps them.
         let edited = set_attributes(ART.as_bytes(), &[0], &[("name", "Card")])?;
         assert_eq!(String::from_utf8(edited)?, ART.replace("'Plate'", "'Card'"));
+        // An attribute taken away goes with the space before it.
+        let document = parse(ART.as_bytes())?;
+        let plate = find(&document, &[0])?;
+        let gone = attributes(
+            ART.as_bytes(),
+            plate,
+            &[("x", None), ("height", None), ("y", None)],
+        )?;
+        assert_eq!(
+            String::from_utf8(spliced(ART.as_bytes(), gone))?,
+            ART.replace(r#"  x="4""#, "").replace(r#" height="8""#, "")
+        );
         // A character the quotes cannot hold is written as an entity.
         let edited = set_attributes(ART.as_bytes(), &[0], &[("name", "a\"b <c> & 'd'")])?;
         assert_eq!(
@@ -265,5 +384,72 @@ mod tests {
         assert_eq!(edited, "<sequence><g/> </sequence>");
         assert!(remove_layer(ART.as_bytes(), &[2]).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn new_children_take_lines_of_their_own_under_their_parent() -> Result<()> {
+        let lines = [
+            "<animate>".to_string(),
+            "  <key/>".into(),
+            "</animate>".into(),
+        ];
+        let put = |text: &str, layers: &[usize], after: bool| -> Result<String> {
+            let document = parse(text.as_bytes())?;
+            let parent = find(&document, layers)?;
+            let after = parent.first_element_child().filter(|_| after);
+            let splice = children(text.as_bytes(), parent, after, &lines)?;
+            Ok(String::from_utf8(spliced(text.as_bytes(), vec![splice]))?)
+        };
+        // First among the children of a layer that has some.
+        assert_eq!(
+            put(ART, &[1], false)?,
+            ART.replace(
+                "  <g>\n",
+                "  <g>\n    <animate>\n      <key/>\n    </animate>\n"
+            )
+        );
+        // After a child that is there.
+        assert_eq!(
+            put(ART, &[0], true)?,
+            ART.replace(
+                "</animate>\n    <mask>",
+                "</animate>\n    <animate>\n      <key/>\n    </animate>\n    <mask>"
+            )
+        );
+        // A layer written in one tag opens.
+        assert_eq!(
+            put(ART, &[1, 1], false)?,
+            ART.replace(
+                "    <path d=\"M0 0H4\"/>\n",
+                "    <path d=\"M0 0H4\">\n      <animate>\n        <key/>\n      </animate>\n    </path>\n"
+            )
+        );
+        // What stood on the line of the opening tag moves to its own line.
+        assert_eq!(
+            put(ART, &[1, 0], false)?,
+            ART.replace(
+                "<text position=\"1 2\"><copy>",
+                "<text position=\"1 2\">\n      <animate>\n        <key/>\n      </animate>\n      <copy>"
+            )
+        );
+        assert_eq!(
+            put("<sequence>\n  <rect></rect>\n</sequence>", &[0], false)?,
+            "<sequence>\n  <rect>\n    <animate>\n      <key/>\n    </animate>\n  </rect>\n</sequence>"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn splices_at_one_place_land_in_the_order_given() {
+        let text = b"abcdef";
+        let made = spliced(
+            text,
+            vec![
+                (3..3, "1".into()),
+                (3..5, String::new()),
+                (3..3, "2".into()),
+            ],
+        );
+        assert_eq!(made, b"abc12f");
     }
 }

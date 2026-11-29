@@ -52,6 +52,22 @@ export interface TimelineEditorActions {
   /** Settles once the engine holds the final position, so the clip can stop following the pointer. */
   finishPlacementMove(): void | Promise<void>;
   cancelPlacementMove(): void | Promise<void>;
+  /**
+   * Move a key of a layer's property from one frame of the film to another. Settles once the
+   * timeline has been given the keys the move left, so the mark can stop following the pointer.
+   */
+  moveKey?(layer: KeyedLayer['layer'], property: string, frame: number, to: number): void | Promise<void>;
+}
+/** The keys of one layer that the editor can move, by property, on the frames of the film. */
+export interface KeyedLayer {
+  layer: { occurrence: string; layers: number[] };
+  properties: { name: string; label: string; frames: number[] }[];
+}
+/** One key by where it is. */
+export interface KeyAddress {
+  layer: KeyedLayer['layer'];
+  property: string;
+  frame: number;
 }
 /**
  * Which edit a pointer gesture on a shot performs. The engine has every model.
@@ -151,6 +167,12 @@ export interface KeyMark {
   frame: number;
   value: number;
   x: number;
+  /** The property a key belongs to, where the editor can move the key. */
+  property?: string;
+  /** The frame the mark is drawn at while its key is in the hand. */
+  at?: number;
+  /** The key a press last held. */
+  held?: boolean;
 }
 export interface Row {
   id: string;
@@ -257,6 +279,11 @@ function clipUnderScope(target: EditorTarget | null, scope: string) {
   return end < 0 ? target.occurrence : target.occurrence.slice(0, end);
 }
 
+function sameKey(a: KeyAddress, b: KeyAddress) {
+  return a.frame === b.frame && a.property === b.property && a.layer.occurrence === b.layer.occurrence &&
+    a.layer.layers.length === b.layer.layers.length && a.layer.layers.every((index, at) => index === b.layer.layers[at]);
+}
+
 function locateLayer(layers: Layer[], address: number[]) {
   let row = 'layer';
   const ancestry: string[] = [];
@@ -303,6 +330,12 @@ export class TimelineController {
   private band?: { from: [number, number]; to: [number, number]; active: boolean };
   // The clips a marquee selected, shown until the engine's selection arrives.
   private picked?: Set<string>;
+  private layerKeys: KeyedLayer[] = [];
+  // A pressed key. Past the threshold its mark follows the pointer, and once
+  // released it stays there until the engine has moved it.
+  private keyDrag?: KeyAddress & { to: number; x: number; active: boolean; sent: boolean };
+  /** The key a press last held. A host takes it away on Delete. */
+  heldKey: KeyAddress | null = null;
   /** The edit a drag on a shot's edge performs. A host may assign another model at any time. */
   editing: EditingModel = magneticEditing;
   private editor?: TimelineEditorActions;
@@ -419,7 +452,28 @@ export class TimelineController {
   }
 
   get dragging() {
-    return this.drag || this.pressed !== undefined || this.band !== undefined;
+    return this.drag || this.pressed !== undefined || this.band !== undefined ||
+      (this.keyDrag !== undefined && !this.keyDrag.sent);
+  }
+  /** True once a pressed key has started to move. */
+  get movingKey() {
+    return !!this.keyDrag?.active;
+  }
+
+  /** The keys of the selected layers that the editor can move. They show under each layer's clip. */
+  setLayerKeys(keys: KeyedLayer[]) {
+    this.layerKeys = keys;
+    if (this.keyDrag?.sent) this.keyDrag = undefined;
+    const held = this.heldKey;
+    if (held && !this.keysOf(held.layer)?.properties.some(property =>
+      property.name === held.property && property.frames.includes(held.frame))) this.heldKey = null;
+    this.changed();
+  }
+
+  private keysOf(layer: KeyedLayer['layer']) {
+    return this.layerKeys.find(keyed => keyed.layer.occurrence === layer.occurrence &&
+      keyed.layer.layers.length === layer.layers.length &&
+      keyed.layer.layers.every((index, at) => index === layer.layers[at]));
   }
   /** The marquee being dragged over the lanes: left, top, right and bottom in mount coordinates. */
   get marquee(): [number, number, number, number] | null {
@@ -786,6 +840,20 @@ export class TimelineController {
           Math.min(placement.project[1], layer.layer.end === null || layer.layer.end === undefined
             ? placement.project[1] : zero + layer.layer.end),
         ];
+        // The keys the editor can move, on a row for each keyed property.
+        for (const property of this.keysOf(target)?.properties ?? []) {
+          const track = makeRow('property', row.id + '/' + property.name, property.label, 2);
+          track.target = target;
+          for (const frame of property.frames) {
+            const address = { layer: target, property: property.name, frame };
+            const moved = this.keyDrag && sameKey(this.keyDrag, address) ? this.keyDrag.to : frame;
+            if (moved < this.first || moved >= last) continue;
+            track.keys.push({
+              frame, value: 0, x: this.frameToX(moved), property: property.name, at: moved,
+              held: !!this.heldKey && sameKey(this.heldKey, address),
+            });
+          }
+        }
       }
     };
     const laneRows = new Map<string, Row>();
@@ -1057,6 +1125,10 @@ export class TimelineController {
   /** `alternate` is the modifier key that asks for the other edit on a shot's edge. */
   pointerDown(x: number, y: number, clicks = 1, alternate = false) {
     const hit = this.hitTest(x, y);
+    if (this.heldKey) {
+      this.heldKey = null;
+      this.changed();
+    }
     if (!hit) return;
     switch (hit.kind) {
       case 'up':
@@ -1096,6 +1168,12 @@ export class TimelineController {
           if (hit.row.target) this.editor.select(hit.row.target);
         } else this.selection = { id: hit.row.id, frame: hit.key.frame };
         this.seek(hit.key.frame, 'exact');
+        if (this.editor?.moveKey && hit.key.property && hit.row.target?.kind === 'layer' && !this.keyDrag) {
+          const { occurrence, layers } = hit.row.target;
+          this.heldKey = { layer: { occurrence, layers }, property: hit.key.property, frame: hit.key.frame };
+          this.keyDrag = { ...this.heldKey, to: hit.key.frame, x, active: false, sent: false };
+          this.changed();
+        }
         break;
       case 'time':
         // The ruler scrubs. Below it, a drag draws a marquee and a click moves the playhead.
@@ -1107,7 +1185,18 @@ export class TimelineController {
 
   pointerMove(x: number, y?: number) {
     const band = this.band;
-    if (band) {
+    const key = this.keyDrag;
+    if (key && !key.sent) {
+      key.active ||= Math.abs(x - key.x) >= moveThreshold;
+      // By how far the pointer has gone, so the mark stays under it.
+      const to = key.active ? clamp(key.frame + Math.round((x - key.x) / this.pixelsPerFrame),
+        Math.ceil(this.first), Math.ceil(this.last) - 1) : key.frame;
+      if (to !== key.to) {
+        // The mark follows the pointer at once. The engine hears where it was let go.
+        key.to = to;
+        this.changed();
+      }
+    } else if (band) {
       band.to = [x, y ?? band.to[1]];
       band.active ||= Math.hypot(band.to[0] - band.from[0], band.to[1] - band.from[1]) >= moveThreshold;
       if (band.active) this.changed();
@@ -1284,6 +1373,10 @@ export class TimelineController {
       this.changed();
     }
     if (this.pressed) this.endMove(false);
+    if (this.keyDrag && !this.keyDrag.sent) {
+      this.keyDrag = undefined;
+      this.changed();
+    }
     if (this.drag) {
       this.drag = false;
       this.changed(false);
@@ -1292,6 +1385,24 @@ export class TimelineController {
 
   pointerUp(x?: number, y?: number) {
     const band = this.band;
+    const key = this.keyDrag;
+    if (key && !key.sent) {
+      if (x !== undefined) this.pointerMove(x, y);
+      if (x === undefined || key.to === key.frame) {
+        this.keyDrag = undefined;
+        this.changed();
+        return;
+      }
+      key.sent = true;
+      this.heldKey = { layer: key.layer, property: key.property, frame: key.to };
+      const settled = () => {
+        if (this.keyDrag !== key) return;
+        this.keyDrag = undefined;
+        this.changed();
+      };
+      void Promise.resolve(this.editor!.moveKey!(key.layer, key.property, key.frame, key.to)).then(settled, settled);
+      return;
+    }
     if (band) {
       if (x !== undefined) this.pointerMove(x, y);
       const area = this.marquee;

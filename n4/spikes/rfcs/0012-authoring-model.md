@@ -286,7 +286,7 @@ The format of a film will change, and more than once. The decisions above say wh
 
 | Layer | Knows | Changes when |
 | --- | --- | --- |
-| The model | Kinds of layer, value types, the property table, what a file states of a property, addresses and edits | A concept changes |
+| The model | Kinds of layer, value types, the property table, keys and easings, what a file states of a property, addresses and edits | A concept changes |
 | The format | Which element is which kind, which attribute holds which property, how a value is written, which defaults are left out, where each thing is in the text | The format changes |
 | The editor core | What a gesture or a typed value means, as edits | An editing rule changes |
 | The wire and the kit | A property's description and its typed value, and one field for each value type | A value type is added |
@@ -294,7 +294,8 @@ The format of a film will change, and more than once. The decisions above say wh
 - **The format is three functions.** `read` gives an artwork file as the model sees it. `apply` changes the text by a list of edits and leaves every other byte. `create` writes a new file. A new format replaces these and keeps their shape. They are a module and not a trait, because one format is read at a time. [Model](../engine/src/model.rs) · [Format](../engine/src/project/xml/authored.rs)
 - **A property is a row of the table.** The editor names it by what it is. Its name is the name on the wire, in the pane and, today, in the file, as decision 6 says. Only the format writes that spelling, and a test holds the two names equal until a format chooses otherwise.
 - **The model holds typed values and the format owns their grammar.** `#rrggbbaa`, `120 80` and a scale written as one factor are the format's.
-- **What a file states is one of four things:** a written value, the default, keys, or a value held with a reason. The format decides what keys look like, so the kind of key can change without the editor changing.
+- **What a file states is one of four things:** a written value, the default, keys, or a value held with a reason. A key is a frame of the layer's clock, a value of the property and an easing. The format decides what keys look like in the text, so the kind of key can change without the editor changing. Today a position's keys are two tracks counted from the position the layer states, and only the format knows it.
+- **An edit to keys names the whole list.** The editor says which keys a property has, and the format changes the text by the difference: a value or an easing of a key that stays, a key put in beside its neighbours, a key taken out. A format with another kind of key writes the same list its own way.
 - **The editor core never touches the text of artwork.** The gestures of E1, the removal of a layer and the file a drop creates go through edits. A check reads the source and fails when the editor spells a property or an element, or when anything but the format parses artwork. [Check](../engine/tests/format_seam.rs)
 - **An address is the model's.** It is a layer's place among its siblings today and its id once the format writes one. Only the format turns it into a place in a text.
 - **Tests are split by what a change of format rewrites.** The tests beside the format compare bytes and are rewritten with it. The tests of the editor ask through its requests and open films that are files, which a converter reaches. [Films](../engine/tests/films/README.md)
@@ -317,7 +318,7 @@ No decision is built on its own. Each lands inside a milestone that ends in some
 | 6 · One clock rule | E4 | A value is keyed on the clock of its parent |
 | 2 · Values and the property table | E3, a first slice built | See and change a value of a layer |
 | 6 · One vocabulary and a version | With the format change | A value has one name wherever it is written |
-| 2 · One kind of key | E4 | Animate a value and shape its easing |
+| 2 · One kind of key | E4, a first slice built on today's tracks | Animate a value and choose its easing |
 | 5 · Identity | E5 | A selection stays on the same thing through an edit |
 | 3 · The film kept as a tree | E5 | Delete, duplicate, copy and add |
 | 4 · Properties of a use | E6 | Give a clip its own look and level |

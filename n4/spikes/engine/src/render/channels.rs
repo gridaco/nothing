@@ -42,33 +42,15 @@ impl Timing {
         matches!(self, Self::Linear)
     }
 
+    /// The curve is the model's, so a value an editor shows is the one drawn.
     fn progress(self, elapsed: f64) -> f64 {
+        use crate::model::Easing;
         match self {
-            Self::Linear => elapsed,
-            Self::Hold => 0.,
-            Self::Cubic(points) => {
-                let [x1, y1, x2, y2] = points.map(|n| f64::from(n.0));
-                let cubic = |t: f64, p1, p2| {
-                    let s = 1. - t;
-                    3. * s * s * t * p1 + 3. * s * t * t * p2 + t * t * t
-                };
-                // Elapsed time is the x coordinate, not the curve parameter.
-                // Bisection also handles a vertical tangent (zero dx/dt).
-                let (mut low, mut high) = (0., 1.);
-                for _ in 0..44 {
-                    let middle = (low + high) * 0.5;
-                    let x = cubic(middle, x1, x2);
-                    if x == elapsed {
-                        return cubic(middle, y1, y2);
-                    } else if x < elapsed {
-                        low = middle;
-                    } else {
-                        high = middle;
-                    }
-                }
-                cubic((low + high) * 0.5, y1, y2)
-            }
+            Self::Linear => Easing::Linear,
+            Self::Hold => Easing::Hold,
+            Self::Cubic(points) => Easing::Cubic(points.map(|n| f64::from(n.0))),
         }
+        .progress(elapsed)
     }
 }
 

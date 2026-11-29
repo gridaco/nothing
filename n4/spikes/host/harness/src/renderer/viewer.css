@@ -9,25 +9,51 @@
 
 /*
  * An editor's window: a toolbar, the media browser and the inspector either
- * side of the viewer, and the timeline under all three. Panes are flat and
- * parted by hairlines, as Final Cut Pro parts them. The browser, the
- * inspector and the timeline can be resized.
+ * side of the viewer, and the timeline under all three. Panes are flat, one
+ * colour, and parted by hairlines that can be dragged to resize them.
+ *
+ * The window follows the system's appearance, light or dark, with no setting
+ * of its own: a light window is light and a dark one dark. A scheme is a few
+ * greys. The panes are one background, the picture sits in a slightly deeper
+ * one, and controls, hairlines and quieter text each take one more. Every
+ * colour is a token here, so the timeline's canvas reads the scheme's values
+ * too and repaints when the system switches.
  */
 @layer base {
   :root {
-    --app-window: #161616;
-    --app-pane: #1f1f1f;
-    --app-bar: #262626;
-    --app-control: #333333;
-    --app-control-hover: #3d3d3d;
-    --app-line: #050505;
-    --app-edge: #3a3a3a;
-    --app-text: #e6e6e6;
-    --app-muted: #9b9b9b;
+    color-scheme: dark;
+    --app-bg: #121212;
+    --app-picture: #0a0a0a;
+    --app-control: #222222;
+    --app-control-hover: #2c2c2c;
+    --app-line: #262626;
+    --app-text: #e8e8e8;
+    --app-muted: #8e8e8e;
     --app-accent: #3d8bfd;
     --app-select: #f2c230;
     --app-playhead: #ececec;
     --app-skimmer: #ff4f5e;
+    --app-warning: #ffc46b;
+    --app-success: #6fd99a;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --app-bg: #fbfbfb;
+      --app-picture: #efefef;
+      --app-control: #ececec;
+      --app-control-hover: #e2e2e2;
+      --app-line: #e2e2e2;
+      --app-text: #1c1c1e;
+      --app-muted: #707075;
+      --app-accent: #0a6cf0;
+      --app-select: #d99e00;
+      --app-playhead: #1c1c1e;
+      --app-skimmer: #e5303f;
+      --app-warning: #a85400;
+      --app-success: #1d7f3e;
+    }
   }
 
   body {
@@ -41,7 +67,7 @@
 @layer components {
   .viewer-layout {
     --header-height: 44px;
-    --divider-size: 5px;
+    --divider-size: 1px;
     --preview-min-height: 200px;
     --timeline-min-height: 160px;
     --media-min-width: 180px;
@@ -96,7 +122,7 @@
     gap: 12px;
     min-width: 0;
     padding-inline: 12px;
-    background: var(--app-bar);
+    background: var(--app-bg);
     border-bottom: 1px solid var(--app-line);
   }
 
@@ -130,7 +156,7 @@
   }
 
   .viewer-status[data-level="error"] {
-    color: #ffc46b;
+    color: var(--app-warning);
   }
 
   .viewer-tools {
@@ -163,8 +189,7 @@
   }
 
   .viewer-button:hover:enabled { background: var(--app-control-hover); }
-  .viewer-button:active:enabled { background: #474747; }
-  .viewer-button:disabled { color: #6f6f6f; }
+  .viewer-button:disabled { opacity: 0.4; }
 
   .viewer-button svg,
   .viewer-play svg {
@@ -177,7 +202,7 @@
   .viewer-inspector {
     min-width: 0;
     min-height: 0;
-    background: var(--app-pane);
+    background: var(--app-bg);
   }
 
   .viewer-stage {
@@ -185,7 +210,7 @@
     grid-template-rows: 30px minmax(0, 1fr) 40px;
     min-width: 0;
     min-height: 0;
-    background: var(--app-pane);
+    background: var(--app-bg);
   }
 
   .viewer-stage-bar,
@@ -194,7 +219,7 @@
     align-items: center;
     gap: 8px;
     padding-inline: 10px;
-    background: var(--app-pane);
+    background: var(--app-bg);
   }
 
   .viewer-stage-name {
@@ -222,7 +247,7 @@
     min-width: 0;
     min-height: 0;
     overflow: hidden;
-    background: #0d0d0d;
+    background: var(--app-picture);
   }
 
   .viewer-hud {
@@ -236,7 +261,7 @@
   .viewer-transport {
     justify-content: center;
     gap: 14px;
-    border-top: 1px solid #141414;
+    border-top: 1px solid var(--app-line);
   }
 
   .viewer-play {
@@ -249,7 +274,7 @@
   }
 
   .viewer-play:hover:enabled { background: var(--app-control); }
-  .viewer-play:disabled { color: #6f6f6f; }
+  .viewer-play:disabled { opacity: 0.4; }
 
   .viewer-timecode {
     min-width: 96px;
@@ -278,7 +303,7 @@
   .viewer-divider::after {
     content: "";
     position: absolute;
-    inset: -3px;
+    inset: -4px;
   }
 
   .viewer-divider:is(:hover, :focus-visible, [data-dragging]) {
@@ -304,11 +329,11 @@
 /* The timeline and the browser draw in the same colours as the window. Unlayered, so they win over the kit's own. */
 .n4-timeline-surface {
   --n4-timeline-accent: var(--app-accent);
-  --n4-timeline-background: #1a1a1a;
-  --n4-timeline-ruler: #222222;
-  --n4-timeline-tick: #4a4a4a;
-  --n4-timeline-tick-text: #8c8c8c;
-  --n4-timeline-lane-line: #232323;
+  --n4-timeline-background: var(--app-bg);
+  --n4-timeline-ruler: var(--app-bg);
+  --n4-timeline-tick: var(--app-line);
+  --n4-timeline-tick-text: var(--app-muted);
+  --n4-timeline-lane-line: var(--app-line);
   --n4-timeline-shot: #3f5f99;
   --n4-timeline-composition: #2f6f86;
   --n4-timeline-overlay: #6a4c9c;
@@ -316,36 +341,41 @@
   --n4-timeline-wave: #7fd48f;
   --n4-timeline-clip-text: #f2f2f2;
   --n4-timeline-selection: var(--app-select);
-  --n4-timeline-key: #a6a6a6;
-  --n4-timeline-range: #3a3a3a;
+  --n4-timeline-key: var(--app-muted);
+  --n4-timeline-range: var(--app-control);
   --n4-timeline-playhead: var(--app-playhead);
   --n4-timeline-skimmer: var(--app-skimmer);
-  --n4-timeline-panel: var(--app-bar);
+  --n4-timeline-panel: var(--app-bg);
   --n4-timeline-control: var(--app-control);
   --n4-timeline-control-hover: var(--app-control-hover);
-  --n4-timeline-line: #141414;
+  --n4-timeline-line: var(--app-line);
   --n4-timeline-text: var(--app-text);
   --n4-timeline-muted: var(--app-muted);
 }
 
-.n4-media {
+/* The name dragged out of the browser follows the pointer outside it, so it takes the same colours. */
+.n4-media,
+.n4-media-chip {
   --n4-media-accent: var(--app-accent);
-  --n4-media-pane: var(--app-pane);
-  --n4-media-bar: var(--app-bar);
+  --n4-media-pane: var(--app-bg);
+  --n4-media-bar: var(--app-bg);
   --n4-media-text: var(--app-text);
   --n4-media-muted: var(--app-muted);
-  --n4-media-tile: #141414;
+  --n4-media-tile: var(--app-picture);
+  --n4-media-outline: var(--app-line);
+  --n4-media-outline-hover: var(--app-muted);
+  --n4-media-line: var(--app-line);
   --n4-media-skimmer: var(--app-skimmer);
   --n4-media-sound: #2f6b3d;
 }
 
 .n4-properties {
   --n4-properties-accent: var(--app-accent);
-  --n4-properties-pane: var(--app-pane);
+  --n4-properties-key: var(--app-select);
+  --n4-properties-pane: var(--app-bg);
   --n4-properties-text: var(--app-text);
   --n4-properties-muted: var(--app-muted);
   --n4-properties-control: var(--app-control);
-  --n4-properties-field: #2a2a2a;
-  --n4-properties-control-hover: var(--app-control-hover);
-  --n4-properties-line: var(--app-edge);
+    --n4-properties-control-hover: var(--app-control-hover);
+  --n4-properties-line: var(--app-line);
 }

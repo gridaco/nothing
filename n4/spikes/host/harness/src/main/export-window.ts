@@ -3,6 +3,7 @@ import type { bindViewer } from '@n4/host-kit/electron-main';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
+import { followAppearance, windowBackground } from './appearance.ts';
 
 export class ExportWindow {
   private child?: BrowserWindow;
@@ -17,7 +18,7 @@ export class ExportWindow {
       parent, modal: true, show: false, title: 'Export Video',
       width: 480, height: 330, useContentSize: true,
       resizable: false, minimizable: false, maximizable: false,
-      backgroundColor: '#18181b',
+      backgroundColor: windowBackground(),
       webPreferences: {
         preload: join(__dirname, 'export-preload.cjs'),
         contextIsolation: true,
@@ -26,6 +27,7 @@ export class ExportWindow {
       },
     });
     this.child = window;
+    followAppearance(window);
     this.closing = false;
     const url = pathToFileURL(join(__dirname, 'export.html')).href;
     const contents = window.webContents;

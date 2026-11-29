@@ -2,9 +2,9 @@
 // the type of its property: a number, a pair, a colour, a text or a choice.
 // The pane knows no kind of layer and no file format, so a property the
 // engine adds to its table shows here without a change.
-import type { LayerProperties, LayerProperty, LayerRef, PropertyValue } from '../client/types.ts';
+import type { KeyEasing, LayerProperty, LayerRef, PropertyList, PropertyValue } from '../client/types.ts';
 import {
-  labelOf, layoutKey, rgbOf, scrubbed, settable, shownNumber, typedNumber, withAxis, withRgb,
+  easingName, keyAt, keyLeft, labelOf, layoutKey, rgbOf, scrubbed, settable, shownNumber, typedNumber, withAxis, withRgb,
 } from './property-fields.ts';
 
 /** A run of changes to one value that leaves one step of history: a number dragged, a colour picked through. */
@@ -15,13 +15,26 @@ export interface PropertyRun {
 
 /** What the pane needs of a viewer. `mountViewer` returns one as `properties`. */
 export interface PropertySource {
-  /** What each selected layer has. Nothing where an edit overtook the question: a change follows. */
-  list(): Promise<LayerProperties[] | undefined>;
-  /** The selection or a value may have changed. */
+  /**
+   * What each selected layer has, with each value as it is at the playhead.
+   * Nothing where an edit overtook the question: a change follows.
+   */
+  list(): Promise<PropertyList | undefined>;
+  /** The selection, a value or the playhead under a keyed value may have changed. */
   onChange(listener: () => void): () => void;
+  /** Give a property a value. A keyed one takes it as a key at the playhead. */
   set(layer: LayerRef, property: string, value: PropertyValue): Promise<void>;
   run(layer: LayerRef, property: string): PropertyRun;
+  /** Switch the keys of a property on, with one key at the playhead, or off. */
+  setKeyed(layer: LayerRef, property: string, keyed: boolean): Promise<void>;
+  /** Take away the key at `frame` of the film. */
+  removeKey(layer: LayerRef, property: string, frame: number): Promise<void>;
+  /** Choose how a value leaves the key at `frame` of the film. */
+  setEasing(layer: LayerRef, property: string, frame: number, easing: KeyEasing): Promise<void>;
 }
+
+/** The frame the list was read at and the easings it names, for the key controls of a row. */
+type Shown = Pick<PropertyList, 'frame' | 'easings'>;
 
 /** Pointer travel that turns a press on a number into a drag. */
 const dragThreshold = 3;
@@ -29,7 +42,7 @@ const dragThreshold = 3;
 interface Field {
   row: HTMLElement;
   /** Show what the list says now. A field that is being edited keeps what it shows. */
-  show(property: LayerProperty): void;
+  show(property: LayerProperty, shown: Shown): void;
 }
 
 export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, onError: (error: unknown) => void) {
@@ -60,18 +73,102 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     void refresh();
   }
 
-  function row(property: LayerProperty) {
+  function row(layer: LayerRef, property: LayerProperty) {
     const element = document.createElement('div');
     element.className = 'n4-property';
     element.dataset.property = property.name;
     element.dataset.state = property.state;
     const name = document.createElement('span');
     name.className = 'n4-property-name';
-    name.textContent = labelOf(property.name);
+    const label = document.createElement('span');
+    label.className = 'n4-property-label';
+    label.textContent = labelOf(property.name);
+    name.append(label);
     const field = document.createElement('span');
     field.className = 'n4-property-field';
     element.append(name, field);
-    return { element, field };
+    const keys = property.keyable ? keyControls(layer, property.name, name, field) : undefined;
+    /** What every kind of field shows of a row: its state and its keys. */
+    const show = (next: LayerProperty, shown: Shown) => {
+      element.dataset.state = next.state;
+      keys?.show(next, shown);
+    };
+    return { element, field, show };
+  }
+
+  /**
+   * The key button of a value that can be keyed, beside its name, and the
+   * easing of the stretch the playhead is in, under its field. The button
+   * adds a key at the playhead and takes away the one that stands there, as
+   * the keyframe button of Final Cut Pro, Premiere and Resolve does.
+   */
+  function keyControls(layer: LayerRef, property: string, name: HTMLElement, field: HTMLElement) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'n4-property-key';
+    button.dataset.role = 'key';
+    const easing = document.createElement('select');
+    easing.className = 'n4-property-easing';
+    easing.dataset.role = 'easing';
+    easing.setAttribute('aria-label', 'Easing of ' + labelOf(property));
+    easing.title = 'How the value goes from the key before the playhead to the next';
+    easing.hidden = true;
+    name.append(button);
+    let now: LayerProperty | undefined;
+    let frame = 0;
+    let listed = '';
+    button.addEventListener('click', event => {
+      if (!now) return;
+      const keyed = now.state === 'keyed';
+      // Option takes every key away and leaves the value the playhead shows.
+      const done = event.altKey && keyed ? source.setKeyed(layer, property, false)
+        : keyed && keyAt(now, frame) ? source.removeKey(layer, property, frame)
+        : keyed && now.value !== undefined ? source.set(layer, property, now.value)
+        : source.setKeyed(layer, property, true);
+      button.blur();
+      void done.catch(failed);
+    }, { signal });
+    easing.addEventListener('change', () => {
+      const from = now && keyLeft(now, frame);
+      const next = easing.value;
+      // Leave the keyboard with the film, so Space still plays.
+      easing.blur();
+      if (from && next !== easingName(from.easing)) void source.setEasing(layer, property, from.frame, next).catch(failed);
+    }, { signal });
+    return {
+      show(next: LayerProperty, shown: Shown) {
+        now = next;
+        frame = shown.frame;
+        const keyed = next.state === 'keyed';
+        const on = keyed && keyAt(next, frame) !== undefined;
+        button.dataset.key = on ? 'on' : keyed ? 'off' : 'none';
+        button.setAttribute('aria-pressed', String(on));
+        button.disabled = next.state === 'held';
+        const what = labelOf(property).toLowerCase();
+        const label = on ? 'Remove the key of ' + what + ' at the playhead'
+          : 'Add a key of ' + what + ' at the playhead';
+        button.setAttribute('aria-label', label);
+        button.title = keyed ? label + '. Option-click removes every key.' : label;
+        const from = keyed ? keyLeft(next, frame) : undefined;
+        easing.hidden = !from;
+        if (!from) return;
+        if (!easing.isConnected) field.append(easing);
+        const current = easingName(from.easing);
+        const names = current === 'custom' ? [...shown.easings, current] : shown.easings;
+        if (names.join(' ') !== listed) {
+          listed = names.join(' ');
+          easing.replaceChildren(...names.map(value => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = labelOf(value);
+            // A curve of one's own is kept and shown. It is not one to choose.
+            option.disabled = value === 'custom';
+            return option;
+          }));
+        }
+        if (document.activeElement !== easing) easing.value = current;
+      },
+    };
   }
 
   /** One box of a field: what it holds is drawn inside it, with its letter or its unit. */
@@ -182,7 +279,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   }
 
   function numberField(layer: LayerRef, property: LayerProperty): Field {
-    const { element, field } = row(property);
+    const { element, field, show } = row(layer, property);
     const number = numberInput(layer, property, labelOf(property.name), value => value);
     const cell = box();
     cell.append(number.input);
@@ -190,8 +287,8 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     field.append(cell);
     return {
       row: element,
-      show(next) {
-        element.dataset.state = next.state;
+      show(next, shown) {
+        show(next, shown);
         if (typeof next.value === 'number') number.show(next.value);
       },
     };
@@ -205,7 +302,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   }
 
   function pairField(layer: LayerRef, property: LayerProperty): Field {
-    const { element, field } = row(property);
+    const { element, field, show } = row(layer, property);
     let pair: [number, number] = [0, 0];
     const axes = ([0, 1] as const).map(axis => {
       const letter = axis === 0 ? 'X' : 'Y';
@@ -220,8 +317,8 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     });
     return {
       row: element,
-      show(next) {
-        element.dataset.state = next.state;
+      show(next, shown) {
+        show(next, shown);
         if (!Array.isArray(next.value)) return;
         pair = [next.value[0], next.value[1]];
         axes.forEach((number, axis) => number.show(pair[axis]));
@@ -230,7 +327,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   }
 
   function colourField(layer: LayerRef, property: LayerProperty): Field {
-    const { element, field } = row(property);
+    const { element, field, show } = row(layer, property);
     const well = document.createElement('input');
     well.type = 'color';
     well.className = 'n4-property-well';
@@ -277,8 +374,8 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     }, { signal });
     return {
       row: element,
-      show(next) {
-        element.dataset.state = next.state;
+      show(next, shown) {
+        show(next, shown);
         if (typeof next.value !== 'string') return;
         value = next.value;
         if (!run) well.value = rgbOf(value);
@@ -288,7 +385,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   }
 
   function textField(layer: LayerRef, property: LayerProperty): Field {
-    const { element, field } = row(property);
+    const { element, field, show } = row(layer, property);
     const input = property.lines ? document.createElement('textarea') : document.createElement('input');
     if (input instanceof HTMLInputElement) input.type = 'text';
     else input.rows = 3;
@@ -314,8 +411,8 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     }, { signal });
     return {
       row: element,
-      show(next) {
-        element.dataset.state = next.state;
+      show(next, shown) {
+        show(next, shown);
         if (typeof next.value !== 'string') return;
         value = next.value;
         if (document.activeElement !== input) input.value = value;
@@ -324,7 +421,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   }
 
   function choiceField(layer: LayerRef, property: LayerProperty): Field {
-    const { element, field } = row(property);
+    const { element, field, show } = row(layer, property);
     const select = document.createElement('select');
     select.className = 'n4-property-choice';
     select.setAttribute('aria-label', labelOf(property.name));
@@ -344,8 +441,8 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     }, { signal });
     return {
       row: element,
-      show(next) {
-        element.dataset.state = next.state;
+      show(next, shown) {
+        show(next, shown);
         if (typeof next.value !== 'string') return;
         value = next.value;
         select.value = value;
@@ -353,19 +450,18 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     };
   }
 
-  /** A value that changes over time, or one that cannot be read: said, and not set. */
-  function noteField(property: LayerProperty): Field {
-    const { element, field } = row(property);
+  /** A value that cannot be read or set here: said, with the reason. */
+  function noteField(layer: LayerRef, property: LayerProperty): Field {
+    const { element, field, show } = row(layer, property);
     const note = document.createElement('span');
     note.className = 'n4-property-note';
-    note.textContent = property.state === 'keyed' ? 'Keyed' : property.reason ?? 'Cannot be set here';
-    if (property.state === 'keyed') note.title = 'This value has keys, which cannot be edited here yet.';
+    note.textContent = property.reason ?? 'Cannot be set here';
     field.append(note);
-    return { row: element, show() {} };
+    return { row: element, show };
   }
 
   function build(layer: LayerRef, property: LayerProperty): Field {
-    if (!settable(property)) return noteField(property);
+    if (!settable(property)) return noteField(layer, property);
     switch (property.type) {
       case 'number': return numberField(layer, property);
       case 'pair': return pairField(layer, property);
@@ -407,7 +503,8 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     kind.textContent = '';
   }
 
-  function render(listed: LayerProperties[]) {
+  function render(list: PropertyList) {
+    const listed = list.layers;
     const next = layoutKey(listed);
     const [only] = listed;
     if (next !== key) {
@@ -425,7 +522,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     const named = only.properties.find(property => property.name === 'name')?.value;
     title.textContent = typeof named === 'string' && named ? named : labelOf(only.kind);
     kind.textContent = labelOf(only.kind);
-    for (const property of only.properties) fields.get(property.name)?.show(property);
+    for (const property of only.properties) fields.get(property.name)?.show(property, list);
   }
 
   async function refresh() {

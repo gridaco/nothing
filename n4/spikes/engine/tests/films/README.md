@@ -12,3 +12,8 @@ the code that reads and writes the format.
 - `properties` is the film the properties tests edit.
 - `properties-edited` is the same film with three values of its title changed
   by hand. An edited film has to list the same values as this one.
+- `keys` is the film the key tests edit. Its card starts at frame 12 of the
+  film, and its mark is inside a group that starts four frames into the card,
+  so a key at frame 0 of the mark's clock is at frame 16 of the film.
+- `keys-edited` is the same film with the plate moved by two keys and the
+  mark's turn held, keyed once more and ended later, by hand.

@@ -46,7 +46,7 @@ Open decisions. Each needs a policy first and then a regression test at the head
 - [ ] **Act on several selected clips.** A marquee can select several clips, and every edit still takes one. Decide what a move does with clips on different tracks, and what a ripple does when it meets a clip outside the selection. Deleting needs the delete edit itself, and shift-click should extend a selection. Test: one `movePlacement` over several occurrences compared with a fresh open, in [editor_placements.rs](../../../engine/tests/editor_placements.rs).
 - [ ] **Switch V1 and add a solo.** A shot has no switched-off state in the painter, so V1 has no switch. Decide whether a switched-off V1 is black or shows the tracks beneath, and whether its sound and camera cuts stay. A solo is a monitor state of the live session and is not saved. Test: picture and mix with V1 off, in [editor_tracks.rs](../../../engine/tests/editor_tracks.rs).
 - [ ] **Decide the size the preview renders at.** The preview renders the film's size and the window scales it, which is what Premiere, Resolve and Final Cut Pro do with a sequence. Zoomed in, the film shows the pixels it has. Vector and text artwork could instead be rendered at the size of the viewer on a dense display, as a design tool does. That makes the preview differ from the export in antialiasing and in any effect measured in pixels. Test: a frame rendered at twice the size against the export frame scaled up.
-- [ ] **Let a person keep working when the files change under unsaved edits.** A change on disk to any input while the draft is dirty raises a conflict, and the only way on is to discard the draft with `reload` and `discardChanges`. The harness has no button for it. A clean reload also clears the undo history. With an agent writing the files most of the time, decide between replaying the draft's edits on the new files, keeping the conflict only for the indexes the draft touched, and offering the two versions side by side. Test: an outside edit to a detail during a dirty timeline draft, in [editor_cli.rs](../../../engine/tests/editor_cli.rs).
+- [ ] **Let a person keep working when the files change under unsaved edits.** Decided in direction on November 30, 2026: the editor writes as it goes and the last writer of a value wins, as [E8](#e8--work-beside-an-agent-without-losing-work) records. What follows is the state before that. A change on disk to any input while the draft is dirty raises a conflict, and the only way on is to discard the draft with `reload` and `discardChanges`. The harness has no button for it. A clean reload also clears the undo history. With an agent writing the files most of the time, decide between replaying the draft's edits on the new files, keeping the conflict only for the indexes the draft touched, and offering the two versions side by side. Test: an outside edit to a detail during a dirty timeline draft, in [editor_cli.rs](../../../engine/tests/editor_cli.rs).
 
 - [ ] **Build direct manipulation on those commands.** Follow selection and the first persisted toggle with moving a selected 2D layer in the preview. Convert from screen through the evaluated parent transform at the chosen frame, distinguish editing a base value from setting a key, preview the gesture and commit one undo step. Drive the same sequence of intents in a windowless test before binding handles in the app.
 - [ ] **Identify the changed property or key inside an occurrence.** Use an authored identity that remains meaningful across a revision and can serve editor commands. [Review walkthrough](live-edit-demo.md)
@@ -66,7 +66,7 @@ Each milestone below ends in something a person can do in the editor that they c
 | E1 — built | Move, turn and scale a layer in the picture | The transform, and writing one value back into a detail |
 | E2 — built | Bring media in by browsing and dropping | Media placed by a row, one unit of time, and adding a row and an artwork file |
 | E3 — a first slice is built | See and change any value of a layer | One property type, one vocabulary, a version in every file |
-| E4 | Animate a value and shape its easing | One kind of key |
+| E4 — a first slice is built | Animate a value and shape its easing | One kind of key |
 | E5 — delete is built | Delete, duplicate, copy and add | Identity, and the film kept as a tree |
 | E6 | Give a clip its own look and level | Properties of a use |
 | E7 | Use a composition like any clip, and open it | A composition on any track |
@@ -84,13 +84,34 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
 | | The first slice | What it needs of the format |
 | --- | --- | --- |
 | E3 — built | An inspector with one property of each value type and the transform | Nothing new |
-| E4 | Keys on a number and a pair in today's `<animate>`: add, move and delete a key, and choose an easing from a list | Nothing new |
-| E8 | A draft saved beside the film and offered back after a crash | Nothing |
+| E4 — built | Keys on a number and a pair in today's `<animate>`: add, move and delete a key, and choose an easing from a list | Nothing new |
+| E8 | Each edit written to its file as it is made, and an outside change taken in with the pending edit made again on top of it | Nothing |
 | E5 | Duplicate a clip and add a rectangle, with ids held in the session | A layer added to a file. No id is written. |
 | E7 | A composition on V2, drawn in place, with no properties of its own | A composition row above V1 |
 | E6 | One property of a use, such as a sound's level | A new syntax under a row |
 
-- [ ] **Decide the order of the slices.** Proposed: E4, then E8, then the format proposal, then E5, E7 and E6. E3, E4 and E8 rest on a property, a value, a key and a draft, which any format of layers with named values keeps. E5, E6 and E7 are about identity, rows and what a clip holds, which is where a new format is most likely to differ, and E6 cannot be built without inventing syntax under a row. Open question for the owner of the proposal: does it change the index and how files divide a film, or only how artwork is written? If only artwork, all six can be sliced now.
+- [ ] **Decide the order of the slices.** E3 and E4 are built. Proposed for the rest: E8, then the format proposal, then E5, E7 and E6. E3, E4 and E8 rest on a property, a value, a key and an edit made again on a changed file, which any format of layers with named values keeps. E8 comes before the proposal because it says what a format has to give for a person and an agent to write the same film: an id that outlasts an outside edit, an edit that can be taken back, and rows that are edits as values are. E5, E6 and E7 are about identity, rows and what a clip holds, which is where a new format is most likely to differ, and E6 cannot be built without inventing syntax under a row. Open question for the owner of the proposal: does it change the index and how files divide a film, or only how artwork is written? If only artwork, all six can be sliced now.
+
+**What remains, as six steps.** Recorded November 30, 2026, after the slices of E3 and E4. The E numbers say what a person can do. Underneath them are fewer steps, and each is a change the later ones stand on. A slice shows a pattern on today's format. A step is where a milestone becomes whole.
+
+| Step | Underneath | A person then | Finishes |
+| --- | --- | --- | --- |
+| 1 · The files are the film | Each edit written to its file as it is made. An outside change read in, with an edit that was pending made again on what is there. History kept as edits, so it outlasts a reload. Nothing of the format. | Never saves, loses no work to a crash, and keeps working while an agent writes | The first half of E8 |
+| 2 · The format change | One vocabulary and a version in every file. Opacity as a value and alpha on a colour. One kind of key and one clock rule. The painter read through the format module, and the older reader and its JSON vocabulary retired. Converters for every film, and the names the Python SDK exposes. | Reads every value of a layer in the inspector and keys any of them. A film made before opens as it did. | E3 and E4 |
+| 3 · Identity and the film as a tree | An id on what the editor has touched. The model holds the film as a tree. The index goes behind the format module as artwork has. A writer that adds a layer to a file. | Adds a title and a shape, duplicates, copies, pastes and splits. What is selected stays selected through each. | E5 |
+| 4 · A clip with values of its own | Properties under a row. A clip with a transform or an opacity drawn apart. A mix that reads a keyed level. V1 a track like the others. | Fades a clip in, sets the level of a sound, scales a clip in the picture, and puts a composition on any track and opens it | E6 and E7 |
+| 5 · Work beside an agent | A layer found by its id after an outside edit. Rows made again as values are. A review of an outside change. | Sees what an agent changed, and takes it back as they take back their own edit | The second half of E8 |
+| 6 · Scale | An edit that rereads what it changed and not the whole film. Every cost measured on a generated long film. | Edits a film of an hour without waiting | E9 |
+
+- **Step 2 is the large one.** It shows a person nothing new on the day it lands, and steps 3 and 4 cannot be finished before it: an id, a property under a row and an opacity each need a place in a file. Steps 1 and 6 need nothing from it.
+- **How thin the slices are.** The inspector lists nine values, and a layer has many more: its size, opacity, stroke, a text's font and width, each effect. Two of the nine take keys. The editor creates a clip from a dropped file and nothing else, so a film cannot yet be started in it from an empty folder.
+- **What a person will expect that no milestone holds.** Each needs a decision before it has a place here.
+  - [ ] **A transition between two shots, and the speed of a clip.** E5 and E6 name both as not yet.
+  - [ ] **Type a text in the picture, and choose its font and size.** A copy is edited in the inspector. A font and a size are not in the table.
+  - [ ] **Snap to a neighbour.** A shot lands in the nearest gap and a drop on V1 at the nearest cut. Nothing else snaps: a dragged layer to another layer's edge, a slid clip or a dragged key to the playhead or a cut.
+  - [ ] **Change several things at once.** "Act on several selected clips" and "Change several layers at once" record the two halves.
+  - [ ] **Edit a mask, an effect and a 3D object.** "Edit masks and spatial elements directly" records it.
+  - [ ] **Cut, copy and paste, and the keys an editor has for them.** These come with step 3, and their shortcuts are not chosen.
 
 #### E1 · Move, turn and scale a layer in the picture — built
 
@@ -113,7 +134,7 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - [ ] **Move the pivot by hand.** A turn goes about the pivot the file states, which is the layer's origin unless written. The intent that moves a pivot and keeps the picture is not built.
   - [ ] **Carry a position as one number in the model.** The reader splits a position into whole pixels and a remainder for the painter. E3 rebuilds the model on properties.
   - [ ] **Measure a drag in Electron with an optimized sidecar.** The harness runs a debug sidecar, where the engine drew 7 of 30 pointer steps in 0.7 seconds. The headless numbers above are the optimized ones.
-- **Not yet:** a layer whose transform is keyed shows its outline without handles, until E4. Every handle changes `scale`; a rectangle and a text get handles for their own box in E3. A pivot is in pixels until E3.
+- **Not yet:** a layer whose scale is keyed, or whose place is keyed by grouped poses or on each axis apart, shows its outline without handles. A keyed position or rotation has handles since E4. Every handle changes `scale`; a rectangle and a text get handles for their own box in E3. A pivot is in pixels until E3.
 
 #### E2 · Bring media in by browsing and dropping — built
 
@@ -178,6 +199,7 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - The inspector stands at the right of the viewer, as in Final Cut Pro, Resolve and Figma.
   - Values are listed under a heading for each group: Layer, Transform, Compositing, Fill and Text. The table names each property's group, so the kit still knows no kind of layer. Compositing is Final Cut Pro's word for the blend mode's section. Premiere calls it Opacity and Resolve Composite.
   - Each value sits in a box of its own, with its axis letter or its unit inside. A single number takes half the width, so it lines up with the first number of a pair, as in Final Cut Pro and Figma.
+  - The window follows the system between light and dark and has no setting of its own, as Final Cut Pro, Premiere and Resolve do not: none of them follows the system. A scheme is a few greys: one for the panes, a slightly deeper one around the picture, one for controls and one for hairlines. The picture's surround follows the scheme, where the three editors keep it dark. It is the host's colour, so the engine draws only the picture and knows no scheme.
   - Setting a value writes it, also where it equals the default. A handle of E1 does the same.
   - A drag that returns to the value it began with leaves no undo step, as a layer dragged back to where it was leaves none.
 - **Waits for the format change.** These are what the full milestone says of the file, and none is built:
@@ -194,28 +216,52 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - [ ] **Put a value back to its default.** An edit sets a value and none clears it, so `rotation="0"` stays written. Open decision: a clear on a double click, as in Resolve, or in a menu.
   - [ ] **Give a shape without a fill one.** `fill="none"` is held, and the inspector cannot set it.
   - [ ] **Set alpha by hand.** The colour well keeps the alpha a colour has. A new alpha is typed as `#rrggbbaa`.
-  - [ ] **Show a keyed value at the playhead.** It says "Keyed" and shows no number, until E4.
   - [ ] **Show the values of a clip.** With a clip selected the inspector is empty, until E6.
   - [ ] **Hold the index to the same rule.** The editor writes rows and an index header as text when it brings media in, and names the extension of an artwork file. The row grammar and the ripple rules share one file.
   - [ ] **Drive the colour picker in a test.** The Electron test types a colour. The system picker is not driven.
   - [ ] **Measure a step of a dragged number.** Each step rereads the film, as a step of a handle does. This joins E9.
 - **The full milestone,** for when the format has changed: a person reads every value a layer has. `opacity` is an attribute, every colour may carry alpha and every file states a version. The reader goes from the file to the model through the table, and the inspector lists every row of it. [Decision 2](../../../rfcs/0012-authoring-model.md#decision-2--values-and-properties) · [Decision 6](../../../rfcs/0012-authoring-model.md#decision-6--the-source-text)
 
-#### E4 · Animate a value and shape its easing
+#### E4 · Animate a value and shape its easing — a first slice is built
 
-- **A person can** switch keys on for a value, move the playhead and change the value in the pane or by a handle, which sets a key there. Keys show as marks under the clip. A key is dragged in time and deleted. The easing between two keys is chosen as linear, hold or steps, or shaped as a curve in a graph.
-- **In the file** every keyed value is written one way, under the name of the value it belongs to.
+- **A person can** give a layer's position or rotation keys from the inspector. The key button beside the value sets a key at the playhead. From then on the inspector shows the value at the playhead, and a typed number, a dragged number or a handle in the picture sets a key there. The button is filled on a key and hollow off one, and a click adds a key or takes away the one under the playhead. Between two keys they choose the easing of that stretch from a list: linear, hold, ease in, ease out, or ease in and out. The timeline shows a row for each keyed value under the clip of the selected layer, with a mark for each key. A mark is pressed to park the playhead on it, dragged to another frame, and deleted. Each of these is one undo step. Save writes the artwork file, which changes by those keys. [Requests](../../../rfcs/0008-editor-session.md#keying-a-value)
+- **In the file** nothing is new. A key is a `<key>` of the `<animate>` track that already held it. A position's keys are `translate-x` and `translate-y`, counted from the position the layer states. [XML](sequence-xml.md#layer-and-group-transforms)
 - **Underneath:**
-  - One key type and one easing type. The nine key mechanisms of today become this one, and a converter rewrites existing films. [Decision 2](../../../rfcs/0012-authoring-model.md#decision-2--values-and-properties)
-  - One rule for every clock: a layer reads the clock of its parent, a `<video>` included. [Decision 6](../../../rfcs/0012-authoring-model.md#decision-6--the-source-text)
-  - A pair keyed whole or split. A gesture on a keyed value takes a key at the playhead.
-  - A request that samples a value's curve, for the graph.
-  - The name that replaces `<animate attributeName>`, which is still open.
-- **Not yet:** a bounce or an elastic as one easing, repeating, and a position that follows a drawn path.
-- **Done when:**
-  - Every frame of every example is the same before and after its conversion.
-  - A headless test adds a key, moves it and changes its easing, and compares sampled values with a fresh open.
-  - The Electron test keys a move across two frames and plays it.
+  - The model: a key, an easing, the named easings, the value keys give at a frame, and an edit that names every key of a property. The painter draws by the model's curve, so the number shown is the one drawn. [Code and tests](../../../engine/src/model.rs)
+  - The format module reads a track as keys of the property it moves, and writes an edit to keys as the difference: a value or an easing changed in place, a key put in beside its neighbours as they are written, a key taken out. A value that takes keys gets its tracks under the layer, and one that gives them up loses them. [Code and tests](../../../engine/src/project/xml/authored.rs)
+  - The clock of a layer against the film's, so a host names a key by a frame of the film. [Code](../../../engine/src/editor/geometry.rs)
+  - `setKeyed`, `moveKey`, `removeKey` and `setEasing`, and `setProperty` and the handles of E1 set a key where a value is keyed. [Code](../../../engine/src/editor/properties.rs)
+  - In the kit: the key button and the easing list of a row, the list asked again as the playhead moves, and key marks on the timeline that follow the pointer. [Pane](../../../host/kit/src/view/properties-pane.ts) · [Timeline](../../../host/kit/src/timeline/index.ts)
+- **Done:**
+  - A headless test switches keys on, sets a second key, eases the first and moves the second, and matches the list of the same film written by hand at six frames, through undo, redo, save and reopen. Its film starts its card twelve frames in and keeps a layer in a group that starts later, so the frames of the film and of the layer differ. [Headless tests](../../../engine/tests/editor_keys.rs) · [Films](../../../engine/tests/films/README.md)
+  - The picture is read on each key, half way between and with the stretch held. A handle sets a key on a keyed position. A wrong request is refused with a code and a reason, and the revision stays.
+  - The Electron test keys a move across twelve frames from the inspector, reads it in the preview, eases and holds it, drags a key later on the timeline, deletes it, plays the move, moves a keyed text by its handles, and compares the saved file with the original changed by those keys only. [Electron test](../../../host/test/electron-keys.cjs)
+  - Every key this reader gives, in every artwork file of the examples, has the frame and the value the painter's reader gives. [Test](../../../engine/src/project/xml/authored.rs)
+- **Decided while building.** Each follows the editors named, and can be reopened.
+  - One button adds a key at the playhead and takes away the one under it, as the keyframe button of Final Cut Pro, Premiere and Resolve does. Removing the last key leaves its value for every frame. Option-click takes every key away, where Premiere has a stopwatch for it.
+  - A new key takes the easing of the key before it, so a held stretch that is split stays held. After Effects and Premiere give a new key the default instead.
+  - A key moved onto another replaces it, as in Premiere and After Effects, and a key may pass another.
+  - The easing belongs to the key a stretch leaves, as the file states it. The inspector lists the easing of the stretch the playhead is in. The three eases are the curves CSS gives those names.
+  - Switching keys on keeps the `position` a layer states and counts its keys from there, so the file changes by the keys alone.
+  - A press on a key mark parks the playhead on the key, as a click on a keyframe does in Premiere and Resolve.
+- **Waits for the format change.** These are what the full milestone says of the file, and none is built:
+  - [ ] **One kind of key.** A position is still two tracks counted from the layer's position, and the nine key mechanisms of today are still nine. The converter that rewrites existing films comes with it.
+  - [ ] **The name that replaces `<animate attributeName>`.** It is still open.
+  - [ ] **One rule for every clock.** A `<video>` still reads the clock of its shot from inside a timed group.
+  - [ ] **A steps easing, a bounce and an elastic.** A file has linear, hold and a cubic curve.
+- **Short of the plan:**
+  - [ ] **Shape a curve in a graph.** A curve of one's own is kept and listed as "Custom". The request takes any cubic. The graph, and the request that samples a curve for it, are not built.
+  - [ ] **Key a scale.** The painter takes a keyed scale above zero only, and a file states it as one factor or as two. A keyed scale is read and left alone.
+  - [ ] **Edit a position keyed on each axis apart, or by `<motion>`.** Each is read and left alone, and the layer has no handles. A pair is keyed whole.
+  - [ ] **Drag a key inside an opened clip.** The marks that follow the pointer are on the rows under a clip in the film. Inside a clip the timeline still shows the file's own tracks, which are pressed and not dragged.
+  - [ ] **Hold several keys, and copy them.** One key is held at a time. A drag moves one key of one property.
+  - [ ] **Step to the next and the last key.** A press on a mark goes to its key. There is no key for it.
+  - [ ] **Show the picture while a key is dragged.** The mark follows the pointer and the picture changes when it is let go.
+  - [ ] **Set a key where the layer does not show.** It is refused, and the inspector then shows the value nearest to the playhead.
+  - [ ] **Keep a layer written in one tag when its keys go.** A layer that was `<rect/>` is left as an opening and a closing tag.
+  - [ ] **Hold a thin layer by its middle.** A press on a layer a few pixels tall holds a side, since a side is nearer than the middle. This is E1's, found here.
+  - [ ] **Measure a key set and a list asked while playing.** Each edit rereads the film, as every edit does. This joins E9.
+- **The full milestone,** for when the format has changed: a person shapes the easing between two keys as a curve in a graph. Every keyed value is written one way, under the name of the value it belongs to. One key type and one easing type replace the nine mechanisms, and a converter rewrites existing films. A layer reads the clock of its parent, a `<video>` included. A pair is keyed whole or split. Not yet then: a bounce or an elastic as one easing, repeating, and a position that follows a drawn path. Done when every frame of every example is the same before and after its conversion. [Decision 2](../../../rfcs/0012-authoring-model.md#decision-2--values-and-properties) · [Decision 6](../../../rfcs/0012-authoring-model.md#decision-6--the-source-text)
 
 #### E5 · Delete, duplicate, copy and add — delete is built
 
@@ -259,12 +305,25 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
 
 #### E8 · Work beside an agent without losing work
 
-- **A person can** keep working when an agent changes the files under an unsaved edit. They see what the agent changed, and accept or reject it. The editor gives the agent the selection and the playhead. After a crash the unsaved edit is offered back.
+- **A person can** edit a film that an agent is writing at the same time, and never saves. Each edit is in its file as soon as it is made. A change from outside shows at once. Where both changed the same value, the later one stands. They see what the agent changed and take it back as they take back an edit of their own. The editor gives the agent the selection and the playhead. After a crash nothing is lost but a gesture that was in the hand.
+- **Direction, from the owner, November 30, 2026.** A product on this engine saves by itself. A person's edits and an agent's edits to the files are both the way to work, and neither waits for the other. So the editor does not keep a draft to be saved and does not stop at a conflict: it writes as it goes and the last writer of a value wins. This replaces the draft saved beside the film and offered back after a crash, which an editor that writes as it goes does not need.
 - **Underneath:**
-  - A conflict kept to the things both sides touched, found by id.
-  - A review of an outside change, built on the damage report.
-  - A draft saved beside the film, and history that survives a reload.
-- **Done when:** an outside edit to another layer during a dirty draft leaves the draft open, a rejected outside edit restores the files, and a draft is recovered after the sidecar is ended.
+  - The session writes each history entry to disk when it is made: a typed value at once, and a gesture or a dragged number when it ends. This is the default of the session, so no host can leave it out. A host that wants a Save command asks for it and gets today's draft and today's conflict.
+  - An outside change is read in whenever it arrives. An edit that was pending then, in the hand or not yet written, is made again on the new text, through the format module that made it the first time. An edit names a layer and a value, so it changes those bytes and leaves what the agent wrote. An edit whose layer is gone is dropped, and the person is told.
+  - The order is the order in which writes reach the disk. No clock is compared: two clocks disagree, and a file's time is coarse.
+  - History holds edits and what each replaced, in place of copies of files. An undo makes the earlier value again on the text as it is now, so it takes back the person's edit and leaves an agent's later work.
+  - A write replaces a file whole and at once, so an agent never reads half of one.
+- **What this asks of the format.** These go to the review of the format proposal.
+  - An id on a layer and a row, so an edit finds its layer after an agent has added or moved another. A place among siblings does not survive that.
+  - An edit for each thing that can be taken back: a value cleared to its default, and a layer put back where one was removed.
+  - Rows changed by edits, as values are. Today the editor rewrites the text of an index itself, so a row edit cannot be made again on a changed index.
+- **Open decisions:**
+  - [ ] **How long a write waits.** At once after each history entry, or after a pause of a fraction of a second so a burst is one write. Final Cut Pro writes as it goes and has no Save. Resolve calls the same thing Live Save. Figma sends each change as it is made.
+  - [ ] **What an undo does to a value an agent has changed since.** Make the earlier value again, which takes back the agent's change to that value, or skip the entry. Figma skips nothing and makes the earlier value again.
+  - [ ] **What stands in for "revert to saved".** With no Save there is no saved state to return to. Final Cut Pro has only undo. A version kept at each open is a second answer.
+  - [ ] **Whether an agent's change is one step a person can take back.** It needs the text before the change, which the session has only for files it had read.
+- **First slice:** the session writes as it goes, and the harness shows that it has in place of a Save button. An outside change to an artwork file during a gesture or a dragged number ends it and makes the edit again on the new text. History entries of values and keys are edits and outlast an outside change. Entries of rows, of a removed layer and of dropped media are still copies of files, and are dropped when a file they hold changes outside.
+- **Done when:** an outside edit to another layer of the same file during a drag leaves both changes in the file, an outside edit to the same value after the person's edit is the value that stands, an undo after an outside edit takes back the person's value and leaves the agent's, and a session ended without notice leaves every finished edit on disk.
 
 #### E9 · Edit a long film
 

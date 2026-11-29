@@ -3,9 +3,15 @@
 //! A pane lists what the table says a layer has and what its file states of
 //! each. A value is set by name. Neither side knows how the file spells it:
 //! the editor asks the format for the layer and hands it an edit.
-use super::{Draft, EditResult, EditorError, EditorSession, LayerRef, Target};
+use super::{
+    Draft, EditResult, EditorError, EditorSession, LayerRef, Target,
+    geometry::{self, LayerClock},
+};
 use crate::{
-    model::{Address, Edit, LayerKind, Node, PropertyId, Stated, Value, ValueType, property_named},
+    model::{
+        Address, EASINGS, Easing, Edit, Key, LayerKind, Node, Property, PropertyId, Stated, Value,
+        ValueType, property_named, with_key,
+    },
     project::{Drafts, artwork},
 };
 use serde::Serialize;
@@ -23,11 +29,15 @@ pub struct PropertyState {
     #[serde(rename = "type")]
     pub kind: ValueType,
     /// `written` where the file states the value and `default` where it
-    /// states none. `keyed` where it changes over time and `held` where it
-    /// cannot be read or set here: neither has a value, and neither can be set.
+    /// states none. `keyed` where it changes over time: the value is the one
+    /// at the frame asked for, and setting it sets a key there. `held` where
+    /// it cannot be read or set here, which has no value.
     pub state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub value: Option<Json>,
+    /// The keys of a keyed value, in the order of their frames.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<KeyState>,
     /// Why a held value is held.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -44,6 +54,30 @@ pub struct PropertyState {
     pub keyable: bool,
 }
 
+/// One key as a host sees it.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KeyState {
+    /// The frame of the film at which this use of the layer shows the key.
+    /// It may lie outside the film, where the use is cut short of it.
+    pub frame: i64,
+    pub value: Json,
+    /// How the value leaves for the next key: a name from the list, or
+    /// `{"cubic": [x1, y1, x2, y2]}`.
+    pub easing: Json,
+}
+
+/// What `properties` answers.
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PropertyList {
+    /// The frame of the film the values are read at.
+    pub frame: u32,
+    /// The easings a key may be given by name.
+    pub easings: Vec<&'static str>,
+    pub layers: Vec<LayerProperties>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LayerProperties {
@@ -57,6 +91,8 @@ pub struct LayerProperties {
 pub(super) struct Scrub {
     layer: LayerRef,
     property: PropertyId,
+    /// The frame of the film the run sets the value at.
+    frame: u32,
     /// The revision the last step left. Any other edit ends the run.
     revision: u64,
     /// The working text when the run began.
@@ -69,7 +105,7 @@ fn refused(code: &'static str, message: impl Into<String>) -> EditorError {
     EditorError::new(code, message)
 }
 
-fn described(node: &Node) -> Vec<PropertyState> {
+fn described(node: &Node, clock: &LayerClock, frame: u32) -> Vec<PropertyState> {
     node.values
         .iter()
         .map(|(id, stated)| {
@@ -77,8 +113,24 @@ fn described(node: &Node) -> Vec<PropertyState> {
             let (state, value, reason) = match stated {
                 Stated::Written(value) => ("written", Some(value.wire()), None),
                 Stated::Default(value) => ("default", Some(value.wire()), None),
-                Stated::Keyed => ("keyed", None, None),
+                // Where the layer does not show, the value it is nearest to.
+                Stated::Keyed(_) => (
+                    "keyed",
+                    stated.at(clock.nearest(frame)).map(|value| value.wire()),
+                    None,
+                ),
                 Stated::Held(reason) => ("held", None, Some(reason.clone())),
+            };
+            let keys = match stated {
+                Stated::Keyed(keys) => keys
+                    .iter()
+                    .map(|key| KeyState {
+                        frame: i64::from(key.frame) + clock.offset,
+                        value: key.value.wire(),
+                        easing: key.easing.wire(),
+                    })
+                    .collect(),
+                _ => Vec::new(),
             };
             PropertyState {
                 name: property.name,
@@ -86,6 +138,7 @@ fn described(node: &Node) -> Vec<PropertyState> {
                 kind: property.kind,
                 state,
                 value,
+                keys,
                 reason,
                 default: property.default.value().wire(),
                 range: property.range,
@@ -98,6 +151,86 @@ fn described(node: &Node) -> Vec<PropertyState> {
         .collect()
 }
 
+/// The edit that gives a property `value` at `local` of the layer's clock:
+/// for every frame where it has one value, and as a key where it is keyed. A
+/// new key leaves as the key before it does.
+pub(super) fn edit_at(
+    layer: &LayerRef,
+    property: PropertyId,
+    stated: &Stated,
+    local: u32,
+    value: Value,
+) -> Edit {
+    let node = Address::place(&layer.layers);
+    let Stated::Keyed(keys) = stated else {
+        return Edit::Set {
+            node,
+            property,
+            value,
+        };
+    };
+    let easing = keys
+        .iter()
+        .rfind(|key| key.frame <= local)
+        .map_or(Easing::Linear, |key| key.easing);
+    Edit::Keys {
+        node,
+        property,
+        keys: with_key(
+            keys,
+            Key {
+                frame: local,
+                value,
+                easing,
+            },
+        ),
+    }
+}
+
+/// One property of one layer, as a request about its keys finds it.
+struct Found {
+    file: PathBuf,
+    property: &'static Property,
+    stated: Stated,
+    clock: LayerClock,
+}
+
+impl Found {
+    fn keys(&self) -> Result<&[Key], EditorError> {
+        match &self.stated {
+            Stated::Keyed(keys) => Ok(keys),
+            Stated::Held(reason) => Err(refused("notEditable", reason.clone())),
+            _ => Err(refused(
+                "notKeyed",
+                format!("{} is not keyed", self.property.name),
+            )),
+        }
+    }
+
+    /// The frame of the layer's clock a key at `frame` of the film is at.
+    fn local(&self, frame: i64) -> Result<u32, EditorError> {
+        u32::try_from(frame - self.clock.offset).map_err(|_| {
+            refused(
+                "invalidFrame",
+                format!("frame {frame} is before the layer's clock starts"),
+            )
+        })
+    }
+
+    /// The key at `frame` of the film.
+    fn key(&self, frame: i64) -> Result<&Key, EditorError> {
+        let local = self.local(frame)?;
+        self.keys()?
+            .iter()
+            .find(|key| key.frame == local)
+            .ok_or_else(|| {
+                refused(
+                    "unknownKey",
+                    format!("{} has no key at frame {frame}", self.property.name),
+                )
+            })
+    }
+}
 impl EditorSession {
     /// The artwork file a layer is written in, by the definition its use places.
     pub(super) fn artwork_of(&self, layer: &LayerRef) -> Result<(String, PathBuf), EditorError> {
@@ -128,48 +261,257 @@ impl EditorSession {
         Ok((file, node))
     }
 
-    /// The properties of `layer`, or of each selected layer. A layer that is
-    /// not written in an artwork file has none to list and is left out.
+    /// The clock of a layer against the film's.
+    pub(super) fn clock_of(&self, layer: &LayerRef) -> Result<LayerClock, EditorError> {
+        geometry::layer_clock(self.project(), self.inspection(), layer)
+            .ok_or_else(|| refused("invalidTarget", "unknown layer"))
+    }
+
+    /// The properties of `layer`, or of each selected layer, with each value
+    /// as it is at `frame`. A layer that is not written in an artwork file
+    /// has none to list and is left out.
     pub(super) fn properties(
         &self,
         layer: Option<LayerRef>,
-    ) -> Result<Vec<LayerProperties>, EditorError> {
+        frame: u32,
+    ) -> Result<PropertyList, EditorError> {
+        self.frame_in_project(frame)?;
         let listed = |layer: &LayerRef| {
             let (_, node) = self.authored_layer(layer)?;
-            Ok(LayerProperties {
+            let clock = self.clock_of(layer)?;
+            Ok::<_, EditorError>(LayerProperties {
                 layer: layer.clone(),
                 kind: node.kind,
-                properties: described(&node),
+                properties: described(&node, &clock, frame),
             })
         };
-        if let Some(layer) = layer {
-            if !self.valid_target(&Target::Layer {
-                layer: layer.clone(),
-            }) {
-                return Err(refused("invalidTarget", "unknown target"));
+        let layers = match layer {
+            Some(layer) => {
+                if !self.valid_target(&Target::Layer {
+                    layer: layer.clone(),
+                }) {
+                    return Err(refused("invalidTarget", "unknown target"));
+                }
+                vec![listed(&layer)?]
             }
-            return Ok(vec![listed(&layer)?]);
-        }
-        Ok(self
-            .selections
-            .iter()
-            .filter_map(|target| match target {
-                Target::Layer { layer } => listed(layer).ok(),
-                _ => None,
-            })
-            .collect())
+            None => self
+                .selections
+                .iter()
+                .filter_map(|target| match target {
+                    Target::Layer { layer } => listed(layer).ok(),
+                    _ => None,
+                })
+                .collect(),
+        };
+        Ok(PropertyList {
+            frame,
+            easings: EASINGS.iter().map(|(name, _)| *name).collect(),
+            layers,
+        })
     }
 
-    /// Give one property of one layer a value, as one edit. With `continues`,
-    /// the edit joins the run of changes to the same property before it, and
-    /// the whole run is one step of history.
+    fn found(&self, layer: &LayerRef, name: &str) -> Result<Found, EditorError> {
+        let Some(property) = property_named(name) else {
+            return Err(refused(
+                "unknownProperty",
+                format!("no property is named {name}"),
+            ));
+        };
+        if !self.valid_target(&Target::Layer {
+            layer: layer.clone(),
+        }) {
+            return Err(refused("invalidTarget", "unknown target"));
+        }
+        let (file, node) = self.authored_layer(layer)?;
+        let Some(stated) = node.stated(property.id).cloned() else {
+            return Err(refused(
+                "unknownProperty",
+                format!("the layer has no {name}"),
+            ));
+        };
+        Ok(Found {
+            file,
+            property,
+            stated,
+            clock: self.clock_of(layer)?,
+        })
+    }
+
+    /// Make one edit to an artwork file, as one step of history.
+    fn edit_artwork(&mut self, file: PathBuf, edit: Edit) -> Result<EditResult, EditorError> {
+        let bytes = self
+            .working
+            .get(&file)
+            .ok_or_else(|| refused("notEditable", "the artwork file is not part of the edit"))?;
+        let text = artwork::apply(bytes, &[edit])
+            .map_err(|error| refused("invalidValue", format!("{error:#}")))?;
+        let mut files = Drafts::clone(&self.working);
+        files.insert(file, text.into());
+        let draft: Draft = Arc::new(files);
+        if draft == self.working {
+            return Ok(self.result(None));
+        }
+        let previous = Arc::clone(&self.working);
+        let transition = self.install_edit(draft)?;
+        self.undo.push(previous);
+        self.redo.clear();
+        Ok(self.result(Some(transition)))
+    }
+
+    /// Switch the keys of a property on or off. Switched on, it takes one
+    /// key at `frame` with the value it has. Switched off, it keeps the
+    /// value it has at `frame` for every frame, and its keys go.
+    pub(super) fn set_keyed(
+        &mut self,
+        layer: LayerRef,
+        name: &str,
+        keyed: bool,
+        frame: u32,
+    ) -> Result<EditResult, EditorError> {
+        self.frame_in_project(frame)?;
+        let found = self.found(&layer, name)?;
+        let node = Address::place(&layer.layers);
+        let property = found.property.id;
+        let edit = match (&found.stated, keyed) {
+            (Stated::Held(reason), _) => return Err(refused("notEditable", reason.clone())),
+            (Stated::Keyed(_), true) | (Stated::Written(_) | Stated::Default(_), false) => {
+                return Ok(self.result(None));
+            }
+            (Stated::Written(value) | Stated::Default(value), true) => {
+                if !found.property.keyable {
+                    return Err(refused("notEditable", format!("{name} cannot be keyed")));
+                }
+                let Some(local) = found.clock.local(frame) else {
+                    return Err(refused(
+                        "notEditable",
+                        format!("the layer does not show at frame {frame}"),
+                    ));
+                };
+                Edit::Keys {
+                    node,
+                    property,
+                    keys: vec![Key {
+                        frame: local,
+                        value: value.clone(),
+                        easing: Easing::Linear,
+                    }],
+                }
+            }
+            (Stated::Keyed(_), false) => Edit::Set {
+                node,
+                property,
+                value: found
+                    .stated
+                    .at(found.clock.nearest(frame))
+                    .expect("a keyed value has a key"),
+            },
+        };
+        self.edit_artwork(found.file, edit)
+    }
+
+    /// Move the key at `frame` of the film to `to`. A key that stands there
+    /// is replaced, as it is in Premiere and After Effects.
+    pub(super) fn move_key(
+        &mut self,
+        layer: LayerRef,
+        name: &str,
+        frame: i64,
+        to: i64,
+    ) -> Result<EditResult, EditorError> {
+        let found = self.found(&layer, name)?;
+        let key = found.key(frame)?.clone();
+        let to = found.local(to)?;
+        if to == key.frame {
+            return Ok(self.result(None));
+        }
+        let rest: Vec<Key> = found
+            .keys()?
+            .iter()
+            .filter(|other| other.frame != key.frame)
+            .cloned()
+            .collect();
+        let edit = Edit::Keys {
+            node: Address::place(&layer.layers),
+            property: found.property.id,
+            keys: with_key(&rest, Key { frame: to, ..key }),
+        };
+        self.edit_artwork(found.file, edit)
+    }
+
+    /// Take the key at `frame` of the film away. The last key of a value
+    /// leaves the value it held, for every frame.
+    pub(super) fn remove_key(
+        &mut self,
+        layer: LayerRef,
+        name: &str,
+        frame: i64,
+    ) -> Result<EditResult, EditorError> {
+        let found = self.found(&layer, name)?;
+        let key = found.key(frame)?.clone();
+        let rest: Vec<Key> = found
+            .keys()?
+            .iter()
+            .filter(|other| other.frame != key.frame)
+            .cloned()
+            .collect();
+        let node = Address::place(&layer.layers);
+        let property = found.property.id;
+        let edit = if rest.is_empty() {
+            Edit::Set {
+                node,
+                property,
+                value: key.value,
+            }
+        } else {
+            Edit::Keys {
+                node,
+                property,
+                keys: rest,
+            }
+        };
+        self.edit_artwork(found.file, edit)
+    }
+
+    /// Choose how the value leaves the key at `frame` of the film.
+    pub(super) fn set_easing(
+        &mut self,
+        layer: LayerRef,
+        name: &str,
+        frame: i64,
+        wire: &Json,
+    ) -> Result<EditResult, EditorError> {
+        let wrong = |reason: String| refused("invalidValue", reason);
+        let Some(easing) = Easing::from_wire(wire) else {
+            let names: Vec<&str> = EASINGS.iter().map(|(name, _)| *name).collect();
+            return Err(wrong(format!(
+                "an easing is one of {}, or a cubic of four numbers",
+                names.join(", ")
+            )));
+        };
+        easing.check().map_err(wrong)?;
+        let found = self.found(&layer, name)?;
+        let key = found.key(frame)?.clone();
+        let edit = Edit::Keys {
+            node: Address::place(&layer.layers),
+            property: found.property.id,
+            keys: with_key(found.keys()?, Key { easing, ..key }),
+        };
+        self.edit_artwork(found.file, edit)
+    }
+
+    /// Give one property of one layer a value, as one edit. A keyed property
+    /// takes it as a key at `frame`. With `continues`, the edit joins the run
+    /// of changes to the same property before it, and the whole run is one
+    /// step of history.
     pub(super) fn set_property(
         &mut self,
         layer: LayerRef,
         name: &str,
         wire: &Json,
         continues: bool,
+        frame: u32,
     ) -> Result<EditResult, EditorError> {
+        self.frame_in_project(frame)?;
         let Some(property) = property_named(name) else {
             return Err(refused(
                 "unknownProperty",
@@ -188,25 +530,31 @@ impl EditorSession {
             return Err(refused("invalidTarget", "unknown target"));
         }
         let (file, node) = self.authored_layer(&layer)?;
-        let began = match node.stated(property.id) {
-            None => {
-                return Err(refused(
-                    "unknownProperty",
-                    format!("the layer has no {name}"),
-                ));
-            }
-            Some(Stated::Keyed) => {
-                return Err(refused(
-                    "notEditable",
-                    format!("{name} is keyed, and keys cannot be edited here yet"),
-                ));
-            }
-            Some(Stated::Held(reason)) => return Err(refused("notEditable", reason.clone())),
-            Some(Stated::Written(value) | Stated::Default(value)) => value.clone(),
+        let Some(stated) = node.stated(property.id).cloned() else {
+            return Err(refused(
+                "unknownProperty",
+                format!("the layer has no {name}"),
+            ));
         };
+        // A key is set on the layer's own clock, which runs while it shows.
+        let local = match &stated {
+            Stated::Held(reason) => return Err(refused("notEditable", reason.clone())),
+            Stated::Keyed(_) => self.clock_of(&layer)?.local(frame).ok_or_else(|| {
+                refused(
+                    "notEditable",
+                    format!("the layer does not show at frame {frame}"),
+                )
+            })?,
+            Stated::Written(_) | Stated::Default(_) => 0,
+        };
+        let began = stated.at(local).expect("a value that is not held");
         let now = self.viewer.snapshot.revision;
         let joins = |run: &Scrub| {
-            continues && run.layer == layer && run.property == property.id && run.revision == now
+            continues
+                && run.layer == layer
+                && run.property == property.id
+                && run.frame == frame
+                && run.revision == now
         };
         let run = self.scrub.take().filter(joins);
         let draft: Draft = match &run {
@@ -214,11 +562,7 @@ impl EditorSession {
             // then, as a pointer returned to where a drag began leaves it.
             Some(run) if run.began == value => Arc::clone(&run.origin),
             _ => {
-                let edit = Edit::Set {
-                    node: Address::place(&layer.layers),
-                    property: property.id,
-                    value,
-                };
+                let edit = edit_at(&layer, property.id, &stated, local, value);
                 let bytes = self.working.get(&file).expect("the layer was read from it");
                 let text = match artwork::apply(bytes, &[edit]) {
                     Ok(text) => text,
@@ -261,6 +605,7 @@ impl EditorSession {
             self.scrub = Some(Scrub {
                 layer,
                 property: property.id,
+                frame,
                 revision: self.viewer.snapshot.revision,
                 origin,
                 began,

@@ -215,6 +215,8 @@ export function createTimelineControls(controller: TimelineController) {
       button.style.height = row.height + 'px';
       button.style.paddingLeft = (10 + 12 * row.depth) + 'px';
       button.dataset.kind = row.kind;
+      // The frames its key marks are drawn at, for a test and for a reader that cannot see the plot.
+      if (row.kind === 'property') button.dataset.keys = row.keys.map(key => key.at ?? key.frame).join(' ');
       button.dataset.trackEditable = String(!!row.track?.editable);
       button.dataset.trackDisabled = String(row.track?.enabled === false);
       if (row.expandable) button.setAttribute('aria-expanded', String(row.expanded));

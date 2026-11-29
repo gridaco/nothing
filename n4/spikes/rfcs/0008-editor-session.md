@@ -37,8 +37,12 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `handleAt` | Supply `revision`, `frame`, `point` and `pixel`. Return `handle`: what the pointer would hold of the selected layer, or null. `hoverAt` reports the same in the state's `handle`. |
 | `beginTransform`, `updateTransform`, `finishTransform`, `cancelTransform` | Begin with a `revision`, `frame`, `point` and `pixel`. State then carries `transform`. Each update sends the current `revision`, a `point` and an optional `constrain`. Finish leaves one history entry. Cancel puts the layer back. [Moving, turning and scaling a layer](#moving-turning-and-scaling-a-layer) |
 | `transformLayer` | Supply `revision`, `frame`, a `layer` and a `matrix`: a change in the pixels of the picture, as two affine rows. Apply it to the layer as one history entry. Return state and damage. |
-| `properties` | Supply `revision` and optionally a `layer`. Return `layers`: for that layer, or for each selected layer, its `kind` and every property of that kind with what its file states. A layer that is not written in an artwork file is left out. [Reading and setting a value](#reading-and-setting-a-value) |
-| `setProperty` | Supply `revision`, a `layer`, a `property` by name and a `value`. Set it as one history entry. With `continues`, the edit joins the run of changes to the same property before it, and the run is one entry. Return state and damage. |
+| `properties` | Supply `revision` and optionally a `layer` and a `frame`. Return `layers`: for that layer, or for each selected layer, its `kind` and every property of that kind with what its file states. A keyed value is read at `frame`, or at the playhead. Also return that `frame` and the `easings` a key takes by name. A layer that is not written in an artwork file is left out. [Reading and setting a value](#reading-and-setting-a-value) |
+| `setProperty` | Supply `revision`, a `layer`, a `property` by name and a `value`. Set it as one history entry. A keyed property takes the value as a key at `frame`, or at the playhead. With `continues`, the edit joins the run of changes to the same property before it, and the run is one entry. Return state and damage. |
+| `setKeyed` | Supply `revision`, a `layer`, a `property` and `keyed`. With `true` the property takes one key at `frame`, or at the playhead, with the value it has. With `false` it keeps the value it has there for every frame and its keys go. Return state and damage. [Keying a value](#keying-a-value) |
+| `moveKey` | Supply `revision`, a `layer`, a `property`, the `frame` of a key and the frame `to` move it to, both in frames of the film. A key that stands there is replaced. Return state and damage. |
+| `removeKey` | Supply `revision`, a `layer`, a `property` and the `frame` of a key. The last key leaves its value for every frame. Return state and damage. |
+| `setEasing` | Supply `revision`, a `layer`, a `property`, the `frame` of a key and an `easing`: how the value goes from that key to the next. Return state and damage. |
 | `listMedia` | Return `items`: the compositions, the artwork and the media under the opened folder. Each has a `source`, which is its path from that folder as a row names it, a `name`, a `kind` of `composition`, `artwork`, `movie`, `image` or `sound`, and where known its `frames`, its `size` and whether a movie has `sound`. [Bringing media in](#bringing-media-in) |
 | `importMedia` | Supply `files` by their full paths. Copy each beside the film, or with `link` name it where it is. Return the `sources` they are listed at. Nothing in the film changes. |
 | `landMedia` | Supply `revision` and a drop: a `source`, a `frame`, and the `track` or the `point` in the picture it was let go over. Optionally a `scope`, an `edit` of `insert` or `overwrite`, and a `length`. Return the `rows` the drop would add and the artwork file it `creates`. Nothing changes. |
@@ -215,10 +219,10 @@ The table is short on purpose. It holds one property of each value type and the 
 | --- | --- | --- | --- |
 | `written` | states the value | that value | yes |
 | `default` | states none | the default | yes, which writes it |
-| `keyed` | changes it over time | none | not until keys are edited |
+| `keyed` | changes it over time, through `keys` | the value at the frame asked for | yes, as a key at that frame |
 | `held` | cannot be read or set here, and `reason` says why | none | no |
 
-A `held` value is one the reader cannot make out, a copy with named spans, a shape with no fill, or the place of a layer that follows a point of a text. The handles of a layer use the same states: a layer is moved, turned and scaled only while its five transform values are each `written` or `default`.
+A `held` value is one the reader cannot make out, a copy with named spans, a shape with no fill, the place of a layer that follows a point of a text, or a value keyed in a way this editor does not edit yet. The handles of a layer use the same states: a layer is moved, turned and scaled while none of its five transform values is `held`, and a handle sets a key on a value that is `keyed`.
 
 **What `setProperty` refuses.** The revision stays in each case.
 
@@ -226,7 +230,7 @@ A `held` value is one the reader cannot make out, a copy with named spans, a sha
 | --- | --- |
 | `unknownProperty` | No property has the name, or the layer's kind does not have it |
 | `invalidValue` | The value is of another type, out of range, not one of the choices, or cannot be written, such as a colour with alpha on a text |
-| `notEditable` | The value is `keyed` or `held`, or the layer is not written in an artwork file |
+| `notEditable` | The value is `held`, the layer is not written in an artwork file, or the value is `keyed` and the layer does not show at the frame |
 | `invalidTarget` | The layer is not in the working revision |
 
 A value equal to the one the layer has changes nothing and returns no damage.
@@ -235,7 +239,33 @@ A value equal to the one the layer has changes nothing and returns no damage.
 
 **What a host draws.** One field for each type, and nothing for a kind of layer: a number is typed, or dragged sideways as Premiere, Resolve and Figma change one, and a colour is picked or typed. The kit's pane shows the number under the pointer at once and sends it as a step of a run, with one step on its way and the newest waiting behind it. The picture follows the engine. [Pane](../host/kit/src/view/properties-pane.ts) · [Fields](../host/kit/src/view/property-fields.ts)
 
-**Where the format is.** The editor does not know how a file spells a property. It asks the format for a layer as the model sees it and hands it an edit: set a value, or remove a layer. The gestures, `remove` and the file a drop creates go the same way. [The layers](0012-authoring-model.md#layers-that-outlast-a-format) · [Format module](../engine/src/project/xml/authored.rs) · [The check that keeps it so](../engine/tests/format_seam.rs)
+**Where the format is.** The editor does not know how a file spells a property. It asks the format for a layer as the model sees it and hands it an edit: set a value, give a value its keys, or remove a layer. The gestures, `remove` and the file a drop creates go the same way. [The layers](0012-authoring-model.md#layers-that-outlast-a-format) · [Format module](../engine/src/project/xml/authored.rs) · [The check that keeps it so](../engine/tests/format_seam.rs)
+
+### Keying a value
+
+A value that can be keyed has one value for every frame, or keys. This is a first slice: `position` and `rotation` take keys, written in the `<animate>` tracks a file has today. [Keys and easing in the model](../engine/src/model.rs) · [Requests](../engine/src/editor/properties.rs) · [Headless tests](../engine/tests/editor_keys.rs) · [Electron test](../host/test/electron-keys.cjs) · [What is next](../docs/research/video-editor/toolings.md#e4--animate-a-value-and-shape-its-easing--a-first-slice-is-built)
+
+**A key** is a frame, a value and an easing: how the value goes from this key to the next. The value holds before the first key and after the last. A keyed property lists its `keys` in the order of their frames.
+
+**Frames are frames of the film.** A layer keeps its keys on its own clock, which a use starts at its in-point and each `span` on the way down to the layer starts again. A host does not need that clock. `properties` gives each key the frame of the film at which this use of the layer shows it, and `moveKey`, `removeKey` and `setEasing` name a key by that frame. A key may lie outside the film, where its use is cut short of it. A key is set only at a frame where the layer shows.
+
+**An easing** is a name from `easings`, or `{"cubic": [x1, y1, x2, y2]}` for a curve of one's own, with the control points of `cubic-bezier` in CSS and each from 0 to 1. The names are `linear`, `hold`, `ease-in`, `ease-out` and `ease-in-out`. The three eases are curves with the control points CSS gives those names. The painter draws by the same curve the editor samples.
+
+**Setting a value where it is keyed** sets a key at the frame. A key that stands there takes the value and keeps its easing. A new key takes the easing of the key before it, so a held stretch stays held. A handle in the picture does the same: a move of a layer whose position is keyed sets a position key at the playhead, and leaves its other values as they are. A run of changes at one frame is one history entry, and a run that returns to the value it began with leaves no key and no entry.
+
+**What these requests refuse.** The revision stays in each case.
+
+| Code | When |
+| --- | --- |
+| `notEditable` | The property takes no keys, the value is `held`, or `setKeyed` or `setProperty` names a frame at which the layer does not show |
+| `notKeyed` | `moveKey`, `removeKey` or `setEasing` names a property that is not keyed |
+| `unknownKey` | No key of the property is at `frame` |
+| `invalidFrame` | `to` is before the layer's clock starts |
+| `invalidValue` | The easing is no name of the list and no curve, or a control point is outside 0 to 1 |
+
+Switching on what is keyed, or off what is not, changes nothing.
+
+**What a host draws.** The kit's pane puts a key button beside a value that can be keyed, as Final Cut Pro, Premiere and Resolve do. It is filled where the playhead is on a key and hollow where it is not. A click adds a key at the playhead or takes away the one that stands there, and with Option takes every key away. Between two keys the pane lists the easing of that stretch. The value shown is the one at the playhead: the viewer asks for the list again when the playhead moves under a keyed value, one question at a time while the film plays. The timeline draws a row for each keyed property under the clip of the selected layer, with a mark for each key. A press on a mark parks the playhead on it and holds the key. A drag moves the mark with the pointer at once and tells the engine where it was let go. Delete takes a held key away. [Pane](../host/kit/src/view/properties-pane.ts) · [Timeline](../host/kit/src/timeline/index.ts)
 
 ## History and writeback
 

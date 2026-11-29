@@ -213,13 +213,28 @@ export type EditorCommand =
   | { op: 'cancelTransform'; revision: number }
   /** A change in the pixels of the picture, applied to one layer as one edit. */
   | { op: 'transformLayer'; revision: number; frame: number; layer: LayerRef; matrix: AffineRows }
-  /** What each selected layer has, or what `layer` has: every property of its kind, with the value its file states. */
-  | { op: 'properties'; revision: number; layer?: LayerRef }
   /**
-   * Give one property of one layer a value as one edit. With `continues` the edit joins the run of
-   * changes to the same property before it, so a number that is dragged leaves one history entry.
+   * What each selected layer has, or what `layer` has: every property of its kind, with the value
+   * its file states. A keyed value is read at `frame`, or at the playhead.
    */
-  | { op: 'setProperty'; revision: number; layer: LayerRef; property: string; value: PropertyValue; continues?: boolean }
+  | { op: 'properties'; revision: number; layer?: LayerRef; frame?: number }
+  /**
+   * Give one property of one layer a value as one edit. A keyed property takes it as a key at
+   * `frame`, or at the playhead. With `continues` the edit joins the run of changes to the same
+   * property before it, so a number that is dragged leaves one history entry.
+   */
+  | { op: 'setProperty'; revision: number; layer: LayerRef; property: string; value: PropertyValue; continues?: boolean; frame?: number }
+  /**
+   * Switch the keys of one property on or off. Switched on, it takes one key at `frame` with the
+   * value it has. Switched off, it keeps the value it has at `frame`, and its keys go.
+   */
+  | { op: 'setKeyed'; revision: number; layer: LayerRef; property: string; keyed: boolean; frame?: number }
+  /** Move the key at `frame` of the film to `to`. A key that stands there is replaced. */
+  | { op: 'moveKey'; revision: number; layer: LayerRef; property: string; frame: number; to: number }
+  /** Take the key at `frame` of the film away. The last key leaves its value for every frame. */
+  | { op: 'removeKey'; revision: number; layer: LayerRef; property: string; frame: number }
+  /** Choose how a value leaves the key at `frame` of the film for the next one. */
+  | { op: 'setEasing'; revision: number; layer: LayerRef; property: string; frame: number; easing: KeyEasing }
   /** The compositions, the artwork and the media under the opened folder. */
   | { op: 'listMedia' }
   /** Make files from outside the film placeable. Each is copied beside the film, or with `link` named where it is. */
@@ -244,6 +259,18 @@ export type PropertyType = 'number' | 'pair' | 'colour' | 'text' | 'choice';
 /** A number, two numbers, a colour as `#rrggbb` or `#rrggbbaa`, or a text or a choice as a string. */
 export type PropertyValue = number | [number, number] | string;
 
+/** An easing by a name the `properties` reply lists, or a curve of one's own as `cubic-bezier` of CSS. */
+export type KeyEasing = string | { cubic: [number, number, number, number] };
+
+/** One key of a keyed value. */
+export interface PropertyKey {
+  /** The frame of the film at which this use of the layer shows the key. It may lie outside the film. */
+  frame: number;
+  value: PropertyValue;
+  /** How the value leaves for the next key. */
+  easing: KeyEasing;
+}
+
 /**
  * One property of a layer: what it is and what the layer's file states of it. A host draws a
  * field for the `type` and needs to know nothing of the layer's kind or of how a file writes it.
@@ -255,10 +282,13 @@ export interface LayerProperty {
   type: PropertyType;
   /**
    * `written` where the file states the value and `default` where it states none. `keyed` where
-   * it changes over time and `held` where it cannot be read or set: neither has a value.
+   * it changes over time: the value is the one at the frame asked for, and setting it sets a key
+   * there. `held` where it cannot be read or set, which has no value.
    */
   state: 'written' | 'default' | 'keyed' | 'held';
   value?: PropertyValue;
+  /** The keys of a keyed value, in the order of their frames. */
+  keys?: PropertyKey[];
   /** Why a held value is held. */
   reason?: string;
   default: PropertyValue;
@@ -277,6 +307,15 @@ export interface LayerProperties {
   layer: LayerRef;
   kind: string;
   properties: LayerProperty[];
+}
+
+/** What `properties` answers. */
+export interface PropertyList {
+  /** The frame of the film the values are read at. */
+  frame: number;
+  /** The easings a key may be given by name. */
+  easings: string[];
+  layers: LayerProperties[];
 }
 
 export type MediaKind = 'composition' | 'artwork' | 'movie' | 'image' | 'sound';
@@ -334,12 +373,13 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'hitTest' ? { hits: LayerRef[]; indeterminate: boolean; obstruction?: LayerRef; fallbackPlacement?: string } :
   Op extends 'layerGeometry' ? LayerGeometry :
   Op extends 'handleAt' ? { handle: EditorHandle | null } :
-  Op extends 'properties' ? { layers: LayerProperties[] } :
+  Op extends 'properties' ? PropertyList :
   Op extends 'listMedia' ? { items: MediaItem[] } :
   Op extends 'importMedia' ? { sources: string[] } :
   Op extends 'landMedia' ? MediaLanding :
   Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
-    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'setProperty' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
+    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
+    'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;
 
