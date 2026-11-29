@@ -1,6 +1,6 @@
 # RFC 0012 — The authoring model under the editor
 
-**Status** — The six decisions and the answers to the [questions](#questions-to-settle) were accepted November 29, 2026, with the recommended defaults. One name is still open: what `<animate attributeName>` becomes. The first milestone is built: a layer is moved, turned and scaled in the picture through the transform of decision 1. [What it built and where it stops short](../docs/research/video-editor/toolings.md#e1--move-turn-and-scale-a-layer-in-the-picture--built)
+**Status** — The six decisions and the answers to the [questions](#questions-to-settle) were accepted November 29, 2026, with the recommended defaults. One name is still open: what `<animate attributeName>` becomes. The first milestone is built: a layer is moved, turned and scaled in the picture through the transform of decision 1. [What it built and where it stops short](../docs/research/video-editor/toolings.md#e1--move-turn-and-scale-a-layer-in-the-picture--built) On November 30, 2026 the plan changed: the format is expected to change more than once, so each later milestone is built as a first slice on today's format, behind [layers that outlast a format](#layers-that-outlast-a-format), and the changes to the format these decisions call for wait for that change.
 
 N4 has never shipped a film format. The editor has so far rewritten lines of an index. The next step writes inside artwork: a position, a rotation, a colour, a key. Every such edit passes through the layer model, so the model has to be right first. This proposal records what a review of the model found, and proposes six decisions. The transform gets the most room, because it is the one value that is authored in one form and drawn in another.
 
@@ -280,6 +280,31 @@ Ids are not required, so a film written by hand stays short. This is [question 4
 - **Every file states a version:** `composition 1 fps 24/1 size 960x540`, and `<sequence version="1">`.
 - **A name shared with SVG means what it means in SVG.** `<animate attributeName>` holds keys in another shape than SMIL and should be renamed. This is [question 5](#questions-to-settle).
 
+## Layers that outlast a format
+
+The format of a film will change, and more than once. The decisions above say what a film is made of. This section says where each part of that lives, so that a change of format is a change to one module.
+
+| Layer | Knows | Changes when |
+| --- | --- | --- |
+| The model | Kinds of layer, value types, the property table, what a file states of a property, addresses and edits | A concept changes |
+| The format | Which element is which kind, which attribute holds which property, how a value is written, which defaults are left out, where each thing is in the text | The format changes |
+| The editor core | What a gesture or a typed value means, as edits | An editing rule changes |
+| The wire and the kit | A property's description and its typed value, and one field for each value type | A value type is added |
+
+- **The format is three functions.** `read` gives an artwork file as the model sees it. `apply` changes the text by a list of edits and leaves every other byte. `create` writes a new file. A new format replaces these and keeps their shape. They are a module and not a trait, because one format is read at a time. [Model](../engine/src/model.rs) · [Format](../engine/src/project/xml/authored.rs)
+- **A property is a row of the table.** The editor names it by what it is. Its name is the name on the wire, in the pane and, today, in the file, as decision 6 says. Only the format writes that spelling, and a test holds the two names equal until a format chooses otherwise.
+- **The model holds typed values and the format owns their grammar.** `#rrggbbaa`, `120 80` and a scale written as one factor are the format's.
+- **What a file states is one of four things:** a written value, the default, keys, or a value held with a reason. The format decides what keys look like, so the kind of key can change without the editor changing.
+- **The editor core never touches the text of artwork.** The gestures of E1, the removal of a layer and the file a drop creates go through edits. A check reads the source and fails when the editor spells a property or an element, or when anything but the format parses artwork. [Check](../engine/tests/format_seam.rs)
+- **An address is the model's.** It is a layer's place among its siblings today and its id once the format writes one. Only the format turns it into a place in a text.
+- **Tests are split by what a change of format rewrites.** The tests beside the format compare bytes and are rewritten with it. The tests of the editor ask through its requests and open films that are files, which a converter reaches. [Films](../engine/tests/films/README.md)
+
+What this does not cover:
+
+- **The index.** The row grammar and the ripple and overwrite rules are in one file, and the editor writes rows as text when it brings media in. It gets the same split when rows gain ids and properties.
+- **The painter's reader.** The painter is still fed by the older reader, which turns XML into the JSON vocabulary. It is replaced when the format changes, since it would be rewritten then anyway. Until then a test holds the two readers to the same values on every example.
+- **Another kind of format.** A film that is a script, a node graph or a binary store changes the model too.
+
 ## Order of work
 
 No decision is built on its own. Each lands inside a milestone that ends in something a person can do in the editor, and only as far as that milestone needs. [Editing milestones](../docs/research/video-editor/toolings.md#editing-milestones)
@@ -290,8 +315,8 @@ No decision is built on its own. Each lands inside a milestone that ends in some
 | 6 · The source text: positions kept | E1, built | The file changes by the values that moved |
 | 6 · Media placed by a row, frames only | E2, built | Bring media in by browsing and dropping |
 | 6 · One clock rule | E4 | A value is keyed on the clock of its parent |
-| 2 · Values and the property table | E3 | See and change any value of a layer |
-| 6 · One vocabulary and a version | E3 | A value has one name wherever it is written |
+| 2 · Values and the property table | E3, a first slice built | See and change a value of a layer |
+| 6 · One vocabulary and a version | With the format change | A value has one name wherever it is written |
 | 2 · One kind of key | E4 | Animate a value and shape its easing |
 | 5 · Identity | E5 | A selection stays on the same thing through an edit |
 | 3 · The film kept as a tree | E5 | Delete, duplicate, copy and add |
@@ -305,7 +330,7 @@ No decision is built on its own. Each lands inside a milestone that ends in some
 | The transform rules hold | [0012-transform-check.py](0012-transform-check.py), and the same properties in Rust beside [the values and the reading back](../engine/src/editor/transform.rs) |
 | An edit in the picture lands where the pointer is | [A headless edit](../engine/tests/editor_transform.rs) on a turned child of a scaled group, compared with the matrix asked for |
 | A converted film is the same film | Every frame of Signal Atlas before and after conversion |
-| A property edit changes only its value | The bytes of a detail before and after, outside the value. Checked for the transform in [the attribute writer](../engine/src/project/xml/site.rs) and the headless tests. |
+| A property edit changes only its value | The bytes of a detail before and after, outside the value. Checked in [the format module](../engine/src/project/xml/authored.rs) and [the writer under it](../engine/src/project/xml/site.rs). |
 | An id survives a move | A selection held across a slide, a reorder and an outside edit |
 
 ## Questions to settle

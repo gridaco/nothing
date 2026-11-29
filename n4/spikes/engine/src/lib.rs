@@ -8,6 +8,7 @@ pub mod graphics;
 pub mod host;
 pub mod inspect;
 mod media;
+pub mod model;
 mod plan;
 pub mod preview;
 mod project;

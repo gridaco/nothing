@@ -6,19 +6,12 @@ use super::{
     Draft, EditResult, EditorError, EditorSession, EditorState, LayerRef, Target,
     transform::{Affine, Values},
 };
-use crate::project::{Drafts, artwork};
+use crate::{
+    model::{Address, Edit, Node, PropertyId, Stated, Value},
+    project::{Drafts, artwork},
+};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
-
-/// A layer with keys on one of these has no handles until keys can be edited.
-const KEYED: [&str; 6] = [
-    "translate-x",
-    "translate-y",
-    "rotation",
-    "scale",
-    "scale-x",
-    "scale-y",
-];
 
 /// How near the pointer has to come, in screen pixels.
 const CORNER: f64 = 7.;
@@ -104,42 +97,31 @@ fn refused(reason: impl Into<String>) -> EditorError {
     EditorError::new("notTransformable", reason)
 }
 
-fn pair(text: Option<&String>, name: &str, default: [f64; 2]) -> Result<[f64; 2], EditorError> {
-    let Some(text) = text else {
-        return Ok(default);
-    };
-    let values: Vec<f64> = text
-        .split_ascii_whitespace()
-        .filter_map(|part| part.parse().ok())
-        .collect();
-    match values.as_slice() {
-        [x, y] if x.is_finite() && y.is_finite() => Ok([*x, *y]),
-        [both] if name == "scale" && both.is_finite() => Ok([*both; 2]),
-        _ => Err(refused(format!("cannot read {name}={text:?}"))),
+/// The one value a layer has for `id`, or why its handles cannot change it.
+fn constant(node: &Node, id: PropertyId) -> Result<&Value, EditorError> {
+    match node.stated(id) {
+        Some(Stated::Written(value) | Stated::Default(value)) => Ok(value),
+        // TODO(editor): A keyed transform takes a key at the playhead once keys
+        // are one kind of thing. Until then it has no handles.
+        Some(Stated::Keyed) => Err(refused(
+            "the layer's place is keyed, and keys cannot be edited here yet",
+        )),
+        Some(Stated::Held(reason)) => Err(refused(reason.clone())),
+        None => Err(refused("the layer has no place of its own")),
     }
 }
 
-fn number(text: Option<&String>, name: &str) -> Result<f64, EditorError> {
-    match text {
-        None => Ok(0.),
-        Some(text) => text
-            .trim()
-            .parse()
-            .ok()
-            .filter(|value: &f64| value.is_finite())
-            .ok_or_else(|| refused(format!("cannot read {name}={text:?}"))),
+fn pair(node: &Node, id: PropertyId) -> Result<[f64; 2], EditorError> {
+    match constant(node, id)? {
+        Value::Pair(pair) => Ok(*pair),
+        _ => Err(refused("the layer's place is not two numbers")),
     }
 }
 
-/// A value as a file states it: no more decimals than it needs, and no negative zero.
-pub(super) fn written(value: f64, unit: f64) -> String {
-    let rounded = (value * unit).round() / unit + 0.;
-    let text = format!("{rounded:.4}");
-    let text = text.trim_end_matches('0').trim_end_matches('.');
-    if text == "-0" {
-        "0".into()
-    } else {
-        text.into()
+fn number(node: &Node, id: PropertyId) -> Result<f64, EditorError> {
+    match constant(node, id)? {
+        Value::Number(number) => Ok(*number),
+        _ => Err(refused("the layer's turn is not a number")),
     }
 }
 
@@ -182,30 +164,27 @@ impl Subject {
         [along(edge[0], left, right), along(edge[1], top, bottom)]
     }
 
-    /// The attributes that differ from what the file says, as text.
-    fn changes(&self, next: Values) -> Vec<(&'static str, String)> {
+    /// An edit for each value that differs from what the file says.
+    fn changes(&self, next: Values) -> Vec<Edit> {
         let was = self.values;
         let differs = |a: f64, b: f64, unit: f64| (a - b).abs() * unit > 0.5;
+        let set = |property, value| Edit::Set {
+            node: Address::place(&self.layer.layers),
+            property,
+            value,
+        };
         let mut changes = Vec::new();
         if (0..2).any(|axis| differs(next.position[axis], was.position[axis], PLACE)) {
-            changes.push((
-                "position",
-                format!(
-                    "{} {}",
-                    written(next.position[0], PLACE),
-                    written(next.position[1], PLACE)
-                ),
-            ));
+            changes.push(set(PropertyId::Position, Value::Pair(next.position)));
         }
         if differs(next.rotation, was.rotation, ANGLE) {
-            changes.push(("rotation", written(next.rotation, ANGLE)));
+            changes.push(set(PropertyId::Rotation, Value::Number(next.rotation)));
         }
         if differs(next.skew, was.skew, ANGLE) {
-            changes.push(("skew", written(next.skew, ANGLE)));
+            changes.push(set(PropertyId::Skew, Value::Number(next.skew)));
         }
         if (0..2).any(|axis| differs(next.scale[axis], was.scale[axis], FACTOR)) {
-            let [x, y] = next.scale.map(|v| written(v, FACTOR));
-            changes.push(("scale", if x == y { x } else { format!("{x} {y}") }));
+            changes.push(set(PropertyId::Scale, Value::Pair(next.scale)));
         }
         changes
     }
@@ -221,39 +200,15 @@ impl EditorSession {
     }
 
     fn subject(&self, frame: u32, layer: &LayerRef) -> Result<Subject, EditorError> {
-        let document = &self.viewer.snapshot.document;
-        let file = self
-            .inspection()
-            .placement(&layer.occurrence)
-            .and_then(|placement| placement.definition.as_deref())
-            .and_then(|key| document.detail_source(key))
-            .filter(|file| file.extension().is_some_and(|ext| ext == "xml"))
-            .ok_or_else(|| refused("the layer is not written in an artwork file"))?
-            .to_path_buf();
-        let bytes = self
-            .working
-            .get(&file)
-            .ok_or_else(|| refused("the artwork file is not part of the edit"))?;
-        let text = artwork::layer(bytes, &layer.layers).map_err(EditorError::operation)?;
-        // TODO(editor): A keyed transform takes a key at the playhead once keys
-        // are one kind of thing. Until then it has no handles.
-        if text.keyed.iter().any(|name| KEYED.contains(&name.as_str()))
-            || text.parts.iter().any(|part| part == "motion")
-        {
-            return Err(refused(
-                "the layer's place is keyed, and keys cannot be edited here yet",
-            ));
-        }
-        if text.parts.iter().any(|part| part == "text-anchor") {
-            return Err(refused("the layer follows a point of a text"));
-        }
-        let read = |name: &str| text.attributes.get(name);
+        let (file, node) = self
+            .authored_layer(layer)
+            .map_err(|error| refused(error.message))?;
         let values = Values {
-            position: pair(read("position"), "position", [0.; 2])?,
-            pivot: pair(read("pivot"), "pivot", [0.; 2])?,
-            rotation: number(read("rotation"), "rotation")?,
-            skew: number(read("skew"), "skew")?,
-            scale: pair(read("scale"), "scale", [1.; 2])?,
+            position: pair(&node, PropertyId::Position)?,
+            pivot: pair(&node, PropertyId::Pivot)?,
+            rotation: number(&node, PropertyId::Rotation)?,
+            skew: number(&node, PropertyId::Skew)?,
+            scale: pair(&node, PropertyId::Scale)?,
         };
         let geometry = self.geometry(frame, layer)?;
         let (Some(rows), Some(bounds)) = (geometry.local_to_composition, geometry.local_bounds)
@@ -517,12 +472,7 @@ impl EditorSession {
         let bytes = origin
             .get(&subject.file)
             .ok_or_else(|| refused("the artwork file is not part of the edit"))?;
-        let pairs: Vec<_> = changes
-            .iter()
-            .map(|(name, value)| (*name, value.as_str()))
-            .collect();
-        let text = artwork::set_attributes(bytes, &subject.layer.layers, &pairs)
-            .map_err(EditorError::operation)?;
+        let text = artwork::apply(bytes, &changes).map_err(EditorError::operation)?;
         let mut files = Drafts::clone(origin);
         files.insert(subject.file.clone(), text.into());
         Ok(Arc::new(files))
@@ -633,16 +583,6 @@ impl EditorSession {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_written_value_has_no_more_decimals_than_it_needs() {
-        assert_eq!(written(12.5, PLACE), "12.5");
-        assert_eq!(written(30., ANGLE), "30");
-        assert_eq!(written(-0.004, PLACE), "0");
-        assert_eq!(written(-3.256, PLACE), "-3.26");
-        assert_eq!(written(0.33333, FACTOR), "0.3333");
-        assert_eq!(written(1200., PLACE), "1200");
-    }
 
     #[test]
     fn a_scale_stays_off_zero_on_the_side_it_came_from() {

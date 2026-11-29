@@ -1,6 +1,7 @@
 import type { EditorState, MediaItem, MediaPicture, ViewerBridge } from '@n4/host-kit/types';
 import { mountViewer } from '@n4/host-kit/viewer';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
+import { mountPropertiesPane } from '@n4/host-kit/properties';
 import { formatElapsedTime, magneticEditing, trackEditing } from '@n4/host-kit/timeline';
 import { createIcons, Pause, Play, Redo2, RotateCw, Save, Share, Undo2 } from 'lucide';
 import { mountPanelDivider } from './panel-divider.ts';
@@ -35,10 +36,12 @@ const save = document.querySelector<HTMLButtonElement>('[data-role=save]')!;
 const timelineRoot = document.querySelector<HTMLElement>('[data-role=timeline-root]')!;
 const mediaRoot = document.querySelector<HTMLElement>('[data-role=media-pane]')!;
 const mediaDivider = document.querySelector<HTMLElement>('[data-role=media-divider]')!;
+const propertiesRoot = document.querySelector<HTMLElement>('[data-role=properties-pane]')!;
+const propertiesDivider = document.querySelector<HTMLElement>('[data-role=properties-divider]')!;
 const stage = document.querySelector<HTMLElement>('[data-role=viewer-stage]')!;
 const layout = document.body;
 const lengthOf = (property: string) => parseFloat(getComputedStyle(layout).getPropertyValue(property));
-// The timeline takes what the picture can spare, and the browser what the viewer can spare.
+// The timeline takes what the picture can spare, and the browser and the inspector what the viewer can spare.
 const dividers = [
   mountPanelDivider(layout, document.querySelector<HTMLElement>('[data-role=timeline-divider]')!, {
     property: '--timeline-height', pane: timelineRoot, axis: 'height', after: true,
@@ -49,6 +52,11 @@ const dividers = [
     property: '--media-width', pane: mediaRoot, axis: 'width', after: false,
     min: () => lengthOf('--media-min-width'),
     max: () => Math.max(lengthOf('--media-min-width'), mediaRoot.clientWidth + stage.clientWidth - lengthOf('--stage-min-width')),
+  }),
+  mountPanelDivider(layout, propertiesDivider, {
+    property: '--inspector-width', pane: propertiesRoot, axis: 'width', after: true,
+    min: () => lengthOf('--inspector-min-width'),
+    max: () => Math.max(lengthOf('--inspector-min-width'), propertiesRoot.clientWidth + stage.clientWidth - lengthOf('--stage-min-width')),
   }),
 ];
 window.addEventListener('pagehide', () => { for (const dispose of dividers) dispose(); }, { once: true });
@@ -136,6 +144,12 @@ async function mount() {
     });
     const media = mountMediaPane(mediaRoot, named, diagnostic);
     window.addEventListener('pagehide', () => media.dispose(), { once: true });
+  }
+  if (viewer.properties) {
+    // The kit lists what the selected layer has and draws a field for each. This only gives it room.
+    propertiesRoot.hidden = propertiesDivider.hidden = false;
+    const properties = mountPropertiesPane(propertiesRoot, viewer.properties, diagnostic);
+    window.addEventListener('pagehide', () => properties.dispose(), { once: true });
   }
   if (viewer.editor) {
     undo.onclick = () => { void viewer.editor!.undo().catch(diagnostic); };

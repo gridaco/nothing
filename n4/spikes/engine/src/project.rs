@@ -20,7 +20,7 @@ pub use rows::{
     leaf_name, move_placement, move_to_track, place_rows, remove_rows, reorder_placement,
     ripple_trim, roll_cut, set_track_enabled, trim_placement, trim_start, written,
 };
-pub(crate) use xml::site as artwork;
+pub(crate) use xml::authored as artwork;
 
 /// Unsaved text of index and detail files, by the path the reader opens each at.
 pub type Drafts = BTreeMap<PathBuf, std::sync::Arc<[u8]>>;

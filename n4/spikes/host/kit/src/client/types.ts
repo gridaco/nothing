@@ -213,6 +213,13 @@ export type EditorCommand =
   | { op: 'cancelTransform'; revision: number }
   /** A change in the pixels of the picture, applied to one layer as one edit. */
   | { op: 'transformLayer'; revision: number; frame: number; layer: LayerRef; matrix: AffineRows }
+  /** What each selected layer has, or what `layer` has: every property of its kind, with the value its file states. */
+  | { op: 'properties'; revision: number; layer?: LayerRef }
+  /**
+   * Give one property of one layer a value as one edit. With `continues` the edit joins the run of
+   * changes to the same property before it, so a number that is dragged leaves one history entry.
+   */
+  | { op: 'setProperty'; revision: number; layer: LayerRef; property: string; value: PropertyValue; continues?: boolean }
   /** The compositions, the artwork and the media under the opened folder. */
   | { op: 'listMedia' }
   /** Make files from outside the film placeable. Each is copied beside the film, or with `link` named where it is. */
@@ -231,6 +238,46 @@ export type EditorCommand =
   | { op: 'save'; revision: number }
   | { op: 'reload'; revision: number; discardChanges?: boolean }
   | { op: 'render'; revision: number; frame: number; points?: [number, number][] };
+
+export type PropertyType = 'number' | 'pair' | 'colour' | 'text' | 'choice';
+
+/** A number, two numbers, a colour as `#rrggbb` or `#rrggbbaa`, or a text or a choice as a string. */
+export type PropertyValue = number | [number, number] | string;
+
+/**
+ * One property of a layer: what it is and what the layer's file states of it. A host draws a
+ * field for the `type` and needs to know nothing of the layer's kind or of how a file writes it.
+ */
+export interface LayerProperty {
+  name: string;
+  /** The part of a pane it is listed under, such as `transform`. A group's properties come together. */
+  group: string;
+  type: PropertyType;
+  /**
+   * `written` where the file states the value and `default` where it states none. `keyed` where
+   * it changes over time and `held` where it cannot be read or set: neither has a value.
+   */
+  state: 'written' | 'default' | 'keyed' | 'held';
+  value?: PropertyValue;
+  /** Why a held value is held. */
+  reason?: string;
+  default: PropertyValue;
+  /** The least and the most a number, or either number of a pair, may be. */
+  range?: [number, number];
+  /** What a number counts: `px` or `deg`. A factor has none. */
+  unit?: string;
+  /** The words of a choice. */
+  choices?: string[];
+  /** A text that may run over several lines. */
+  lines?: boolean;
+  keyable: boolean;
+}
+
+export interface LayerProperties {
+  layer: LayerRef;
+  kind: string;
+  properties: LayerProperty[];
+}
 
 export type MediaKind = 'composition' | 'artwork' | 'movie' | 'image' | 'sound';
 
@@ -287,11 +334,12 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'hitTest' ? { hits: LayerRef[]; indeterminate: boolean; obstruction?: LayerRef; fallbackPlacement?: string } :
   Op extends 'layerGeometry' ? LayerGeometry :
   Op extends 'handleAt' ? { handle: EditorHandle | null } :
+  Op extends 'properties' ? { layers: LayerProperties[] } :
   Op extends 'listMedia' ? { items: MediaItem[] } :
   Op extends 'importMedia' ? { sources: string[] } :
   Op extends 'landMedia' ? MediaLanding :
   Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
-    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
+    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'setProperty' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;
 

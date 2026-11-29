@@ -11,6 +11,8 @@
     "./timeline-view": "./src/view/timeline.ts",
     "./media": "./src/view/media-pane.ts",
     "./media.css": "./src/view/media.css",
+    "./properties": "./src/view/properties-pane.ts",
+    "./properties.css": "./src/view/properties.css",
     "./viewer": "./src/view/viewer.ts",
     "./preview": "./src/view/preview.ts",
     "./electron-main": "./src/electron/main.ts",

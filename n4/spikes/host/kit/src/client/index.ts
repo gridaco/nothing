@@ -210,6 +210,7 @@ function validateEditorResult(
     case 'updateTransform':
     case 'cancelTransform':
     case 'transformLayer':
+    case 'setProperty':
     case 'placeMedia':
     case 'remove':
     case 'undo':
@@ -227,6 +228,13 @@ function validateEditorResult(
       break;
     case 'handleAt':
       valid = result.handle === null || object(result.handle) && typeof result.handle.kind === 'string';
+      break;
+    case 'properties':
+      valid = Array.isArray(result.layers) && result.layers.every(listed =>
+        object(listed) && layerRef(listed.layer) && typeof listed.kind === 'string' &&
+        Array.isArray(listed.properties) && listed.properties.every(property =>
+          object(property) && typeof property.name === 'string' && typeof property.type === 'string' &&
+          typeof property.state === 'string'));
       break;
     case 'listMedia':
       valid = Array.isArray(result.items) && result.items.every(item =>

@@ -1,0 +1,224 @@
+/*
+ * The properties pane: the values of the selected layer under a heading for
+ * each group. A name stands to the left of its value, and each value sits in
+ * a box of its own, with its axis letter or its unit inside. A number takes
+ * half the width, so it lines up with the first number of a pair.
+ * A host sets the colours with the --n4-properties-* properties.
+ */
+.n4-properties {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--n4-properties-pane, #18181b);
+  color: var(--n4-properties-text, #e4e4e7);
+  font: 12px system-ui, sans-serif;
+}
+
+.n4-properties-header {
+  display: flex;
+  flex: none;
+  align-items: baseline;
+  gap: 6px;
+  height: 30px;
+  padding: 7px 12px 0;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.n4-properties-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.n4-properties-kind {
+  flex: none;
+  color: var(--n4-properties-muted, #a1a1aa);
+  font-weight: 400;
+}
+
+.n4-properties-list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding: 0 0 16px;
+}
+
+.n4-properties-empty {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--n4-properties-muted, #a1a1aa);
+}
+
+.n4-properties-section {
+  padding: 4px 0 10px;
+}
+
+.n4-properties-heading {
+  margin: 0;
+  padding: 10px 12px 6px;
+  color: var(--n4-properties-text, #e4e4e7);
+  font: inherit;
+  font-weight: 600;
+}
+
+.n4-property {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 3px 12px;
+}
+
+.n4-property:has(textarea) {
+  align-items: start;
+}
+
+.n4-property:has(textarea) .n4-property-name {
+  padding-top: 5px;
+}
+
+.n4-property-name {
+  overflow: hidden;
+  color: var(--n4-properties-muted, #a1a1aa);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Two columns of boxes. A pair takes one each, and anything but a number takes both. */
+.n4-property-field {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  min-width: 0;
+}
+
+.n4-property-field > :is(textarea, select, input[type="text"], .n4-property-wide, .n4-property-note) {
+  grid-column: 1 / -1;
+}
+
+.n4-property-box,
+.n4-property :is(textarea, select),
+.n4-property-field > input[type="text"] {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 24px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background-color: var(--n4-properties-field, var(--n4-properties-control, #27272a));
+  color: inherit;
+  font: inherit;
+}
+
+.n4-property-box {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
+}
+
+.n4-property-box:hover,
+.n4-property :is(textarea, select):hover,
+.n4-property-field > input[type="text"]:hover {
+  background-color: var(--n4-properties-control-hover, #323236);
+}
+
+.n4-property-box:focus-within,
+.n4-property :is(textarea, select):focus,
+.n4-property-field > input[type="text"]:focus {
+  border-color: var(--n4-properties-accent, #aad2f5);
+  outline: none;
+}
+
+/* What a box holds has no box of its own. */
+.n4-property-box input[type="text"] {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  outline: none;
+}
+
+.n4-property :is(textarea, select),
+.n4-property-field > input[type="text"] {
+  width: 100%;
+  padding: 3px 7px;
+}
+
+.n4-property textarea {
+  resize: vertical;
+  min-height: 52px;
+  line-height: 1.35;
+}
+
+.n4-property select {
+  appearance: none;
+  padding-right: 22px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 7px center;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.n4-property-axis,
+.n4-property-unit {
+  flex: none;
+  color: var(--n4-properties-muted, #a1a1aa);
+  font-size: 11px;
+  pointer-events: none;
+}
+
+/* A number is dragged sideways to change it, and clicked to type. */
+.n4-property-number {
+  cursor: ew-resize;
+}
+
+.n4-property-number:focus {
+  cursor: text;
+}
+
+.n4-properties[data-scrubbing] {
+  cursor: ew-resize;
+  user-select: none;
+}
+
+.n4-properties[data-scrubbing] .n4-property-box {
+  cursor: ew-resize;
+}
+
+.n4-property-well {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: -3px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  cursor: pointer;
+}
+
+.n4-property-well::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.n4-property-well::-webkit-color-swatch {
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 3px;
+}
+
+/* A value the file leaves out is the layer's own default, and is drawn quieter. */
+.n4-property[data-state="default"] :is(input[type="text"], textarea, select) {
+  color: var(--n4-properties-muted, #a1a1aa);
+}
+
+.n4-property-note {
+  padding: 4px 0;
+  color: var(--n4-properties-muted, #a1a1aa);
+  font-style: italic;
+}

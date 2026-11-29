@@ -1,5 +1,5 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
-import type { EditorCommand, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument } from '../client/types.ts';
+import type { EditorCommand, EditorState, LayerProperties, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyValue, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
@@ -10,6 +10,7 @@ import { PreviewViewport } from './viewport.ts';
 import { gestureMatrix, handleCursor, type Matrix } from './transform-preview.ts';
 import { guessedLanding, landedGhosts, pictureBox, trackDrop } from './media-drop.ts';
 import type { MediaSource } from './media-pane.ts';
+import type { PropertyRun, PropertySource } from './properties-pane.ts';
 
 /** `level` counts screen pixels for one picture pixel, so one is true size. */
 export interface PreviewZoom { level: number; fitted: boolean }
@@ -66,7 +67,7 @@ type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'beginMarquee' | 'updateMarquee' | 'finishMarquee' | 'cancelMarquee' | 'hoverAt' | 'clearHover' |
-    'beginTransform' | 'updateTransform' | 'finishTransform' | 'cancelTransform' | 'placeMedia' | 'remove'
+    'beginTransform' | 'updateTransform' | 'finishTransform' | 'cancelTransform' | 'setProperty' | 'placeMedia' | 'remove'
 }>;
 
 function mountDocument(
@@ -85,6 +86,11 @@ function mountDocument(
   /** Told when what the film can place may have changed. */
   const mediaListeners = new Set<() => void>();
   const mediaChanged = () => { for (const listener of mediaListeners) listener(); };
+  /** Told when the selection or a value of a layer may have changed. */
+  const propertyListeners = new Set<() => void>();
+  let propertiesOf: string | undefined;
+  /** Values being dragged. One busy span covers each run. */
+  let scrubs = 0;
   // A drag keeps one install in flight and replaces the position waiting behind it.
   // `path` follows the moving placement's address and `origin` is where it started.
   const slide: { waiting?: PlacementDestination; busy: boolean; path?: string; origin?: string } = { busy: false };
@@ -235,11 +241,17 @@ function mountDocument(
     timeline.setEditorState(state);
     options.onEditorState?.(state);
     refreshHud();
+    // A layer has other values after an edit, and another layer has its own.
+    const shown = state.revision + ' ' + JSON.stringify(state.selections);
+    if (shown !== propertiesOf) {
+      propertiesOf = shown;
+      for (const listener of propertyListeners) listener();
+    }
   }
 
   function updateBusy() {
     // One busy span covers a whole drag, so controls do not flicker on every step.
-    const busy = reload.busy || editing || slide.path !== undefined || lead.grab !== undefined;
+    const busy = reload.busy || editing || slide.path !== undefined || lead.grab !== undefined || scrubs > 0;
     view.setRefreshing(busy);
     if (busy) preview.pause();
     timeline.setSkimmingEnabled(!busy && !playing);
@@ -842,6 +854,84 @@ function mountDocument(
   }
   const mediaSource = editor ? mountMedia() : undefined;
 
+  /**
+   * The values of the selected layer. The engine says what a layer has and
+   * takes a value by its name: nothing here knows a kind of layer.
+   */
+  function mountProperties(): PropertySource {
+    return {
+      async list() {
+        let listed: LayerProperties[] | undefined;
+        // After the edits already asked for, so it names the revision they leave.
+        const next = editorQueue.then(async () => {
+          if (disposed || !editor || !bridge.editor) return;
+          const asked = doc.revision;
+          try {
+            const reply = await bridge.editor({op: 'properties', revision: asked});
+            if ('result' in reply) listed = reply.result.layers;
+            else if (reply.error.code !== 'staleRevision') throw new Error(reply.error.message);
+          } catch (error) {
+            // A reload from outside overtook the question. The change it brings asks again.
+            if (doc.revision === asked && !/stale revision/i.test(String(error))) throw error;
+          }
+        });
+        editorQueue = next.catch(() => {});
+        await next;
+        return listed;
+      },
+      onChange(listener) {
+        propertyListeners.add(listener);
+        return () => { propertyListeners.delete(listener); };
+      },
+      set(layer, property, value) {
+        return runEditor(revision => ({op: 'setProperty', revision, layer, property, value}), true);
+      },
+      run(layer, property): PropertyRun {
+        // One value on its way and the newest waiting behind it, as a drag on the timeline is sent.
+        let waiting: PropertyValue | undefined;
+        let sending = false;
+        let ended: (() => void) | undefined;
+        scrubs++;
+        updateBusy();
+        const pump = () => {
+          if (sending) return;
+          if (waiting === undefined) {
+            const done = ended;
+            ended = undefined;
+            done?.();
+            return;
+          }
+          const value = waiting;
+          waiting = undefined;
+          sending = true;
+          void runEditor(revision => ({op: 'setProperty', revision, layer, property, value, continues: true}), true)
+            .catch(options.onError)
+            .finally(() => {
+              sending = false;
+              pump();
+            });
+        };
+        return {
+          to(value) {
+            waiting = value;
+            pump();
+          },
+          end() {
+            return new Promise<void>(resolve => {
+              ended = () => {
+                scrubs--;
+                updateBusy();
+                resolve();
+              };
+              pump();
+            });
+          },
+        };
+      },
+    };
+  }
+  const propertySource = editor ? mountProperties() : undefined;
+
   seek(options.frame ?? 0);
   const viewer = {
     get document() { return doc; },
@@ -866,6 +956,8 @@ function mountDocument(
     },
     /** What the film can place, and what dragging one of those over this viewer does. For a media pane. */
     media: mediaSource,
+    /** What the selected layer has, and how a value of it is set. For a properties pane. */
+    properties: propertySource,
     editor: editor && {
       undo: () => runEditor(revision => ({op: 'undo', revision}), true),
       /** What Delete does. `alternate` is what Shift-Delete does. */

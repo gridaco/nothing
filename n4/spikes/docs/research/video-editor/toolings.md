@@ -65,7 +65,7 @@ Each milestone below ends in something a person can do in the editor that they c
 | --- | --- | --- |
 | E1 — built | Move, turn and scale a layer in the picture | The transform, and writing one value back into a detail |
 | E2 — built | Bring media in by browsing and dropping | Media placed by a row, one unit of time, and adding a row and an artwork file |
-| E3 | See and change any value of a layer | One property type, one vocabulary, a version in every file |
+| E3 — a first slice is built | See and change any value of a layer | One property type, one vocabulary, a version in every file |
 | E4 | Animate a value and shape its easing | One kind of key |
 | E5 — delete is built | Delete, duplicate, copy and add | Identity, and the film kept as a tree |
 | E6 | Give a clip its own look and level | Properties of a use |
@@ -74,6 +74,23 @@ Each milestone below ends in something a person can do in the editor that they c
 | E9 | Edit a long film | Measured cost of every step above at scale |
 
 Bringing media in came second. It builds on E1 and needs nothing from the properties pane or from keys. It did need the first edits that create something, a row and an artwork file, so those were built there and are reused when E5 adds the rest.
+
+**First slices, from E3 on.** Decided November 30, 2026. The format of a film is going to change, more than once, and a proposal for the first change is written and is to be read after these slices. So each milestone from E3 is built first as a slice: the whole path from a gesture to the file, for a few properties, on the format as it is today. A slice shows the pattern and how it grows. What a milestone would change in the format waits for the format change, so no film is converted twice.
+
+- **Built in full in each slice:** the part that outlasts a format. The model says what a film is made of, the format module alone knows how a file spells it, and the editor and the host speak only in the model's terms. [The layers](../../../rfcs/0012-authoring-model.md#layers-that-outlast-a-format)
+- **Kept narrow:** how many properties, kinds and examples a slice covers.
+- **Left for the format change:** every change to what a file says, the converters, the replacement of the painter's reader, and the names the Python SDK exposes.
+
+| | The first slice | What it needs of the format |
+| --- | --- | --- |
+| E3 — built | An inspector with one property of each value type and the transform | Nothing new |
+| E4 | Keys on a number and a pair in today's `<animate>`: add, move and delete a key, and choose an easing from a list | Nothing new |
+| E8 | A draft saved beside the film and offered back after a crash | Nothing |
+| E5 | Duplicate a clip and add a rectangle, with ids held in the session | A layer added to a file. No id is written. |
+| E7 | A composition on V2, drawn in place, with no properties of its own | A composition row above V1 |
+| E6 | One property of a use, such as a sound's level | A new syntax under a row |
+
+- [ ] **Decide the order of the slices.** Proposed: E4, then E8, then the format proposal, then E5, E7 and E6. E3, E4 and E8 rest on a property, a value, a key and a draft, which any format of layers with named values keeps. E5, E6 and E7 are about identity, rows and what a clip holds, which is where a new format is most likely to differ, and E6 cannot be built without inventing syntax under a row. Open question for the owner of the proposal: does it change the index and how files divide a film, or only how artwork is written? If only artwork, all six can be sliced now.
 
 #### E1 · Move, turn and scale a layer in the picture — built
 
@@ -122,7 +139,7 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - An import copies into `assets/`, as Final Cut Pro copies into its library by default. Linking is a flag of the command.
   - A still lasts five seconds, as in Premiere and Resolve.
 - **Short of the plan:**
-  - [ ] **Retire the one-line details for a movie and a sound.** They still open, because a sound's level has no other home until E6, and the engine's own fixtures use the JSON vocabulary until E3. The examples, the editor and the format page use rows.
+  - [ ] **Retire the one-line details for a movie and a sound.** They still open, because a sound's level has no other home until E6, and the engine's own fixtures use the JSON vocabulary until the format changes. The examples, the editor and the format page use rows.
   - [ ] **Give every layer the clock of its parent.** A `<video>` still reads the clock of its shot from inside a timed group. This changes what existing films show, and belongs with the one kind of key in E4. A dropped movie is a top-level layer, where both clocks agree.
   - [ ] **Add a layer to an artwork file that exists.** A drop writes a new file with one layer. Adding into a file comes with the title and the rectangle of E5.
   - [ ] **Tie a movie's sound to its picture.** The two rows are added together and move apart. This joins "Store a connection where the first frame is not the right one".
@@ -139,20 +156,50 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - A composition is dropped on V1 only, and a movie or an image above V1 is a layer in an artwork file of its own, until E7.
   - What was dropped is selected by its place, as a row is today. Ids come with E5.
 
-#### E3 · See and change any value of a layer
+#### E3 · See and change any value of a layer — a first slice is built
 
-- **A person can** select a layer and read every value it has in a pane, at the playhead. They type a number or drag it, pick a colour, edit the copy of a text, set an opacity, and choose from a list where a value is a choice. A rectangle and a text are resized by their own box. A text is aligned, and a layer turns about its middle with `pivot="50% 50%"`.
-- **In the file** a value has one name wherever it is written. `opacity` is an attribute. Every colour may carry alpha. Every file states a version.
+- **A person can** select a layer in the picture and read its values in an inspector beside the viewer: its name, position, pivot, rotation, skew, scale and blend, the fill of a rectangle or a text, and the copy of a text. They type a number or drag it sideways, pick or type a colour, edit the copy and choose a blend. A value the file leaves out shows its default. A keyed value says it is keyed. A wrong value is refused with the reason. Each change is one undo step, and a whole drag is one. Save writes the artwork file, which changes by those values. [Requests](../../../rfcs/0008-editor-session.md#reading-and-setting-a-value)
+- **In the file** nothing is new. Each value is in the attribute or the element that already held it.
 - **Underneath:**
-  - The value types and one table of every property: its name, type, range, default and whether it can be keyed. [Decision 2](../../../rfcs/0012-authoring-model.md#decision-2--values-and-properties)
-  - The reader goes from XML straight to the model through that table. The JSON layer vocabulary is retired. [Decision 6](../../../rfcs/0012-authoring-model.md#decision-6--the-source-text)
-  - A request that lists the properties of the selection, and one that sets a property. The kit draws a field for each type and knows no layer kinds.
-  - A pivot as a share of the layer's box, and an alignment for text.
-- **Not yet:** a keyed value is shown as keyed and cannot be changed, until E4. Masks, effects and 3D have no fields.
-- **Done when:**
-  - A headless test lists the properties of a text, sets three, and matches the same film written by hand through undo, redo, save and reopen.
-  - A wrong value is refused and the revision stays.
-  - The Electron test types a new width and a new colour and sees the picture change.
+  - The model: kinds of layer, five value types, a table of nine properties, what a file states of each, addresses and edits. [Code and tests](../../../engine/src/model.rs)
+  - The format module: it reads an artwork file as the model sees it, applies edits to the text and writes a new file. Nothing else spells an element or an attribute. [Code and tests](../../../engine/src/project/xml/authored.rs)
+  - The gestures of E1, the removal of a layer and the file a drop creates now go through the format module, and write the bytes they wrote before.
+  - `properties` and `setProperty`, with a run of changes that is one history entry. [Code](../../../engine/src/editor/properties.rs)
+  - In the kit: a pane that draws one field for each value type and knows no kind of layer, and the logic of a field apart from the page. [Pane](../../../host/kit/src/view/properties-pane.ts) · [Fields](../../../host/kit/src/view/property-fields.ts)
+- **Done:**
+  - A headless test lists the properties of a text, sets three, and matches the list of the same film written by hand through undo, redo, save and reopen. It asks through the requests and opens films that are files. [Headless tests](../../../engine/tests/editor_properties.rs) · [Films](../../../engine/tests/films/README.md)
+  - A wrong value is refused with a code and a reason, and the revision stays.
+  - The Electron test selects a rectangle and a text, types a colour and reads it in the preview, drags a rotation as one step, cancels a drag with Escape, and compares the saved file with the original changed by those values only. [Electron test](../../../host/test/electron-properties.cjs)
+  - The new reader and the painter's give the same value for every property both read, in every artwork file of the examples. [Test](../../../engine/src/project/xml/authored.rs)
+  - A check reads the engine's source and fails when the editor spells a property or an element, or when anything but the format module parses artwork. [Check](../../../engine/tests/format_seam.rs)
+- **Decided while building.** Each follows the editors named, and can be reopened.
+  - A number is dragged on the number itself and clicked to type, as in Premiere, Resolve and Final Cut Pro. Figma drags the label beside it.
+  - A drag takes a pixel or a degree for each pixel of travel and a hundredth for a factor. Shift goes ten times as far and Option a tenth, as in Premiere and Figma.
+  - The inspector stands at the right of the viewer, as in Final Cut Pro, Resolve and Figma.
+  - Values are listed under a heading for each group: Layer, Transform, Compositing, Fill and Text. The table names each property's group, so the kit still knows no kind of layer. Compositing is Final Cut Pro's word for the blend mode's section. Premiere calls it Opacity and Resolve Composite.
+  - Each value sits in a box of its own, with its axis letter or its unit inside. A single number takes half the width, so it lines up with the first number of a pair, as in Final Cut Pro and Figma.
+  - Setting a value writes it, also where it equals the default. A handle of E1 does the same.
+  - A drag that returns to the value it began with leaves no undo step, as a layer dragged back to where it was leaves none.
+- **Waits for the format change.** These are what the full milestone says of the file, and none is built:
+  - [ ] **Opacity as a value of its own.** It has only a keyed form today.
+  - [ ] **Alpha on every colour.** A text is drawn in an opaque colour, and a colour with alpha is refused there.
+  - [ ] **A version in every file.**
+  - [ ] **A pivot as a share of the layer's box, and an alignment for a text.**
+  - [ ] **A rectangle and a text resized by their own box.** Their width and height are not in the table.
+  - [ ] **The painter read through the format module.** The older reader still turns XML into the JSON vocabulary for the painter.
+  - [ ] **Retire the JSON layer vocabulary,** in film files, in the engine's fixtures and in the names the Python SDK exposes.
+- **Short of the plan:**
+  - [ ] **Change several layers at once.** With more than one layer selected the inspector says so and sets nothing. Final Cut Pro and Figma show the values the selection shares.
+  - [ ] **Lead the outline while a number is dragged.** The number follows the pointer at once. The outline and the picture wait for the engine, where a handle of E1 leads both.
+  - [ ] **Put a value back to its default.** An edit sets a value and none clears it, so `rotation="0"` stays written. Open decision: a clear on a double click, as in Resolve, or in a menu.
+  - [ ] **Give a shape without a fill one.** `fill="none"` is held, and the inspector cannot set it.
+  - [ ] **Set alpha by hand.** The colour well keeps the alpha a colour has. A new alpha is typed as `#rrggbbaa`.
+  - [ ] **Show a keyed value at the playhead.** It says "Keyed" and shows no number, until E4.
+  - [ ] **Show the values of a clip.** With a clip selected the inspector is empty, until E6.
+  - [ ] **Hold the index to the same rule.** The editor writes rows and an index header as text when it brings media in, and names the extension of an artwork file. The row grammar and the ripple rules share one file.
+  - [ ] **Drive the colour picker in a test.** The Electron test types a colour. The system picker is not driven.
+  - [ ] **Measure a step of a dragged number.** Each step rereads the film, as a step of a handle does. This joins E9.
+- **The full milestone,** for when the format has changed: a person reads every value a layer has. `opacity` is an attribute, every colour may carry alpha and every file states a version. The reader goes from the file to the model through the table, and the inspector lists every row of it. [Decision 2](../../../rfcs/0012-authoring-model.md#decision-2--values-and-properties) · [Decision 6](../../../rfcs/0012-authoring-model.md#decision-6--the-source-text)
 
 #### E4 · Animate a value and shape its easing
 

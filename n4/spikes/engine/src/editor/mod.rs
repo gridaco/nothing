@@ -3,12 +3,14 @@ mod geometry;
 mod handles;
 pub mod hud;
 mod media;
+mod properties;
 mod remove;
 pub mod transform;
 
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 pub use handles::{Handle, HandleKind, TransformState};
 pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
+pub use properties::{LayerProperties, PropertyState};
 
 use crate::{
     AuthoringDocument, Frame, Project, RevisionChange,
@@ -218,6 +220,24 @@ pub enum EditorCommand {
         frame: u32,
         layer: LayerRef,
         matrix: [[f64; 3]; 2],
+    },
+    /// What each selected layer has, or what `layer` has: every property of
+    /// its kind, with the value its file states.
+    Properties {
+        revision: u64,
+        #[serde(default)]
+        layer: Option<LayerRef>,
+    },
+    /// Give one property of one layer a value as one edit. With `continues`,
+    /// the edit joins the run of changes to the same property before it, so
+    /// a number that is dragged leaves one history entry.
+    SetProperty {
+        revision: u64,
+        layer: LayerRef,
+        property: String,
+        value: Value,
+        #[serde(default)]
+        continues: bool,
     },
     /// The compositions, the artwork and the media under the opened folder.
     ListMedia,
@@ -647,6 +667,8 @@ pub struct EditorSession {
     pointer: Option<(u32, [f64; 2], Option<f64>)>,
     media_cache: media::MediaCache,
     media_preview: Option<media::MediaPreview>,
+    /// A run of changes to one property that is still one history entry.
+    scrub: Option<properties::Scrub>,
     conflict: bool,
     saved: Draft,
     working: Draft,
@@ -689,6 +711,7 @@ impl EditorSession {
             pointer: None,
             media_cache: Default::default(),
             media_preview: None,
+            scrub: None,
             conflict: false,
             saved: Arc::clone(&saved),
             working: saved,
@@ -2178,6 +2201,22 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
                 finish_edit(self.transform_layer(frame, &layer, matrix)?)
+            }
+            EditorCommand::Properties { revision, layer } => {
+                self.check_revision(revision)?;
+                encode(json!({ "layers": self.properties(layer)? }))
+            }
+            EditorCommand::SetProperty {
+                revision,
+                layer,
+                property,
+                value,
+                continues,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                self.no_transform()?;
+                finish_edit(self.set_property(layer, &property, &value, continues)?)
             }
             EditorCommand::ListMedia => encode(json!({ "items": self.list_media()? })),
             EditorCommand::ImportMedia { files, link } => {

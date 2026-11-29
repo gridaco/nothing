@@ -1,6 +1,7 @@
 //! Decode the editable XML artwork vocabulary to the native detail document.
 //! The index reader resolves assets, placement clocks and the typed graphics model.
-pub(crate) mod site;
+pub(crate) mod authored;
+mod site;
 mod spatial;
 use anyhow::{Context, Result, bail, ensure};
 use roxmltree::{Document, Node};

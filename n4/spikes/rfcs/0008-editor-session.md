@@ -37,6 +37,8 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `handleAt` | Supply `revision`, `frame`, `point` and `pixel`. Return `handle`: what the pointer would hold of the selected layer, or null. `hoverAt` reports the same in the state's `handle`. |
 | `beginTransform`, `updateTransform`, `finishTransform`, `cancelTransform` | Begin with a `revision`, `frame`, `point` and `pixel`. State then carries `transform`. Each update sends the current `revision`, a `point` and an optional `constrain`. Finish leaves one history entry. Cancel puts the layer back. [Moving, turning and scaling a layer](#moving-turning-and-scaling-a-layer) |
 | `transformLayer` | Supply `revision`, `frame`, a `layer` and a `matrix`: a change in the pixels of the picture, as two affine rows. Apply it to the layer as one history entry. Return state and damage. |
+| `properties` | Supply `revision` and optionally a `layer`. Return `layers`: for that layer, or for each selected layer, its `kind` and every property of that kind with what its file states. A layer that is not written in an artwork file is left out. [Reading and setting a value](#reading-and-setting-a-value) |
+| `setProperty` | Supply `revision`, a `layer`, a `property` by name and a `value`. Set it as one history entry. With `continues`, the edit joins the run of changes to the same property before it, and the run is one entry. Return state and damage. |
 | `listMedia` | Return `items`: the compositions, the artwork and the media under the opened folder. Each has a `source`, which is its path from that folder as a row names it, a `name`, a `kind` of `composition`, `artwork`, `movie`, `image` or `sound`, and where known its `frames`, its `size` and whether a movie has `sound`. [Bringing media in](#bringing-media-in) |
 | `importMedia` | Supply `files` by their full paths. Copy each beside the film, or with `link` name it where it is. Return the `sources` they are listed at. Nothing in the film changes. |
 | `landMedia` | Supply `revision` and a drop: a `source`, a `frame`, and the `track` or the `point` in the picture it was let go over. Optionally a `scope`, an `edit` of `insert` or `overwrite`, and a `length`. Return the `rows` the drop would add and the artwork file it `creates`. Nothing changes. |
@@ -167,7 +169,7 @@ An overlay or a sound starts where the shot beside it lands, or on the frame wit
 
 ### Removing clips and layers
 
-One command takes clips and layers out as one edit. What it does to the film around a shot is the request's choice, because the editors differ, and a host maps its keys onto the two flags. [Command](../engine/src/editor/remove.rs) · [Row edit](../engine/src/project/rows.rs) · [Layer cut](../engine/src/project/xml/site.rs) · [Headless tests](../engine/tests/editor_remove.rs)
+One command takes clips and layers out as one edit. What it does to the film around a shot is the request's choice, because the editors differ, and a host maps its keys onto the two flags. [Command](../engine/src/editor/remove.rs) · [Row edit](../engine/src/project/rows.rs) · [Layer cut](../engine/src/project/xml/authored.rs) · [Headless tests](../engine/tests/editor_remove.rs)
 
 | Editor | Delete | With Shift, or Option in Premiere |
 | --- | --- | --- |
@@ -189,6 +191,51 @@ One command takes clips and layers out as one edit. What it does to the film aro
 **Afterwards.** Nothing is selected and the playhead stays, moved back only where the film got shorter. One undo restores everything the edit took.
 
 **Refused.** The last row of an index, since a composition needs one. A camera cut, which is changed by trimming its shot. A track, which is switched off. A layer that is not written in an artwork file. A result the reader does not accept, such as a layer another one refers to. The film stays as it was.
+
+### Reading and setting a value
+
+A layer has properties. The engine keeps one table of them, and says of a layer what its file states for each. A host lists them and sets one by its name. [Table and value types](../engine/src/model.rs) · [Command](../engine/src/editor/properties.rs) · [Headless tests](../engine/tests/editor_properties.rs) · [Electron test](../host/test/electron-properties.cjs)
+
+The table is short on purpose. It holds one property of each value type and the five values of the transform, which is enough to show how a property is described, read, set, refused and drawn. The rest of a layer's values join it with the format they are written in. [What is next](../docs/research/video-editor/toolings.md#e3--see-and-change-any-value-of-a-layer--a-first-slice-is-built)
+
+| Property | Type | On | Where a file states none |
+| --- | --- | --- | --- |
+| `name` | text, one line | every layer | empty |
+| `position`, `pivot` | pair, in pixels | every layer | `0 0` |
+| `rotation` | number, in degrees | every layer | `0` |
+| `skew` | number, in degrees, within a quarter turn either way | every layer | `0` |
+| `scale` | pair of factors, neither zero | every layer | `1 1` |
+| `blend` | choice of `source-over`, `multiply` and `destination-out` | every layer | `source-over` |
+| `fill` | colour | a rectangle and a text | white |
+| `copy` | text, which may run over lines | a text | — |
+
+**What `properties` returns.** Each property has its `name`, the `group` a pane lists it under (`layer`, `transform`, `compositing`, `fill` or `text`, each listed together), its `type` of `number`, `pair`, `colour`, `text` or `choice`, its `default`, and where they apply a `range`, a `unit` of `px` or `deg`, the `choices`, `lines` for a text that may break, and whether it is `keyable`. A value is a number, two numbers, a colour as `#rrggbb` or `#rrggbbaa`, or a string. Its `state` says what the file holds:
+
+| `state` | The file | `value` | Can be set |
+| --- | --- | --- | --- |
+| `written` | states the value | that value | yes |
+| `default` | states none | the default | yes, which writes it |
+| `keyed` | changes it over time | none | not until keys are edited |
+| `held` | cannot be read or set here, and `reason` says why | none | no |
+
+A `held` value is one the reader cannot make out, a copy with named spans, a shape with no fill, or the place of a layer that follows a point of a text. The handles of a layer use the same states: a layer is moved, turned and scaled only while its five transform values are each `written` or `default`.
+
+**What `setProperty` refuses.** The revision stays in each case.
+
+| Code | When |
+| --- | --- |
+| `unknownProperty` | No property has the name, or the layer's kind does not have it |
+| `invalidValue` | The value is of another type, out of range, not one of the choices, or cannot be written, such as a colour with alpha on a text |
+| `notEditable` | The value is `keyed` or `held`, or the layer is not written in an artwork file |
+| `invalidTarget` | The layer is not in the working revision |
+
+A value equal to the one the layer has changes nothing and returns no damage.
+
+**A run.** A number that is dragged and a colour that is picked through pass many values. Each is sent with `continues`. The first starts a run and the next ones join it while they name the same layer and property and no other edit has come between. The run is one history entry. A step that returns to the value the run began with restores the text as it was then and leaves no entry, which is how a host cancels a drag.
+
+**What a host draws.** One field for each type, and nothing for a kind of layer: a number is typed, or dragged sideways as Premiere, Resolve and Figma change one, and a colour is picked or typed. The kit's pane shows the number under the pointer at once and sends it as a step of a run, with one step on its way and the newest waiting behind it. The picture follows the engine. [Pane](../host/kit/src/view/properties-pane.ts) · [Fields](../host/kit/src/view/property-fields.ts)
+
+**Where the format is.** The editor does not know how a file spells a property. It asks the format for a layer as the model sees it and hands it an edit: set a value, or remove a layer. The gestures, `remove` and the file a drop creates go the same way. [The layers](0012-authoring-model.md#layers-that-outlast-a-format) · [Format module](../engine/src/project/xml/authored.rs) · [The check that keeps it so](../engine/tests/format_seam.rs)
 
 ## History and writeback
 

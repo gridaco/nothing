@@ -5,12 +5,11 @@
 //! a sound goes to a sound track, a composition and a shot go to V1, and a
 //! picture goes to V1 or above it. Final Cut Pro, Premiere and Resolve route a
 //! clip by its kind the same way.
-use super::{
-    Draft, EditResult, EditorError, EditorSession, LayerRef, ROOT, Target, handles::written, under,
-};
+use super::{Draft, EditResult, EditorError, EditorSession, LayerRef, ROOT, Target, under};
 use crate::{
     FrameRate, Project,
     media::probe::{self, Holds, Probe},
+    model::{Colour, NewArtwork},
     project::{
         self, Drafts, INDEX, Lane, NewRow, PictureEdit, index_extent, is_media, lane, leaf_name,
         normalize, place_rows, relative,
@@ -204,12 +203,11 @@ fn same_bytes(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn attribute(value: &str) -> String {
-    value
-        .replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('"', "&quot;")
-}
+/// What lies under a picture that is placed as a shot.
+const BLACK: Colour = Colour {
+    rgb: [0; 3],
+    alpha: 255,
+};
 
 impl EditorSession {
     fn root(&self) -> &Path {
@@ -428,7 +426,7 @@ impl EditorSession {
             .or_else(|| self.text(Path::new(&artwork)))
         {
             Some(bytes) => Ok(Source::Artwork {
-                shot: project::artwork::is_shot(&bytes).map_err(failed)?,
+                shot: project::artwork::read(&bytes).map_err(failed)?.ground,
             }),
             None => Err(EditorError::new(
                 "invalidTarget",
@@ -512,28 +510,25 @@ impl EditorSession {
         // artwork file of its own: an image, a movie above V1, and a movie of
         // another shape than the film.
         let mut created = None;
-        let mut own = |session: &Self, tag: &str, size: [u32; 2], extra: String| {
+        let mut own = |session: &Self, size: [u32; 2], movie: Option<u32>| {
             let stem = Path::new(leaf_name(&drop.source)).file_stem();
             let stem = stem.and_then(|stem| stem.to_str()).unwrap_or_default();
             let (name, key) = session.free_name(&folder, &plain_name(stem));
             let middle = drop
                 .point
                 .unwrap_or([f64::from(film[0]) / 2., f64::from(film[1]) / 2.]);
-            let corner =
-                [0, 1].map(|axis| written(middle[axis] - f64::from(size[axis]) / 2., 100.));
-            let position = if corner == ["0", "0"] {
-                String::new()
-            } else {
-                format!(" position=\"{} {}\"", corner[0], corner[1])
-            };
-            // A shot states what lies under its layers. An overlay shows the film.
-            let ground = if on_v1 { " background=\"#000000\"" } else { "" };
-            let text = format!(
-                "<sequence{ground}>\n  <{tag} name=\"{}\" source=\"{}\"{extra}{position}/>\n</sequence>\n",
-                attribute(stem),
-                attribute(&target),
-            );
-            created = Some((key, name.clone(), text.into_bytes()));
+            // To a hundredth of a pixel, as a handle places a layer.
+            let corner = [0, 1]
+                .map(|axis| ((middle[axis] - f64::from(size[axis]) / 2.) * 100.).round() / 100.);
+            let text = project::artwork::create(&NewArtwork {
+                // A shot states what lies under its layers. An overlay shows the film.
+                ground: on_v1.then_some(BLACK),
+                name: stem.to_owned(),
+                source: target.clone(),
+                position: corner,
+                movie: movie.map(|frames| (frames, size)),
+            });
+            created = Some((key, name.clone(), text));
             name
         };
         let mut rows = Vec::new();
@@ -543,7 +538,7 @@ impl EditorSession {
             Source::Artwork { shot: true } => rows.push(row("V1".into(), &target, still)),
             Source::Artwork { shot: false } => rows.push(row(above(), &target, still)),
             Source::Image { size } => {
-                let name = own(self, "image", size, String::new());
+                let name = own(self, size, None);
                 rows.push(row(picture_track(), &name, still));
             }
             Source::Movie {
@@ -558,11 +553,7 @@ impl EditorSession {
                 } else if on_v1 && probe::same_shape(size, film) {
                     rows.push(row("V1".into(), &target, length));
                 } else {
-                    let extra = format!(
-                        " start=\"0\" source-in=\"0\" duration=\"{length}\" size=\"{} {}\"",
-                        size[0], size[1]
-                    );
-                    let name = own(self, "video", size, extra);
+                    let name = own(self, size, Some(length));
                     rows.push(row(picture_track(), &name, length));
                 }
                 if let Some(sound) = sound {
@@ -784,9 +775,9 @@ impl EditorSession {
         let FrameRate(numerator, denominator) = fps;
         let still = (STILL_SECONDS * numerator).div_ceil(denominator).max(1);
         let mut drafts = Drafts::clone(&self.working);
-        let mut artwork = |session: &Self, wanted: &str, text: String| {
+        let mut artwork = |session: &Self, wanted: &str, text: Vec<u8>| {
             let (name, key) = session.free_name(&root, wanted);
-            drafts.insert(key, text.into_bytes().into());
+            drafts.insert(key, text.into());
             name
         };
         let (size, rows, frames) = match self.drop_source(source, &file)? {
@@ -796,7 +787,7 @@ impl EditorSession {
             // An overlay is seen over a checkerboard, the usual sign that a
             // picture is clear there, so light and dark artwork both show.
             Source::Artwork { shot: false } => {
-                let ground = artwork(self, "ground", checkerboard(film));
+                let ground = artwork(self, "ground", project::artwork::checkerboard(film));
                 (
                     film,
                     format!("[0,{still}) V1 {ground}\n[0,{still}) V2 {source}\n"),
@@ -809,10 +800,13 @@ impl EditorSession {
                 frames,
             ),
             Source::Image { size } => {
-                let text = format!(
-                    "<sequence background=\"#000000\">\n  <image name=\"picture\" source=\"{}\"/>\n</sequence>\n",
-                    attribute(source)
-                );
+                let text = project::artwork::create(&NewArtwork {
+                    ground: Some(BLACK),
+                    name: "picture".into(),
+                    source: source.to_owned(),
+                    position: [0.; 2],
+                    movie: None,
+                });
                 let name = artwork(self, "picture", text);
                 (size, format!("[0,1) V1 {name}\n"), 1)
             }
@@ -831,24 +825,6 @@ impl EditorSession {
         .map_err(failed)?;
         Ok(Some((document.project, frames)))
     }
-}
-
-/// Artwork of grey squares, sixteen across, for an overlay to be seen over.
-fn checkerboard([width, height]: [u32; 2]) -> String {
-    const DARK: &str = "#4a4a4a";
-    const LIGHT: &str = "#6a6a6a";
-    let cell = width.div_ceil(16).max(1);
-    let mut text = format!("<sequence background=\"{DARK}\">\n");
-    for row in 0..height.div_ceil(cell) {
-        for column in (row % 2..width.div_ceil(cell)).step_by(2) {
-            text += &format!(
-                "  <rect position=\"{} {}\" width=\"{cell}\" height=\"{cell}\" fill=\"{LIGHT}\"/>\n",
-                column * cell,
-                row * cell
-            );
-        }
-    }
-    text + "</sequence>\n"
 }
 
 /// The widest picture of a media item the list asks for.

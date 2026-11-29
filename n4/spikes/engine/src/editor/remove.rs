@@ -5,8 +5,11 @@
 //! film closes up behind a shot, and whether what is attached to a shot goes
 //! with it, is the request's choice: Final Cut Pro closes up and takes both on
 //! Delete, and Premiere and Resolve leave a gap and touch nothing else.
-use super::{Draft, EditResult, EditorError, EditorSession, LayerRef, Target, under};
-use crate::project::{Drafts, artwork, remove_rows};
+use super::{Draft, EditResult, EditorError, EditorSession, Target, under};
+use crate::{
+    model::{Address, Edit},
+    project::{Drafts, artwork, remove_rows},
+};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -18,20 +21,6 @@ fn refused(message: impl Into<String>) -> EditorError {
 }
 
 impl EditorSession {
-    /// The artwork file a layer is written in, by the definition its use places.
-    fn artwork_of(&self, layer: &LayerRef) -> Result<(String, PathBuf), EditorError> {
-        let document = &self.viewer.snapshot.document;
-        let key = self
-            .inspection()
-            .placement(&layer.occurrence)
-            .and_then(|placement| placement.definition.clone());
-        key.and_then(|key| {
-            let file = document.detail_source(&key)?;
-            (file.extension()? == "xml").then(|| (key, file.to_path_buf()))
-        })
-        .ok_or_else(|| refused("the layer is not written in an artwork file"))
-    }
-
     /// Remove `targets`, or the selection, as one edit. Nothing is selected afterwards.
     pub(super) fn remove(
         &mut self,
@@ -65,7 +54,9 @@ impl EditorSession {
             match target {
                 Target::Placement { occurrence } => clip(self, occurrence),
                 Target::Layer { layer } => {
-                    let (key, file) = self.artwork_of(layer)?;
+                    let (key, file) = self
+                        .artwork_of(layer)
+                        .map_err(|error| refused(error.message))?;
                     let entry = layers.entry(file).or_insert((key, BTreeSet::new(), vec![]));
                     entry.1.insert(layer.layers.clone());
                     entry.2.push(layer.occurrence.clone());
@@ -79,21 +70,26 @@ impl EditorSession {
             let Some(bytes) = self.working.get(file) else {
                 return Err(refused("the artwork file is not part of the edit"));
             };
-            let mut text = bytes.to_vec();
-            // Later siblings first, and a child before its group, so every path still holds.
-            for path in paths.iter().rev() {
-                // A layer inside a group that is also named has gone with the group.
-                let inside =
-                    |other: &&Vec<usize>| path.len() > other.len() && path.starts_with(other);
-                if paths.iter().any(|other| inside(&other)) {
-                    continue;
-                }
-                text = artwork::remove_layer(&text, path).map_err(EditorError::operation)?;
-            }
+            // A layer inside a group that is also named goes with the group.
+            let inside = |path: &Vec<usize>| {
+                let holds =
+                    |other: &Vec<usize>| path.len() > other.len() && path.starts_with(other);
+                paths.iter().any(holds)
+            };
+            // Later siblings first, and a child before its group, so every address still holds.
+            let edits: Vec<Edit> = paths
+                .iter()
+                .rev()
+                .filter(|path| !inside(path))
+                .map(|path| Edit::Remove {
+                    node: Address::place(path),
+                })
+                .collect();
+            let text = artwork::apply(bytes, &edits).map_err(EditorError::operation)?;
             // An overlay that held only what was removed would be a clip that
             // shows nothing. Where one row places it, the row goes instead.
-            let emptied = artwork::layer_count(&text).map_err(EditorError::operation)? == 0
-                && !artwork::is_shot(&text).map_err(EditorError::operation)?;
+            let left = artwork::read(&text).map_err(EditorError::operation)?;
+            let emptied = left.layers.is_empty() && !left.ground;
             let uses = self.inspection().uses(key);
             let once = uses.len() == 1 && uses[0].path == occurrences[0];
             if emptied && once {

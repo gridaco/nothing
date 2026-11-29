@@ -1,15 +1,17 @@
 @import "tailwindcss" source(none);
 @import "@n4/host-kit/timeline.css";
 @import "@n4/host-kit/media.css";
+@import "@n4/host-kit/properties.css";
 @source "./index.html";
 @source "./index.ts";
 @source "../export/index.html";
 @source "../export/index.ts";
 
 /*
- * An editor's window: a toolbar, the media browser beside the viewer, and the
- * timeline under both. Panes are flat and parted by hairlines, as Final Cut
- * Pro parts them. The browser and the timeline can be resized.
+ * An editor's window: a toolbar, the media browser and the inspector either
+ * side of the viewer, and the timeline under all three. Panes are flat and
+ * parted by hairlines, as Final Cut Pro parts them. The browser, the
+ * inspector and the timeline can be resized.
  */
 @layer base {
   :root {
@@ -43,6 +45,7 @@
     --preview-min-height: 200px;
     --timeline-min-height: 160px;
     --media-min-width: 180px;
+    --inspector-min-width: 200px;
     --stage-min-width: 360px;
     display: grid;
     height: 100dvh;
@@ -59,16 +62,18 @@
       );
   }
 
-  /* The browser stands beside the viewer when an editor is open. */
+  /* The browser and the inspector stand either side of the viewer when an editor is open. */
   .viewer-layout:has(> [data-role="media-pane"]:not([hidden])) {
     grid-template-columns:
       clamp(
         var(--media-min-width),
         var(--media-width, 300px),
-        calc(100% - var(--divider-size) - var(--stage-min-width))
+        calc(100% - 2 * var(--divider-size) - var(--stage-min-width) - var(--inspector-min-width))
       )
       var(--divider-size)
-      minmax(0, 1fr);
+      minmax(var(--stage-min-width), 1fr)
+      var(--divider-size)
+      clamp(var(--inspector-min-width), var(--inspector-width, 250px), 40%);
   }
 
   .viewer-layout > [hidden] {
@@ -78,7 +83,10 @@
   .viewer-layout > [data-role="viewer-toolbar"] { grid-area: 1 / 1 / 2 / -1; }
   .viewer-layout > [data-role="media-pane"] { grid-area: 2 / 1 / 3 / 2; }
   .viewer-layout > [data-role="media-divider"] { grid-area: 2 / 2 / 3 / 3; }
-  .viewer-layout > [data-role="viewer-stage"] { grid-area: 2 / -2 / 3 / -1; }
+  .viewer-layout > [data-role="viewer-stage"] { grid-area: 2 / 1 / 3 / -1; }
+  .viewer-layout:has(> [data-role="media-pane"]:not([hidden])) > [data-role="viewer-stage"] { grid-area: 2 / 3 / 3 / 4; }
+  .viewer-layout > [data-role="properties-divider"] { grid-area: 2 / 4 / 3 / 5; }
+  .viewer-layout > [data-role="properties-pane"] { grid-area: 2 / 5 / 3 / 6; }
   .viewer-layout > [data-role="timeline-divider"] { grid-area: 3 / 1 / 4 / -1; }
   .viewer-layout > [data-role="timeline-root"] { grid-area: 4 / 1 / 5 / -1; }
 
@@ -165,7 +173,8 @@
     flex: none;
   }
 
-  .viewer-browser {
+  .viewer-browser,
+  .viewer-inspector {
     min-width: 0;
     min-height: 0;
     background: var(--app-pane);
@@ -328,4 +337,15 @@
   --n4-media-tile: #141414;
   --n4-media-skimmer: var(--app-skimmer);
   --n4-media-sound: #2f6b3d;
+}
+
+.n4-properties {
+  --n4-properties-accent: var(--app-accent);
+  --n4-properties-pane: var(--app-pane);
+  --n4-properties-text: var(--app-text);
+  --n4-properties-muted: var(--app-muted);
+  --n4-properties-control: var(--app-control);
+  --n4-properties-field: #2a2a2a;
+  --n4-properties-control-hover: var(--app-control-hover);
+  --n4-properties-line: var(--app-edge);
 }

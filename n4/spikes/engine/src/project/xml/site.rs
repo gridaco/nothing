@@ -1,11 +1,11 @@
-//! Where a layer is written in its artwork file, and an edit of its attributes
-//! that leaves every other byte as written.
+//! Where a layer is written in its artwork file, and the changes to that text
+//! that leave every other byte as written. The typed reader and the edits of
+//! the model are built on these.
 use anyhow::{Context, Result, bail, ensure};
 use roxmltree::{Document, Node};
-use std::collections::BTreeMap;
 
 /// The elements that are layers. Every other child belongs to its parent layer.
-const LAYERS: [&str; 11] = [
+pub(super) const LAYERS: [&str; 11] = [
     "text",
     "g",
     "transform-group",
@@ -19,21 +19,25 @@ const LAYERS: [&str; 11] = [
     "backdrop",
 ];
 
-/// A layer as its file states it.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct LayerText {
-    pub tag: String,
-    /// Attributes by name, as written.
-    pub attributes: BTreeMap<String, String>,
-    /// The `attributeName` of each `<animate>` directly under the layer.
-    pub keyed: Vec<String>,
-    /// The other elements directly under the layer that are not layers.
-    pub parts: Vec<String>,
+/// The characters an attribute or a text cannot hold as they are.
+pub(super) fn escaped(value: &str, quotes: bool) -> String {
+    let mut text = String::with_capacity(value.len());
+    for c in value.chars() {
+        match c {
+            '&' => text.push_str("&amp;"),
+            '<' => text.push_str("&lt;"),
+            '>' if !quotes => text.push_str("&gt;"),
+            '"' if quotes => text.push_str("&quot;"),
+            '\'' if quotes => text.push_str("&apos;"),
+            c => text.push(c),
+        }
+    }
+    text
 }
 
 /// Follow zero-based indexes through the authored sibling lists, as a layer
 /// reference counts them.
-fn find<'a, 'i>(document: &'a Document<'i>, layers: &[usize]) -> Result<Node<'a, 'i>> {
+pub(super) fn find<'a, 'i>(document: &'a Document<'i>, layers: &[usize]) -> Result<Node<'a, 'i>> {
     let mut node = document.root_element();
     ensure!(
         !layers.is_empty(),
@@ -49,56 +53,15 @@ fn find<'a, 'i>(document: &'a Document<'i>, layers: &[usize]) -> Result<Node<'a,
     Ok(node)
 }
 
-fn parse(bytes: &[u8]) -> Result<Document<'_>> {
+pub(super) fn parse(bytes: &[u8]) -> Result<Document<'_>> {
     Ok(Document::parse(
         std::str::from_utf8(bytes).context("sequence XML must be UTF-8")?,
     )?)
 }
 
-/// Whether artwork is a shot: it states the picture beneath its layers, a
-/// background or footage. Artwork without one is an overlay.
-pub fn is_shot(bytes: &[u8]) -> Result<bool> {
-    let root = parse(bytes)?;
-    let root = root.root_element();
-    Ok(root.has_attribute("background") || root.has_attribute("source"))
-}
-
-pub fn layer(bytes: &[u8], layers: &[usize]) -> Result<LayerText> {
-    let document = parse(bytes)?;
-    let node = find(&document, layers)?;
-    let mut text = LayerText {
-        tag: node.tag_name().name().to_owned(),
-        attributes: node
-            .attributes()
-            .map(|attribute| (attribute.name().to_owned(), attribute.value().to_owned()))
-            .collect(),
-        ..LayerText::default()
-    };
-    for child in node.children().filter(Node::is_element) {
-        match child.tag_name().name() {
-            "animate" => text
-                .keyed
-                .extend(child.attribute("attributeName").map(str::to_owned)),
-            name if LAYERS.contains(&name) => {}
-            name => text.parts.push(name.to_owned()),
-        }
-    }
-    Ok(text)
-}
-
-/// How many layers lie directly under the root.
-pub fn layer_count(bytes: &[u8]) -> Result<usize> {
-    let document = parse(bytes)?;
-    Ok(document
-        .root_element()
-        .children()
-        .filter(|child| child.is_element() && LAYERS.contains(&child.tag_name().name()))
-        .count())
-}
-
 /// Cut one layer out of the file, with everything inside it. Where it stands
 /// alone on its lines, the lines go too. Every other byte stays.
-pub fn remove_layer(bytes: &[u8], layers: &[usize]) -> Result<Vec<u8>> {
+pub(super) fn remove_layer(bytes: &[u8], layers: &[usize]) -> Result<Vec<u8>> {
     let document = parse(bytes)?;
     let range = find(&document, layers)?.range();
     let (mut start, mut end) = (range.start, range.end);
@@ -122,18 +85,19 @@ pub fn remove_layer(bytes: &[u8], layers: &[usize]) -> Result<Vec<u8>> {
 /// Write `values` on one layer. An attribute that is there has its value
 /// replaced between its quotes. One that is not is added after the last
 /// attribute, in the order given. Nothing else in the file changes.
-pub fn set_attributes(bytes: &[u8], layers: &[usize], values: &[(&str, &str)]) -> Result<Vec<u8>> {
+pub(super) fn set_attributes(
+    bytes: &[u8],
+    layers: &[usize],
+    values: &[(&str, &str)],
+) -> Result<Vec<u8>> {
     let document = parse(bytes)?;
     let node = find(&document, layers)?;
     let mut edits: Vec<(std::ops::Range<usize>, String)> = Vec::new();
     let mut added = String::new();
     for &(name, value) in values {
-        ensure!(
-            !value.contains(['"', '\'', '<', '&']),
-            "{name}={value:?} cannot be written as an attribute"
-        );
+        let value = escaped(value, true);
         match node.attributes().find(|attribute| attribute.name() == name) {
-            Some(attribute) => edits.push((attribute.range_value(), value.to_owned())),
+            Some(attribute) => edits.push((attribute.range_value(), value)),
             None => added.push_str(&format!(" {name}=\"{value}\"")),
         }
     }
@@ -160,6 +124,52 @@ pub fn set_attributes(bytes: &[u8], layers: &[usize], values: &[(&str, &str)]) -
     Ok(output)
 }
 
+/// Replace the characters inside the `child` element of one layer. The
+/// element keeps its tag as written. Nothing else in the file changes.
+pub(super) fn set_child_text(
+    bytes: &[u8],
+    layers: &[usize],
+    child: &str,
+    text: &str,
+) -> Result<Vec<u8>> {
+    let document = parse(bytes)?;
+    let node = find(&document, layers)?;
+    let element = node
+        .children()
+        .find(|part| part.is_element() && part.tag_name().name() == child)
+        .with_context(|| format!("<{}> has no <{child}>", node.tag_name().name()))?;
+    ensure!(
+        element.children().all(|part| part.is_text()),
+        "<{child}> holds more than characters"
+    );
+    let range = element.range();
+    let written = &bytes[range.clone()];
+    let text = escaped(text, false);
+    let mut output = bytes.to_vec();
+    if written.ends_with(b"/>") {
+        // An empty element written in one tag opens to take the text.
+        let open = String::from_utf8_lossy(&written[..written.len() - 2]);
+        let whole = format!("{}>{text}</{child}>", open.trim_end());
+        output.splice(range, whole.into_bytes());
+        return Ok(output);
+    }
+    // `<copy>` takes no attribute, so its first `>` ends its opening tag.
+    let open = written
+        .iter()
+        .position(|&byte| byte == b'>')
+        .context("cannot find the end of the opening tag")?;
+    let close = written
+        .windows(2)
+        .rposition(|pair| pair == b"</")
+        .context("cannot find the closing tag")?;
+    ensure!(open < close, "cannot find the characters of <{child}>");
+    output.splice(
+        range.start + open + 1..range.start + close,
+        text.into_bytes(),
+    );
+    Ok(output)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -177,21 +187,6 @@ mod tests {
   </g>
 </sequence>
 "##;
-
-    #[test]
-    fn a_layer_is_found_by_the_indexes_of_a_layer_reference() -> Result<()> {
-        let plate = layer(ART.as_bytes(), &[0])?;
-        assert_eq!(plate.tag, "rect");
-        assert_eq!(plate.attributes["position"], "10 20");
-        assert_eq!(plate.keyed, ["opacity"]);
-        // The rectangle inside the mask belongs to the mask and is no layer here.
-        assert_eq!(plate.parts, ["mask"]);
-        assert_eq!(layer(ART.as_bytes(), &[1, 0])?.tag, "text");
-        assert_eq!(layer(ART.as_bytes(), &[1, 1])?.tag, "path");
-        assert!(layer(ART.as_bytes(), &[2]).is_err());
-        assert!(layer(ART.as_bytes(), &[0, 0]).is_err());
-        Ok(())
-    }
 
     #[test]
     fn an_edit_changes_the_values_it_names_and_no_other_byte() -> Result<()> {
@@ -218,13 +213,38 @@ mod tests {
         // An attribute in single quotes keeps them.
         let edited = set_attributes(ART.as_bytes(), &[0], &[("name", "Card")])?;
         assert_eq!(String::from_utf8(edited)?, ART.replace("'Plate'", "'Card'"));
-        assert!(set_attributes(ART.as_bytes(), &[0], &[("name", "a\"b")]).is_err());
+        // A character the quotes cannot hold is written as an entity.
+        let edited = set_attributes(ART.as_bytes(), &[0], &[("name", "a\"b <c> & 'd'")])?;
+        assert_eq!(
+            String::from_utf8(edited)?,
+            ART.replace("'Plate'", "'a&quot;b &lt;c> &amp; &apos;d&apos;'")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn the_characters_of_a_child_are_replaced_between_its_tags() -> Result<()> {
+        let edited = set_child_text(ART.as_bytes(), &[1, 0], "copy", "C < D & E")?;
+        assert_eq!(
+            String::from_utf8(edited)?,
+            ART.replace("A &amp; B", "C &lt; D &amp; E")
+        );
+        let empty = "<sequence><text><copy /></text><text><copy></copy></text></sequence>";
+        let edited = set_child_text(empty.as_bytes(), &[0], "copy", "One")?;
+        let edited = set_child_text(&edited, &[1], "copy", "Two")?;
+        assert_eq!(
+            String::from_utf8(edited)?,
+            "<sequence><text><copy>One</copy></text><text><copy>Two</copy></text></sequence>"
+        );
+        // Spans are edited in the file.
+        let spans = "<sequence><text><copy>A <span id=\"b\">B</span></copy></text></sequence>";
+        assert!(set_child_text(spans.as_bytes(), &[0], "copy", "C").is_err());
+        assert!(set_child_text(ART.as_bytes(), &[0], "copy", "C").is_err());
         Ok(())
     }
 
     #[test]
     fn a_removed_layer_takes_its_lines_and_leaves_every_other_byte() -> Result<()> {
-        assert_eq!(layer_count(ART.as_bytes())?, 2);
         // The plate goes with its keys and its mask. The comment above it stays.
         let edited = String::from_utf8(remove_layer(ART.as_bytes(), &[0])?)?;
         let from = ART.find("  <rect name='Plate'").unwrap();

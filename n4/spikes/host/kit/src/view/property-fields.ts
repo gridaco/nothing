@@ -1,0 +1,81 @@
+// What a field of the properties pane shows and what a drag or a typed text
+// means, apart from the page. A field is chosen by the type of its property
+// alone: this knows no kind of layer and no file format.
+import type { LayerProperties, LayerProperty } from '../client/types.ts';
+
+/** How far one pixel of a drag, or one press of an arrow key, takes a number. */
+export function stepOf(property: Pick<LayerProperty, 'unit'>) {
+  // A pixel and a degree are counted in ones. A factor is counted in hundredths.
+  return property.unit ? 1 : 0.01;
+}
+
+function tidy(value: number) {
+  // No more decimals than a file keeps, and no negative zero.
+  return Math.round(value * 10000) / 10000 + 0;
+}
+
+function within(value: number, range?: [number, number]) {
+  return range ? Math.min(range[1], Math.max(range[0], value)) : value;
+}
+
+/**
+ * The number a drag of `travel` pixels gives from `start`. Shift goes ten
+ * times as far and Option a tenth as far, as in Premiere, Resolve and Figma.
+ */
+export function scrubbed(
+  start: number, travel: number, property: Pick<LayerProperty, 'unit' | 'range'>,
+  keys: { coarse?: boolean; fine?: boolean } = {},
+) {
+  const reach = keys.coarse ? 10 : keys.fine ? 0.1 : 1;
+  return tidy(within(start + travel * stepOf(property) * reach, property.range));
+}
+
+/** The number a text states, or nothing where it states none. */
+export function typedNumber(text: string) {
+  const trimmed = text.trim();
+  if (trimmed === '') return undefined;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? tidy(value) : undefined;
+}
+
+export function shownNumber(value: number) {
+  return String(tidy(value));
+}
+
+/** The `#rrggbb` a colour well takes: a colour without its alpha. */
+export function rgbOf(colour: string) {
+  return /^#[0-9a-f]{6}/i.test(colour) ? colour.slice(0, 7).toLowerCase() : '#000000';
+}
+
+/** `rgb` from a colour well, with the alpha `current` has. */
+export function withRgb(current: string, rgb: string) {
+  const alpha = /^#[0-9a-f]{8}$/i.test(current) ? current.slice(7).toLowerCase() : '';
+  return rgb.toLowerCase() + alpha;
+}
+
+/** `position` as a pane names it: `Position`. */
+export function labelOf(name: string) {
+  return name.charAt(0).toUpperCase() + name.slice(1).replaceAll('-', ' ');
+}
+
+/** A property that has one value and can be given another. */
+export function settable(property: LayerProperty) {
+  return property.state === 'written' || property.state === 'default';
+}
+
+/** One number of a pair replaced. */
+export function withAxis(pair: [number, number], axis: 0 | 1, value: number): [number, number] {
+  return axis === 0 ? [value, pair[1]] : [pair[0], value];
+}
+
+/**
+ * What the pane is built from. While this is the same, a new list changes
+ * the values of the fields that are there and builds none.
+ */
+export function layoutKey(listed: LayerProperties[]) {
+  return JSON.stringify(listed.map(({ layer, kind, properties }) => [
+    layer.occurrence, layer.layers, kind,
+    // A value the file states and one it leaves out take the same field.
+    properties.map(property => [property.name, property.type, settable(property) || property.state, property.reason ?? '']),
+  ]));
+}
