@@ -106,7 +106,15 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       switch (op) {
         case 'inspect': return session.document;
         case 'editor': return session.editor(args[0] as EditorCommand);
-        case 'hud': return session.hud(Number(args[0]), Number(args[1]), view);
+        case 'hud':
+          try {
+            return await session.hud(Number(args[0]), Number(args[1]), view);
+          } catch (error) {
+            // An edit replaced the picture while the outline was asked for. The
+            // outline of the new picture is asked for next, so this one has nothing to show.
+            if (error instanceof Error && /^stale revision/.test(error.message)) return { hudVersion: -1, tile: null };
+            throw error;
+          }
         case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly);
         case 'thumbnail': {
           const lifetime = childLifetime;

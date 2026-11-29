@@ -4,8 +4,11 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::hash::{Hash, Hasher};
 
-/// Scale on local axes, then rotate clockwise about the local pivot. Distances
-/// are pixels, angles are degrees, and a scale of one preserves the dimension.
+/// Scale on local axes, skew, then rotate clockwise about the local pivot.
+/// Distances are pixels, angles are degrees, and a scale of one preserves the
+/// dimension. A negative scale mirrors its axis. `translate` is the part of a
+/// position that is not a whole pixel: the painter places a layer on whole
+/// pixels and this carries the rest.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Transform {
@@ -18,17 +21,30 @@ pub struct Transform {
     pub scale_x: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scale_y: Option<f32>,
+    /// As `skewX` of CSS and SVG, within a quarter turn either way.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skew_degrees: Option<f32>,
+    #[serde(skip_serializing_if = "is_still")]
+    pub translate: [f32; 2],
+}
+
+fn is_still(translate: &[f32; 2]) -> bool {
+    *translate == [0.; 2]
 }
 
 impl Transform {
-    fn bits(self) -> ([u32; 2], [Option<u32>; 4]) {
+    fn bits(self) -> ([u32; 4], [Option<u32>; 5]) {
+        let [px, py] = self.pivot.map(f32::to_bits);
+        // Negative zero is the same place.
+        let [tx, ty] = self.translate.map(|n| (n + 0.).to_bits());
         (
-            self.pivot.map(f32::to_bits),
+            [px, py, tx, ty],
             [
                 self.rotation_degrees,
                 self.scale,
                 self.scale_x,
                 self.scale_y,
+                self.skew_degrees,
             ]
             .map(|n| n.map(f32::to_bits)),
         )
@@ -41,15 +57,22 @@ impl Transform {
     ) -> Result<()> {
         ensure!(
             self.pivot.into_iter().all(f32::is_finite)
+                && self.translate.into_iter().all(f32::is_finite)
                 && self.rotation_degrees.is_none_or(f32::is_finite),
-            "transform pivot and rotation must be finite"
+            "transform position, pivot and rotation must be finite"
         );
+        // TODO(editor): Allow a scale of zero, where a layer draws nothing, when
+        // a scale can be keyed through it. The painter's bounds divide by a scale.
         ensure!(
             [self.scale, self.scale_x, self.scale_y]
                 .into_iter()
                 .flatten()
-                .all(|v| v.is_finite() && v > 0.),
-            "transform scale must be finite and positive"
+                .all(|v| v.is_finite() && v != 0.),
+            "transform scale must be finite and not zero"
+        );
+        ensure!(
+            self.skew_degrees.is_none_or(|v| v.abs() < 90.),
+            "transform skew must be within a quarter turn"
         );
         let uniform = self.scale.is_some();
         let axes = self.scale_x.is_some() || self.scale_y.is_some();
@@ -79,8 +102,18 @@ impl Transform {
         [self.scale_x, self.scale_y].map(|axis| f64::from(axis.or(self.scale).unwrap_or(1.)))
     }
 
+    /// The tangent the skew adds to x for each pixel of y.
+    pub(crate) fn shear(self) -> f64 {
+        f64::from(self.skew_degrees.unwrap_or_default())
+            .to_radians()
+            .tan()
+    }
+
     pub(crate) fn is_identity(self) -> bool {
-        self.rotation_degrees.unwrap_or_default() % 360. == 0. && self.scales() == [1., 1.]
+        self.rotation_degrees.unwrap_or_default() % 360. == 0.
+            && self.scales() == [1., 1.]
+            && self.skew_degrees.unwrap_or_default() == 0.
+            && self.translate == [0.; 2]
     }
 }
 
@@ -270,15 +303,19 @@ impl SampledTransform {
         let [bx, by] = base.scales();
         let [mx, my] = motion.scales();
         let (sx, sy) = (bx * mx, by * my);
-        if c == 1. && s == 0. && sx == 1. && sy == 1. && motion.x == 0. && motion.y == 0. {
+        let t = base.shear();
+        let x = f64::from(motion.x) + f64::from(base.translate[0]);
+        let y = f64::from(motion.y) + f64::from(base.translate[1]);
+        if c == 1. && s == 0. && sx == 1. && sy == 1. && t == 0. && x == 0. && y == 0. {
             return None;
         }
-        let basis = [[c * sx, -s * sy], [s * sx, c * sy]];
-        let inverse = [[c / sx, s / sx], [-s / sy, c / sy]];
+        // Rotation · skew · scale, and its inverse in the reverse order.
+        let basis = [[c * sx, (t * c - s) * sy], [s * sx, (t * s + c) * sy]];
+        let inverse = [[(c + t * s) / sx, (s - t * c) / sx], [-s / sy, c / sy]];
         let [px, py] = base.pivot.map(f64::from);
         let offset = [
-            (1. - basis[0][0]) * px - basis[0][1] * py + f64::from(motion.x),
-            (1. - basis[1][1]) * py - basis[1][0] * px + f64::from(motion.y),
+            (1. - basis[0][0]) * px - basis[0][1] * py + x,
+            (1. - basis[1][1]) * py - basis[1][0] * px + y,
         ];
         Some(Self {
             basis,
@@ -371,7 +408,12 @@ impl Default for TransformLimits {
 impl TransformLimits {
     pub fn child(self, layer: &crate::graphics::Graphic, origin: [i64; 2]) -> Result<Self> {
         let base = layer.transform.unwrap_or_default();
-        let [bx, by] = base.scales();
+        // A mirrored axis is as long as its scale is large.
+        let [bx, by] = base.scales().map(f64::abs);
+        // A skew stretches one diagonal and squeezes the other by this much.
+        let t = base.shear().abs();
+        let stretch = ((t * t + 4.).sqrt() + t) / 2.;
+        let still = f64::from(base.translate[0]).hypot(f64::from(base.translate[1]));
         let mut extrema = layer.spatial_extrema();
         let first = extrema.next().unwrap_or_default();
         let mut min = f64::INFINITY;
@@ -381,10 +423,10 @@ impl TransformLimits {
         for pose in std::iter::once(first).chain(extrema) {
             let [mx, my] = pose.scales();
             let (sx, sy) = (bx * mx, by * my);
-            min = min.min(sx.min(sy));
-            max = max.max(sx.max(sy));
-            condition = condition.max(sx.max(sy) / sx.min(sy));
-            translation = translation.max(f64::from(pose.x).hypot(f64::from(pose.y)));
+            min = min.min(sx.min(sy) / stretch);
+            max = max.max(sx.max(sy) * stretch);
+            condition = condition.max(sx.max(sy) / sx.min(sy) * stretch * stretch);
+            translation = translation.max(f64::from(pose.x).hypot(f64::from(pose.y)) + still);
         }
         let local_radius =
             translation + (1. + max) * f64::from(base.pivot[0]).hypot(f64::from(base.pivot[1]));
@@ -435,6 +477,52 @@ mod tests {
                 (actual[i] - expected[i]).abs() < 1e-8,
                 "{actual:?} != {expected:?}"
             );
+        }
+    }
+
+    #[test]
+    fn a_skewed_mirrored_layer_is_placed_as_its_authored_values_say() {
+        use crate::editor::transform::Values;
+        let base = Transform {
+            pivot: [12.5, -7.],
+            rotation_degrees: Some(33.),
+            scale_x: Some(-1.5),
+            scale_y: Some(0.75),
+            skew_degrees: Some(-20.),
+            translate: [0.25, 0.5],
+            ..Default::default()
+        };
+        base.validate(None, &[]).unwrap();
+        let painted = SampledTransform::new(Some(base), MotionKey::default()).unwrap();
+        let authored = Values {
+            position: [0.25, 0.5],
+            pivot: [12.5, -7.],
+            rotation: 33.,
+            skew: -20.,
+            scale: [-1.5, 0.75],
+        }
+        .matrix();
+        for point in [[0., 0.], [40., 0.], [-3., 18.5]] {
+            close(painted.map_point(point), authored.apply(point));
+            // The inverse the shader samples through undoes the map.
+            let [x, y] = painted.map_point(point);
+            let back = apply(
+                painted.inverse,
+                [x - painted.offset[0], y - painted.offset[1]],
+            );
+            close(back, point);
+        }
+        for refused in [
+            Transform {
+                scale: Some(0.),
+                ..Default::default()
+            },
+            Transform {
+                skew_degrees: Some(90.),
+                ..Default::default()
+            },
+        ] {
+            assert!(refused.validate(None, &[]).is_err());
         }
     }
 

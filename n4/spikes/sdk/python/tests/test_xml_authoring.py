@@ -326,7 +326,7 @@ class XmlAuthoringTests(unittest.TestCase):
         original = (
             '<sequence background="#000000"><transform-group name="Rig" position="5 -3" '
             'pivot="10.5 11.25" scale="0.84" rotation="90.42">'
-            '<rect name="Art" width="32" height="16" scale-x="0.68"/>'
+            '<rect name="Art" position="4.5 -2.25" width="32" height="16" skew="-12" scale="0.68 1"/>'
             '</transform-group></sequence>'
         ).encode()
         self.path.write_bytes(original)
@@ -337,22 +337,30 @@ class XmlAuthoringTests(unittest.TestCase):
         self.assertEqual(rig["transform"], {"pivot": [10.5, 11.25], "scale": 0.84, "rotation_degrees": 90.42})
         art = seq.layer("Rig", "Art")
         turns = [{"frame": 0, "value": -12.5}, {"frame": 10, "value": 720}]
-        art["channels"] = {"rotation": turns, "scale_y": [{"frame": 0, "value": 1.25}]}
+        self.assertEqual(art["position"], [4, -3])
+        self.assertEqual(art["transform"], {"translate": [0.5, 0.75], "skew_degrees": -12, "scale_x": 0.68, "scale_y": 1})
+        art["channels"] = {"rotation": turns, "opacity": [{"frame": 0, "value": 0.5}]}
         self.assertTrue(seq.write())
         reopened = self.sequence()
         saved = self.path.read_bytes()
-        for attr in (b'pivot="10.5 11.25"', b'rotation="90.42"', b'scale-x="0.68"',
-                     b'attributeName="scale-y"', b'attributeName="rotation"'):
+        for attr in (b'pivot="10.5 11.25"', b'rotation="90.42"', b'scale="0.68 1"', b'skew="-12"',
+                     b'position="4.5 -2.25"', b'attributeName="opacity"', b'attributeName="rotation"'):
             self.assertIn(attr, saved)
         self.assertEqual(reopened.layer("Rig", "Art"), art)
         self.assertEqual(reopened.layer("Rig", "Art")["content"]["width"], 32)
         self.assertFalse(reopened.write())
-        for conflicting_scale in ({"scale": 1}, {"scale_y": 1}):
-            rejected = self.sequence()
-            rejected.layer("Rig", "Art")["transform"].update(conflicting_scale)
-            with self.assertRaises(NativeError):
-                rejected.write()
-            self.assertEqual(self.path.read_bytes(), saved)
+        # One factor for both axes and a factor for each cannot both be given.
+        rejected = self.sequence()
+        rejected.layer("Rig", "Art")["transform"]["scale"] = 1
+        with self.assertRaises(ValueError):
+            rejected.write()
+        self.assertEqual(self.path.read_bytes(), saved)
+        # A scale that is fixed cannot be keyed as well.
+        rejected = self.sequence()
+        rejected.layer("Rig", "Art")["channels"]["scale_y"] = [{"frame": 0, "value": 1.25}]
+        with self.assertRaises(NativeError):
+            rejected.write()
+        self.assertEqual(self.path.read_bytes(), saved)
 
     def test_path_trim_endpoints_retime_independently_and_round_trip(self):
         self.path.write_text(

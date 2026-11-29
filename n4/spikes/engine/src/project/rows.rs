@@ -1069,6 +1069,7 @@ pub(super) fn read_detail(
     name: &str,
     kind: Detail,
     candidate: Option<(&str, &[u8])>,
+    drafts: Option<&super::Drafts>,
     observe: &mut dyn FnMut(&Path),
 ) -> Result<DetailFile> {
     // A name may hold a dot, so add the extension without replacing one.
@@ -1103,11 +1104,13 @@ pub(super) fn read_detail(
         );
         json
     };
-    let bytes = match candidate {
-        Some((id, data)) if id == name => Cow::Borrowed(data),
+    let source = directory.join(&path);
+    // Unsaved text of the detail replaces the file on disk.
+    let bytes = match (candidate, drafts.and_then(|drafts| drafts.get(&source))) {
+        (Some((id, data)), _) if id == name => Cow::Borrowed(data),
+        (_, Some(draft)) => Cow::Borrowed(&**draft),
         _ => Cow::Owned(
-            fs::read(directory.join(&path))
-                .with_context(|| format!("read detail {}", path.display()))?,
+            fs::read(&source).with_context(|| format!("read detail {}", path.display()))?,
         ),
     };
     let authored = if path.extension().is_some_and(|ext| ext == "xml") {
@@ -1118,6 +1121,7 @@ pub(super) fn read_detail(
     .with_context(|| format!("parse detail {}", path.display()))?;
     Ok(DetailFile {
         path,
+        source,
         kind,
         authored,
     })

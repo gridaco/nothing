@@ -275,6 +275,8 @@ struct Film<'a> {
     root: &'a Path,
     indexes: &'a [Index],
     candidate: Option<(&'a str, &'a [u8])>,
+    /// Unsaved text of details, which replaces their files on disk.
+    drafts: Option<&'a Drafts>,
     observe: &'a mut dyn FnMut(&Path),
     project: Project,
     details: BTreeMap<String, DetailFile>,
@@ -290,6 +292,7 @@ impl Film<'_> {
                 key,
                 kind,
                 self.candidate,
+                self.drafts,
                 self.observe,
             )?;
             self.details.insert(key.to_owned(), file);
@@ -318,6 +321,7 @@ impl Film<'_> {
             key,
             kind,
             self.candidate,
+            self.drafts,
             self.observe,
         )?;
         match row.lane {
@@ -592,6 +596,7 @@ pub(super) fn read(
         root: &root,
         indexes: &indexes,
         candidate,
+        drafts,
         observe,
         project,
         details: BTreeMap::new(),

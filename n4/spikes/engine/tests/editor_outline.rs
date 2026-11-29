@@ -224,7 +224,8 @@ fn the_outline_is_drawn_in_the_pixels_of_the_view_that_shows_it() -> Result<()> 
     );
     // The rule runs past both sides of the surface, and the tile stops at its edges.
     assert_eq!((zoomed.origin[0], zoomed.size[0]), (0, 800));
-    assert!(zoomed.size[1] < 40, "{:?}", zoomed.size);
+    // The tile is the box and the room its handles take: twelve rows on each side.
+    assert_eq!(zoomed.size[1], 40);
 
     // A view that shows another part of the picture has nothing to draw.
     let elsewhere = View {

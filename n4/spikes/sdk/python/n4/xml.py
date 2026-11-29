@@ -17,6 +17,11 @@ def _number(value):
     return str(int(value)) if value.is_integer() else str(value)
 
 
+def _sum(whole, part):
+    total = whole + part
+    return int(total) if float(total).is_integer() else float(total)
+
+
 def _numbers(values):
     return " ".join(_number(value) for value in values)
 
@@ -198,16 +203,25 @@ def _graphic(parent, graphic):
     tag = {"group": "g", "transform_group": "transform-group", "label": "text"}.get(kind, kind)
     node = ET.SubElement(parent, tag)
     _attr(node, graphic, "name")
-    _attr(node, graphic, "position", _numbers)
+    transform = graphic.get("transform", {})
+    _fields(transform, "pivot rotation_degrees scale scale_x scale_y skew_degrees translate")
+    # A position is one value in the file. The engine carries the part that is
+    # not a whole pixel in the transform.
+    if "position" in graphic or "translate" in transform:
+        whole, part = graphic.get("position", [0, 0]), transform.get("translate", [0, 0])
+        node.set("position", _numbers([_sum(a, b) for a, b in zip(whole, part)]))
     _attr(node, graphic, "span", _numbers)
     _attr(node, graphic, "blend", _enum)
-    if "transform" in graphic:
-        transform = graphic["transform"]
-        _fields(transform, "pivot rotation_degrees scale scale_x scale_y")
-        _attr(node, transform, "pivot", _numbers)
-        _attr(node, transform, "rotation_degrees", _number, "rotation")
-        for field in ("scale", "scale_x", "scale_y"):
-            _attr(node, transform, field, _number)
+    _attr(node, transform, "pivot", _numbers)
+    _attr(node, transform, "rotation_degrees", _number, "rotation")
+    _attr(node, transform, "skew_degrees", _number, "skew")
+    # One factor scales both axes alike. Two scale each.
+    if "scale_x" in transform or "scale_y" in transform:
+        if "scale" in transform:
+            raise ValueError("Give scale, or scale_x and scale_y, and not both")
+        node.set("scale", _numbers([transform.get("scale_x", 1), transform.get("scale_y", 1)]))
+    else:
+        _attr(node, transform, "scale", _number)
 
     if kind == "scene3d":
         _scene3d(node, content)

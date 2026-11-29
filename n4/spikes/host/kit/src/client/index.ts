@@ -174,6 +174,16 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
       placementMove.range.length === 2 && placementMove.range.every(Number.isSafeInteger) &&
       0 <= placementMove.range[0] && placementMove.range[0] <= placementMove.range[1]))
     return false;
+  const finite = (item: unknown) => typeof item === 'number' && Number.isFinite(item);
+  const pair = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(finite);
+  const held = (item: unknown) => object(item) && ['move', 'rotate', 'scale'].includes(String(item.kind)) && pair(item.edge);
+  const { transform, handle } = value;
+  if (handle !== null && !(held(handle) && finite((handle as Record<string, unknown>).angle))) return false;
+  if (transform !== null && !(held(transform) && object(transform) && layerRef(transform.layer) &&
+      [transform.from, transform.center, transform.anchor, transform.held].every(pair) &&
+      Array.isArray(transform.matrix) && transform.matrix.length === 2 &&
+      transform.matrix.every(row => Array.isArray(row) && row.length === 3 && row.every(finite))))
+    return false;
   return Array.isArray(selections) && selections.every(editorTarget) &&
     (selections.length === 0 ? selection === null : editorTarget(selection) && sameEditorTarget(selection, selections[0])) &&
     (selectionSource === null || object(selectionSource) && typeof selectionSource.file === 'string' &&
@@ -191,6 +201,9 @@ function validateEditorResult(
     case 'movePlacement':
     case 'updatePlacementMove':
     case 'cancelPlacementMove':
+    case 'updateTransform':
+    case 'cancelTransform':
+    case 'transformLayer':
     case 'undo':
     case 'redo':
     case 'reload':
@@ -202,6 +215,9 @@ function validateEditorResult(
       break;
     case 'layerGeometry':
       valid = geometry(result);
+      break;
+    case 'handleAt':
+      valid = result.handle === null || object(result.handle) && typeof result.handle.kind === 'string';
       break;
     case 'hitTest':
       valid = typeof result.indeterminate === 'boolean' && Array.isArray(result.hits) &&

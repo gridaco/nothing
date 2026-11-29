@@ -18,8 +18,9 @@ pub use rows::{
     Lane, MovedPlacement, Side, landing_track, lane, move_placement, move_to_track,
     reorder_placement, ripple_trim, roll_cut, set_track_enabled, trim_placement, trim_start,
 };
+pub(crate) use xml::site as artwork;
 
-/// Unsaved text of index files, by the path the reader opens each at.
+/// Unsaved text of index and detail files, by the path the reader opens each at.
 pub type Drafts = BTreeMap<PathBuf, std::sync::Arc<[u8]>>;
 
 /// Runtime project together with the writable leaf definitions its indexes place.
@@ -43,7 +44,9 @@ struct CompositionFile {
 }
 
 struct DetailFile {
+    /// Its file under the opened folder, and where the reader opened it.
     path: PathBuf,
+    source: PathBuf,
     kind: Detail,
     authored: serde_json::Value,
 }
@@ -124,6 +127,16 @@ impl AuthoringDocument {
     /// The index of each composition placed in the film, as the reader opened it.
     pub(crate) fn nested_indexes(&self) -> impl Iterator<Item = &Path> {
         self.compositions.values().map(|file| file.source.as_path())
+    }
+
+    /// The file of each leaf the indexes place, as the reader opened it.
+    pub(crate) fn detail_sources(&self) -> impl Iterator<Item = &Path> {
+        self.details.values().map(|file| file.source.as_path())
+    }
+
+    /// The file of one leaf, by its definition key.
+    pub(crate) fn detail_source(&self, key: &str) -> Option<&Path> {
+        Some(self.details.get(key)?.source.as_path())
     }
 
     /// The index of one placed composition, by its definition key.

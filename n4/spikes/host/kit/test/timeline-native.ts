@@ -92,7 +92,7 @@ test('clips drag inside a whole use of a composition and not inside a windowed o
     const state: EditorState = {
       sessionId: 'session', revision: 0, hudVersion: 0, frame: 0, scope: 'root',
       selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
-      placementMove: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+      placementMove: null, transform: null, handle: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
     };
     let version = 0;
     // The engine owns the scope. Answer as it would.

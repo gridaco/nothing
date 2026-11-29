@@ -1471,8 +1471,14 @@ impl Bounds {
         // coordinate, so four extrema of the scaled rectangle suffice. As that
         // corner rotates, each projection has extrema at the arc endpoints or
         // at a cardinal heading traversed during the sweep.
-        let scaled =
-            |lo: f64, hi: f64, s0: f64, s1: f64| [(lo * s0).min(lo * s1), (hi * s0).max(hi * s1)];
+        // A scale may be negative, so either end of the range can give either extreme.
+        let scaled = |lo: f64, hi: f64, s0: f64, s1: f64| {
+            let ends = [lo * s0, lo * s1, hi * s0, hi * s1];
+            [
+                ends.into_iter().fold(f64::INFINITY, f64::min),
+                ends.into_iter().fold(f64::NEG_INFINITY, f64::max),
+            ]
+        };
         let xs = scaled(
             self.left as f64 - px - 0.5,
             self.right as f64 - px + 0.5,
@@ -1485,6 +1491,10 @@ impl Bounds {
             min[3],
             max[3],
         );
+        // A skew moves x by a share of y. The box of the skewed shape bounds it.
+        let shear = base.shear();
+        let lean = [shear * ys[0], shear * ys[1]];
+        let xs = [xs[0] + lean[0].min(lean[1]), xs[1] + lean[0].max(lean[1])];
         for x in xs {
             for y in ys {
                 use std::f64::consts::{FRAC_PI_2, TAU};
@@ -1510,11 +1520,12 @@ impl Bounds {
                 }
             }
         }
+        let [tx, ty] = base.translate.map(f64::from);
         Self::from_extents(
-            px + min[0] + low[0],
-            py + min[1] + low[1],
-            px + max[0] + high[0],
-            py + max[1] + high[1],
+            px + tx + min[0] + low[0],
+            py + ty + min[1] + low[1],
+            px + tx + max[0] + high[0],
+            py + ty + max[1] + high[1],
         )
     }
     fn through_camera(self, size: [u32; 2], ranges: Option<crate::camera::OrthoRanges>) -> Self {

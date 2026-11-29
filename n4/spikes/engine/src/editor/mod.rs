@@ -1,8 +1,11 @@
 //! The state and commands of one open, editable project.
 mod geometry;
+mod handles;
 pub mod hud;
+pub mod transform;
 
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
+pub use handles::{Handle, HandleKind, TransformState};
 
 use crate::{
     AuthoringDocument, Frame, Project, RevisionChange,
@@ -172,6 +175,47 @@ pub enum EditorCommand {
     CancelPlacementMove {
         revision: u64,
     },
+    /// What the pointer would hold of the selected layer: a side or corner to
+    /// scale it by, the layer itself to move it, or a turn just outside a corner.
+    HandleAt {
+        revision: u64,
+        frame: u32,
+        point: [f64; 2],
+        #[serde(default)]
+        pixel: Option<f64>,
+    },
+    /// Hold what is under the pointer. A drag then installs each place it
+    /// visits and leaves one history entry. Where nothing can be held, the
+    /// selection follows the pointer and the state reports no transform.
+    BeginTransform {
+        revision: u64,
+        frame: u32,
+        point: [f64; 2],
+        #[serde(default)]
+        pixel: Option<f64>,
+    },
+    /// With `constrain`, a move keeps to one axis, a turn stops on every
+    /// fifteenth degree and a corner keeps the shape of the box.
+    UpdateTransform {
+        revision: u64,
+        point: [f64; 2],
+        #[serde(default)]
+        constrain: bool,
+    },
+    FinishTransform {
+        revision: u64,
+    },
+    CancelTransform {
+        revision: u64,
+    },
+    /// Apply `matrix`, a change in the pixels of the picture written as two
+    /// affine rows, to one layer as one edit.
+    TransformLayer {
+        revision: u64,
+        frame: u32,
+        layer: LayerRef,
+        matrix: [[f64; 3]; 2],
+    },
     Undo {
         revision: u64,
     },
@@ -244,6 +288,10 @@ pub struct EditorState {
     pub hover: Option<LayerRef>,
     pub hud: Option<LayerGeometry>,
     pub placement_move: Option<PlacementMoveState>,
+    /// A move, a turn or a scale of a layer in progress.
+    pub transform: Option<TransformState>,
+    /// What the pointer would hold of the selected layer where it last hovered.
+    pub handle: Option<Handle>,
     pub tracks: Vec<TrackState>,
     pub dirty: bool,
     pub conflict: bool,
@@ -324,14 +372,17 @@ pub struct EditorReply {
     pub transition: Option<(Frame, RevisionChange)>,
 }
 
-/// The text of every index of the film, by the path the reader opens it at.
-/// One revision of the working edit is one of these.
+/// The text of every index and every detail of the film, by the path the
+/// reader opens it at. One revision of the working edit is one of these.
 type Draft = Arc<Drafts>;
 
-/// Read the text of every index a document was loaded from.
+/// Read the text of every index and detail a document was loaded from.
 fn read_indexes(entry: &Path, document: &AuthoringDocument) -> anyhow::Result<Draft> {
     let mut files = Drafts::new();
-    for file in std::iter::once(entry).chain(document.nested_indexes()) {
+    for file in std::iter::once(entry)
+        .chain(document.nested_indexes())
+        .chain(document.detail_sources())
+    {
         let bytes = fs::read(file).with_context(|| format!("read {}", file.display()))?;
         files.insert(file.to_owned(), bytes.into());
     }
@@ -550,6 +601,10 @@ pub struct EditorSession {
     marquee: Option<Marquee>,
     hover: Option<(u32, LayerRef)>,
     placement_move: Option<PlacementMove>,
+    transform: Option<handles::TransformGesture>,
+    handle: Option<Handle>,
+    /// Where the pointer last was: the frame, the point and the size of a screen pixel.
+    pointer: Option<(u32, [f64; 2], Option<f64>)>,
     conflict: bool,
     saved: Draft,
     working: Draft,
@@ -587,6 +642,9 @@ impl EditorSession {
             marquee: None,
             hover: None,
             placement_move: None,
+            transform: None,
+            handle: None,
+            pointer: None,
             conflict: false,
             saved: Arc::clone(&saved),
             working: saved,
@@ -614,6 +672,8 @@ impl EditorSession {
             hover: self.hover.as_ref().map(|(_, layer)| layer.clone()),
             hud,
             placement_move: self.placement_move.as_ref().map(|m| m.state.clone()),
+            transform: self.transform.as_ref().map(|gesture| gesture.state.clone()),
+            handle: self.handle.clone(),
             tracks: self.tracks(&self.scope),
             dirty: self.dirty(),
             conflict: self.conflict,
@@ -687,7 +747,9 @@ impl EditorSession {
             .filter(|(hover_frame, _)| *hover_frame == frame)
             .map(|(_, layer)| self.geometry(frame, layer))
             .transpose()?;
-        hud::render_selection(&geometry, hover.as_ref(), &view).map_err(EditorError::operation)
+        let handles = self.handle_corners(frame);
+        hud::render_selection(&geometry, hover.as_ref(), handles.as_ref(), &view)
+            .map_err(EditorError::operation)
     }
 
     fn project(&self) -> &Project {
@@ -849,6 +911,7 @@ impl EditorSession {
                 self.hover = None;
             }
             self.hud_version += 1;
+            self.point_handle();
         }
     }
 
@@ -933,7 +996,21 @@ impl EditorSession {
             hit.filter(|layer| !self.layer_selected(layer))
                 .map(|layer| (frame, layer)),
         );
+        self.pointer = Some((frame, point, pixel));
+        self.point_handle();
         Ok(())
+    }
+
+    /// What the pointer would hold where it last was. The answer changes with
+    /// the selection and with the layer's place, and not only with the pointer.
+    fn point_handle(&mut self) {
+        let handle = self
+            .pointer
+            .and_then(|(frame, point, pixel)| self.handle_at(frame, point, pixel));
+        if handle != self.handle {
+            self.handle = handle;
+            self.hud_version += 1;
+        }
     }
 
     fn marquee_point(&self, point: [f64; 2]) -> Result<[f64; 2], EditorError> {
@@ -1164,6 +1241,10 @@ impl EditorSession {
         self.marquee = None;
         self.hover = None;
         self.hud_version += 1;
+        // The layers may have moved under a pointer that has not.
+        if self.transform.is_none() {
+            self.point_handle();
+        }
         Ok((parked, change))
     }
 
@@ -1453,7 +1534,9 @@ impl EditorSession {
         self.placement_range(occurrence, to.edge(edge), mode.unwrap_or_default())
     }
 
+    /// No gesture of either kind is in progress.
     fn no_placement_move(&self) -> Result<(), EditorError> {
+        self.no_transform()?;
         if self.placement_move.is_some() {
             return Err(EditorError::new(
                 "gestureActive",
@@ -1754,6 +1837,7 @@ impl EditorSession {
         self.undo.clear();
         self.redo.clear();
         self.placement_move = None;
+        self.transform = None;
         self.conflict = false;
         Ok(self.result(Some(transition)))
     }
@@ -1862,6 +1946,8 @@ impl EditorSession {
             EditorCommand::ClearHover { revision } => {
                 self.check_revision(revision)?;
                 self.change_hover(None);
+                self.pointer = None;
+                self.point_handle();
                 encode(self.state())
             }
             EditorCommand::BeginMarquee {
@@ -1988,6 +2074,51 @@ impl EditorSession {
             EditorCommand::CancelPlacementMove { revision } => {
                 self.check_revision(revision)?;
                 finish_edit(self.cancel_placement_move()?)
+            }
+            EditorCommand::HandleAt {
+                revision,
+                frame,
+                point,
+                pixel,
+            } => {
+                self.check_revision(revision)?;
+                self.frame_in_project(frame)?;
+                encode(json!({ "handle": self.handle_at(frame, point, pixel) }))
+            }
+            EditorCommand::BeginTransform {
+                revision,
+                frame,
+                point,
+                pixel,
+            } => {
+                self.check_revision(revision)?;
+                encode(self.begin_transform(frame, point, pixel)?)
+            }
+            EditorCommand::UpdateTransform {
+                revision,
+                point,
+                constrain,
+            } => {
+                self.check_revision(revision)?;
+                finish_edit(self.update_transform(point, constrain)?)
+            }
+            EditorCommand::FinishTransform { revision } => {
+                self.check_revision(revision)?;
+                encode(self.finish_transform()?)
+            }
+            EditorCommand::CancelTransform { revision } => {
+                self.check_revision(revision)?;
+                finish_edit(self.cancel_transform()?)
+            }
+            EditorCommand::TransformLayer {
+                revision,
+                frame,
+                layer,
+                matrix,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.transform_layer(frame, &layer, matrix)?)
             }
             EditorCommand::Undo { revision } => {
                 self.check_revision(revision)?;

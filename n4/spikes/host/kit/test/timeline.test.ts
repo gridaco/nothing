@@ -72,7 +72,7 @@ test('projects the native pick and track state through the timeline without acce
   const state: EditorState = {
     sessionId: 'session', revision: 3, hudVersion: 4, frame: 111, scope: 'root',
     selection: selected, selections: [selected], selectionSource: null, hud: null, marquee: null, hover: null,
-    placementMove: null,
+    placementMove: null, transform: null, handle: null,
     tracks: [{ scope: 'root', track: 'V2', enabled: false, editable: true }],
     dirty: true, conflict: false, canUndo: true, canRedo: false,
   };
@@ -187,7 +187,7 @@ test('a pressed overlay or sound clip follows the pointer at once and settles on
   const state: EditorState = {
     sessionId: 'session', revision: 0, hudVersion: 0, frame: 0, scope: 'root',
     selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
-    placementMove: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+    placementMove: null, transform: null, handle: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
   };
   const calls: unknown[][] = [];
   const record = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]); };
@@ -310,7 +310,7 @@ test('the end of an overlay or sound is a handle that trims it under the pointer
   const state: EditorState = {
     sessionId: 'session', revision: 0, hudVersion: 0, frame: 5, scope: 'root',
     selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
-    placementMove: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+    placementMove: null, transform: null, handle: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
   };
   const calls: unknown[][] = [];
   const record = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]); };
@@ -380,7 +380,7 @@ test('a pressed shot lifts, the others make room, and it drops into the nearest 
   const state: EditorState = {
     sessionId: 'session', revision: 0, hudVersion: 0, frame: 0, scope: 'root',
     selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
-    placementMove: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+    placementMove: null, transform: null, handle: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
   };
   const calls: unknown[][] = [];
   const record = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]); };
@@ -641,7 +641,7 @@ test('an edge trims, ripples or rolls as the editing model says, and a slide lan
   const state: EditorState = {
     sessionId: 'session', revision: 0, hudVersion: 0, frame: 0, scope: 'root',
     selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
-    placementMove: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+    placementMove: null, transform: null, handle: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
   };
   const calls: unknown[][] = [];
   const record = (name: string) => (...args: unknown[]) => { calls.push([name, ...args]); };
@@ -767,7 +767,7 @@ test('a drag over the empty part of the lanes is a marquee, and a click there mo
   const state: EditorState = {
     sessionId: 'session', revision: 0, hudVersion: 0, frame: 0, scope: 'root',
     selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
-    placementMove: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+    placementMove: null, transform: null, handle: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
   };
   const selections: (EditorTarget | EditorTarget[])[] = [];
   const seeks: SeekIntent[] = [];

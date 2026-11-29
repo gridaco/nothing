@@ -104,15 +104,18 @@ fn outline_of(geometry: &LayerGeometry) -> Option<&Outline> {
 }
 
 /// A selected layer shows its box and the marks of its kind. A hovered layer
-/// shows its marks, or its box where it has none, in a lighter line.
+/// shows its marks, or its box where it has none, in a lighter line. `handles`
+/// are the corners of the box a pointer can hold to scale and turn a layer.
 pub fn render_selection(
     geometries: &[LayerGeometry],
     hovered: Option<&LayerGeometry>,
+    handles: Option<&[[f64; 2]; 4]>,
     view: &View,
 ) -> Result<Option<HudImage>> {
     view.check()?;
     let selected: Vec<_> = geometries.iter().filter_map(outline_of).collect();
     let hover = hovered.and_then(outline_of);
+    let handles = handles.filter(|_| !selected.is_empty());
     if selected.is_empty() && hover.is_none() {
         return Ok(None);
     }
@@ -121,6 +124,7 @@ pub fn render_selection(
             .iter()
             .chain(hover.iter())
             .flat_map(|outline| outline.showing.iter())
+            .chain(handles.into_iter().flatten())
             .map(|&corner| view.place(corner))
     };
     ensure!(
@@ -130,7 +134,7 @@ pub fn render_selection(
     let mut origin = [0; 2];
     let mut size = [0; 2];
     // Leave room for the outline and its antialiasing, then clip to the surface.
-    let room = (4. * view.density).ceil();
+    let room = (if handles.is_some() { Handles::ROOM } else { 4. } * view.density).ceil();
     for axis in 0..2 {
         let extent = corners().map(|p| p[axis]);
         let low = extent.clone().fold(f64::INFINITY, f64::min);
@@ -161,6 +165,9 @@ pub fn render_selection(
     for outline in selected {
         pen(Line::SELECTED).polygon(raster, &outline.showing, true);
         pen(Line::MARK).marks(raster, outline);
+    }
+    if let Some(corners) = handles {
+        Handles::draw(raster, corners, view);
     }
 
     let row_bytes = size[0] as usize * 4;
@@ -282,6 +289,35 @@ impl<'a> Pen<'a> {
     }
 }
 
+/// A small square on each corner of the box, as Figma draws them. The sides of
+/// the box are held along their whole length and need no mark of their own.
+struct Handles;
+
+impl Handles {
+    /// The side of a square, in points.
+    const SIDE: f64 = 7.;
+    /// Room a square needs beyond its corner, in points.
+    const ROOM: f64 = 6.;
+
+    fn draw(raster: &Canvas, corners: &[[f64; 2]; 4], view: &View) {
+        // A whole and odd number of pixels, so a square sits on its corner.
+        let side = ((Self::SIDE * view.density / 2.).floor() * 2. + 1.) as f32;
+        let border = (view.density.round().max(1.)) as f32;
+        for &corner in corners {
+            let [x, y] = view.place(corner).map(|v| v.floor() as f32 + 0.5);
+            let half = side / 2.;
+            let square = skia_safe::Rect::from_ltrb(x - half, y - half, x + half, y + half);
+            let mut paint = Paint::default();
+            paint.set_anti_alias(false);
+            paint.set_style(paint::Style::Fill);
+            paint.set_color(Color::from_argb(255, 14, 26, 43));
+            raster.draw_rect(square, &paint);
+            paint.set_color(Color::from_argb(255, 235, 244, 252));
+            raster.draw_rect(square.with_inset((border, border)), &paint);
+        }
+    }
+}
+
 fn polygon(points: &[[f64; 2]], closed: bool) -> Path {
     let mut path = PathBuilder::new();
     for (index, &[x, y]) in points.iter().enumerate() {
@@ -335,6 +371,7 @@ mod tests {
         let image = render_selection(
             std::slice::from_ref(&geometry),
             None,
+            None,
             &View::picture([32, 24]),
         )?
         .unwrap();
@@ -343,7 +380,7 @@ mod tests {
         assert_eq!(pixel(&image, 14, 4), [170, 210, 245, 255]);
         assert_eq!(pixel(&image, 14, 12), [0, 0, 0, 0]);
         geometry.visibility = Visibility::Disabled;
-        assert!(render_selection(&[geometry], None, &View::picture([32, 24]))?.is_none());
+        assert!(render_selection(&[geometry], None, None, &View::picture([32, 24]))?.is_none());
         Ok(())
     }
 
@@ -358,7 +395,7 @@ mod tests {
             size: [60, 90],
             density: 2.,
         };
-        let image = render_selection(std::slice::from_ref(&geometry), None, &view)?.unwrap();
+        let image = render_selection(std::slice::from_ref(&geometry), None, None, &view)?.unwrap();
         // The box lands on x -30..70 and y 32..107. The surface cuts three of its sides.
         assert_eq!(image.origin, [0, 24]);
         assert_eq!(image.size, [60, 66]);
@@ -372,7 +409,7 @@ mod tests {
         assert_eq!(rows(|pixel| pixel == [170, 210, 245, 255]), [31, 32, 33]);
         assert_eq!(rows(|pixel| pixel[3] != 0), [29, 30, 31, 32, 33, 34, 35]);
         // The same box in picture pixels has a line two pixels wide.
-        let plain = render_selection(&[geometry], None, &View::picture([32, 24]))?.unwrap();
+        let plain = render_selection(&[geometry], None, None, &View::picture([32, 24]))?.unwrap();
         let light = (0..plain.size[1] as usize)
             .filter(|&y| pixel(&plain, 14, y) == [170, 210, 245, 255])
             .count();
@@ -396,7 +433,7 @@ mod tests {
                 ..view
             },
         ] {
-            assert!(render_selection(&[], None, &broken).is_err());
+            assert!(render_selection(&[], None, None, &broken).is_err());
         }
         Ok(())
     }
@@ -417,6 +454,7 @@ mod tests {
         let selected = render_selection(
             std::slice::from_ref(&geometry),
             None,
+            None,
             &View::picture([64, 32]),
         )?
         .unwrap();
@@ -428,7 +466,8 @@ mod tests {
         // The box itself is drawn in full: `showing` is already what is left of it.
         assert!(lit(&selected, 44, 4));
         // A hovered layer with marks shows them without its box.
-        let hovered = render_selection(&[], Some(&geometry), &View::picture([64, 32]))?.unwrap();
+        let hovered =
+            render_selection(&[], Some(&geometry), None, &View::picture([64, 32]))?.unwrap();
         assert!(lit(&hovered, 20, 20) && lit(&hovered, 20, 10));
         assert!(!lit(&hovered, 44, 4) && !lit(&hovered, 4, 16));
         Ok(())

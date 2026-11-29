@@ -1,5 +1,6 @@
 //! Decode the editable XML artwork vocabulary to the native detail document.
 //! The index reader resolves assets, placement clocks and the typed graphics model.
+pub(crate) mod site;
 mod spatial;
 use anyhow::{Context, Result, bail, ensure};
 use roxmltree::{Document, Node};
@@ -153,6 +154,18 @@ fn number(s: &str) -> Result<Value> {
     let f: f64 = s.parse()?;
     ensure!(f.is_finite(), "number must be finite");
     Ok(Value::from(f))
+}
+
+fn pair(s: &str) -> Result<[f64; 2]> {
+    let values: Vec<f64> = s
+        .split_ascii_whitespace()
+        .map(|part| Ok(part.parse::<f64>()?))
+        .collect::<Result<_>>()?;
+    ensure!(
+        values.len() == 2 && values.iter().all(|v| v.is_finite()),
+        "expected a pair of coordinates"
+    );
+    Ok([values[0], values[1]])
 }
 
 fn numbers(s: &str) -> Result<Vec<Value>> {
@@ -340,20 +353,52 @@ fn read_graphic(node: Element) -> Result<Value> {
         &mut layer,
         &[
             ("name", "name", Str),
-            ("position", "position", Pair),
             ("span", "span", Pair),
             ("blend", "blend", Token),
         ],
     )?;
     let mut transform = Object::new();
+    // The painter places a layer on whole pixels. The rest of a position
+    // travels with the transform.
+    if let Some(value) = attrs.take("position") {
+        let place = pair(value).with_context(|| format!("invalid position={value:?}"))?;
+        let whole = place.map(f64::floor);
+        ensure!(
+            whole.iter().all(|v| v.abs() <= f64::from(i32::MAX)),
+            "position is out of range"
+        );
+        layer.insert("position".into(), json!(whole.map(|v| v as i64)));
+        if place != whole {
+            transform.insert(
+                "translate".into(),
+                json!([place[0] - whole[0], place[1] - whole[1]]),
+            );
+        }
+    }
+    for gone in ["scale-x", "scale-y"] {
+        ensure!(
+            !node.has_attribute(gone),
+            "{gone} is written as scale=\"x y\"; convert a film once with scripts/convert-transforms.py FOLDER"
+        );
+    }
+    // One number scales both axes alike. Two scale each.
+    if let Some(value) = attrs.take("scale") {
+        let factors = numbers(value).with_context(|| format!("invalid scale={value:?}"))?;
+        match factors.as_slice() {
+            [both] => transform.insert("scale".into(), both.clone()),
+            [x, y] => {
+                transform.insert("scale_x".into(), x.clone());
+                transform.insert("scale_y".into(), y.clone())
+            }
+            _ => bail!("invalid scale={value:?}: expected one factor or two"),
+        };
+    }
     attrs.read(
         &mut transform,
         &[
             ("pivot", "pivot", Pair),
             ("rotation", "rotation_degrees", Number),
-            ("scale", "scale", Number),
-            ("scale-x", "scale_x", Number),
-            ("scale-y", "scale_y", Number),
+            ("skew", "skew_degrees", Number),
         ],
     )?;
     if !transform.is_empty() {
@@ -946,23 +991,29 @@ mod tests {
     #[test]
     fn spatial_attributes_and_curves_belong_to_their_own_layer() -> Result<()> {
         let doc = decode(
-            br#"<sequence><transform-group position="5 -3" pivot="4.25 6.75" scale-x="2">
+            br#"<sequence><transform-group position="5 -3" pivot="4.25 6.75" scale="2 -0.5">
               <animate attributeName="rotation"><key frame="0" value="-12.5"/><key frame="11" value="720"/></animate>
-              <animate attributeName="scale-y"><key frame="0" value="0.5"/></animate>
-              <rect width="32" height="16" rotation="90.42" scale="0.84"/>
+              <rect width="32" height="16" rotation="90.42" scale="0.84" skew="-12"/>
+              <rect width="8" height="8" position="5.25 -3.5"/>
             </transform-group></sequence>"#,
         )?;
         let group = &doc["graphics"][0];
-        assert_eq!(group["transform"], json!({"pivot":[4.25,6.75],"scale_x":2}));
+        assert_eq!(
+            group["transform"],
+            json!({"pivot":[4.25,6.75],"scale_x":2,"scale_y":-0.5})
+        );
         assert_eq!(group["position"], json!([5, -3]));
         assert_eq!(group["channels"]["rotation"][1]["value"], 720);
-        assert_eq!(group["channels"]["scale_y"][0]["value"], 0.5);
         let child = &group["content"]["children"][0];
         assert_eq!(
             child["transform"],
-            json!({"rotation_degrees":90.42,"scale":0.84})
+            json!({"rotation_degrees":90.42,"scale":0.84,"skew_degrees":-12})
         );
         assert_eq!(child["content"]["width"], 32);
+        // The painter places a layer on whole pixels. The rest goes with its transform.
+        let part = &group["content"]["children"][1];
+        assert_eq!(part["position"], json!([5, -4]));
+        assert_eq!(part["transform"], json!({"translate":[0.25,0.5]}));
         Ok(())
     }
 
@@ -1042,7 +1093,7 @@ mod tests {
                 "multiple definitions",
             ),
             (
-                r#"<rect scale-x="1"><motion><key frame="0" scale="1"/></motion></rect>"#,
+                r#"<rect scale="1 1"><motion><key frame="0" scale="1"/></motion></rect>"#,
                 "multiple definitions",
             ),
             (
@@ -1088,6 +1139,9 @@ mod tests {
                 "unknown animation property",
             ),
             (r#"<rect corner-radius="1 2"/>"#, "requires one or four"),
+            (r#"<rect scale-x="2"/>"#, "written as scale="),
+            (r#"<rect scale="1 2 3"/>"#, "one factor or two"),
+            (r#"<rect position="4"/>"#, "pair of coordinates"),
             (r#"<rect corner-radius="-1"/>"#, "must be nonnegative"),
             (
                 r#"<rect><animate attributeName="width"><key frame="2" value="1"/><key frame="2" value="2"/></animate></rect>"#,

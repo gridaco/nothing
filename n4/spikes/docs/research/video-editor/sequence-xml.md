@@ -90,21 +90,33 @@ A filter may declare up to eight mattes. Each name starts with an ASCII letter a
 
 ## Layer and group transforms
 
-`pivot="x y"` fixes the center of scale and rotation in the layer’s own pixels, with a default of `0 0`. For a point on the artwork, first scale its displacement from the pivot along the local axes, then rotate that displacement and add the pivot back. Finally apply the layer’s position and animated translation in parent coordinates. Positive rotation is clockwise on the Y-down canvas. A parent applies its transform to the entire result, including any child masks and strokes. A spatial parent keeps the children’s normal paint order and access to the destination. An isolated group composites them together.
+A layer is placed by five values. Each has a default, so a layer states only the ones it needs. [Design](../../../rfcs/0012-authoring-model.md#decision-1--the-transform)
 
-`scale="0.84"` gives both axes the same positive multiplier. To size them independently use `scale-x` and `scale-y`, each defaulting to 1. Each scale property and `rotation` can be constant or keyed with the usual scalar easing. Give each property a single definition. Uniform scale and per-axis scale are mutually exclusive across constants and curves. The fixed X scale below works alongside an animated Y scale. A title drawn under this transform keeps its local text layout and wrap width. A rotation from 0° to 720° traces two full turns.
+| Attribute | Meaning | Default |
+| --- | --- | --- |
+| `position="x y"` | Where the layer's own origin lands, in pixels of its parent. Fractions are allowed. | `0 0` |
+| `pivot="x y"` | The point the layer turns, skews and scales about, in its own pixels | `0 0` |
+| `rotation="30"` | Degrees, clockwise on the Y-down canvas. More than a full turn is kept. | `0` |
+| `skew="12"` | Degrees, as `skewX` in CSS and SVG, within a quarter turn either way | `0` |
+| `scale="0.84"` or `scale="0.8 1"` | One factor for both axes, or one for each. A negative factor mirrors its axis. Zero is refused. | `1` |
+
+A point of the artwork is scaled along the layer's axes about the pivot, skewed, turned, and then moved by the position. A layer that is not turned, skewed or scaled looks the same whatever its pivot is. A parent applies its transform to the entire result, including any child masks and strokes. A spatial parent keeps the children's normal paint order and access to the destination. An isolated group composites them together. A layer on whole pixels at a quarter turn is drawn on the pixel grid without resampling.
+
+`rotation`, `scale`, `scale-x` and `scale-y` can be keyed with `<animate>`, and a keyed `translate-x` or `translate-y` moves a layer on top of its position. A value is constant or keyed and never both, and a constant `scale` cannot be combined with a keyed scale on either axis. A title drawn under this transform keeps its local text layout and wrap width. A rotation from 0° to 720° traces two full turns. The editor moves, turns and scales a layer by its handles only while none of these is keyed.
 
 ```xml
-<transform-group name="Chart plate" pivot="36 24" scale-x="0.8" rotation="-15">
-  <animate attributeName="scale-y">
-    <key frame="0" value="0.5" />
+<transform-group name="Chart plate" position="120.5 64" pivot="36 24" scale="0.8 1" rotation="-15">
+  <animate attributeName="opacity">
+    <key frame="0" value="0" />
     <key frame="12" value="1" />
   </animate>
   <image source="assets/relief.png" />
 </transform-group>
 ```
 
-The Python SDK exposes the fixed pivot and values in the layer’s `transform` mapping (`pivot`, `rotation_degrees`, `scale`, `scale_x`, `scale_y`). Its `channels` mapping holds the independent scalar tracks under `x`, `y`, `rotation`, `scale`, `scale_x`, `scale_y` or `opacity`. [Transform semantics and tests](layer-group-transforms.md)
+A film written with `scale-x` or `scale-y` attributes is rewritten once with `python3 scripts/convert-transforms.py FOLDER`.
+
+The Python SDK exposes the fixed values in the layer’s `transform` mapping (`pivot`, `rotation_degrees`, `skew_degrees`, `scale`, or `scale_x` with `scale_y`). A position that is not on whole pixels has its whole part in `position` and the rest in `transform.translate`, and is written back as one `position`. Its `channels` mapping holds the independent scalar tracks under `x`, `y`, `rotation`, `scale`, `scale_x`, `scale_y` or `opacity`. [Transform semantics and tests](layer-group-transforms.md)
 
 ## Rectangle corners
 

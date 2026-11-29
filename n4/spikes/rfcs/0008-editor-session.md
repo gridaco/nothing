@@ -34,6 +34,9 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `setTrackEnabled` | Supply `revision`, `scope`, `track` and explicit `enabled`. The track is an overlay or a sound track of the film or of a placed composition. State lists each track in scope with `editable` and `enabled`. Return state and damage when the edit changes the document. |
 | `movePlacement` | Supply `revision`, an `occurrence` and one destination. An overlay or a sound slides to a `start` in the frames of the enclosing scope and keeps its length. It goes on `track` if one is named, and otherwise on its own track, or on the nearest free track of its kind where its own is taken. A V1 placement takes position `index` among the shots of its scope. With an `edge` of `"start"` or `"end"` the placement is edited there, and `mode` says how: `"trim"`, `"ripple"` or `"roll"`. An end edge takes an `end` and a start edge a `start`. An `end` alone implies the end edge, and no `mode` means a plain trim. Return state and damage as one history entry. |
 | `beginPlacementMove`, `updatePlacementMove`, `finishPlacementMove`, `cancelPlacementMove` | Begin with a `revision` and `occurrence`. Add an `edge` of `"start"` or `"end"` and a `mode` of `"trim"`, `"ripple"` or `"roll"` to edit an edge. State then carries `placementMove` with its `kind`, its `edge`, the current `occurrence` and `track`, and `from` and an inclusive `range`. The kind is `slide`, `reorder`, `trim`, `ripple` or `roll`. A slide counts starts anywhere in the scope and a reorder counts positions among the shots. The others count the frame the edge is dragged to. Each update sends the current `revision` and a `start`, an `index` or an `end`, and for a slide an optional `track`. It installs the step and returns state and damage. Finish records the drag as one history entry. Cancel reinstalls the first position. |
+| `handleAt` | Supply `revision`, `frame`, `point` and `pixel`. Return `handle`: what the pointer would hold of the selected layer, or null. `hoverAt` reports the same in the state's `handle`. |
+| `beginTransform`, `updateTransform`, `finishTransform`, `cancelTransform` | Begin with a `revision`, `frame`, `point` and `pixel`. State then carries `transform`. Each update sends the current `revision`, a `point` and an optional `constrain`. Finish leaves one history entry. Cancel puts the layer back. [Moving, turning and scaling a layer](#moving-turning-and-scaling-a-layer) |
+| `transformLayer` | Supply `revision`, `frame`, a `layer` and a `matrix`: a change in the pixels of the picture, as two affine rows. Apply it to the layer as one history entry. Return state and damage. |
 | `undo`, `redo`, `save`, `reload` | Supply `revision`. `reload` accepts `discardChanges: true` to discard a dirty draft explicitly. |
 | `render` | Sample the working document at `revision` and `frame`. Optional `points` request a bounded list of RGBA pixels for headless checks. |
 
@@ -82,6 +85,45 @@ The selected occurrence and its geometry produce the HUD at the current playhead
 
 Hover samples the frontmost supported hit and draws a lighter outline. The marquee follows the pointer while dragging. Release replaces selection with the eligible layers whose transformed regions intersect it. It clips the region through the ancestor mask bounds and wipes in their own coordinate spaces. Mask alpha, including transparent holes inside those bounds, is sampled by point queries. Front-to-back order determines the primary selection. A release below the drag threshold performs a click. Cancel preserves the selection. Hover updates affect HUD state and Rust-rasterized pixels. The engine reports the bounds of the marquee and does not draw it: the host draws the rectangle under the pointer, over the whole preview, without waiting for a reply.
 
+### Moving, turning and scaling a layer
+
+A layer is drawn through an affine matrix and written as five values: `position`, `pivot`, `rotation`, `skew` and `scale`. A gesture changes the matrix and the engine writes the values. [The transform](0012-authoring-model.md#decision-1--the-transform) · [Values and reading back](../engine/src/editor/transform.rs) · [Gestures](../engine/src/editor/handles.rs)
+
+**What can be held.** One selected layer has handles when all of these hold. `handleAt` and `beginTransform` answer `notTransformable` in words where one does not.
+
+- It is written in an artwork XML file.
+- Its place is not keyed: it has no `<animate>` for `translate-x`, `translate-y`, `rotation`, `scale`, `scale-x` or `scale-y`, and no `<motion>`. Keys take handles when keys are one kind of thing.
+- It does not follow a point of a text through `<text-anchor>`.
+- It shows at the frame, and neither it nor its parents are flat there.
+
+**What the pointer holds.** The engine decides, from the point and the size of a screen pixel, in this order:
+
+| Where the pointer is | It holds | A drag |
+| --- | --- | --- |
+| Within seven screen pixels of a corner of the layer's box | That corner | Scales both axes about the opposite corner |
+| Within four screen pixels of a side | That side | Scales one axis about the opposite side |
+| Inside the box | The layer | Moves it |
+| Outside the box, within twenty-two screen pixels of a corner | A turn | Turns the layer about its pivot |
+
+A box without extent on an axis is not scaled on that axis. The handle carries the `angle` it is pulled along on screen, so a host can choose a cursor. The engine draws a square on each corner in the outline tile. The sides and the turn have no mark, as in Figma.
+
+`beginTransform` takes a handle of the selection first. Otherwise it selects what is under the pointer, as `selectAt` does, and holds that layer to be moved. Where nothing can be held, the selection has still followed the pointer and the state has no `transform`. A host then draws its rectangle.
+
+**What a step computes.** Every step starts from the text the gesture began with, so the pointer back at its start restores that text exactly.
+
+- A move is a translation by the pointer's travel.
+- A turn is a rotation about the pivot by the angle the pointer has swept. It keeps counting past half a turn.
+- A scale is along the layer's own axes, about the opposite side or corner, so only `scale` and `position` change. A handle pulled through the opposite side mirrors that axis. The scale stops a thousandth short of zero, because the painter cannot draw a flat layer yet.
+- With `constrain`, a move keeps to its longer axis, a turn ends on a multiple of fifteen degrees, and a corner scales both axes alike.
+
+The change is applied in the pixels of the picture, under the layer's parents: `M′ = P⁻¹ · G · P · M`. The values are read back from `M′` with the values before the gesture as a hint. Under a parent scaled unevenly, a turn writes a `skew`.
+
+**What is written.** Only the values that changed, and each to a hundredth of a pixel, a hundredth of a degree or four decimals of a scale. An attribute that is there has its value replaced between its quotes. One that is not is added after the last attribute. Every other byte of the file stays. `scale` is one number when both axes are alike and two when they differ.
+
+**State for the host.** `transform` carries the `layer`, the `kind` and `edge` held, the `matrix` from layer pixels to picture pixels when the gesture began, the pointer's `from`, the `center` of a turn, and the `anchor` and `held` points of a scale in layer pixels. With these a host draws the outline under the pointer before the engine has answered a step. The kit does so, and the engine's picture and outline replace it as they arrive.
+
+While a transform is active, other edits, undo, redo and save answer `gestureActive`. An accepted external reload ends it.
+
 ## History and writeback
 
 An index owns the track edit. `track V2 off` after the header hides the overlays of that track in that composition, and `track A1 off` leaves the sounds of that track out of the mix. Each switched track has a line of its own. Absence means enabled, and `track V2 on` enables it explicitly. The lane stays available for timeline selection, isolated thumbnails and waveforms. The shared frame planner and the mix omit its contribution to picture, picking, playback and export. A composition placed inside keeps its own switches. The switch is authored and saved, as a track's eye and mute are in Premiere and Resolve. V1 has no switch, and a monitor-only solo is not built.
@@ -110,7 +152,7 @@ A roll keeps every picture on its film frame: the later shot's in-point moves wi
 
 The engine does not choose among these. A host maps its pointer gestures to a mode, and the kit carries that mapping as an editing model of three fields: what the edge of a shot does, what it does with the alternate key held, and what the few pixels on the cut itself do. `magneticEditing` ripples at the edge, as Final Cut Pro does, and `trackEditing` trims there, as Premiere and Resolve do. Both roll on the cut. A host switches by assigning the other one. [Editing models](../host/kit/src/timeline/index.ts)
 
-A row reached through a use of a composition is written in that composition's index. [Compositions](0011-compositions.md) The edit shows in every use, and the reply carries the row's new address under each. Frames count on the composition's own clock. The limits come from its own rows, so a row that this use's window hides still stops a slide. `setTrackEnabled` on the V2 track of a use writes the directive in the composition's index. The session holds the text of every index of the film. Undo and redo restore that set. Save writes only the indexes that changed, each through its own temporary file. A change on disk to any index is a conflict.
+A row reached through a use of a composition is written in that composition's index. [Compositions](0011-compositions.md) The edit shows in every use, and the reply carries the row's new address under each. Frames count on the composition's own clock. The limits come from its own rows, so a row that this use's window hides still stops a slide. `setTrackEnabled` on the V2 track of a use writes the directive in the composition's index. The session holds the text of every index and every detail of the film. Undo and redo restore that set. Save writes only the files that changed, each through its own temporary file. A change on disk to any of them is a conflict.
 
 A drag computes every position from the text it began with. Returning to the first position restores that text exactly. While a move is active, other edits, undo, redo and save answer `gestureActive`. An accepted external reload ends the move. If a cancel cannot reinstall the first position because the disk changed, the draft stays open and undo holds the way back.
 

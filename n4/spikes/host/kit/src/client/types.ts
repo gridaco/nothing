@@ -109,6 +109,36 @@ export type PlacementEdge = 'start' | 'end';
  */
 export type TrimMode = 'trim' | 'ripple' | 'roll';
 
+/** What a pointer holds of a layer: the layer itself, a side or corner of its box, or a turn. */
+export type HandleKind = 'move' | 'rotate' | 'scale';
+
+export interface EditorHandle {
+  kind: HandleKind;
+  /** The side or corner of the layer's box: -1, 0 or 1 on each of its axes. */
+  edge: [number, number];
+  /** The direction the handle is pulled on screen, in degrees clockwise from the right. */
+  angle: number;
+}
+
+/** Two affine rows: `x' = a·x + c·y + e` and `y' = b·x + d·y + f` as `[[a, c, e], [b, d, f]]`. */
+export type AffineRows = [[number, number, number], [number, number, number]];
+
+/** A move, a turn or a scale of a layer in progress. Enough to draw the outline ahead of the engine. */
+export interface TransformState {
+  layer: LayerRef;
+  kind: HandleKind;
+  edge: [number, number];
+  /** Layer pixels to picture pixels when the gesture began. */
+  matrix: AffineRows;
+  /** The pointer when the gesture began, in picture pixels. */
+  from: [number, number];
+  /** The point a turn goes about, in picture pixels. */
+  center: [number, number];
+  /** For a scale, the point that stays and the point held, in layer pixels. */
+  anchor: [number, number];
+  held: [number, number];
+}
+
 export interface EditorState {
   sessionId: string;
   revision: number;
@@ -133,6 +163,9 @@ export interface EditorState {
     from: number;
     range: [number, number];
   } | null;
+  transform: TransformState | null;
+  /** What the pointer would hold of the selected layer where it last hovered. */
+  handle: EditorHandle | null;
   tracks: { scope: string; track: string; enabled: boolean; editable: boolean }[];
   dirty: boolean;
   conflict: boolean;
@@ -168,6 +201,18 @@ export type EditorCommand =
   | ({ op: 'updatePlacementMove'; revision: number } & PlacementDestination)
   | { op: 'finishPlacementMove'; revision: number }
   | { op: 'cancelPlacementMove'; revision: number }
+  | { op: 'handleAt'; revision: number; frame: number; point: [number, number]; pixel?: number }
+  /**
+   * Hold what is under the pointer: a handle of the selected layer, or the layer
+   * under the pointer, which is selected. Where nothing can be held the state has no `transform`.
+   */
+  | { op: 'beginTransform'; revision: number; frame: number; point: [number, number]; pixel?: number }
+  /** With `constrain`, a move keeps to one axis, a turn stops on every fifteenth degree and a corner keeps its shape. */
+  | { op: 'updateTransform'; revision: number; point: [number, number]; constrain?: boolean }
+  | { op: 'finishTransform'; revision: number }
+  | { op: 'cancelTransform'; revision: number }
+  /** A change in the pixels of the picture, applied to one layer as one edit. */
+  | { op: 'transformLayer'; revision: number; frame: number; layer: LayerRef; matrix: AffineRows }
   | { op: 'undo'; revision: number }
   | { op: 'redo'; revision: number }
   | { op: 'save'; revision: number }
@@ -183,8 +228,9 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'inspect' ? Inspection :
   Op extends 'hitTest' ? { hits: LayerRef[]; indeterminate: boolean; obstruction?: LayerRef; fallbackPlacement?: string } :
   Op extends 'layerGeometry' ? LayerGeometry :
+  Op extends 'handleAt' ? { handle: EditorHandle | null } :
   Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
-    'undo' | 'redo' | 'reload' ? EditorEditResult :
+    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;
 
@@ -212,6 +258,7 @@ export interface HudView {
 
 /** An already rasterized, transparent region of the view it was asked for, or of the picture without one. */
 export type HudTile = Picture & { x: number; y: number };
+/** A `hudVersion` below zero answers a request for a picture that an edit has since replaced. */
 export interface HudSample { hudVersion: number; tile: HudTile | null }
 
 export type PlaybackSample = { picture: Picture | null; playing: boolean };
