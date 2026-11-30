@@ -1,16 +1,23 @@
 #!/usr/bin/env node
 // A local ACP v1 agent for electron-assistant.cjs. It never calls a provider or modifies the film.
-const { appendFileSync } = require('node:fs');
+const { createHash, randomUUID } = require('node:crypto');
+const { appendFileSync, existsSync, readFileSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { basename, dirname, join } = require('node:path');
 const { createInterface } = require('node:readline');
 
 const agent = basename(process.argv[1], '.cjs');
 const isCodex = agent === 'codex-acp';
-const sessionId = `${agent}-test-session`;
-const log = join(dirname(process.argv[1]), 'requests.jsonl');
+const directory = dirname(process.argv[1]);
+const log = join(directory, 'requests.jsonl');
+const sessionFile = id => join(directory, createHash('sha256').update(id).digest('hex') + '.session.json');
 const reply = (id, result) => send({ id, result });
 const send = body => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...body }) + '\n');
-const update = update => send({ method: 'session/update', params: { sessionId, update } });
+const sessionUpdate = update => send({ method: 'session/update', params: { sessionId, update } });
+const update = update => {
+  history.push(update);
+  saveSession();
+  sessionUpdate(update);
+};
 const text = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
 const mode = {
   id: 'mode', name: 'Mode', category: 'mode', type: 'select',
@@ -36,7 +43,18 @@ const model = {
   ],
 };
 const configOptions = isCodex ? [mode, model] : [mode];
+let sessionId;
+let history = [];
 let pendingTurn;
+let loaded = false;
+
+function saveSession() {
+  writeFileSync(sessionFile(sessionId), JSON.stringify({ cwd: process.cwd(), history, mode: mode.currentValue, model: model.currentValue }));
+}
+
+function missing(id, requestedID) {
+  send({ id, error: { code: -32002, message: 'Resource not found', data: { sessionId: requestedID } } });
+}
 
 createInterface({ input: process.stdin }).on('line', line => {
   const { method, id, params, result } = JSON.parse(line);
@@ -44,21 +62,96 @@ createInterface({ input: process.stdin }).on('line', line => {
 
   switch (method) {
     case 'initialize':
-      reply(id, { protocolVersion: 1, agentCapabilities: {}, authMethods: [] });
+      reply(id, { protocolVersion: 1, agentCapabilities: isCodex ? {
+        loadSession: true,
+        sessionCapabilities: { delete: {} },
+        promptCapabilities: { embeddedContext: true, image: true },
+      } : {}, authMethods: [] });
       break;
-    case 'session/new':
-      reply(id, { sessionId, configOptions });
+    case 'session/new': {
+      sessionId = `${agent}-test-session-${randomUUID()}`;
+      history = [];
+      saveSession();
+      const barrier = join(directory, 'pause-new-session');
+      if (existsSync(barrier)) {
+        const wait = setInterval(() => {
+          if (existsSync(barrier)) return;
+          clearInterval(wait);
+          reply(id, { sessionId, configOptions });
+        }, 20);
+        wait.unref();
+      } else {
+        reply(id, { sessionId, configOptions });
+      }
+      break;
+    }
+    case 'session/load': {
+      if (params.sessionId === 'temporary-session-id') {
+        send({ id, error: { code: -32603, message: 'Temporary agent failure' } });
+        break;
+      }
+      let saved;
+      try {
+        saved = JSON.parse(readFileSync(sessionFile(params.sessionId), 'utf8'));
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        missing(id, params.sessionId);
+        break;
+      }
+      if (saved.cwd !== realpathSync(params.cwd)) {
+        missing(id, params.sessionId);
+        break;
+      }
+      sessionId = params.sessionId;
+      history = saved.history;
+      loaded = true;
+      mode.currentValue = saved.mode;
+      model.currentValue = saved.model;
+      for (const update of history) {
+        const link = update.content;
+        if (update.sessionUpdate === 'user_message_chunk' && link.type === 'resource_link' && link.uri.endsWith('/')) {
+          sessionUpdate({ ...update, content: { type: 'text', text: `[@${link.name}](${link.uri})` } });
+        } else {
+          sessionUpdate(update);
+        }
+      }
+      sessionUpdate({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '\nReplayed from the fake agent.' } });
+      reply(id, { configOptions });
+      break;
+    }
+    case 'session/delete':
+      try {
+        rmSync(sessionFile(params.sessionId));
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        missing(id, params.sessionId);
+        break;
+      }
+      reply(id, {});
       break;
     case 'session/set_config_option':
       configOptions.find(option => option.id === params.configId).currentValue = params.value;
+      saveSession();
       reply(id, { configOptions });
       break;
-    case 'session/prompt':
+    case 'session/prompt': {
+      const messageId = randomUUID();
+      for (const content of params.prompt) history.push({ sessionUpdate: 'user_message_chunk', messageId, content });
+      saveSession();
       if (params.prompt[0].text === 'Wait for cancellation.') {
         pendingTurn = id;
         text('Waiting for Stop.');
         update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Checking what to read next.' } });
-      } else if (isCodex) {
+      } else if (params.prompt.some(part => part.type === 'resource_link')) {
+        text(loaded ? 'Resumed Codex response.' : 'Received external references.');
+        reply(id, { stopReason: 'end_turn' });
+      } else if (params.prompt.length > 1) {
+        text('Received editor context.');
+        reply(id, { stopReason: 'end_turn' });
+      } else if (loaded) {
+        text('Resumed Codex response.');
+        reply(id, { stopReason: 'end_turn' });
+      } else if (isCodex && params.prompt[0].text === 'What is in this project?') {
         pendingTurn = id;
         text('Before ');
         text('permission.');
@@ -72,10 +165,11 @@ createInterface({ input: process.stdin }).on('line', line => {
           ],
         } });
       } else {
-        text('Claude Code response.');
+        text(isCodex ? 'New Codex response.' : 'Claude Code response.');
         reply(id, { stopReason: 'end_turn' });
       }
       break;
+    }
     case 'session/cancel':
       reply(pendingTurn, { stopReason: 'cancelled' });
       pendingTurn = undefined;

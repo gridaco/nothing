@@ -1,3 +1,5 @@
+import type { AssistantChatEntry, AssistantChatMessage, AssistantProjectChats } from './chat-state.ts';
+
 export type AssistantAgent = 'codex' | 'claude';
 export const defaultAssistantAgent: AssistantAgent = 'codex';
 export const assistantAgentNames = { codex: 'Codex', claude: 'Claude Code' } as const;
@@ -14,12 +16,65 @@ export type AssistantAvailability =
 export interface AssistantSetup {
   preferredAgent: AssistantAgent;
   agents: AssistantAvailability[];
+  chats: AssistantProjectChats;
+}
+
+export interface AssistantFileReference {
+  kind: 'file' | 'folder';
+  name: string;
+  path: string;
+}
+
+export interface AssistantAttachmentResolution {
+  attachments: AssistantFileReference[];
+  errors: string[];
 }
 
 export interface AssistantLauncher {
   open(): Promise<void>;
+  hasChat(): Promise<boolean>;
+  sendComment(comment: EditorComment): Promise<void>;
   preferredAgent(): Promise<AssistantAgent>;
   subscribe(listener: (agent: AssistantAgent) => void): () => void;
+}
+
+export type EditorCommentTarget =
+  | { kind: 'layer'; occurrence: string; layers: number[]; name: string; file?: string }
+  | { kind: 'placement'; occurrence: string; name: string; track: string; project: [number, number]; inpoint?: number }
+  | { kind: 'media'; source: string; name: string; mediaKind: string; sourceFrame?: number };
+
+export interface EditorCommentContext {
+  version: 1;
+  sessionId: string;
+  revision: number;
+  scope: string;
+  projectFrame: number;
+  fps: [number, number];
+  pictureSize?: [number, number];
+  targets: EditorCommentTarget[];
+  point?: [number, number];
+  /** Left, top, width and height in picture pixels. */
+  region?: [number, number, number, number];
+  timelineFrame?: number;
+}
+
+export interface EditorComment {
+  text: string;
+  context: EditorCommentContext;
+  image?: { mimeType: 'image/png' | 'image/jpeg'; data: string };
+}
+
+export const maxEditorCommentLength = 8000;
+export const maxEditorCommentImageLength = 512 * 1024;
+
+export function editorCommentLabel(context: EditorCommentContext) {
+  const [target] = context.targets;
+  if (target?.kind === 'media' && context.targets.length === 1) {
+    return target.sourceFrame === undefined ? target.name : `${target.name} · Source frame ${target.sourceFrame}`;
+  }
+  const name = context.targets.length > 1 ? `${context.targets.length} selected items`
+    : target?.name || (context.region ? 'Picture region' : context.point ? 'Picture point' : 'Timeline');
+  return `${name} · Frame ${context.timelineFrame ?? context.projectFrame}`;
 }
 
 export interface AssistantModels {
@@ -35,24 +90,55 @@ export type AssistantEvent =
   | { type: 'permissionClosed'; requestId: string }
   | { type: 'disconnected'; message: string };
 
-export type AssistantUpdate = AssistantEvent | { type: 'turnFinished'; turnId: number; error?: string };
+export type AssistantPermission = Extract<AssistantEvent, { type: 'permission' }>;
+
+export interface AssistantChatView {
+  chat: AssistantChatEntry;
+  messages: AssistantChatMessage[];
+  models?: AssistantModels | null;
+  permissions: AssistantPermission[];
+  running: boolean;
+  error?: string;
+}
+
+export type AssistantRendererEvent =
+  | { type: 'availability'; setup: AssistantSetup }
+  | { type: 'chats'; chats: AssistantProjectChats }
+  | { type: 'chatView'; view: AssistantChatView }
+  | { type: 'storageError'; message: string };
 
 export type AssistantRequest =
   | { type: 'available' }
-  | { type: 'chooseAgent'; agent: AssistantAgent }
-  | { type: 'start'; agent: AssistantAgent }
-  | { type: 'model'; id: string }
-  | { type: 'prompt'; turnId: number; text: string }
-  | { type: 'permission'; requestId: string; optionId: string }
-  | { type: 'cancel' };
+  | { type: 'createChat'; agent?: AssistantAgent }
+  | { type: 'viewChat'; chatId: string }
+  | { type: 'archiveChat'; chatId: string; archived: boolean }
+  | { type: 'deleteChat'; chatId: string }
+  | { type: 'resolveAttachments'; paths: string[] }
+  | { type: 'stageAttachments'; chatId: string; attachments: AssistantFileReference[] }
+  | { type: 'removeDraftAttachment'; chatId: string; path: string }
+  | { type: 'saveDraft'; chatId: string; draft: string }
+  | { type: 'chooseAgent'; chatId: string; agent: AssistantAgent }
+  | { type: 'start'; chatId: string }
+  | { type: 'model'; chatId: string; id: string }
+  | { type: 'prompt'; chatId: string; text: string; attachments?: AssistantFileReference[] }
+  | { type: 'permission'; chatId: string; requestId: string; optionId: string }
+  | { type: 'cancel'; chatId: string };
 
 export interface AssistantBridge {
   setup(): Promise<AssistantSetup>;
-  chooseAgent(agent: AssistantAgent): Promise<void>;
-  start(agent: AssistantAgent): Promise<void>;
-  setModel(id: string): Promise<void>;
-  prompt(text: string): Promise<void>;
-  respondToPermission(requestId: string, optionId: string): Promise<void>;
-  cancel(): Promise<void>;
-  subscribe(listener: (event: AssistantEvent) => void): () => void;
+  createChat(agent?: AssistantAgent): Promise<AssistantChatEntry>;
+  viewChat(chatId: string): Promise<AssistantChatView>;
+  archiveChat(chatId: string, archived: boolean): Promise<void>;
+  deleteChat(chatId: string): Promise<void>;
+  resolveAttachments(files: File[]): Promise<AssistantAttachmentResolution>;
+  stageAttachments(chatId: string, attachments: AssistantFileReference[]): Promise<AssistantFileReference[]>;
+  removeDraftAttachment(chatId: string, path: string): Promise<void>;
+  saveDraft(chatId: string, draft: string): Promise<void>;
+  chooseAgent(chatId: string, agent: AssistantAgent): Promise<void>;
+  start(chatId: string): Promise<void>;
+  setModel(chatId: string, id: string): Promise<void>;
+  prompt(chatId: string, text: string, attachments?: AssistantFileReference[]): Promise<void>;
+  respondToPermission(chatId: string, requestId: string, optionId: string): Promise<void>;
+  cancel(chatId: string): Promise<void>;
+  subscribe(listener: (event: AssistantRendererEvent) => void): () => void;
 }

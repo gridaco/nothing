@@ -24,3 +24,17 @@ n4 render . --frames 0,24,47 --out "$review/frames"
 ```
 
 Pick frames that show the changed timing or appearance. If the CLI is unavailable, review the same frames in the N4 viewer.
+
+## Inspect an editor comment
+
+Use the captured `projectFrame` and exact `occurrence` to find the intended use of a clip or layer. A placement's `project` interval is half-open. `timelineFrame` is the frame under a timeline click, and `sourceFrame` belongs to the media item. Picture points and `[left, top, width, height]` regions use pixels from the top-left corner of the film. A layer's `layers` path is an array of zero-based authored child indexes.
+
+From the film folder, use the captured occurrence and project frame in place of the example values below. If the editor supplies `N4_BIN`, use `"$N4_BIN"` in place of `n4`.
+
+```sh
+n4 inspect . --placement 'V1:main@0'
+review=$(mktemp -d)
+n4 render . --frames 24 --out "$review/frames"
+```
+
+The CLI reads the saved film. A separate `n4 editor .` session has its own revision from `getState`. If a captured occurrence no longer resolves after the film changes, use the captured file, track, and frame to investigate or ask for a fresh selection before editing.

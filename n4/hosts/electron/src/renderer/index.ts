@@ -3,8 +3,10 @@ import { mountViewer } from '@n4/host-kit/viewer';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
 import { formatElapsedTime, magneticEditing, trackEditing } from '@n4/host-kit/timeline';
-import { createIcons, Pause, Play, Redo2, RotateCw, Save, Share, Undo2 } from 'lucide';
+import { ArrowUp, createIcons, MessageSquare, Pause, Play, Redo2, RotateCw, Save, Share, Undo2 } from 'lucide';
 import { assistantAgentIcons, assistantAgentNames, type AssistantAgent, type AssistantLauncher } from '../assistant/types.ts';
+import { createCommentCapture } from './editor-comment-capture.ts';
+import { mountEditorComments } from './editor-comments.ts';
 import { mountPanelDivider } from './panel-divider.ts';
 
 declare global {
@@ -29,6 +31,7 @@ const status = document.querySelector<HTMLElement>('[data-role=status-bar] [role
 const title = document.querySelector<HTMLElement>('h1')!;
 const timecode = document.querySelector<HTMLOutputElement>('[data-role=timecode]')!;
 const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview]')!;
+const previewPane = document.querySelector<HTMLElement>('[data-role=preview-pane]')!;
 const zoom = document.querySelector<HTMLSelectElement>('[data-role=zoom]')!;
 const otherZoom = zoom.querySelector<HTMLOptionElement>('option[value=other]')!;
 const hudCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview-hud]')!;
@@ -102,7 +105,7 @@ function diagnostic(error: unknown) {
 
 let skimmed = false;
 async function mount() {
-  createIcons({ icons: { Pause, Play, Redo2, RotateCw, Save, Share, Undo2 }, attrs: { 'aria-hidden': 'true' } });
+  createIcons({ icons: { ArrowUp, MessageSquare, Pause, Play, Redo2, RotateCw, Save, Share, Undo2 }, attrs: { 'aria-hidden': 'true' } });
   let refreshing = false;
   let editorState: EditorState | undefined;
   function updateEditorControls() {
@@ -180,6 +183,7 @@ async function mount() {
     // Leave the keyboard with the film, so Space still plays.
     zoom.blur();
   };
+  let mediaPane: ReturnType<typeof mountMediaPane> | undefined;
   if (viewer.media) {
     // The kit lists what the film can place and decides what a drag means. This only gives it room.
     mediaRoot.hidden = mediaDivider.hidden = false;
@@ -193,6 +197,7 @@ async function mount() {
       },
     });
     const media = mountMediaPane(mediaRoot, named, diagnostic);
+    mediaPane = media;
     window.addEventListener('pagehide', () => media.dispose(), { once: true });
   }
   if (viewer.properties) {
@@ -214,6 +219,17 @@ async function mount() {
     void launcher.preferredAgent().then(showAgent).catch(diagnostic);
     assistantButton.hidden = false;
     assistantButton.onclick = () => { void launcher.open().catch(diagnostic); };
+    if (viewer.inspect) {
+      const dispose = mountEditorComments({
+        ...createCommentCapture(viewer.inspect, viewer.timeline),
+        preview: previewPane, picture: previewCanvas, timeline: timelineRoot, media: mediaRoot, assistant: launcher,
+        mediaContext: at => mediaPane?.itemAt(at),
+        preparePreview() { if (viewer.playing) viewer.pause(); },
+        editingText: () => !!editorState?.textEdit, typesText,
+        notice: text => report(text, 'warning'),
+      });
+      window.addEventListener('pagehide', dispose, { once: true });
+    }
     undo.onclick = () => { void viewer.editor!.undo().catch(diagnostic); };
     redo.onclick = () => { void viewer.editor!.redo().catch(diagnostic); };
     save.onclick = () => { void viewer.editor!.save().then(() => report('Saved'), diagnostic); };
@@ -249,7 +265,7 @@ async function mount() {
   }
   function transportKey(event: KeyboardEvent) {
     if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey || typesText(event.target) ||
-        event.target === assistantButton) return;
+        event.target === assistantButton || (event.target instanceof Element && event.target.closest('[data-editor-comment-ui]'))) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.type === 'keydown' && !event.repeat) play.click();

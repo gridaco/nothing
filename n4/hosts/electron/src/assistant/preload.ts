@@ -1,35 +1,26 @@
-import { contextBridge, ipcRenderer } from 'electron';
-import type { AssistantBridge, AssistantRequest, AssistantUpdate } from './types.ts';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type { AssistantBridge, AssistantRendererEvent, AssistantRequest } from './types.ts';
 
-const request = (value: AssistantRequest): Promise<void> => ipcRenderer.invoke('n4.assistant.request', value);
-let nextTurn = 0;
+const request = <T = void>(value: AssistantRequest): Promise<T> => ipcRenderer.invoke('n4.assistant.request', value);
+
 const assistant: AssistantBridge = {
-  setup: () => ipcRenderer.invoke('n4.assistant.request', { type: 'available' } satisfies AssistantRequest),
-  chooseAgent: agent => request({ type: 'chooseAgent', agent }),
-  start: agent => request({ type: 'start', agent }),
-  setModel: id => request({ type: 'model', id }),
-  prompt(text) {
-    const turnId = ++nextTurn;
-    return new Promise((resolve, reject) => {
-      const finish = (_event: Electron.IpcRendererEvent, update: AssistantUpdate) => {
-        if (update.type !== 'turnFinished' || update.turnId !== turnId) return;
-        ipcRenderer.removeListener('n4.assistant.event', finish);
-        if (update.error !== undefined) reject(new Error(update.error));
-        else resolve();
-      };
-      ipcRenderer.on('n4.assistant.event', finish);
-      void request({ type: 'prompt', turnId, text }).catch(error => {
-        ipcRenderer.removeListener('n4.assistant.event', finish);
-        reject(error);
-      });
-    });
-  },
-  respondToPermission: (requestId, optionId) => request({ type: 'permission', requestId, optionId }),
-  cancel: () => request({ type: 'cancel' }),
+  setup: () => request({ type: 'available' }),
+  createChat: agent => request({ type: 'createChat', agent }),
+  viewChat: chatId => request({ type: 'viewChat', chatId }),
+  archiveChat: (chatId, archived) => request({ type: 'archiveChat', chatId, archived }),
+  deleteChat: chatId => request({ type: 'deleteChat', chatId }),
+  resolveAttachments: files => request({ type: 'resolveAttachments', paths: files.map(file => webUtils.getPathForFile(file)) }),
+  stageAttachments: (chatId, attachments) => request({ type: 'stageAttachments', chatId, attachments }),
+  removeDraftAttachment: (chatId, path) => request({ type: 'removeDraftAttachment', chatId, path }),
+  saveDraft: (chatId, draft) => request({ type: 'saveDraft', chatId, draft }),
+  chooseAgent: (chatId, agent) => request({ type: 'chooseAgent', chatId, agent }),
+  start: chatId => request({ type: 'start', chatId }),
+  setModel: (chatId, id) => request({ type: 'model', chatId, id }),
+  prompt: (chatId, text, attachments) => request({ type: 'prompt', chatId, text, attachments }),
+  respondToPermission: (chatId, requestId, optionId) => request({ type: 'permission', chatId, requestId, optionId }),
+  cancel: chatId => request({ type: 'cancel', chatId }),
   subscribe(listener) {
-    const receive = (_event: Electron.IpcRendererEvent, update: AssistantUpdate) => {
-      if (update.type !== 'turnFinished') listener(update);
-    };
+    const receive = (_event: Electron.IpcRendererEvent, update: AssistantRendererEvent) => listener(update);
     ipcRenderer.on('n4.assistant.event', receive);
     return () => { ipcRenderer.removeListener('n4.assistant.event', receive); };
   },

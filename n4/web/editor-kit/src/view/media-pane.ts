@@ -1,5 +1,5 @@
 // The list of what a film can place, shown as a browser of pictures. An entry
-// is skimmed by moving over it, and dragged with the pointer onto the timeline
+// can be selected, skimmed by moving over it, or dragged onto the timeline
 // or the picture, where the viewer says what letting go means.
 import type { MediaItem, MediaKind, MediaPicture } from '../client/types.ts';
 import { formatElapsedTime } from '../timeline/time.ts';
@@ -78,7 +78,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
   header.append(heading, count);
   const list = document.createElement('div');
   list.className = 'n4-media-list';
-  list.setAttribute('role', 'list');
+  list.setAttribute('role', 'listbox');
   list.setAttribute('aria-label', 'Media');
   root.append(header, list);
   mount.append(root);
@@ -86,7 +86,8 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
   const { signal } = abort;
   let disposed = false;
   let asked = 0;
-  let drag: { item: MediaItem; pointer: number; from: [number, number]; row: HTMLElement; chip?: HTMLElement; over: boolean } | undefined;
+  let drag: { item: MediaItem; pointer: number; from: [number, number]; row: HTMLElement;
+    chip?: HTMLElement; over: boolean } | undefined;
 
   // Pictures come one at a time. The frame under the pointer goes before any
   // poster, and only the latest one is worth drawing.
@@ -95,6 +96,8 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
   let queue: Job[] = [];
   let skimJob: Job | undefined;
   let skimming: Tile | undefined;
+  let skimmedFrame: number | undefined;
+  let selected: string | undefined;
   let busy = false;
   let idle = false;
   // A poster waits for an entry in view and for a quiet moment, so it never
@@ -138,6 +141,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
         if (picture) job.tile.row.dataset.frames = String(picture.frames);
       } else if (skimming === job.tile && picture) {
         draw(job.tile.canvas, picture);
+        skimmedFrame = picture.frame;
         media.show?.(job.tile.item, picture);
       }
     } catch (error) {
@@ -167,6 +171,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
     const tile = skimming;
     if (!tile) return;
     skimming = undefined;
+    skimmedFrame = undefined;
     skimJob = undefined;
     delete tile.row.dataset.skimming;
     const known = posters.get(tile.item.source);
@@ -176,6 +181,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
   function skim(tile: Tile, event: PointerEvent) {
     const frames = Number(tile.row.dataset.frames);
     if (!media.picture || !(frames > 1)) return;
+    if (skimming && skimming !== tile) stopSkim();
     const area = tile.canvas.parentElement!.getBoundingClientRect();
     const fraction = Math.min(1, Math.max(0, (event.clientX - area.left) / area.width));
     // The line follows the pointer at once. The picture follows when the engine has drawn it.
@@ -185,6 +191,22 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
     const frame = Math.min(frames - 1, Math.floor(fraction * frames));
     skimJob = { tile, frame, width: media.pictureWidth ?? posterWidth, skim: true };
     void pump();
+  }
+
+  function selectedTile() {
+    return tiles.find(tile => tile.item.source === selected);
+  }
+  function markSelection() {
+    const chosen = selectedTile();
+    for (const tile of tiles) {
+      tile.row.tabIndex = tile === (chosen ?? tiles[0]) ? 0 : -1;
+      tile.row.setAttribute('aria-selected', String(tile === chosen));
+    }
+  }
+  function select(tile: Tile) {
+    selected = tile.item.source;
+    markSelection();
+    tile.row.focus({ preventScroll: true });
   }
 
   let listed = '';
@@ -198,6 +220,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
     const next = JSON.stringify(items);
     if (next === listed) return;
     listed = next;
+    const focused = tiles.find(tile => tile.row === document.activeElement)?.item.source;
     stopSkim();
     queue = [];
     tiles = [];
@@ -210,6 +233,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
       if (!of.length) continue;
       const group = document.createElement('div');
       group.className = 'n4-media-group';
+      group.setAttribute('aria-hidden', 'true');
       const name = document.createElement('span');
       name.textContent = title;
       const size = document.createElement('span');
@@ -221,6 +245,9 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
       list.append(group, grid);
       for (const item of of) grid.append(entry(item));
     }
+    if (!selectedTile()) selected = undefined;
+    markSelection();
+    if (focused) tiles.find(tile => tile.item.source === focused)?.row.focus({ preventScroll: true });
     if (!items.length) {
       const empty = document.createElement('div');
       empty.className = 'n4-media-empty';
@@ -233,7 +260,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
   function entry(item: MediaItem) {
     const row = document.createElement('div');
     row.className = 'n4-media-item';
-    row.setAttribute('role', 'listitem');
+    row.setAttribute('role', 'option');
     row.dataset.kind = item.kind;
     row.dataset.source = item.source;
     row.title = item.source;
@@ -298,7 +325,11 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
       waiting = undefined;
       render(items);
     }
-    if (!held.chip) return;
+    if (!held.chip) {
+      const tile = commit && tiles.find(tile => tile.item.source === held.item.source);
+      if (tile) select(tile);
+      return;
+    }
     const dropped = commit && event && held.over ? media.drop(held.item, event, event.altKey) : undefined;
     media.dragEnd();
     dropped?.catch(onError);
@@ -328,6 +359,26 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
   };
   root.addEventListener('pointercancel', lost, { signal });
   root.addEventListener('lostpointercapture', lost, { signal });
+  list.addEventListener('keydown', event => {
+    const index = tiles.findIndex(tile => tile.row === event.target);
+    if (index < 0) return;
+    // A focused media item must not send a removal key to the film selection.
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (drag || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tiles.length - 1
+      : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? Math.max(0, index - 1)
+      : event.key === 'ArrowRight' || event.key === 'ArrowDown' ? Math.min(tiles.length - 1, index + 1)
+      : event.key === 'Enter' ? index : undefined;
+    if (next === undefined) return;
+    event.preventDefault();
+    const tile = tiles[next];
+    select(tile);
+    tile.row.scrollIntoView({ block: 'nearest' });
+  }, { signal });
   window.addEventListener('keydown', event => {
     if (event.key !== 'Escape' || !drag?.chip) return;
     event.preventDefault();
@@ -347,6 +398,16 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
   void refresh();
   return {
     refresh,
+    /** Read the tile at the pointer and the source frame actually shown there. */
+    itemAt(client: [number, number]) {
+      if (drag) return;
+      const row = document.elementFromPoint(...client)?.closest('.n4-media-item');
+      const tile = tiles.find(tile => tile.row === row);
+      if (tile) return {
+        item: tile.item,
+        sourceFrame: tile === skimming ? skimmedFrame : undefined,
+      };
+    },
     dispose() {
       disposed = true;
       end(false);

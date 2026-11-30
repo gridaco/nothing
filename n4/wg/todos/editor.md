@@ -361,7 +361,8 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - [x] **Start a film with local agent guidance.** The CLI and Electron create the same [blank starter](../../templates/blank/) and bundle the [film authoring skill](../../skills/n4-film/SKILL.md).
   - [x] **Open or resume a film from the Electron welcome screen.** Starting without a path offers open, create, and recent projects. [Startup smoke test](../../hosts/electron/test/electron-project-init.cjs)
   - [ ] **Define a project thumbnail for the welcome screen.** Decide how a film exposes its cover image and when it changes. Recent entries leave that space blank.
-  - [ ] **Give the agent the selection and the playhead.** The Assistant currently takes typed messages in the open film directory.
+  - [x] **Send a comment with editor context.** [Controls and capture](#editor-context-in-assistant)
+  - [x] **Drop file and folder references anywhere in the Assistant window.** [Assistant controls](../../hosts/electron/README.md#try-the-assistant)
   - [ ] **Retry an edit that met a file not yet read in.** It answers `outsideChange` and the person makes it again. The window is the fraction of a second the watch takes to see a write.
   - [ ] **Let a host ask for a session that keeps a draft.** The sidecar takes `--manual-save`. The kit has no option for it.
   - [ ] **Remove an artwork file that nothing places.** An undone drop leaves one. Decide whether the editor ever deletes a file.
@@ -374,6 +375,23 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
 - **A person can** open a film of an hour with thousands of rows and do everything above without waiting.
 - **Underneath:** the cost of opening, the timeline, filmstrips, waveforms, outline tiles and each edit, measured and bounded. "Decide the size the preview renders at" belongs here.
 - **Done when:** a generated long film passes the headless session inside stated times.
+
+## Editor context in Assistant
+
+An editor comment is a message in the project's most recently viewed active Assistant chat. That chat receives comments while the list is visible or the window is hidden. N4 saves chat metadata and drafts, and loads transcripts from ACP. The editor kit owns target and coordinate lookup. The Electron harness owns the menu, composer and delivery to Assistant.
+
+1. **Send a preview comment.** Right-click a layer or point and choose **Comment to Assistant**. An anchored composer sends to the active chat on explicit submit. A right-click inside the existing selection keeps the selected targets together. A right-click elsewhere addresses what was clicked while preserving the editor selection. Keep the draft if the chat is busy or disconnects before accepting it. The composer offers to open the Assistant when the project has no chat yet.
+2. **Add timeline and media targets.** Offer the same action on clips and in the media picker. Reuse the timeline hit test and add a focusable media selection that preserves skimming and drag to place.
+3. **Add the comment cursor and picture regions.** `C` toggles the tool. Click a target or drag a rectangle in the preview to open the composer beside a point marker or dashed outline. `V` and `Esc` return to the normal cursor. Electron draws the marks and composer in one DOM overlay and reads the editor kit's view snapshot. For preview comments, attach a bounded clean frame or region crop when the agent advertises image support.
+
+Capture the project frame, rational frame rate, scope and revision from one accepted view. A preview comment uses the picture actually displayed and top-left picture pixels. A layer attachment includes its occurrence and authored child path. A clip attachment includes the occurrence, track and half-open project interval, with the clicked timeline frame identified separately from the preview frame. A media attachment names the source as listed in the media pane and labels any source frame separately. When a reload invalidates a captured address, keep the draft text and ask for a fresh target.
+
+The transcript stores the note and a typed context part. ACP receives the note as text and the context as a separate embedded resource with a text fallback. The normal send path preserves the chat's turn state and transcript. The starter's [AGENTS.md](../../templates/blank/AGENTS.md) and [llms.txt](../../templates/blank/llms.txt) describe `n4 inspect . --placement …` and `n4 render . --frames …`. The host passes the matching development CLI through `N4_BIN` when available. The CLI reads the saved film, and a separate `n4 editor` session uses its own revision.
+
+The [Electron regression](../../hosts/electron/test/electron-assistant.cjs) sends a normal message and layer, clip, media and region comments into the same ACP session and checks their attachments. It covers a zoomed and panned preview, reused artwork, a busy chat and a reload during drafting with local test adapters.
+
+- [x] **Manage multiple project chats.** Use a chat list behind Back to create, archive, restore, and delete chats. Route editor comments to the most recently viewed active chat.
+- [ ] **Coordinate chat saves across simultaneous editor launches of the same film.** Separate processes each hold a copy of the project chat list, so the last writer can overwrite another window's chat or draft changes.
 
 ## Electron harness follow-ups
 

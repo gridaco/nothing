@@ -293,6 +293,147 @@
   [data-role="preview-pane"][data-n4-pointer-focus]:focus {
     outline: none;
   }
+
+  .viewer-picture[data-comment-tool],
+  [data-comment-tool] canvas[data-role="timeline"],
+  [data-comment-tool] .n4-media-item {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23161616' stroke='white' stroke-width='1.5' stroke-linejoin='round' d='M5 3.5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5.5 4v-17a2 2 0 0 1 1.5-2Z'/%3E%3Cpath stroke='white' stroke-linecap='round' d='M8 8h8M8 12h6'/%3E%3C/svg%3E") 4 21, crosshair !important;
+  }
+
+  .viewer-comment-hint {
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+    display: none;
+    top: 10px;
+    left: 50%;
+    width: max-content;
+    transform: translateX(-50%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    padding: 5px 9px;
+  }
+
+  [data-comment-tool] .viewer-comment-hint { display: block; }
+
+  .viewer-comment-overlay {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .viewer-comment-region {
+    position: absolute;
+    border: 2px dashed var(--app-accent);
+    background: color-mix(in oklch, var(--app-accent) 10%, transparent);
+  }
+
+  .viewer-comment-region::before {
+    content: '';
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    width: 10px;
+    height: 10px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: var(--app-accent);
+  }
+
+  .viewer-comment-marker {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    transform: translateY(-100%);
+    border-radius: 50% 50% 50% 3px;
+    background: var(--app-accent);
+    color: white;
+    box-shadow: 0 2px 8px #0004;
+  }
+
+  .viewer-comment-marker svg { width: 14px; height: 14px; }
+
+  .viewer-comment-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    color: var(--popover-foreground);
+  }
+
+  .viewer-comment-menu, .viewer-comment-form, .viewer-comment-feedback {
+    border: 1px solid var(--border);
+    background: var(--popover);
+    box-shadow: 0 6px 24px #0003, 0 1px 4px #0002;
+  }
+
+  .viewer-comment-menu { padding: 3px; border-radius: var(--radius); }
+  .viewer-comment-menu > button { gap: 6px; }
+
+  .viewer-comment {
+    position: absolute;
+    width: min(300px, calc(100vw - 12px));
+    overflow: visible;
+    background: transparent;
+    color: var(--popover-foreground);
+    pointer-events: auto;
+  }
+
+  .viewer-comment-form {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 4px 4px 4px 12px;
+    border-radius: 20px;
+  }
+
+  .viewer-comment-form:focus-within {
+    border-color: var(--app-accent);
+  }
+
+  .viewer-comment textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 30px;
+    max-height: 110px;
+    field-sizing: content;
+    resize: none;
+    padding: 6px 0;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .viewer-comment textarea:focus-visible { outline: none; }
+  .viewer-comment textarea::placeholder { color: var(--muted-foreground); }
+
+  .viewer-comment-send {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .viewer-comment-feedback {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    margin-top: 4px;
+    padding: 6px 9px;
+    border-radius: var(--radius);
+  }
+
+  .viewer-comment-feedback:not(:has(> :not([hidden]))) { display: none; }
+  .viewer-comment-status { color: var(--app-warning); overflow-wrap: anywhere; }
 }
 
 /* The timeline and the browser draw in the same colours as the window. Unlayered, so they win over the kit's own. */

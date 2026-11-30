@@ -53,6 +53,11 @@ export class PreviewController {
     this.events.picture(picture.frame, this.playing, picture.revision);
   }
 
+  /** The accepted picture shown in the film canvas, when there is no tentative pose over it. */
+  get displayedPicture() {
+    return this.showingTentative ? undefined : this.acceptedPicture;
+  }
+
   /** Temporary pixels leave the accepted picture, timeline and playback untouched. */
   drawTentative(picture: TransformPicture) {
     if (this.disposed || this.playing || picture.revision !== this.revision ||

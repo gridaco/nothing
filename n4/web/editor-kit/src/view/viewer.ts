@@ -1,8 +1,8 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
-import type { EditorCommand, EditorFeedback, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
+import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, MediaDrop, MediaItem, MediaPicture, Picture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
-import { TimelineController, magneticEditing, type EditingModel, type Placement } from '../timeline/index.ts';
+import { TimelineController, magneticEditing, type EditingModel, type Hit, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
 import { mountTimeline, type OwnSlide } from './timeline.ts';
 import { mountEditorHud } from './editor-hud.ts';
@@ -15,6 +15,34 @@ import type { MediaSource } from './media-pane.ts';
 import type { PropertyPreview, PropertyRun, PropertySource } from './properties-pane.ts';
 import { labelOf } from './property-fields.ts';
 import { inTextBounds, mountTextEdit } from './text-edit.ts';
+
+type Revision = Pick<ViewerDocument, 'sessionId' | 'revision'>;
+type ViewPoint = [number, number];
+type HitTest = Extract<EditorCommand, { op: 'hitTest' }>;
+
+export interface EditorViewSnapshot extends Revision {
+  scope: string;
+  frame: number;
+  fps: [number, number];
+  selections: readonly EditorTarget[];
+}
+
+/** The accepted picture and its geometry at the time it was inspected. */
+export interface EditorPreviewSnapshot extends EditorViewSnapshot {
+  picture: Picture;
+  bounds: DOMRect;
+  toPicture(client: ViewPoint): ViewPoint;
+  /** Picture pixels per CSS pixel. */
+  pixel: number;
+}
+
+export interface EditorViewInspection {
+  document(): EditorViewSnapshot | undefined;
+  preview(): EditorPreviewSnapshot | undefined;
+  hitPreview(snapshot: EditorPreviewSnapshot, point: ViewPoint): Promise<EditorResult<HitTest> | undefined>;
+  timelineAt(client: ViewPoint): { document: EditorViewSnapshot; hit: Hit; frame: number } | undefined;
+  isCurrent(revision: Revision): boolean;
+}
 
 /** `level` counts screen pixels for one picture pixel, so one is true size. */
 export interface PreviewZoom { level: number; fitted: boolean }
@@ -104,6 +132,7 @@ function mountDocument(
   let deferredSeek: number | undefined;
   let displayedFrame: number | undefined;
   let displayedRevision: number | undefined;
+  let showingMedia = false;
   let editorQueue = Promise.resolve();
   /** Told when what the film can place may have changed. */
   const mediaListeners = new Set<() => void>();
@@ -1476,6 +1505,7 @@ function mountDocument(
     signal.addEventListener('abort', () => skim.remove(), { once: true });
     const skimContext = skim.getContext('2d');
     function show(item: MediaItem | null, picture: MediaPicture | null) {
+      showingMedia = item !== null && picture !== null && skimContext !== null;
       if (!item || !picture || !skimContext) {
         skim.hidden = true;
         delete skim.dataset.source;
@@ -1588,6 +1618,59 @@ function mountDocument(
   }
   const propertySource = editor ? mountProperties() : undefined;
 
+  function inspectView(): EditorViewInspection {
+    function acceptedDocument(): EditorViewSnapshot | undefined {
+      if (disposed || !editor || reload.busy || editing || scrubs || lead.grab ||
+          editor.sessionId !== doc.sessionId || editor.revision !== doc.revision || editor.dirty || editor.conflict ||
+          editor.textEdit || editor.transform || editor.placementMove || editor.viewportGesture || editor.marquee) return;
+      return {
+        sessionId: doc.sessionId, revision: doc.revision, scope: editor.scope,
+        frame: timeline.cursor, fps: doc.snapshot.fps, selections: editor.selections,
+      };
+    }
+    function isCurrent({ sessionId, revision }: Revision) {
+      return !disposed && !reload.busy && !!editor && !editor.dirty && !editor.conflict &&
+        sessionId === doc.sessionId && revision === doc.revision;
+    }
+    return {
+      document: acceptedDocument,
+      isCurrent,
+      preview() {
+        const document = acceptedDocument(), picture = preview.displayedPicture;
+        if (!document || !picture || picture.revision !== document.revision || showingMedia) return;
+        const box = pane.getBoundingClientRect(), [x, y] = viewport.origin, scale = viewport.scale;
+        const paneLeft = box.left + pane.clientLeft, paneTop = box.top + pane.clientTop;
+        const left = paneLeft + x, top = paneTop + y;
+        const minX = Math.max(paneLeft, left), minY = Math.max(paneTop, top);
+        const maxX = Math.min(paneLeft + pane.clientWidth, left + picture.width * scale);
+        const maxY = Math.min(paneTop + pane.clientHeight, top + picture.height * scale);
+        return {
+          ...document, frame: picture.frame, picture,
+          bounds: new DOMRect(minX, minY, Math.max(0, maxX - minX), Math.max(0, maxY - minY)),
+          toPicture: ([u, v]): ViewPoint => [(u - left) / scale, (v - top) / scale],
+          pixel: 1 / scale,
+        };
+      },
+      async hitPreview(snapshot, point) {
+        if (!isCurrent(snapshot) || !bridge.editor) return;
+        const { revision, frame, pixel } = snapshot;
+        const reply = await bridge.editor({ op: 'hitTest', revision, frame, point, pixel });
+        if ('error' in reply) {
+          if (reply.error.code === 'staleRevision') return;
+          throw new Error(reply.error.message);
+        }
+        if (isCurrent(snapshot)) return reply.result;
+      },
+      timelineAt([clientX, clientY]) {
+        const document = acceptedDocument();
+        if (!document || timeline.dragging) return;
+        const { x, y } = view.point({ clientX, clientY });
+        const hit = timeline.hitTest(x, y);
+        if (hit) return { document, hit, frame: timeline.frameAt(x) };
+      },
+    };
+  }
+
   seek(options.frame ?? 0);
   const viewer = {
     get document() { return doc; },
@@ -1616,6 +1699,8 @@ function mountDocument(
     media: mediaSource,
     /** What the selected layer has, and how a value of it is set. For a properties pane. */
     properties: propertySource,
+    /** Read accepted edit and view state without changing the film or selection. */
+    inspect: editor ? inspectView() : undefined,
     editor: editor && {
       undo: () => runEditor(revision => ({op: 'undo', revision}), true),
       /** What Delete does. `alternate` is what Shift-Delete does. */

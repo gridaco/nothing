@@ -38,6 +38,8 @@ Size and position the preview canvas's parent and set `overflow: hidden`. The op
 
 To offer export, pass a `chooseExportPath` save-dialog callback to `bindViewer`. Main can then call `startExport(revision)`, `exportStatus()` and `cancelExport()` on the returned binding. [Export window](../../hosts/electron/src/main/export-window.ts)
 
+Editable viewers expose `viewer.inspect` for read-only document state, a snapshot of the accepted preview and its coordinate mapping, and preview or timeline hit testing. A host can retain the preview snapshot across a gesture and use `isCurrent()` to check its document revision later. The media pane's `itemAt()` reports the item and source frame shown at a client position. The Electron host uses these reads to assemble its own comment attachments. [Electron capture](../../hosts/electron/src/renderer/editor-comment-capture.ts)
+
 ## Timeline gestures
 
 The timeline view captures the pointer and forwards its samples and release time to the [timeline controller](src/timeline/index.ts). The controller enters a clip on the second completed click on the same occurrence. The releases must be within 350 ms and less than four CSS pixels apart. Moving four CSS pixels from the press point or canceling the pointer clears the click sequence. Route clip entry through the controller so the browser's `dblclick` event cannot open a clip after a drag.

@@ -84,6 +84,13 @@
   box-shadow: inset 0 0 0 1px var(--n4-media-outline-hover, rgb(255 255 255 / 22%));
 }
 
+.n4-media-item:focus-visible,
+.n4-media-item[aria-selected="true"] .n4-media-poster {
+  outline: 1px solid var(--n4-media-accent);
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+
 .n4-media[data-dragging] .n4-media-item[data-source] .n4-media-poster {
   box-shadow: inset 0 0 0 1px var(--n4-media-outline, rgb(255 255 255 / 6%));
 }

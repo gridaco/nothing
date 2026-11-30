@@ -43,9 +43,10 @@
         <option value="other" hidden></option>
       </select>
     </div>
-    <main class="viewer-picture" data-role="preview-pane">
+    <main class="viewer-picture" data-role="preview-pane" aria-keyshortcuts="C V Escape">
       <canvas data-role="preview" aria-label="Native film preview"></canvas>
       <canvas class="viewer-hud" data-role="preview-hud" aria-hidden="true"></canvas>
+      <div class="viewer-comment-hint">Click a target or drag a region. <kbd>V</kbd> or <kbd>Esc</kbd> to exit.</div>
     </main>
     <div class="viewer-transport" aria-label="Transport" data-role="transport">
       <button class="ui-button group" data-size="icon" data-role="play" disabled aria-keyshortcuts="Space" title="Play (Space)"><i data-lucide="play" class="group-data-[playing=true]:hidden"></i><i data-lucide="pause" class="hidden group-data-[playing=true]:block"></i><span class="sr-only">Play</span></button>
@@ -59,6 +60,32 @@
   <footer class="viewer-statusbar" data-role="status-bar">
     <span role="status" class="viewer-status" aria-atomic="true"></span>
   </footer>
+  <div class="viewer-comment-menu" popover="manual" data-editor-comment-ui role="menu" aria-label="Editor actions">
+    <button class="ui-button" data-role="editor-comment-action" type="button" role="menuitem">
+      <i data-lucide="message-square" aria-hidden="true"></i>Comment to Assistant
+    </button>
+  </div>
+  <div class="viewer-comment-overlay" popover="manual" data-role="editor-comment-overlay">
+    <div class="viewer-comment-region" data-role="editor-comment-region" hidden aria-hidden="true"></div>
+    <div class="viewer-comment-marker" data-role="editor-comment-marker" hidden aria-hidden="true">
+      <i data-lucide="message-square"></i>
+    </div>
+    <div class="viewer-comment" data-editor-comment-ui data-role="editor-comment" role="dialog" aria-label="Comment to Assistant" hidden>
+      <form class="viewer-comment-form">
+        <span class="sr-only" id="editor-comment-context" data-role="editor-comment-context"></span>
+        <textarea data-role="editor-comment-input" aria-label="Comment" aria-describedby="editor-comment-context"
+          placeholder="Add a comment…" rows="1"></textarea>
+        <button class="ui-button viewer-comment-send" type="submit" data-variant="default" data-role="editor-comment-send"
+          aria-label="Send comment" aria-keyshortcuts="Enter" title="Send comment (Enter)" disabled>
+          <i data-lucide="arrow-up" aria-hidden="true"></i>
+        </button>
+      </form>
+      <div class="viewer-comment-feedback">
+        <div class="viewer-comment-status" data-role="editor-comment-status" role="status" hidden></div>
+        <button class="ui-button" type="button" data-variant="outline" data-role="editor-comment-open" hidden>Open Assistant</button>
+      </div>
+    </div>
+  </div>
   <script type="module" src="renderer.js"></script>
 </body>
 </html>

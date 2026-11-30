@@ -1,7 +1,7 @@
 import {
   client, methods, ndJsonStream, PROTOCOL_VERSION, RequestError,
-  type ClientConnection, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification,
-  type SessionConfigOption,
+  type AgentCapabilities, type ClientConnection, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification,
+  type ContentBlock, type PromptCapabilities, type SessionConfigOption,
 } from '@agentclientprotocol/sdk';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -9,7 +9,10 @@ import { accessSync, constants, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, isAbsolute, join } from 'node:path';
 import { Readable, Writable } from 'node:stream';
-import type { AssistantAgent, AssistantAvailability, AssistantEvent, AssistantModels } from './types.ts';
+import type { AssistantChatMessage, AssistantChatPart, AssistantChatTool } from './chat-state.ts';
+import { readEditorComment } from './editor-comment.ts';
+import { fileReferenceFromURI, fileReferenceURI } from './file-reference.ts';
+import type { AssistantAgent, AssistantAvailability, AssistantEvent, AssistantFileReference, AssistantModels, EditorComment } from './types.ts';
 
 const agents = {
   codex: { name: 'Codex', adapter: 'codex-acp', adapterEnv: 'N4_CODEX_ACP', cli: 'codex', cliEnv: 'CODEX_PATH', login: 'codex login', permissionModes: ['agent'] },
@@ -28,6 +31,9 @@ interface RunningSession {
   connection: ClientConnection;
   agent: AssistantAgent;
   sessionId?: string;
+  promptCapabilities?: PromptCapabilities;
+  canDelete?: boolean;
+  replay?: { sessionId: string; transcript: SessionReplay; didReceive(): void };
   modelConfig?: { id: string; models: AssistantModels };
   configuring?: boolean;
   prompting: boolean;
@@ -92,10 +98,11 @@ export function availableAgents(): AssistantAvailability[] {
   });
 }
 
-function launch(agent: AssistantAgent, cwd: string) {
+function launch(agent: AssistantAgent, cwd: string, n4Bin?: string) {
   const paths = searchDirectories();
   const { command, args, cliPath, useEmbeddedNode } = resolveAgent(agent, paths);
-  const env = { ...process.env, PATH: paths.join(delimiter), [agents[agent].cliEnv]: cliPath };
+  const env: NodeJS.ProcessEnv = { ...process.env, PATH: paths.join(delimiter), [agents[agent].cliEnv]: cliPath };
+  if (n4Bin && !env.N4_BIN) env.N4_BIN = n4Bin;
   if (useEmbeddedNode) env.ELECTRON_RUN_AS_NODE = '1';
   return spawn(command, args, {
     cwd,
@@ -113,19 +120,177 @@ function sessionError(agent: AssistantAgent, error: unknown) {
   return error;
 }
 
+export class MissingAssistantSessionError extends Error {
+  constructor(sessionId: string, cause: unknown) {
+    super('This chat is no longer available from the agent.', { cause });
+    this.name = 'MissingAssistantSessionError';
+    this.sessionId = sessionId;
+  }
+
+  readonly sessionId: string;
+}
+
+function missingSession(error: unknown, sessionId: string) {
+  if (!(error instanceof RequestError)) return false;
+  const data = error.data;
+  if (error.code === -32002) {
+    if (data && typeof data === 'object' && 'sessionId' in data) return data.sessionId === sessionId;
+    return error.message === 'Session not found' || error.message === `Session not found: ${sessionId}` ||
+      error.message === `Session ${sessionId} not found`;
+  }
+  // Older Codex app-server versions pass their thread lookup errors through ACP.
+  return error.message.includes(`no rollout found for thread id ${sessionId}`) ||
+    error.message.includes(`no rollout found for thread id: ${sessionId}`) ||
+    error.message.includes(`thread not found: ${sessionId}`);
+}
+
+const editorContextURI = 'n4-context://editor/comment';
+const editorContextTextPrefix = 'N4 editor context captured with this comment\n';
+
+function replayEditorContext(json: string): AssistantChatPart | undefined {
+  try {
+    const { context } = readEditorComment({ text: 'Editor context', context: JSON.parse(json) });
+    return { type: 'data', name: 'n4-editor-context', data: context };
+  } catch {
+    return undefined;
+  }
+}
+
+function replayAttachment(name: string, uri?: string | null): AssistantChatPart {
+  return { type: 'data', name: 'acp-attachment', data: {
+    name, uri: uri && !uri.startsWith('data:') ? uri : undefined,
+  } };
+}
+
+function replayFileReference(uri: string): AssistantChatPart | undefined {
+  const data = fileReferenceFromURI(uri);
+  if (data) return { type: 'data', name: 'n4-file-reference', data };
+}
+
+function replayPart(content: ContentBlock, role: AssistantChatMessage['role'], thought: boolean): AssistantChatPart | undefined {
+  switch (content.type) {
+    case 'text': {
+      const { text } = content;
+      if (role === 'user') {
+        const wrapped = /^(?:n4-context:\/\/editor\/comment\s*)?<context ref="n4-context:\/\/editor\/comment">\s*([\s\S]*?)\s*<\/context>\s*$/.exec(text.trim());
+        if (wrapped) return replayEditorContext(wrapped[1]) ?? { type: 'text', text };
+        if (text.startsWith(editorContextTextPrefix))
+          return replayEditorContext(text.slice(editorContextTextPrefix.length)) ?? { type: 'text', text };
+        // The bundled adapters can replay ACP resource links as text mentions.
+        const file = /^\[@[\s\S]*\]\((file:\/\/[^)\r\n]+)\)$/.exec(text.trim());
+        const attachment = file && replayFileReference(file[1]);
+        if (attachment) return attachment;
+        const media = /^\[@(image|audio)\]\(([\s\S]*)\)$/.exec(text.trim());
+        if (media) return replayAttachment(media[1] === 'image' ? 'Image' : 'Audio', media[2]);
+      }
+      return text ? { type: thought ? 'reasoning' : 'text', text } : undefined;
+    }
+    case 'resource': {
+      const { resource } = content;
+      if ('text' in resource) {
+        if (role === 'user' && resource.uri === editorContextURI) {
+          const context = replayEditorContext(resource.text);
+          if (context) return context;
+        }
+        return { type: 'text', text: resource.text };
+      }
+      return replayAttachment(resource.uri.startsWith('data:') ? 'File' : resource.uri, resource.uri);
+    }
+    case 'resource_link':
+      return (role === 'user' ? replayFileReference(content.uri) : undefined) ??
+        replayAttachment(content.title ?? content.name, content.uri);
+    case 'image':
+      return replayAttachment('Image', content.uri);
+    case 'audio':
+      return replayAttachment('Audio');
+  }
+}
+
+class SessionReplay {
+  private readonly messages: AssistantChatMessage[] = [];
+  private readonly byId = new Map<string, AssistantChatMessage>();
+  private readonly tools = new Map<string, AssistantChatTool>();
+
+  private message(role: AssistantChatMessage['role'], messageId?: string | null) {
+    const key = messageId == null ? undefined : `${role}:${messageId}`;
+    const previous = key ? this.byId.get(key) : this.messages.at(-1);
+    if (previous?.role === role) return previous;
+    const message: AssistantChatMessage = { id: key ?? randomUUID(), role, content: [] };
+    this.messages.push(message);
+    if (key) this.byId.set(key, message);
+    return message;
+  }
+
+  update(update: SessionNotification['update']) {
+    switch (update.sessionUpdate) {
+      case 'user_message_chunk':
+      case 'agent_message_chunk':
+      case 'agent_thought_chunk': {
+        const role = update.sessionUpdate === 'user_message_chunk' ? 'user' : 'assistant';
+        const part = replayPart(update.content, role, update.sessionUpdate === 'agent_thought_chunk');
+        if (!part) return;
+        const { content } = this.message(role, update.messageId);
+        const previous = content.at(-1);
+        if (part.type === 'text' && previous?.type === 'text' || part.type === 'reasoning' && previous?.type === 'reasoning')
+          previous.text += part.text;
+        else content.push(part);
+        break;
+      }
+      case 'tool_call':
+      case 'tool_call_update': {
+        const { toolCallId: id, title, kind, status } = update;
+        const previous = this.tools.get(id);
+        if (previous) {
+          previous.title = title ?? previous.title;
+          previous.kind = kind ?? previous.kind;
+          previous.status = status ?? previous.status;
+          return;
+        }
+        const tool: AssistantChatTool = { type: 'tool', id, title: title ?? undefined, kind: kind ?? undefined,
+          status: status ?? undefined };
+        this.tools.set(id, tool);
+        const { content } = this.message('assistant');
+        const last = content.at(-1);
+        if (last?.type === 'data' && last.name === 'acp-tools') last.data.push(tool);
+        else content.push({ type: 'data', name: 'acp-tools', data: [tool] });
+        break;
+      }
+    }
+  }
+
+  finish() {
+    for (const tool of this.tools.values())
+      if (tool.status !== 'completed' && tool.status !== 'failed') tool.interrupted = true;
+    // A few adapters replay the resource URI separately from its decoded block.
+    for (const message of this.messages) {
+      if (message.role !== 'user' || !message.content.some(part => part.type === 'data' && part.name === 'n4-editor-context')) continue;
+      message.content = message.content.flatMap<AssistantChatPart>(part => {
+        if (part.type !== 'text') return [part];
+        const marker = `\n${editorContextURI}`;
+        if (part.text.trim() === editorContextURI) return [];
+        if (part.text.endsWith(marker)) return [{ ...part, text: part.text.slice(0, -marker.length).trimEnd() }];
+        return [part];
+      });
+    }
+    return this.messages;
+  }
+}
+
 export class AssistantSession {
   private readonly cwd: string;
   private readonly emit: (event: AssistantEvent) => void;
+  private readonly n4Bin?: string;
   private running?: RunningSession;
 
-  constructor(cwd: string, emit: (event: AssistantEvent) => void) {
+  constructor(cwd: string, emit: (event: AssistantEvent) => void, n4Bin?: string) {
     this.cwd = cwd;
     this.emit = emit;
+    this.n4Bin = n4Bin;
   }
 
-  async start(agent: AssistantAgent) {
+  private connect(agent: AssistantAgent): RunningSession {
     this.dispose();
-    const child = launch(agent, this.cwd);
+    const child = launch(agent, this.cwd, this.n4Bin);
     const stream = ndJsonStream(
       Writable.toWeb(child.stdin),
       Readable.toWeb(child.stdout) as ReadableStream<Uint8Array>,
@@ -151,48 +316,137 @@ export class AssistantSession {
       }
     });
 
-    const timeout = setTimeout(() => connection.close(new Error(`${name} did not respond during startup.`)), 30_000);
+    return running;
+  }
+
+  private async initialize(running: RunningSession): Promise<AgentCapabilities | undefined> {
+    const result = await running.connection.agent.request(methods.agent.initialize, {
+      protocolVersion: PROTOCOL_VERSION,
+      clientInfo: { name: 'n4-viewer', title: 'N4 Viewer', version: '0.0.0' },
+      clientCapabilities: {},
+    });
+    if (result.protocolVersion !== PROTOCOL_VERSION) throw new Error(`Unsupported ACP protocol version ${result.protocolVersion}.`);
+    const capabilities = result.agentCapabilities ?? undefined;
+    running.promptCapabilities = capabilities?.promptCapabilities ?? undefined;
+    running.canDelete = capabilities?.sessionCapabilities?.delete != null;
+    return capabilities;
+  }
+
+  async start(agent: AssistantAgent, resumeId?: string): Promise<{ sessionId: string; messages: AssistantChatMessage[] }> {
+    const running = this.connect(agent);
+    const { connection } = running;
+    const timeout = setTimeout(() => connection.close(new Error(`${agents[agent].adapter} did not respond during startup.`)), 30_000);
     try {
-      const result = await connection.agent.request(methods.agent.initialize, {
-        protocolVersion: PROTOCOL_VERSION,
-        clientInfo: { name: 'n4-viewer', title: 'N4 Viewer', version: '0.0.0' },
-        clientCapabilities: {},
-      });
-      if (result.protocolVersion !== PROTOCOL_VERSION) throw new Error(`Unsupported ACP protocol version ${result.protocolVersion}.`);
-      const session = await connection.agent.request(methods.agent.session.new, { cwd: this.cwd, mcpServers: [] });
-      let configOptions = session.configOptions;
-      const mode = session.configOptions?.find(option => option.category === 'mode');
+      const capabilities = await this.initialize(running);
+      let sessionId: string;
+      let configOptions: SessionConfigOption[] | null | undefined;
+      let messages: AssistantChatMessage[] = [];
+      if (resumeId === undefined) {
+        const session = await connection.agent.request(methods.agent.session.new, { cwd: this.cwd, mcpServers: [] });
+        sessionId = session.sessionId;
+        configOptions = session.configOptions;
+      } else {
+        sessionId = resumeId;
+        if (!capabilities?.loadSession) throw new Error('This adapter cannot load chat history.');
+        const transcript = new SessionReplay();
+        running.replay = { sessionId, transcript, didReceive: () => { timeout.refresh(); } };
+        try {
+          const session = await connection.agent.request(methods.agent.session.load, { cwd: this.cwd, mcpServers: [], sessionId });
+          configOptions = session?.configOptions;
+          messages = transcript.finish();
+        } catch (error) {
+          if (missingSession(error, sessionId)) throw new MissingAssistantSessionError(sessionId, error);
+          throw error;
+        } finally {
+          running.replay = undefined;
+        }
+      }
+
+      const mode = resumeId === undefined ? configOptions?.find(option => option.category === 'mode') : undefined;
       if (mode?.type === 'select') {
+        const candidates = agents[agent].permissionModes;
         const options = mode.options.flatMap(option => 'group' in option ? option.options : [option]);
-        const value = agents[agent].permissionModes.find(candidate => options.some(option => option.value === candidate));
+        const value = candidates.find(candidate => options.some(option => option.value === candidate));
         if (value && value !== mode.currentValue) {
           const result = await connection.agent.request(methods.agent.session.setConfigOption, {
-            sessionId: session.sessionId, configId: mode.id, value,
+            sessionId, configId: mode.id, value,
           });
           configOptions = result.configOptions;
         }
       }
-      running.sessionId = session.sessionId;
+      running.sessionId = sessionId;
       this.updateModels(running, configOptions);
+      return { sessionId, messages };
     } catch (error) {
       if (this.running === running) this.dispose();
-      throw sessionError(agent, error);
+      const failure = sessionError(agent, error);
+      if (resumeId === undefined || failure instanceof MissingAssistantSessionError) throw failure;
+      const message = failure instanceof Error ? failure.message : String(failure);
+      throw new Error(`Could not open this ${agents[agent].name} chat. ${message}`, { cause: failure });
     } finally {
       clearTimeout(timeout);
     }
   }
 
-  async prompt(text: string) {
+  /** Delete a loaded chat, or delete a saved chat using a fresh adapter connection. */
+  async deleteSession(agent?: AssistantAgent, sessionId?: string): Promise<boolean> {
+    const current = this.running;
+    if (current && (current.prompting || current.configuring || !current.sessionId ||
+        (agent !== undefined && current.agent !== agent) || (sessionId !== undefined && current.sessionId !== sessionId)))
+      throw new Error('The assistant is busy.');
+    sessionId ??= current?.sessionId;
+    agent ??= current?.agent;
+    if (!sessionId || !agent) throw new Error('Choose a chat to delete.');
+
+    const running = current ?? this.connect(agent);
+    const { connection } = running;
+    const timeout = setTimeout(() => connection.close(new Error(`${agents[agent].adapter} did not respond while deleting the chat.`)), 30_000);
+    running.configuring = true;
+    try {
+      if (!current) await this.initialize(running);
+      if (!running.canDelete) return false;
+      try {
+        await connection.agent.request(methods.agent.session.delete, { sessionId });
+      } catch (error) {
+        if (!(error instanceof RequestError) || error.code !== -32002) throw error;
+      }
+      return true;
+    } catch (error) {
+      throw sessionError(agent, error);
+    } finally {
+      clearTimeout(timeout);
+      running.configuring = false;
+      if (!current && this.running === running) this.dispose();
+    }
+  }
+
+  prompt(text: string, comment: EditorComment | undefined, attachments: AssistantFileReference[]) {
     const running = this.running;
     if (!running?.sessionId) throw new Error('Connect to an assistant first.');
     if (running.prompting) throw new Error('An assistant turn is already running.');
     if (running.configuring) throw new Error('The assistant is changing models.');
+
+    const prompt: ContentBlock[] = text ? [{ type: 'text', text }] : [];
+    for (const attachment of attachments) {
+      prompt.push({ type: 'resource_link', name: attachment.name, uri: fileReferenceURI(attachment) });
+    }
+    if (comment) {
+      const context = JSON.stringify(comment.context);
+      if (running.promptCapabilities?.embeddedContext) {
+        prompt.push({ type: 'resource', resource: { uri: editorContextURI, mimeType: 'application/json', text: context } });
+      } else {
+        prompt.push({ type: 'text', text: editorContextTextPrefix + context });
+      }
+      if (comment.image && running.promptCapabilities?.image) prompt.push({ type: 'image', ...comment.image });
+    }
+
     running.prompting = true;
+    return this.runPrompt(running, running.sessionId, prompt);
+  }
+
+  private async runPrompt(running: RunningSession, sessionId: string, prompt: ContentBlock[]) {
     try {
-      const result = await running.connection.agent.request(methods.agent.session.prompt, {
-        sessionId: running.sessionId,
-        prompt: [{ type: 'text', text }],
-      });
+      const result = await running.connection.agent.request(methods.agent.session.prompt, { sessionId, prompt });
       if (result.stopReason === 'max_tokens') throw new Error('The assistant reached its token limit.');
       if (result.stopReason === 'max_turn_requests') throw new Error('The assistant reached its turn limit.');
       if (result.stopReason === 'refusal') throw new Error('The assistant declined this request.');
@@ -262,7 +516,13 @@ export class AssistantSession {
 
   private update(child: ChildProcess, { sessionId, update }: SessionNotification) {
     const running = this.running;
-    if (running?.child !== child || running.sessionId !== sessionId) return;
+    if (running?.child !== child) return;
+    if (running.replay?.sessionId === sessionId) {
+      running.replay.didReceive();
+      running.replay.transcript.update(update);
+      return;
+    }
+    if (running.sessionId !== sessionId) return;
     if (update.sessionUpdate === 'config_option_update') {
       this.updateModels(running, update.configOptions);
       return;

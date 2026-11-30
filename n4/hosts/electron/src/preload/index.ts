@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('openN4Export', () => ipcRenderer.invoke('n4.vie
 contextBridge.exposeInMainWorld('reportN4ViewerStartup', (error?: string) => ipcRenderer.send('n4.viewer.initialized', error));
 const assistant: AssistantLauncher = {
   open: () => ipcRenderer.invoke('n4.viewer.openAssistant'),
+  hasChat: () => ipcRenderer.invoke('n4.viewer.hasAssistantChat'),
+  sendComment: comment => ipcRenderer.invoke('n4.viewer.assistantComment', comment),
   preferredAgent: () => ipcRenderer.invoke('n4.viewer.assistantAgent'),
   subscribe(listener) {
     const receive = (_event: Electron.IpcRendererEvent, agent: AssistantAgent) => listener(agent);

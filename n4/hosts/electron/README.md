@@ -58,22 +58,32 @@ Run `just watch-project /path/to/film 42` in another terminal for the same event
 
 ## Try the Assistant
 
-With a film open, click the agent icon in the toolbar. The icon starts on **Codex** and follows your last agent choice. The Assistant stays above the viewer while the editor and inspector are available. Clicking the icon again focuses the open chat.
+With a film open, click the agent icon in the toolbar. The icon starts on **Codex** and follows your last agent choice. The Assistant stays above the viewer while the editor and inspector are available. Closing the Assistant window hides it. Click the toolbar icon to return.
 
-Choose **Codex** or **Claude Code** in the composer before sending the first message. **Stop** cancels the current turn. Close and reopen the Assistant to start a fresh chat. Closing the viewer also ends the chat.
+Use **Back** to see the project's chats and **New chat** to start another one. Archive a chat to set it aside, or restore it from the archived list. **Delete** asks the agent to delete the session and removes the chat from the project list after confirmation.
 
-Install and sign in to your chosen CLI locally. N4 checks `PATH` and common macOS install locations each time the Assistant opens, and disables unavailable agents in the picker.
+N4 saves each chat's adapter, ACP session ID, draft, and list metadata in local app data. It loads the transcript from the agent when you reopen a saved chat. If the agent confirms the session is gone, the list marks it unavailable.
+
+Choose **Codex** or **Claude Code** in the composer before sending the first message. **Stop** cancels the current turn. Install and sign in to your chosen CLI locally. Before connecting to an agent, N4 checks `PATH` and common macOS install locations when the Assistant opens, and disables unavailable agents in the picker.
 
 | Agent | CLI sign-in | CLI path override |
 | --- | --- | --- |
 | Codex | `codex login` | `CODEX_PATH` |
 | Claude Code | `claude auth login` | `CLAUDE_CODE_EXECUTABLE` |
 
-N4 ships both ACP adapters and runs them with Electron's embedded Node. The adapter uses your installed CLI and its sign-in. The app uses the film directory as the ACP working directory and sends the text you type.
+N4 ships both ACP adapters and runs them with Electron's embedded Node. The adapter uses your installed CLI and its sign-in. The app uses the film directory as the ACP working directory.
 
 New chats prefer **Auto review** for Codex and **Auto** for Claude Code. If Claude Code does not offer Auto, N4 selects **Accept edits** when available. The agent's permission rules still apply, and any approval requests it sends to N4 appear in the chat.
 
 Open **Models** in the composer before or between prompts. The picker shows the active model and choices reported by the agent. A new chat starts with the agent's default. Expand a tool group in the transcript to see the individual calls, or open **Thinking** to see the reasoning streamed by the agent.
+
+Drop files or folders anywhere in the Assistant window to add them to the current draft. A drop on the chat list opens the most recently viewed available chat, or starts a new one. You can remove references before sending. N4 sends local paths as ACP resource links, so the agent can open them under its usual permissions.
+
+### Comment from the editor
+
+Right-click a preview layer or point, timeline clip, or media item and choose **Comment to Assistant**. Press `Enter` to send the note and its context attachment to the project's most recently viewed active chat. The same chat receives comments while the chat list is visible or the Assistant window is hidden. Use `Shift+Enter` for a new line. Press `C` to switch to the comment cursor, then click a target or drag a rectangle in the preview. Press `V` or `Esc` to return to the normal cursor.
+
+The comment composer shares a host overlay with the point marker or dashed region. Preview marks follow pan and zoom on the captured frame and clear when the comment is sent or dismissed. Preview comments may include a small frame image or region crop when the agent supports images. The clip and media attachments tell the agent where to look. For more detail the agent can run the N4 CLI, which `just editor` builds and supplies through `N4_BIN`.
 
 ## Develop the host
 
@@ -95,7 +105,7 @@ For window behavior, run `just host-build` first. From the repository root, run 
 | Focus, selection, timeline gestures | [Inspector](test/electron-inspector.cjs), [editor input](test/electron-editor.cjs), [clip moves and trims](test/electron-slide.cjs), [delete](test/electron-remove.cjs) |
 | Picture and properties | [Transform handles](test/electron-transform.cjs), [HUD continuity](test/electron-hud-continuity.cjs), [property fields](test/electron-properties.cjs), [keyframes](test/electron-keys.cjs), [canvas text and CJK composition](test/electron-text-edit.cjs) |
 | Media, save and window integration | [Media pane](test/electron-media.cjs), [external edits and autosave](test/electron-autosave.cjs), [export dialog](test/electron-export.cjs), [system appearance](test/electron-theme.cjs) |
-| Assistant | [Chat and ACP smoke test](test/electron-assistant.cjs) checks CLI discovery and uses local test adapters for the working directory, text, automatic review defaults, explicit approvals and cancellation. |
+| Assistant | [Chat and ACP smoke test](test/electron-assistant.cjs) uses local test adapters for chat management, transcript replay after restart, file and folder drops, and editor comment routing while the chat list is open or the window is hidden. |
 | Embedding and performance | `node web/editor-kit/test/parent-consumer.mjs` checks mounting and disposal. The [performance guide](../../docs/performance.md) covers paired SDL and Electron scrub trials. |
 
 The transform check inspects the picture canvas while a handle is held, holds back a commit reply, and delivers a late preview after Escape.

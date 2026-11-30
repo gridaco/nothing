@@ -1,23 +1,28 @@
 import {
+  AttachmentPrimitive,
   AssistantRuntimeProvider,
   ComposerPrimitive,
   MessagePartPrimitive,
   MessagePrimitive,
   ThreadPrimitive,
   useExternalStoreRuntime,
+  type Attachment,
+  type ThreadComposerRuntime,
   type ThreadMessageLike,
 } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
-import { ArrowUp, Square } from 'lucide';
-import { createElement, useEffect, useRef, useState } from 'react';
+import { Archive, ArrowLeft, ArrowUp, File as FileIcon, Folder, Paperclip, Plus, RotateCcw, Square, Trash, X } from 'lucide';
+import { createElement, useCallback, useEffect, useEffectEvent, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import remarkGfm from 'remark-gfm';
+import type { AssistantChatEntry, AssistantProjectChats, AssistantChatMessage as Message, AssistantChatTool as Tool } from './chat-state.ts';
 import { ChevronDownIcon } from './elements/icons.tsx';
 import { ModelPicker } from './elements/model-picker.tsx';
 import { ReasoningPanel } from './elements/reasoning-panel.tsx';
 import { ToolGroup } from './elements/tool-group.tsx';
-import { assistantAgentIcons, assistantAgentNames, isAssistantAgent,
-  type AssistantAgent, type AssistantAvailability, type AssistantBridge, type AssistantEvent, type AssistantModels,
+import { assistantAgentIcons, assistantAgentNames, editorCommentLabel, isAssistantAgent,
+  type AssistantAgent, type AssistantAvailability, type AssistantBridge, type AssistantChatView,
+  type AssistantFileReference, type AssistantRendererEvent, type AssistantSetup, type EditorCommentContext,
 } from './types.ts';
 
 const agents = ['codex', 'claude'] as const;
@@ -26,43 +31,21 @@ const hiddenMarkdownElements = ['img'];
 
 type Availability = { type: 'checking' } | { type: 'ready'; agents: AssistantAvailability[] }
   | { type: 'error'; message: string };
-type ToolEvent = Extract<AssistantEvent, { type: 'tool' }>;
-type Tool = ToolEvent & { interrupted?: boolean };
-type Part = { type: 'text'; text: string } | { type: 'reasoning'; text: string }
-  | { type: 'data'; name: 'acp-tools'; data: Tool[] };
-type Message = { id: string; role: 'user' | 'assistant'; content: Part[] };
-type Permission = Extract<AssistantEvent, { type: 'permission' }> & { responding?: boolean };
+type ChatScreen = { kind: 'list' }
+  | { kind: 'loading'; chatId: string }
+  | { kind: 'failed'; chatId: string; error: string }
+  | { kind: 'chat'; chatId: string; view: AssistantChatView };
+type Operation = 'send' | 'stop' | 'agent' | 'model';
 
 const convertMessage = (message: Message): ThreadMessageLike => message;
 
-function ComposerIcon({ stop = false }: { stop?: boolean }) {
+function AssistantIcon({ nodes, filled = false }: { nodes: typeof ArrowUp; filled?: boolean }) {
   return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" fill={stop ? 'currentColor' : 'none'}
-      stroke={stop ? 'none' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      {(stop ? Square : ArrowUp).map(([tag, attributes], index) => createElement(tag, { ...attributes, key: index }))}
+    <svg viewBox="0 0 24 24" aria-hidden="true" fill={filled ? 'currentColor' : 'none'}
+      stroke={filled ? 'none' : 'currentColor'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      {nodes.map(([tag, attributes], index) => createElement(tag, { ...attributes, key: index }))}
     </svg>
   );
-}
-
-function addUpdate(parts: Part[], event: Extract<AssistantEvent, { type: 'tool' | 'text' | 'thought' }>): Part[] {
-  if (event.type === 'tool') {
-    const index = parts.findIndex(part => part.type === 'data' && part.data.some(tool => tool.id === event.id));
-    const group = parts[index];
-    if (group?.type === 'data') {
-      return parts.with(index, { ...group, data: group.data.map(tool => tool.id === event.id ? {
-        ...tool, title: event.title ?? tool.title, kind: event.kind ?? tool.kind, status: event.status ?? tool.status,
-      } : tool) });
-    }
-    const last = parts.at(-1);
-    return last?.type === 'data'
-      ? parts.with(-1, { ...last, data: [...last.data, event] })
-      : [...parts, { type: 'data', name: 'acp-tools', data: [event] }];
-  }
-  const type = event.type === 'text' ? 'text' : 'reasoning';
-  const last = parts.at(-1);
-  return last?.type === type
-    ? parts.with(-1, { type, text: last.text + event.text })
-    : [...parts, { type, text: event.text }];
 }
 
 function AssistantTools({ tools }: { tools: Tool[] }) {
@@ -76,126 +59,420 @@ function AssistantTools({ tools }: { tools: Tool[] }) {
     }))} />;
 }
 
+function EditorContextChip({ context }: { context: EditorCommentContext }) {
+  const label = editorCommentLabel(context);
+  return <div className="assistant-editor-context" title={label} data-role="assistant-editor-context">
+    <AssistantIcon nodes={Paperclip} />
+    <span>{label}</span>
+  </div>;
+}
+
+function FileReferenceChip({ reference, children }: { reference: AssistantFileReference; children?: ReactNode }) {
+  return <div className="assistant-file-reference" title={reference.path}>
+    <AssistantIcon nodes={reference.kind === 'folder' ? Folder : FileIcon} />
+    <span>{reference.name}</span>
+    {children}
+  </div>;
+}
+
+function fileReferences(attachments: readonly Attachment[] | undefined) {
+  return attachments?.flatMap(attachment => (attachment.content ?? []).flatMap(part =>
+    part.type === 'data' && part.name === 'n4-file-reference' ? [part.data as AssistantFileReference] : [])) ?? [];
+}
+
+function addFileReferences(composer: ThreadComposerRuntime, references: readonly AssistantFileReference[]) {
+  const existing = new Set(composer.getState().attachments.map(attachment => attachment.id));
+  for (const reference of references) {
+    if (existing.has(reference.path)) continue;
+    existing.add(reference.path);
+    void composer.addAttachment({ id: reference.path, name: reference.name, type: 'file',
+      content: [{ type: 'data', name: 'n4-file-reference', data: reference }] });
+  }
+}
+
+function errorText(failure: unknown) {
+  const message = failure instanceof Error ? failure.message : String(failure);
+  return message.replace(/^Error invoking remote method 'n4\.assistant\.request': Error: /, '');
+}
+
+function ChatList({
+  chats, disabled, onOpen, onArchive, onDelete,
+}: {
+  chats: AssistantProjectChats;
+  disabled: boolean;
+  onOpen(chatId: string): void;
+  onArchive(chatId: string, archived: boolean): void;
+  onDelete(chatId: string): Promise<boolean>;
+}) {
+  const [confirmDelete, setConfirmDelete] = useState<string>();
+  const recent = chats.chats.toSorted((a, b) => b.viewedAt - a.viewedAt);
+  const current = recent.filter(chat => !chat.archived);
+  const archived = recent.filter(chat => chat.archived);
+
+  function row(chat: AssistantChatEntry) {
+    const primary = chat.id === chats.primaryId;
+    const archiveLabel = chat.archived ? 'Restore chat' : 'Archive chat';
+    return (
+      <li key={chat.id} className="assistant-chat-row" data-role="assistant-chat-row" data-chat-id={chat.id}
+        data-primary={primary || undefined}>
+        <button type="button" className="assistant-chat-open" data-role="assistant-open-chat"
+          disabled={disabled} onClick={() => onOpen(chat.id)}>
+          <img className="assistant-agent-symbol" src={assistantAgentIcons[chat.agent]} width={18} height={18} alt="" />
+          <span>
+            <strong title={chat.title}>{chat.title}</strong>
+            <small>{assistantAgentNames[chat.agent]}{chat.unavailable ? ' · Unavailable' : primary ? ' · Receives editor comments' : ''}</small>
+          </span>
+        </button>
+        <button type="button" className="ui-button assistant-chat-icon" data-variant="ghost"
+          data-role={chat.archived ? 'assistant-restore-chat' : 'assistant-archive-chat'}
+          aria-label={`${archiveLabel} ${chat.title}`} title={archiveLabel} disabled={disabled}
+          onClick={() => onArchive(chat.id, !chat.archived)}>
+          <AssistantIcon nodes={chat.archived ? RotateCcw : Archive} />
+        </button>
+        <button type="button" className="ui-button assistant-chat-icon" data-variant="ghost" data-role="assistant-delete-chat"
+          aria-label={`Delete chat ${chat.title}`} title="Delete chat" disabled={disabled} onClick={() => setConfirmDelete(chat.id)}>
+          <AssistantIcon nodes={Trash} />
+        </button>
+        {confirmDelete === chat.id ? (
+          <div className="assistant-chat-delete">
+            <p>Delete this chat?</p>
+            <button type="button" className="ui-button" data-variant="secondary" disabled={disabled}
+              onClick={() => setConfirmDelete(undefined)}>Cancel</button>
+            <button type="button" className="ui-button assistant-chat-delete-button" data-variant="outline"
+              data-role="assistant-confirm-delete" disabled={disabled}
+              onClick={() => void onDelete(chat.id).then(deleted => { if (deleted) setConfirmDelete(undefined); })}>Delete</button>
+          </div>
+        ) : null}
+      </li>
+    );
+  }
+
+  return (
+    <section className="assistant-chat-list" data-role="assistant-chat-list" aria-label="Project chats">
+      {current.length ? <ul className="assistant-chat-rows">{current.map(row)}</ul> :
+        <p className="assistant-chat-status">No active chats</p>}
+      {archived.length ? (
+        <details className="assistant-chat-archive">
+          <summary>Archived chats</summary>
+          <ul className="assistant-chat-rows">{archived.map(row)}</ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 function AssistantPanel({ bridge }: { bridge: AssistantBridge }) {
-  const [agent, setAgent] = useState<AssistantAgent>();
   const [availability, setAvailability] = useState<Availability>({ type: 'checking' });
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [permissions, setPermissions] = useState<Permission[]>([]);
+  const [chats, setChats] = useState<AssistantProjectChats>({ chats: [] });
+  const [screen, setScreen] = useState<ChatScreen>({ kind: 'list' });
+  const [managing, setManaging] = useState(false);
+  const [manageError, setManageError] = useState('');
+  const [storageError, setStorageError] = useState('');
+  const [dropError, setDropError] = useState('');
+  const [dropActive, setDropActive] = useState(false);
+  const [pendingReferences, setPendingReferences] = useState(new Map<string, AssistantFileReference[]>());
+  const dragDepth = useRef(0);
+  const navigation = useRef(0);
+  const management = useRef<Promise<boolean> | undefined>(undefined);
+  const latestRoster = useRef(chats);
+  const active = useRef(false);
+  const setupRequest = useRef<Promise<AssistantSetup> | undefined>(undefined);
+  const creatingChat = useRef<Promise<string | undefined> | undefined>(undefined);
+
+  const handleEvent = useEffectEvent((event: AssistantRendererEvent) => {
+    switch (event.type) {
+      case 'availability':
+        setAvailability({ type: 'ready', agents: event.setup.agents });
+        break;
+      case 'chats':
+        latestRoster.current = event.chats;
+        setChats(event.chats);
+        break;
+      case 'chatView':
+        setScreen(current => current.kind === 'chat' && current.chatId === event.view.chat.id
+          ? { ...current, view: event.view } : current);
+        break;
+      case 'storageError':
+        setStorageError(event.message);
+        break;
+    }
+  });
+
+  async function openChat(chatId: string) {
+    const request = ++navigation.current;
+    setManageError('');
+    setScreen({ kind: 'loading', chatId });
+    try {
+      const view = await bridge.viewChat(chatId);
+      if (request === navigation.current) setScreen({ kind: 'chat', chatId, view });
+    } catch (failure) {
+      if (request === navigation.current) setScreen({ kind: 'failed', chatId, error: errorText(failure) });
+    }
+  }
+
+  async function manage(action: () => Promise<void>) {
+    if (management.current) return false;
+    setManaging(true);
+    setManageError('');
+    const result = Promise.resolve().then(action).then(() => {
+      return true;
+    }).catch(failure => {
+      setManageError(errorText(failure));
+      return false;
+    }).finally(() => {
+      management.current = undefined;
+      setManaging(false);
+    });
+    management.current = result;
+    return result;
+  }
+
+  function createChat() {
+    if (creatingChat.current) return creatingChat.current;
+    let chatId: string | undefined;
+    creatingChat.current = manage(async () => {
+      const chat = await bridge.createChat();
+      chatId = chat.id;
+      if (active.current) await openChat(chat.id);
+    }).then(() => chatId).finally(() => {
+      creatingChat.current = undefined;
+    });
+    return creatingChat.current;
+  }
+
+  const enterProject = useEffectEvent((setup: AssistantSetup) => {
+    const roster = setup.chats;
+    setAvailability({ type: 'ready', agents: setup.agents });
+    latestRoster.current = roster;
+    setChats(roster);
+    if (roster.primaryId) void openChat(roster.primaryId);
+    else if (!roster.chats.length) void createChat();
+  });
+  useEffect(() => {
+    active.current = true;
+    const stop = bridge.subscribe(event => handleEvent(event));
+    const request = bridge.setup();
+    setupRequest.current = request;
+    void request.then(setup => {
+      if (active.current) enterProject(setup);
+    }).catch(failure => {
+      if (active.current) setAvailability({ type: 'error', message: errorText(failure) });
+    });
+    return () => {
+      active.current = false;
+      navigation.current++;
+      stop();
+    };
+  }, [bridge]);
+
+  const clearDrop = useCallback(() => {
+    dragDepth.current = 0;
+    setDropActive(false);
+  }, []);
+
+  useEffect(() => {
+    window.addEventListener('blur', clearDrop);
+    return () => window.removeEventListener('blur', clearDrop);
+  }, [clearDrop]);
+
+  function allowDrop(event: DragEvent<HTMLDivElement>) {
+    if (!event.dataTransfer.types.includes('Files')) return false;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    setDropActive(true);
+    return true;
+  }
+
+  function leaveDrop(event: DragEvent<HTMLDivElement>) {
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (event.relatedTarget instanceof Node) {
+      if (!event.currentTarget.contains(event.relatedTarget)) clearDrop();
+    } else if (!dragDepth.current) clearDrop();
+  }
+
+  async function receiveDrop(event: DragEvent<HTMLDivElement>) {
+    clearDrop();
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setDropError('');
+    const files = Array.from(event.dataTransfer.files);
+    const navigationAtDrop = navigation.current;
+    const chatAtDrop = screen.kind === 'list' ? latestRoster.current.primaryId : screen.chatId;
+    try {
+      if (!files.length) throw new Error('Drop local files or folders from your file manager.');
+      const { attachments, errors } = await bridge.resolveAttachments(files);
+      if (!active.current) return;
+      setDropError([...new Set(errors)].join(' '));
+      if (!attachments.length) return;
+
+      if (availability.type === 'checking') await setupRequest.current;
+      if (management.current) await management.current;
+      if (!active.current) return;
+      const roster = latestRoster.current;
+      const eligible = roster.chats.filter(chat => !chat.archived && !chat.unavailable);
+      const target = eligible.find(chat => chat.id === chatAtDrop)
+        ?? eligible.find(chat => chat.id === roster.primaryId)
+        ?? eligible.toSorted((a, b) => b.viewedAt - a.viewedAt)[0];
+      const chatId = target?.id ?? await createChat();
+      if (!active.current || !chatId) return;
+      const staged = await bridge.stageAttachments(chatId, attachments);
+      if (!active.current) return;
+      if (staged.length) {
+        setPendingReferences(pending => new Map(pending).set(chatId, [...(pending.get(chatId) ?? []), ...staged]));
+      }
+      const alreadyOpening = (screen.kind === 'chat' || screen.kind === 'loading') && screen.chatId === chatId;
+      if (target && !alreadyOpening && navigationAtDrop === navigation.current) void openChat(chatId);
+    } catch (failure) {
+      if (active.current) setDropError(errorText(failure));
+    }
+  }
+
+  const onReferencesStaged = useCallback((chatId: string, staged: AssistantFileReference[]) => {
+    setPendingReferences(pending => {
+      const handled = new Set(staged);
+      const remaining = pending.get(chatId)?.filter(reference => !handled.has(reference));
+      const next = new Map(pending);
+      if (remaining?.length) next.set(chatId, remaining);
+      else next.delete(chatId);
+      return next;
+    });
+  }, []);
+
+  function back() {
+    navigation.current++;
+    setScreen({ kind: 'list' });
+  }
+
+  const title = screen.kind === 'chat' ? screen.view.chat.title
+    : screen.kind === 'list' ? 'Chats' : chats.chats.find(chat => chat.id === screen.chatId)?.title ?? 'Chat';
+
+  return (
+    <div className="assistant-shell" onDragEnterCapture={event => {
+      if (allowDrop(event)) dragDepth.current++;
+    }} onDragOverCapture={allowDrop} onDragLeaveCapture={leaveDrop} onDragEndCapture={clearDrop}
+      onDropCapture={event => void receiveDrop(event)}>
+      <header className="assistant-header">
+        {screen.kind === 'list' ? null : (
+          <button type="button" className="ui-button assistant-chat-icon" data-variant="ghost" data-role="assistant-chat-back"
+            aria-label="Back to chats" title="Back to chats" onClick={back}><AssistantIcon nodes={ArrowLeft} /></button>
+        )}
+        <h1 title={title}>{title}</h1>
+        {screen.kind === 'list' ? (
+          <button type="button" className="ui-button" data-variant="outline" data-role="assistant-new-chat"
+            disabled={managing || availability.type !== 'ready'} onClick={() => void createChat()}>
+            <AssistantIcon nodes={Plus} /> New chat
+          </button>
+        ) : null}
+      </header>
+      {storageError ? <p className="assistant-error assistant-global-error" role="alert">{storageError}</p> : null}
+      {manageError ? <p className="assistant-error assistant-global-error" role="alert">{manageError}</p> : null}
+      {dropError ? <p className="assistant-error assistant-global-error" role="alert">{dropError}</p> : null}
+      {screen.kind === 'list' ? (
+        availability.type === 'checking' ? <p className="assistant-chat-status" role="status">Loading chats…</p> :
+          availability.type === 'error' ? <p className="assistant-error assistant-global-error" role="alert">{availability.message}</p> :
+            <ChatList chats={chats} disabled={managing} onOpen={id => void openChat(id)}
+              onArchive={(id, archived) => void manage(() => bridge.archiveChat(id, archived))}
+              onDelete={id => manage(() => bridge.deleteChat(id))} />
+      ) : screen.kind === 'loading' ? (
+        <p className="assistant-chat-status" role="status">Loading chat…</p>
+      ) : screen.kind === 'failed' ? (
+        <div className="assistant-chat-status">
+          <p className="assistant-error" role="alert">{screen.error}</p>
+          <button type="button" className="ui-button" data-variant="outline" onClick={() => void openChat(screen.chatId)}>Retry</button>
+        </div>
+      ) : screen.view.chat.unavailable ? (
+        <div className="assistant-chat-status" data-role="assistant-chat-unavailable" role="status">
+          <strong>Chat unavailable</strong>
+          <p>The agent no longer has this chat.</p>
+        </div>
+      ) : (
+        <ChatThread key={screen.chatId} bridge={bridge} availability={availability} view={screen.view}
+          pendingReferences={pendingReferences.get(screen.chatId)} onReferencesStaged={onReferencesStaged} />
+      )}
+      {dropActive ? (
+        <div className="assistant-dropzone" data-active="true" role="status">
+          <div className="assistant-dropzone-label"><AssistantIcon nodes={Paperclip} />Drop files or folders to attach</div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ChatThread({ bridge, availability, view, pendingReferences, onReferencesStaged }: {
+  bridge: AssistantBridge;
+  availability: Availability;
+  view: AssistantChatView;
+  pendingReferences?: AssistantFileReference[];
+  onReferencesStaged(chatId: string, staged: AssistantFileReference[]): void;
+}) {
+  const { chat, messages, models, permissions, running } = view;
+  const { id: chatId, agent } = chat;
   const [error, setError] = useState('');
-  const [models, setModels] = useState<AssistantModels | null>();
-  const [phase, setPhase] = useState<'idle' | 'connecting' | 'running' | 'stopping' | 'choosing-agent' | 'models'>('idle');
+  const [responding, setResponding] = useState<string>();
+  const [operation, setOperation] = useState<Operation>();
+  const working = useRef<{ kind: Operation } | undefined>(undefined);
   const modelPopover = useRef<HTMLDivElement>(null);
-  const activeTurn = useRef<{ id: string; stopping: boolean } | null>(null);
-  const lostSession = useRef(false);
-  const isRunning = phase === 'connecting' || phase === 'running' || phase === 'stopping';
+  const draftAtOpen = useRef({ text: chat.draft, references: chat.draftAttachments ?? [] });
+  const submittingDraft = useRef(false);
+  const isRunning = running || operation === 'send' || operation === 'stop';
   const installed = (name: AssistantAgent) => availability.type === 'ready' &&
     availability.agents.some(info => info.agent === name && info.available);
-  const canSend = !!agent && installed(agent) && phase === 'idle';
-  const newChat = messages.length === 0;
+  const canSend = installed(agent) && !chat.archived && !running && !operation;
+  const newChat = !chat.archived && !chat.sessionId && !messages.length;
   const unavailable = availability.type === 'ready' ? availability.agents.filter(info => !info.available) : [];
   const modelLabel = models?.options.find(model => model.id === models.selectedId)?.name
     ?? models?.selectedId ?? (models === null ? 'Default model' : 'Models');
 
-  function report(failure: unknown) {
-    setError(failure instanceof Error ? failure.message : String(failure));
-  }
-
-  useEffect(() => {
-    let active = true;
-    void bridge.setup().then(({ agents: found, preferredAgent }) => {
-      if (!active) return;
-      setAvailability({ type: 'ready', agents: found });
-      const preferred = found.find(info => info.agent === preferredAgent && info.available);
-      setAgent(preferred?.agent ?? found.find(info => info.available)?.agent ?? preferredAgent);
-    }).catch(failure => {
-      if (active) setAvailability({ type: 'error', message: failure instanceof Error ? failure.message : String(failure) });
-    });
-    return () => { active = false; };
-  }, [bridge]);
-
-  useEffect(() => bridge.subscribe(event => {
-    switch (event.type) {
-      case 'text':
-      case 'thought':
-      case 'tool': {
-        const id = activeTurn.current?.id;
-        if (id) setMessages(current => current.map(message => message.id === id
-          ? { ...message, content: addUpdate(message.content, event) }
-          : message));
-        break;
-      }
-      case 'permission':
-        setPermissions(current => [...current, event]);
-        break;
-      case 'permissionClosed':
-        setPermissions(current => current.filter(permission => permission.requestId !== event.requestId));
-        break;
-      case 'models':
-        setModels(event.models);
-        break;
-      case 'disconnected':
-        lostSession.current = true;
-        setModels(undefined);
-        setPermissions([]);
-        setError(event.message);
-        break;
-    }
-  }), [bridge]);
-
-  async function chooseAgent(nextAgent: string) {
-    if (phase !== 'idle' || !newChat || !isAssistantAgent(nextAgent) || !installed(nextAgent)) return;
-    setPhase('choosing-agent');
-    try {
-      await bridge.chooseAgent(nextAgent);
-      setAgent(nextAgent);
-      setModels(undefined);
-      setError('');
-    } catch (failure) {
-      report(failure);
-    } finally {
-      setPhase('idle');
-    }
-  }
-
-  async function loadModels() {
-    if (!agent || !canSend || models !== undefined) return;
-    setPhase('models');
+  async function perform(kind: Operation, action: () => Promise<void>) {
+    if (working.current && (kind !== 'stop' || working.current.kind !== 'send')) return;
+    const token = { kind };
+    working.current = token;
+    setOperation(kind);
     setError('');
     try {
-      await bridge.start(agent);
+      await action();
     } catch (failure) {
-      modelPopover.current?.hidePopover();
-      report(failure);
+      setError(errorText(failure));
     } finally {
-      setPhase('idle');
+      if (working.current === token) {
+        working.current = undefined;
+        setOperation(undefined);
+      }
     }
   }
 
-  async function selectModel(id: string) {
-    if (phase !== 'idle') return;
+  function chooseAgent(next: string) {
+    if (!newChat || !isAssistantAgent(next) || !installed(next)) return;
+    void perform('agent', () => bridge.chooseAgent(chatId, next));
+  }
+
+  function loadModels() {
+    if (!canSend || models !== undefined) return;
+    void perform('model', async () => {
+      try {
+        await bridge.start(chatId);
+      } catch (failure) {
+        modelPopover.current?.hidePopover();
+        throw failure;
+      }
+    });
+  }
+
+  function selectModel(id: string) {
     modelPopover.current?.hidePopover();
     if (models?.selectedId === id) return;
-    setPhase('models');
-    setError('');
-    try {
-      await bridge.setModel(id);
-    } catch (failure) {
-      report(failure);
-    } finally {
-      setPhase('idle');
-    }
+    void perform('model', () => bridge.setModel(chatId, id));
   }
 
   async function respond(requestId: string, optionId: string) {
-    const responding = (value: boolean) => setPermissions(current => current.map(permission => permission.requestId === requestId
-      ? { ...permission, responding: value }
-      : permission));
-    responding(true);
+    setResponding(requestId);
     try {
-      await bridge.respondToPermission(requestId, optionId);
+      await bridge.respondToPermission(chatId, requestId, optionId);
     } catch (failure) {
-      responding(false);
-      report(failure);
+      setError(errorText(failure));
+    } finally {
+      setResponding(undefined);
     }
   }
 
@@ -206,62 +483,56 @@ function AssistantPanel({ bridge }: { bridge: AssistantBridge }) {
     isSendDisabled: !canSend,
     onNew: async message => {
       const text = message.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n');
-      if (!agent || !canSend || !text.trim() || activeTurn.current) return;
-      const turn = { id: crypto.randomUUID(), stopping: false };
-      activeTurn.current = turn;
-      const fresh = lostSession.current;
-      lostSession.current = false;
-      setMessages(current => [
-        ...(fresh ? [] : current),
-        { id: crypto.randomUUID(), role: 'user', content: [{ type: 'text', text }] },
-        { id: turn.id, role: 'assistant', content: [] },
-      ]);
-      setError('');
-      setPhase('connecting');
-      try {
-        await bridge.start(agent);
-        if (turn.stopping) return;
-        setPhase('running');
-        await bridge.prompt(text);
-      } catch (failure) {
-        if (!turn.stopping) report(failure);
-      } finally {
-        activeTurn.current = null;
-        setMessages(current => current.flatMap(entry => {
-          if (entry.id !== turn.id) return [entry];
-          if (!entry.content.length) return [];
-          return [{
-            ...entry, content: entry.content.map(part => part.type === 'data' ? {
-              ...part, data: part.data.map(tool => ({
-                ...tool, interrupted: tool.status !== 'completed' && tool.status !== 'failed',
-              })),
-            } : part),
-          }];
-        }));
-        setPermissions([]);
-        setPhase('idle');
-      }
-    },
-    onCancel: async () => {
-      const turn = activeTurn.current;
-      if (!turn || turn.stopping) return;
-      turn.stopping = true;
-      setPhase('stopping');
-      try {
-        await bridge.cancel();
-      } catch (failure) {
-        report(failure);
-        if (activeTurn.current === turn) {
-          turn.stopping = false;
-          setPhase(phase);
+      const references = fileReferences(message.attachments);
+      if (!text.trim() && !references.length) return;
+      submittingDraft.current = true;
+      return perform('send', async () => {
+        try {
+          await bridge.prompt(chatId, text, references);
+        } catch (failure) {
+          if (!composer.getState().text) composer.setText(text);
+          addFileReferences(composer, references);
+          throw failure;
         }
-      }
+      });
     },
+    onCancel: () => perform('stop', () => bridge.cancel(chatId)),
   });
+
+  const composer = runtime.thread.composer;
+  useEffect(() => {
+    const initial = draftAtOpen.current;
+    composer.setText(initial.text);
+    addFileReferences(composer, initial.references);
+    let draft = initial.text;
+    let scheduled = false;
+    return composer.subscribe(() => {
+      if (scheduled) return;
+      scheduled = true;
+      // assistant-ui detaches a sent draft immediately before calling onNew.
+      queueMicrotask(() => {
+        scheduled = false;
+        const submitted = submittingDraft.current;
+        submittingDraft.current = false;
+        const next = composer.getState().text;
+        if (next === draft) return;
+        draft = next;
+        if (submitted && !next) return;
+        void bridge.saveDraft(chatId, next)
+          .catch(() => setError('Could not save the chat draft.'));
+      });
+    });
+  }, [bridge, chatId, composer]);
+
+  useEffect(() => {
+    if (!pendingReferences?.length || chat.archived) return;
+    addFileReferences(composer, pendingReferences);
+    onReferencesStaged(chatId, pendingReferences);
+  }, [chat.archived, chatId, composer, onReferencesStaged, pendingReferences]);
 
   return (
     <AssistantRuntimeProvider runtime={runtime}>
-      <ThreadPrimitive.Root className="assistant-thread">
+      <ThreadPrimitive.Root className="assistant-thread" data-role="assistant-chat" data-chat-id={chatId}>
         <ThreadPrimitive.Viewport className="assistant-transcript">
           <ThreadPrimitive.Messages>
             {({ message }) => (
@@ -277,6 +548,18 @@ function AssistantPanel({ bridge }: { bridge: AssistantBridge }) {
                     if (part.type === 'data' && part.name === 'acp-tools') {
                       return <AssistantTools tools={part.data as Tool[]} />;
                     }
+                    if (part.type === 'data' && part.name === 'n4-editor-context') {
+                      return <EditorContextChip context={part.data as EditorCommentContext} />;
+                    }
+                    if (part.type === 'data' && part.name === 'n4-file-reference') {
+                      return <FileReferenceChip reference={part.data as AssistantFileReference} />;
+                    }
+                    if (part.type === 'data' && part.name === 'acp-attachment') {
+                      const attachment = part.data as { name: string; uri?: string };
+                      return <span className="assistant-editor-context" title={attachment.uri}>
+                        <AssistantIcon nodes={Paperclip} /><span>{attachment.name}</span>
+                      </span>;
+                    }
                     return null;
                   }}
                 </MessagePrimitive.Parts>
@@ -291,14 +574,15 @@ function AssistantPanel({ bridge }: { bridge: AssistantBridge }) {
               <div className="assistant-permission-actions">
                 {permission.options.map(option => (
                   <button className="ui-button" data-variant="outline" type="button" key={option.id}
-                    data-option-id={option.id} disabled={permission.responding || phase === 'stopping'}
+                    data-option-id={option.id} disabled={responding === permission.requestId || operation === 'stop'}
                     onClick={() => void respond(permission.requestId, option.id)}>{option.label}</button>
                 ))}
               </div>
             </section>
           ))}
-          {error && <p className="assistant-error" role="alert" data-role="assistant-error">{error}</p>}
-          {(availability.type !== 'ready' || !agents.some(installed)) && (
+          {error || view.error ? <p className="assistant-error" role="alert" data-role="assistant-error">{error || view.error}</p> : null}
+          {chat.archived ? <p className="assistant-agent-status">Restore this chat from the chat list to send messages.</p> : null}
+          {(availability.type !== 'ready' || !installed(agent)) && (
             <div className="assistant-agent-status" role="status" data-role="assistant-availability-status">
               {availability.type === 'checking' && <p>Checking for local agents…</p>}
               {availability.type === 'error' && <p>Could not check local agents. {availability.message}</p>}
@@ -306,15 +590,30 @@ function AssistantPanel({ bridge }: { bridge: AssistantBridge }) {
             </div>
           )}
           <ComposerPrimitive.Root className="assistant-composer">
-            <ComposerPrimitive.Input data-role="assistant-input" aria-label="Message" rows={2}
-              placeholder={agent ? `Work with ${assistantAgentNames[agent]}` : 'Message the agent'} />
+            <div className="assistant-file-reference-list" role="group" aria-label="Attachments">
+              <ComposerPrimitive.Attachments>
+                {({ attachment }) => fileReferences([attachment]).map(reference => (
+                  <FileReferenceChip key={reference.path} reference={reference}>
+                    {chat.archived ? null : <AttachmentPrimitive.Remove type="button" aria-label={`Remove ${reference.name}`}
+                      onClick={() => void bridge.removeDraftAttachment(chatId, reference.path).catch(failure => {
+                        addFileReferences(composer, [reference]);
+                        setError(errorText(failure));
+                      })}>
+                      <AssistantIcon nodes={X} />
+                    </AttachmentPrimitive.Remove>}
+                  </FileReferenceChip>
+                ))}
+              </ComposerPrimitive.Attachments>
+            </div>
+            <ComposerPrimitive.Input data-role="assistant-input" aria-label="Message" rows={2} readOnly={chat.archived}
+                placeholder={`Work with ${assistantAgentNames[agent]}`} />
             <div className="assistant-composer-actions">
-              {newChat && agent && (
+              {newChat && (
                 <div className="assistant-agent-picker">
                   <img className="assistant-agent-symbol" src={assistantAgentIcons[agent]} width="16" height="16" alt="" />
                   <select className="ui-native-select" data-role="assistant-agent" aria-label="Agent"
-                    value={agent} disabled={phase !== 'idle' || !agents.some(installed)}
-                    onChange={event => void chooseAgent(event.currentTarget.value)}>
+                    value={agent} disabled={isRunning || !!operation || !agents.some(installed)}
+                    onChange={event => chooseAgent(event.currentTarget.value)}>
                     {agents.map(name => (
                       <option key={name} value={name} disabled={!installed(name)}>
                         {assistantAgentNames[name]}{!installed(name) && name !== agent ? ' (unavailable)' : ''}
@@ -323,17 +622,17 @@ function AssistantPanel({ bridge }: { bridge: AssistantBridge }) {
                   </select>
                 </div>
               )}
-              {phase === 'connecting' && <span aria-live="polite">Connecting…</span>}
-              {phase === 'stopping' && <span aria-live="polite">Stopping…</span>}
+              {operation === 'send' && !running ? <span aria-live="polite">Connecting…</span> : null}
+              {operation === 'stop' ? <span aria-live="polite">Stopping…</span> : null}
               <button type="button" className="ui-button assistant-model-trigger" data-role="assistant-model"
                 aria-label={`Model: ${modelLabel}`} popoverTarget="assistant-models" disabled={!canSend}
-                onClick={() => void loadModels()} title={modelLabel}>
+                onClick={loadModels} title={modelLabel}>
                 <span>{modelLabel}</span><ChevronDownIcon />
               </button>
               <div id="assistant-models" ref={modelPopover} popover="auto" className="assistant-model-popover"
                 role="region" aria-label="Available models">
                 {models ? <ModelPicker models={models.options} selectedId={models.selectedId}
-                  onSelect={id => void selectModel(id)} /> : (
+                  onSelect={selectModel} /> : (
                   <p className="assistant-model-status" role="status">
                     {models === null ? 'This agent uses its default model.' : 'Loading models…'}
                   </p>
@@ -341,13 +640,13 @@ function AssistantPanel({ bridge }: { bridge: AssistantBridge }) {
               </div>
               {isRunning ? (
                 <ComposerPrimitive.Cancel className="ui-button assistant-submit" data-variant="default" data-role="assistant-stop"
-                  aria-label="Stop" title="Stop" disabled={phase === 'stopping'}>
-                  <ComposerIcon stop />
+                  aria-label="Stop" title="Stop" disabled={operation === 'stop'}>
+                  <AssistantIcon nodes={Square} filled />
                 </ComposerPrimitive.Cancel>
               ) : (
                 <ComposerPrimitive.Send className="ui-button assistant-submit" data-variant="default" data-role="assistant-send"
                   aria-label="Send" title="Send">
-                  <ComposerIcon />
+                  <AssistantIcon nodes={ArrowUp} />
                 </ComposerPrimitive.Send>
               )}
             </div>

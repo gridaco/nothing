@@ -128,6 +128,23 @@ async function run(win) {
     assert.ok(rows.includes(expected), `${expected} is not in the film: ${rows.join(', ')}`);
   assert.equal(film_.duration, 216);
 
+  // Selecting a source puts the keyboard in the browser, without deleting the placed clip.
+  const movie = entry('assets/clip.mp4');
+  const mediaPoint = await middle(movie);
+  mouse('mouseMove', mediaPoint, false);
+  mouse('mouseDown', mediaPoint);
+  mouse('mouseUp', mediaPoint);
+  await waitFor(`document.activeElement === ${movie} && ${movie}.getAttribute('aria-selected') === 'true'`,
+    'clicking the movie should focus and select its source');
+  await js(`${movie}.addEventListener('keydown', event => { event.currentTarget.dataset.lastKey = event.key; })`);
+  for (const keyCode of ['Backspace', 'Delete']) {
+    for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode });
+    await waitFor(`${movie}.dataset.lastKey === '${keyCode}'`, `the movie did not receive ${keyCode}`);
+  }
+  const afterMediaKeys = await state();
+  assert.equal(afterMediaKeys.revision, now.revision, 'media removal keys changed the film');
+  assert.deepEqual(afterMediaKeys.selection, now.selection, 'media removal keys changed the film selection');
+
   // Play it. The picture runs through the movie.
   await js(`${role('timeline')}.focus()`);
   const playing = `${role('play')}.textContent.trim() === 'Pause'`;

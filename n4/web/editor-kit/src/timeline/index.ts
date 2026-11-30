@@ -11,7 +11,7 @@ export interface Inspection {
   fps: [number, number];
   placements: Placement[];
   /** A placed composition is a definition too: it has a length and rows on its own clock. */
-  definitions: Record<string, { layers: Layer[]; duration?: number; rows?: Placement[] }>;
+  definitions: Record<string, { file?: string; layers: Layer[]; duration?: number; rows?: Placement[] }>;
 }
 export interface Placement {
   path: string;
@@ -450,9 +450,22 @@ export class TimelineController {
   }
 
   private findLayer(target: Extract<EditorTarget, { kind: 'layer' }>) {
-    const definition = this.placements.get(target.occurrence)?.definition;
-    const layers = definition && this.snapshot.definitions[definition]?.layers;
-    return layers ? locateLayer(layers, target.layers) : undefined;
+    const id = this.placements.get(target.occurrence)?.definition;
+    const definition = id ? this.snapshot.definitions[id] : undefined;
+    const found = definition && locateLayer(definition.layers, target.layers);
+    return found && { ...found, file: definition.file };
+  }
+
+  /** The authored layer or clip named by an accepted point query or selection. */
+  describeTarget(target: Exclude<EditorTarget, { kind: 'track' }>) {
+    if (target.kind === 'layer') {
+      const found = this.findLayer(target);
+      if (found) return { ...target, name: found.layer.name || found.layer.kind, file: found.file };
+    } else {
+      const placement = this.placements.get(target.occurrence);
+      if (placement) return { ...target, name: placement.name, track: placement.track,
+        project: placement.project, inpoint: placement.in };
+    }
   }
 
   subscribe(listener: () => void) {

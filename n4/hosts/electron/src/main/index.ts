@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, type MessageBoxOptions } from 'electron';
 import { execFile } from 'node:child_process';
 import { resolve, join, dirname, basename } from 'node:path';
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { accessSync, constants, existsSync, readdirSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { bindViewer } from '@n4/host-kit/electron-main';
@@ -98,13 +98,18 @@ async function openProject(project: string, {
   contents.on('will-navigate', (event, destination) => { if (destination !== url.href) event.preventDefault(); });
   contents.session.setPermissionRequestHandler((_wc, _permission, answer) => answer(false));
   const exportWindow = new ExportWindow();
-  const assistantWindow = new AssistantWindow();
+  const assistantWindow = new AssistantWindow(directory, assistantCommand(executable));
   const disposeChildWindows = () => {
     exportWindow.dispose();
     assistantWindow.dispose();
   };
-  contents.on('did-navigate', disposeChildWindows);
-  contents.on('render-process-gone', disposeChildWindows);
+  // The chat stays with the open project when the editor document reloads.
+  contents.on('did-navigate', (_event, destination) => {
+    exportWindow.dispose();
+    if (destination !== url.href) assistantWindow.dispose();
+  });
+  contents.on('render-process-gone', () => exportWindow.dispose());
+  win.once('closed', disposeChildWindows);
   const viewer = bindViewer(contents, {
     executable,
     project: projectPath,
@@ -142,7 +147,15 @@ async function openProject(project: string, {
   });
   contents.ipc.handle('n4.viewer.openAssistant', event => {
     checkAssistantLauncher(event);
-    return assistantWindow.open(win, directory);
+    return assistantWindow.open(win);
+  });
+  contents.ipc.handle('n4.viewer.hasAssistantChat', event => {
+    checkAssistantLauncher(event);
+    return assistantWindow.hasChat;
+  });
+  contents.ipc.handle('n4.viewer.assistantComment', (event, comment: unknown) => {
+    checkAssistantLauncher(event);
+    return assistantWindow.sendComment(win, comment);
   });
   win.on('close', event => {
     if (canClose) return;
@@ -173,5 +186,15 @@ async function openProject(project: string, {
     throw error;
   } finally {
     home?.off('closed', closePendingEditor);
+  }
+}
+
+function assistantCommand(host: string) {
+  const executable = process.env.N4_BIN || resolve(dirname(host), process.platform === 'win32' ? 'n4.exe' : 'n4');
+  try {
+    accessSync(executable, constants.X_OK);
+    if (statSync(executable).isFile()) return resolve(executable);
+  } catch {
+    // The agent can still use n4 from its PATH.
   }
 }
