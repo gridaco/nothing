@@ -124,16 +124,21 @@ fn a_finished_edit_is_on_disk_and_one_in_the_hand_is_not() -> Result<()> {
     .unwrap();
     film.ask(json!({ "op": "beginTransform", "frame": 0, "point": [60, 110] }))
         .unwrap();
+    let revision = film.session.state().revision;
     let step = film
         .ask(json!({ "op": "updateTransform", "point": [80, 110] }))
         .unwrap();
-    assert_eq!(step["state"]["dirty"], true);
+    assert_eq!(step["state"]["dirty"], false);
+    assert_eq!(step["state"]["revision"], revision);
+    assert_eq!(step["change"], Value::Null);
     assert_eq!(
         film.on_disk(TITLE, "position")?["value"],
         json!([40.0, 100.0])
     );
     let done = film.ask(json!({ "op": "finishTransform" })).unwrap();
-    assert_eq!(done["dirty"], false);
+    assert_eq!(done["state"]["dirty"], false);
+    assert_eq!(done["state"]["revision"], revision + 1);
+    assert_eq!(done["change"]["fromRevision"], revision);
     assert_eq!(
         film.on_disk(TITLE, "position")?["value"],
         json!([60.0, 100.0])

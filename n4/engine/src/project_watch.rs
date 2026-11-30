@@ -123,6 +123,20 @@ impl ProjectInputs {
         }
     }
 
+    /// A value-only draft keeps the accepted dependency graph. Reuse the
+    /// observed authorship stamps from writeback without reobserving assets.
+    pub(crate) fn with_saved_authoring(&self, saved: &Self) -> Self {
+        let mut inputs = self.clone();
+        for (path, stamp) in &mut inputs.files {
+            if !inputs.resources.contains_key(path)
+                && let Some(written) = saved.files.get(path)
+            {
+                stamp.clone_from(written);
+            }
+        }
+        inputs
+    }
+
     fn observe(&mut self, path: &Path) {
         self.files.entry(path.into()).or_insert_with(|| stamp(path));
     }

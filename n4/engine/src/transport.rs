@@ -4,6 +4,8 @@ use crate::{
     Engine, Frame, Project, RevisionChange,
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
 };
+#[cfg(feature = "host-audio")]
+mod artwork;
 mod frame_cache;
 use anyhow::{Context, Result, ensure};
 pub use frame_cache::{ComposedFrameCache, FrameCacheStats};
@@ -24,6 +26,8 @@ struct State<T> {
     ready: VecDeque<Result<T>>,
     export: Option<ExportWork>,
     export_progress: Option<Arc<ExportProgress>>,
+    #[cfg(feature = "host-audio")]
+    artwork: Option<artwork::Work>,
     /// A parked frame shown as a Draft whose path-traced Final should follow.
     finish: Option<u32>,
     finishing: bool,
@@ -55,6 +59,8 @@ impl<T> Queue<T> {
                 ready: VecDeque::with_capacity(LOOKAHEAD),
                 export: None,
                 export_progress: None,
+                #[cfg(feature = "host-audio")]
+                artwork: None,
                 finish: None,
                 finishing: false,
                 shutdown: false,
@@ -104,18 +110,26 @@ impl<T> Queue<T> {
         mut export: impl FnMut(&mut E, &ExportWork) -> Result<ExportReport>,
         is_draft: impl Fn(&T) -> bool,
         mut finish: impl FnMut(&mut E, u32) -> Result<T>,
+        #[cfg(feature = "host-audio")] mut artwork: impl FnMut(&mut E, artwork::Work),
     ) {
         loop {
             let mut state = self.state.lock().unwrap();
             while !state.shutdown
                 && state.export.is_none()
                 && state.finish.is_none()
+                && state.no_artwork()
                 && (state.range.is_empty() || state.ready.len() == LOOKAHEAD)
             {
                 state = self.changed.wait(state).unwrap();
             }
             if state.shutdown {
                 return;
+            }
+            #[cfg(feature = "host-audio")]
+            if let Some(work) = state.artwork.take() {
+                drop(state);
+                artwork(engine, work);
+                continue;
             }
             // Parked on a Draft with nothing else to do: trace its Final and present it after.
             if state.export.is_none()
@@ -133,7 +147,13 @@ impl<T> Queue<T> {
                 state.finishing = false;
                 // Moving on interrupts the trace; its error is not the new request's.
                 if state.generation == generation && !state.shutdown {
-                    state.ready.push_back(result);
+                    if result.is_err() && !state.no_artwork() {
+                        // A pose interrupts a long trace. Preserve the parked request if
+                        // the pose is part of a gesture or a candidate is later rejected.
+                        state.finish = Some(frame);
+                    } else {
+                        state.ready.push_back(result);
+                    }
                 }
                 continue;
             }
@@ -172,7 +192,23 @@ impl<T> Queue<T> {
             progress.cancel();
         }
         state.export = None;
+        #[cfg(feature = "host-audio")]
+        {
+            state.artwork = None;
+        }
         self.changed.notify_one();
+    }
+}
+
+impl<T> State<T> {
+    #[cfg(feature = "host-audio")]
+    fn no_artwork(&self) -> bool {
+        self.artwork.is_none()
+    }
+
+    #[cfg(not(feature = "host-audio"))]
+    fn no_artwork(&self) -> bool {
+        true
     }
 }
 
@@ -264,6 +300,11 @@ pub struct Transport {
     thread: Option<JoinHandle<()>>,
 }
 
+struct RenderWorker {
+    engine: Engine,
+    cache: ComposedFrameCache,
+}
+
 impl Transport {
     /// Wait for the initial source index and compositor before returning.
     /// Interactive commands reuse this worker for the lifetime of the open project.
@@ -271,7 +312,7 @@ impl Transport {
         Self::open_revision(project, 0)
     }
 
-    /// Publish pictures tagged with the immutable editor snapshot that owns this worker.
+    /// Open a worker on the specified accepted revision.
     pub fn open_revision(project: Project, revision: u64) -> Result<Self> {
         Self::open_with_artwork(project, revision, None, None)
     }
@@ -328,11 +369,16 @@ impl Transport {
                 }));
                 if initialized.send(Ok(())).is_ok() {
                     worker_queue.run(
-                        &mut engine,
-                        |engine, frame| worker_cache.render(engine, frame),
-                        |engine, job| job.run(engine),
+                        &mut RenderWorker {
+                            engine,
+                            cache: worker_cache,
+                        },
+                        |worker, frame| worker.cache.render(&mut worker.engine, frame),
+                        |worker, job| job.run(&mut worker.engine),
                         |picture: &Frame| traces && picture.trace.graphics.path_traced_draft > 0,
-                        |engine, frame| worker_cache.finish(engine, frame),
+                        |worker, frame| worker.cache.finish(&mut worker.engine, frame),
+                        #[cfg(feature = "host-audio")]
+                        |worker, work| work.run(worker, &worker_queue, traces),
                     );
                 }
             })?;
@@ -410,6 +456,7 @@ impl Transport {
             state.export_progress.is_none(),
             "export already in progress"
         );
+        ensure!(state.no_artwork(), "artwork edit already queued");
         state.generation += 1;
         state.range = 0..0;
         state.ready.clear();
@@ -502,6 +549,8 @@ mod tests {
                 |_, _| unreachable!(),
                 |_| false,
                 |_, _| unreachable!(),
+                #[cfg(feature = "host-audio")]
+                |_, _| unreachable!(),
             )
         });
         queue.replace(4..20);
@@ -541,6 +590,8 @@ mod tests {
                 },
                 |_, _| unreachable!(),
                 |_| false,
+                |_, _| unreachable!(),
+                #[cfg(feature = "host-audio")]
                 |_, _| unreachable!(),
             )
         });
@@ -590,6 +641,8 @@ mod tests {
                 },
                 |_, _| unreachable!(),
                 |_| false,
+                |_, _| unreachable!(),
+                #[cfg(feature = "host-audio")]
                 |_, _| unreachable!(),
             )
         });
@@ -641,6 +694,8 @@ mod tests {
                     );
                     Ok(n + 100)
                 },
+                #[cfg(feature = "host-audio")]
+                |_, _| unreachable!(),
             )
         });
         let next = |queue: &Queue<u32>| -> Result<u32> {

@@ -149,6 +149,34 @@ fn a_size_meter_follows_the_bottom_facing_side_and_keeps_its_screen_size() -> Re
         }
     }
 
+    let center = [
+        rotated[0][0].midpoint(rotated[2][0]),
+        rotated[0][1].midpoint(rotated[2][1]),
+    ];
+    session.dispatch(EditorCommand::BeginTransform {
+        revision: 0,
+        frame: 0,
+        point: center,
+        pixel: None,
+    })?;
+    session.dispatch(EditorCommand::UpdateTransform {
+        revision: 0,
+        point: [center[0] + 24., center[1]],
+        constrain: false,
+    })?;
+    let moved = session
+        .render_hud(0, Some(&view))?
+        .context("no tentative selection HUD")?;
+    pill_extent(
+        &moved,
+        &view,
+        [anchor[0] + 24., anchor[1]],
+        tangent,
+        outward,
+    )?;
+    session.dispatch(EditorCommand::CancelTransform { revision: 0 })?;
+    assert_eq!(session.state().revision, 0);
+
     // Multiple selections have one horizontal pill on the union's bottom.
     select(&mut session, &[0, 1])?;
     let vertices = rotated.into_iter().chain(other);

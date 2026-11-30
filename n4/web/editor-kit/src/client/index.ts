@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
   EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudView, MediaPicture, Picture,
-  PlaybackSample, ReopenedDocument, RevisionChange, ViewerBridge, ViewerDocument,
+  PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
 import { continuesSession } from './live-reload.ts';
@@ -54,7 +54,7 @@ function layer(value: unknown): boolean {
 
 function document(fields: Json): ViewerDocument {
   const { size, snapshot, waveforms } = fields;
-  if (fields.protocol !== 5 || typeof fields.sessionId !== 'string' || !fields.sessionId || !Array.isArray(size) || size.length !== 2 ||
+  if (fields.protocol !== 6 || typeof fields.sessionId !== 'string' || !fields.sessionId || !Array.isArray(size) || size.length !== 2 ||
       !object(snapshot) || !Array.isArray(snapshot.fps) || snapshot.fps.length !== 2 ||
       !Array.isArray(snapshot.placements) || !snapshot.placements.every(placement) || !object(snapshot.definitions) ||
       !Object.values(snapshot.definitions).every(d => object(d) && Array.isArray(d.layers) && d.layers.every(layer)) ||
@@ -137,6 +137,13 @@ function layerRef(value: unknown): boolean {
   return object(value) && typeof value.occurrence === 'string' && indexPath(value.layers);
 }
 
+function transformPropertyValues(value: unknown): boolean {
+  const finite = (item: unknown) => typeof item === 'number' && Number.isFinite(item);
+  return Array.isArray(value) && value.every(member => object(member) && layerRef(member.layer) &&
+    object(member.values) && Object.values(member.values).every(field => typeof field === 'string' ||
+      finite(field) || (Array.isArray(field) && field.length === 2 && field.every(finite))));
+}
+
 function geometry(value: unknown): boolean {
   return object(value) && layerRef(value.target) &&
     ['visible', 'disabled', 'inactive', 'empty', 'indeterminate'].includes(String(value.visibility));
@@ -187,10 +194,13 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
       Number(viewportGesture.dragThreshold) > 0)) return false;
   if (handle !== null && !(held(handle) && finite((handle as Record<string, unknown>).angle))) return false;
   if (transform !== null && !(held(transform) && object(transform) && layerRef(transform.layer) &&
+      Number.isSafeInteger(transform.gesture) && Number(transform.gesture) >= 0 &&
+      Number.isSafeInteger(transform.sequence) && Number(transform.sequence) >= 0 &&
       [transform.from, transform.center, transform.anchor, transform.held].every(pair) &&
       affine(transform.matrix) && (transform.scaleCenter === undefined || pair(transform.scaleCenter)) &&
       (transform.rotationStart === undefined || finite(transform.rotationStart)) &&
       (transform.previewMatrix === undefined || affine(transform.previewMatrix)) &&
+      (transform.previewValues === undefined || transformPropertyValues(transform.previewValues)) &&
       (transform.layers === undefined || Array.isArray(transform.layers) && transform.layers.every(layerRef)) &&
       (transform.hasSnapGuides === undefined || typeof transform.hasSnapGuides === 'boolean')))
     return false;
@@ -218,6 +228,7 @@ function validateEditorResult(
     case 'updatePlacementMove':
     case 'cancelPlacementMove':
     case 'updateTransform':
+    case 'finishTransform':
     case 'cancelTransform':
     case 'transformLayer':
     case 'nudgeSelection':
@@ -237,7 +248,10 @@ function validateEditorResult(
           ? object(result.change) && result.change.fromRevision === transition.change.fromRevision &&
             result.change.toRevision === transition.change.toRevision
           : result.change === null) &&
-        (result.placed === undefined || landing(result.placed));
+        (result.placed === undefined || landing(result.placed)) &&
+        (result.transformValues === undefined || Boolean(transition &&
+          (command.op === 'finishTransform' || (command.op === 'viewportInput' && command.phase === 'up')) &&
+          transformPropertyValues(result.transformValues)));
       break;
     case 'layerGeometry':
       valid = geometry(result);
@@ -486,7 +500,8 @@ export class NativeSession implements ViewerBridge {
     if (!this.document.editable) throw new Error('Editor session is unavailable');
     const previous = this.document;
     try {
-      const reply = await this.request('editor', { command });
+      // Read the current state while a commit reply might still be in transit.
+      const reply = await this.request('editor', command.op === 'getState' ? { command, revision: undefined } : { command });
       const transition = reply.fields.change === undefined ? undefined : this.transition(reply, previous);
       if (reply.rgba && !transition) throw new Error('Unexpected picture in native editor reply');
       validateEditorResult(command, reply.fields.result, transition ?? this.document, transition);
@@ -499,6 +514,29 @@ export class NativeSession implements ViewerBridge {
       if (error instanceof EditorRequestError) return { error: error.detail };
       throw error;
     }
+  }
+
+  async editorPreview(revision: number, frame: number, gesture: number, after: number, measure = false): Promise<TransformPicture | null> {
+    const { editable, sessionId, size } = this.document;
+    if (!editable) throw new Error('Editor session is unavailable');
+    const began = measure ? performance.now() : 0;
+    const reply = await this.request('editorpreview', { revision, frame, gesture, after, ...(measure && { measure }) });
+    const nativePullMs = measure ? performance.now() - began : 0;
+    const { fields } = reply;
+    if (fields.empty === true && !reply.rgba) return null;
+    const shown = picture(reply, integer(fields.generation, 'generation'), frame);
+    const sequence = integer(fields.sequence, 'editor preview sequence');
+    if (fields.sessionId !== sessionId || fields.gesture !== gesture || sequence <= after ||
+        shown.revision !== revision || shown.width !== size[0] || shown.height !== size[1])
+      throw new Error('Host returned a mismatched editor preview');
+    const stamp = fields.timing;
+    const timing = measure && object(stamp) ? {
+      setupUs: integer(stamp.setupUs, 'render setup time'),
+      composeUs: integer(stamp.composeUs, 'composition time'),
+      submitAndReadbackUs: integer(stamp.submitAndReadbackUs, 'GPU submission and readback time'),
+      nativePullMs,
+    } : undefined;
+    return { ...shown, sessionId, gesture, sequence, ...(timing && { timing }) };
   }
 
   async hud(revision: number, frame: number, view?: HudView): Promise<HudSample> {

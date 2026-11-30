@@ -68,6 +68,8 @@ For window behavior, run `just host-build` first. From the repository root, run 
 | Media, save and window integration | [Media pane](test/electron-media.cjs), [external edits and autosave](test/electron-autosave.cjs), [export dialog](test/electron-export.cjs), [system appearance](test/electron-theme.cjs) |
 | Embedding and performance | `node web/editor-kit/test/parent-consumer.mjs` checks mounting and disposal. The [performance guide](../../docs/performance.md) covers paired SDL and Electron scrub trials. |
 
+The transform check inspects the picture canvas while a handle is held, holds back a commit reply, and delivers a late preview after Escape.
+
 To check runtime packaging on macOS, create a fresh bundle and open the example through its packaged native tools.
 
 ```sh

@@ -104,6 +104,9 @@ async function mount() {
     frame: Number(params.get('frame')) || 0,
     editing: params.get('editing') === 'tracks' ? trackEditing : magneticEditing,
     onPicture(frame, _running, doc) { timecode.textContent = formatElapsedTime(frame, doc.snapshot.fps); },
+    onTransformPreviewTiming: params.has('measureTransformPreview') ? timing => {
+      previewCanvas.dispatchEvent(new CustomEvent('n4.transformTiming', { detail: timing }));
+    } : undefined,
     onPlayback(active) {
       playLabel.textContent = active ? 'Pause' : 'Play';
       play.dataset.playing = String(active);

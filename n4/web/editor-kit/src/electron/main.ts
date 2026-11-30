@@ -51,12 +51,13 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     return session;
   }
 
-  const operations = ['inspect', 'seek', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'hud', 'mediaPicture'] as const;
+  const operations = ['inspect', 'seek', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
     contents.ipc.handle('n4.viewer.' + op, async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
           event.senderFrame.url !== options.rendererURL) throw new Error('Unknown viewer origin');
-      if ((op === 'editor' || op === 'hud' || op === 'mediaPicture') && !options.editor) throw new Error('Editor session is unavailable');
+      if ((op === 'editor' || op === 'editorPreview' || op === 'hud' || op === 'mediaPicture') &&
+          !options.editor) throw new Error('Editor session is unavailable');
       const last = args[2];
       const placement = op === 'thumbnail' && args.length === 3 && typeof last === 'string' && last.length > 0
         ? last : undefined;
@@ -64,8 +65,11 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       // The native session checks the numbers of a view. Only its shape is checked here.
       const view = op === 'hud' && args.length === 3 && typeof last === 'object' && last !== null
         ? last as HudView : undefined;
-      const numbers = placement === undefined && previewOnly === undefined && view === undefined ? args : args.slice(0, 2);
-      const arity = op === 'seek' || op === 'play' || op === 'presented' || op === 'thumbnail' || op === 'hud' ? 2 :
+      const measure = op === 'editorPreview' && args.length === 5 && typeof args[4] === 'boolean' ? args[4] : undefined;
+      const numbers = measure !== undefined ? args.slice(0, 4) :
+        placement === undefined && previewOnly === undefined && view === undefined ? args : args.slice(0, 2);
+      const arity = op === 'editorPreview' ? 4 :
+        op === 'seek' || op === 'play' || op === 'presented' || op === 'thumbnail' || op === 'hud' ? 2 :
         op === 'next' || op === 'pause' ? 1 : 0;
       if (op === 'mediaPicture') {
         if (args.length !== 3 || typeof args[0] !== 'string' ||
@@ -110,6 +114,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       switch (op) {
         case 'inspect': return session.document;
         case 'editor': return session.editor(args[0] as EditorCommand);
+        case 'editorPreview': return session.editorPreview(Number(args[0]), Number(args[1]), Number(args[2]), Number(args[3]), measure);
         case 'hud':
           try {
             return await session.hud(Number(args[0]), Number(args[1]), view);

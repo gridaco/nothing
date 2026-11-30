@@ -206,7 +206,16 @@ impl Graphic {
     }
 
     pub(crate) fn motion_at(&self, frame: u32, fraction: f64) -> SampledPose {
-        match &self.channels {
+        self.motion_with_channels(self.channels.as_ref(), frame, fraction)
+    }
+
+    pub(crate) fn motion_with_channels(
+        &self,
+        channels: Option<&PropertyChannels>,
+        frame: u32,
+        fraction: f64,
+    ) -> SampledPose {
+        match channels {
             Some(channels) => channels.sample(frame, fraction),
             None => MotionKey::sample(&self.motion, frame, fraction).into(),
         }
@@ -911,6 +920,8 @@ pub(crate) fn history_depth(layers: &[Graphic], clock: Option<u32>) -> u32 {
 
 #[derive(Default, Clone, Debug, Serialize)]
 pub struct PaintStats {
+    /// GPU submission, completion, and transfer into tightly packed host pixels.
+    pub submit_and_readback_us: u64,
     pub history_uploads: u32,
     pub history_passes: u32,
     pub raster_hits: u32,

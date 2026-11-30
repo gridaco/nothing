@@ -31,6 +31,11 @@ async function run(win) {
   await waitFor(role('preview') + '?.dataset.frame !== undefined', 'no picture');
   await waitFor(role('timeline') + ".dataset.thumbnailsReady === 'true'", 'no filmstrips');
   await delay(300);
+  // An inactive window can hit fields but Chromium still suppresses text input.
+  if (!await js('document.hasFocus()')) {
+    wc.debugger.attach();
+    await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  }
   const ask = command => js(`window.n4Viewer.editor(${JSON.stringify(command)}).then(reply => reply.result ?? null, () => null)`);
   // A question asked while an edit is on its way is refused as stale. Ask again.
   const state = async () => {
@@ -220,13 +225,21 @@ async function run(win) {
     mouse('mouseMove', { x: Math.round(hold.x + (drop.x - hold.x) * t), y: Math.round(hold.y + (drop.y - hold.y) * t) });
     await delay(80);
   }
+  const previewed = (await state()).transform;
+  assert.equal(previewed?.kind, 'move');
+  const delta = previewed.previewMatrix.map(row => row[2]);
+  const pointerDelta = [(drop.x - hold.x) / picture.s, (drop.y - hold.y) / picture.s];
+  const tolerance = previewed.hasSnapGuides ? 6 / picture.s + 0.02 : 0.02;
+  assert.ok(delta.every((value, axis) => Math.abs(value - pointerDelta[axis]) <= tolerance),
+    `the drag pose ${delta} did not follow pointer travel ${pointerDelta}`);
   mouse('mouseUp', drop);
   await changed(before, 'the drag did nothing');
   for (let i = 0; i < 200 && (await position(42)).keys[0].value[1] === 397; i++) await delay(40);
   const moved = (await position(42)).keys;
   assert.deepEqual(moved.map(key => key.frame), [42], 'a drag in the picture added or lost a key');
   const [x, y] = moved[0].value;
-  assert.ok(Math.abs(x - 58) <= 1 && Math.abs(y - 427) <= 1, `the key is at ${x}, ${y}`);
+  assert.ok(Math.abs(x - (38 + delta[0])) < 0.02 && Math.abs(y - (397 + delta[1])) < 0.02,
+    `the released key is at ${x}, ${y} after previewing ${delta}`);
   assert.equal((await position(42)).state, 'keyed');
 
   // The file takes the keys under each layer, and nothing else in it changes.

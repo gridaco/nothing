@@ -29,7 +29,10 @@ use render::{gpu::Gpu, text};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU64, Ordering},
+};
 
 pub use plan::{CameraSelection, FrameRequest, OverlayFrameRequest, VideoFrameRequest};
 pub use project::{
@@ -43,6 +46,7 @@ pub(crate) const MAX_SURFACE_DIMENSION: u32 = 8192;
 pub struct Engine {
     project: Project,
     revision: u64,
+    worker: u64,
     gpu: Gpu,
     sources: SourceProfiles,
     reader: media::VideoReader,
@@ -54,6 +58,15 @@ pub struct Engine {
 #[derive(Clone, Debug, Serialize)]
 pub struct RenderTrace {
     pub revision: u64,
+    /// Process-local identity of the engine producing this frame or refreshing its trace.
+    pub worker: u64,
+    /// Frame request resolution, decode, and other setup before composition.
+    pub setup_us: u64,
+    /// Composition including GPU submission and readback.
+    pub compose_us: u64,
+    /// Preparation of a value-only authored candidate before the parked render.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub artwork_candidate_us: Option<u64>,
     pub request: FrameRequest,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub proxy: Option<PathBuf>,
@@ -85,6 +98,7 @@ impl Engine {
         raster_assets: Option<&graphics::PreparedRasterAssets>,
         text_layouts: Option<&graphics::PreparedTextLayouts>,
     ) -> Result<Self> {
+        static NEXT_WORKER: AtomicU64 = AtomicU64::new(1);
         project.validate()?;
         let mut graphics = graphics::PaintCache::default();
         if let Some(assets) = raster_assets {
@@ -112,6 +126,7 @@ impl Engine {
         Ok(Self {
             project,
             revision: 0,
+            worker: NEXT_WORKER.fetch_add(1, Ordering::Relaxed),
             gpu,
             sources,
             reader: Default::default(),
@@ -252,6 +267,47 @@ impl Engine {
         self.render_view(frame, None)
     }
 
+    #[cfg(feature = "host-audio")]
+    fn render_artwork_candidate(&mut self, frame: u32, view: &Project) -> Result<Frame> {
+        // Mask and shadow scratch depend on spatial placement. Source blur operates
+        // on the unchanged source raster before placement.
+        Gpu::validate_backdrop_scratch(view, &self.graphics)?;
+        Gpu::validate_shadow_scratch(view, &self.graphics)?;
+        self.render_artwork_view(frame, Some(view))
+    }
+
+    #[cfg(feature = "host-audio")]
+    fn render_artwork_preview(
+        &mut self,
+        frame: u32,
+        mut patch: project::transform_patch::TransformPatch,
+    ) -> Result<Frame> {
+        patch.apply(&mut self.project)?;
+        let result = self.render_artwork_view(frame, None);
+        patch
+            .apply(&mut self.project)
+            .expect("a transform preview keeps the same target addresses");
+        result
+    }
+
+    #[cfg(feature = "host-audio")]
+    fn render_artwork_view(&mut self, frame: u32, view: Option<&Project>) -> Result<Frame> {
+        // Derived lookups use their content identities. Requests to trace speculative
+        // scenes are private and must never appear in the accepted project's Final queue.
+        let accepted = self.graphics.finals.take_pending();
+        let result = self.render_view(frame, view);
+        if result.is_err() {
+            // Their GPU draws are recorded with the frame. An abandoned command
+            // buffer can leave a retained material texture without its pixels.
+            self.graphics.live_surfaces.clear();
+        }
+        self.graphics.finals.take_pending();
+        for request in accepted {
+            self.graphics.finals.want(request);
+        }
+        result
+    }
+
     /// Why this build cannot finish a path-traced scene, or `None` when it can.
     pub fn path_trace_unavailable() -> Option<&'static str> {
         render::path_trace::unavailable()
@@ -333,6 +389,7 @@ impl Engine {
     /// An isolated thumbnail can select a subset of the accepted project's
     /// scopes while sharing its prepared graphics and decode profiles.
     fn render_view(&mut self, frame: u32, view: Option<&Project>) -> Result<Frame> {
+        let began = std::time::Instant::now();
         let project = view.unwrap_or(&self.project);
         let mut request = project.request(frame)?;
         let (shot, shot_frame) = project.shot_at(frame)?;
@@ -414,6 +471,7 @@ impl Engine {
             overlay,
             scopes: project.paint_scopes(shot, shot_frame, frame).collect(),
         };
+        let composition = std::time::Instant::now();
         let (rgba, graphics) = self.gpu.compose_view(
             inputs,
             project.exposure,
@@ -425,6 +483,10 @@ impl Engine {
             rgba: Arc::new(rgba),
             trace: RenderTrace {
                 revision: self.revision,
+                worker: self.worker,
+                setup_us: composition.duration_since(began).as_micros() as u64,
+                compose_us: composition.elapsed().as_micros() as u64,
+                artwork_candidate_us: None,
                 request,
                 proxy: None,
                 paragraph_lines: visible.map(|p| p.lines),

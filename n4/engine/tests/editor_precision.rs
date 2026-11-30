@@ -116,6 +116,7 @@ fn moving_aligns_to_the_neighbor_and_undo_restores_the_original_pose() -> Result
             travel,
             shift: true,
             alt: false,
+            samples: Vec::new(),
         },
     )?;
     assert_eq!(step["state"]["transform"]["hasSnapGuides"], true);
@@ -134,6 +135,7 @@ fn moving_aligns_to_the_neighbor_and_undo_restores_the_original_pose() -> Result
             time: 150.,
             shift: true,
             alt: false,
+            samples: Vec::new(),
         },
     )?;
     assert!(done["state"]["transform"].is_null());
@@ -169,6 +171,7 @@ fn resizing_a_side_aligns_the_held_edge_and_keeps_the_opposite_edge() -> Result<
             travel,
             shift: false,
             alt: false,
+            samples: Vec::new(),
         },
     )?;
     assert_eq!(step["state"]["transform"]["hasSnapGuides"], true);
@@ -191,7 +194,49 @@ fn resizing_a_side_aligns_the_held_edge_and_keeps_the_opposite_edge() -> Result<
     assert_eq!(pixel(&hud, target.round() as u32, 90), ALIGNMENT_INK);
     viewport(&mut session, ViewportInput::Cancel { pointer: 1 })?;
     assert_eq!(quad(&mut session)?, original);
+    assert_eq!(session.state().revision, 0);
     assert!(!session.state().can_undo);
+    Ok(())
+}
+
+#[test]
+fn an_unrepresentable_release_does_not_commit_the_previous_preview() -> Result<()> {
+    let (folder, mut session) = selection()?;
+    let original = quad(&mut session)?;
+    let path = folder.path().join("card.xml");
+    let source = fs::read_to_string(&path)?;
+    press(&mut session, [65., 47.])?;
+    viewport(
+        &mut session,
+        ViewportInput::Move {
+            pointer: 1,
+            point: [80., 47.],
+            travel: 15.,
+            shift: true,
+            alt: false,
+            samples: Vec::new(),
+        },
+    )?;
+    assert_ne!(quad(&mut session)?, original);
+    let rejected = viewport(
+        &mut session,
+        ViewportInput::Up {
+            pointer: 1,
+            point: [1e16, 47.],
+            travel: 1e16,
+            time: 150.,
+            shift: true,
+            alt: false,
+            samples: Vec::new(),
+        },
+    );
+    assert!(rejected.is_err());
+    let state = session.state();
+    assert_eq!(state.revision, 0);
+    assert!(state.transform.is_none());
+    assert!(!state.can_undo);
+    assert_eq!(quad(&mut session)?, original);
+    assert_eq!(fs::read_to_string(&path)?, source);
     Ok(())
 }
 

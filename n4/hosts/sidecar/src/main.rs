@@ -48,6 +48,13 @@ enum Command {
     Editor {
         command: EditorCommand,
     },
+    EditorPreview {
+        frame: u32,
+        gesture: u64,
+        after: u64,
+        #[serde(default)]
+        measure: bool,
+    },
     Hud {
         frame: u32,
         /// Where the host shows the picture. Without one the tile is in picture pixels.
@@ -120,6 +127,15 @@ struct Target {
     generation: u64,
 }
 
+struct PreviewTarget {
+    id: u64,
+    revision: u64,
+    frame: u32,
+    gesture: u64,
+    after: u64,
+    measure: bool,
+}
+
 struct Service {
     export: Option<ExportJob>,
     export_outcome: Value,
@@ -127,6 +143,7 @@ struct Service {
     reopen_after_export: bool,
     generation: u64,
     seek: Option<Target>,
+    editor_preview: Option<PreviewTarget>,
     thumbnail: Option<(Target, ThumbnailTicket)>,
     /// One playback picture awaits renderer submission before another can leave.
     awaiting: Option<u32>,
@@ -198,6 +215,23 @@ impl Session {
         Ok(())
     }
 
+    fn check_playhead(&self, frame: u32) -> Result<()> {
+        if let Self::Editable(editor) = self {
+            editor.check_playhead(frame)?;
+        } else {
+            self.viewer().check_frame(frame)?;
+        }
+        Ok(())
+    }
+
+    fn check_playback(&self, frame: u32) -> Result<()> {
+        self.viewer().check_frame(frame)?;
+        if let Self::Editable(editor) = self {
+            editor.check_playback()?;
+        }
+        Ok(())
+    }
+
     fn reopen(&mut self, frame: Option<u32>) -> Result<(Frame, RevisionChange)> {
         let Self::ReadOnly {
             viewer,
@@ -242,7 +276,7 @@ impl Service {
     }
 
     fn include_inspection(&self, fields: &mut Value) {
-        fields["protocol"] = json!(5);
+        fields["protocol"] = json!(6);
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
         fields["snapshot"] = json!(self.session.viewer().inspection);
@@ -316,8 +350,11 @@ impl Service {
 
     fn editor_command(&mut self, id: u64, command: EditorCommand) -> Result<()> {
         ensure!(
-            !matches!(command, EditorCommand::Render { .. }),
-            "use the viewer seek command for pictures"
+            !matches!(
+                command,
+                EditorCommand::Render { .. } | EditorCommand::TransformPreview { .. }
+            ),
+            "use seek for accepted pictures or editorpreview for tentative pictures"
         );
         if matches!(
             command,
@@ -343,6 +380,57 @@ impl Service {
         };
         metadata["result"] = response.result;
         reply(id, metadata)
+    }
+
+    fn poll_editor_preview(&mut self) -> Result<()> {
+        let Some(request) = self.editor_preview.as_ref() else {
+            return Ok(());
+        };
+        let Session::Editable(editor) = &mut self.session else {
+            unreachable!("a preview is only accepted for an editable session");
+        };
+        if !editor.transform_preview_active(request.revision, request.frame, request.gesture) {
+            let id = request.id;
+            self.editor_preview = None;
+            return reply(id, json!({"empty":true}));
+        }
+        let Some(result) = editor.take_transform_preview(
+            request.revision,
+            request.frame,
+            request.gesture,
+            request.after,
+        ) else {
+            return Ok(());
+        };
+        let request = self.editor_preview.take().expect("ready preview request");
+        match result {
+            Ok((sequence, picture)) => {
+                ensure!(
+                    sequence > request.after
+                        && picture.trace.request.timeline_frame == request.frame
+                        && picture.trace.revision == request.revision,
+                    "wrong native editor preview"
+                );
+                let target = Target {
+                    id: request.id,
+                    frame: request.frame,
+                    generation: self.generation,
+                };
+                let mut fields = self.queue_pixels(target, picture.size, picture.rgba)?;
+                fields["sessionId"] = json!(self.session.session_id());
+                fields["gesture"] = json!(request.gesture);
+                fields["sequence"] = json!(sequence);
+                if request.measure {
+                    fields["timing"] = json!({
+                        "setupUs": picture.trace.setup_us,
+                        "composeUs": picture.trace.compose_us,
+                        "submitAndReadbackUs": picture.trace.graphics.submit_and_readback_us,
+                    });
+                }
+                reply(request.id, fields)
+            }
+            Err(error) => reject(request.id, error.into()),
+        }
     }
 
     fn hud(&self, id: u64, frame: u32, view: Option<n4_engine::editor::hud::View>) -> Result<()> {
@@ -385,7 +473,9 @@ impl Service {
     fn command(&mut self, req: Request) -> Result<bool> {
         self.refresh_export();
         let id = req.id;
-        if let Some(expected) = req.revision {
+        if let Some(expected) = req.revision
+            && !matches!(req.command, Command::EditorPreview { .. })
+        {
             ensure!(
                 expected == self.session.viewer().snapshot.revision,
                 "stale revision"
@@ -422,6 +512,9 @@ impl Service {
                 )?;
             }
             Command::Close => {
+                if let Some(prior) = self.editor_preview.take() {
+                    reply(prior.id, json!({"empty":true}))?;
+                }
                 reply(id, json!({}))?;
                 return Ok(false);
             }
@@ -431,6 +524,32 @@ impl Service {
                 reply(id, self.finish_transition(id, picture, change)?)?;
             }
             Command::Editor { command } => self.editor_command(id, command)?,
+            Command::EditorPreview {
+                frame,
+                gesture,
+                after,
+                measure,
+            } => {
+                let Session::Editable(editor) = &self.session else {
+                    bail!("the native session is read-only");
+                };
+                let revision = req.revision.context("editor preview requires a revision")?;
+                if !editor.transform_preview_active(revision, frame, gesture) {
+                    reply(id, json!({"empty":true}))?;
+                    return Ok(true);
+                }
+                if let Some(prior) = self.editor_preview.replace(PreviewTarget {
+                    id,
+                    revision,
+                    frame,
+                    gesture,
+                    after,
+                    measure,
+                }) {
+                    reply(prior.id, json!({"empty":true}))?;
+                }
+                self.poll_editor_preview()?;
+            }
             Command::Hud { frame, view } => self.hud(id, frame, view)?,
             Command::Media {
                 source,
@@ -442,7 +561,11 @@ impl Service {
                 generation,
                 preview_only,
             } => {
-                self.session.viewer().check_frame(frame)?;
+                if preview_only {
+                    self.session.viewer().check_frame(frame)?;
+                } else {
+                    self.session.check_playhead(frame)?;
+                }
                 self.advance(generation)?;
                 self.session.viewer_mut().seek(frame)?;
                 if !preview_only {
@@ -473,7 +596,7 @@ impl Service {
                 }
             }
             Command::Play { frame, generation } => {
-                self.session.viewer().check_frame(frame)?;
+                self.session.check_playback(frame)?;
                 self.advance(generation)?;
                 self.session.viewer_mut().play(frame)?;
                 self.session.set_playhead(frame)?;
@@ -542,6 +665,7 @@ impl Service {
     }
 
     fn poll(&mut self) -> Result<()> {
+        self.poll_editor_preview()?;
         if let Some(target) = self.seek
             && let Some(result) = self.session.viewer_mut().poll().transpose()
         {
@@ -583,14 +707,16 @@ impl Service {
                     &json!({"event":"inputsChanged","revision":self.session.viewer().snapshot.revision}),
                 )?;
             }
-            let timeout = if self.seek.is_some() || self.thumbnail.is_some() {
-                self.poll()?;
-                Duration::from_millis(1)
-            } else {
-                // The engine observes files on its own worker. Only check its
-                // coalesced signal while waiting for the next host command.
-                Duration::from_millis(100)
-            };
+            let timeout =
+                if self.seek.is_some() || self.thumbnail.is_some() || self.editor_preview.is_some()
+                {
+                    self.poll()?;
+                    Duration::from_millis(1)
+                } else {
+                    // The engine observes files on its own worker. Only check its
+                    // coalesced signal while waiting for the next host command.
+                    Duration::from_millis(100)
+                };
             let line = match commands.recv_timeout(timeout) {
                 Ok(line) => line?,
                 Err(mpsc::RecvTimeoutError::Timeout) => continue,
@@ -689,6 +815,7 @@ fn main() -> Result<()> {
         reopen_after_export: false,
         generation: 0,
         seek: None,
+        editor_preview: None,
         thumbnail: None,
         awaiting: None,
         pixels,

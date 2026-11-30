@@ -18,7 +18,11 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::Value as Json;
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// One property of a layer: what it is, from the table, and what the layer's
 /// file states of it.
@@ -214,6 +218,29 @@ impl ValueTransaction {
         Self(self.0.into_iter().rev().map(ValueEdits::reversed).collect())
     }
 
+    pub(super) fn transform_sites(&self) -> Option<BTreeMap<&Path, Vec<&[usize]>>> {
+        let mut sites = BTreeMap::<&Path, Vec<&[usize]>>::new();
+        for edit in &self.0 {
+            for change in &edit.back {
+                let property = match change {
+                    Edit::Set { property, .. }
+                    | Edit::Keys { property, .. }
+                    | Edit::Clear { property, .. } => property,
+                    Edit::Remove { .. } => return None,
+                };
+                if !is_transform(*property) {
+                    return None;
+                }
+            }
+            let addresses = sites.entry(edit.file.as_path()).or_default();
+            let address = edit.address.indexes();
+            if !addresses.contains(&address) {
+                addresses.push(address);
+            }
+        }
+        Some(sites)
+    }
+
     pub(super) fn undo(&self, on: &Draft) -> Result<Draft, String> {
         self.0.iter().rev().try_fold(Arc::clone(on), |draft, edit| {
             edit.made(&draft, &edit.back).map(|(draft, _)| draft)
@@ -259,6 +286,17 @@ pub(super) struct Scrub {
 
 fn refused(code: &'static str, message: impl Into<String>) -> EditorError {
     EditorError::new(code, message)
+}
+
+fn is_transform(property: PropertyId) -> bool {
+    matches!(
+        property,
+        PropertyId::Position
+            | PropertyId::Pivot
+            | PropertyId::Rotation
+            | PropertyId::Skew
+            | PropertyId::Scale
+    )
 }
 
 fn described(node: &Node, clock: &LayerClock, frame: u32) -> Vec<PropertyState> {
@@ -521,7 +559,12 @@ impl EditorSession {
         found: Found,
         edit: Edit,
     ) -> Result<EditResult, EditorError> {
-        let Found { file, node, .. } = found;
+        let Found {
+            file,
+            node,
+            property,
+            ..
+        } = found;
         let bytes = self
             .working
             .get(&file)
@@ -535,7 +578,7 @@ impl EditorSession {
             return Ok(self.result(None));
         }
         let previous = Arc::clone(&self.working);
-        let transition = self.install_edit(draft)?;
+        let transition = self.install_value_edit(draft, &file, layer, property.id)?;
         self.remember(previous, ValueEdits::of(file, layer, &node, vec![edit]));
         Ok(self.result(Some(transition)))
     }
@@ -768,7 +811,7 @@ impl EditorSession {
             Some(run) => (Arc::clone(&run.origin), run.began.clone()),
             None => (Arc::clone(&self.working), began),
         };
-        let transition = match self.install_edit(draft) {
+        let transition = match self.install_value_edit(draft, &file, &layer, property.id) {
             Ok(transition) => transition,
             Err(error) => {
                 self.scrub = run;
@@ -801,5 +844,22 @@ impl EditorSession {
             });
         }
         Ok(self.result(Some(transition)))
+    }
+
+    fn install_value_edit(
+        &mut self,
+        draft: Draft,
+        file: &Path,
+        layer: &LayerRef,
+        property: PropertyId,
+    ) -> Result<(crate::Frame, crate::RevisionChange), EditorError> {
+        if is_transform(property) {
+            self.install_artwork_edit(
+                draft,
+                &BTreeMap::from([(file, vec![layer.layers.as_slice()])]),
+            )
+        } else {
+            self.install_edit(draft)
+        }
     }
 }

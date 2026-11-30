@@ -1,11 +1,13 @@
 //! The UI thread polls the worker. Displaying intermediate scrub results never blocks pointer input.
 use super::sound::Sound;
 use crate::{
-    Frame, FrameRate, export,
+    Frame, FrameRate, Project, RevisionChange, export,
+    project::transform_patch::TransformPatch,
+    project_watch::ProjectInputs,
     transport::{ComposedFrameCache, ExportJob, Transport},
 };
-use anyhow::Result;
-use std::path::PathBuf;
+use anyhow::{Context, Result};
+use std::{path::PathBuf, sync::mpsc};
 
 // Mild picture overload drops frames against the sound clock. A longer stall
 // holds the mix instead of letting the rest of the edit elapse unseen.
@@ -115,6 +117,50 @@ impl Controller {
     }
     pub fn frame_cache(&self) -> Option<ComposedFrameCache> {
         self.transport.as_ref().map(Transport::frame_cache)
+    }
+
+    pub(super) fn artwork_available(&self) -> bool {
+        self.transport
+            .as_ref()
+            .is_some_and(Transport::artwork_available)
+    }
+
+    pub(super) fn request_artwork_preview(
+        &self,
+        revision: u64,
+        patch: TransformPatch,
+        frame: u32,
+    ) -> Result<mpsc::Receiver<Result<Frame>>> {
+        self.transport
+            .as_ref()
+            .context("transport is not open")?
+            .request_artwork_preview(revision, patch, frame)
+    }
+
+    pub(super) fn accept_artwork(
+        &mut self,
+        project: Project,
+        inputs: ProjectInputs,
+        change: RevisionChange,
+        frame: u32,
+    ) -> Result<Frame> {
+        let picture = self
+            .transport
+            .as_mut()
+            .context("transport is not open")?
+            .accept_artwork(project, inputs, change, frame)?;
+        let sound = self.take_sound();
+        *self = Self::reopened(
+            self.duration,
+            self.fps,
+            frame,
+            self.transport
+                .take()
+                .expect("accepted edit has a transport"),
+            sound,
+            &picture,
+        );
+        Ok(picture)
     }
 
     /// Detach the parked device only when the successor has passed validation.

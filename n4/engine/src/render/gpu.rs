@@ -890,7 +890,10 @@ impl Gpu {
             pass.set_bind_group(0, &group, &[]);
             pass.draw(0..3, 0..1);
         }
-        Ok((self.readback(commands, &target)?, stats))
+        let began = std::time::Instant::now();
+        let pixels = self.readback(commands, &target)?;
+        stats.submit_and_readback_us = began.elapsed().as_micros() as u64;
+        Ok((pixels, stats))
     }
 
     fn blank(

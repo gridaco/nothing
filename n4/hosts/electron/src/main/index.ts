@@ -22,6 +22,7 @@ void app.whenReady().then(async () => {
   const url = pathToFileURL(join(__dirname, 'index.html'));
   const start = args.find(a => /^--frame=\d+$/.test(a));
   if (start) url.searchParams.set('frame', start.slice(8));
+  if (args.includes('--measure-transform-preview')) url.searchParams.set('measureTransformPreview', '1');
   // --editing=tracks trims an edge alone, as Premiere and Resolve do. The default ripples.
   const editing = args.find(a => /^--editing=(magnetic|tracks)$/.test(a));
   if (editing) url.searchParams.set('editing', editing.slice(10));

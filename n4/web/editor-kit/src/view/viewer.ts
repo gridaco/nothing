@@ -1,5 +1,5 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
-import type { EditorCommand, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent } from '../client/types.ts';
+import type { EditorCommand, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Placement } from '../timeline/index.ts';
@@ -12,11 +12,19 @@ import { handleCursor } from './transform-cursor.ts';
 import { after, fromRows, gestureMatrix, inverse, type Matrix } from './transform-preview.ts';
 import { guessedLanding, landedGhosts, pictureBox, trackDrop } from './media-drop.ts';
 import type { MediaSource } from './media-pane.ts';
-import type { PropertyRun, PropertySource } from './properties-pane.ts';
+import type { PropertyPreview, PropertyRun, PropertySource } from './properties-pane.ts';
 import { labelOf } from './property-fields.ts';
 
 /** `level` counts screen pixels for one picture pixel, so one is true size. */
 export interface PreviewZoom { level: number; fitted: boolean }
+
+export interface TransformPreviewTiming {
+  gesture: number;
+  sequence: number;
+  native?: TransformPictureTiming;
+  bridgePullMs: number;
+  canvasSubmitMs: number;
+}
 
 export interface ViewerOptions {
   /**
@@ -34,6 +42,8 @@ export interface ViewerOptions {
   onRefreshing?: (refreshing: boolean) => void;
   onRefresh?: (document: ViewerDocument, change: RevisionChange) => void;
   onEditorState?: (state: EditorState) => void;
+  /** Opt in to timing the picture pull and submission for each shown tentative pose. */
+  onTransformPreviewTiming?: (timing: TransformPreviewTiming) => void;
   onZoom?: (zoom: PreviewZoom) => void;
   /**
    * What dragging the edge of a shot does. `magneticEditing` ripples, as Final Cut
@@ -96,7 +106,10 @@ function mountDocument(
   const mediaChanged = () => { for (const listener of mediaListeners) listener(); };
   /** Told when the selection, a value of a layer or the playhead under a keyed value may have changed. */
   const propertyListeners = new Set<() => void>();
+  const propertyPreviewListeners = new Set<(preview: PropertyPreview | undefined) => void>();
   let propertiesOf: string | undefined;
+  let propertyPreview: (PropertyPreview & { of: string; gesture?: number; sequence?: number }) | undefined;
+  let cancelledPropertyPointer: number | undefined;
   /** The last list of the selection's values, asked once for the pane and the timeline. */
   let listing: { of: string; frame: number; list: Promise<PropertyList | undefined> } | undefined;
   /** Whether that list has a keyed value, which is another value at another frame. */
@@ -234,6 +247,7 @@ function mountDocument(
     },
     playback(active, startFrame) {
       playing = active;
+      if (active) publishPropertyPreview(undefined);
       if (!disposed) view.setPlaying(active);
       if (startFrame !== undefined) timeline.setPlaybackFrame(startFrame);
       timeline.setSkimmingEnabled(!active && !reload.busy && !editing);
@@ -287,7 +301,7 @@ function mountDocument(
     });
   }
 
-  function acceptState(state: EditorState, installed = false) {
+  function acceptState(state: EditorState, installed = false, finalValues?: TransformPropertyValues[]) {
     if (publishedEditor?.sessionId === state.sessionId && publishedEditor.hudVersion >= state.hudVersion) return;
     editor = state;
     publishedEditor = state;
@@ -297,10 +311,36 @@ function mountDocument(
     options.onEditorState?.(state);
     refreshHud();
     // A layer has other values after an edit, and another layer has its own.
-    const shown = state.revision + ' ' + JSON.stringify(state.selections);
-    if (shown !== propertiesOf) {
-      propertiesOf = shown;
-      propertiesChanged();
+    const shown = JSON.stringify([state.sessionId, state.revision, state.scope, state.selections]);
+    const changed = shown !== propertiesOf;
+    propertiesOf = shown;
+    showPropertyPreview(state, shown, installed, finalValues);
+    if (changed) propertiesChanged();
+  }
+
+  function publishPropertyPreview(next: typeof propertyPreview) {
+    if (propertyPreview === next) return;
+    propertyPreview = next;
+    for (const listener of propertyPreviewListeners) listener(next);
+  }
+
+  function showPropertyPreview(state: EditorState, of: string, installed: boolean, finalValues?: TransformPropertyValues[]) {
+    const { frame, transform } = state;
+    if (playing || reload.busy || state.sessionId !== doc.sessionId || state.revision !== doc.revision ||
+        frame !== timeline.cursor || (deferredSeek !== undefined && frame !== deferredSeek)) {
+      publishPropertyPreview(undefined);
+      return;
+    }
+    if (installed && finalValues?.length) {
+      publishPropertyPreview({ of, frame, values: finalValues, held: false });
+    } else if (transform && frame === displayedFrame &&
+        (!state.viewportGesture || state.viewportGesture.pointer !== cancelledPropertyPointer)) {
+      const { gesture, sequence, previewValues } = transform;
+      if (propertyPreview?.of === of && propertyPreview.gesture === gesture &&
+          propertyPreview.sequence !== undefined && sequence <= propertyPreview.sequence) return;
+      publishPropertyPreview({ of, frame, values: previewValues ?? [], held: true, gesture, sequence });
+    } else if (propertyPreview && (propertyPreview.held || propertyPreview.of !== of || propertyPreview.frame !== frame)) {
+      publishPropertyPreview(undefined);
     }
   }
 
@@ -327,6 +367,8 @@ function mountDocument(
     const frame = timeline.cursor;
     const of = propertiesOf + ' ' + frame;
     if (listing?.of === of) return listing.list;
+    const release = propertyPreview?.held === false && propertyPreview.of === propertiesOf && propertyPreview.frame === frame
+      ? propertyPreview : undefined;
     let listed: PropertyList | undefined;
     // After the edits already asked for, so it names the revision they leave.
     const next = editorQueue.then(async () => {
@@ -348,8 +390,11 @@ function mountDocument(
     editorQueue = next.catch(() => {});
     listsWaiting++;
     const list = next.then(() => {
-      if (listed && listing?.of === of)
+      if (listed && listing?.of === of) {
         keyedShown = listed.layers.some(layer => layer.properties.some(property => property.state === 'keyed'));
+        // Subscribers switch from the release values when they render this list.
+        if (release && propertyPreview === release) propertyPreview = undefined;
+      }
       return listed;
     }).finally(() => {
       listsWaiting--;
@@ -377,6 +422,7 @@ function mountDocument(
   function updateBusy() {
     // One busy span covers a whole drag, so controls do not flicker on every step.
     const busy = reload.busy || editing || slide.path !== undefined || lead.grab !== undefined || scrubs > 0;
+    if (reload.busy) publishPropertyPreview(undefined);
     view.setRefreshing(busy);
     if (busy) preview.pause();
     timeline.setSkimmingEnabled(!busy && !playing);
@@ -390,7 +436,8 @@ function mountDocument(
   }
 
   function requestSeek(frame: number, phase: 'scrub' | 'exact') {
-    if (reload.busy || editing) deferredSeek = frame;
+    if (propertyPreview && propertyPreview.frame !== frame) publishPropertyPreview(undefined);
+    if (reload.busy || editing || lead.grab) deferredSeek = frame;
     else preview.seek(frame, phase);
   }
 
@@ -402,7 +449,7 @@ function mountDocument(
   }
 
   /** `own` is an edit this viewer asked for. Only a change from outside is pointed out. */
-  function installDocument(result: ReopenedDocument, state?: EditorState, own = false) {
+  function installDocument(result: ReopenedDocument, state?: EditorState, own = false, finalValues?: TransformPropertyValues[]) {
     const { parked, change, ...accepted } = result;
     const transition = continuesSession(doc, accepted, change) ? change : undefined;
     let carried: OwnSlide | undefined;
@@ -443,7 +490,7 @@ function mountDocument(
     }
     doc = accepted;
     viewport.setPicture(doc.size);
-    if (state) acceptState(state, true);
+    if (state) acceptState(state, true, finalValues);
     layout();
     view.setMedia(media(doc), transition?.timeline, carried, own);
     if (!state && deferredSeek === undefined && timeline.cursor !== parked.frame) deferredSeek = timeline.cursor;
@@ -474,7 +521,8 @@ function mountDocument(
           throw new Error(reply.error.message);
         }
         const state = 'state' in reply.result ? reply.result.state : reply.result;
-        if (reply.transition) installDocument(reply.transition, state, request.op !== 'reload');
+        const finalValues = 'transformValues' in reply.result ? reply.result.transformValues : undefined;
+        if (reply.transition) installDocument(reply.transition, state, request.op !== 'reload', finalValues);
         else acceptState(state);
         const notice = 'notice' in reply.result ? reply.result.notice : undefined;
         if (notice) (options.onNotice ?? (text => options.onError(new Error(text))))(notice);
@@ -562,14 +610,16 @@ function mountDocument(
     const band = mountMarquee(pane);
     signal.addEventListener('abort', () => band.dispose(), { once: true });
     type Cursor = Pick<MouseEvent, 'clientX' | 'clientY' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>;
-    type Input = { point: [number, number]; client: [number, number]; shift: boolean; alt: boolean };
+    type Input = ViewportPosition & { client: [number, number]; shift: boolean; alt: boolean };
     type HeldInput = Extract<ViewportInputEvent, { pointer: number }>;
+    type PendingPicture = { gesture: number; sequence: number; after: number; receiving: boolean };
     type Gesture = {
       id: number; pointer: number; session: string; scope: string; revision: number; frame: number;
       start: Input; last: Input; travel: number;
       press: Extract<HeldInput, { phase: 'down' }>;
       route?: EditorState['viewportGesture']; sending?: Input;
-      busy: boolean; waiting?: Input; end?: 'up' | 'cancel'; time: number;
+      picture?: PendingPicture;
+      busy: boolean; waiting: Input[]; end?: 'up' | 'cancel'; time: number;
     };
     let gesture: Gesture | undefined;
     // A second tap can arrive while the first tap's release is still in the sidecar.
@@ -619,7 +669,7 @@ function mountDocument(
     };
     signal.addEventListener('abort', resetHover, { once: true });
 
-    function close(held: Gesture, refresh = true) {
+    function close(held: Gesture, refresh = true, restore = true) {
       if (gesture !== held) return;
       const capture = queuedPress?.id ?? held.id;
       gesture = refresh ? queuedPress : undefined;
@@ -628,6 +678,7 @@ function mountDocument(
       if (!gesture && pane.hasPointerCapture(capture)) pane.releasePointerCapture(capture);
       const wasHolding = !!lead.grab;
       lead.grab = lead.base = lead.estimate = undefined;
+      if (restore) preview.clearTentative();
       hud?.lead();
       if (editor) showCursor(handleCursor(editor.handle));
       if (refresh) {
@@ -649,23 +700,80 @@ function mountDocument(
         showCursor(handleCursor(editor?.handle, after(cursorPose, fromRows(lead.grab.matrix))));
       }
     }
+
+    function restoreGesturePreview(held: Gesture) {
+      cancelledPropertyPointer = held.pointer;
+      if (propertyPreview?.held) publishPropertyPreview(undefined);
+      preview.clearTentative();
+    }
+
+    function needsIntermediateSamples(held: Gesture) {
+      // Keep the path until the engine identifies the gesture. Rotation needs
+      // it to unwrap the angle, and resize can hold a prior representable pose.
+      return !held.route || (held.route.kind === 'transform' && editor?.transform?.kind !== 'move');
+    }
+
+    function queueSample(held: Gesture, sample: Input) {
+      if (!needsIntermediateSamples(held)) held.waiting.length = 0;
+      held.waiting.push(sample);
+    }
+
+    function receivePicture(held: Gesture) {
+      const pending = held.picture;
+      if (gesture !== held || held.end || !bridge.editorPreview || !pending ||
+          pending.receiving || pending.after >= pending.sequence) return;
+      const requested = pending.sequence;
+      const timing = options.onTransformPreviewTiming;
+      const requestedAt = timing ? performance.now() : 0;
+      pending.receiving = true;
+      void bridge.editorPreview(held.revision, held.frame, pending.gesture, pending.after, !!timing).then(picture => {
+        const receivedAt = timing ? performance.now() : 0;
+        if (!picture) {
+          pending.after = requested;
+          return;
+        }
+        if (picture.gesture !== pending.gesture || picture.sequence <= pending.after)
+          throw new Error('Mismatched transform picture sequence');
+        pending.after = picture.sequence;
+        if (gesture !== held || held.end || held.picture !== pending ||
+            reload.busy || doc.sessionId !== picture.sessionId || doc.revision !== picture.revision ||
+            displayedFrame !== picture.frame || editor?.transform?.gesture !== picture.gesture) return;
+        const submittingAt = timing ? performance.now() : 0;
+        if (preview.drawTentative(picture) && timing) timing({
+          gesture: picture.gesture,
+          sequence: picture.sequence,
+          native: picture.timing,
+          bridgePullMs: receivedAt - requestedAt,
+          canvasSubmitMs: performance.now() - submittingAt,
+        });
+      }).catch(error => {
+        pending.after = Math.max(pending.after, requested);
+        if (gesture === held && !held.end && !reload.busy) options.onError(error);
+      }).finally(() => {
+        pending.receiving = false;
+        receivePicture(held);
+      });
+    }
+
     acceptViewportState = (state, installed) => {
       const held = gesture;
       if (!held) return;
       const route = state.viewportGesture;
       if (state.sessionId !== held.session || state.scope !== held.scope ||
           (held.route && route?.pointer !== held.pointer)) {
-        close(held);
+        close(held, true, !installed);
         return;
       }
       if (route?.pointer !== held.pointer) return;
       held.route = route;
+      if (!needsIntermediateSamples(held) && held.waiting.length > 1)
+        held.waiting.splice(0, held.waiting.length - 1);
       if (state.transform) {
         if (!lead.grab) {
           lead.grab = state.transform;
           updateBusy();
         }
-        // A transform can start and install its first picture in the same reply.
+        // Resolve the HUD's pose from this input while the picture arrives independently.
         if (held.sending && (installed || state.transform.previewMatrix)) {
           const { point, shift, alt } = held.sending;
           lead.estimate = gestureMatrix(lead.grab, point, shift, alt);
@@ -674,17 +782,21 @@ function mountDocument(
           lead.base = fromRows(state.transform.previewMatrix);
           lead.estimate = lead.base;
         }
+        const { gesture, sequence } = state.transform;
+        if (held.picture?.gesture === gesture) held.picture.sequence = sequence;
+        else held.picture = { gesture, sequence, after: 0, receiving: false };
+        receivePicture(held);
       }
       showGesture(held);
     };
 
-    /** Preserve the press and terminal input. Coalesce only positions between them. */
+    /** Preserve input order independently of the pictures sampled by the worker. */
     function sendGesture(held: Gesture, input: HeldInput, step?: Input) {
       held.busy = true;
       const { phase } = input;
       const terminal = phase === 'up' || phase === 'cancel';
       let sent = false;
-      const changesPicture = (terminal || phase === 'move') &&
+      const changesPicture = terminal &&
         (held.route?.kind === 'transform' || (held.route?.kind === 'pending' && !held.route.marqueeOnDrag));
       void runEditor(revision => {
         if (gesture !== held || editor?.sessionId !== held.session || editor.scope !== held.scope) return;
@@ -697,7 +809,10 @@ function mountDocument(
         if (!sent || terminal || !held.route) close(held);
       }).catch(error => {
         options.onError(error);
-        if (phase !== 'cancel' && held.route) held.end = 'cancel';
+        if (phase !== 'cancel' && held.route) {
+          held.end = 'cancel';
+          restoreGesturePreview(held);
+        }
         else close(held);
       }).finally(() => {
         held.sending = undefined;
@@ -708,18 +823,45 @@ function mountDocument(
     function pump(held: Gesture) {
       if (gesture !== held || held.busy || !held.route) return;
       const { pointer, end, last, travel, time, waiting } = held;
-      held.waiting = undefined;
-      if (end === 'cancel') sendGesture(held, { phase: 'cancel', pointer });
-      else if (end === 'up') sendGesture(held, { phase: 'up', pointer, point: last.point, shift: last.shift, alt: last.alt, travel, time }, last);
-      else if (waiting) sendGesture(held, { phase: 'move', pointer, point: waiting.point, shift: waiting.shift, alt: waiting.alt, travel }, waiting);
+      if (end === 'cancel') {
+        waiting.length = 0;
+        sendGesture(held, { phase: 'cancel', pointer });
+        return;
+      }
+      const batch = waiting.splice(0, 128);
+      const toSample = ({ point, shift, alt }: Input): ViewportPosition => ({ point, shift, alt });
+      if (end === 'up' && !waiting.length) {
+        sendGesture(held, { phase: 'up', pointer, ...toSample(last), travel, time,
+          ...(batch.length && needsIntermediateSamples(held) && { samples: batch.map(toSample) }) }, last);
+      } else if (batch.length) {
+        const step = batch.pop()!;
+        sendGesture(held, { phase: 'move', pointer, ...toSample(step), travel,
+          ...(batch.length && { samples: batch.map(toSample) }) }, step);
+      }
     }
-    function remember(held: Gesture, event: PointerEvent) {
-      const last = position(event), [x, y] = held.start.client;
-      held.last = held.waiting = last;
-      held.travel = Math.max(held.travel, Math.hypot(last.client[0] - x, last.client[1] - y));
-      // Chromium may combine a move out and back into one pointermove.
-      for (const sample of event.getCoalescedEvents?.() ?? [])
+
+    function remember(held: Gesture, event: PointerEvent, terminal = false) {
+      const box = pane.getBoundingClientRect(), [x, y] = held.start.client;
+      const keepPath = needsIntermediateSamples(held), previousTravel = held.travel;
+      function trackTravel(sample: PointerEvent) {
         held.travel = Math.max(held.travel, Math.hypot(sample.clientX - x, sample.clientY - y));
+      }
+      function retain(sample: PointerEvent, queue: boolean) {
+        const last = position(sample, box);
+        const previous = held.last;
+        held.last = last;
+        trackTravel(sample);
+        if (queue && (last.point[0] !== previous.point[0] || last.point[1] !== previous.point[1] ||
+            last.shift !== previous.shift || last.alt !== previous.alt)) queueSample(held, last);
+      }
+      // Chromium can combine a turn or a move out and back in one pointermove.
+      for (const sample of event.getCoalescedEvents?.() ?? []) {
+        if (keepPath) retain(sample, true);
+        else trackTravel(sample);
+      }
+      retain(event, !terminal);
+      if (!terminal && !keepPath && held.travel > previousTravel && !held.waiting.length)
+        queueSample(held, held.last);
     }
 
     pane.addEventListener('pointerdown', event => {
@@ -734,7 +876,7 @@ function mountDocument(
       const pointer = ++viewportPointerSequence;
       const held: Gesture = {
         id: event.pointerId, pointer, session: editor.sessionId, scope: editor.scope,
-        revision: doc.revision, frame: displayedFrame, start, last: start, travel: 0, busy: false, time: event.timeStamp,
+        revision: doc.revision, frame: displayedFrame, start, last: start, travel: 0, busy: false, waiting: [], time: event.timeStamp,
         press: { phase: 'down', pointer, point: start.point, shift: start.shift, alt: start.alt,
           deep: deepest(event), pixel: 1 / viewport.scale, time: event.timeStamp },
       };
@@ -767,7 +909,7 @@ function mountDocument(
     pane.addEventListener('pointerup', event => {
       const held = queuedPress ?? gesture;
       if (held?.id !== event.pointerId || held.end) return;
-      remember(held, event);
+      remember(held, event, true);
       held.end = 'up';
       held.time = event.timeStamp;
       if (event.pointerType !== 'touch') cursor = event;
@@ -781,6 +923,7 @@ function mountDocument(
       const held = queuedPress ?? gesture;
       if (!held || held.end) return;
       held.end = 'cancel';
+      if (held === gesture) restoreGesturePreview(held);
       band.hide();
       if (pane.hasPointerCapture(held.id)) pane.releasePointerCapture(held.id);
       pump(held);
@@ -807,7 +950,8 @@ function mountDocument(
           shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey };
         const held = queuedPress ?? gesture;
         if (held && !held.end && (held.last.shift !== event.shiftKey || held.last.alt !== event.altKey)) {
-          held.last = held.waiting = { ...held.last, shift: event.shiftKey, alt: event.altKey };
+          held.last = { ...held.last, shift: event.shiftKey, alt: event.altKey };
+          queueSample(held, held.last);
           if (held === gesture) {
             showGesture(held);
             pump(held);
@@ -1090,6 +1234,11 @@ function mountDocument(
         propertyListeners.add(listener);
         return () => { propertyListeners.delete(listener); };
       },
+      onPreview(listener) {
+        propertyPreviewListeners.add(listener);
+        listener(propertyPreview);
+        return () => { propertyPreviewListeners.delete(listener); };
+      },
       set(layer, property, value) {
         return runEditor(revision => ({op: 'setProperty', revision, layer, property, value, frame: timeline.cursor}), true);
       },
@@ -1163,7 +1312,8 @@ function mountDocument(
     timeline,
     seek,
     play() {
-      return reload.busy || editing ? Promise.resolve() : preview.play(timeline.cursor, timeline.skimFrame ?? undefined);
+      return reload.busy || editing || lead.grab ? Promise.resolve() :
+        preview.play(timeline.cursor, timeline.skimFrame ?? undefined);
     },
     pause() {
       preview.pause();

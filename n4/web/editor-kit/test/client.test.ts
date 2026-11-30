@@ -4,7 +4,7 @@ import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import test from 'node:test';
+import test, { type TestContext } from 'node:test';
 import { NativeSession } from '../src/client/index.ts';
 
 // A process fixture exercises the actual control/pixel pipes, including EOF during an image.
@@ -15,16 +15,31 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
     await writeFile(script, `
       import { createInterface } from 'node:readline';
       import { writeSync } from 'node:fs';
-      const doc={sessionId:'test',revision:0,size:[1,1],protocol:5,waveforms:{},
+      const doc={sessionId:'test',revision:0,size:[1,1],protocol:6,waveforms:{},
         snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{}}};
       for await (const line of createInterface({ input:process.stdin })) {
-        const {op,id,frame,generation,command}=JSON.parse(line);
+        const {op,id,frame,generation,command,gesture,after,measure}=JSON.parse(line);
         function send(fields) { console.log(JSON.stringify({ id,ok:true,...fields })); }
         ${body}
       }
     `);
     await run(script);
   } finally { await rm(dir, { recursive:true, force:true }); }
+}
+
+function openEditor(t: TestContext, path: string) {
+  // Run the fixture through Node while exercising the client's real editor arguments and pipes.
+  const spawn = childProcess.spawn;
+  const launcher = t.mock.method(childProcess, 'spawn', (executable: string, args: string[], options: SpawnOptions) => {
+    assert.equal(executable, process.execPath);
+    assert.deepEqual(args, ['--editor', 'fixture']);
+    return spawn(executable, [path, ...args], options);
+  });
+  syncBuiltinESMExports();
+  return NativeSession.open(process.execPath, 'fixture', undefined, {editor:true}).finally(() => {
+    launcher.mock.restore();
+    syncBuiltinESMExports();
+  });
 }
 test('malformed host inspection fails before opening', async () => {
   await fake("doc.snapshot.placements.push({name:'missing ranges'});send(doc)", async path => {
@@ -37,6 +52,41 @@ test('truncated payload rejects a pending seek and releases the worker', async (
     const s = await NativeSession.open(process.execPath,path);
     await assert.rejects(s.seek(0), /Truncated|closed/);
     await s.closed;
+  });
+});
+
+test('tentative pictures carry their own identity without advancing the accepted document', async t => {
+  await fake(`
+    doc.editable = process.argv[2] === '--editor';
+    if (op === 'inspect') send(doc);
+    if (op === 'editorpreview') {
+      if (after === 3) { send({empty:true}); continue; }
+      send({sessionId:doc.sessionId,revision:0,frame,generation:0,width:1,height:1,bytes:4,
+        gesture:after === 1 ? gesture + 1 : gesture, sequence:2,
+        timing:measure ? {setupUs:7,composeUs:17,submitAndReadbackUs:13} : undefined});
+      writeSync(3, Buffer.from([102, 110, 0, 255]));
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await openEditor(t, path);
+    try {
+      const picture = await session.editorPreview(0, 0, 12, 0);
+      assert.equal(picture?.sessionId, session.document.sessionId);
+      assert.equal(picture?.gesture, 12);
+      assert.equal(picture?.sequence, 2);
+      assert.deepEqual(picture?.rgba, Uint8Array.of(102, 110, 0, 255));
+      assert.equal(picture?.timing, undefined);
+      const measured = await session.editorPreview(0, 0, 12, 0, true);
+      assert.ok(measured?.timing);
+      assert.equal(measured.timing.setupUs, 7);
+      assert.equal(measured.timing.composeUs, 17);
+      assert.equal(measured.timing.submitAndReadbackUs, 13);
+      assert.ok(measured.timing.nativePullMs > 0);
+      assert.equal(session.document.revision, 0);
+      await assert.rejects(session.editorPreview(0, 0, 12, 1), /mismatched editor preview/);
+      await assert.rejects(session.editorPreview(0, 0, 12, 2), /mismatched editor preview/);
+      assert.equal(await session.editorPreview(0, 0, 12, 3), null);
+    } finally { await session.close(); }
   });
 });
 
@@ -124,6 +174,14 @@ test('editable host validates viewport gestures, transition state and HUD bounds
         tracks:[], dirty:false, conflict:false, placementMove:null, transform:null, handle:null,
         canUndo:false, canRedo:false};
       if (command.op === 'viewportInput') {
+        if (command.phase === 'move') {
+          const layer = {occurrence:'V1:card@0',layers:[0]};
+          const transform = {gesture:3,sequence:1,layer,kind:'move',edge:[0,0],
+            matrix:[[1,0,0],[0,1,0]],from:[0,0],center:[0,0],anchor:[0,0],held:[0,0],
+            previewValues:[{layer,values:{position:command.pointer === 7 ? [12,24] : [12,null]}}]};
+          send({result:{state:{...state,transform},change:null}});
+          continue;
+        }
         const viewportGesture = {pointer:command.pointer,kind:'pending',marqueeOnDrag:true,
           dragThreshold:command.pointer === 7 ? 4 : -1};
         send({result:{state:{...state,viewportGesture},change:null}});
@@ -141,18 +199,7 @@ test('editable host validates viewport gestures, transition state and HUD bounds
     }
     if (op === 'close') { send({}); break; }
   `, async path => {
-    // Run the fixture through Node while exercising the client's real editor arguments and pipes.
-    const spawn = childProcess.spawn;
-    const launcher = t.mock.method(childProcess, 'spawn', (executable: string, args: string[], options: SpawnOptions) => {
-      assert.equal(executable, process.execPath);
-      assert.deepEqual(args, ['--editor', 'fixture']);
-      return spawn(executable, [path, ...args], options);
-    });
-    syncBuiltinESMExports();
-    const session = await NativeSession.open(process.execPath, 'fixture', undefined, {editor:true}).finally(() => {
-      launcher.mock.restore();
-      syncBuiltinESMExports();
-    });
+    const session = await openEditor(t, path);
     try {
       const press = {op:'viewportInput', phase:'down', revision:0, frame:0, pointer:7,
         point:[0,0], pixel:1, time:0} as const;
@@ -161,6 +208,13 @@ test('editable host validates viewport gestures, transition state and HUD bounds
       assert.deepEqual(reply.result.state.viewportGesture,
         {pointer:7, kind:'pending', marqueeOnDrag:true, dragThreshold:4});
       await assert.rejects(session.editor({...press, point:[...press.point], pointer:8}), /editor result for viewportInput/);
+      const move = {op:'viewportInput', phase:'move', revision:0, frame:0, pointer:7,
+        point:[12,24] as [number, number], travel:24} as const;
+      const moved = await session.editor(move);
+      assert.ok('result' in moved);
+      assert.deepEqual(moved.result.state.transform?.previewValues,
+        [{layer:{occurrence:'V1:card@0',layers:[0]},values:{position:[12,24]}}]);
+      await assert.rejects(session.editor({...move, pointer:8}), /editor result for viewportInput/);
       await assert.rejects(session.editor({op:'undo',revision:0}), /editor result/);
       assert.equal(session.document.revision, 0);
       await assert.rejects(session.hud(0, 0), /mismatched HUD tile/);

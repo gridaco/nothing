@@ -305,12 +305,24 @@ fn a_handle_sets_a_key_where_the_value_is_keyed() -> Result<()> {
         json!({ "keyed": true, "frame": 14 }),
     )
     .unwrap();
-    // Moved by its handles at another frame, the plate takes a key there.
+    // A live move reports the value at the held frame while the accepted
+    // property list still has only the original key.
+    let revision = film.revision();
     film.ask(json!({
-        "op": "transformLayer", "frame": 30, "layer": layer(PLATE),
-        "matrix": [[1, 0, 25], [0, 1, 40]],
+        "op": "beginTransform", "frame": 30, "point": [60,50], "pixel": 1,
     }))
     .unwrap();
+    let moved = film
+        .ask(json!({ "op": "updateTransform", "point": [85,90] }))
+        .unwrap();
+    let values = json!([{"layer":layer(PLATE), "values":{"position":[65.,70.]}}]);
+    assert_eq!(moved["state"]["transform"]["previewValues"], values);
+    assert_eq!(film.revision(), revision);
+    let held = film.property(PLATE, "position", 30);
+    assert_eq!(held["value"], json!([40., 30.]));
+    assert_eq!(frames(&held), [14]);
+    let done = film.ask(json!({ "op": "finishTransform" })).unwrap();
+    assert_eq!(done["transformValues"], values);
     let position = film.property(PLATE, "position", 30);
     assert_eq!(frames(&position), [14, 30]);
     assert_eq!(position["value"], json!([65.0, 70.0]));

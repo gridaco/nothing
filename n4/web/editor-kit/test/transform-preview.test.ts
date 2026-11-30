@@ -9,7 +9,7 @@ const near = (actual: number[], expected: number[]) =>
 
 test('a held layer goes with the pointer, and a constrained move keeps to its longer axis', () => {
   const state: TransformState = {
-    layer, kind: 'move', edge: [0, 0], matrix: [[1, 0, 40], [0, 1, 30]],
+    gesture: 1, sequence: 0, layer, kind: 'move', edge: [0, 0], matrix: [[1, 0, 40], [0, 1, 30]],
     from: [60, 50], center: [40, 30], anchor: [40, 20], held: [40, 20],
   };
   assert.deepEqual(gestureMatrix(state, [72, 45]), [1, 0, 0, 1, 12, -5]);
@@ -19,7 +19,7 @@ test('a held layer goes with the pointer, and a constrained move keeps to its lo
 
 test('a turn goes about its center by the angle the pointer has swept', () => {
   const state: TransformState = {
-    layer, kind: 'rotate', edge: [1, 1], matrix: [[1, 0, 40], [0, 1, 30]],
+    gesture: 1, sequence: 0, layer, kind: 'rotate', edge: [1, 1], matrix: [[1, 0, 40], [0, 1, 30]],
     from: [140, 30], center: [40, 30], anchor: [0, 0], held: [80, 40],
   };
   // A quarter turn clockwise on a screen whose y points down.
@@ -30,7 +30,7 @@ test('a turn goes about its center by the angle the pointer has swept', () => {
 
 test('a Shift turn estimates the same absolute angle as the accepted rotation', () => {
   const state: TransformState = {
-    layer, kind: 'rotate', edge: [1, 1], matrix: [[1, 0, 40], [0, 1, 30]],
+    gesture: 1, sequence: 0, layer, kind: 'rotate', edge: [1, 1], matrix: [[1, 0, 40], [0, 1, 30]],
     from: [140, 30], center: [40, 30], anchor: [0, 0], held: [80, 40], rotationStart: 22,
   };
   const rad = (degrees: number) => degrees * Math.PI / 180;
@@ -44,7 +44,7 @@ test('a side or corner is pulled along the layer\'s own axes, about the opposite
   // A layer turned a quarter and twice as wide: its x axis points down the screen.
   const world: Matrix = [0, 2, -1, 0, 100, 50];
   const state: TransformState = {
-    layer, kind: 'scale', edge: [1, 1], matrix: [[0, -1, 100], [2, 0, 50]],
+    gesture: 1, sequence: 0, layer, kind: 'scale', edge: [1, 1], matrix: [[0, -1, 100], [2, 0, 50]],
     from: apply(world, [80, 40]), center: [100, 50], anchor: [0, 0], held: [80, 40],
   };
   // Pull the corner to where the layer's own point 120, 20 was.
@@ -62,7 +62,7 @@ test('a side or corner is pulled along the layer\'s own axes, about the opposite
 test('a side can scale both axes symmetrically about the box center', () => {
   const world: Matrix = [0, 2, -1, 0, 100, 50];
   const state: TransformState = {
-    layer, kind: 'scale', edge: [1, 0], matrix: [[0, -1, 100], [2, 0, 50]],
+    gesture: 1, sequence: 0, layer, kind: 'scale', edge: [1, 0], matrix: [[0, -1, 100], [2, 0, 50]],
     from: apply(world, [78, 33]), center: [100, 50], anchor: [0, 20], held: [80, 20], scaleCenter: [40, 20],
   };
   const moved = apply(world, [98, 33]);

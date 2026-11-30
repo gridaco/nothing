@@ -22,18 +22,50 @@ app.setPath('userData', join(temp, 'profile'));
 for (const flag of ['disable-backgrounding-occluded-windows', 'disable-renderer-backgrounding']) app.commandLine.appendSwitch(flag);
 app.once('quit', () => rmSync(temp, { recursive: true, force: true }));
 
-let holdMove;
-function interceptMoves(contents) {
+let holdMove, holdPreview, holdEditorReply;
+let propertyRequests = 0;
+const editorErrors = [];
+
+function replyGate(when) {
+  return { when, reached: Promise.withResolvers(), release: Promise.withResolvers() };
+}
+
+function waitForReply(gate, message) {
+  let timer;
+  const expired = new Promise((_, reject) => { timer = setTimeout(reject, 8_000, new Error(message)); });
+  return Promise.race([gate.reached.promise, expired]).finally(() => clearTimeout(timer));
+}
+
+function interceptTransform(contents) {
   const register = contents.ipc.handle.bind(contents.ipc);
   contents.ipc.handle = (channel, handler) => {
+    if (channel === 'n4.viewer.editorPreview') return register(channel, async (event, ...args) => {
+      const picture = await handler(event, ...args);
+      if (holdPreview && picture) {
+        const gate = holdPreview;
+        holdPreview = undefined;
+        gate.reached.resolve(picture.sequence);
+        await gate.release.promise;
+      }
+      return picture;
+    });
     if (channel !== 'n4.viewer.editor') return register(channel, handler);
     register(channel, async (event, request) => {
+      if (request?.op === 'properties') propertyRequests++;
       if (holdMove && request?.op === 'viewportInput' && request.phase === 'move') {
         const held = holdMove;
         holdMove = undefined;
         await held;
       }
-      return handler(event, request);
+      const reply = await handler(event, request);
+      if (request?.op === 'viewportInput' && reply.error) editorErrors.push({ request, error: reply.error });
+      if (holdEditorReply?.when(request, reply)) {
+        const gate = holdEditorReply;
+        holdEditorReply = undefined;
+        gate.reached.resolve();
+        await gate.release.promise;
+      }
+      return reply;
     });
   };
 }
@@ -41,6 +73,7 @@ function interceptMoves(contents) {
 async function run(win) {
   const wc = win.webContents;
   wc.setBackgroundThrottling(false);
+  win.setAlwaysOnTop(true, 'floating');
   app.focus({ steal: true }); win.show(); win.focus();
   const js = code => wc.executeJavaScript(code);
   const role = name => `document.querySelector('[data-role=${name}]')`;
@@ -51,7 +84,7 @@ async function run(win) {
   await waitFor(role('preview') + '?.dataset.frame !== undefined', 'no picture');
   await waitFor(role('timeline') + ".dataset.thumbnailsReady === 'true'", 'no filmstrips');
   await delay(300);
-  // A question asked while a step of a drag is on its way is refused as stale. Ask again.
+  // A concurrent document transition may still be reaching the viewer.
   const state = async () => {
     for (let i = 0; i < 200; i++) {
       const now = await js(`window.n4Viewer.editor({op:'getState'}).then(reply => reply.result ?? null, () => null)`);
@@ -82,6 +115,19 @@ async function run(win) {
   }, () => false)`;
   const pending = `window.n4Viewer.editor({op:'getState'}).then(reply => reply.result?.viewportGesture?.kind === 'pending', () => false)`;
   const revised = revision => `window.n4Viewer.editor({op:'getState'}).then(reply => reply.result?.revision > ${revision}, () => false)`;
+  const advanced = (after = 0) => `window.n4Viewer.editor({op:'getState'}).then(reply =>
+    reply.result?.transform?.sequence > ${after}, () => false)`;
+  const presented = (gesture, sequence) => `(() => {
+    const { previewGesture, previewSequence } = ${role('preview')}.dataset;
+    return Number(previewGesture) === ${gesture} && Number(previewSequence) >= ${sequence};
+  })()`;
+  const canvasHash = () => js(`(() => {
+    const canvas = ${role('preview')};
+    const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    let hash = 0x811c9dc5;
+    for (const value of pixels) hash = Math.imul(hash ^ value, 16777619);
+    return hash;
+  })()`);
   const key = keyCode => { for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode }); };
   const cursor = () => js(role('preview-pane') + '.style.cursor');
   const settled = async message => {
@@ -97,6 +143,14 @@ async function run(win) {
   // Every transform the outline's canvas is given, so a lead the engine caught up with at once is still seen.
   await js(`(() => { const h = ${role('preview-hud')}; window.__led = [];
     new MutationObserver(() => window.__led.push(h.style.transform)).observe(h, { attributes: true, attributeFilter: ['style'] }); })()`);
+  await js(`(() => {
+    const canvas = ${role('preview')};
+    window.__painted = [];
+    new MutationObserver(() => {
+      const sequence = Number(canvas.dataset.previewSequence);
+      if (sequence) window.__painted.push(sequence);
+    }).observe(canvas, { attributes: true, attributeFilter: ['data-preview-sequence'] });
+  })()`);
   await js(`(() => {
     const pane = ${role('preview-pane')};
     window.__previewInput = [];
@@ -114,15 +168,26 @@ async function run(win) {
     .map(value => value.match(/^matrix\(([^)]*)\)/)?.[1].split(', ').map(Number)).filter(Boolean);
   const line = (text, name) => text.split('\n').find(row => row.includes(`name="${name}"`));
   const number = (row, name) => row.match(new RegExp(` ${name}="([^"]*)"`))?.[1];
+  const positionFields = `[...${role('properties-pane')}.querySelectorAll('[data-property=position] input[type=text]')]`;
+  const positionIs = expected => `(() => {
+    const fields = ${positionFields};
+    return fields.length === 2 && fields.every((input, axis) => input.value !== '' &&
+      Math.abs(Number(input.value) - ${JSON.stringify(expected)}[axis]) < 0.011);
+  })()`;
+  const waitForPosition = (expected, message) => waitFor(positionIs(expected), message);
 
   // Press on the edition text to select it. A move begins after the drag threshold.
   const from = at([120, 410]), by = { x: 60, y: 24 };
+  const originalPicture = await canvasHash();
   mouse('mouseMove', from, false);
   await delay(150);
   mouse('mouseDown', from);
   await waitFor(pending, 'the press did not wait for a tap or drag');
   await waitFor(selected(4), 'the press did not select the edition text');
-  const meterQuad = (await state()).hud.compositionQuad;
+  await waitForPosition([38, 397], 'the inspector did not show the original position');
+  await js(`window.__positionFields = ${positionFields}; undefined`);
+  const pressed = await state();
+  const meterQuad = pressed.hud.compositionQuad;
   const meterCenter = (meterQuad[2][0] + meterQuad[3][0]) / 2;
   const meterEdge = Math.max(...meterQuad.map(point => point[1]));
   await waitFor(`(() => {
@@ -154,11 +219,55 @@ async function run(win) {
   const firstStep = await state();
   const to = { x: from.x + by.x, y: from.y + by.y };
   await led();
-  mouse('mouseMove', to);
-  await waitFor(revised(firstStep.revision), 'the second drag step did not arrive');
-  const finalStep = (await state()).transform;
-  mouse('mouseUp', to);
+  await waitFor(presented(held.gesture, held.sequence), 'the first drag step did not paint');
+  const firstPicture = await canvasHash();
+  const beforeReads = propertyRequests;
+  const nextPicture = replyGate();
+  let finalStep, previewPosition;
+  holdPreview = nextPicture;
+  try {
+    mouse('mouseMove', to);
+    await waitFor(advanced(firstStep.transform.sequence), 'the second drag step did not arrive');
+    finalStep = (await state()).transform;
+    const delayed = await waitForReply(nextPicture, 'No preview picture to delay for the inspector');
+    assert.equal(delayed, finalStep.sequence);
+    previewPosition = finalStep.previewValues.find(({ layer }) => layer.layers.join('.') === '4')?.values.position;
+    assert.equal(previewPosition?.length, 2, 'the engine did not acknowledge the changed inspector position');
+    await waitForPosition(previewPosition, 'the inspector waited for the new picture');
+    assert.equal(await js(`${positionFields}.every((input, axis) => input === window.__positionFields[axis])`), true,
+      'the drag rebuilt the inspector fields');
+    assert.equal(await canvasHash(), firstPicture, 'the delayed picture reached the canvas');
+    assert.equal(propertyRequests, beforeReads, 'the drag requested another property list');
+    const moved = await state();
+    assert.equal(moved.revision, pressed.revision, 'the held drag published a revision');
+    assert.equal(moved.dirty, false, 'the held drag changed the working draft');
+    assert.equal(moved.canUndo, false, 'the held drag created a history entry');
+  } finally {
+    holdPreview = undefined;
+    nextPicture.release.resolve();
+  }
+  await waitFor(presented(finalStep.gesture, finalStep.sequence), 'the second drag step did not paint');
+  const draggedPicture = await canvasHash();
+  assert.notEqual(draggedPicture, originalPicture, 'the canvas kept the original pixels during the drag');
+  assert.equal(readFileSync(artwork, 'utf8'), original);
+  const commit = replyGate((request, reply) => request?.op === 'viewportInput' && request.phase === 'up' && reply.transition);
+  holdEditorReply = commit;
+  try {
+    mouse('mouseUp', to);
+    await waitForReply(commit, 'No committed picture for the drag');
+    assert.equal(await js(presented(finalStep.gesture, finalStep.sequence)), true,
+      'the tentative picture disappeared before the committed picture arrived');
+    assert.equal(await canvasHash(), draggedPicture);
+    assert.equal(await js(positionIs(previewPosition)), true, 'the inspector reset before the commit arrived');
+  } finally {
+    holdEditorReply = undefined;
+    commit.release.resolve();
+  }
   const moved = await settled('the drag did not end');
+  assert.equal(moved.revision, firstStep.revision + 1, 'a gesture commits exactly one revision');
+  await waitFor(`!${role('preview')}.dataset.previewSequence &&
+    Number(${role('preview')}.dataset.revision) === ${moved.revision}`, 'the committed picture did not replace the preview');
+  assert.equal(await canvasHash(), draggedPicture, 'the picture changed at release without another input');
   if (!firstStep.transform.hasSnapGuides) {
     const leads = await led();
     assert.ok(leads.some(([a, b, c, d, e, f]) => a === 1 && b === 0 && c === 0 && d === 1 &&
@@ -208,6 +317,7 @@ async function run(win) {
   for (let i = 0; i < 100 && !(held = (await state()).transform); i++) await delay(40);
   assert.equal(held?.kind, 'rotate');
   await led();
+  await js('window.__painted.length = 0');
   const began = Date.now();
   const before = (await state()).revision;
   const steps = 30;
@@ -236,6 +346,10 @@ async function run(win) {
   assert.ok((await led()).some(([, b, c]) => Math.abs(b) > 1e-3 && Math.abs(c) > 1e-3),
     'the outline did not follow the unsnapped turn ahead of the picture');
   const took = Date.now() - began, installed = turned.revision - before;
+  const painted = await js('window.__painted.length');
+  assert.equal(installed, 1, `the rotation must commit exactly once: ${JSON.stringify({
+    before, after: turned.revision, painted, editorErrors, input: await js('window.__previewInput'),
+  })}`);
   text = await save();
   const rotation = Number(number(line(text, 'Edition'), 'rotation'));
   assert.ok(rotation > 5 && rotation < 90, `rotation ${rotation}`);
@@ -261,6 +375,10 @@ async function run(win) {
   assert.ok(scale.every(factor => factor > 1), `scale ${scale}`);
 
   // Escape puts a held layer back.
+  const acceptedPicture = await canvasHash();
+  const beforeCancel = (await state()).revision;
+  const acceptedPosition = number(line(text, 'Edition'), 'position').split(' ').map(Number);
+  await waitForPosition(acceptedPosition, 'the inspector did not show the accepted position');
   const grab = at([(tilted[0][0] + tilted[2][0]) / 2, (tilted[0][1] + tilted[2][1]) / 2]);
   mouse('mouseMove', grab, false);
   await delay(150);
@@ -269,10 +387,39 @@ async function run(win) {
   mouse('mouseMove', { x: grab.x + 80, y: grab.y });
   for (let i = 0; i < 100 && !(held = (await state()).transform); i++) await delay(40);
   assert.equal(held?.kind, 'move');
-  key('Escape');
-  const back = await settled('Escape did not end the drag');
-  assert.equal(back.dirty, false, 'Escape left a change');
-  mouse('mouseUp', { x: grab.x + 80, y: grab.y });
+  await waitFor(presented(held.gesture, held.sequence), 'the cancelled drag never painted');
+  assert.notEqual(await canvasHash(), acceptedPicture, 'the cancelled drag had no new pixels');
+  const stale = replyGate();
+  const cancel = replyGate(request => request?.op === 'viewportInput' && request.phase === 'cancel');
+  holdPreview = stale;
+  try {
+    mouse('mouseMove', { x: grab.x + 100, y: grab.y + 20 });
+    const delayedSequence = await waitForReply(stale, 'No old preview frame to deliver after Escape');
+    assert.ok(delayedSequence > held.sequence);
+    const latest = (await state()).transform;
+    const tentative = latest.previewValues.find(({ layer }) => layer.layers.join('.') === '4')?.values.position;
+    assert.equal(tentative?.length, 2, 'the engine did not acknowledge the changed inspector position');
+    await waitForPosition(tentative, 'the cancelled drag did not update the inspector');
+    holdEditorReply = cancel;
+    key('Escape');
+    await waitForReply(cancel, 'No cancellation reply to delay');
+    await waitForPosition(acceptedPosition, 'Escape waited for the native cancellation reply');
+    assert.equal(await canvasHash(), acceptedPicture, 'Escape did not restore the accepted pixels');
+    cancel.release.resolve();
+    const back = await settled('Escape did not end the drag');
+    assert.equal(back.dirty, false, 'Escape left a change');
+    assert.equal(back.revision, beforeCancel, 'Escape published a revision');
+    mouse('mouseUp', { x: grab.x + 100, y: grab.y + 20 });
+  } finally {
+    holdPreview = undefined;
+    holdEditorReply = undefined;
+    cancel.release.resolve();
+    stale.release.resolve();
+  }
+  // Let the delayed IPC reply cross into the renderer.
+  await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+  assert.equal(await canvasHash(), acceptedPicture, 'a late preview repainted after Escape');
+  assert.equal(await js(positionIs(acceptedPosition)), true, 'a late preview replaced the inspector after Escape');
 
   // Three gestures are three steps back.
   for (let i = 0; i < 3; i++) {
@@ -291,16 +438,27 @@ async function run(win) {
   await waitFor(selected(7), 'the tiny rectangle was not selected');
   const tapped = await settled('the tiny tap did not settle');
   assert.equal(tapped.canUndo, false, 'a tap left an edit');
+  await waitForPosition([0, 0], 'the inspector did not show the tiny rectangle position');
   mouse('mouseMove', tiny, false);
   await waitFor(`${role('preview-pane')}.style.cursor === 'move'`, 'the tiny selection lost its move body');
   const tinyTo = { x: tiny.x + 23, y: tiny.y + 13 };
   mouse('mouseDown', tiny);
-  mouse('mouseMove', tinyTo);
-  mouse('mouseUp', tinyTo);
-  await waitFor(`window.n4Viewer.editor({op:'getState'}).then(reply => reply.result?.revision > ${tapped.revision}, () => false)`,
-    'the tiny move did not edit the layer');
-  await settled('the tiny move did not end');
-  const tinyPosition = number(line(await save(), 'Tiny'), 'position').split(' ').map(Number);
+  await waitFor(pending, 'the tiny move did not await input');
+  const nextProperties = replyGate(request => request?.op === 'properties' && request.revision === tapped.revision + 1);
+  let tinyPosition;
+  holdEditorReply = nextProperties;
+  try {
+    // No move gives the worker the release pose before the terminal input.
+    mouse('mouseUp', tinyTo);
+    await waitFor(revised(tapped.revision), 'the tiny move did not edit the layer');
+    await settled('the tiny move did not end');
+    await waitForReply(nextProperties, 'No committed property list to delay after release');
+    tinyPosition = number(line(await save(), 'Tiny'), 'position').split(' ').map(Number);
+    await waitForPosition(tinyPosition, 'release did not show the exact inspector position before the property list');
+  } finally {
+    holdEditorReply = undefined;
+    nextProperties.release.resolve();
+  }
   assert.ok(Math.abs(tinyPosition[0] - 23 / picture.s) < 6 / picture.s + 0.011 &&
     Math.abs(tinyPosition[1] - 13 / picture.s) < 6 / picture.s + 0.011);
   const movedTiny = at([202 + tinyPosition[0], 112 + tinyPosition[1]]);
@@ -357,12 +515,12 @@ async function run(win) {
   const beyond = { x: edge.x + 37, y: edge.y + 11 };
   mouse('mouseDown', edge);
   mouse('mouseMove', beyond);
-  await waitFor(revised(centered.revision), 'the ordinary resize did not arrive');
+  await waitFor(advanced(), 'the ordinary resize did not arrive');
   const ordinary = await state();
   assert.equal(ordinary.transform?.kind, 'scale');
   assert.ok(!nearPoint(midpoint(ordinary), midpoint(centered)), 'the ordinary resize held the center');
   wc.sendInputEvent({ type: 'keyDown', keyCode: 'Alt', modifiers: ['alt'] });
-  await waitFor(revised(ordinary.revision), 'Option did not update the resize at the resting pointer');
+  await waitFor(advanced(ordinary.transform.sequence), 'Option did not update the resize at the resting pointer');
   assert.ok(nearPoint(midpoint(await state()), midpoint(centered)), 'the Option resize did not hold the center');
   mouse('mouseUp', beyond, false, ['alt']);
   const resized = await settled('the centered resize did not end');
@@ -420,14 +578,15 @@ async function run(win) {
   }
 
   console.log(`A layer is moved, turned and scaled by its handles and the file takes each value. ` +
-    `During ${steps} pointer steps in ${took} ms, the outline led the picture and the engine drew ${installed} steps. ` +
+    `During ${steps} pointer steps in ${took} ms, the outline led ${painted} tentative pictures and the engine committed once. ` +
+    'The inspector follows the live pose ahead of the picture and shows the exact release or restored value. ' +
     'A tiny layer moves, Shift toggles membership, and the live marquee cancels to its starting selection. ' +
     'A modified tap and a rapid double-tap both reach the leaf inside a group. ' +
     'Option switches the resize anchor and shows spacing without pointer motion. Focused arrows nudge in picture pixels.');
   app.exit(0);
 }
 app.once('browser-window-created', (_, win) => {
-  interceptMoves(win.webContents);
+  interceptTransform(win.webContents);
   win.webContents.once('did-finish-load', () => run(win).catch(e => { console.error(e); app.exit(1); }));
 });
 require('../dist/main.cjs');

@@ -291,6 +291,40 @@ fn aliased_occurrences_cannot_write_the_same_layer_twice() -> Result<()> {
 }
 
 #[test]
+fn editing_one_occurrence_previews_its_shared_artwork_in_all_visible_occurrences() -> Result<()> {
+    let index = format!("{INDEX}[0,24) V3 badge\n");
+    let mut film = Film::open(&index)?;
+    film.ask(json!({
+        "op":"select", "target":{"kind":"layer", "occurrence":"V2:badge@0", "layers":[0,0]}
+    }))?;
+    let revision = film.session.state().revision;
+    let points = [[185, 110], [232, 110]];
+    let baseline = film.ask(json!({"op":"render", "frame":0, "points":points}))?;
+    let ground = json!([16, 32, 48, 255]);
+    let ink = json!([255, 255, 255, 255]);
+    assert_eq!(baseline["pixels"], json!([ink, ground]));
+    let held =
+        film.ask(json!({"op":"beginTransform", "frame":0, "point":[195, 110], "pixel":1}))?;
+    assert_eq!(held["transform"]["layer"]["occurrence"], "V2:badge@0");
+    let moved = film.update([225., 110.])?;
+    let transform = &moved["state"]["transform"];
+    let preview = film.ask(json!({
+        "op":"transformPreview", "frame":0, "points":points,
+        "gesture":transform["gesture"], "sequence":transform["sequence"]
+    }))?;
+    assert_eq!(preview["pixels"], json!([ground, ink]));
+    assert_eq!(preview["trace"]["worker"], baseline["trace"]["worker"]);
+    assert_eq!(film.session.state().revision, revision);
+    assert_eq!(film.files()?, [PLATE, BADGE]);
+    film.ask(json!({"op":"finishTransform"}))?;
+    let accepted = film.ask(json!({"op":"render", "frame":0, "points":points}))?;
+    assert_eq!(accepted["pixels"], preview["pixels"]);
+    assert_eq!(accepted["trace"]["worker"], baseline["trace"]["worker"]);
+    assert_eq!(film.session.state().revision, revision + 1);
+    Ok(())
+}
+
+#[test]
 fn an_external_reload_rebases_and_undoes_the_shared_edit_as_one_step() -> Result<()> {
     let mut film = Film::open(INDEX)?;
     film.select(MEMBERS)?;

@@ -8,11 +8,15 @@ use super::{
     geometry,
     properties::{ValueEdits, ValueTransaction, edit_at},
     transform::{Affine, Values},
+    transform_preview::PoseSource,
 };
 use crate::{
     Frame, RevisionChange,
-    model::{Address, Authored, Edit, Node, PropertyId, Value},
-    project::{Drafts, artwork},
+    model::{Address, Authored, Edit, Node, PropertyId, Value, property},
+    project::{
+        Drafts, artwork,
+        transform_patch::{LayerPose, LayerTarget, TransformPatch},
+    },
 };
 use n4_editor_hud::{
     ControlKind, ResizeDrag, SnapGuide, SnapTargets, TransformBox, TransformCapabilities,
@@ -22,7 +26,10 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashSet},
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{
+        Arc,
+        mpsc::{Receiver, TryRecvError},
+    },
 };
 
 /// What a gesture writes: a hundredth of a pixel, a hundredth of a degree and
@@ -60,6 +67,8 @@ pub struct Handle {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TransformState {
+    pub gesture: u64,
+    pub sequence: u64,
     pub layer: LayerRef,
     /// Effective transform members, when the gesture targets several layers.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -81,29 +90,104 @@ pub struct TransformState {
     pub scale_center: [f64; 2],
     /// Picture-space delta accepted for the matching HUD tile.
     pub preview_matrix: [[f64; 3]; 2],
+    /// All values changed by the tentative pose at the held frame.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub preview_values: Vec<TransformPropertyValues>,
     pub has_snap_guides: bool,
 }
 
+/// Inspector values for one effective transform member, on its own clock.
+#[derive(Clone, Debug, Serialize)]
+pub struct TransformPropertyValues {
+    pub layer: LayerRef,
+    pub values: BTreeMap<&'static str, serde_json::Value>,
+}
+
 pub(super) struct TransformGesture {
-    /// The working text when the gesture began. Every step starts from it.
-    origin: Draft,
+    /// The press-time selection and its authored transform values.
     selection: TransformSelection,
     /// The playhead when the gesture began.
     pub(super) frame: u32,
+    revision: u64,
     /// The angle of the last step, so a turn past half way keeps going.
     turned: f64,
     /// The edits of the last step, which make the gesture so far.
     latest: Vec<Vec<Edit>>,
+    sources: Vec<(Vec<LayerTarget>, PoseSource)>,
+    pub(super) pose: TransformPatch,
+    submitted: u64,
+    picture: Option<(u64, Result<Frame, EditorError>)>,
     snap: Option<(SnapTargets, f64)>,
     pub(super) guides: [Option<SnapGuide>; 2],
     pub(super) state: TransformState,
 }
 
 impl TransformGesture {
-    /// What the gesture has done so far, as edits that can be made again.
-    pub(super) fn pending(self) -> Option<ValueTransaction> {
-        self.selection.history(self.latest)
+    pub(super) fn state(&self) -> TransformState {
+        TransformState {
+            preview_values: self.property_values(),
+            ..self.state.clone()
+        }
     }
+
+    fn property_values(&self) -> Vec<TransformPropertyValues> {
+        self.selection
+            .members
+            .iter()
+            .zip(&self.latest)
+            .zip(&self.sources)
+            .filter(|((_, edits), _)| !edits.is_empty())
+            .map(|((subject, edits), (_, source))| TransformPropertyValues {
+                layer: subject.layer.clone(),
+                values: edits
+                    .iter()
+                    .map(|edit| {
+                        let (id, value) = match edit {
+                            Edit::Set {
+                                property, value, ..
+                            } => (*property, value.wire()),
+                            Edit::Keys { property, keys, .. } => {
+                                let at = keys
+                                    .binary_search_by_key(&subject.local, |key| key.frame)
+                                    .expect("a transform inserts a key at the held frame");
+                                (*property, source.value_of_key(&keys[at]).wire())
+                            }
+                            _ => unreachable!("a transform writes values or keys"),
+                        };
+                        (property(id).name, value)
+                    })
+                    .collect(),
+            })
+            .collect()
+    }
+
+    /// What the gesture has done so far, as edits that can be made again.
+    pub(super) fn pending(&self) -> Option<ValueTransaction> {
+        self.selection.history(&self.latest)
+    }
+
+    fn sample(
+        &self,
+        project: &crate::Project,
+        changes: &[Vec<Edit>],
+    ) -> anyhow::Result<TransformPatch> {
+        let mut targets = Vec::new();
+        for ((owners, source), edits) in self.sources.iter().zip(changes) {
+            if edits.is_empty() {
+                continue;
+            }
+            let pose = source.pose(edits)?;
+            targets.extend(owners.iter().cloned().map(|target| (target, pose.clone())));
+        }
+        TransformPatch::new(targets).with_anchors(project)
+    }
+}
+
+/// One job per session, including an obsolete render finishing after cancel.
+pub(super) struct PreviewWork {
+    gesture: u64,
+    sequence: u64,
+    picture: Receiver<anyhow::Result<Frame>>,
 }
 
 /// A layer whose transform can be edited, with where it is written.
@@ -316,14 +400,19 @@ impl TransformSelection {
         TransformControls::new(&self.bounds, self.capabilities, pixel)
     }
 
-    fn history(&self, changes: Vec<Vec<Edit>>) -> Option<ValueTransaction> {
+    fn history(&self, changes: &[Vec<Edit>]) -> Option<ValueTransaction> {
         let edits = self
             .members
             .iter()
             .zip(changes)
             .filter(|(_, edits)| !edits.is_empty())
             .map(|(subject, edits)| {
-                ValueEdits::of(subject.file.clone(), &subject.layer, &subject.node, edits)
+                ValueEdits::of(
+                    subject.file.clone(),
+                    &subject.layer,
+                    &subject.node,
+                    edits.clone(),
+                )
             })
             .collect::<Option<Vec<_>>>()?;
         ValueTransaction::new(edits)
@@ -466,15 +555,21 @@ impl EditorSession {
         if let Some(gesture) = self
             .transform
             .as_ref()
-            .filter(|gesture| gesture.frame == frame && gesture.selection.shared)
+            .filter(|gesture| gesture.frame == frame)
         {
-            let bounds = &gesture.selection.bounds;
-            let pose = Affine::from_rows(gesture.state.preview_matrix)
-                .after(Affine::from_rows(bounds.local_to_picture()));
-            let bounds = TransformBox::new(bounds.local_bounds(), pose.rows());
+            let bounds = if gesture.selection.shared {
+                let bounds = &gesture.selection.bounds;
+                let pose = Affine::from_rows(gesture.state.preview_matrix)
+                    .after(Affine::from_rows(bounds.local_to_picture()));
+                TransformBox::new(bounds.local_bounds(), pose.rows())
+            } else {
+                let geometry = sampled.first()?;
+                geometry.visible_outline()?;
+                TransformBox::new(geometry.local_bounds?, geometry.local_to_composition?)
+            };
             let controls = TransformControls::new(&bounds, gesture.selection.capabilities, pixel);
             return Some(SelectionChrome {
-                envelope: Some(bounds.quad()),
+                envelope: gesture.selection.shared.then(|| bounds.quad()),
                 corners: controls.and_then(|controls| controls.corner_marks()),
             });
         }
@@ -569,6 +664,7 @@ impl EditorSession {
         self.no_transform()?;
         self.frame_in_project(frame)?;
         let selection = self.transform_selection(frame, None)?;
+        let sources = self.transform_sources(frame, &selection)?;
         let snap = (snap && handle.kind != HandleKind::Rotate).then(|| {
             (
                 self.snap_targets(frame, &selection.members),
@@ -585,6 +681,8 @@ impl EditorSession {
         let opposite = handle.edge.map(|side| -side);
         let transform_box = &selection.bounds;
         let state = TransformState {
+            gesture: self.hud_version + 1,
+            sequence: 0,
             layer: selection.members[0].layer.clone(),
             layers: if selection.shared {
                 selection
@@ -605,14 +703,19 @@ impl EditorSession {
             held: transform_box.anchor(handle.edge),
             scale_center: transform_box.anchor([0, 0]),
             preview_matrix: Affine::IDENTITY.rows(),
+            preview_values: Vec::new(),
             has_snap_guides: false,
         };
         self.transform = Some(TransformGesture {
-            origin: Arc::clone(&self.working),
+            latest: vec![Vec::new(); selection.members.len()],
             selection,
             frame: self.frame,
+            revision: self.viewer.snapshot.revision,
             turned: 0.,
-            latest: Vec::new(),
+            sources,
+            pose: TransformPatch::default(),
+            submitted: 0,
+            picture: None,
             snap,
             guides: [None; 2],
             state,
@@ -620,6 +723,48 @@ impl EditorSession {
         self.set_handle(Some(handle));
         self.hud_version += 1;
         Ok(())
+    }
+
+    /// The artwork can be visible in more than one placement at the playhead.
+    /// Resolve those aliases once against the accepted revision.
+    fn transform_sources(
+        &self,
+        frame: u32,
+        selection: &TransformSelection,
+    ) -> Result<Vec<(Vec<LayerTarget>, PoseSource)>, EditorError> {
+        let document = &self.viewer.snapshot.document;
+        let mut uses = BTreeMap::<_, Vec<_>>::new();
+        document.visit_artwork_uses(Some(frame), |file, owner| {
+            uses.entry(file).or_default().push(owner);
+        });
+
+        selection
+            .members
+            .iter()
+            .map(|subject| {
+                let (key, _) = self.artwork_of(&subject.layer)?;
+                let address = &subject.layer.layers;
+                let targets: Vec<_> = uses
+                    .get(subject.file.as_path())
+                    .into_iter()
+                    .flatten()
+                    .map(|&owner| LayerTarget {
+                        owner,
+                        address: address.clone(),
+                    })
+                    .collect();
+                let raw = document.detail_layer(&key, address);
+                let graphic = targets
+                    .first()
+                    .and_then(|target| target.graphic(self.project()));
+                let (Some(raw), Some(graphic)) = (raw, graphic) else {
+                    return Err(refused(
+                        "the layer's render target does not match its artwork",
+                    ));
+                };
+                Ok((targets, PoseSource::new(LayerPose::of(graphic), raw)))
+            })
+            .collect()
     }
 
     /// Resolve the frame and neighboring visible bounds once, before the
@@ -795,18 +940,19 @@ impl EditorSession {
         point: [f64; 2],
         constrain: bool,
     ) -> Result<EditResult, EditorError> {
-        let transition = self.apply_transform_step(point, constrain, false)?;
-        Ok(self.result(transition))
+        self.apply_transform_step(point, constrain, false)?;
+        self.poll_transform_preview();
+        Ok(self.result(None))
     }
 
-    /// Every step is computed from the text the gesture began with, so
-    /// returning the pointer to where it began restores that text exactly.
+    /// Evaluate pointer samples in order. Only the newest resulting pose waits
+    /// on a picture once the host's input batch has been processed.
     pub(super) fn apply_transform_step(
         &mut self,
         point: [f64; 2],
         constrain: bool,
         centered: bool,
-    ) -> Result<Option<(Frame, RevisionChange)>, EditorError> {
+    ) -> Result<(), EditorError> {
         let Some(gesture) = &self.transform else {
             return Err(EditorError::new("noGesture", "no transform is active"));
         };
@@ -817,27 +963,20 @@ impl EditorSession {
             return Err(refused("the selection is flat at this frame"));
         };
         let Some(changes) = gesture.selection.edits(&motion, gesture.state.kind) else {
-            return Ok(None);
+            return Ok(());
         };
-        let draft = Self::transformed(
-            &gesture.origin,
-            gesture
-                .selection
-                .members
-                .iter()
-                .zip(changes.iter().map(Vec::as_slice)),
-        )?;
-        let transition = (draft != self.working)
-            .then(|| self.install_edit(draft))
-            .transpose()?;
-        let gesture = self
-            .transform
-            .as_mut()
-            .expect("an accepted step keeps its gesture");
+        let pose = (changes != gesture.latest)
+            .then(|| gesture.sample(self.project(), &changes))
+            .transpose()
+            .map_err(EditorError::operation)?;
+        let gesture = self.transform.as_mut().expect("the pose keeps its gesture");
         gesture.turned = motion.turned;
-        if transition.is_some() {
+        if let Some(pose) = pose {
+            gesture.pose = pose;
             gesture.latest = changes;
+            gesture.state.sequence += 1;
             gesture.state.preview_matrix = motion.picture.rows();
+            self.hud_version += 1;
         }
         if gesture.guides != motion.guides {
             gesture.guides = motion.guides;
@@ -847,43 +986,113 @@ impl EditorSession {
         if let Some((_, at, _)) = &mut self.pointer {
             *at = point;
         }
-        Ok(transition)
+        Ok(())
     }
 
-    pub(super) fn finish_transform(&mut self) -> Result<EditorState, EditorError> {
+    pub fn transform_preview_active(&self, revision: u64, frame: u32, gesture: u64) -> bool {
+        self.transform.as_ref().is_some_and(|held| {
+            held.revision == revision && held.frame == frame && held.state.gesture == gesture
+        })
+    }
+
+    /// Advance the bounded render mailbox and return the newest completed pose
+    /// after `after`. A newer input waiting for a render never hides this one.
+    pub fn take_transform_preview(
+        &mut self,
+        revision: u64,
+        frame: u32,
+        gesture: u64,
+        after: u64,
+    ) -> Option<Result<(u64, Frame), EditorError>> {
+        self.poll_transform_preview();
+        if !self.transform_preview_active(revision, frame, gesture) {
+            return None;
+        }
+        let held = self.transform.as_ref()?;
+        let (sequence, picture) = held.picture.as_ref()?;
+        if picture.is_err() && *sequence < held.state.sequence {
+            return None;
+        }
+        (*sequence > after).then(|| picture.clone().map(|picture| (*sequence, picture)))
+    }
+
+    pub(super) fn poll_transform_preview(&mut self) {
+        if let Some(work) = &self.preview_work {
+            let picture = match work.picture.try_recv() {
+                Ok(picture) => picture.map_err(EditorError::operation),
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => Err(EditorError::new(
+                    "operationFailed",
+                    "the renderer dropped an artwork preview",
+                )),
+            };
+            if let Some(held) = &mut self.transform
+                && work.gesture == held.state.gesture
+            {
+                held.picture = Some((work.sequence, picture));
+            }
+            self.preview_work = None;
+        }
+        let Some(held) = &mut self.transform else {
+            return;
+        };
+        let sequence = held.state.sequence;
+        if held.submitted == sequence {
+            return;
+        }
+        held.submitted = sequence;
+        match self
+            .viewer
+            .request_artwork_preview(held.pose.clone(), held.frame)
+        {
+            Ok(picture) => {
+                self.preview_work = Some(PreviewWork {
+                    gesture: held.state.gesture,
+                    sequence,
+                    picture,
+                })
+            }
+            Err(error) => held.picture = Some((sequence, Err(EditorError::operation(error)))),
+        }
+    }
+
+    pub(super) fn finish_transform(&mut self) -> Result<EditResult, EditorError> {
         let Some(gesture) = self.transform.take() else {
             return Err(EditorError::new("noGesture", "no transform is active"));
         };
-        if gesture.origin != self.working {
-            let origin = Arc::clone(&gesture.origin);
-            self.remember_values(origin, gesture.pending());
+        self.reset_viewport_input();
+        self.hud_version += 1;
+        self.point_handle();
+        let values = gesture.property_values();
+        let transition =
+            match self.commit_transform(&gesture.selection, &gesture.latest, gesture.frame) {
+                Err(error) if error.code == "outsideChange" => {
+                    // The file watcher may not have reported this edit yet. Give
+                    // reload the final held values so it can replay them together.
+                    self.transform = Some(gesture);
+                    let rebased = self.absorb();
+                    if rebased.is_err() {
+                        self.cancel_transform()?;
+                    }
+                    return rebased;
+                }
+                result => result?,
+            };
+        let mut result = self.result(transition);
+        if result.change.is_some() {
+            result.transform_values = values;
+        }
+        Ok(result)
+    }
+
+    pub(super) fn cancel_transform(&mut self) -> Result<EditResult, EditorError> {
+        if self.transform.take().is_none() {
+            return Ok(self.result(None));
         }
         self.reset_viewport_input();
         self.hud_version += 1;
         self.point_handle();
-        Ok(self.state())
-    }
-
-    pub(super) fn cancel_transform(&mut self) -> Result<EditResult, EditorError> {
-        let Some(gesture) = self.transform.take() else {
-            return Ok(self.result(None));
-        };
-        self.reset_viewport_input();
-        self.hud_version += 1;
-        if gesture.origin == self.working {
-            self.point_handle();
-            return Ok(self.result(None));
-        }
-        let parked = std::mem::replace(&mut self.frame, gesture.frame);
-        match self.install_edit(Arc::clone(&gesture.origin)) {
-            Ok(transition) => Ok(self.result(Some(transition))),
-            Err(error) => {
-                // The draft stays open. Keep the way back to where the layer was.
-                self.frame = parked;
-                self.remember(gesture.origin, None);
-                Err(error)
-            }
-        }
+        Ok(self.result(None))
     }
 
     /// Apply `matrix`, a change in the pixels of the picture, to one layer as
@@ -912,15 +1121,9 @@ impl EditorSession {
             next.scale[axis] = thick(next.scale[axis], subject.values.scale[axis]);
         }
         let changes = subject.changes(next);
-        let draft = Self::transformed(&self.working, [(&subject, changes.as_slice())])?;
-        if draft == self.working {
-            return Ok(self.result(None));
-        }
-        let previous = Arc::clone(&self.working);
-        let transition = self.install_edit(draft)?;
-        let Subject { file, node, .. } = subject;
-        self.remember(previous, ValueEdits::of(file, layer, &node, changes));
-        Ok(self.result(Some(transition)))
+        let selection = TransformSelection::new(vec![subject])?;
+        let transition = self.commit_transform(&selection, &[changes], self.frame)?;
+        Ok(self.result(transition))
     }
 
     pub(super) fn nudge_selection(
@@ -952,6 +1155,16 @@ impl EditorSession {
         let changes = selection
             .edits(&motion, HandleKind::Move)
             .ok_or_else(|| refused("the selection cannot be moved"))?;
+        let transition = self.commit_transform(&selection, &changes, frame)?;
+        Ok(self.result(transition))
+    }
+
+    fn commit_transform(
+        &mut self,
+        selection: &TransformSelection,
+        changes: &[Vec<Edit>],
+        frame: u32,
+    ) -> Result<Option<(Frame, RevisionChange)>, EditorError> {
         let draft = Self::transformed(
             &self.working,
             selection
@@ -960,15 +1173,21 @@ impl EditorSession {
                 .zip(changes.iter().map(Vec::as_slice)),
         )?;
         if draft == self.working {
-            return Ok(self.result(None));
+            return Ok(None);
         }
         let before = Arc::clone(&self.working);
+        let values = selection
+            .history(changes)
+            .expect("transform edits have undo values");
+        let sites = values
+            .transform_sites()
+            .expect("only transform fields were written");
         let previous_frame = std::mem::replace(&mut self.frame, frame);
         let transition = self
-            .install_edit(draft)
+            .install_artwork_edit(draft, &sites)
             .inspect_err(|_| self.frame = previous_frame)?;
-        self.remember_values(before, selection.history(changes));
-        Ok(self.result(Some(transition)))
+        self.remember_values(before, Some(values));
+        Ok(Some(transition))
     }
 }
 

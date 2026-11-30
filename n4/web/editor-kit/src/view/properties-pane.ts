@@ -2,7 +2,7 @@
 // the type of its property: a number, a pair, a colour, a text or a choice.
 // The pane knows no kind of layer and no file format, so a property the
 // engine adds to its table shows here without a change.
-import type { KeyEasing, LayerProperty, LayerRef, PropertyList, PropertyValue } from '../client/types.ts';
+import { sameEditorTarget, type KeyEasing, type LayerProperty, type LayerRef, type PropertyList, type PropertyValue, type TransformPropertyValues } from '../client/types.ts';
 import {
   easingName, keyAt, keyLeft, labelOf, layoutKey, rgbOf, scrubbed, settable, shownNumber, typedNumber, withAxis, withRgb,
 } from './property-fields.ts';
@@ -11,6 +11,13 @@ import {
 export interface PropertyRun {
   to(value: PropertyValue): void;
   end(): Promise<void>;
+}
+
+/** Values from the active viewport edit or its exact release. */
+export interface PropertyPreview {
+  frame: number;
+  values: TransformPropertyValues[];
+  held: boolean;
 }
 
 /** What the pane needs of a viewer. `mountViewer` returns one as `properties`. */
@@ -22,6 +29,8 @@ export interface PropertySource {
   list(): Promise<PropertyList | undefined>;
   /** The selection, a value or the playhead under a keyed value may have changed. */
   onChange(listener: () => void): () => void;
+  /** Follow a viewport edit without asking for another accepted list. */
+  onPreview?(listener: (preview: PropertyPreview | undefined) => void): () => void;
   /** Give a property a value. A keyed one takes it as a key at the playhead. */
   set(layer: LayerRef, property: string, value: PropertyValue): Promise<void>;
   run(layer: LayerRef, property: string): PropertyRun;
@@ -57,13 +66,16 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   const kind = document.createElement('span');
   kind.className = 'n4-properties-kind';
   header.append(title, kind);
-  const body = document.createElement('div');
+  const body = document.createElement('fieldset');
   body.className = 'n4-properties-list';
   mount.append(header, body);
 
   let key: string | undefined;
   let fields = new Map<string, Field>();
   let generation = 0;
+  let accepted: PropertyList | undefined;
+  let preview: PropertyPreview | undefined;
+  let shownValues: Record<string, PropertyValue> | undefined;
   /** Puts back the number a drag began with. Set while a number is dragged. */
   let cancelDrag: (() => void) | undefined;
 
@@ -503,7 +515,34 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     kind.textContent = '';
   }
 
+  function previewFor(list: PropertyList) {
+    const [only] = list.layers;
+    if (!preview || !only || list.layers.length !== 1) return;
+    if (preview.frame !== list.frame && only.properties.some(property => property.state === 'keyed')) return;
+    const target = { kind: 'layer', ...only.layer } as const;
+    return preview.values.find(entry => sameEditorTarget(target, { kind: 'layer', ...entry.layer }))?.values;
+  }
+
+  function showField(property: LayerProperty, list: PropertyList, values?: Record<string, PropertyValue>) {
+    const current = values && Object.hasOwn(values, property.name) ? { ...property, value: values[property.name] } : property;
+    fields.get(property.name)?.show(current, list);
+  }
+
+  function showPreview(next: PropertyPreview | undefined) {
+    preview = next;
+    body.disabled = preview?.held ?? false;
+    if (!accepted || accepted.layers.length !== 1) return;
+    const previous = shownValues;
+    shownValues = previewFor(accepted);
+    for (const property of accepted.layers[0].properties) {
+      if ((previous && Object.hasOwn(previous, property.name)) || (shownValues && Object.hasOwn(shownValues, property.name)))
+        showField(property, accepted, shownValues);
+    }
+  }
+
   function render(list: PropertyList) {
+    accepted = list;
+    shownValues = previewFor(list);
     const listed = list.layers;
     const next = layoutKey(listed);
     const [only] = listed;
@@ -522,14 +561,19 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     const named = only.properties.find(property => property.name === 'name')?.value;
     title.textContent = typeof named === 'string' && named ? named : labelOf(only.kind);
     kind.textContent = labelOf(only.kind);
-    for (const property of only.properties) fields.get(property.name)?.show(property, list);
+    for (const property of only.properties) showField(property, list, shownValues);
   }
 
   async function refresh() {
     const mine = ++generation;
+    const atRequest = preview;
     try {
       const listed = await source.list();
-      if (listed && mine === generation && !signal.aborted) render(listed);
+      if (listed && mine === generation && !signal.aborted) {
+        // The accepted list replaces the exact release at the same time as its fields.
+        if (atRequest && preview === atRequest && !atRequest.held) preview = undefined;
+        render(listed);
+      }
     } catch (error) {
       if (!signal.aborted) onError(error);
     }
@@ -543,12 +587,14 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     cancelDrag();
   }, { capture: true, signal });
   const unsubscribe = source.onChange(() => { void refresh(); });
+  const unsubscribePreview = source.onPreview?.(showPreview);
   void refresh();
   return {
     refresh,
     dispose() {
       abort.abort();
       unsubscribe();
+      unsubscribePreview?.();
       mount.replaceChildren();
     },
   };

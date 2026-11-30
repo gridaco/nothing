@@ -7,10 +7,11 @@ mod properties;
 mod remove;
 mod selection;
 pub mod transform;
+mod transform_preview;
 mod viewport;
 
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
-pub use handles::{Handle, HandleKind, TransformState};
+pub use handles::{Handle, HandleKind, TransformPropertyValues, TransformState};
 pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
 pub use properties::{KeyState, LayerProperties, PropertyList, PropertyState};
 pub use viewport::{Input as ViewportInput, State as ViewportGestureState};
@@ -30,7 +31,7 @@ use anyhow::{Context, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -350,9 +351,17 @@ pub enum EditorCommand {
         #[serde(default)]
         points: Vec<[u32; 2]>,
     },
+    TransformPreview {
+        revision: u64,
+        frame: u32,
+        gesture: u64,
+        sequence: u64,
+        #[serde(default)]
+        points: Vec<[u32; 2]>,
+    },
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct EditorError {
     pub code: &'static str,
     pub message: String,
@@ -488,6 +497,11 @@ pub struct SourceAddress {
 struct EditResult {
     state: EditorState,
     change: Option<RevisionChange>,
+    /// The exact terminal transform values for the new accepted revision.
+    #[serde(rename = "transformValues", skip_serializing_if = "Vec::is_empty")]
+    transform_values: Vec<TransformPropertyValues>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    picture_trace: Option<crate::RenderTrace>,
     /// What a drop added.
     #[serde(skip_serializing_if = "Option::is_none")]
     placed: Option<Landing>,
@@ -758,6 +772,7 @@ pub struct EditorSession {
     measurement: Option<viewport::MeasureTo>,
     placement_move: Option<PlacementMove>,
     transform: Option<handles::TransformGesture>,
+    preview_work: Option<handles::PreviewWork>,
     handle: Option<Handle>,
     /// Where the pointer last was: the frame, the point and the size of a screen pixel.
     pointer: Option<(u32, [f64; 2], Option<f64>)>,
@@ -814,6 +829,7 @@ impl EditorSession {
             measurement: None,
             placement_move: None,
             transform: None,
+            preview_work: None,
             handle: None,
             pointer: None,
             media_cache: Default::default(),
@@ -849,7 +865,10 @@ impl EditorSession {
             hover: self.hover.as_ref().map(|(_, layer)| layer.clone()),
             hud,
             placement_move: self.placement_move.as_ref().map(|m| m.state.clone()),
-            transform: self.transform.as_ref().map(|gesture| gesture.state.clone()),
+            transform: self
+                .transform
+                .as_ref()
+                .map(handles::TransformGesture::state),
             handle: self.handle.clone(),
             tracks: self.tracks(&self.scope),
             dirty: self.dirty(),
@@ -886,10 +905,23 @@ impl EditorSession {
         self.hud_version
     }
 
-    pub fn set_playhead(&mut self, frame: u32) -> Result<(), EditorError> {
+    /// Validate a playhead change before a host moves the frame transport.
+    pub fn check_playhead(&self, frame: u32) -> Result<(), EditorError> {
         self.frame_in_project(frame)?;
         if self.frame != frame {
             self.no_transform()?;
+        }
+        Ok(())
+    }
+
+    /// Playback would advance the playhead that the held transform uses.
+    pub fn check_playback(&self) -> Result<(), EditorError> {
+        self.no_transform()
+    }
+
+    pub fn set_playhead(&mut self, frame: u32) -> Result<(), EditorError> {
+        self.check_playhead(frame)?;
+        if self.frame != frame {
             self.reset_viewport_input();
             self.frame = frame;
             self.marquee = None;
@@ -1091,6 +1123,10 @@ impl EditorSession {
             self.geometry_assets(),
             frame,
             layer,
+            self.transform
+                .as_ref()
+                .filter(|held| held.frame == frame)
+                .map(|held| &held.pose),
         )
         .map_err(EditorError::operation)
     }
@@ -1417,7 +1453,12 @@ impl EditorSession {
         };
         EditResult {
             state: self.state(),
+            picture_trace: picture
+                .as_ref()
+                .filter(|p| p.trace.artwork_candidate_us.is_some())
+                .map(|p| p.trace.clone()),
             change,
+            transform_values: Vec::new(),
             placed: None,
             notice: None,
             picture,
@@ -1517,6 +1558,11 @@ impl EditorSession {
         let (parked, change) = self
             .viewer
             .accept_candidate(next, change, Some(self.frame))?;
+        self.after_activation(retained, &parked, external);
+        Ok((parked, change))
+    }
+
+    fn after_activation(&mut self, retained: Vec<Target>, parked: &Frame, external: bool) {
         self.frame = parked.trace.request.timeline_frame;
         if self.scope != ROOT && self.inspection().placement(&self.scope).is_none() {
             self.scope = ROOT.into();
@@ -1537,7 +1583,6 @@ impl EditorSession {
         if self.transform.is_none() {
             self.point_handle();
         }
-        Ok((parked, change))
     }
 
     fn install_edit(&mut self, bytes: Draft) -> Result<(Frame, RevisionChange), EditorError> {
@@ -1554,6 +1599,46 @@ impl EditorSession {
             .map_err(EditorError::operation)?;
         self.working = bytes;
         Ok(transition)
+    }
+
+    fn install_artwork_edit(
+        &mut self,
+        bytes: Draft,
+        sites: &BTreeMap<&Path, Vec<&[usize]>>,
+    ) -> Result<(Frame, RevisionChange), EditorError> {
+        let preparing = Instant::now();
+        if self.check_disk().is_err() {
+            return Err(self.disk_conflict());
+        }
+        let candidate = (|| -> anyhow::Result<_> {
+            let snapshot = &self.viewer.snapshot;
+            let document = snapshot.document.with_transformed_artwork(&bytes, sites)?;
+            let inputs = snapshot.inputs.with_saved_authoring(&self.saved_inputs);
+            PreparedSnapshot::artwork_candidate(
+                document,
+                inputs,
+                &self.viewer.snapshot,
+                Some(&self.viewer.prepared),
+            )
+        })();
+        if self.check_disk().is_err() {
+            return Err(self.disk_conflict());
+        }
+        let (change, next) = candidate.map_err(EditorError::operation)?;
+        let artwork_candidate_us = preparing.elapsed().as_micros() as u64;
+        let (mut parked, change) =
+            match self
+                .viewer
+                .accept_artwork_candidate(next, change, Some(self.frame))
+            {
+                Ok(accepted) => accepted,
+                Err(_) if self.check_disk().is_err() => return Err(self.disk_conflict()),
+                Err(error) => return Err(EditorError::operation(error)),
+            };
+        parked.trace.artwork_candidate_us = Some(artwork_candidate_us);
+        self.working = bytes;
+        self.after_activation(self.selections.clone(), &parked, false);
+        Ok((parked, change))
     }
 
     fn toggle_track(
@@ -2057,7 +2142,15 @@ impl EditorSession {
             (None, None) => return Ok(self.result(None)),
         };
         let previous = Arc::clone(&self.working);
-        let transition = match self.install_edit(draft) {
+        let sites = step
+            .values
+            .as_ref()
+            .and_then(|values| values.transform_sites());
+        let transition = match sites {
+            Some(sites) => self.install_artwork_edit(draft, &sites),
+            None => self.install_edit(draft),
+        };
+        let transition = match transition {
             Ok(transition) => transition,
             Err(error) => {
                 let source = if undo { &mut self.undo } else { &mut self.redo };
@@ -2160,7 +2253,7 @@ impl EditorSession {
         let mut notice = None;
         let dropped = |what: &str, why: &str| Some(format!("{what} was dropped: {why}"));
         let outside = "the film changed outside while it was made";
-        let pending = if let Some(gesture) = self.transform.take() {
+        let pending = if let Some(gesture) = self.transform.as_ref() {
             gesture.pending()
         } else if self.placement_move.take().is_some() {
             if dirty {
@@ -2207,6 +2300,9 @@ impl EditorSession {
             .map_err(EditorError::operation)?;
         self.saved = bytes;
         self.working = working;
+        if self.transform.take().is_some() {
+            self.point_handle();
+        }
         self.saved_inputs = inputs;
         self.watch.accepted(&self.saved_inputs);
         // A copy of the film as it was would undo what came from outside.
@@ -2562,7 +2658,7 @@ impl EditorSession {
             }
             EditorCommand::FinishTransform { revision } => {
                 self.check_revision(revision)?;
-                encode(self.finish_transform()?)
+                finish_edit(self.finish_transform()?)
             }
             EditorCommand::CancelTransform { revision } => {
                 self.check_revision(revision)?;
@@ -2711,27 +2807,79 @@ impl EditorSession {
                 frame,
                 points,
             } => {
-                let [width, height] = self.project().size;
-                if points.len() > 64 || points.iter().any(|&[x, y]| x >= width || y >= height) {
+                self.check_picture_points(&points)?;
+                let picture = self.render(revision, frame)?;
+                Ok(picture_sample(&picture, &points))
+            }
+            EditorCommand::TransformPreview {
+                revision,
+                frame,
+                gesture,
+                sequence,
+                points,
+            } => {
+                self.check_picture_points(&points)?;
+                self.check_revision(revision)?;
+                if sequence == 0
+                    || !self.transform_preview_active(revision, frame, gesture)
+                    || self
+                        .transform
+                        .as_ref()
+                        .is_some_and(|held| sequence > held.state.sequence)
+                {
                     return Err(EditorError::new(
-                        "invalidPoint",
-                        "request up to 64 in-bounds output pixels",
+                        "noPreview",
+                        "the requested transform pose is not active",
                     ));
                 }
-                let picture = self.render(revision, frame)?;
-                let pixels = points
-                    .iter()
-                    .map(|&[x, y]| {
-                        let offset = (y as usize * width as usize + x as usize) * 4;
-                        &picture.rgba[offset..offset + 4]
-                    })
-                    .collect::<Vec<_>>();
-                Ok(
-                    json!({"revision": revision, "frame": frame, "size": picture.size, "pixels": pixels}),
-                )
+                let deadline = Instant::now() + Duration::from_secs(30);
+                loop {
+                    if let Some(picture) =
+                        self.take_transform_preview(revision, frame, gesture, sequence - 1)
+                    {
+                        let (sequence, picture) = picture?;
+                        let mut sample = picture_sample(&picture, &points);
+                        sample["gesture"] = json!(gesture);
+                        sample["sequence"] = json!(sequence);
+                        return Ok(sample);
+                    }
+                    if Instant::now() >= deadline {
+                        return Err(EditorError::new(
+                            "operationFailed",
+                            "timed out waiting for the transform preview",
+                        ));
+                    }
+                    thread::sleep(Duration::from_millis(1));
+                }
             }
         }
     }
+
+    fn check_picture_points(&self, points: &[[u32; 2]]) -> Result<(), EditorError> {
+        let [width, height] = self.project().size;
+        if points.len() > 64 || points.iter().any(|&[x, y]| x >= width || y >= height) {
+            return Err(EditorError::new(
+                "invalidPoint",
+                "request up to 64 in-bounds output pixels",
+            ));
+        }
+        Ok(())
+    }
+}
+
+fn picture_sample(picture: &Frame, points: &[[u32; 2]]) -> Value {
+    let [width, _] = picture.size;
+    let pixels = points
+        .iter()
+        .map(|&[x, y]| {
+            let offset = (y as usize * width as usize + x as usize) * 4;
+            &picture.rgba[offset..offset + 4]
+        })
+        .collect::<Vec<_>>();
+    json!({
+        "revision": picture.trace.revision, "frame": picture.trace.request.timeline_frame,
+        "size": picture.size, "pixels": pixels, "trace": picture.trace,
+    })
 }
 
 /// Write a file that is not there yet, whole or not at all.

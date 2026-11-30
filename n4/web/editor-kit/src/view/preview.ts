@@ -1,4 +1,4 @@
-import type { Picture, ViewerBridge, ViewerDocument } from '../client/types.ts';
+import type { Picture, TransformPicture, ViewerBridge, ViewerDocument } from '../client/types.ts';
 
 export function imageData(picture: Picture) {
   const { rgba, width, height } = picture;
@@ -16,7 +16,7 @@ const generations = new WeakMap<ViewerBridge, number>();
 
 /** Coalesces pointer samples and keeps the parked picture available during a skim. */
 export class PreviewController {
-  private present: (picture: Picture) => void;
+  private present: (picture: Picture, tentative?: TransformPicture) => void;
   private wait: () => Promise<void>;
   private bridge: ViewerBridge;
   private revision: number;
@@ -29,11 +29,13 @@ export class PreviewController {
   private skimFrame?: number;
   private parkedFrame?: number;
   private parkedPicture?: Picture;
+  private acceptedPicture?: Picture;
+  private showingTentative = false;
   private playing = false;
   private disposed = false;
 
   constructor(bridge: ViewerBridge, doc: ViewerDocument, events: PreviewEvents,
-              present: (picture: Picture) => void, wait: () => Promise<void>) {
+              present: (picture: Picture, tentative?: TransformPicture) => void, wait: () => Promise<void>) {
     this.bridge = bridge; this.events = events; this.present = present; this.wait = wait;
     this.revision = doc.revision; this.duration = doc.snapshot.duration;
   }
@@ -45,8 +47,25 @@ export class PreviewController {
   }
 
   private draw(picture: Picture) {
+    this.acceptedPicture = picture;
+    this.showingTentative = false;
     this.present(picture);
     this.events.picture(picture.frame, this.playing, picture.revision);
+  }
+
+  /** Temporary pixels leave the accepted picture, timeline and playback untouched. */
+  drawTentative(picture: TransformPicture) {
+    if (this.disposed || this.playing || picture.revision !== this.revision ||
+        this.acceptedPicture?.frame !== picture.frame) return false;
+    this.showingTentative = true;
+    this.present(picture, picture);
+    return true;
+  }
+
+  clearTentative() {
+    if (!this.showingTentative || !this.acceptedPicture || this.disposed) return;
+    this.showingTentative = false;
+    this.present(this.acceptedPicture);
   }
 
   private clampFrame(frame: number) {
@@ -176,6 +195,8 @@ export class PreviewController {
     this.stop(); this.revision = doc.revision; this.duration = doc.snapshot.duration;
     this.parkedFrame = parked?.frame;
     this.parkedPicture = parked;
+    this.acceptedPicture = undefined;
+    this.showingTentative = false;
     if (parked && !this.disposed) this.draw(parked);
   }
 
@@ -183,17 +204,25 @@ export class PreviewController {
     this.disposed = true;
     this.stop();
     this.parkedPicture = undefined;
+    this.acceptedPicture = undefined;
   }
 }
 
 export function mountPreview(canvas: HTMLCanvasElement, bridge: ViewerBridge, doc: ViewerDocument, events: PreviewEvents) {
   const context = canvas.getContext('2d', { alpha: true });
   if (!context) throw new Error('Preview canvas unavailable');
-  return new PreviewController(bridge, doc, events, picture => {
+  return new PreviewController(bridge, doc, events, (picture, tentative) => {
     if (canvas.width !== picture.width) canvas.width = picture.width;
     if (canvas.height !== picture.height) canvas.height = picture.height;
     context.putImageData(imageData(picture), 0, 0);
-    canvas.dataset.frame = String(picture.frame);
-    canvas.dataset.revision = String(picture.revision);
+    if (tentative) {
+      canvas.dataset.previewGesture = String(tentative.gesture);
+      canvas.dataset.previewSequence = String(tentative.sequence);
+    } else {
+      canvas.dataset.frame = String(picture.frame);
+      canvas.dataset.revision = String(picture.revision);
+      delete canvas.dataset.previewGesture;
+      delete canvas.dataset.previewSequence;
+    }
   }, () => new Promise(resolve => requestAnimationFrame(() => resolve())));
 }

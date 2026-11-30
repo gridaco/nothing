@@ -1,8 +1,11 @@
 #![cfg(feature = "host-audio")]
 //! Moving, turning and scaling a layer by its handles, and what that writes.
 
-use anyhow::Result;
-use n4_engine::editor::{EditorCommand, EditorSession, HandleKind, LayerRef, Saving, hud::View};
+use anyhow::{Context, Result};
+use n4_engine::Frame;
+use n4_engine::editor::{
+    EditorCommand, EditorSession, HandleKind, LayerRef, Saving, Target, hud::View,
+};
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -27,7 +30,7 @@ const PLATE: [u8; 3] = [0xff, 0xba, 0x64];
 const GROUND: [u8; 3] = [0x10, 0x20, 0x30];
 
 struct Film {
-    _folder: tempfile::TempDir,
+    folder: tempfile::TempDir,
     card: std::path::PathBuf,
     session: EditorSession,
 }
@@ -43,7 +46,7 @@ fn film_saving(saving: Saving) -> Result<Film> {
     fs::write(&card, CARD)?;
     let session = EditorSession::open_saving(folder.path(), saving)?;
     Ok(Film {
-        _folder: folder,
+        folder,
         card,
         session,
     })
@@ -84,6 +87,28 @@ impl Film {
         })?)
     }
 
+    fn preview(&mut self) -> Result<Frame> {
+        let revision = self.revision();
+        let held = self
+            .session
+            .state()
+            .transform
+            .context("no held transform")?;
+        self.session.dispatch(EditorCommand::TransformPreview {
+            revision,
+            frame: 0,
+            gesture: held.gesture,
+            sequence: held.sequence,
+            points: Vec::new(),
+        })?;
+        let (sequence, picture) = self
+            .session
+            .take_transform_preview(revision, 0, held.gesture, held.sequence - 1)
+            .context("no rendered transform")??;
+        assert_eq!(sequence, held.sequence);
+        Ok(picture)
+    }
+
     fn handle(&mut self, point: [f64; 2], pixel: Option<f64>) -> Result<Value> {
         let reply = self.session.dispatch(EditorCommand::HandleAt {
             revision: self.revision(),
@@ -108,8 +133,7 @@ impl Film {
     /// The colour of the picture at a pixel.
     fn colour(&mut self, x: usize, y: usize) -> Result<[u8; 3]> {
         let frame = self.session.render(self.revision(), 0)?;
-        let at = (y * 320 + x) * 4;
-        Ok([frame.rgba[at], frame.rgba[at + 1], frame.rgba[at + 2]])
+        Ok(colour(&frame, x, y))
     }
 
     /// The text the working edit holds for the card, by saving it.
@@ -119,6 +143,11 @@ impl Film {
         })?;
         Ok(fs::read_to_string(&self.card)?)
     }
+}
+
+fn colour(frame: &Frame, x: usize, y: usize) -> [u8; 3] {
+    let at = (y * frame.size[0] as usize + x) * 4;
+    frame.rgba[at..at + 3].try_into().unwrap()
 }
 
 /// A position is carried to the painter in single precision.
@@ -144,6 +173,8 @@ fn after(edit: [[f64; 3]; 2], first: [[f64; 3]; 2]) -> [[f64; 3]; 2] {
 fn a_drag_moves_a_layer_and_writes_only_its_position() -> Result<()> {
     let mut film = film()?;
     assert_eq!(film.colour(60, 50)?, PLATE);
+    let revision = film.revision();
+    let baseline = film.session.render(revision, 0)?;
     // Pressing on a layer that is not selected selects it and holds it.
     let held = film.begin([60., 50.], Some(1.))?;
     assert_eq!(held["selection"]["layers"], json!([0]));
@@ -160,19 +191,30 @@ fn a_drag_moves_a_layer_and_writes_only_its_position() -> Result<()> {
 
     let step = film.update([72.4, 61.], false)?;
     assert_eq!(step["state"]["selection"]["layers"], json!([0]));
+    assert_eq!(step["state"]["revision"], revision);
+    assert_eq!(step["change"], Value::Null);
+    let values = json!([{"layer": layer(&[0]), "values": {"position": [52.4, 41.]}}]);
+    assert_eq!(step["state"]["transform"]["previewValues"], values);
     near(film.rows(&[0])?, [[1., 0., 52.4], [0., 1., 41.]]);
-    assert_eq!(film.colour(45, 35)?, GROUND);
-    assert_eq!(film.colour(125, 75)?, PLATE);
+    let preview = film.preview()?;
+    assert_eq!(preview.trace.worker, baseline.trace.worker);
+    assert_eq!(colour(&preview, 45, 35), GROUND);
+    assert_eq!(colour(&preview, 125, 75), PLATE);
+    assert_eq!(film.colour(45, 35)?, PLATE);
+    assert_eq!(film.colour(125, 75)?, GROUND);
     // With the constraint the move keeps to its longer axis.
     film.update([72.4, 61.], true)?;
     near(film.rows(&[0])?, [[1., 0., 52.4], [0., 1., 30.]]);
     film.update([72.4, 61.], false)?;
     let done = film.finish()?;
-    assert_eq!(done["transform"], Value::Null);
-    assert_eq!(done["canUndo"], true);
-    assert_eq!(done["dirty"], false);
+    assert_eq!(done["state"]["transform"], Value::Null);
+    assert_eq!(done["transformValues"], values);
+    assert_eq!(done["state"]["canUndo"], true);
+    assert_eq!(done["state"]["dirty"], false);
+    assert_eq!(done["change"]["fromRevision"], revision);
+    assert_eq!(film.revision(), revision + 1);
     // The pointer is still over the layer it let go of, where a press would move it again.
-    assert_eq!(done["handle"]["kind"], "move");
+    assert_eq!(done["state"]["handle"]["kind"], "move");
     // The gesture is written when it is let go, and the file differs by that one value.
     assert_eq!(
         fs::read_to_string(&film.card)?,
@@ -182,6 +224,17 @@ fn a_drag_moves_a_layer_and_writes_only_its_position() -> Result<()> {
         film.saved()?,
         CARD.replace(r#"position="40 30""#, r#"position="52.4 41""#)
     );
+    let accepted = film.session.render(film.revision(), 0)?;
+    let mut fresh = EditorSession::open(film.folder.path())?;
+    assert_eq!(accepted.trace.worker, baseline.trace.worker);
+    assert!(
+        accepted.rgba == preview.rgba,
+        "the tentative render differs from commit"
+    );
+    assert!(
+        accepted.rgba == fresh.render(0, 0)?.rgba,
+        "the committed render differs from a fresh open"
+    );
 
     // One gesture is one step of history.
     film.session.dispatch(EditorCommand::Undo {
@@ -190,24 +243,132 @@ fn a_drag_moves_a_layer_and_writes_only_its_position() -> Result<()> {
     assert_eq!(film.colour(60, 50)?, PLATE);
     assert_eq!(film.session.state().can_undo, false);
     assert_eq!(film.saved()?, CARD);
+    let revision = film.revision();
+    let undone = film.session.render(revision, 0)?;
+    assert_eq!(undone.trace.worker, baseline.trace.worker);
+    assert!(
+        undone.rgba == baseline.rgba,
+        "undo did not restore the picture"
+    );
 
     // A drag that returns to where it began changes nothing and leaves no history.
     film.begin([60., 50.], Some(1.))?;
     film.update([90., 90.], false)?;
-    film.update([60., 50.], false)?;
+    let back = film.update([60., 50.], false)?;
+    assert!(back["state"]["transform"].get("previewValues").is_none());
     let done = film.finish()?;
-    assert_eq!(done["canUndo"], false);
-    assert_eq!(done["dirty"], false);
+    assert_eq!(done["state"]["canUndo"], false);
+    assert_eq!(done["state"]["dirty"], false);
+    assert_eq!(done["change"], Value::Null);
+    assert!(done.get("transformValues").is_none());
+    assert_eq!(film.revision(), revision);
 
     // A cancelled drag puts the layer back.
     film.begin([60., 50.], Some(1.))?;
     film.update([10., 10.], false)?;
-    assert_eq!(film.colour(60, 50)?, GROUND);
+    assert_eq!(colour(&film.preview()?, 60, 50), GROUND);
     film.session.dispatch(EditorCommand::CancelTransform {
         revision: film.revision(),
     })?;
     assert_eq!(film.colour(60, 50)?, PLATE);
+    assert_eq!(film.revision(), revision);
     assert_eq!(film.session.state().dirty, false);
+    Ok(())
+}
+
+#[test]
+fn an_anchored_label_moves_its_follower_and_rejects_fractional_layout() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    fs::write(folder.path().join("composition.n4"), INDEX)?;
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/fonts/N4GridSans.generated.ttf"),
+        folder.path().join("fixture.ttf"),
+    )?;
+    let card = folder.path().join("card.xml");
+    let source = r##"<sequence background="#102030">
+  <text name="Anchor" position="48 48" font="fixture.ttf" width="150" size="24" fill="#ffba64">
+    <copy>VENUE</copy>
+  </text>
+  <transform-group position="12 -8">
+    <text-anchor target="Anchor" point="last-line-right-baseline"/>
+    <rect width="8" height="8" fill="#00ff00"/>
+  </transform-group>
+</sequence>
+"##;
+    fs::write(&card, source)?;
+    let session = EditorSession::open(folder.path())?;
+    let mut film = Film {
+        folder,
+        card,
+        session,
+    };
+    let selected = film.session.dispatch(EditorCommand::Select {
+        revision: 0,
+        target: Some(Target::Layer { layer: layer(&[0]) }),
+        targets: None,
+    })?;
+    let quad: [[f64; 2]; 4] = serde_json::from_value(selected["hud"]["compositionQuad"].clone())?;
+    let press = [
+        quad[0][0].midpoint(quad[2][0]),
+        quad[0][1].midpoint(quad[2][1]),
+    ];
+    let follower_pixel = |frame: &Frame| -> Result<[usize; 2]> {
+        let index = frame
+            .rgba
+            .chunks_exact(4)
+            .position(|rgba| rgba == [0, 255, 0, 255])
+            .context("no solid follower pixel")?;
+        let width = frame.size[0] as usize;
+        Ok([index % width, index / width])
+    };
+    let baseline = film.session.render(0, 0)?;
+    let [x, y] = follower_pixel(&baseline)?;
+    let held = film.begin(press, None)?;
+    assert_eq!(held["transform"]["kind"], "move");
+    let moved = [press[0] + 24., press[1]];
+    film.update(moved, false)?;
+    let preview = film.preview()?;
+    assert_eq!(follower_pixel(&preview)?, [x + 24, y]);
+    assert_eq!(preview.trace.worker, baseline.trace.worker);
+    assert_eq!(fs::read_to_string(&film.card)?, source);
+    film.finish()?;
+    let updated = film.session.render(1, 0)?;
+    let mut fresh = EditorSession::open(film.folder.path())?;
+    assert_eq!(updated.trace.worker, baseline.trace.worker);
+    assert!(
+        updated.rgba == preview.rgba,
+        "the follower shifted on commit"
+    );
+    assert!(
+        updated.rgba == fresh.render(0, 0)?.rgba,
+        "the follower shifted after reopening the film"
+    );
+    let saved = source.replace("48 48", "72 48");
+    assert_eq!(fs::read_to_string(&film.card)?, saved);
+
+    film.begin(moved, None)?;
+    let error = film.update([moved[0] + 0.5, moved[1]], false).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("needs a fixed local layout"),
+        "{error:#}"
+    );
+    film.session
+        .dispatch(EditorCommand::CancelTransform { revision: 1 })?;
+    let error = film
+        .session
+        .dispatch(EditorCommand::NudgeSelection {
+            revision: 1,
+            frame: 0,
+            delta: [0.5, 0.],
+        })
+        .unwrap_err();
+    assert!(
+        error.message.contains("needs a fixed local layout"),
+        "{error:?}"
+    );
+    assert_eq!(film.revision(), 1);
+    assert!(film.session.render(1, 0)?.rgba == updated.rgba);
+    assert_eq!(fs::read_to_string(&film.card)?, saved);
     Ok(())
 }
 
@@ -276,7 +437,9 @@ fn the_pointer_holds_a_side_a_corner_the_layer_or_a_turn() -> Result<()> {
     assert_eq!(keyed["selection"]["layers"], json!([2]));
     assert_eq!(keyed["transform"]["kind"], "move");
     film.update([20., 155.], false)?;
+    let preview = film.preview()?;
     film.finish()?;
+    assert!(film.session.render(film.revision(), 0)?.rgba == preview.rgba);
     assert_eq!(
         film.saved()?,
         CARD.replace(
@@ -385,9 +548,11 @@ fn a_turn_and_a_scale_write_the_values_they_change() -> Result<()> {
     // Pulled through the left side, the plate is mirrored about that side.
     film.update([-3., 50.], false)?;
     near(film.rows(&[0])?, [[-0.5, 0., 38.5], [0., 1., 30.]]);
-    assert_eq!(film.colour(30, 50)?, PLATE);
-    assert_eq!(film.colour(50, 50)?, GROUND);
+    let preview = film.preview()?;
+    assert_eq!(colour(&preview, 30, 50), PLATE);
+    assert_eq!(colour(&preview, 50, 50), GROUND);
     film.finish()?;
+    assert!(film.session.render(film.revision(), 0)?.rgba == preview.rgba);
     assert_eq!(
         film.saved()?,
         CARD.replace(r#"position="40 30""#, r#"position="38.5 30""#)
@@ -406,6 +571,52 @@ fn a_turn_and_a_scale_write_the_values_they_change() -> Result<()> {
     near(film.rows(&[0])?, [[1.5, 0., 40.5], [0., 1.5, 30.5]]);
     film.finish()?;
     assert!(film.saved()?.contains(r#"scale="1.5"/>"#));
+    Ok(())
+}
+
+#[test]
+fn a_rotation_batch_counts_changed_poses_and_commits_the_terminal_orientation() -> Result<()> {
+    let mut film = film()?;
+    film.begin([60., 50.], Some(1.))?;
+    film.finish()?;
+    let pivot = [40., 30.];
+    let from = [132., 82.];
+    let point = |degrees: f64| {
+        let [dx, dy] = [from[0] - pivot[0], from[1] - pivot[1]];
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        [
+            pivot[0] + cos * dx - sin * dy,
+            pivot[1] + sin * dx + cos * dy,
+        ]
+    };
+    let mut input = |fields: Value| -> Result<Value> {
+        let mut request = json!({
+            "op":"viewportInput", "revision":film.revision(), "frame":0, "pointer":1,
+        });
+        request
+            .as_object_mut()
+            .unwrap()
+            .extend(fields.as_object().unwrap().clone());
+        Ok(film.session.dispatch(serde_json::from_value(request)?)?)
+    };
+    let down = input(json!({"phase":"down", "point":from, "pixel":1, "time":0}))?;
+    assert_eq!(down["state"]["transform"]["kind"], "rotate");
+    let samples = [100., 200.].map(|angle| json!({"point":point(angle)}));
+    let moved =
+        input(json!({"phase":"move", "point":point(300.), "travel":210, "samples":samples}))?;
+    assert_eq!(moved["state"]["transform"]["sequence"], 3);
+    assert_eq!(moved["state"]["revision"], 0);
+    assert_eq!(
+        moved["state"]["transform"]["previewValues"][0]["values"]["rotation"],
+        -60.
+    );
+    let done = input(json!({
+        "phase":"up", "point":point(400.), "travel":210, "time":100,
+    }))?;
+    assert_eq!(done["change"]["fromRevision"], 0);
+    assert_eq!(done["state"]["revision"], 1);
+    assert_eq!(done["transformValues"][0]["values"]["rotation"], 40.);
+    assert!(film.saved()?.contains(r#"rotation="40""#));
     Ok(())
 }
 
@@ -449,6 +660,58 @@ fn an_edit_in_the_picture_lands_on_the_matrix_asked_for_under_a_turned_scaled_gr
         revision: film.revision(),
     })?;
     assert_eq!(film.rows(&[1, 0])?, before);
+    Ok(())
+}
+
+#[test]
+fn a_child_drag_updates_its_groups_tentative_bounds() -> Result<()> {
+    let mut film = film()?;
+    let group = |film: &mut Film| {
+        film.session.dispatch(EditorCommand::LayerGeometry {
+            revision: film.revision(),
+            frame: 0,
+            layer: layer(&[1]),
+        })
+    };
+    let accepted = group(&mut film)?;
+    film.session.dispatch(EditorCommand::Select {
+        revision: film.revision(),
+        target: Some(Target::Layer {
+            layer: layer(&[1, 0]),
+        }),
+        targets: None,
+    })?;
+    let rows = film.rows(&[1, 0])?;
+    let [x, y] = rows.map(|[a, b, c]| a * 10. + b * 5. + c);
+    let held = film.begin([x, y], Some(0.25))?;
+    assert_eq!(held["transform"]["kind"], "move");
+    film.update([x + 16., y + 7.], false)?;
+    let preview = group(&mut film)?;
+    assert_ne!(preview["localBounds"], accepted["localBounds"]);
+    film.finish()?;
+    assert_eq!(group(&mut film)?, preview);
+    Ok(())
+}
+
+#[test]
+fn an_autosaving_release_rebases_on_a_file_the_watcher_has_not_read() -> Result<()> {
+    let mut film = film()?;
+    film.begin([60., 50.], Some(1.))?;
+    film.update([72., 61.], false)?;
+    let outside = CARD.replace("#ffba64", "#975b48");
+    fs::write(&film.card, &outside)?;
+
+    let released = film.finish()?;
+    assert!(released["state"]["transform"].is_null());
+    assert_eq!(released["state"]["revision"], 1);
+    assert_eq!(released["state"]["canUndo"], true);
+    assert_eq!(film.saved()?, outside.replace("40 30", "52 41"));
+
+    film.session.dispatch(EditorCommand::Undo {
+        revision: film.revision(),
+    })?;
+    assert_eq!(film.saved()?, outside);
+    assert!(!film.session.state().can_undo);
     Ok(())
 }
 

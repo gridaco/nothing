@@ -6,8 +6,9 @@ use crate::{
     Project,
     graphics::{Content, Graphic, SampleTime, uses_footage},
     inspect::{Inspection, Placement},
+    project::transform_patch::TransformPatch,
     project_watch::InputOwner,
-    render::{LayerSample, affine::LayerSpace, sample_layer},
+    render::{LayerSample, affine::LayerSpace, sample_layer, sample_layer_with_transform},
 };
 use anyhow::{Context, Result, ensure};
 use coverage::{
@@ -292,6 +293,7 @@ pub(super) fn resolve(
     assets: GeometryAssets<'_>,
     frame: u32,
     target: &LayerRef,
+    pose: Option<&TransformPatch>,
 ) -> Result<LayerGeometry> {
     ensure!(frame < inspection.duration, "frame outside project");
     ensure!(
@@ -325,9 +327,12 @@ pub(super) fn resolve(
     let mut clips = Vec::new();
     let mut uncertain = false;
     let (last, parents) = target.layers.split_last().unwrap();
-    for &index in parents {
+    let pose = pose.zip(placement.owner);
+    for (depth, &index) in parents.iter().enumerate() {
         let layer = &siblings[index];
-        let Some(sample) = sample_layer(layer, space, clock, 0.) else {
+        let Some(sample) =
+            sample_geometry_layer(layer, space, clock, pose, &target.layers[..=depth])
+        else {
             return Ok(view);
         };
         if sample.opacity == 0. {
@@ -352,7 +357,7 @@ pub(super) fn resolve(
         space = sample.space;
     }
     let layer = &siblings[*last];
-    let Some(sample) = sample_layer(layer, space, clock, 0.) else {
+    let Some(sample) = sample_geometry_layer(layer, space, clock, pose, &target.layers) else {
         return Ok(view);
     };
     let Some(content) = content_in_scope(layer, sample.frame, scope_clock) else {
@@ -386,6 +391,7 @@ pub(super) fn resolve(
         ) =>
         {
             let mut extents = None;
+            let mut address = pose.map(|_| target.layers.clone()).unwrap_or_default();
             if !collect_group_bounds(
                 children(layer),
                 &sample,
@@ -393,6 +399,8 @@ pub(super) fn resolve(
                 scope_clock,
                 assets,
                 &mut extents,
+                pose,
+                &mut address,
             )? {
                 view.visibility = Visibility::Indeterminate;
                 return Ok(view);
@@ -445,6 +453,17 @@ pub(super) fn resolve(
     Ok(view)
 }
 
+fn sample_geometry_layer(
+    layer: &Graphic,
+    parent: LayerSpace,
+    parent_frame: u32,
+    pose: Option<(&TransformPatch, InputOwner)>,
+    address: &[usize],
+) -> Option<LayerSample> {
+    let transform = pose.and_then(|(pose, owner)| pose.layer_transform(layer, owner, address));
+    sample_layer_with_transform(layer, parent, parent_frame, 0., transform)
+}
+
 fn collect_group_bounds(
     layers: &[Graphic],
     group: &LayerSample,
@@ -452,9 +471,20 @@ fn collect_group_bounds(
     scope_clock: u32,
     assets: GeometryAssets<'_>,
     extents: &mut Option<Bounds>,
+    pose: Option<(&TransformPatch, InputOwner)>,
+    address: &mut Vec<usize>,
 ) -> Result<bool> {
-    for layer in layers {
-        let Some(sample) = sample_layer(layer, group.space, group.frame, 0.) else {
+    if pose.is_some() {
+        address.push(0);
+    }
+    for (index, layer) in layers.iter().enumerate() {
+        if pose.is_some() {
+            *address
+                .last_mut()
+                .expect("address includes the current layer") = index;
+        }
+        let Some(sample) = sample_geometry_layer(layer, group.space, group.frame, pose, address)
+        else {
             continue;
         };
         if sample.opacity == 0. {
@@ -472,6 +502,8 @@ fn collect_group_bounds(
                     scope_clock,
                     assets,
                     extents,
+                    pose,
+                    address,
                 )? {
                     return Ok(false);
                 }
@@ -487,6 +519,9 @@ fn collect_group_bounds(
                 }
             }
         }
+    }
+    if pose.is_some() {
+        address.pop();
     }
     Ok(true)
 }
@@ -1096,7 +1131,7 @@ mod tests {
                 occurrence: occurrence.into(),
                 layers: vec![0],
             };
-            let outline = resolve(&project, &inspection, assets, frame, &front)?;
+            let outline = resolve(&project, &inspection, assets, frame, &front, None)?;
             assert_eq!(outline.visibility, Visibility::Visible);
             assert_eq!(
                 outline.local_to_composition,
@@ -1148,6 +1183,7 @@ mod tests {
                 occurrence: "V1:shot@0".into(),
                 layers: vec![1, 0],
             },
+            None,
         )?;
         assert_eq!(inactive.visibility, Visibility::Inactive);
         assert!(inactive.composition_quad.is_none());

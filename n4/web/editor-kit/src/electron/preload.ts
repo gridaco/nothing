@@ -32,6 +32,9 @@ export function exposeViewer(name = 'n4Viewer') {
     pause: g => ipcRenderer.invoke('n4.viewer.pause', g),
     presented: (f, g) => ipcRenderer.invoke('n4.viewer.presented', f, g),
     editor: command => ipcRenderer.invoke('n4.viewer.editor', command),
+    editorPreview: (revision, frame, gesture, after, measure) => ipcRenderer.invoke(
+      'n4.viewer.editorPreview', revision, frame, gesture, after, ...(measure ? [true] : []),
+    ),
     hud: (revision, frame, view) => ipcRenderer.invoke('n4.viewer.hud', revision, frame, ...(view === undefined ? [] : [view])),
     pathForFile: file => webUtils.getPathForFile(file),
     mediaPicture: (source, frame, width) => ipcRenderer.invoke('n4.viewer.mediaPicture', source, frame, width),

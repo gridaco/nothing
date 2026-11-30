@@ -413,6 +413,13 @@ fn the_editor_pipe_nudges_multiple_layers_in_one_revision() -> Result<()> {
     let film = viewport_film()?;
     let mut client = Client::open(film.path())?;
     let revision = client.state()?["revision"].clone();
+    let artwork = film.path().join("card.xml");
+    let sample = |client: &mut Client, revision: &Value| {
+        client.run(
+            json!({"op":"render", "frame":0, "revision":revision, "points":[[20,24],[218,24]]}),
+        )
+    };
+    let parked = sample(&mut client, &revision)?;
     let selected = client.run(json!({
         "op":"select", "revision":revision, "targets":[
             {"kind":"layer", "occurrence":"V1:card@0", "layers":[0]},
@@ -429,16 +436,20 @@ fn the_editor_pipe_nudges_multiple_layers_in_one_revision() -> Result<()> {
     );
     assert_eq!(selected_layers(state), [json!([0]), json!([2])]);
     assert_eq!(
-        fs::read_to_string(film.path().join("card.xml"))?,
+        fs::read_to_string(&artwork)?,
         VIEWPORT_CARD
             .replace("20 20", "21 18")
             .replace("210 20", "211 18"),
     );
+    let updated = sample(&mut client, &state["revision"])?;
+    assert_ne!(updated["pixels"], parked["pixels"]);
+    assert_eq!(updated["trace"]["worker"], parked["trace"]["worker"]);
     let restored = client.run(json!({"op":"undo", "revision":state["revision"]}))?;
     assert_eq!(restored["state"]["canUndo"], false);
+    assert_eq!(fs::read_to_string(artwork)?, VIEWPORT_CARD);
     assert_eq!(
-        fs::read_to_string(film.path().join("card.xml"))?,
-        VIEWPORT_CARD
+        sample(&mut client, &restored["state"]["revision"])?["pixels"],
+        parked["pixels"]
     );
     client.close()
 }
@@ -550,6 +561,12 @@ fn viewport_moves_a_tiny_layer_with_one_undo_and_cancel_restores_it() -> Result<
     let film = viewport_film()?;
     let mut client = Client::open(film.path())?;
     let card = film.path().join("card.xml");
+    let points = json!([[214, 24], [224, 24], [234, 24]]);
+    let ground = json!([16, 32, 48, 255]);
+    let ink = json!([0, 255, 0, 255]);
+    let render = |client: &mut Client, revision: &Value| {
+        client.run(json!({ "op":"render", "revision":revision, "frame":0, "points":points }))
+    };
 
     for (id, cancel) in [(1, true), (2, false)] {
         let down = viewport(
@@ -561,24 +578,35 @@ fn viewport_moves_a_tiny_layer_with_one_undo_and_cancel_restores_it() -> Result<
         )?;
         assert_eq!(selected_layers(&down), [json!([2])]);
         assert_eq!(down["viewportGesture"]["kind"], "pending");
+        let revision = &down["revision"];
+        let parked = render(&mut client, revision)?;
+        assert_eq!(parked["pixels"], json!([ink, ground, ground]));
         let moved = viewport(
             &mut client,
             "move",
             json!({"pointer":id,"point":[224,24],"travel":10}),
         )?;
         assert_eq!(moved["transform"]["kind"], "move");
-        assert_eq!(moved["dirty"], true);
+        assert_eq!(moved["dirty"], false);
+        assert_eq!(moved["revision"], *revision);
+        assert_eq!(moved["canUndo"], false);
         assert_eq!(fs::read_to_string(&card)?, VIEWPORT_CARD);
-        let stale = client.request(json!({
-            "op":"viewportInput","revision":down["revision"],"frame":0,
-            "phase":"move","pointer":id,"point":[230,24],"travel":16
-        }))?;
-        assert_eq!(stale["error"]["code"], "staleRevision");
+        let preview = json!({
+            "op":"transformPreview", "revision":revision, "frame":0, "points":points,
+            "gesture":moved["transform"]["gesture"], "sequence":moved["transform"]["sequence"]
+        });
+        let live = client.run(preview.clone())?;
+        assert_eq!(live["pixels"], json!([ground, ink, ground]));
+        assert_eq!(live["trace"]["worker"], parked["trace"]["worker"]);
+        assert_eq!(render(&mut client, revision)?["pixels"], parked["pixels"]);
 
         if cancel {
             let state = viewport(&mut client, "cancel", json!({"pointer":id}))?;
             assert_eq!(state["dirty"], false);
             assert_eq!(state["canUndo"], false);
+            assert_eq!(state["revision"], *revision);
+            assert_eq!(client.request(preview)?["error"]["code"], "noPreview");
+            assert_eq!(render(&mut client, revision)?["pixels"], parked["pixels"]);
             assert_eq!(fs::read_to_string(&card)?, VIEWPORT_CARD);
         } else {
             let state = viewport(
@@ -591,6 +619,11 @@ fn viewport_moves_a_tiny_layer_with_one_undo_and_cancel_restores_it() -> Result<
             assert_eq!(state["transform"], Value::Null);
             assert_eq!(state["dirty"], false);
             assert_eq!(state["canUndo"], true);
+            assert_eq!(state["revision"], revision.as_u64().unwrap() + 1);
+            let accepted = render(&mut client, &state["revision"])?;
+            assert_eq!(accepted["pixels"], json!([ground, ground, ink]));
+            assert_eq!(accepted["trace"]["worker"], parked["trace"]["worker"]);
+            assert_eq!(client.request(preview)?["error"]["code"], "staleRevision");
             assert_eq!(
                 fs::read_to_string(&card)?,
                 VIEWPORT_CARD.replace("210 20", "230 20")
@@ -614,7 +647,8 @@ fn viewport_moves_a_tiny_layer_with_one_undo_and_cancel_restores_it() -> Result<
         json!({"pointer":3,"point":[224,24],"travel":10}),
     )?;
     let ended = client.run(json!({"op":"finishTransform","revision":active["revision"]}))?;
-    assert_eq!(ended["viewportGesture"], Value::Null);
+    assert_eq!(ended["state"]["viewportGesture"], Value::Null);
+    assert_eq!(ended["change"]["fromRevision"], active["revision"]);
     let next = viewport_tap(&mut client, 4, [35, 35], 2000, false, false)?;
     assert_eq!(selected_layers(&next), [json!([0])]);
     client.close()

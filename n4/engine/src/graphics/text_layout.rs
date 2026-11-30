@@ -218,6 +218,14 @@ impl TextAnchor {
             position: None,
         }
     }
+
+    pub(crate) fn resolved_position(&self) -> Option<[i32; 2]> {
+        self.position
+    }
+
+    pub(crate) fn resolved_position_mut(&mut self) -> Option<&mut [i32; 2]> {
+        self.position.as_mut()
+    }
 }
 
 // Authoring identity is stable before and after native layout preparation.
@@ -241,6 +249,17 @@ impl Graphic {
             .and_then(|a| a.position)
             .unwrap_or(self.position)
     }
+
+    pub(crate) fn has_fixed_anchor_layout(&self) -> bool {
+        self.text_anchor.is_none()
+            && self.type_on.is_none()
+            && self.transform.is_none_or(|t| t.is_identity())
+            && self
+                .motion
+                .iter()
+                .all(|k| k.x == 0. && k.y == 0. && k.scale == 1.)
+            && self.channels.as_ref().is_none_or(|c| !c.has_spatial())
+    }
 }
 
 fn target<'a>(layers: &'a [Graphic], name: &str) -> Result<&'a Graphic> {
@@ -258,14 +277,7 @@ fn target<'a>(layers: &'a [Graphic], name: &str) -> Result<&'a Graphic> {
         "text anchor target {name} must be a label"
     );
     ensure!(
-        label.text_anchor.is_none()
-            && label.type_on.is_none()
-            && label.transform.is_none_or(|t| t.is_identity())
-            && label
-                .motion
-                .iter()
-                .all(|k| k.x == 0. && k.y == 0. && k.scale == 1.)
-            && label.channels.as_ref().is_none_or(|c| !c.has_spatial()),
+        label.has_fixed_anchor_layout(),
         "text anchor target {name} needs a fixed local layout; place shared motion on its parent"
     );
     Ok(label)

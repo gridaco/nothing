@@ -10,6 +10,7 @@ use crate::{
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
     inspect::Inspection,
     preview::{ClipThumbnails, Filmstrip, Thumbnail},
+    project::{TransformedArtwork, transform_patch::TransformPatch},
     project_watch::ProjectInputs,
     transport::{ComposedFrameCache, ExportJob, FrameCacheStats, Transport},
 };
@@ -19,6 +20,7 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
+        mpsc,
     },
     thread,
     time::Duration,
@@ -86,9 +88,56 @@ pub struct PreparedSnapshot {
     pub sound: PreparedSound,
 }
 
+/// State prepared for acceptance before choosing a transport.
+pub(crate) struct RevisionCandidate {
+    snapshot: Arc<ProjectSnapshot>,
+    inspection: Inspection,
+    sound: PreparedSound,
+    uses_accepted_resources: bool,
+}
+
+impl RevisionCandidate {
+    fn prepare(
+        snapshot: Arc<ProjectSnapshot>,
+        reusable_sound: Option<PreparedSound>,
+        uses_accepted_resources: bool,
+    ) -> Result<Self> {
+        let inspect = || {
+            let inspection = snapshot.document.inspection()?;
+            let sound = match reusable_sound {
+                Some(sound) => sound,
+                None => snapshot.prepare_sound()?,
+            };
+            Ok::<_, anyhow::Error>((inspection, sound))
+        };
+        let (inspection, sound) =
+            inspect().map_err(|error| error.context(snapshot.inputs.clone()))?;
+        Ok(Self {
+            snapshot,
+            inspection,
+            sound,
+            uses_accepted_resources,
+        })
+    }
+
+    fn open_transport(self) -> Result<PreparedSnapshot> {
+        let transport = self
+            .snapshot
+            .open_transport()
+            .map_err(|error| error.context(self.snapshot.inputs.clone()))?;
+        Ok(PreparedSnapshot {
+            snapshot: self.snapshot,
+            inspection: self.inspection,
+            sound: self.sound,
+            transport,
+        })
+    }
+}
+
 impl PreparedSnapshot {
     pub fn load(path: &Path, revision: u64) -> Result<Self> {
-        Self::prepare(ProjectSnapshot::load(path, revision)?, None)
+        RevisionCandidate::prepare(ProjectSnapshot::load(path, revision)?, None, false)?
+            .open_transport()
     }
 
     pub fn reload(
@@ -101,11 +150,38 @@ impl PreparedSnapshot {
     }
 
     pub(crate) fn candidate(
-        mut document: AuthoringDocument,
+        document: AuthoringDocument,
         inputs: ProjectInputs,
         previous: &ProjectSnapshot,
         previous_sound: Option<&PreparedSound>,
     ) -> Result<(RevisionChange, Self)> {
+        let (change, next) =
+            Self::prepare_candidate(document, inputs, previous, previous_sound, false)?;
+        Ok((change, next.open_transport()?))
+    }
+
+    pub(crate) fn artwork_candidate(
+        document: TransformedArtwork,
+        inputs: ProjectInputs,
+        previous: &ProjectSnapshot,
+        previous_sound: Option<&PreparedSound>,
+    ) -> Result<(RevisionChange, RevisionCandidate)> {
+        Self::prepare_candidate(
+            document.into_document(),
+            inputs,
+            previous,
+            previous_sound,
+            true,
+        )
+    }
+
+    fn prepare_candidate(
+        mut document: AuthoringDocument,
+        inputs: ProjectInputs,
+        previous: &ProjectSnapshot,
+        previous_sound: Option<&PreparedSound>,
+        try_warm: bool,
+    ) -> Result<(RevisionChange, RevisionCandidate)> {
         let change = RevisionChange::between(
             previous.revision,
             &previous.document,
@@ -116,12 +192,24 @@ impl PreparedSnapshot {
         let sound = previous_sound
             .filter(|_| change.damage.audio.is_empty())
             .cloned();
-        let raster_assets = PreparedRasterAssets::prepare(
-            &document.project,
-            Some((&previous.raster_assets, &previous.inputs)),
-            &inputs,
-        )
-        .map_err(|error| error.context(inputs.clone()))?;
+        let uses_accepted_resources = try_warm
+            && change.damage.audio.is_empty()
+            && inputs.observed()
+            && previous.inputs.observed()
+            && inputs.changed_resources(&previous.inputs).is_empty()
+            && previous.inputs.changed_resources(&inputs).is_empty();
+        let raster_assets = if uses_accepted_resources {
+            Arc::clone(&previous.raster_assets)
+        } else {
+            Arc::new(
+                PreparedRasterAssets::prepare(
+                    &document.project,
+                    Some((&previous.raster_assets, &previous.inputs)),
+                    &inputs,
+                )
+                .map_err(|error| error.context(inputs.clone()))?,
+            )
+        };
         let text_layouts = PreparedTextLayouts::prepare(
             &mut document.project,
             Some((&previous.text_layouts, &previous.inputs)),
@@ -132,34 +220,14 @@ impl PreparedSnapshot {
             document,
             inputs,
             revision: change.to_revision,
-            raster_assets: Arc::new(raster_assets),
+            raster_assets,
             text_layouts: Arc::new(text_layouts),
             audio_preparations: Arc::clone(&previous.audio_preparations),
         });
-        Ok((change, Self::prepare(snapshot, sound)?))
-    }
-
-    fn prepare(
-        snapshot: Arc<ProjectSnapshot>,
-        reusable_sound: Option<PreparedSound>,
-    ) -> Result<Self> {
-        let prepare = || -> Result<_> {
-            let inspection = snapshot.document.inspection()?;
-            let sound = match reusable_sound {
-                Some(sound) => sound,
-                None => snapshot.prepare_sound()?,
-            };
-            let transport = snapshot.open_transport()?;
-            Ok((inspection, sound, transport))
-        };
-        let (inspection, sound, transport) =
-            prepare().map_err(|error| error.context(snapshot.inputs.clone()))?;
-        Ok(Self {
-            snapshot,
-            inspection,
-            sound,
-            transport,
-        })
+        Ok((
+            change,
+            RevisionCandidate::prepare(snapshot, sound, uses_accepted_resources)?,
+        ))
     }
 
     /// A fresh render validates the candidate before it can inherit cached pictures.
@@ -336,6 +404,45 @@ impl Viewer {
             clip_thumbnails: None,
         };
         Ok((picture, change))
+    }
+
+    pub(crate) fn accept_artwork_candidate(
+        &mut self,
+        next: RevisionCandidate,
+        change: RevisionChange,
+        desired_frame: Option<u32>,
+    ) -> Result<(Frame, RevisionChange)> {
+        if !next.uses_accepted_resources || !self.controller.artwork_available() {
+            return self.accept_candidate(next.open_transport()?, change, desired_frame);
+        }
+        let cursor = desired_frame
+            .or(self.controller.displayed)
+            .unwrap_or(self.controller.cursor)
+            .min(next.inspection.duration - 1);
+        let picture = self
+            .controller
+            .accept_artwork(
+                next.snapshot.document.project.clone(),
+                next.snapshot.inputs.clone(),
+                change.clone(),
+                cursor,
+            )
+            .map_err(|error| error.context(next.snapshot.inputs.clone()))?;
+        self.snapshot = next.snapshot;
+        self.inspection = next.inspection;
+        self.prepared = next.sound;
+        self.strip = None;
+        self.clip_thumbnails = None;
+        Ok((picture, change))
+    }
+
+    pub(crate) fn request_artwork_preview(
+        &self,
+        patch: TransformPatch,
+        frame: u32,
+    ) -> Result<mpsc::Receiver<Result<Frame>>> {
+        self.controller
+            .request_artwork_preview(self.snapshot.revision, patch, frame)
     }
 
     /// A device is needed only when the user plays. Headless inspection and
@@ -532,6 +639,105 @@ mod tests {
         fs::write(&card, art.replace("#ff0000", "#00ff00"))?;
         let (_, dirty) = viewer.reopen(project, Some(3))?;
         assert!(!another.survives(&dirty, 3));
+        Ok(())
+    }
+    #[test]
+    fn artwork_commit_and_preview_share_worker_and_keep_accepted_pixels_private() -> Result<()> {
+        use crate::{
+            project::{
+                Drafts,
+                transform_patch::{LayerPose, LayerTarget},
+            },
+            project_watch::InputOwner,
+        };
+        let temp = tempfile::tempdir()?;
+        let folder = temp.path();
+        fs::write(
+            folder.join("composition.n4"),
+            "composition fps 24/1 size 32x16\n[0,8) V1 plate\n[0,4) V2 mark\n",
+        )?;
+        fs::write(
+            folder.join("plate.xml"),
+            r##"<sequence background="#000000"/>"##,
+        )?;
+        let mark = folder.join("mark.xml");
+        let original =
+            r##"<sequence><rect position="0 0" width="8" height="8" fill="#ff0000"/></sequence>"##;
+        fs::write(&mark, original)?;
+        let mut viewer = Viewer::open(folder, 0)?;
+        let before = await_picture(|| viewer.poll())?;
+        viewer.seek(6)?;
+        let clean = await_picture(|| viewer.poll())?;
+
+        let target = LayerTarget {
+            owner: InputOwner::Overlay(0),
+            address: vec![0],
+        };
+        let draft = Drafts::from([(
+            mark.clone(),
+            original.replace("0 0", "12 0").into_bytes().into(),
+        )]);
+        let sites = std::collections::BTreeMap::from([(mark.as_path(), vec![&[0][..]])]);
+        let changed_fill = Drafts::from([(
+            mark.clone(),
+            original.replace("#ff0000", "#00ff00").into_bytes().into(),
+        )]);
+        assert!(
+            viewer
+                .snapshot
+                .document
+                .with_transformed_artwork(&changed_fill, &sites)
+                .is_err()
+        );
+        let prepare = |viewer: &Viewer| {
+            let (_, inputs) = ProjectInputs::load(folder)?;
+            let document = viewer
+                .snapshot
+                .document
+                .with_transformed_artwork(&draft, &sites)?;
+            PreparedSnapshot::artwork_candidate(
+                document,
+                inputs,
+                &viewer.snapshot,
+                Some(&viewer.prepared),
+            )
+        };
+        let (change, next) = prepare(&viewer)?;
+        assert!(next.uses_accepted_resources);
+        let pose = LayerPose::of(target.graphic(&next.snapshot.document.project).unwrap());
+        let preview = viewer
+            .request_artwork_preview(TransformPatch::new(vec![(target, pose)]), 0)?
+            .recv_timeout(Duration::from_secs(5))??;
+        assert_eq!(preview.trace.worker, before.trace.worker);
+        assert_eq!(preview.trace.revision, 0);
+        assert_ne!(preview.rgba, before.rgba);
+        viewer.seek(0)?;
+        assert_eq!(await_picture(|| viewer.poll())?.rgba, before.rgba);
+
+        // Changing a candidate input after preparation cannot publish the staged pixels.
+        fs::write(&mark, format!("{original}\n"))?;
+        assert!(
+            viewer
+                .accept_artwork_candidate(next, change, Some(0))
+                .is_err()
+        );
+        assert_eq!(viewer.snapshot.revision, 0);
+        viewer.seek(0)?;
+        assert_eq!(await_picture(|| viewer.poll())?.rgba, before.rgba);
+
+        let (change, next) = prepare(&viewer)?;
+        let (committed, _) = viewer.accept_artwork_candidate(next, change, Some(0))?;
+        assert_eq!(committed.trace.worker, before.trace.worker);
+        assert_eq!(committed.trace.revision, 1);
+        assert_eq!(committed.rgba, preview.rgba);
+        fs::write(&mark, &*draft[&mark])?;
+        let mut fresh = Viewer::open(folder, 1)?;
+        assert_eq!(await_picture(|| fresh.poll())?.rgba, committed.rgba);
+        viewer.seek(6)?;
+        let inherited = await_picture(|| viewer.poll())?;
+        assert_eq!(inherited.trace.worker, before.trace.worker);
+        assert!(inherited.trace.reused_composite);
+        assert_eq!(inherited.rgba, clean.rgba);
         Ok(())
     }
 }

@@ -32,6 +32,11 @@ async function run(win) {
   await waitFor(role('preview') + '?.dataset.frame !== undefined', 'no picture');
   await waitFor(role('timeline') + ".dataset.thumbnailsReady === 'true'", 'no filmstrips');
   await delay(300);
+  // An inactive window can hit fields but Chromium still suppresses text input.
+  if (!await js('document.hasFocus()')) {
+    wc.debugger.attach();
+    await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  }
   const ask = command => js(`window.n4Viewer.editor(${JSON.stringify(command)}).then(reply => reply.result ?? null, () => null)`);
   // A question asked while an edit is on its way is refused as stale. Ask again.
   const state = async () => {
@@ -83,7 +88,9 @@ async function run(win) {
   const status = () => js(`document.querySelector('[role=status]').textContent`);
   const changed = async (from, message) => {
     for (let i = 0; i < 300; i++) { const now = await state(); if (now.revision !== from) return now; await delay(40); }
-    throw Error(message);
+    throw Error(`${message}: ${JSON.stringify({
+      status: await status(), focused: await js('document.hasFocus()'),
+    })}`);
   };
   /** Click a field, replace what it holds, and press Return. */
   const type = async (name, text, index = 0, done = () => key('Return')) => {

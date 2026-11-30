@@ -4,7 +4,6 @@ use super::{
     EditResult, EditorError, EditorSession, Handle, HandleKind, Target, geometry, screen_pixel,
     selection::{self, TargetMode},
 };
-use crate::{Frame, RevisionChange};
 use n4_editor_hud::intent::{self, ControlHit, Drag, SceneHit, Select};
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +30,8 @@ pub enum Input {
         shift: bool,
         #[serde(default)]
         alt: bool,
+        #[serde(default)]
+        samples: Vec<Sample>,
     },
     Up {
         pointer: u32,
@@ -41,6 +42,8 @@ pub enum Input {
         shift: bool,
         #[serde(default)]
         alt: bool,
+        #[serde(default)]
+        samples: Vec<Sample>,
     },
     Cancel {
         pointer: u32,
@@ -103,10 +106,12 @@ enum PendingDrag {
     KeepSelection,
 }
 
-#[derive(Clone, Copy, PartialEq)]
-struct Sample {
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+pub struct Sample {
     point: [f64; 2],
+    #[serde(default)]
     shift: bool,
+    #[serde(default)]
     alt: bool,
 }
 
@@ -161,7 +166,7 @@ impl EditorSession {
         input: Input,
     ) -> Result<EditResult, EditorError> {
         self.frame_in_project(frame)?;
-        let transition = match input {
+        match input {
             Input::Down {
                 pointer,
                 point,
@@ -177,7 +182,6 @@ impl EditorSession {
                 self.viewport_down(
                     revision, frame, pointer, point, pixel, time, shift, deep, alt,
                 )?;
-                None
             }
             Input::Move {
                 pointer,
@@ -185,17 +189,20 @@ impl EditorSession {
                 travel,
                 shift,
                 alt,
+                samples,
             } => {
                 check_point(point)?;
+                check_samples(&samples)?;
                 check_nonnegative(travel)?;
-                self.viewport_step(
+                return self.viewport_step(
                     revision,
                     frame,
                     pointer,
                     Sample { point, shift, alt },
+                    &samples,
                     travel,
                     None,
-                )?
+                );
             }
             Input::Up {
                 pointer,
@@ -204,18 +211,21 @@ impl EditorSession {
                 time,
                 shift,
                 alt,
+                samples,
             } => {
                 check_point(point)?;
+                check_samples(&samples)?;
                 check_nonnegative(travel)?;
                 check_nonnegative(time)?;
-                self.viewport_step(
+                return self.viewport_step(
                     revision,
                     frame,
                     pointer,
                     Sample { point, shift, alt },
+                    &samples,
                     travel,
                     Some(time),
-                )?
+                );
             }
             Input::Cancel { pointer } => {
                 if self.viewport_matches(revision, frame, pointer) {
@@ -225,18 +235,10 @@ impl EditorSession {
                         .expect("matched viewport gesture");
                     self.hud_version += 1;
                     match gesture.mode {
-                        Mode::Marquee { baseline, .. } => {
-                            self.change_selection(baseline);
-                            None
-                        }
-                        Mode::Transform { .. } => {
-                            let edit = self.cancel_transform()?;
-                            edit.picture.zip(edit.change)
-                        }
-                        _ => None,
+                        Mode::Marquee { baseline, .. } => self.change_selection(baseline),
+                        Mode::Transform { .. } => return self.cancel_transform(),
+                        _ => {}
                     }
-                } else {
-                    None
                 }
             }
             Input::Hover {
@@ -250,7 +252,6 @@ impl EditorSession {
                 if self.viewport_gesture.is_none() && self.transform.is_none() {
                     self.viewport_hover(frame, point, pixel, deep, alt)?;
                 }
-                None
             }
             Input::Leave => {
                 if self.viewport_gesture.is_none() && self.transform.is_none() {
@@ -259,10 +260,10 @@ impl EditorSession {
                     self.pointer = None;
                     self.set_handle(None);
                 }
-                None
             }
-        };
-        Ok(self.result(transition))
+        }
+        self.poll_transform_preview();
+        Ok(self.result(None))
     }
 
     pub(super) fn reset_viewport_input(&mut self) {
@@ -481,11 +482,12 @@ impl EditorSession {
         frame: u32,
         pointer: u32,
         sample: Sample,
+        samples: &[Sample],
         travel: f64,
         released: Option<f64>,
-    ) -> Result<Option<(Frame, RevisionChange)>, EditorError> {
+    ) -> Result<EditResult, EditorError> {
         if !self.viewport_matches(revision, frame, pointer) {
-            return Ok(None);
+            return Ok(self.result(None));
         }
         let mut gesture = self
             .viewport_gesture
@@ -501,7 +503,7 @@ impl EditorSession {
                     gesture.mode = Mode::Pending(pending);
                     self.viewport_gesture = Some(gesture);
                 }
-                return Ok(None);
+                return Ok(self.result(None));
             }
             gesture.mode = match pending.drag {
                 PendingDrag::Move => {
@@ -536,21 +538,40 @@ impl EditorSession {
             };
         }
         let step = match &mut gesture.mode {
-            Mode::Transform { last } if *last != sample => self
-                .apply_transform_step(sample.point, sample.shift, sample.alt)
-                .inspect(|_| *last = sample),
-            Mode::Marquee { baseline, additive } => self
-                .viewport_marquee(sample.point, baseline, *additive)
-                .map(|()| None),
-            _ => Ok(None),
+            Mode::Transform { last } => {
+                let mut apply = |sample: Sample| {
+                    if *last != sample {
+                        self.apply_transform_step(sample.point, sample.shift, sample.alt)?;
+                        *last = sample;
+                    }
+                    Ok(())
+                };
+                for &sample in samples {
+                    // A transient unrepresentable pose must not suppress a
+                    // later valid sample, in particular the release point.
+                    let _ = apply(sample);
+                }
+                apply(sample)
+            }
+            Mode::Marquee { baseline, additive } => {
+                self.viewport_marquee(sample.point, baseline, *additive)
+            }
+            _ => Ok(()),
         };
 
         if released.is_some() {
             match gesture.mode {
                 Mode::Transform { .. } => {
-                    self.finish_transform()?;
+                    if let Err(error) = step {
+                        self.cancel_transform()?;
+                        return Err(error);
+                    }
+                    return self.finish_transform();
                 }
-                Mode::Marquee { .. } => self.cancel_marquee(),
+                Mode::Marquee { .. } => {
+                    self.cancel_marquee();
+                    step?;
+                }
                 _ => {}
             }
             self.hud_version += 1;
@@ -558,10 +579,11 @@ impl EditorSession {
             if gesture.state().kind != before {
                 self.hud_version += 1;
             }
-            gesture.revision = self.viewer.snapshot.revision;
             self.viewport_gesture = Some(gesture);
+            step?;
         }
-        step
+        self.poll_transform_preview();
+        Ok(self.result(None))
     }
 
     fn viewport_click(&mut self, pending: Pending, revision: u64, frame: u32, time: f64) {
@@ -625,6 +647,18 @@ fn check_point(point: [f64; 2]) -> Result<(), EditorError> {
             "pointer coordinates must be finite",
         ))
     }
+}
+
+fn check_samples(samples: &[Sample]) -> Result<(), EditorError> {
+    if samples.len() > 128 {
+        return Err(EditorError::new(
+            "invalidRequest",
+            "a pointer batch holds up to 128 samples",
+        ));
+    }
+    samples
+        .iter()
+        .try_for_each(|sample| check_point(sample.point))
 }
 
 fn check_nonnegative(value: f64) -> Result<(), EditorError> {

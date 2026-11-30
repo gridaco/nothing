@@ -5,16 +5,17 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
+    sync::Arc,
 };
 
 mod composition;
 mod damage;
 mod rows;
+pub(crate) mod transform_patch;
 
 use crate::project_watch::InputOwner;
 pub(crate) use composition::{INDEX, normalize, relative};
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
-pub use n4_format::index::written;
 pub(crate) use n4_format::xml::authored as artwork;
 pub use rows::{
     Lane, MovedPlacement, NewRow, PictureEdit, Side, index_extent, is_media, landing_track, lane,
@@ -26,6 +27,7 @@ pub use rows::{
 pub type Drafts = BTreeMap<PathBuf, std::sync::Arc<[u8]>>;
 
 /// Runtime project together with the writable leaf definitions its indexes place.
+#[derive(Clone)]
 pub struct AuthoringDocument {
     pub project: Project,
     layout: crate::inspect::Layout,
@@ -37,7 +39,18 @@ pub struct AuthoringDocument {
     compositions: BTreeMap<String, CompositionFile>,
 }
 
+/// A candidate whose authored change is limited to 2D pose fields. Creating
+/// one verifies that the accepted topology and asset references still apply.
+pub(crate) struct TransformedArtwork(AuthoringDocument);
+
+impl TransformedArtwork {
+    pub(crate) fn into_document(self) -> AuthoringDocument {
+        self.0
+    }
+}
+
 /// A placed composition as its own index states it, before any use windows it.
+#[derive(Clone)]
 struct CompositionFile {
     /// Its index under the opened folder, and where the reader opened it.
     path: PathBuf,
@@ -48,14 +61,16 @@ struct CompositionFile {
     rows: Vec<crate::inspect::Placement>,
 }
 
+#[derive(Clone)]
 struct DetailFile {
     /// Its file under the opened folder, and where the reader opened it.
     path: PathBuf,
     source: PathBuf,
     kind: Detail,
-    authored: serde_json::Value,
+    authored: Arc<serde_json::Value>,
 }
 
+#[derive(Clone)]
 enum Detail {
     Shot(usize),
     Overlay,
@@ -257,6 +272,10 @@ impl AuthoringDocument {
             .authored)
     }
 
+    pub(crate) fn detail_layer(&self, id: &str, address: &[usize]) -> Option<&serde_json::Value> {
+        detailed_layer(self.detail_value(id).ok()?, address)
+    }
+
     pub fn layer(&self, detail: &str, names: &[String]) -> Result<&Graphic> {
         let definition = self
             .details
@@ -308,6 +327,155 @@ impl AuthoringDocument {
         crate::export::AudioSourceLengths::default().validate(&self.project.audio)?;
         crate::session::preflight_title(&self.project, None)?;
         crate::graphics::validate_document_artwork(&self.project)
+    }
+}
+
+fn detailed_layer<'a>(
+    detail: &'a serde_json::Value,
+    address: &[usize],
+) -> Option<&'a serde_json::Value> {
+    let mut layers = detail.get("graphics")?;
+    let (last, parents) = address.split_last()?;
+    for &index in parents {
+        layers = layers.get(index)?.get("content")?.get("children")?;
+    }
+    layers.get(*last)
+}
+
+fn detailed_layer_mut<'a>(
+    detail: &'a mut serde_json::Value,
+    address: &[usize],
+) -> Option<&'a mut serde_json::Value> {
+    let mut layers = detail.get_mut("graphics")?;
+    let (last, parents) = address.split_last()?;
+    for &index in parents {
+        layers = layers
+            .get_mut(index)?
+            .get_mut("content")?
+            .get_mut("children")?;
+    }
+    layers.get_mut(*last)
+}
+
+impl AuthoringDocument {
+    /// A single frame visits the active picture placements. A committed
+    /// transform visits every occurrence of each authored file.
+    pub(crate) fn visit_artwork_uses<'a>(
+        &'a self,
+        frame: Option<u32>,
+        mut visit: impl FnMut(&'a Path, InputOwner),
+    ) {
+        let crate::inspect::Layout::Film { placements, .. } = &self.layout else {
+            return;
+        };
+        let mut pending = vec![placements.as_slice()];
+        while let Some(placements) = pending.pop() {
+            for placement in placements {
+                if frame.is_some_and(|frame| {
+                    !placement.enabled
+                        || !(placement.project[0]..placement.project[1]).contains(&frame)
+                }) {
+                    continue;
+                }
+                if !placement.children.is_empty() {
+                    pending.push(&placement.children);
+                }
+                if let Some(owner @ (InputOwner::Shot(_) | InputOwner::Overlay(_))) =
+                    placement.owner
+                    && let Some(file) = placement
+                        .definition
+                        .as_deref()
+                        .and_then(|key| self.detail_source(key))
+                {
+                    visit(file, owner);
+                }
+            }
+        }
+    }
+
+    /// The transform writer has left the index and resource references intact.
+    /// Decode the changed definitions through the ordinary XML parser, then
+    /// install their pose fields in all runtime occurrences.
+    pub(crate) fn with_transformed_artwork(
+        &self,
+        draft: &Drafts,
+        sites: &BTreeMap<&Path, Vec<&[usize]>>,
+    ) -> Result<TransformedArtwork> {
+        use transform_patch::{LayerPose, LayerTarget, TransformPatch};
+        ensure!(
+            matches!(self.layout, crate::inspect::Layout::Film { .. }),
+            "artwork transforms require a composition"
+        );
+        let parsed: BTreeMap<_, _> = sites
+            .iter()
+            .map(|(&file, addresses)| {
+                let bytes = draft
+                    .get(file)
+                    .context("transform artwork is missing from draft")?;
+                let authored = n4_format::xml::decode(bytes)
+                    .with_context(|| format!("parse detail {}", file.display()))?;
+                let original = self
+                    .details
+                    .values()
+                    .find(|detail| detail.source == file)
+                    .context("transform artwork is missing from the accepted project")?;
+                let mut expected = (*original.authored).clone();
+                let poses = addresses
+                    .iter()
+                    .map(|&address| {
+                        let layer = detailed_layer(&authored, address)
+                            .context("transformed layer is missing from artwork")?;
+                        let before = detailed_layer_mut(&mut expected, address)
+                            .and_then(serde_json::Value::as_object_mut)
+                            .context("transformed layer is missing from the accepted artwork")?;
+                        ensure!(
+                            before
+                                .get("channels")
+                                .and_then(|channels| channels.get("opacity"))
+                                == layer["channels"].get("opacity"),
+                            "a transform cannot change opacity"
+                        );
+                        for field in ["position", "transform", "channels"] {
+                            if let Some(value) = layer.get(field) {
+                                before.insert(field.into(), value.clone());
+                            } else {
+                                before.remove(field);
+                            }
+                        }
+                        Ok((address, LayerPose::from_authored(layer)?))
+                    })
+                    .collect::<Result<Vec<_>>>()?;
+                ensure!(
+                    expected == authored,
+                    "artwork changed outside the transformed fields in {}",
+                    file.display()
+                );
+                Ok((file, (Arc::new(authored), poses)))
+            })
+            .collect::<Result<_>>()?;
+        let mut next = self.clone();
+        for file in next.details.values_mut() {
+            if let Some((authored, _)) = parsed.get(file.source.as_path()) {
+                file.authored = Arc::clone(authored);
+            }
+        }
+        let mut targets = Vec::new();
+        self.visit_artwork_uses(None, |file, owner| {
+            if let Some((_, poses)) = parsed.get(file) {
+                targets.extend(poses.iter().map(|(address, pose)| {
+                    (
+                        LayerTarget {
+                            owner,
+                            address: address.to_vec(),
+                        },
+                        pose.clone(),
+                    )
+                }));
+            }
+        });
+        TransformPatch::new(targets).apply(&mut next.project)?;
+        next.project.validate()?;
+        Ok(TransformedArtwork(next))
     }
 }
 

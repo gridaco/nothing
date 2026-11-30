@@ -103,9 +103,34 @@ fn number_text(value: f64) -> String {
     }
 }
 
+/// The value read back from a finite number written by this editor.
+pub fn written_number(value: f64) -> f64 {
+    number_text(value)
+        .parse()
+        .expect("a written number reads back")
+}
+
 /// No more decimals than a file keeps, so a sum reads as it would be written.
 fn tidy(value: f64) -> f64 {
     (value * 10_000.).round() / 10_000. + 0.
+}
+
+fn matches_written_number(value: f64, written: &str) -> bool {
+    number_text(value) == written
+}
+
+/// The stored offset for a key with the requested absolute value. A key that
+/// keeps its written value also keeps any original precision in the source.
+pub fn key_offset(base: f64, value: f64, previous: Option<f64>) -> f64 {
+    let offset = tidy(value - base);
+    previous
+        .filter(|original| matches_written_number(*original, &number_text(offset)))
+        .unwrap_or(offset)
+}
+
+/// The absolute value read from a key and its unchanged base attribute.
+pub fn keyed_value(base: f64, offset: f64) -> f64 {
+    tidy(base + offset)
 }
 
 fn numbers(text: &str) -> Option<Vec<f64>> {
@@ -288,7 +313,7 @@ fn keys_of(element: Element, property: &Property, base: &[f64]) -> Result<Vec<Ke
             // An axis with no track of its own stays where the attribute puts it.
             let number = |axis: usize| {
                 let offset = axes[axis].as_ref().map_or(0., |marks| marks[at].value);
-                tidy(base.get(axis).copied().unwrap_or_default() + offset)
+                keyed_value(base.get(axis).copied().unwrap_or_default(), offset)
             };
             Key {
                 frame: first[at].frame,
@@ -530,7 +555,7 @@ fn track_splices(
                 let number = number_text(value);
                 let ease = easing_text(easing);
                 let mut values: Vec<(&str, Option<&str>)> = Vec::new();
-                if number_text(mark.value) != number {
+                if !matches_written_number(mark.value, &number) {
                     values.push(("value", Some(&number)));
                 }
                 if mark.easing != easing {
@@ -629,7 +654,7 @@ fn keyed(bytes: &[u8], address: &Address, id: PropertyId, keys: &[Key]) -> Resul
                     Value::Pair(pair) => pair[axis],
                     _ => unreachable!("a keyed value is a number or two"),
                 };
-                (key.frame, tidy(number - base[axis]), key.easing)
+                (key.frame, key_offset(base[axis], number, None), key.easing)
             })
             .collect();
         match track(element, track_name) {

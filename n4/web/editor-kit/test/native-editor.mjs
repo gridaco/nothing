@@ -9,6 +9,57 @@ import { NativeSession } from '@n4/host-kit/client';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const bin = process.env.N4_HOST_BIN || join(root, 'target/debug/n4-host');
 
+test('the sidecar sends tentative pixels independently of a saved transform', { timeout: 30_000 }, async t => {
+  const project = await mkdtemp(join(tmpdir(), 'n4-native-transform-'));
+  const artwork = join(project, 'badge.xml');
+  const original = '<sequence background="#000000"><rect x="8" y="8" width="12" height="10" fill="#00ff00"/></sequence>';
+  await writeFile(join(project, 'composition.n4'), 'composition fps 24/1 size 64x36\n[0,12) V1 badge\n');
+  await writeFile(artwork, original);
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const session = await NativeSession.open(bin, project, undefined, { editor: true });
+  const green = (picture, x) => picture.rgba[(12 * picture.width + x) * 4 + 1];
+  async function edit(command) {
+    const response = await session.editor(command);
+    assert.ok(!response.error, JSON.stringify(response));
+    return response;
+  }
+  try {
+    const before = await session.seek(2, 1);
+    assert.deepEqual([green(before, 12), green(before, 28)], [255, 0]);
+    const begin = await edit({ op: 'beginTransform', revision: 0, frame: 2, point: [12, 12] });
+    const { gesture } = begin.result.transform;
+    const moved = await edit({ op: 'updateTransform', revision: 0, point: [28, 12] });
+    assert.equal(moved.transition, undefined);
+    assert.equal(moved.result.state.revision, 0);
+    assert.equal(moved.result.state.canUndo, false);
+    await assert.rejects(session.seek(6, 2), /finish or cancel the transform/);
+    await assert.rejects(session.play(2, 2), /finish or cancel the transform/);
+    assert.equal((await session.next(1)).playing, false);
+    await assert.rejects(session.editor({ op: 'transformPreview', revision: 0, frame: 2, gesture,
+      sequence: moved.result.state.transform.sequence }), /use seek.*editorpreview/);
+    const preview = await session.editorPreview(0, 2, gesture, 0);
+    assert.equal(preview.sequence, moved.result.state.transform.sequence);
+    assert.deepEqual([green(preview, 12), green(preview, 28)], [0, 255]);
+    assert.equal(await readFile(artwork, 'utf8'), original);
+    const pending = session.editorPreview(0, 2, gesture, preview.sequence);
+    assert.equal(await session.editorPreview(0, 2, gesture + 1, 0), null);
+    const advanced = await edit({ op: 'updateTransform', revision: 0, point: [36, 12] });
+    const latest = await pending;
+    assert.equal(latest?.sequence, advanced.result.state.transform.sequence);
+    assert.deepEqual([green(latest, 28), green(latest, 36)], [0, 255]);
+    const untilRelease = session.editorPreview(0, 2, gesture, latest.sequence);
+    const finished = await edit({ op: 'finishTransform', revision: 0 });
+    assert.equal(await untilRelease, null);
+    assert.equal(finished.result.state.revision, 1);
+    assert.equal(finished.result.state.canUndo, true);
+    assert.deepEqual(finished.transition.parked.rgba, latest.rgba);
+    assert.notEqual(await readFile(artwork, 'utf8'), original);
+    assert.equal(await session.editorPreview(0, 2, gesture, 0), null);
+  } finally {
+    await session.close();
+  }
+});
+
 test('the editable sidecar shares parked picture, native HUD, and saved track state', { timeout: 30_000 }, async t => {
   const project = await mkdtemp(join(tmpdir(), 'n4-native-editor-'));
   const master = join(project, 'composition.n4');

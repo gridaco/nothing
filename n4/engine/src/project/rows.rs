@@ -1182,7 +1182,7 @@ pub(super) fn read_detail(
         path,
         source,
         kind,
-        authored,
+        authored: authored.into(),
     })
 }
 
@@ -1192,7 +1192,7 @@ pub(super) fn detail<T: serde::de::DeserializeOwned>(
 ) -> Result<T> {
     let file = file.context("missing leaf definition")?;
     let path = &file.path;
-    let mut value = file.authored.clone();
+    let mut value = (*file.authored).clone();
     let fields = value.as_object_mut().context("expected a detail object")?;
     for &(field, number) in placement_fields {
         ensure!(

@@ -17,6 +17,8 @@ function rig() {
   const starts: number[] = [];
   const seeking: boolean[] = [];
   const drawn: number[] = [], ack: number[] = [], errors: unknown[] = [];
+  const submissions: {picture: Picture; tentative?: number}[] = [];
+  const published: number[] = [];
   let sendSample: ((sample: PlaybackSample) => void) | undefined;
   const bridge: ViewerBridge = {
     async inspect() { return document(1); },
@@ -30,10 +32,28 @@ function rig() {
     async presented(frame) { ack.push(frame); },
   };
   const player = new PreviewController(bridge, document(1),
-    { picture() {}, playback() {}, seeking(active) { seeking.push(active); }, error(e) { errors.push(e); } },
-    p => drawn.push(p.frame), () => setImmediate());
-  return {player, seeks, starts, seeking, drawn, ack, errors, send: (p: Picture) => sendSample!({picture:p,playing:true})};
+    { picture(frame) { published.push(frame); }, playback() {},
+      seeking(active) { seeking.push(active); }, error(e) { errors.push(e); } },
+    (p, tentative) => { drawn.push(p.frame); submissions.push({ picture: p, tentative: tentative?.sequence }); },
+    () => setImmediate());
+  return {player, seeks, starts, seeking, drawn, submissions, published, ack, errors,
+    send: (p: Picture) => sendSample!({picture:p,playing:true})};
 }
+
+test('a tentative picture draws independently and cancellation restores the same accepted picture', () => {
+  const { player, submissions, published, seeks } = rig();
+  const parked = picture(5, 1);
+  player.replace(document(1), parked);
+  const posed = { ...picture(5, 1), sessionId: 'test', gesture: 8, sequence: 2 };
+  player.drawTentative({ ...posed, frame: 4 });
+  player.drawTentative({ ...posed, revision: 0 });
+  player.drawTentative(posed);
+  player.clearTentative();
+  assert.deepEqual(submissions.map(s => s.tentative), [undefined, 2, undefined]);
+  assert.equal(submissions[2].picture, parked);
+  assert.deepEqual(published, [5]);
+  assert.equal(seeks.length, 0);
+});
 test('scrub queues one latest target and discards a late result across exact landing', async () => {
   const r = rig();
   r.player.seek(1,'scrub'); r.player.seek(5,'scrub'); r.player.seek(7,'exact');

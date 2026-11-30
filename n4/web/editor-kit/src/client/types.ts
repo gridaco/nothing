@@ -24,6 +24,23 @@ export interface Picture {
   rgba: Uint8Array;
 }
 
+/** A tentative pose over the accepted revision at the picture time. */
+export interface TransformPicture extends Picture {
+  sessionId: string;
+  gesture: number;
+  sequence: number;
+  timing?: TransformPictureTiming;
+}
+
+/** Optional durations. Composition includes GPU submission and readback. */
+export interface TransformPictureTiming {
+  setupUs: number;
+  composeUs: number;
+  submitAndReadbackUs: number;
+  /** The client sent its control request and received all RGBA bytes. */
+  nativePullMs: number;
+}
+
 /** Sorted, disjoint, half-open intervals in project frames. */
 export type OutputDamage = { kind: 'none' | 'all' } | { kind: 'ranges'; ranges: [number, number][] };
 
@@ -125,6 +142,9 @@ export type AffineRows = [[number, number, number], [number, number, number]];
 
 /** A move, a turn or a scale in progress. Enough to draw the outline ahead of the engine. */
 export interface TransformState {
+  /** A session-scoped gesture and the latest tentative pose accepted by the editor. */
+  gesture: number;
+  sequence: number;
   layer: LayerRef;
   /** The layers sharing the transform when more than one is held. */
   layers?: LayerRef[];
@@ -143,20 +163,22 @@ export interface TransformState {
   held: [number, number];
   /** The center of a symmetric scale, in transform-box pixels. */
   scaleCenter?: [number, number];
-  /** The accepted picture-space change since the gesture began. */
+  /** The tentative picture-space change since the gesture began. */
   previewMatrix?: AffineRows;
+  /** The complete list of values changed at the held frame for this pose. */
+  previewValues?: TransformPropertyValues[];
   /** The tile contains stationary alignment guides. */
   hasSnapGuides?: boolean;
 }
 
-type ViewportPosition = { point: [number, number]; shift?: boolean; alt?: boolean };
+export type ViewportPosition = { point: [number, number]; shift?: boolean; alt?: boolean };
 type ViewportPick = Pick<ViewportPosition, 'point' | 'alt'> & { pixel: number; deep?: boolean };
 type ViewportPress = { pointer: number };
-/** Normalized input from the preview. `travel` includes motion suppressed by coalescing. */
+/** Normalized input. `samples` are intermediate positions and modifiers in input order. */
 export type ViewportInputEvent =
   | ({ phase: 'down'; time: number; shift?: boolean } & ViewportPress & ViewportPick)
-  | ({ phase: 'move'; travel: number } & ViewportPress & ViewportPosition)
-  | ({ phase: 'up'; travel: number; time: number } & ViewportPress & ViewportPosition)
+  | ({ phase: 'move'; travel: number; samples?: ViewportPosition[] } & ViewportPress & ViewportPosition)
+  | ({ phase: 'up'; travel: number; time: number; samples?: ViewportPosition[] } & ViewportPress & ViewportPosition)
   | ({ phase: 'cancel' } & ViewportPress)
   | ({ phase: 'hover' } & ViewportPick)
   | { phase: 'leave' };
@@ -194,7 +216,7 @@ export interface EditorState {
   tracks: { scope: string; track: string; enabled: boolean; editable: boolean }[];
   /**
    * The working edit holds something its files do not. Where the session writes as it goes,
-   * that is so only while a gesture is in the hand or when a write failed.
+   * that includes edits awaiting writeback during a timeline gesture or property run.
    */
   dirty: boolean;
   conflict: boolean;
@@ -399,9 +421,16 @@ export interface MediaLanding {
   creates?: string;
 }
 
+export interface TransformPropertyValues {
+  layer: LayerRef;
+  values: Record<string, PropertyValue>;
+}
+
 export interface EditorEditResult {
   state: EditorState;
   change: RevisionChange | null;
+  /** Values from the exact terminal sample of an accepted transform. */
+  transformValues?: TransformPropertyValues[];
   /** What a drop added. */
   placed?: MediaLanding;
   /** What a person should be told: an edit that was dropped because the film changed outside under it. */
@@ -418,7 +447,7 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'importMedia' ? { sources: string[] } :
   Op extends 'landMedia' ? MediaLanding :
   Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
-    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'nudgeSelection' | 'viewportInput' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
+    'updateTransform' | 'finishTransform' | 'cancelTransform' | 'transformLayer' | 'nudgeSelection' | 'viewportInput' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
     'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;
@@ -489,6 +518,8 @@ export interface ViewerBridge {
   pause(generation: number): Promise<void>;
   reopen(frame?: number): Promise<ReopenedDocument>;
   editor?<C extends EditorCommand>(command: C): Promise<EditorReply<C>>;
+  /** The next available picture after the supplied pose, or null once superseded. */
+  editorPreview?(revision: number, frame: number, gesture: number, after: number, measure?: boolean): Promise<TransformPicture | null>;
   hud?(revision: number, frame: number, view?: HudView): Promise<HudSample>;
   /** Where a file dragged in from outside the window is on disk. Empty where it has no path. */
   pathForFile?(file: File): string;

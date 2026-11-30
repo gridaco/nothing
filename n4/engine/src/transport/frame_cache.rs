@@ -111,10 +111,14 @@ impl ComposedFrameCache {
             picture.trace.reused_decode = false;
             picture.trace.reused_paragraph = false;
             picture.trace.graphics = Default::default();
+            picture.trace.setup_us = 0;
+            picture.trace.compose_us = 0;
+            picture.trace.artwork_candidate_us = None;
             if picture.trace.revision != self.revision {
                 // Damage describes pixels. Trace the current authoring and VFR ordinals independently.
                 picture.trace.request = engine.resolved_request(frame)?;
                 picture.trace.revision = self.revision;
+                picture.trace.worker = engine.worker;
                 self.put(&picture);
             }
             return Ok(picture);
@@ -125,6 +129,14 @@ impl ComposedFrameCache {
             self.put(&picture);
         }
         Ok(picture)
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(super) fn remember_validated(&self, picture: &Frame) {
+        self.pictures.lock().unwrap().misses += 1;
+        if picture.trace.graphics.path_traced_draft == 0 {
+            self.put(picture);
+        }
     }
 
     /// Trace the frame's path-traced scenes and keep the finished picture.
@@ -204,6 +216,10 @@ mod tests {
                 rgba: Arc::new(rgba),
                 trace: RenderTrace {
                     revision: 0,
+                    worker: 0,
+                    setup_us: 0,
+                    compose_us: 0,
+                    artwork_candidate_us: None,
                     request: project.request(frame)?,
                     proxy: None,
                     paragraph_lines: None,

@@ -16,6 +16,7 @@ fn is_zero(value: &u32) -> bool {
 mod tracks;
 pub use tracks::{Layer, Track};
 
+#[derive(Clone)]
 pub(crate) enum Layout {
     Film {
         name: String,
