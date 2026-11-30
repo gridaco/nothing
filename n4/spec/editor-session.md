@@ -155,6 +155,8 @@ On a small selection, the body wins over overlapping corner regions and the side
 - With Shift or `constrain`, a move keeps to its longer axis, a turn ends on a multiple of fifteen degrees, and a side or corner scales both axes alike.
 - Viewport moves align the selection's edges or centers with the picture frame or neighboring bounds within six logical pixels. Resize aligns the held point along its permitted motion. The frame and eligible neighbors are sampled at gesture start and guides show the alignment used. Nudges apply the requested delta exactly up to the editor's existing authored precision. In a focused Electron preview, arrows nudge by one picture pixel and Shift-arrows by ten.
 
+Small red crosses mark the participating corners, edge midpoints, or centers on each guide. During resize they mark the held point and the anchors it aligns to. The crosses keep the same screen size as the preview zooms.
+
 Every member receives the same change in picture pixels under its own parent. The new local matrix is `M′ = P⁻¹ · G · P · M`. The adapter reads values back from `M′` using the values from before the gesture. An uneven parent scale can require writing a `skew`.
 
 **What is written.** A gesture writes only changed values, rounded to a hundredth of a pixel or degree or four decimal places for scale. For a constant value, it replaces the value between its quotes or adds a missing attribute after the last attribute. For a supported keyed value, it sets a key at the playhead. The rest of the file stays as written. `scale` uses one number for equal axes and two for different axes.

@@ -83,7 +83,7 @@ impl ResizeDrag {
                     let matched = matches[axis]?;
                     let tolerance = 1e-9 * matched.coordinate.abs().max(1.);
                     ((applied[axis] - matched.coordinate).abs() <= tolerance)
-                        .then(|| matched.guide(bounds))
+                        .then(|| matched.guide(bounds, Some(applied)))
                 });
             }
         }
@@ -213,6 +213,13 @@ mod tests {
         );
         assert_eq!(result.guides[0].unwrap().from, [63., 0.]);
         assert_eq!(result.guides[1].unwrap().to, [126., 80.]);
+        assert!(
+            result
+                .guides
+                .into_iter()
+                .flatten()
+                .all(|guide| guide.anchors().any(|point| point == [63., 80.]))
+        );
     }
 
     #[test]
@@ -232,6 +239,10 @@ mod tests {
             near(result.factors, [1.5, if constrained { 1.5 } else { 1. }]);
             assert_eq!(result.anchor, [0., 10.]);
             assert_eq!(result.guides[0].unwrap().from, [70., 0.]);
+            assert_eq!(
+                result.guides[0].unwrap().anchors().collect::<Vec<_>>(),
+                [[70., 0.], [70., 80.], [70., 160.], [70., 60.]]
+            );
             assert_eq!(result.guides[1], None);
         }
     }

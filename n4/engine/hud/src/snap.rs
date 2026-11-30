@@ -3,11 +3,22 @@ use crate::primitives::Point;
 /// Grida's alignment reach, in logical screen pixels.
 pub(crate) const SNAP_REACH: f64 = 6.;
 
-/// A decorative alignment line in picture pixels.
+/// A decorative alignment line and its participating anchors in picture pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SnapGuide {
     pub from: Point,
     pub to: Point,
+    anchors: [Point; 6],
+}
+
+impl SnapGuide {
+    pub fn anchors(&self) -> impl Iterator<Item = Point> + '_ {
+        self.anchors
+            .iter()
+            .copied()
+            .enumerate()
+            .filter_map(|(index, point)| (!self.anchors[..index].contains(&point)).then_some(point))
+    }
 }
 
 /// An alignment in one picture axis. Apply the correction before showing its guide.
@@ -20,19 +31,30 @@ pub struct SnapMatch {
 }
 
 impl SnapMatch {
-    /// `bounds` are the corrected left, top, right, and bottom of the selection.
-    pub fn guide(self, bounds: [f64; 4]) -> SnapGuide {
+    /// `bounds` are the corrected selection envelope. Resize supplies the
+    /// actual held point instead of using anchors along the envelope.
+    pub(crate) fn guide(self, bounds: [f64; 4], held: Option<Point>) -> SnapGuide {
         let perpendicular = 1 - self.axis;
         let [mut start, mut end] = self.target.span;
+        let moving = [bounds[perpendicular], bounds[perpendicular + 2]];
         if !self.target.frame {
-            start = start.min(bounds[perpendicular]);
-            end = end.max(bounds[perpendicular + 2]);
+            start = start.min(moving[0]);
+            end = end.max(moving[1]);
         }
-        let mut from = [self.coordinate; 2];
-        let mut to = from;
-        from[perpendicular] = start;
-        to[perpendicular] = end;
-        SnapGuide { from, to }
+        let point = |along| {
+            let mut point = [self.coordinate; 2];
+            point[perpendicular] = along;
+            point
+        };
+        let [a, b, c] = span_coordinates(self.target.span).map(point);
+        let [d, e, f] = held
+            .map_or_else(|| span_coordinates(moving), |held| [held[perpendicular]; 3])
+            .map(point);
+        SnapGuide {
+            from: point(start),
+            to: point(end),
+            anchors: [a, b, c, d, e, f],
+        }
     }
 }
 
@@ -151,7 +173,7 @@ impl SnapTargets {
             }
         }
         let corrected = offset(bounds, delta);
-        let guides = matches.map(|matched| matched.map(|matched| matched.guide(corrected)));
+        let guides = matches.map(|matched| matched.map(|matched| matched.guide(corrected, None)));
         SnapResult { delta, guides }
     }
 }
@@ -164,7 +186,10 @@ fn valid([left, top, right, bottom]: [f64; 4]) -> bool {
 }
 
 fn alignment_coordinates(bounds: [f64; 4], axis: usize) -> [f64; 3] {
-    let (low, high) = (bounds[axis], bounds[axis + 2]);
+    span_coordinates([bounds[axis], bounds[axis + 2]])
+}
+
+fn span_coordinates([low, high]: [f64; 2]) -> [f64; 3] {
     [low, low.midpoint(high), high]
 }
 
@@ -197,10 +222,26 @@ mod tests {
                 Some(SnapGuide {
                     from: [100., 0.],
                     to: [100., 160.],
+                    anchors: [
+                        [100., 0.],
+                        [100., 80.],
+                        [100., 160.],
+                        [100., 70.],
+                        [100., 80.],
+                        [100., 90.]
+                    ],
                 }),
                 Some(SnapGuide {
                     from: [0., 80.],
                     to: [200., 80.],
+                    anchors: [
+                        [0., 80.],
+                        [100., 80.],
+                        [200., 80.],
+                        [90., 80.],
+                        [100., 80.],
+                        [110., 80.]
+                    ],
                 }),
             ]
         );
@@ -217,6 +258,14 @@ mod tests {
                 Some(SnapGuide {
                     from: [64., 12.],
                     to: [64., 64.],
+                    anchors: [
+                        [64., 12.],
+                        [64., 21.5],
+                        [64., 31.],
+                        [64., 54.],
+                        [64., 59.],
+                        [64., 64.]
+                    ],
                 }),
                 None,
             ]

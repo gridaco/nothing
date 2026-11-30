@@ -142,7 +142,7 @@ pub(super) fn render_selection(
                 .alignment
                 .iter()
                 .flatten()
-                .flat_map(|line| [line.from, line.to]),
+                .flat_map(|guide| [guide.from, guide.to].into_iter().chain(guide.anchors())),
         )
         .chain(spacing.iter().flat_map(guide::Spacing::picture_points))
         .map(|point| view.place(point))
@@ -193,6 +193,7 @@ pub(super) fn render_selection(
     if let Some(corners) = handles {
         Handles::draw(raster, corners, view);
     }
+    guide::draw_anchors(raster, view, extras.alignment);
     if let Some(meter) = meter {
         meter.draw(raster);
     }
@@ -601,16 +602,16 @@ mod tests {
         let a = boxed(box_corners([20., 20., 45., 40.]), Vec::new(), window);
         let b = boxed(box_corners([90., 50., 120., 70.]), Vec::new(), window);
         let envelope = box_corners([20., 20., 120., 70.]);
+        let alignment = n4_editor_hud::SnapTargets::new([0., 2., 140., 85.], [])
+            .translate([20., 20., 120., 70.], [0.; 2], [true, false], 1.)
+            .guides;
         let image = render_selection(
             &[a, b],
             None,
             Some(&envelope),
             Extras {
                 envelope: Some(&envelope),
-                alignment: &[Some(SnapGuide {
-                    from: [70., 2.],
-                    to: [70., 85.],
-                })],
+                alignment: &alignment,
                 ..Extras::default()
             },
             &View::picture([150, 100]),
@@ -625,6 +626,28 @@ mod tests {
         assert_eq!(surface_pixel(&image, 120, 20), [255; 4]);
         assert_eq!(surface_pixel(&image, 70, 4), red);
         assert_eq!(surface_pixel(&image, 70, 62), red);
+        assert!(surface_pixel(&image, 71, 3)[3] > 0);
+        assert_eq!(surface_pixel(&image, 71, 8), [0; 4]);
+
+        let zoomed = render_selection(
+            &[],
+            None,
+            None,
+            Extras {
+                alignment: &alignment,
+                ..Extras::default()
+            },
+            &View {
+                scale: 2.,
+                ..View::picture([300, 200])
+            },
+        )?
+        .unwrap();
+        assert_eq!(
+            surface_pixel(&zoomed, 141, 5)[3],
+            surface_pixel(&image, 71, 3)[3]
+        );
+        assert_eq!(surface_pixel(&zoomed, 143, 5), [0; 4]);
         Ok(())
     }
 

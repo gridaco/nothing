@@ -125,6 +125,16 @@ fn moving_aligns_to_the_neighbor_and_undo_restores_the_original_pose() -> Result
         .render_hud(0, None)?
         .context("no aligned selection HUD")?;
     assert_eq!(pixel(&hud, target.round() as u32, 90), ALIGNMENT_INK);
+    let guide_x = target.round() as u32;
+    assert!(
+        pixel(&hud, guide_x + 1, 48)[3] > 0,
+        "moving edge midpoint has a crosshair"
+    );
+    assert!(
+        pixel(&hud, guide_x - 1, 125)[3] > 0,
+        "neighbor edge midpoint has a crosshair"
+    );
+    assert_eq!(pixel(&hud, guide_x + 1, 90), [0; 4]);
 
     let done = viewport(
         &mut session,

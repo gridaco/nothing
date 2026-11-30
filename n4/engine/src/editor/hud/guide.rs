@@ -1,6 +1,6 @@
 use super::{Line, Pen, View, intersects_view, pill::Pill};
 use n4_editor_hud::{Measurements, SnapGuide, primitives::Point};
-use skia_safe::{Canvas, Color};
+use skia_safe::{Canvas, Color, PathBuilder};
 
 const SPACING_COLOR: Color = Color::from_rgb(239, 68, 68);
 const GUIDE: Line = Line {
@@ -13,6 +13,24 @@ pub(super) fn draw_alignment(raster: &Canvas, view: &View, guides: &[Option<Snap
     for guide in guides.iter().flatten() {
         pen.polygon(raster, &[guide.from, guide.to], false);
     }
+}
+
+pub(super) fn draw_anchors(raster: &Canvas, view: &View, guides: &[Option<SnapGuide>]) {
+    if guides.iter().all(Option::is_none) {
+        return;
+    }
+    let pen = Pen::new(GUIDE, view);
+    // The diagonal cross spans four logical screen pixels at any zoom.
+    let half = (2. * view.density) as f32;
+    let mut path = PathBuilder::new();
+    for anchor in guides.iter().flatten().flat_map(SnapGuide::anchors) {
+        let [x, y] = pen.place(anchor).map(|value| value as f32);
+        path.move_to((x - half, y - half))
+            .line_to((x + half, y + half));
+        path.move_to((x + half, y - half))
+            .line_to((x - half, y + half));
+    }
+    pen.stroke(raster, &path.detach(), true);
 }
 
 pub(super) struct Spacing {
