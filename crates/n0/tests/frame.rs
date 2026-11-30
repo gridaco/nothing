@@ -258,7 +258,7 @@ fn frame_build_error_identifies_stroke_and_text_run_contexts() {
     const INTER: &[u8] =
         include_bytes!("../../../fixtures/fonts/Inter/Inter-VariableFont_opsz,wght.ttf");
     let typeface = FontMgr::new()
-        .new_from_data(INTER, None)
+        .new_from_bytes(INTER, None)
         .expect("bundled Inter typeface");
     let text_error = gradient_failure(frame::resolve_and_build(
         &text_doc,

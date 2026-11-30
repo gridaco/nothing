@@ -696,7 +696,10 @@ impl App {
         let t_scene = ms(t1);
 
         let t2 = std::time::Instant::now();
-        self.gpu.gr_context.flush_and_submit();
+        self.gpu
+            .gr_context
+            .flush_and_submit()
+            .expect("Skia GPU submission failed");
         let t_flush = ms(t2);
 
         let t3 = std::time::Instant::now();

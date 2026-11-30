@@ -12,6 +12,6 @@ thread_local! {
 pub fn typeface(bytes: &[u8]) -> Typeface {
     // FIXME: should not make fntmgr each time
     let font_mgr = FontMgr::new();
-    let tf = font_mgr.new_from_data(bytes, None);
+    let tf = font_mgr.new_from_bytes(bytes, None);
     tf.unwrap()
 }

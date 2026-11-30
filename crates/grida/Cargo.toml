@@ -17,8 +17,8 @@ cg = { path = "../cg" }
 htmlcss = { path = "../htmlcss" }
 
 # skia
-skia-safe = { version = "0.99.0", features = [
-  "gpu",
+skia-safe = { version = "0.158.0", features = [
+  "ganesh",
   "gl",
   "textlayout",
   "pdf",

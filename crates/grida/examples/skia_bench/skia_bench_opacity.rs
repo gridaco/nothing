@@ -97,7 +97,7 @@ fn main() {
     fn flush(s: &mut Surface) {
         if let Some(mut ctx) = s.recording_context() {
             if let Some(mut d) = ctx.as_direct_context() {
-                d.flush_and_submit();
+                d.flush_and_submit().expect("Skia GPU submission failed");
             }
         }
     }

@@ -148,7 +148,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Create font manager and load the custom font
     let font_mgr = FontMgr::new();
     let typeface = font_mgr
-        .new_from_data(&font_bytes, None)
+        .new_from_bytes(&font_bytes, None)
         .ok_or("Failed to load font from data")?;
 
     // Create font collection with ONLY our test font (no system fonts)

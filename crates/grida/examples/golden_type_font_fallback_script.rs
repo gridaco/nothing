@@ -32,7 +32,7 @@ fn draw_paragraph(
 ) {
     let mut provider = TypefaceFontProvider::new();
     for (data, name) in fonts {
-        let tf = font_mgr.new_from_data(*data, None).unwrap();
+        let tf = font_mgr.new_from_bytes(*data, None).unwrap();
         provider.register_typeface(tf, Some(*name));
     }
 
@@ -69,7 +69,7 @@ fn draw_paragraph(
     paragraph.paint(canvas, Point::new(20.0, y));
 
     // draw label above paragraph
-    let label_tf = font_mgr.new_from_data(NOTO_SANS, None).unwrap();
+    let label_tf = font_mgr.new_from_bytes(NOTO_SANS, None).unwrap();
     let mut label_font = Font::new(label_tf, 18.0);
     label_font.set_embolden(true); // Make labels bold for better visibility
     canvas.draw_str(label, Point::new(20.0, y - 10.0), &label_font, paint);
@@ -87,11 +87,11 @@ fn main() {
     let text = "Hello שלום 안녕하세요 こんにちは 你好 繁體";
 
     // Title
-    let title_tf = font_mgr.new_from_data(NOTO_SANS, None).unwrap();
+    let title_tf = font_mgr.new_from_bytes(NOTO_SANS, None).unwrap();
     let mut title_font = Font::new(title_tf, 24.0);
     title_font.set_embolden(true); // Make title bold
 
-    let section_tf = font_mgr.new_from_data(NOTO_SANS, None).unwrap();
+    let section_tf = font_mgr.new_from_bytes(NOTO_SANS, None).unwrap();
     let mut section_font = Font::new(section_tf, 18.0);
     section_font.set_embolden(true); // Make section titles bold
     canvas.draw_str(
@@ -234,7 +234,7 @@ fn main() {
 
     // Test with non-existent font family to show fallback behavior
     let mut provider = TypefaceFontProvider::new();
-    let tf = font_mgr.new_from_data(NOTO_SANS, None).unwrap();
+    let tf = font_mgr.new_from_bytes(NOTO_SANS, None).unwrap();
     provider.register_typeface(tf, Some("Noto Sans"));
 
     let mut collection = FontCollection::new();
@@ -258,7 +258,7 @@ fn main() {
     paragraph.paint(canvas, Point::new(20.0, 1200.0));
 
     // Label for the fallback test
-    let label_tf = font_mgr.new_from_data(NOTO_SANS, None).unwrap();
+    let label_tf = font_mgr.new_from_bytes(NOTO_SANS, None).unwrap();
     let mut label_font = Font::new(label_tf, 18.0);
     label_font.set_embolden(true); // Make label bold for better visibility
     canvas.draw_str(

@@ -1759,9 +1759,13 @@ impl Renderer {
         if let Some(mut gr_context) = surface.recording_context() {
             if let Some(mut direct_context) = gr_context.as_direct_context() {
                 if self.config.sync_gpu {
-                    direct_context.flush_submit_and_sync_cpu();
+                    direct_context
+                        .flush_submit_and_sync_cpu()
+                        .expect("Skia GPU submission failed");
                 } else {
-                    direct_context.flush_and_submit();
+                    direct_context
+                        .flush_and_submit()
+                        .expect("Skia GPU submission failed");
                 }
             }
         }

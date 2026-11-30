@@ -80,7 +80,7 @@ impl FontRepository {
     /// file's built-in name table).
     pub fn insert(&mut self, family: String, hash: u64) {
         if let Some(bytes) = self.store.lock().unwrap().get(hash) {
-            if let Some(tf) = self.loader.new_from_data(bytes, None) {
+            if let Some(tf) = self.loader.new_from_bytes(bytes, None) {
                 self.user_provider
                     .register_typeface(tf, Some(family.as_str()));
             }
@@ -99,7 +99,7 @@ impl FontRepository {
     /// (e.g. from Figma's `style.font_family`).
     pub fn add(&mut self, hash: u64, family: &str) {
         if let Some(bytes) = self.store.lock().unwrap().get(hash) {
-            if let Some(tf) = self.loader.new_from_data(bytes, None) {
+            if let Some(tf) = self.loader.new_from_bytes(bytes, None) {
                 self.user_provider.register_typeface(tf, Some(family));
             }
         }
@@ -121,7 +121,7 @@ impl FontRepository {
     }
 
     fn register_embedded_font(&mut self, bytes: &[u8], family: &str) {
-        if let Some(tf) = self.loader.new_from_data(bytes, None) {
+        if let Some(tf) = self.loader.new_from_bytes(bytes, None) {
             self.embedded_provider.register_typeface(tf, Some(family));
         }
         self.bump_generation();
@@ -290,7 +290,7 @@ impl FontRepository {
             if let Some(hashes) = self.fonts.get(family) {
                 for hash in hashes {
                     if let Some(bytes) = self.store.lock().unwrap().get(*hash) {
-                        if let Some(tf) = self.loader.new_from_data(bytes, None) {
+                        if let Some(tf) = self.loader.new_from_bytes(bytes, None) {
                             self.fallback_provider
                                 .register_typeface(tf, Some(family.as_str()));
                         }

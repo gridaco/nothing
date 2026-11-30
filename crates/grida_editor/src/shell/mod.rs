@@ -346,7 +346,7 @@ fn demo_scene() -> (Scene, HashMap<NodeId, Id>) {
                 } else {
                     i as f32 / (n - 1) as f32
                 },
-                color: *c,
+                color: (*c).into(),
             })
             .collect()
     }

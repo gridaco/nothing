@@ -257,9 +257,13 @@ fn main() {
                 // Flush GPU commands
                 if let Some(mut gr_ctx) = surface.recording_context() {
                     if let Some(mut direct_ctx) = gr_ctx.as_direct_context() {
-                        direct_ctx.flush_and_submit();
+                        direct_ctx
+                            .flush_and_submit()
+                            .expect("Skia GPU submission failed");
                         // Wait for GPU to finish using flush_and_submit
-                        direct_ctx.flush_and_submit();
+                        direct_ctx
+                            .flush_and_submit()
+                            .expect("Skia GPU submission failed");
                     }
                 }
 
