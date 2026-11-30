@@ -2,6 +2,8 @@
 
 Work from the `spikes` branch. Build from the repository root on Apple Silicon macOS. Rustup uses the pinned toolchain in this checkout. Follow the [first-film setup](README.md#run-the-first-film) for native dependencies.
 
+Find planned work and record follow-ups in the [working-group backlog](wg/todos/README.md).
+
 ## Make a change
 
 1. Find the owning component in the [repository topology](wg/topology.md) and read its [public contract](spec/README.md).

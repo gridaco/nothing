@@ -271,7 +271,7 @@ A value equal to the one the layer has changes nothing and returns no damage.
 
 ### Keying a value
 
-A value that can be keyed has one value for every frame, or keys. This is a first slice: `position` and `rotation` take keys, written in the `<animate>` tracks a file has today. [Keys and easing in the model](../format/src/model.rs) · [Requests](../engine/src/editor/properties.rs) · [Headless tests](../engine/tests/editor_keys.rs) · [Electron test](../hosts/electron/test/electron-keys.cjs) · [What is next](../wg/research/video-editor/toolings.md#e4--animate-a-value-and-shape-its-easing--a-first-slice-is-built)
+A value that can be keyed has one value for every frame, or keys. This is a first slice: `position` and `rotation` take keys, written in the `<animate>` tracks a file has today. [Keys and easing in the model](../format/src/model.rs) · [Requests](../engine/src/editor/properties.rs) · [Headless tests](../engine/tests/editor_keys.rs) · [Electron test](../hosts/electron/test/electron-keys.cjs) · [What is next](../wg/todos/editor.md#e4--animate-a-value-and-shape-its-easing--a-first-slice-is-built)
 
 **A key** is a frame, a value and an easing: how the value goes from this key to the next. The value holds before the first key and after the last. A keyed property lists its `keys` in the order of their frames.
 

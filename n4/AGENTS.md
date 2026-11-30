@@ -4,6 +4,8 @@ Read the [contributor guide](CONTRIBUTING.md) and the affected [contract](spec/R
 
 Find the owning component in the [repository topology](wg/topology.md). Start in [format/](format/), [engine/](engine/), [adapters/](adapters/), [cli/](cli/), [hosts/](hosts/), [web/editor-kit/](web/editor-kit/), or [python/](python/).
 
+Track planned work and follow-ups in the [working-group backlog](wg/todos/README.md).
+
 Use [shared fixtures](fixtures/README.md) for reusable test media. Document CC0 provenance for public examples and test media. Keep private studies under `.local/`.
 
 When the task is to **make a film**, start with [llms.txt](llms.txt) and follow the [project instructions](examples/signal-atlas/AGENTS.md) in your copy of the example.

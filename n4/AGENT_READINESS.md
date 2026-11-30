@@ -9,4 +9,4 @@ Use this record to check whether an agent can finish a film task through public 
 | Inspect and revise a live edit | The [headless editor](spec/editor-session.md) exposes selection, geometry, history, and saving. [CLI tests](engine/tests/editor_cli.rs) drive the session. |
 | Review exact frames and deliver a movie | The [engine guide](engine/README.md#build-and-run) shows frame rendering and MP4 export. [Headless tests](engine/tests/headless.rs) exercise the native path. |
 
-Track proposed agent workflows in the working-group documents and add evidence here once a public entry point supports them.
+Track proposed agent workflows in the [working-group backlog](wg/todos/README.md) and add evidence here once a public entry point supports them.

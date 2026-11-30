@@ -1,6 +1,6 @@
 # RFC 0012 — The authoring model under the editor
 
-**Status** — The six decisions and the answers to the [questions](#questions-to-settle) were accepted November 29, 2026, with the recommended defaults. One name is still open: what `<animate attributeName>` becomes. The first milestone is built: a layer is moved, turned and scaled in the picture through the transform of decision 1. [What it built and where it stops short](../research/video-editor/toolings.md#e1--move-turn-and-scale-a-layer-in-the-picture--built) On November 30, 2026 the plan changed: the format is expected to change more than once, so each later milestone is built as a first slice on today's format, behind [layers that outlast a format](#layers-that-outlast-a-format), and the changes to the format these decisions call for wait for that change.
+**Status** — The six decisions and the answers to the [questions](#questions-to-settle) were accepted November 29, 2026, with the recommended defaults. One name is still open: what `<animate attributeName>` becomes. The first milestone is built: a layer is moved, turned and scaled in the picture through the transform of decision 1. [What it built and where it stops short](../todos/editor.md#e1--move-turn-and-scale-a-layer-in-the-picture--built) On November 30, 2026 the plan changed: the format is expected to change more than once, so each later milestone is built as a first slice on today's format, behind [layers that outlast a format](#layers-that-outlast-a-format), and the changes to the format these decisions call for wait for that change.
 
 N4 has never shipped a film format. The editor has so far rewritten lines of an index. The next step writes inside artwork: a position, a rotation, a colour, a key. Every such edit passes through the layer model, so the model has to be right first. This proposal records what a review of the model found, and proposes six decisions. The transform gets the most room, because it is the one value that is authored in one form and drawn in another.
 
@@ -309,7 +309,7 @@ What this does not cover:
 
 ## Order of work
 
-No decision is built on its own. Each lands inside a milestone that ends in something a person can do in the editor, and only as far as that milestone needs. [Editing milestones](../research/video-editor/toolings.md#editing-milestones)
+No decision is built on its own. Each lands inside a milestone that ends in something a person can do in the editor, and only as far as that milestone needs. [Editing milestones](../todos/editor.md#editing-milestones)
 
 | Decision | Lands in | With this for a person |
 | --- | --- | --- |

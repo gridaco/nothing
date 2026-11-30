@@ -13,4 +13,4 @@ Follow these contracts when changing the format, engine or a host. Each row link
 
 ## Decisions and open questions
 
-Use the [regression guide](../docs/tests.md) and [performance guide](../docs/performance.md) to choose a check. The [working group](../wg/README.md) holds design decisions, research and proposals.
+Use the [regression guide](../docs/tests.md) and [performance guide](../docs/performance.md) to choose a check. The [working group](../wg/README.md) holds design decisions, research and proposals. Planned work and open decisions are in the [backlog](../wg/todos/README.md).
