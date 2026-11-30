@@ -42,8 +42,8 @@ and a comment explaining how to obtain the input.
 The shared `fonts/` corpus is pinned at `third_party/externals/fixtures/`.
 In this repo, open or embed fonts using the compatibility path
 `fixtures/fonts/`. Keep suite-specific inputs such as the Ahem oracle
-fonts with their suite. The planned shared `images/` and `text-editor/`
-corpora still live under `fixtures/`. [Contributor setup](../../../docs/contributing/setup.md#base)
+fonts with their suite. The next candidate is `fixtures/images/`. Keep
+the editor-specific command cases at `fixtures/text-editor/`. [Contributor setup](../../../docs/contributing/setup.md#base)
 
 The [shared-fixtures skill](https://github.com/gridaco/fixtures/blob/main/.agents/skills/shared-fixtures/SKILL.md)
 owns corpus inclusion, provenance and downstream compatibility. This skill
