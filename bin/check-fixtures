@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+
+root=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
+submodule=third_party/externals/fixtures
+corpus="$root/$submodule"
+fonts="$root/fixtures/fonts"
+
+fail() {
+    printf '%s\n' "$1" >&2
+    printf 'From the repository root, run: git submodule update --init --checkout %s\n' "$submodule" >&2
+    exit 1
+}
+
+pinned=$(git -C "$root" rev-parse --verify ":$submodule") ||
+    fail "The shared fixtures submodule has no pin in the index."
+test -e "$corpus/.git" ||
+    fail "The shared fixtures submodule is not initialized."
+actual=$(git -C "$corpus" rev-parse --verify HEAD) ||
+    fail "The shared fixtures submodule has no checked-out commit."
+test "$actual" = "$pinned" ||
+    fail "The shared fixtures submodule is at $actual. The expected commit is $pinned."
+
+if ! test -L "$fonts"; then
+    printf '%s\n' 'fixtures/fonts must be a symlink. Check out this repository with Git symlink support enabled.' >&2
+    exit 1
+fi
+
+test "$fonts" -ef "$corpus/fonts" ||
+    fail "fixtures/fonts does not resolve to the shared font corpus."
+test -r "$fonts/Allerta/Allerta-Regular.ttf" && test -s "$fonts/Allerta/Allerta-Regular.ttf" ||
+    fail "The shared Allerta font is missing or unreadable."
+
+printf '%s\n' "Shared fixtures ready at $pinned."

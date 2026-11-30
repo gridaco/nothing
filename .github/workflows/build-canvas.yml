@@ -21,6 +21,9 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Verify shared fixtures
+        run: bin/check-fixtures
+
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
 

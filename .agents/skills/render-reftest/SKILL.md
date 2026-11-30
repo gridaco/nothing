@@ -798,8 +798,9 @@ test or parameterize explicitly.
 
 ### Avoid brittle tests
 
-- Do not depend on system font fallback. Bundle test fonts in
-  `fixtures/fonts/` and load them explicitly.
+- Do not depend on system font fallback. Load exact test font bytes
+  explicitly from the suite or the shared `fixtures/fonts/` checkout.
+  [Engine fixtures skill](../fixtures/SKILL.md)
 - Do not depend on locale, timezone, or environment variables.
 - Do not compare text layout output pixel-for-pixel unless you
   control the exact font binary and shaper version.
@@ -873,7 +874,7 @@ Understand these sources of non-determinism and handle each explicitly.
 
 | Source                      | Problem                                                                                          | Mitigation                                                                                                                                   |
 | --------------------------- | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Fonts**                   | System fonts differ across OS/version. Shaper versions produce different glyph outlines.         | Bundle exact font files. Load from `fixtures/fonts/`, never from the system.                                                                 |
+| **Fonts**                   | System fonts differ across OS/version. Shaper versions produce different glyph outlines.         | Load exact fixture font bytes explicitly.                                                                 |
 | **Raster backend**          | Skia CPU vs GPU rasterize differently. Metal vs GL vs Vulkan differ.                             | Run golden comparisons on a single backend (CPU raster via `surfaces::raster_n32_premul`). Document which backend goldens were generated on. |
 | **DPI / scale**             | HiDPI scaling changes pixel output.                                                              | Set explicit surface dimensions in pixels. Never rely on window/screen scale.                                                                |
 | **Color / gamma**           | Color space handling varies. sRGB conversion rounding differs.                                   | Create surfaces with explicit `ColorSpace::new_srgb()`.                                                                                      |
