@@ -481,6 +481,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "host-audio")]
     fn a_skewed_mirrored_layer_is_placed_as_its_authored_values_say() {
         use crate::editor::transform::Values;
         let base = Transform {
