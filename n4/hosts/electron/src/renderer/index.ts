@@ -4,12 +4,14 @@ import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
 import { formatElapsedTime, magneticEditing, trackEditing } from '@n4/host-kit/timeline';
 import { createIcons, Pause, Play, Redo2, RotateCw, Save, Share, Undo2 } from 'lucide';
+import { assistantAgentIcons, assistantAgentNames, type AssistantAgent, type AssistantLauncher } from '../assistant/types.ts';
 import { mountPanelDivider } from './panel-divider.ts';
 
 declare global {
   interface Window {
     n4Viewer: ViewerBridge;
     openN4Export(): Promise<void>;
+    n4AssistantLauncher: AssistantLauncher;
   }
 }
 const bridge = window.n4Viewer;
@@ -38,6 +40,7 @@ const timelineRoot = document.querySelector<HTMLElement>('[data-role=timeline-ro
 const mediaRoot = document.querySelector<HTMLElement>('[data-role=media-pane]')!;
 const mediaDivider = document.querySelector<HTMLElement>('[data-role=media-divider]')!;
 const propertiesRoot = document.querySelector<HTMLElement>('[data-role=properties-pane]')!;
+const assistantButton = document.querySelector<HTMLButtonElement>('[data-role=assistant-toggle]')!;
 const propertiesDivider = document.querySelector<HTMLElement>('[data-role=properties-divider]')!;
 const stage = document.querySelector<HTMLElement>('[data-role=viewer-stage]')!;
 const layout = document.body;
@@ -198,6 +201,18 @@ async function mount() {
     window.addEventListener('pagehide', () => properties.dispose(), { once: true });
   }
   if (viewer.editor) {
+    const launcher = window.n4AssistantLauncher;
+    const icon = assistantButton.querySelector('img')!;
+    const showAgent = (agent: AssistantAgent) => {
+      icon.src = assistantAgentIcons[agent];
+      assistantButton.title = `Open ${assistantAgentNames[agent]} Assistant`;
+      assistantButton.setAttribute('aria-label', assistantButton.title);
+    };
+    const unsubscribe = launcher.subscribe(showAgent);
+    window.addEventListener('pagehide', unsubscribe, { once: true });
+    void launcher.preferredAgent().then(showAgent).catch(diagnostic);
+    assistantButton.hidden = false;
+    assistantButton.onclick = () => { void launcher.open().catch(diagnostic); };
     undo.onclick = () => { void viewer.editor!.undo().catch(diagnostic); };
     redo.onclick = () => { void viewer.editor!.redo().catch(diagnostic); };
     save.onclick = () => { void viewer.editor!.save().then(() => report('Saved'), diagnostic); };
@@ -232,7 +247,8 @@ async function mount() {
       !['button', 'checkbox', 'radio', 'range', 'submit', 'reset', 'color', 'file', 'image'].includes(target.type);
   }
   function transportKey(event: KeyboardEvent) {
-    if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey || typesText(event.target)) return;
+    if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey || typesText(event.target) ||
+        event.target === assistantButton) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.type === 'keydown' && !event.repeat) play.click();

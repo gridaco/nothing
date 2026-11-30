@@ -1,8 +1,9 @@
-import { app, BrowserWindow, dialog } from 'electron';
+import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron';
 import { resolve, join, dirname, basename } from 'node:path';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { bindViewer } from '@n4/host-kit/electron-main';
+import { AssistantWindow } from './assistant-window.ts';
 import { ExportWindow } from './export-window.ts';
 import { followAppearance, windowBackground } from './appearance.ts';
 
@@ -43,11 +44,17 @@ void app.whenReady().then(async () => {
     process.env.PATH = [dirname(executable), process.env.PATH].filter(Boolean).join(':');
   }
   const exportWindow = new ExportWindow();
-  contents.on('did-navigate', () => exportWindow.dispose());
-  contents.on('render-process-gone', () => exportWindow.dispose());
+  const assistantWindow = new AssistantWindow();
+  const disposeChildWindows = () => {
+    exportWindow.dispose();
+    assistantWindow.dispose();
+  };
+  contents.on('did-navigate', disposeChildWindows);
+  contents.on('render-process-gone', disposeChildWindows);
   const projectPath = resolve(project);
   // A film is a composition folder. A single JSON fixture opens for viewing only.
   const editor = basename(projectPath) === 'composition.n4' || existsSync(join(projectPath, 'composition.n4'));
+  const directory = basename(projectPath) === 'composition.n4' ? dirname(projectPath) : projectPath;
   const viewer = bindViewer(contents, {
     executable,
     project: projectPath,
@@ -62,12 +69,24 @@ void app.whenReady().then(async () => {
         event.senderFrame.url !== url.href) throw new Error('Unknown export launcher');
     return exportWindow.open(win, viewer);
   });
+  function checkAssistantLauncher(event: IpcMainInvokeEvent) {
+    if (!editor || closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
+        event.senderFrame.url !== url.href) throw new Error('Unknown assistant launcher');
+  }
+  contents.ipc.handle('n4.viewer.assistantAgent', event => {
+    checkAssistantLauncher(event);
+    return assistantWindow.preferredAgent;
+  });
+  contents.ipc.handle('n4.viewer.openAssistant', event => {
+    checkAssistantLauncher(event);
+    return assistantWindow.open(win, directory);
+  });
   win.on('close', event => {
     if (canClose) return;
     event.preventDefault();
     if (closing) return;
     closing = true;
-    exportWindow.dispose();
+    disposeChildWindows();
     void viewer({ closingWindow: true }).catch(console.error).finally(() => {
       canClose = true;
       if (!win.isDestroyed()) win.close();

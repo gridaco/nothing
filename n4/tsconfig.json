@@ -3,6 +3,7 @@
     "target": "ES2024",
     "module": "ESNext",
     "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
     "allowImportingTsExtensions": true,
     "lib": [
       "ES2024",
@@ -22,6 +23,7 @@
   "include": [
     "web/editor-kit/src/**/*.ts",
     "hosts/electron/src/**/*.ts",
+    "hosts/electron/src/**/*.tsx",
     "web/editor-kit/test/**/*.ts"
   ]
 }

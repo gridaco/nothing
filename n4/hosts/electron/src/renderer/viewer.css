@@ -1,10 +1,13 @@
 @import "tailwindcss" source(none);
 @import "./mira.css";
+@import "../assistant/panel.css";
 @import "@n4/host-kit/timeline.css";
 @import "@n4/host-kit/media.css";
 @import "@n4/host-kit/properties.css";
 @source "./index.html";
 @source "./index.ts";
+@source "../assistant/index.html";
+@source "../assistant/elements";
 @source "../export/index.html";
 @source "../export/index.ts";
 
@@ -133,7 +136,8 @@
   }
 
   .viewer-title {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 0;
     max-width: 30%;
     overflow: hidden;
     text-overflow: ellipsis;

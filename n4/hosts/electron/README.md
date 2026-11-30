@@ -52,11 +52,32 @@ In the scratch film, change the background in `survey.xml` from `#eeebde` to `#d
 
 Run `just watch-project /path/to/film 42` in another terminal for the same events as JSON. Use **Reload** to retry a candidate. [Host protocol](../../spec/host-protocol.md#live-project-reload)
 
+## Try the Assistant
+
+With a film open, click the agent icon in the toolbar. The icon starts on **Codex** and follows your last agent choice. The Assistant stays above the viewer while the editor and inspector are available. Clicking the icon again focuses the open chat.
+
+Choose **Codex** or **Claude Code** in the composer before sending the first message. **Stop** cancels the current turn. Close and reopen the Assistant to start a fresh chat. Closing the viewer also ends the chat.
+
+Install and sign in to your chosen CLI locally. N4 checks `PATH` and common macOS install locations each time the Assistant opens, and disables unavailable agents in the picker.
+
+| Agent | CLI sign-in | CLI path override |
+| --- | --- | --- |
+| Codex | `codex login` | `CODEX_PATH` |
+| Claude Code | `claude auth login` | `CLAUDE_CODE_EXECUTABLE` |
+
+N4 ships both ACP adapters and runs them with Electron's embedded Node. The adapter uses your installed CLI and its sign-in. The app uses the film directory as the ACP working directory and sends the text you type.
+
+New chats prefer **Auto review** for Codex and **Auto** for Claude Code. If Claude Code does not offer Auto, N4 selects **Accept edits** when available. The agent's permission rules still apply, and any approval requests it sends to N4 appear in the chat.
+
+Open **Models** in the composer before or between prompts. The picker shows the active model and choices reported by the agent. A new chat starts with the agent's default. Expand a tool group in the transcript to see the individual calls, or open **Thinking** to see the reasoning streamed by the agent.
+
 ## Develop the host
 
 From the repository root, `just host-build` builds the native sidecar and bundles main, preload and renderer. For UI edits, run `pnpm run watch` and, in another terminal, `pnpm start examples/signal-atlas`. Reload the window after renderer changes and relaunch Electron after main or preload changes.
 
 The viewer and Export windows share the [Mira theme](src/renderer/mira.css) from shadcn preset `b1D0dv73`. Use its `ui-button` and `ui-native-select` classes with native HTML controls. The Electron build bundles Inter Variable and its license with the window assets. The editor kit receives its palette through the host stylesheet.
+
+The build copies the pinned Codex ACP entry point and bundles the pinned Claude ACP entry point into `dist/assistant-adapters` with their notices. The macOS packager includes this directory. For adapter development, `N4_CODEX_ACP` and `N4_CLAUDE_ACP` accept an absolute path to an alternate executable.
 
 ## What to run when changing the host
 
@@ -69,6 +90,7 @@ For window behavior, run `just host-build` first. From the repository root, run 
 | Focus, selection, timeline gestures | [Inspector](test/electron-inspector.cjs), [editor input](test/electron-editor.cjs), [clip moves and trims](test/electron-slide.cjs), [delete](test/electron-remove.cjs) |
 | Picture and properties | [Transform handles](test/electron-transform.cjs), [HUD continuity](test/electron-hud-continuity.cjs), [property fields](test/electron-properties.cjs), [keyframes](test/electron-keys.cjs), [canvas text and CJK composition](test/electron-text-edit.cjs) |
 | Media, save and window integration | [Media pane](test/electron-media.cjs), [external edits and autosave](test/electron-autosave.cjs), [export dialog](test/electron-export.cjs), [system appearance](test/electron-theme.cjs) |
+| Assistant | [Chat and ACP smoke test](test/electron-assistant.cjs) checks CLI discovery and uses local test adapters for the working directory, text, automatic review defaults, explicit approvals and cancellation. |
 | Embedding and performance | `node web/editor-kit/test/parent-consumer.mjs` checks mounting and disposal. The [performance guide](../../docs/performance.md) covers paired SDL and Electron scrub trials. |
 
 The transform check inspects the picture canvas while a handle is held, holds back a commit reply, and delivers a late preview after Escape.

@@ -357,7 +357,8 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - [ ] **Make rows, a removed layer and dropped media edits.** Their history entries are copies of files, and are dropped when a change from outside is read in. A drag on the timeline that is in the hand then is dropped too, and the person is told. This is what the three requirements on the format above are for.
   - [ ] **Carry a handle gesture across a change from outside.** It ends with its move kept, and the pointer holds nothing until it is pressed again. A dragged number goes on.
   - [ ] **Say what changed outside, and let it be taken back.** The change shows in the picture and the timeline marks its frames. Nothing names the layer or the value, and an outside change is no step of history.
-  - [ ] **Give the agent the selection and the playhead.** Not built.
+  - [x] **Open a local agent beside the film.** The Electron Assistant uses the film directory with Codex or Claude Code over ACP. [Smoke test](../../hosts/electron/test/electron-assistant.cjs)
+  - [ ] **Give the agent the selection and the playhead.** The Assistant currently takes typed messages in the open film directory.
   - [ ] **Retry an edit that met a file not yet read in.** It answers `outsideChange` and the person makes it again. The window is the fraction of a second the watch takes to see a write.
   - [ ] **Let a host ask for a session that keeps a draft.** The sidecar takes `--manual-save`. The kit has no option for it.
   - [ ] **Remove an artwork file that nothing places.** An undone drop leaves one. Decide whether the editor ever deletes a file.
