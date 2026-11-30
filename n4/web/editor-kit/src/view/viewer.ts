@@ -1,5 +1,5 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
-import type { EditorCommand, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument } from '../client/types.ts';
+import type { EditorCommand, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
@@ -69,10 +69,11 @@ export async function mountViewer(bridge: ViewerBridge, options: ViewerOptions) 
 type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
-    'beginMarquee' | 'updateMarquee' | 'finishMarquee' | 'cancelMarquee' | 'hoverAt' | 'clearHover' |
-    'beginTransform' | 'updateTransform' | 'finishTransform' | 'cancelTransform' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
+    'viewportInput' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
     'removeKey' | 'setEasing' | 'placeMedia' | 'remove'
 }>;
+
+let viewportPointerSequence = 0;
 
 function mountDocument(
   bridge: ViewerBridge, options: ViewerOptions, initial: ViewerDocument,
@@ -123,11 +124,12 @@ function mountDocument(
   }
   /**
    * A layer held by a handle. The outline is drawn from `now` at once. `base`
-   * is the change the engine has installed, and `sending` the one on its way.
+   * is the change the engine has installed.
    */
-  const lead: { grab?: TransformState; now?: Matrix; base?: Matrix; sending?: Matrix } = {};
-  /** Lets go of a held layer when the engine says the gesture is over. */
-  let gestureOver: (() => void) | undefined;
+  const lead: { grab?: TransformState; now?: Matrix; base?: Matrix } = {};
+  let acceptViewportState: ((state: EditorState, installed: boolean) => void) | undefined;
+  let refreshPointer: (() => void) | undefined;
+  let disposePointer: (() => void) | undefined;
   const hud = editor && options.hud && bridge.hud ? mountEditorHud(options.hud, bridge, options.onError) : undefined;
   const abort = new AbortController();
   const surface = options.preview;
@@ -138,8 +140,7 @@ function mountDocument(
   const viewport = new PreviewViewport(doc.size);
   let announced: PreviewZoom | undefined;
   /** A pointer position in the pane, in CSS pixels. */
-  function inPane(event: { clientX: number; clientY: number }): [number, number] {
-    const box = pane.getBoundingClientRect();
+  function inPane(event: { clientX: number; clientY: number }, box = pane.getBoundingClientRect()): [number, number] {
     return [event.clientX - box.left - pane.clientLeft, event.clientY - box.top - pane.clientTop];
   }
   function layout() {
@@ -153,6 +154,7 @@ function mountDocument(
     // Magnified, the film shows the pixels it has. The outline over it stays sharp.
     style.imageRendering = viewport.zoom >= 2 ? 'pixelated' : '';
     refreshHud();
+    refreshPointer?.();
     const zoom = { level: viewport.zoom, fitted: viewport.fitted };
     if (announced?.level !== zoom.level || announced.fitted !== zoom.fitted) options.onZoom?.(announced = zoom);
   }
@@ -214,6 +216,7 @@ function mountDocument(
       displayedFrame = frame;
       if (running) timeline.setPlaybackFrame(frame);
       refreshHud();
+      if (!running) refreshPointer?.();
       followPlayhead();
       options.onPicture?.(frame, running, doc);
     },
@@ -250,11 +253,11 @@ function mountDocument(
     else hud.draw(doc, displayedFrame, editor.hudVersion, viewport.view, lead.grab && lead.base);
   }
 
-  function acceptState(state: EditorState) {
+  function acceptState(state: EditorState, installed = false) {
     if (publishedEditor?.sessionId === state.sessionId && publishedEditor.hudVersion >= state.hudVersion) return;
     editor = state;
     publishedEditor = state;
-    if (lead.grab && !state.transform) gestureOver?.();
+    acceptViewportState?.(state, installed);
     // What the pointer would hold shows in its cursor. A held layer keeps the cursor it was taken with.
     if (!lead.grab) pane.style.cursor = handleCursor(state.handle);
     timeline.setEditorState(state);
@@ -403,9 +406,7 @@ function mountDocument(
     }
     doc = accepted;
     viewport.setPicture(doc.size);
-    // This picture has the step of the gesture that was on its way.
-    if (lead.grab && lead.sending) lead.base = lead.sending;
-    if (state) acceptState(state);
+    if (state) acceptState(state, true);
     layout();
     view.setMedia(media(doc), transition?.timeline, carried, own);
     if (!state && deferredSeek === undefined && timeline.cursor !== parked.frame) deferredSeek = timeline.cursor;
@@ -522,227 +523,265 @@ function mountDocument(
     // The rectangle follows the pointer over the whole pane, not only over the picture.
     const band = mountMarquee(pane);
     signal.addEventListener('abort', () => band.dispose(), { once: true });
-    type Input = { point: [number, number]; scale: number; client: [number, number]; constrain: boolean };
-    /**
-     * A press is `pending` until the engine says whether it holds a layer. It
-     * then moves, turns or scales that layer, or draws a rectangle.
-     */
+    type Cursor = Pick<MouseEvent, 'clientX' | 'clientY' | 'shiftKey' | 'ctrlKey' | 'metaKey'>;
+    type Input = { point: [number, number]; client: [number, number]; shift: boolean };
+    type HeldInput = Extract<ViewportInputEvent, { pointer: number }>;
     type Gesture = {
-      id: number; revision: number; frame: number; start: Input; last?: Input;
-      mode: 'pending' | 'marquee' | 'transform' | 'over'; released?: boolean; cancelled?: boolean;
+      id: number; pointer: number; session: string; scope: string; revision: number; frame: number;
+      start: Input; last: Input; travel: number;
+      press: Extract<HeldInput, { phase: 'down' }>;
+      route?: EditorState['viewportGesture']; sending?: Input;
+      busy: boolean; waiting?: Input; end?: 'up' | 'cancel'; time: number;
     };
     let gesture: Gesture | undefined;
-    let latest: ViewerEditorCommand | undefined;
-    let scheduled = 0;
-    let pending = false;
-    /** `scale` is CSS pixels for one picture pixel: a pointer is as precise as one of those. */
-    function pointer(event: PointerEvent) {
-      const [w, h] = doc.size;
-      const point = viewport.toPicture(inPane(event)), [x, y] = point;
-      return {
-        point, scale: viewport.scale, inside: x >= 0 && x < w && y >= 0 && y < h,
-        client: [event.clientX, event.clientY] as [number, number], constrain: event.shiftKey,
-      };
+    // A second tap can arrive while the first tap's release is still in the sidecar.
+    let queuedPress: Gesture | undefined;
+    let cursor: Cursor | undefined;
+    function position(event: Cursor, box?: DOMRect): Input {
+      return { point: viewport.toPicture(inPane(event, box)), client: [event.clientX, event.clientY], shift: event.shiftKey };
     }
-    function send(command: ViewerEditorCommand) {
-      return runEditor(revision => revision === command.revision ? command : undefined).catch(options.onError);
-    }
-    function schedulePointer(command: ViewerEditorCommand) {
-      latest = command;
-      schedule();
-    }
-    function schedule() {
-      if (!latest || scheduled || pending || signal.aborted) return;
-      scheduled = requestAnimationFrame(() => {
-        scheduled = 0;
-        if (!latest) return;
-        const command = latest;
-        latest = undefined;
-        pending = true;
-        void send(command).finally(() => {
-          pending = false;
-          schedule();
-        });
-      });
-    }
-    function resetPointer() {
-      latest = undefined;
-      cancelAnimationFrame(scheduled);
-      scheduled = 0;
-    }
-    signal.addEventListener('abort', resetPointer, { once: true });
-    const moved = (held: Gesture) => held.last !== undefined &&
-      Math.hypot(held.last.client[0] - held.start.client[0], held.last.client[1] - held.start.client[1]) >= 4;
-    function beginMarquee(held: Gesture) {
-      const { revision, frame, start } = held;
-      // The engine decides how forgiving a pick is. It only needs the size of a screen pixel.
-      return send({op: 'beginMarquee', revision, frame, point: start.point, threshold: 4 / start.scale, pixel: 1 / start.scale});
-    }
-    function showBand(held: Gesture) {
-      if (moved(held)) band.show(held.start.client, held.last!.client, pane.getBoundingClientRect());
-    }
+    const deepest = (event: Cursor) => event.metaKey || event.ctrlKey;
 
-    // A drag keeps one step in flight and replaces the one waiting behind it,
-    // as a move on the timeline does. Each step takes the revision it finds.
-    const pull: { waiting?: Input; busy: boolean } = { busy: false };
-    function sendPull(step: Input) {
-      if (lead.grab) lead.sending = gestureMatrix(lead.grab, step.point, step.constrain);
-      return runEditor(revision => ({op: 'updateTransform', revision, point: step.point, constrain: step.constrain}), true)
-        .catch(options.onError);
-    }
-    function pumpPull() {
-      if (pull.busy || !pull.waiting || !lead.grab) return;
-      const step = pull.waiting;
-      pull.waiting = undefined;
-      pull.busy = true;
-      void sendPull(step).finally(() => {
-        pull.busy = false;
-        pumpPull();
+    // Idle hover waits behind at most one answer, and describes the exact picture seen by the pointer.
+    let hover: ViewportInput | undefined;
+    let hoverScheduled = 0;
+    let hovering = false;
+    function scheduleHover() {
+      if (!hover || hoverScheduled || hovering || signal.aborted) return;
+      hoverScheduled = requestAnimationFrame(() => {
+        hoverScheduled = 0;
+        const request = hover;
+        hover = undefined;
+        if (!request) return;
+        hovering = true;
+        void runEditor(revision => !gesture && !playing && !reload.busy &&
+          revision === request.revision && displayedFrame === request.frame ? request : undefined)
+          .catch(options.onError).finally(() => {
+            hovering = false;
+            scheduleHover();
+          });
       });
     }
-    function leadTo(step: Input) {
-      if (!lead.grab) return;
-      // The outline goes with the pointer now. The picture follows when the engine has drawn it.
-      lead.now = gestureMatrix(lead.grab, step.point, step.constrain);
-      hud?.lead(lead.now);
-      pull.waiting = step;
-      pumpPull();
+    function resetHover() {
+      hover = undefined;
+      cancelAnimationFrame(hoverScheduled);
+      hoverScheduled = 0;
     }
-    // A change from outside ends a gesture in the engine, with what it had done kept.
-    // The pointer is still down: it holds nothing from here, and letting go asks for nothing.
-    gestureOver = () => {
-      if (gesture?.mode === 'transform') gesture.mode = 'over';
-      endPull();
+    refreshPointer = () => {
+      if (gesture || playing || reload.busy || editing || displayedFrame === undefined) return;
+      const base = { op: 'viewportInput', revision: doc.revision, frame: displayedFrame } as const;
+      const box = pane.getBoundingClientRect();
+      hover = cursor && cursor.clientX >= box.left && cursor.clientX < box.right &&
+        cursor.clientY >= box.top && cursor.clientY < box.bottom
+        ? { ...base, phase: 'hover', point: position(cursor, box).point, pixel: 1 / viewport.scale, deep: deepest(cursor) }
+        : { ...base, phase: 'leave' };
+      scheduleHover();
     };
-    function endPull() {
-      lead.grab = lead.now = lead.base = lead.sending = undefined;
-      pull.waiting = undefined;
+    signal.addEventListener('abort', resetHover, { once: true });
+
+    function close(held: Gesture, refresh = true) {
+      if (gesture !== held) return;
+      const capture = queuedPress?.id ?? held.id;
+      gesture = refresh ? queuedPress : undefined;
+      queuedPress = undefined;
+      band.hide();
+      if (!gesture && pane.hasPointerCapture(capture)) pane.releasePointerCapture(capture);
+      const wasHolding = !!lead.grab;
+      lead.grab = lead.now = lead.base = undefined;
       hud?.lead();
       if (editor) pane.style.cursor = handleCursor(editor.handle);
-      updateBusy();
+      if (refresh) {
+        if (wasHolding) updateBusy();
+        if (gesture) sendGesture(gesture, gesture.press);
+        else refreshPointer?.();
+      }
     }
-    function finishPull() {
-      const step = pull.waiting;
-      pull.waiting = undefined;
-      if (step) void sendPull(step);
-      return runEditor(revision => ({op: 'finishTransform', revision})).catch(options.onError).finally(endPull);
+    function showGesture(held: Gesture) {
+      const route = held.route;
+      if (!held.end && (route?.kind === 'marquee' || (route?.marqueeOnDrag && held.travel >= route.dragThreshold)))
+        band.show(held.start.client, held.last.client, pane.getBoundingClientRect());
+      if (lead.grab && held.end !== 'cancel') {
+        lead.now = gestureMatrix(lead.grab, held.last.point, held.last.shift);
+        hud?.lead(lead.now);
+      }
     }
-    function cancelPull() {
-      pull.waiting = undefined;
-      return runEditor(revision => ({op: 'cancelTransform', revision}), true).catch(options.onError).finally(endPull);
-    }
-
-    /** Ask the engine what the press holds, then carry on as the pointer has gone meanwhile. */
-    async function hold(held: Gesture) {
-      const { revision, frame, start } = held;
-      await send({op: 'beginTransform', revision, frame, point: start.point, pixel: 1 / start.scale});
-      if (signal.aborted) return;
-      const grab = editor?.transform ?? undefined;
-      if (grab) {
-        lead.grab = grab;
-        lead.now = lead.base = lead.sending = undefined;
-        updateBusy();
-        if (held.cancelled) void cancelPull();
-        else if (held.released) {
-          if (moved(held)) pull.waiting = held.last;
-          void finishPull();
-        } else {
-          held.mode = 'transform';
-          if (held.last) leadTo(held.last);
-        }
+    acceptViewportState = (state, installed) => {
+      const held = gesture;
+      if (!held) return;
+      const route = state.viewportGesture;
+      if (state.sessionId !== held.session || state.scope !== held.scope ||
+          (held.route && route?.pointer !== held.pointer)) {
+        close(held);
         return;
       }
-      // Nothing to hold. The press has selected what was under it, and a drag draws a rectangle.
-      if (held.cancelled || (held.released && !moved(held))) return;
-      await beginMarquee(held);
-      if (held.released) void send({op: 'finishMarquee', revision, point: held.last!.point});
-      else if (held.cancelled) void send({op: 'cancelMarquee', revision});
-      else {
-        held.mode = 'marquee';
-        showBand(held);
-        if (held.last) schedulePointer({op: 'updateMarquee', revision, point: held.last.point});
+      if (route?.pointer !== held.pointer) return;
+      held.route = route;
+      if (state.transform) {
+        if (!lead.grab) {
+          lead.grab = state.transform;
+          pane.style.cursor = handleCursor(state.handle);
+          updateBusy();
+        }
+        // A transform can start and install its first picture in the same reply.
+        if (installed && held.sending)
+          lead.base = gestureMatrix(lead.grab, held.sending.point, held.sending.shift);
       }
+      showGesture(held);
+    };
+
+    /** Preserve the press and terminal input. Coalesce only positions between them. */
+    function sendGesture(held: Gesture, input: HeldInput, step?: Input) {
+      held.busy = true;
+      const { phase } = input;
+      const terminal = phase === 'up' || phase === 'cancel';
+      let sent = false;
+      const changesPicture = (terminal || phase === 'move') &&
+        (held.route?.kind === 'transform' || (held.route?.kind === 'pending' && !held.route.marqueeOnDrag));
+      void runEditor(revision => {
+        if (gesture !== held || editor?.sessionId !== held.session || editor.scope !== held.scope) return;
+        if (phase === 'down' && (held.end === 'cancel' || revision !== held.revision || displayedFrame !== held.frame)) return;
+        if (phase !== 'down' && editor.viewportGesture?.pointer !== held.pointer) return;
+        held.sending = step;
+        sent = true;
+        return { op: 'viewportInput', revision, frame: held.frame, ...input };
+      }, changesPicture).then(() => {
+        if (!sent || terminal || !held.route) close(held);
+      }).catch(error => {
+        options.onError(error);
+        if (phase !== 'cancel' && held.route) held.end = 'cancel';
+        else close(held);
+      }).finally(() => {
+        held.sending = undefined;
+        held.busy = false;
+        pump(held);
+      });
+    }
+    function pump(held: Gesture) {
+      if (gesture !== held || held.busy || !held.route) return;
+      const { pointer, end, last, travel, time, waiting } = held;
+      held.waiting = undefined;
+      if (end === 'cancel') sendGesture(held, { phase: 'cancel', pointer });
+      else if (end === 'up') sendGesture(held, { phase: 'up', pointer, point: last.point, shift: last.shift, travel, time }, last);
+      else if (waiting) sendGesture(held, { phase: 'move', pointer, point: waiting.point, shift: waiting.shift, travel }, waiting);
+    }
+    function remember(held: Gesture, event: PointerEvent) {
+      const last = position(event), [x, y] = held.start.client;
+      held.last = held.waiting = last;
+      held.travel = Math.max(held.travel, Math.hypot(last.client[0] - x, last.client[1] - y));
+      // Chromium may combine a move out and back into one pointermove.
+      for (const sample of event.getCoalescedEvents?.() ?? [])
+        held.travel = Math.max(held.travel, Math.hypot(sample.clientX - x, sample.clientY - y));
     }
 
     pane.addEventListener('pointerdown', event => {
-      if (event.button !== 0 || gesture || lead.grab || displayedFrame === undefined || reload.busy || editing) return;
-      // A press beside the picture starts a rectangle too. The engine keeps its area inside the picture.
-      const input = pointer(event);
+      if (event.button !== 0 || queuedPress || (gesture && gesture.end !== 'up') || displayedFrame === undefined ||
+          reload.busy || (editing && !gesture) || !editor) return;
+      const start = position(event);
       event.preventDefault();
-      resetPointer();
-      const frame = displayedFrame, revision = doc.revision;
+      resetHover();
+      if (event.pointerType !== 'touch') cursor = event;
+      const pointer = ++viewportPointerSequence;
+      const held: Gesture = {
+        id: event.pointerId, pointer, session: editor.sessionId, scope: editor.scope,
+        revision: doc.revision, frame: displayedFrame, start, last: start, travel: 0, busy: false, time: event.timeStamp,
+        press: { phase: 'down', pointer, point: start.point, shift: start.shift,
+          deep: deepest(event), pixel: 1 / viewport.scale, time: event.timeStamp },
+      };
       if (playing) preview.pause();
-      // With Command or Control held, a press draws a rectangle even over a layer, as it does in Figma.
-      const marquee = event.metaKey || event.ctrlKey;
-      const held: Gesture = { id: event.pointerId, revision, frame, start: input, mode: marquee ? 'marquee' : 'pending' };
-      gesture = held;
       pane.setPointerCapture(event.pointerId);
-      if (marquee) void beginMarquee(held);
-      else void hold(held);
+      if (gesture) queuedPress = held;
+      else {
+        gesture = held;
+        sendGesture(held, held.press);
+      }
     }, { signal });
     pane.addEventListener('pointermove', event => {
-      const input = pointer(event);
-      if (gesture) {
-        if (gesture.id !== event.pointerId) return;
-        gesture.last = input;
-        if (gesture.mode === 'transform') leadTo(input);
-        else if (gesture.mode === 'marquee') {
-          showBand(gesture);
-          schedulePointer({op: 'updateMarquee', revision: gesture.revision, point: input.point});
+      const held = queuedPress ?? gesture;
+      if (held) {
+        if (held.id !== event.pointerId || held.end) return;
+        remember(held, event);
+        if (held === gesture) {
+          showGesture(held);
+          pump(held);
         }
-      } else if (event.pointerType !== 'touch' && !event.buttons && !playing && !reload.busy && !editing && !lead.grab && displayedFrame !== undefined) {
-        const revision = doc.revision;
-        schedulePointer(input.inside
-          ? {op: 'hoverAt', revision, frame: displayedFrame, point: input.point, pixel: 1 / input.scale}
-          : {op: 'clearHover', revision});
+      } else if (event.pointerType !== 'touch' && !event.buttons) {
+        cursor = event;
+        refreshPointer?.();
       }
     }, { signal });
     pane.addEventListener('pointerleave', () => {
-      if (!gesture && !lead.grab) schedulePointer({op: 'clearHover', revision: doc.revision});
+      cursor = undefined;
+      refreshPointer?.();
     }, { signal });
-    function cancel() {
-      if (!gesture) return;
-      const held = gesture;
-      gesture = undefined;
-      band.hide();
-      resetPointer();
-      if (pane.hasPointerCapture(held.id)) pane.releasePointerCapture(held.id);
-      held.cancelled = true;
-      if (held.mode === 'marquee') void send({op: 'cancelMarquee', revision: held.revision});
-      else if (held.mode === 'transform') void cancelPull();
-    }
     pane.addEventListener('pointerup', event => {
-      if (gesture?.id !== event.pointerId) return;
-      const held = gesture;
-      held.last = pointer(event);
-      held.released = true;
-      gesture = undefined;
+      const held = queuedPress ?? gesture;
+      if (held?.id !== event.pointerId || held.end) return;
+      remember(held, event);
+      held.end = 'up';
+      held.time = event.timeStamp;
+      if (event.pointerType !== 'touch') cursor = event;
       band.hide();
-      resetPointer();
-      if (held.mode === 'marquee') void send({op: 'finishMarquee', revision: held.revision, point: held.last.point});
-      else if (held.mode === 'transform') {
-        if (moved(held)) pull.waiting = held.last;
-        void finishPull();
+      if (held === gesture) {
+        showGesture(held);
+        pump(held);
       }
     }, { signal });
+    function cancel() {
+      const held = queuedPress ?? gesture;
+      if (!held || held.end) return;
+      held.end = 'cancel';
+      band.hide();
+      if (pane.hasPointerCapture(held.id)) pane.releasePointerCapture(held.id);
+      pump(held);
+    }
     function lost(event: PointerEvent) {
-      if (gesture?.id === event.pointerId) cancel();
+      if ((queuedPress ?? gesture)?.id === event.pointerId) cancel();
     }
     pane.addEventListener('pointercancel', lost, { signal });
     pane.addEventListener('lostpointercapture', lost, { signal });
     window.addEventListener('blur', () => {
+      cursor = undefined;
       if (gesture) cancel();
-      else if (!lead.grab) {
-        resetPointer();
-        void send({op: 'clearHover', revision: doc.revision});
-      }
+      else refreshPointer?.();
     }, { signal });
+    for (const phase of ['keydown', 'keyup'] as const) {
+      window.addEventListener(phase, event => {
+        if (event.key !== 'Control' && event.key !== 'Meta' && event.key !== 'Shift') return;
+        const held = queuedPress ?? gesture;
+        if (held && !held.end && event.key === 'Shift' && held.last.shift !== event.shiftKey) {
+          held.last = held.waiting = { ...held.last, shift: event.shiftKey };
+          if (held === gesture) {
+            showGesture(held);
+            pump(held);
+          }
+        } else if (cursor) {
+          cursor = { clientX: cursor.clientX, clientY: cursor.clientY,
+            shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey };
+          refreshPointer?.();
+        }
+      }, { signal });
+    }
     window.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || !gesture) return;
+      const held = queuedPress ?? gesture;
+      if (event.key !== 'Escape' || !held || held.end) return;
       event.preventDefault();
       event.stopPropagation();
       cancel();
     }, { capture: true, signal });
+    disposePointer = () => {
+      const held = gesture;
+      if (!held || !bridge.editor) return;
+      close(held, false);
+      // A request already handed off can settle after this presenter is disposed.
+      void editorQueue.then(async () => {
+        const current = await bridge.editor!({ op: 'getState' });
+        if ('result' in current && current.result.sessionId === held.session &&
+            current.result.viewportGesture?.pointer === held.pointer) {
+          await bridge.editor!({ op: 'viewportInput', phase: 'cancel', pointer: held.pointer,
+            revision: current.result.revision, frame: held.frame });
+        }
+      }).catch(() => {});
+    };
     // Delete and Backspace remove what is selected, wherever the focus is, except where they edit text.
     // Shift asks for the other way of removing a shot, as it does in Final Cut Pro and Resolve, and
     // Option does too, as in Premiere.
@@ -1070,6 +1109,7 @@ function mountDocument(
     },
     dispose() {
       if (disposed) return;
+      disposePointer?.();
       disposed = true;
       abort.abort();
       hud?.clear();

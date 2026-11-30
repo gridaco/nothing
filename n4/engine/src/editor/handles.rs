@@ -4,22 +4,18 @@
 //! is the layer's five values in its artwork file, and only the ones that moved.
 //! A value that is keyed takes the change as a key at the playhead.
 use super::{
-    Draft, EditResult, EditorError, EditorSession, EditorState, LayerRef, Target,
+    Draft, EditResult, EditorError, EditorSession, EditorState, LayerGeometry, LayerRef, Target,
     properties::{ValueEdits, edit_at},
     transform::{Affine, Values},
 };
 use crate::{
+    Frame, RevisionChange,
     model::{Edit, Node, PropertyId, Value},
     project::{Drafts, artwork},
 };
+use n4_editor_hud::{ControlKind, TransformBox, TransformCapabilities, TransformControls};
 use serde::{Deserialize, Serialize};
 use std::{path::PathBuf, sync::Arc};
-
-/// How near the pointer has to come, in screen pixels.
-const CORNER: f64 = 7.;
-const EDGE: f64 = 4.;
-/// Outside a corner, a pointer this near turns the layer.
-const TURN: f64 = 22.;
 
 /// What a gesture writes: a hundredth of a pixel, a hundredth of a degree and
 /// four decimals of a scale.
@@ -105,12 +101,11 @@ struct Subject {
     local: u32,
     /// What the five values are at that frame.
     values: Values,
-    /// Layer pixels to picture pixels.
-    world: Affine,
+    /// The sampled geometry from which the HUD lays out the controls.
+    transform_box: TransformBox,
     /// The parent's pixels to picture pixels.
     parent: Affine,
-    /// Left, top, right, bottom in layer pixels.
-    bounds: [f64; 4],
+    capabilities: TransformCapabilities,
 }
 
 fn refused(reason: impl Into<String>) -> EditorError {
@@ -166,20 +161,53 @@ fn thick(scale: f64, before: f64) -> f64 {
 }
 
 impl Subject {
-    fn corners(&self) -> [[f64; 2]; 4] {
-        let [left, top, right, bottom] = self.bounds;
-        [[left, top], [right, top], [right, bottom], [left, bottom]]
+    fn from_sample(
+        file: PathBuf,
+        node: Node,
+        geometry: &LayerGeometry,
+    ) -> Result<Self, EditorError> {
+        let (Some(rows), Some(bounds), Some(local)) = (
+            geometry.local_to_composition,
+            geometry.local_bounds,
+            geometry.local_frame,
+        ) else {
+            return Err(refused("the layer does not show at this frame"));
+        };
+        let values = Values {
+            position: pair(&node, PropertyId::Position, local)?,
+            pivot: pair(&node, PropertyId::Pivot, local)?,
+            rotation: number(&node, PropertyId::Rotation, local)?,
+            skew: number(&node, PropertyId::Skew, local)?,
+            scale: pair(&node, PropertyId::Scale, local)?,
+        };
+        let world = Affine::from_rows(rows);
+        let parent = values
+            .matrix()
+            .inverse()
+            .filter(|_| world.inverse().is_some())
+            .map(|back| world.after(back))
+            .ok_or_else(|| refused("the layer is flat at this frame"))?;
+        // The current writer requires all five editable values. A visible
+        // outline makes those edits available to the pointer.
+        let capabilities = if geometry.visible_outline().is_some() {
+            TransformCapabilities::FULL
+        } else {
+            TransformCapabilities::NONE
+        };
+        Ok(Self {
+            layer: geometry.target.clone(),
+            file,
+            node,
+            local,
+            values,
+            transform_box: TransformBox::new(bounds, rows),
+            parent,
+            capabilities,
+        })
     }
 
-    /// The corner or the middle of a side that `edge` names, in layer pixels.
-    fn point(&self, edge: [i8; 2]) -> [f64; 2] {
-        let [left, top, right, bottom] = self.bounds;
-        let along = |side: i8, low: f64, high: f64| match side {
-            -1 => low,
-            1 => high,
-            _ => (low + high) / 2.,
-        };
-        [along(edge[0], left, right), along(edge[1], top, bottom)]
+    fn controls(&self, pixel: f64) -> Option<TransformControls> {
+        TransformControls::new(&self.transform_box, self.capabilities, pixel)
     }
 
     /// An edit for each value that differs from what the layer has at this
@@ -221,45 +249,29 @@ impl EditorSession {
         let (file, node) = self
             .authored_layer(layer)
             .map_err(|error| refused(error.message))?;
-        let geometry = self.geometry(frame, layer)?;
-        let (Some(rows), Some(bounds), Some(local)) = (
-            geometry.local_to_composition,
-            geometry.local_bounds,
-            geometry.local_frame,
-        ) else {
-            return Err(refused("the layer does not show at this frame"));
-        };
-        let values = Values {
-            position: pair(&node, PropertyId::Position, local)?,
-            pivot: pair(&node, PropertyId::Pivot, local)?,
-            rotation: number(&node, PropertyId::Rotation, local)?,
-            skew: number(&node, PropertyId::Skew, local)?,
-            scale: pair(&node, PropertyId::Scale, local)?,
-        };
-        let world = Affine::from_rows(rows);
-        let parent = values
-            .matrix()
-            .inverse()
-            .filter(|_| world.inverse().is_some())
-            .map(|back| world.after(back))
-            .ok_or_else(|| refused("the layer is flat at this frame"))?;
-        Ok(Subject {
-            layer: layer.clone(),
-            file,
-            node,
-            local,
-            values,
-            world,
-            parent,
-            bounds,
-        })
+        Subject::from_sample(file, node, &self.geometry(frame, layer)?)
     }
 
-    /// The corners of the box that takes handles, in picture pixels: a single
-    /// selected layer whose place can be edited at this frame.
-    pub(super) fn handle_corners(&self, frame: u32) -> Option<[[f64; 2]; 4]> {
-        let subject = self.subject(frame, self.single_layer()?).ok()?;
-        Some(subject.corners().map(|corner| subject.world.apply(corner)))
+    /// The visible knobs of the selected layer, in picture pixels at the
+    /// given view scale.
+    pub(super) fn handle_corners(
+        &self,
+        selection: &[LayerGeometry],
+        pixel: f64,
+    ) -> Option<[[f64; 2]; 4]> {
+        let [geometry] = selection else {
+            return None;
+        };
+        let (file, node) = self.authored_layer(self.single_layer()?).ok()?;
+        let subject = Subject::from_sample(file, node, geometry).ok()?;
+        subject.controls(pixel)?.corner_marks()
+    }
+
+    pub(super) fn can_move_selected(&self, frame: u32) -> bool {
+        self.single_layer().is_some_and(|layer| {
+            self.subject(frame, layer)
+                .is_ok_and(|subject| subject.capabilities.translate)
+        })
     }
 
     /// What the pointer would hold of the selection. `pixel` is the size of
@@ -271,82 +283,20 @@ impl EditorSession {
         pixel: Option<f64>,
     ) -> Option<Handle> {
         let subject = self.subject(frame, self.single_layer()?).ok()?;
-        let pixel = pixel.filter(|size| size.is_finite() && *size > 0.);
-        Self::handle_of(&subject, point, pixel.unwrap_or(1.))
-    }
-
-    fn handle_of(subject: &Subject, point: [f64; 2], pixel: f64) -> Option<Handle> {
-        let [left, top, right, bottom] = subject.bounds;
-        // An axis the box has no extent on cannot be scaled.
-        let wide = right > left;
-        let tall = bottom > top;
-        let distance = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
-        // Each of the layer's axes as it points on screen, at one length, so a
-        // corner of a long flat box is still pulled along its diagonal.
-        let Affine { a, b, c, d, .. } = subject.world;
-        let unit = |x: f64, y: f64| {
-            let length = x.hypot(y);
-            if length > 0. {
-                [x / length, y / length]
-            } else {
-                [0.; 2]
-            }
+        let pixel = pixel
+            .filter(|size| size.is_finite() && *size > 0.)
+            .unwrap_or(1.);
+        let control = subject.controls(pixel)?.hit(point)?;
+        let kind = match control.kind {
+            ControlKind::Move => HandleKind::Move,
+            ControlKind::Rotate => HandleKind::Rotate,
+            ControlKind::Scale => HandleKind::Scale,
         };
-        let (across, down) = (unit(a, b), unit(c, d));
-        let handle = |kind, edge: [i8; 2]| {
-            let [ex, ey] = edge.map(f64::from);
-            let x = ex * across[0] + ey * down[0];
-            let y = ex * across[1] + ey * down[1];
-            Handle {
-                kind,
-                edge,
-                angle: y.atan2(x).to_degrees() + 0.,
-            }
-        };
-        let corners: [[i8; 2]; 4] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-        let at = |edge| subject.world.apply(subject.point(edge));
-        if wide && tall {
-            let nearest = corners
-                .into_iter()
-                .map(|edge| (distance(at(edge), point), edge))
-                .min_by(|a, b| a.0.total_cmp(&b.0))?;
-            if nearest.0 <= CORNER * pixel {
-                return Some(handle(HandleKind::Scale, nearest.1));
-            }
-        }
-        let sides: [([i8; 2], [i8; 2], [i8; 2], bool); 4] = [
-            ([0, -1], [-1, -1], [1, -1], tall),
-            ([1, 0], [1, -1], [1, 1], wide),
-            ([0, 1], [1, 1], [-1, 1], tall),
-            ([-1, 0], [-1, 1], [-1, -1], wide),
-        ];
-        for (edge, from, to, scales) in sides {
-            let (a, b) = (at(from), at(to));
-            let along = [b[0] - a[0], b[1] - a[1]];
-            let length = along[0].hypot(along[1]);
-            if !scales || length == 0. {
-                continue;
-            }
-            let t =
-                ((point[0] - a[0]) * along[0] + (point[1] - a[1]) * along[1]) / (length * length);
-            let nearest = [
-                a[0] + along[0] * t.clamp(0., 1.),
-                a[1] + along[1] * t.clamp(0., 1.),
-            ];
-            if (0. ..=1.).contains(&t) && distance(nearest, point) <= EDGE * pixel {
-                return Some(handle(HandleKind::Scale, edge));
-            }
-        }
-        let local = subject.world.inverse()?.apply(point);
-        if (left..=right).contains(&local[0]) && (top..=bottom).contains(&local[1]) {
-            return Some(handle(HandleKind::Move, [0, 0]));
-        }
-        corners
-            .into_iter()
-            .map(|edge| (distance(at(edge), point), edge))
-            .filter(|(far, _)| *far <= TURN * pixel)
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map(|(_, edge)| handle(HandleKind::Rotate, edge))
+        Some(Handle {
+            kind,
+            edge: control.edge,
+            angle: control.angle,
+        })
     }
 
     pub(super) fn no_transform(&self) -> Result<(), EditorError> {
@@ -370,7 +320,9 @@ impl EditorSession {
         pixel: Option<f64>,
     ) -> Result<EditorState, EditorError> {
         self.no_placement_move()?;
+        self.no_transform()?;
         self.frame_in_project(frame)?;
+        self.reset_viewport_input();
         self.pointer = Some((frame, point, pixel));
         let held = self.handle_at(frame, point, pixel).or_else(|| {
             // A hit that cannot be told is no reason to refuse the pointer.
@@ -382,26 +334,43 @@ impl EditorSession {
             self.point_handle();
             return Ok(self.state());
         };
-        let layer = self.single_layer().expect("a handle has a layer").clone();
+        self.begin_held_transform(frame, point, pixel, handle)?;
+        Ok(self.state())
+    }
+
+    /// Begin acting on a control the pointer router has already resolved.
+    pub(super) fn begin_held_transform(
+        &mut self,
+        frame: u32,
+        point: [f64; 2],
+        pixel: Option<f64>,
+        handle: Handle,
+    ) -> Result<(), EditorError> {
+        self.no_placement_move()?;
+        self.no_transform()?;
+        self.frame_in_project(frame)?;
+        let layer = self
+            .single_layer()
+            .ok_or_else(|| refused("select one layer to transform"))?
+            .clone();
         let subject = self.subject(frame, &layer)?;
         if frame != self.frame {
             self.set_playhead(frame)?;
         }
+        self.pointer = Some((frame, point, pixel));
         // The outline of what the pointer passed over would only be in the way.
         self.hover = None;
         let opposite = handle.edge.map(|side| -side);
+        let transform_box = &subject.transform_box;
         let state = TransformState {
             layer,
             kind: handle.kind,
             edge: handle.edge,
-            matrix: [
-                [subject.world.a, subject.world.c, subject.world.e],
-                [subject.world.b, subject.world.d, subject.world.f],
-            ],
+            matrix: transform_box.local_to_picture(),
             from: point,
-            center: subject.world.apply(subject.values.pivot),
-            anchor: subject.point(opposite),
-            held: subject.point(handle.edge),
+            center: transform_box.picture_point(subject.values.pivot),
+            anchor: transform_box.anchor(opposite),
+            held: transform_box.anchor(handle.edge),
         };
         self.transform = Some(TransformGesture {
             origin: Arc::clone(&self.working),
@@ -411,8 +380,9 @@ impl EditorSession {
             latest: Vec::new(),
             state,
         });
+        self.set_handle(Some(handle));
         self.hud_version += 1;
-        Ok(self.state())
+        Ok(())
     }
 
     /// The values a gesture gives with the pointer at `point`. With `constrain`
@@ -451,7 +421,7 @@ impl EditorSession {
                 values.edited(Affine::rotation(by, state.center), subject.parent)?
             }
             HandleKind::Scale => {
-                let back = subject.world.inverse()?;
+                let back = Affine::from_rows(state.matrix).inverse()?;
                 let (now, began) = (back.apply(point), back.apply(state.from));
                 let mut factors = [1.; 2];
                 for axis in 0..2 {
@@ -507,13 +477,22 @@ impl EditorSession {
         Ok((Arc::new(files), changes))
     }
 
-    /// Every step is computed from the text the gesture began with, so
-    /// returning the pointer to where it began restores that text exactly.
     pub(super) fn update_transform(
         &mut self,
         point: [f64; 2],
         constrain: bool,
     ) -> Result<EditResult, EditorError> {
+        let transition = self.apply_transform_step(point, constrain)?;
+        Ok(self.result(transition))
+    }
+
+    /// Every step is computed from the text the gesture began with, so
+    /// returning the pointer to where it began restores that text exactly.
+    pub(super) fn apply_transform_step(
+        &mut self,
+        point: [f64; 2],
+        constrain: bool,
+    ) -> Result<Option<(Frame, RevisionChange)>, EditorError> {
         let Some(gesture) = &self.transform else {
             return Err(EditorError::new("noGesture", "no transform is active"));
         };
@@ -531,13 +510,13 @@ impl EditorSession {
             *at = point;
         }
         if draft == self.working {
-            return Ok(self.result(None));
+            return Ok(None);
         }
         let transition = self.install_edit(draft)?;
         if let Some(gesture) = &mut self.transform {
             gesture.latest = changes;
         }
-        Ok(self.result(Some(transition)))
+        Ok(Some(transition))
     }
 
     pub(super) fn finish_transform(&mut self) -> Result<EditorState, EditorError> {
@@ -548,6 +527,7 @@ impl EditorSession {
             let origin = Arc::clone(&gesture.origin);
             self.remember(origin, gesture.pending());
         }
+        self.reset_viewport_input();
         self.hud_version += 1;
         self.point_handle();
         Ok(self.state())
@@ -557,6 +537,7 @@ impl EditorSession {
         let Some(gesture) = self.transform.take() else {
             return Ok(self.result(None));
         };
+        self.reset_viewport_input();
         self.hud_version += 1;
         if gesture.origin == self.working {
             self.point_handle();

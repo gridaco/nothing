@@ -5,7 +5,7 @@ N4 builds from the repository root. This layout defines the ownership of each la
 | Path | Responsibility |
 | --- | --- |
 | `format/` | Own the persisted N4 film, its normative specification, reference reader and writer, compatibility cases, and migrations. |
-| `engine/` | Evaluate authored projects, schedule playback, render, mix, and export. Keep the editor kernel and its HUD in `src/editor/`, rendering in `src/render/`, and spatial scene data and its wgpu renderer under `spatial/`. |
+| `engine/` | Evaluate authored projects, schedule playback, render, mix, and export. Keep the editor kernel and HUD painter in `src/editor/`, the [HUD interaction crate](../engine/hud/README.md) in `hud/`, rendering in `src/render/`, and spatial scene data and its wgpu renderer under `spatial/`. |
 | `adapters/` | N4-owned integration with FFmpeg, WebP, OpenUSD, and Cycles. The engine decides which source frame to sample or when a rendered Final is valid. |
 | `cli/` | The headless `n4` executable, including `n4 editor`. |
 | `hosts/native/` | The SDL2 development player and device probe. Wire shared edits through the kernel in process with enough input and presentation to exercise them. |

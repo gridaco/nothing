@@ -63,6 +63,18 @@ pub struct LayerGeometry {
     pub outline: Option<Outline>,
 }
 
+impl LayerGeometry {
+    pub(super) fn visible_outline(&self) -> Option<&Outline> {
+        self.outline.as_ref().filter(|outline| {
+            !outline.showing.is_empty()
+                && matches!(
+                    self.visibility,
+                    Visibility::Visible | Visibility::Indeterminate
+                )
+        })
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GeometryClip {
@@ -758,7 +770,15 @@ pub(super) fn hit_test(
     point: Point,
     pixel: Option<f64>,
 ) -> Result<HitTest> {
-    point_hits(project, inspection, assets, frame, point, pixel, false)
+    point_hits(
+        project,
+        inspection,
+        assets,
+        frame,
+        point,
+        pixel,
+        PickOrder::All,
+    )
 }
 
 pub(super) fn hover_target(
@@ -769,12 +789,45 @@ pub(super) fn hover_target(
     point: Point,
     pixel: Option<f64>,
 ) -> Result<Option<LayerRef>> {
-    Ok(
-        point_hits(project, inspection, assets, frame, point, pixel, true)?
-            .hits
-            .into_iter()
-            .next(),
+    Ok(point_hits(
+        project,
+        inspection,
+        assets,
+        frame,
+        point,
+        pixel,
+        PickOrder::Leaf,
+    )?
+    .hits
+    .into_iter()
+    .next())
+}
+
+/// Viewport hover and press stop at the same front hit, including shot fallback.
+pub(super) fn viewport_hit(
+    project: &Project,
+    inspection: &Inspection,
+    assets: GeometryAssets<'_>,
+    frame: u32,
+    point: Point,
+    pixel: f64,
+) -> Result<HitTest> {
+    point_hits(
+        project,
+        inspection,
+        assets,
+        frame,
+        point,
+        Some(pixel),
+        PickOrder::Target,
     )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PickOrder {
+    All,
+    Leaf,
+    Target,
 }
 
 /// With `pixel`, the size of a screen pixel in picture pixels, the pick comes
@@ -787,7 +840,7 @@ fn point_hits(
     frame: u32,
     point: Point,
     pixel: Option<f64>,
-    front_only: bool,
+    order: PickOrder,
 ) -> Result<HitTest> {
     ensure!(
         point.into_iter().all(f64::is_finite),
@@ -810,7 +863,7 @@ fn point_hits(
             live: true,
             near: pixel.map_or_else(Vec::new, |pixel| probes(point, pixel)),
         },
-        front_only,
+        order,
     )
 }
 
@@ -830,7 +883,7 @@ pub(super) fn marquee_hits(
         assets,
         frame,
         &PickArea::Marquee(corners(area).to_vec()),
-        false,
+        PickOrder::All,
     )?
     .hits)
 }
@@ -841,12 +894,12 @@ fn pick(
     assets: GeometryAssets<'_>,
     frame: u32,
     area: &PickArea,
-    front_only: bool,
+    order: PickOrder,
 ) -> Result<HitTest> {
     let (shot, shot_clock) = project.shot_at(frame)?;
     let mut picker = Picker {
         assets,
-        front_only,
+        front_only: order != PickOrder::All,
         result: HitTest::default(),
     };
     if matches!(area, PickArea::Point { .. })
@@ -890,7 +943,7 @@ fn pick(
         )?;
     }
     if let PickArea::Point { at, .. } = area
-        && !front_only
+        && order != PickOrder::Leaf
         && picker.result.hits.is_empty()
         && !picker.result.indeterminate
         && shot.source.is_some()

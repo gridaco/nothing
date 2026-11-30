@@ -15,7 +15,7 @@ cycles = ["dep:nothing-spatial-cycles"]
 # the pixels. The two differ slightly on antialiased edges.
 skia-gpu = ["skia-safe/wgpu-30"]
 native-decode = []
-host-audio = ["dep:sdl2", "dep:getrandom"]
+host-audio = ["dep:sdl2", "dep:getrandom", "dep:n4-editor-hud"]
 device-probe = ["host-audio", "dep:egui"]
 
 [[bin]]
@@ -38,6 +38,7 @@ path = "../hosts/native/src/player/main.rs"
 required-features = ["device-probe"]
 
 [dependencies]
+n4-editor-hud = { path = "hud", optional = true }
 n4-format = { path = "../format" }
 nothing-spatial = { path = "spatial/scene" }
 nothing-openusd = { path = "../adapters/openusd", default-features = false }

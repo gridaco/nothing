@@ -139,6 +139,20 @@ export interface TransformState {
   held: [number, number];
 }
 
+type ViewportPosition = { point: [number, number]; shift?: boolean };
+type ViewportPick = Pick<ViewportPosition, 'point'> & { pixel: number; deep?: boolean };
+type ViewportPress = { pointer: number };
+/** Normalized input from the preview. `travel` includes motion suppressed by coalescing. */
+export type ViewportInputEvent =
+  | ({ phase: 'down'; time: number; shift?: boolean } & ViewportPress & ViewportPick)
+  | ({ phase: 'move'; travel: number } & ViewportPress & ViewportPosition)
+  | ({ phase: 'up'; travel: number; time: number } & ViewportPress & ViewportPosition)
+  | ({ phase: 'cancel' } & ViewportPress)
+  | ({ phase: 'hover' } & ViewportPick)
+  | { phase: 'leave' };
+
+export type ViewportInput = { op: 'viewportInput'; revision: number; frame: number } & ViewportInputEvent;
+
 export interface EditorState {
   sessionId: string;
   revision: number;
@@ -164,6 +178,7 @@ export interface EditorState {
     range: [number, number];
   } | null;
   transform: TransformState | null;
+  viewportGesture?: { pointer: number; kind: 'pending' | 'transform' | 'marquee'; marqueeOnDrag: boolean; dragThreshold: number };
   /** What the pointer would hold of the selected layer where it last hovered. */
   handle: EditorHandle | null;
   tracks: { scope: string; track: string; enabled: boolean; editable: boolean }[];
@@ -183,6 +198,7 @@ export interface EditorState {
 
 export type EditorCommand =
   | { op: 'getState' }
+  | ViewportInput
   | { op: 'inspect' }
   | { op: 'clearSelection' }
   | { op: 'seek'; frame: number }
@@ -390,7 +406,7 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'importMedia' ? { sources: string[] } :
   Op extends 'landMedia' ? MediaLanding :
   Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
-    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
+    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'viewportInput' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
     'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;

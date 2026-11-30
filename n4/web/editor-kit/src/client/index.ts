@@ -177,7 +177,12 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
   const finite = (item: unknown) => typeof item === 'number' && Number.isFinite(item);
   const pair = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(finite);
   const held = (item: unknown) => object(item) && ['move', 'rotate', 'scale'].includes(String(item.kind)) && pair(item.edge);
-  const { transform, handle } = value;
+  const { transform, handle, viewportGesture } = value;
+  if (viewportGesture !== undefined && !(object(viewportGesture) &&
+      Number.isSafeInteger(viewportGesture.pointer) && Number(viewportGesture.pointer) >= 0 &&
+      Number(viewportGesture.pointer) <= 0xffffffff && ['pending', 'transform', 'marquee'].includes(String(viewportGesture.kind)) &&
+      typeof viewportGesture.marqueeOnDrag === 'boolean' && finite(viewportGesture.dragThreshold) &&
+      Number(viewportGesture.dragThreshold) > 0)) return false;
   if (handle !== null && !(held(handle) && finite((handle as Record<string, unknown>).angle))) return false;
   if (transform !== null && !(held(transform) && object(transform) && layerRef(transform.layer) &&
       [transform.from, transform.center, transform.anchor, transform.held].every(pair) &&
@@ -210,6 +215,7 @@ function validateEditorResult(
     case 'updateTransform':
     case 'cancelTransform':
     case 'transformLayer':
+    case 'viewportInput':
     case 'setProperty':
     case 'setKeyed':
     case 'moveKey':

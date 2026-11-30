@@ -28,6 +28,7 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `hitTest` | Supply `revision`, `frame` and `point` as `[x,y]`. Return hits ordered front to back and report unsupported coverage when it can obstruct the answer. A clear point over exposed implicit shot footage returns its `fallbackPlacement`. With `pixel`, the size of one screen pixel in picture pixels, the point comes from a pointer and a near miss of a slender layer still picks it. Without it the point is exact. `selectAt`, `hoverAt` and `beginMarquee` take `pixel` too. |
 | `selectAt` | Use the hit test arguments to select the frontmost known layer or the fallback shot placement. A clear miss clears selection. Uncertain coverage ahead of every hit returns `indeterminateHit`. |
 | `hoverAt`, `clearHover` | Hover at a revision, frame and point, or clear hover at a revision. Return state with an optional `hover` layer reference. |
+| `viewportInput` | Supply a displayed `revision`, `frame` and input `phase`. The session resolves selection, marquee and transform actions. Return `state` and any document `change`. [Viewport pointer input](#viewport-pointer-input) |
 | `beginMarquee`, `updateMarquee`, `finishMarquee`, `cancelMarquee` | Begin at a revision, frame and point, with an optional drag `threshold` in picture pixels. Update and finish send the revision and point. A point outside the picture is taken at its nearest edge, so a drag may start beside the picture. Cancel sends the revision. Return state with the active `marquee` bounds and ordered `selections`. |
 | `layerGeometry` | Supply `revision`, `frame` and `layer` as `{occurrence,layers}`. Return the sampled layer pose and visibility, and its `outline`: the part of its box that shows and the marks of its kind. |
 | `select`, `clearSelection` | Select a checked `target` at the given `revision`, or clear it. A layer target has `kind: "layer"`, `occurrence` and `layers`. A placement has `kind: "placement"` and `occurrence`. A track has `kind: "track"`, `scope` and `track`. `targets` in place of `target` selects several in the order given, the primary first, and an empty list clears. A host uses it for what it found itself, such as the clips under a timeline marquee. |
@@ -98,7 +99,28 @@ A point that a program sends is exact. A point that carries `pixel` comes from a
 
 The selected occurrence and its geometry produce the HUD at the current playhead. This also gives the live refresh viewer a way to draw a future layer cue in composition space. The existing occurrence damage report locates affected time ranges. Exact external layer attribution supplies a more specific target once the authoring diff can identify it.
 
-Hover samples the frontmost supported hit and draws a lighter outline. The marquee follows the pointer while dragging. Release replaces selection with the eligible layers whose transformed regions intersect it. It clips the region through the ancestor mask bounds and wipes in their own coordinate spaces. Mask alpha, including transparent holes inside those bounds, is sampled by point queries. Front-to-back order determines the primary selection. A release below the drag threshold performs a click. Cancel preserves the selection. Hover updates affect HUD state and Rust-rasterized pixels. The engine reports the bounds of the marquee and does not draw it: the host draws the rectangle under the pointer, over the whole preview, without waiting for a reply.
+`hoverAt` samples the frontmost supported hit and draws a lighter outline. With the direct marquee commands, release replaces selection with the eligible layers whose transformed regions intersect it. The region is clipped through ancestor mask bounds and wipes in their own coordinate spaces. Mask alpha, including transparent holes inside those bounds, is sampled by point queries. Front-to-back order determines the primary selection. A release below the drag threshold performs a click. Cancel preserves the selection. The engine reports marquee bounds. The host draws the rectangle under the pointer across the whole preview.
+
+### Viewport pointer input
+
+The preview sends `viewportInput` events for the displayed revision and frame. Hit positions are in picture pixels. `pixel` is the size of one logical screen pixel in picture pixels. `travel` is the greatest distance from the press in logical screen pixels, including samples coalesced by the host. This preserves a drag even when the pointer crosses the threshold and returns to its origin before the next event is sent.
+
+| Phase | Fields in addition to `revision` and `frame` |
+| --- | --- |
+| `hover` | `point`, `pixel`, optional `deep` |
+| `leave` | No additional fields |
+| `down` | `pointer`, `point`, `pixel`, `time`, optional `shift` and `deep` |
+| `move` | `pointer`, `point`, `travel`, optional `shift` |
+| `up` | `pointer`, `point`, `travel`, `time`, optional `shift` |
+| `cancel` | `pointer` |
+
+`pointer` identifies one press through its terminal event. `time` is a monotonic timestamp in milliseconds within the presenter. `shift` is Shift and `deep` is Command or Control. An active `viewportGesture` in state reports `pointer`, `kind` (`pending`, `marquee` or `transform`), `marqueeOnDrag` and `dragThreshold` for immediate rectangle feedback. The frame stays pinned to the press. A step that edits the document reports its accepted revision, which the next request uses.
+
+- A resize or rotate handle claims the press immediately. A press that might be a tap or move resolves at release or at four screen pixels of travel. A new scene target selects on press. A tap within the selection narrows it on release, or toggles it with Shift. Dragging a selected body preserves the selection. A single editable layer can move.
+- Scene hover and tap resolve the same authored target. The first tap into nested artwork selects its outer group. Later taps stay at the current focus depth where possible. A second tap on the same artwork within 350 milliseconds and four screen pixels steps one level inward. Command or Control resolves directly to the leaf when the press stays a tap. Shot fallback and unknown coverage follow the point-picking rules.
+- Drag on empty space for a live marquee. Command or Control can start a marquee over artwork. Resize and rotation handles still take priority. Shift adds the current hits to the gesture-start selection, preserving its primary target. Escape restores the gesture-start selection. Marquee selection does not enter undo history.
+
+[Internal interaction design](../engine/hud/README.md) · [CLI regression](../engine/tests/editor_cli.rs)
 
 ### Moving, turning and scaling a layer
 
@@ -106,7 +128,7 @@ A layer is drawn through an affine matrix and written as five values: `position`
 
 **What can be held.** Handles require one selected layer in an artwork XML file, visible at the requested frame, with invertible local and parent transforms. All five transform values must be editable there. Supported keyed position and rotation retain handles. A `held` value disallows handles, for example a text anchor, grouped motion, keyed scale or position tracks the editor cannot rewrite. `handleAt` returns null when no handle is available. A direct `transformLayer` request on an ineligible layer returns `notTransformable`. [Property states](#reading-and-setting-a-value) · [Keyed handle regression](../engine/tests/editor_keys.rs)
 
-**What the pointer holds.** The engine decides, from the point and the size of a screen pixel, in this order:
+**What the pointer holds.** Hit regions are measured in logical screen pixels, independently of the visible marks. A comfortable selection uses this priority:
 
 | Where the pointer is | It holds | A drag |
 | --- | --- | --- |
@@ -115,7 +137,7 @@ A layer is drawn through an affine matrix and written as five values: `position`
 | Inside the box | The layer | Moves it |
 | Outside the box, within twenty-two screen pixels of a corner | A turn | Turns the layer about its pivot |
 
-A box without extent on an axis is not scaled on that axis. The handle carries the `angle` it is pulled along on screen, so a host can choose a cursor. The engine draws a square on each corner in the outline tile. The sides and the turn have no mark, as in Figma.
+On a small selection, the body wins over overlapping corner regions and the sides keep a strip for resize. If either projected edge is shorter than 12 screen pixels, the perimeter controls are hidden and the body remains movable. The handle carries the `angle` it is pulled along on screen, so a host can choose a cursor. The engine draws a square at each available corner. Side and rotation hits are virtual. [Control layout](../engine/hud/src/controls.rs)
 
 `beginTransform` takes a handle of the selection first. Otherwise it selects what is under the pointer, as `selectAt` does, and holds that layer to be moved. Where nothing can be held, the selection has still followed the pointer and the state has no `transform`. A host then draws its rectangle.
 

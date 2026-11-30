@@ -224,8 +224,9 @@ fn the_outline_is_drawn_in_the_pixels_of_the_view_that_shows_it() -> Result<()> 
     );
     // The rule runs past both sides of the surface, and the tile stops at its edges.
     assert_eq!((zoomed.origin[0], zoomed.size[0]), (0, 800));
-    // The tile is the box and the room its handles take: twelve rows on each side.
-    assert_eq!(zoomed.size[1], 40);
+    // The box is eight logical pixels high, so its perimeter handles are hidden.
+    // The tile leaves eight device pixels on each side for stroke and antialiasing.
+    assert_eq!(zoomed.size[1], 32);
 
     // A view that shows another part of the picture has nothing to draw.
     let elsewhere = View {

@@ -2,6 +2,7 @@
 members = [
     "format",
     "engine",
+    "engine/hud",
     "engine/spatial/scene",
     "engine/spatial/wgpu",
     "adapters/openusd",

@@ -302,6 +302,40 @@ fn the_pointer_holds_a_side_a_corner_the_layer_or_a_turn() -> Result<()> {
 }
 
 #[test]
+fn zoomed_out_knobs_disappear_in_logical_pixels_and_the_layer_still_moves() -> Result<()> {
+    let mut film = film()?;
+    film.begin([80., 50.], Some(1.))?;
+    film.finish()?;
+
+    let view = View {
+        scale: 0.4,
+        origin: [0.; 2],
+        size: [320, 180],
+        density: 2.,
+    };
+    let knobs = |view: View| -> Result<bool> {
+        let tile = film.session.render_hud(0, Some(&view))?.unwrap();
+        Ok(tile
+            .rgba
+            .chunks_exact(4)
+            .any(|pixel| pixel == [235, 244, 252, 255]))
+    };
+    // The plate is wide enough in device pixels, but too short in pointer
+    // pixels until the view zooms in again.
+    assert!(!knobs(view)?);
+    assert!(knobs(View { scale: 1., ..view })?);
+    assert_eq!(film.handle([123., 73.], Some(5.))?, Value::Null);
+    let near = film.handle([123., 73.], Some(2.))?;
+    assert_eq!(near["kind"], "scale");
+    assert_eq!(near["edge"], json!([1, 1]));
+    let held = film.begin([80., 50.], Some(5.))?;
+    assert_eq!(held["transform"]["kind"], "move");
+    film.finish()?;
+    assert_eq!(film.saved()?, CARD);
+    Ok(())
+}
+
+#[test]
 fn a_turn_and_a_scale_write_the_values_they_change() -> Result<()> {
     let mut film = film()?;
     film.begin([60., 50.], Some(1.))?;

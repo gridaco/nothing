@@ -5,12 +5,15 @@ pub mod hud;
 mod media;
 mod properties;
 mod remove;
+mod selection;
 pub mod transform;
+mod viewport;
 
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 pub use handles::{Handle, HandleKind, TransformState};
 pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
 pub use properties::{KeyState, LayerProperties, PropertyList, PropertyState};
+pub use viewport::{Input as ViewportInput, State as ViewportGestureState};
 
 use crate::{
     AuthoringDocument, Frame, Project, RevisionChange,
@@ -95,6 +98,12 @@ pub enum EditorCommand {
     },
     ClearHover {
         revision: u64,
+    },
+    ViewportInput {
+        revision: u64,
+        frame: u32,
+        #[serde(flatten)]
+        input: ViewportInput,
     },
     BeginMarquee {
         revision: u64,
@@ -386,6 +395,8 @@ pub struct EditorState {
     pub selections: Vec<Target>,
     pub selection_source: Option<SourceAddress>,
     pub marquee: Option<[f64; 4]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub viewport_gesture: Option<ViewportGestureState>,
     pub hover: Option<LayerRef>,
     pub hud: Option<LayerGeometry>,
     pub placement_move: Option<PlacementMoveState>,
@@ -737,6 +748,8 @@ pub struct EditorSession {
     scope: String,
     selections: Vec<Target>,
     marquee: Option<Marquee>,
+    viewport_gesture: Option<viewport::Gesture>,
+    viewport_tap: Option<viewport::Tap>,
     hover: Option<(u32, LayerRef)>,
     placement_move: Option<PlacementMove>,
     transform: Option<handles::TransformGesture>,
@@ -790,6 +803,8 @@ impl EditorSession {
             scope: ROOT.into(),
             selections: vec![],
             marquee: None,
+            viewport_gesture: None,
+            viewport_tap: None,
             hover: None,
             placement_move: None,
             transform: None,
@@ -824,6 +839,7 @@ impl EditorSession {
             selections: self.selections.clone(),
             selection_source: selection.and_then(|target| self.selection_source(target)),
             marquee: self.marquee.and_then(Marquee::bounds),
+            viewport_gesture: self.viewport_gesture.as_ref().map(viewport::Gesture::state),
             hover: self.hover.as_ref().map(|(_, layer)| layer.clone()),
             hud,
             placement_move: self.placement_move.as_ref().map(|m| m.state.clone()),
@@ -867,6 +883,9 @@ impl EditorSession {
     pub fn set_playhead(&mut self, frame: u32) -> Result<(), EditorError> {
         self.frame_in_project(frame)?;
         if self.frame != frame {
+            if self.transform.is_none() {
+                self.reset_viewport_input();
+            }
             self.frame = frame;
             self.marquee = None;
             self.hover = None;
@@ -904,7 +923,7 @@ impl EditorSession {
             .filter(|(hover_frame, _)| *hover_frame == frame)
             .map(|(_, layer)| self.geometry(frame, layer))
             .transpose()?;
-        let handles = self.handle_corners(frame);
+        let handles = self.handle_corners(&geometry, view.density / view.scale);
         hud::render_selection(&geometry, hover.as_ref(), handles.as_ref(), &view)
             .map_err(EditorError::operation)
     }
@@ -1060,6 +1079,10 @@ impl EditorSession {
 
     fn change_selection(&mut self, targets: Vec<Target>) {
         self.cancel_marquee();
+        self.replace_selection(targets);
+    }
+
+    fn replace_selection(&mut self, targets: Vec<Target>) {
         if targets != self.selections {
             self.selections = targets;
             if let Some((_, layer)) = &self.hover
@@ -1164,6 +1187,10 @@ impl EditorSession {
         let handle = self
             .pointer
             .and_then(|(frame, point, pixel)| self.handle_at(frame, point, pixel));
+        self.set_handle(handle);
+    }
+
+    fn set_handle(&mut self, handle: Option<Handle>) {
         if handle != self.handle {
             self.handle = handle;
             self.hud_version += 1;
@@ -1403,8 +1430,12 @@ impl EditorSession {
         // the containing authored branch before retaining it after reload.
         // TODO(editor): Attribute external changes to authored properties and
         // keys so the preview can highlight the affected layer.
-        let retained: Vec<_> = self
-            .selections
+        let selection = self
+            .viewport_gesture
+            .as_ref()
+            .and_then(viewport::Gesture::marquee_baseline)
+            .unwrap_or(&self.selections);
+        let retained: Vec<_> = selection
             .iter()
             .filter(|target| {
                 !external
@@ -1442,6 +1473,10 @@ impl EditorSession {
             .into_iter()
             .filter(|target| self.valid_target(target))
             .collect();
+        if external || self.transform.is_none() {
+            self.viewport_gesture = None;
+            self.viewport_tap = None;
+        }
         self.marquee = None;
         self.hover = None;
         self.hud_version += 1;
@@ -2261,6 +2296,8 @@ impl EditorSession {
                     return Err(EditorError::new("invalidTarget", "unknown timeline scope"));
                 }
                 if scope != self.scope {
+                    self.no_transform()?;
+                    self.reset_viewport_input();
                     self.scope = scope;
                     self.selections.clear();
                     self.marquee = None;
@@ -2285,6 +2322,9 @@ impl EditorSession {
                 pixel,
             } => {
                 self.check_revision(revision)?;
+                if self.transform.is_none() {
+                    self.reset_viewport_input();
+                }
                 self.select_at(frame, point, pixel)?;
                 encode(self.state())
             }
@@ -2304,6 +2344,14 @@ impl EditorSession {
                 self.pointer = None;
                 self.point_handle();
                 encode(self.state())
+            }
+            EditorCommand::ViewportInput {
+                revision,
+                frame,
+                input,
+            } => {
+                self.check_revision(revision)?;
+                finish_edit(self.viewport_input(revision, frame, input)?)
             }
             EditorCommand::BeginMarquee {
                 revision,
@@ -2370,10 +2418,16 @@ impl EditorSession {
                     }
                     fresh
                 });
+                if self.transform.is_none() {
+                    self.reset_viewport_input();
+                }
                 self.change_selection(chosen);
                 encode(self.state())
             }
             EditorCommand::ClearSelection => {
+                if self.transform.is_none() {
+                    self.reset_viewport_input();
+                }
                 self.change_selection(vec![]);
                 encode(self.state())
             }

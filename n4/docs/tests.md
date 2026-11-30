@@ -12,6 +12,7 @@ Run `just fixtures` before calling engine or Python tests directly when they use
 | --- | --- |
 | Authored syntax, validation, or source-preserving writes | `cargo test --locked -p n4-format`. Runs without a graphics or audio device. |
 | Editor commands, geometry, selection, or history | `just editor-test`. Uses Metal without opening a window. Run the affected Rust test separately if it is outside this recipe. |
+| HUD control layout and pointer routing | `cargo test --locked -p n4-editor-hud`. Uses only the Rust toolchain. [HUD design](../engine/hud/README.md) |
 | Wire protocol, reload, timeline, or kit behavior | `just host-test`. Uses the native sidecar and Node. Run the relevant Electron test for window input, focus, or presentation. |
 | Cache reuse and selective reload | `just test-invalidation`. Compares frames, thumbnails, and waveforms with a fresh session. |
 | Scripted authoring | Build with `just host-native`, then run `PYTHONPATH=python python3 -B -m unittest discover -s python/tests`. |

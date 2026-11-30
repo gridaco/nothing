@@ -8,8 +8,11 @@ Install the [native prerequisites](../../engine/README.md#build-and-run) and Nod
 
 ```sh
 npm install --global "$(node -p 'require("./package.json").packageManager')"
+pnpm --version
 just viewer examples/signal-atlas --frame=42
 ```
+
+If the version check fails with `ENOEXEC` while switching pnpm versions on macOS, check `command -v pnpm`. Put the directory containing the pinned npm installation ahead of any older pnpm on `PATH`, then verify the version again before running `just viewer`.
 
 | Task | Controls |
 | --- | --- |
@@ -32,7 +35,9 @@ Click the orange status light at the upper left. Its outline and the Video 2 sel
 
 | Edit | Gesture |
 | --- | --- |
-| Transform a layer | Drag the layer to move, a handle to scale, or just outside a corner to rotate. Shift constrains the gesture. Command/Control-drag selects layers in a rectangle. Escape cancels a drag and Undo restores a completed drag in one step. |
+| Select layers | Click artwork to select its layer or group. Double-click to step into a group. Command/Control-click goes straight to the layer. Shift-click adds or removes a layer from the selection. |
+| Select an area | Drag from empty space or Command/Control-drag across artwork. The selection follows the rectangle as you drag. Shift adds layers to the starting selection. Escape restores it. |
+| Transform a layer | Drag the layer to move, a handle to scale, or just outside a corner to rotate. At low zoom, small layers stay movable when their handles hide. Shift constrains the gesture. Escape cancels a drag and Undo restores a completed drag in one step. |
 | Change a value | Use the inspector to type text, set a fill, choose a blend or drag a numeric field. The key button adds or removes a position or rotation key at the playhead. Choose easing between keys, then drag a timeline key to retime it. |
 | Move or trim a clip | Drag an overlay or sound along its lane. Drag a Video 1 shot to reorder it. Drag a shared cut to roll it. A shot edge ripples by default. Option/Alt trims it in place. |
 | Insert or remove | A media drop on Video 1 inserts at the nearest cut. Option overwrites. Delete closes up a selected shot and Shift-Delete leaves a gap. Start with `--editing=tracks` to default to overwrite, in-place trim and gap deletion. |

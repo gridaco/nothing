@@ -3,8 +3,9 @@
 //!
 //! The outline is drawn in the pixels of the surface that shows it, so a line
 //! keeps its width and stays sharp however far the picture is zoomed.
-use super::{LayerGeometry, Mark, Outline, Visibility};
+use super::{LayerGeometry, Outline};
 use anyhow::{Context, Result, ensure};
+use n4_editor_hud::primitives::{Emphasis, Outline as HudOutline, Stroke, StrokeRole};
 use serde::Deserialize;
 use skia_safe::{
     AlphaType, Canvas, Color, ColorType, ImageInfo, Matrix, Paint, Path, PathBuilder, paint,
@@ -90,22 +91,9 @@ impl View {
     }
 }
 
-fn outline_of(geometry: &LayerGeometry) -> Option<&Outline> {
-    geometry
-        .outline
-        .as_ref()
-        .filter(|outline| !outline.showing.is_empty())
-        .filter(|_| {
-            matches!(
-                geometry.visibility,
-                Visibility::Visible | Visibility::Indeterminate
-            )
-        })
-}
-
 /// A selected layer shows its box and the marks of its kind. A hovered layer
 /// shows its marks, or its box where it has none, in a lighter line. `handles`
-/// are the corners of the box a pointer can hold to scale and turn a layer.
+/// are the centers of the visible corner knobs, as resolved for this view.
 pub fn render_selection(
     geometries: &[LayerGeometry],
     hovered: Option<&LayerGeometry>,
@@ -113,35 +101,38 @@ pub fn render_selection(
     view: &View,
 ) -> Result<Option<HudImage>> {
     view.check()?;
-    let selected: Vec<_> = geometries.iter().filter_map(outline_of).collect();
-    let hover = hovered.and_then(outline_of);
-    let handles = handles.filter(|_| !selected.is_empty());
-    if selected.is_empty() && hover.is_none() {
+    let selected = geometries
+        .iter()
+        .filter_map(LayerGeometry::visible_outline)
+        .map(Outline::hud);
+    let hover = hovered.and_then(LayerGeometry::visible_outline);
+    let has_selection = selected.clone().next().is_some();
+    let handles = handles.filter(|_| has_selection);
+    if !has_selection && hover.is_none() {
         return Ok(None);
     }
-    let corners = || {
-        selected
-            .iter()
-            .chain(hover.iter())
-            .flat_map(|outline| outline.showing.iter())
-            .chain(handles.into_iter().flatten())
-            .map(|&corner| view.place(corner))
-    };
-    ensure!(
-        corners().flatten().all(|v| v.is_finite()),
-        "invalid HUD geometry"
-    );
+    let corners = selected
+        .clone()
+        .chain(hover.map(Outline::hud))
+        .flat_map(|outline| outline.boundary)
+        .chain(handles.into_iter().flatten());
+    let mut low = [f64::INFINITY; 2];
+    let mut high = [f64::NEG_INFINITY; 2];
+    for &corner in corners {
+        for (axis, coordinate) in view.place(corner).into_iter().enumerate() {
+            ensure!(coordinate.is_finite(), "invalid HUD geometry");
+            low[axis] = low[axis].min(coordinate);
+            high[axis] = high[axis].max(coordinate);
+        }
+    }
     let mut origin = [0; 2];
     let mut size = [0; 2];
     // Leave room for the outline and its antialiasing, then clip to the surface.
     let room = (if handles.is_some() { Handles::ROOM } else { 4. } * view.density).ceil();
     for axis in 0..2 {
-        let extent = corners().map(|p| p[axis]);
-        let low = extent.clone().fold(f64::INFINITY, f64::min);
-        let high = extent.fold(f64::NEG_INFINITY, f64::max);
         let limit = f64::from(view.size[axis]);
-        let start = (low.floor() - room).clamp(0., limit) as u32;
-        let end = (high.ceil() + room).clamp(0., limit) as u32;
+        let start = (low[axis].floor() - room).clamp(0., limit) as u32;
+        let end = (high[axis].ceil() + room).clamp(0., limit) as u32;
         if end <= start {
             return Ok(None);
         }
@@ -154,17 +145,11 @@ pub fn render_selection(
     let raster = surface.canvas();
     raster.clear(Color::TRANSPARENT);
     raster.translate((-(origin[0] as f32), -(origin[1] as f32)));
-    let pen = |line: Line| Pen::new(line, view);
     if let Some(outline) = hover {
-        if outline.marks.is_empty() {
-            pen(Line::HOVER).polygon(raster, &outline.showing, true);
-        } else {
-            pen(Line::HOVER).marks(raster, outline);
-        }
+        draw_outline(raster, view, outline.hud(), Emphasis::Hover);
     }
     for outline in selected {
-        pen(Line::SELECTED).polygon(raster, &outline.showing, true);
-        pen(Line::MARK).marks(raster, outline);
+        draw_outline(raster, view, outline, Emphasis::Selection);
     }
     if let Some(corners) = handles {
         Handles::draw(raster, corners, view);
@@ -184,6 +169,33 @@ pub fn render_selection(
     }))
 }
 
+fn draw_outline<'a>(
+    raster: &Canvas,
+    view: &View,
+    outline: HudOutline<'a, impl ExactSizeIterator<Item = Stroke<'a, &'a str>>>,
+    emphasis: Emphasis,
+) {
+    let style = outline.style(emphasis);
+    let pen = |role| Pen::new(Line::for_role(role), view);
+    if let Some(role) = style.boundary {
+        pen(role).draw(raster, Stroke::ClosedPolygon(outline.boundary));
+    }
+    if let Some(role) = style.details {
+        let window: Vec<_> = outline
+            .detail_clip
+            .iter()
+            .map(|&corner| view.place(corner))
+            .collect();
+        raster.save();
+        raster.clip_path(&polygon(&window, true), None, true);
+        let pen = pen(role);
+        for stroke in outline.details {
+            pen.draw(raster, stroke);
+        }
+        raster.restore();
+    }
+}
+
 /// A light line over a dark one, so it reads on any picture. Widths are in
 /// points, so a line is as wide on the screen at every zoom.
 #[derive(Clone, Copy)]
@@ -196,6 +208,14 @@ struct Line {
 }
 
 impl Line {
+    fn for_role(role: StrokeRole) -> Self {
+        match role {
+            StrokeRole::SelectionBoundary => Self::SELECTED,
+            StrokeRole::Detail => Self::MARK,
+            StrokeRole::Hover => Self::HOVER,
+        }
+    }
+
     const SELECTED: Self = Self {
         width: 1.5,
         halo: 0.75,
@@ -250,29 +270,16 @@ impl<'a> Pen<'a> {
         self.stroke(raster, &polygon(&placed, closed));
     }
 
-    /// The marks of a layer's kind, drawn only where its ancestors let it show.
-    fn marks(&self, raster: &Canvas, outline: &Outline) {
-        if outline.marks.is_empty() {
-            return;
-        }
-        let window: Vec<_> = outline
-            .window
-            .iter()
-            .map(|&corner| self.view.place(corner))
-            .collect();
-        raster.save();
-        raster.clip_path(&polygon(&window, true), None, true);
-        for mark in &outline.marks {
-            match mark {
-                Mark::Contour { d } => {
-                    if let Some(path) = Path::from_svg(d) {
-                        self.stroke(raster, &path.with_transform(&self.view.matrix()));
-                    }
+    fn draw(&self, raster: &Canvas, stroke: Stroke<'_, &str>) {
+        match stroke {
+            Stroke::Segment(points) => self.polygon(raster, &points, false),
+            Stroke::ClosedPolygon(points) => self.polygon(raster, points, true),
+            Stroke::Path(data) => {
+                if let Some(path) = Path::from_svg(data) {
+                    self.stroke(raster, &path.with_transform(&self.view.matrix()));
                 }
-                Mark::Baseline { from, to } => self.polygon(raster, &[*from, *to], false),
             }
         }
-        raster.restore();
     }
 
     fn stroke(&self, raster: &Canvas, path: &Path) {
@@ -336,7 +343,7 @@ fn polygon(points: &[[f64; 2]], closed: bool) -> Path {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::editor::LayerRef;
+    use crate::editor::{LayerRef, Mark, Visibility};
 
     fn boxed(quad: [[f64; 2]; 4], marks: Vec<Mark>, window: [f64; 4]) -> LayerGeometry {
         let [l, t, r, b] = window;

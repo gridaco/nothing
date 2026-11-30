@@ -4,6 +4,7 @@
 //! rules are tried in order, and a layer no rule knows keeps the box alone.
 use super::coverage::{Clip, LeafGeometry, Point, corners};
 use crate::{graphics::Content, render::affine::LayerSpace};
+use n4_editor_hud::primitives::{Outline as HudOutline, Stroke};
 use serde::Serialize;
 use skia_safe::Matrix;
 
@@ -28,6 +29,22 @@ pub enum Mark {
     Contour { d: String },
     /// The line a row of text sits on, from its left to its right.
     Baseline { from: Point, to: Point },
+}
+
+impl Outline {
+    /// Adapt the sampled layer's outline to drawable HUD geometry.
+    pub(in crate::editor) fn hud(
+        &self,
+    ) -> HudOutline<'_, impl ExactSizeIterator<Item = Stroke<'_, &str>>> {
+        HudOutline {
+            boundary: &self.showing,
+            detail_clip: &self.window,
+            details: self.marks.iter().map(|mark| match mark {
+                Mark::Contour { d } => Stroke::Path(d.as_str()),
+                Mark::Baseline { from, to } => Stroke::Segment([*from, *to]),
+            }),
+        }
+    }
 }
 
 /// A layer as the painter sampled it, for a rule to look at.

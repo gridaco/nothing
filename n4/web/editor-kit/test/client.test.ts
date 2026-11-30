@@ -18,7 +18,7 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
       const doc={sessionId:'test',revision:0,size:[1,1],protocol:5,waveforms:{},
         snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{}}};
       for await (const line of createInterface({ input:process.stdin })) {
-        const {op,id,frame,generation}=JSON.parse(line);
+        const {op,id,frame,generation,command}=JSON.parse(line);
         function send(fields) { console.log(JSON.stringify({ id,ok:true,...fields })); }
         ${body}
       }
@@ -114,15 +114,21 @@ test('occurrence evidence must address a unique current row within its half-open
   });
 });
 
-test('editable host validates transition state and HUD bounds before presenting pixels', async t => {
+test('editable host validates viewport gestures, transition state and HUD bounds', async t => {
   await fake(`
     doc.editable = process.argv[2] === '--editor';
     if (op === 'inspect') send(doc);
     if (op === 'editor') {
       const state = {sessionId:doc.sessionId, revision:0, hudVersion:3, frame:0, scope:'root',
         selection:null, selections:[], selectionSource:null, hud:null, marquee:null, hover:null,
-        tracks:[], dirty:false, conflict:false,
+        tracks:[], dirty:false, conflict:false, placementMove:null, transform:null, handle:null,
         canUndo:false, canRedo:false};
+      if (command.op === 'viewportInput') {
+        const viewportGesture = {pointer:command.pointer,kind:'pending',marqueeOnDrag:true,
+          dragThreshold:command.pointer === 7 ? 4 : -1};
+        send({result:{state:{...state,viewportGesture},change:null}});
+        continue;
+      }
       const change = {fromRevision:0,toRevision:1,timeline:{kind:'unknown'},
         damage:{picture:{kind:'all'},audio:{kind:'none'}}};
       send({...doc,revision:1,frame:0,generation:0,width:1,height:1,bytes:4,change,
@@ -148,6 +154,13 @@ test('editable host validates transition state and HUD bounds before presenting 
       syncBuiltinESMExports();
     });
     try {
+      const press = {op:'viewportInput', phase:'down', revision:0, frame:0, pointer:7,
+        point:[0,0], pixel:1, time:0} as const;
+      const reply = await session.editor({...press, point:[...press.point]});
+      assert.ok('result' in reply);
+      assert.deepEqual(reply.result.state.viewportGesture,
+        {pointer:7, kind:'pending', marqueeOnDrag:true, dragThreshold:4});
+      await assert.rejects(session.editor({...press, point:[...press.point], pointer:8}), /editor result for viewportInput/);
       await assert.rejects(session.editor({op:'undo',revision:0}), /editor result/);
       assert.equal(session.document.revision, 0);
       await assert.rejects(session.hud(0, 0), /mismatched HUD tile/);

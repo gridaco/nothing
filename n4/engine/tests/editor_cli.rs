@@ -344,3 +344,243 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
     assert!(reopened.state()?["selection"].is_null());
     reopened.close()
 }
+
+const VIEWPORT_INDEX: &str = "composition fps 24/1 size 320x180\n[0,24) V1 card\n";
+const VIEWPORT_CARD: &str = r##"<sequence background="#102030">
+  <rect name="First" position="20 20" width="30" height="30" fill="#ffba64"/>
+  <g name="Outer" position="80 20">
+    <g name="Inner">
+      <rect name="Leaf" width="52" height="48" fill="#ffffff"/>
+    </g>
+  </g>
+  <rect name="Tiny" position="210 20" width="8" height="8" fill="#00ff00"/>
+</sequence>
+"##;
+
+fn viewport_film() -> Result<tempfile::TempDir> {
+    let folder = tempfile::tempdir()?;
+    fs::write(folder.path().join("composition.n4"), VIEWPORT_INDEX)?;
+    fs::write(folder.path().join("card.xml"), VIEWPORT_CARD)?;
+    Ok(folder)
+}
+
+fn viewport(client: &mut Client, phase: &str, fields: Value) -> Result<Value> {
+    let mut request = json!({
+        "op":"viewportInput", "revision":client.state()?["revision"], "frame":0, "phase":phase
+    });
+    request
+        .as_object_mut()
+        .unwrap()
+        .extend(fields.as_object().unwrap().clone());
+    Ok(client.run(request)?["state"].clone())
+}
+
+fn viewport_tap(
+    client: &mut Client,
+    pointer: u32,
+    point: [u32; 2],
+    time: u32,
+    shift: bool,
+    deep: bool,
+) -> Result<Value> {
+    viewport(
+        client,
+        "down",
+        json!({
+            "pointer":pointer,"point":point,"time":time,"shift":shift,"deep":deep,"pixel":1
+        }),
+    )?;
+    viewport(
+        client,
+        "up",
+        json!({
+            "pointer":pointer,"point":point,"time":time + 10,"travel":0,"shift":shift
+        }),
+    )
+}
+
+fn selected_layers(state: &Value) -> Vec<Value> {
+    state["selections"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|target| target["layers"].clone())
+        .collect()
+}
+
+#[test]
+fn viewport_tap_drill_and_marquee_share_revision_scoped_selection() -> Result<()> {
+    let film = viewport_film()?;
+    let mut client = Client::open(film.path())?;
+
+    let hover = viewport(&mut client, "hover", json!({"point":[102,43],"pixel":1}))?;
+    assert_eq!(hover["hover"]["layers"], json!([1]));
+    let first = viewport_tap(&mut client, 1, [35, 35], 0, false, false)?;
+    assert_eq!(selected_layers(&first), [json!([0])]);
+    let added = viewport_tap(&mut client, 2, [102, 43], 500, true, false)?;
+    assert_eq!(selected_layers(&added), [json!([0]), json!([1])]);
+
+    // The selected target only narrows the selection if the press stays a tap.
+    let down = viewport(
+        &mut client,
+        "down",
+        json!({
+            "pointer":3,"point":[102,43],"time":1000,"pixel":1
+        }),
+    )?;
+    assert_eq!(selected_layers(&down), [json!([0]), json!([1])]);
+    let released = viewport(
+        &mut client,
+        "up",
+        json!({
+            "pointer":3,"point":[102,43],"time":1010,"travel":12
+        }),
+    )?;
+    assert_eq!(selected_layers(&released), [json!([0]), json!([1])]);
+    assert_eq!(released["canUndo"], false);
+
+    let group = viewport_tap(&mut client, 4, [102, 43], 1500, false, false)?;
+    assert_eq!(selected_layers(&group), [json!([1])]);
+    let drilled = viewport_tap(&mut client, 5, [102, 43], 1630, false, false)?;
+    assert_eq!(selected_layers(&drilled), [json!([1, 0])]);
+    let leaf = viewport_tap(&mut client, 6, [102, 43], 2100, false, true)?;
+    assert_eq!(selected_layers(&leaf), [json!([1, 0, 0])]);
+
+    viewport(
+        &mut client,
+        "down",
+        json!({
+            "pointer":7,"point":[5,5],"time":2600,"shift":true,"pixel":1
+        }),
+    )?;
+    let live = viewport(
+        &mut client,
+        "move",
+        json!({"pointer":7,"point":[59,58],"travel":70}),
+    )?;
+    assert_eq!(live["viewportGesture"]["kind"], "marquee");
+    assert_eq!(selected_layers(&live), [json!([1, 0, 0]), json!([0])]);
+    let shrunk = viewport(
+        &mut client,
+        "move",
+        json!({"pointer":7,"point":[12,12],"travel":70}),
+    )?;
+    assert_eq!(selected_layers(&shrunk), [json!([1, 0, 0])]);
+    viewport(
+        &mut client,
+        "move",
+        json!({"pointer":7,"point":[59,58],"travel":70}),
+    )?;
+    let cancelled = viewport(&mut client, "cancel", json!({"pointer":7}))?;
+    assert_eq!(selected_layers(&cancelled), [json!([1, 0, 0])]);
+    assert_eq!(cancelled["marquee"], Value::Null);
+    assert_eq!(cancelled["canUndo"], false);
+
+    viewport(
+        &mut client,
+        "down",
+        json!({"pointer":8,"point":[5,5],"time":3100,"pixel":1}),
+    )?;
+    let live = viewport(
+        &mut client,
+        "move",
+        json!({"pointer":8,"point":[59,58],"travel":70}),
+    )?;
+    assert_eq!(selected_layers(&live), [json!([0])]);
+    fs::write(
+        film.path().join("card.xml"),
+        VIEWPORT_CARD.replace("#ffba64", "#c75129"),
+    )?;
+    let reloaded = client.request(json!({"op":"reload","revision":live["revision"]}))?;
+    let accepted = if reloaded["error"]["code"] == "staleRevision" {
+        client.state()?
+    } else {
+        assert_eq!(reloaded["error"], Value::Null);
+        reloaded["result"]["state"].clone()
+    };
+    assert_eq!(selected_layers(&accepted), [json!([1, 0, 0])]);
+    assert_eq!(accepted["marquee"], Value::Null);
+    assert_eq!(accepted["viewportGesture"], Value::Null);
+    let late = viewport(
+        &mut client,
+        "up",
+        json!({"pointer":8,"point":[59,58],"travel":70,"time":3200}),
+    )?;
+    assert_eq!(selected_layers(&late), [json!([1, 0, 0])]);
+    client.close()
+}
+
+#[test]
+fn viewport_moves_a_tiny_layer_with_one_undo_and_cancel_restores_it() -> Result<()> {
+    let film = viewport_film()?;
+    let mut client = Client::open(film.path())?;
+    let card = film.path().join("card.xml");
+
+    for (id, cancel) in [(1, true), (2, false)] {
+        let down = viewport(
+            &mut client,
+            "down",
+            json!({
+                "pointer":id,"point":[214,24],"time":id * 500,"pixel":1
+            }),
+        )?;
+        assert_eq!(selected_layers(&down), [json!([2])]);
+        assert_eq!(down["viewportGesture"]["kind"], "pending");
+        let moved = viewport(
+            &mut client,
+            "move",
+            json!({"pointer":id,"point":[224,24],"travel":10}),
+        )?;
+        assert_eq!(moved["transform"]["kind"], "move");
+        assert_eq!(moved["dirty"], true);
+        assert_eq!(fs::read_to_string(&card)?, VIEWPORT_CARD);
+        let stale = client.request(json!({
+            "op":"viewportInput","revision":down["revision"],"frame":0,
+            "phase":"move","pointer":id,"point":[230,24],"travel":16
+        }))?;
+        assert_eq!(stale["error"]["code"], "staleRevision");
+
+        if cancel {
+            let state = viewport(&mut client, "cancel", json!({"pointer":id}))?;
+            assert_eq!(state["dirty"], false);
+            assert_eq!(state["canUndo"], false);
+            assert_eq!(fs::read_to_string(&card)?, VIEWPORT_CARD);
+        } else {
+            let state = viewport(
+                &mut client,
+                "up",
+                json!({
+                    "pointer":id,"point":[234,24],"travel":20,"time":id * 500 + 30
+                }),
+            )?;
+            assert_eq!(state["transform"], Value::Null);
+            assert_eq!(state["dirty"], false);
+            assert_eq!(state["canUndo"], true);
+            assert_eq!(
+                fs::read_to_string(&card)?,
+                VIEWPORT_CARD.replace("210 20", "230 20")
+            );
+            let undo = client.run(json!({"op":"undo","revision":state["revision"]}))?;
+            assert_eq!(undo["state"]["canUndo"], false);
+            assert_eq!(fs::read_to_string(&card)?, VIEWPORT_CARD);
+        }
+    }
+
+    // A direct transform command can end the same edit. The viewport is free
+    // to accept a new press once the transaction is closed.
+    viewport(
+        &mut client,
+        "down",
+        json!({"pointer":3,"point":[214,24],"pixel":1,"time":1500}),
+    )?;
+    let active = viewport(
+        &mut client,
+        "move",
+        json!({"pointer":3,"point":[224,24],"travel":10}),
+    )?;
+    let ended = client.run(json!({"op":"finishTransform","revision":active["revision"]}))?;
+    assert_eq!(ended["viewportGesture"], Value::Null);
+    let next = viewport_tap(&mut client, 4, [35, 35], 2000, false, false)?;
+    assert_eq!(selected_layers(&next), [json!([0])]);
+    client.close()
+}
