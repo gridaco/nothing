@@ -232,6 +232,8 @@ export const trackHeight = 56;
 export const bodyTop = headerHeight + rulerHeight;
 /** Pointer travel that turns a click on a clip into a slide. */
 export const moveThreshold = 4;
+const doubleClickMs = 350;
+type ClipPress = { path: string; x: number; y: number };
 
 function clamp(n: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(n, hi));
@@ -324,6 +326,9 @@ export class TimelineController {
   private listeners = new Set<() => void>();
   private cached?: TimelineLayout;
   private drag = false;
+  // A clip can be clicked even when it cannot be moved, for example a lone V1 shot.
+  private clipPress?: ClipPress;
+  private lastClipClick?: ClipPress & { time: number };
   // A press on an overlay or sound clip. It becomes a slide past the threshold.
   private move?: PlacementDrag;
   // A press on the empty part of the lanes. Past the threshold it is a marquee.
@@ -635,6 +640,7 @@ export class TimelineController {
 
   enter(path: string) {
     if (path && !this.placements.has(path)) return false;
+    this.clearClipClicks();
     if (this.editor) this.editor.enterScope(path || 'root');
     else {
       this.resetScope(path);
@@ -644,6 +650,7 @@ export class TimelineController {
   }
 
   private resetScope(path: string) {
+    this.clearClipClicks();
     this.scopePath = path;
     this.openLayers.clear();
     this.selection = null;
@@ -1118,18 +1125,22 @@ export class TimelineController {
   }
 
   beginScrub(x: number) {
+    this.clearClipClicks();
     this.drag = true;
     this.seek(this.frameAt(x), 'scrub');
   }
 
-  /** `alternate` is the modifier key that asks for the other edit on a shot's edge. */
-  pointerDown(x: number, y: number, clicks = 1, alternate = false) {
+  /** Start the gesture and report whether to capture the pointer. Alt swaps the shot-edge edit. */
+  pointerDown(x: number, y: number, alternate = false) {
     const hit = this.hitTest(x, y);
+    this.clipPress = hit?.kind === 'clip' && hit.clip.placement.track !== 'CAM'
+      ? { path: hit.clip.placement.path, x, y } : undefined;
+    if (!this.clipPress) this.lastClipClick = undefined;
     if (this.heldKey) {
       this.heldKey = null;
       this.changed();
     }
-    if (!hit) return;
+    if (!hit) return false;
     switch (hit.kind) {
       case 'up':
       case 'fit':
@@ -1144,11 +1155,10 @@ export class TimelineController {
       case 'clip': {
         const p = hit.clip.placement;
         const frame = p.track === 'CAM' ? p.project[0] : this.frameAt(x);
-        if (clicks >= 2 && p.track !== 'CAM') this.enter(p.path);
-        else if (this.editor) this.editor.select({ kind: 'placement', occurrence: p.path });
+        if (this.editor) this.editor.select({ kind: 'placement', occurrence: p.path });
         else this.selection = { id: p.path };
         this.seek(frame, 'exact');
-        if (this.editor && clicks < 2 && p.track !== 'CAM') this.press(p, x);
+        if (this.editor && p.track !== 'CAM') this.press(p, x);
         break;
       }
       case 'edge': {
@@ -1160,7 +1170,7 @@ export class TimelineController {
         const mode: TrimMode = p.track !== 'V1' ? 'trim'
           : hit.cut && this.editing.cut ? this.editing.cut
           : alternate ? this.editing.shotEdgeAlternate : this.editing.shotEdge;
-        if (clicks < 2) this.press(p, x, hit.edge, mode);
+        this.press(p, x, hit.edge, mode);
         break;
       }
       case 'key':
@@ -1181,9 +1191,13 @@ export class TimelineController {
         else this.beginScrub(x);
         break;
     }
+    return this.clipPress !== undefined || this.dragging;
   }
 
   pointerMove(x: number, y?: number) {
+    const press = this.clipPress;
+    // A drag invalidates the pair even if the pointer returns to the original point.
+    if (press && Math.hypot(x - press.x, (y ?? press.y) - press.y) >= moveThreshold) this.clearClipClicks();
     const band = this.band;
     const key = this.keyDrag;
     if (key && !key.sent) {
@@ -1367,7 +1381,25 @@ export class TimelineController {
     this.changed();
   }
 
+  private clearClipClicks() {
+    this.clipPress = undefined;
+    this.lastClipClick = undefined;
+  }
+
+  private finishClipClick(x: number, y: number, time: number) {
+    const press = this.clipPress;
+    if (!press) return;
+    const previous = this.lastClipClick;
+    this.clearClipClicks();
+    const hit = this.hitTest(x, y);
+    if (hit?.kind !== 'clip' || hit.clip.placement.path !== press.path) return;
+    if (previous?.path === press.path && time >= previous.time && time - previous.time <= doubleClickMs &&
+        Math.hypot(x - previous.x, y - previous.y) < moveThreshold) this.enter(press.path);
+    else this.lastClipClick = { path: press.path, x, y, time };
+  }
+
   cancelDrag() {
+    this.clearClipClicks();
     if (this.band) {
       this.band = undefined;
       this.changed();
@@ -1383,11 +1415,12 @@ export class TimelineController {
     }
   }
 
-  pointerUp(x?: number, y?: number) {
+  pointerUp(x?: number, y?: number, time = performance.now()) {
+    if (x === undefined || y === undefined) this.clearClipClicks();
+    if (x !== undefined && !this.drag) this.pointerMove(x, y);
     const band = this.band;
     const key = this.keyDrag;
     if (key && !key.sent) {
-      if (x !== undefined) this.pointerMove(x, y);
       if (x === undefined || key.to === key.frame) {
         this.keyDrag = undefined;
         this.changed();
@@ -1404,7 +1437,6 @@ export class TimelineController {
       return;
     }
     if (band) {
-      if (x !== undefined) this.pointerMove(x, y);
       const area = this.marquee;
       this.band = undefined;
       if (x === undefined) this.changed();
@@ -1421,11 +1453,8 @@ export class TimelineController {
       }
       return;
     }
-    if (this.pressed) {
-      if (x !== undefined) this.slideTo(x);
-      this.endMove(x !== undefined);
-      return;
-    }
+    if (this.pressed) this.endMove(x !== undefined);
+    if (x !== undefined && y !== undefined) this.finishClipClick(x, y, time);
     if (!this.drag) return;
     this.drag = false;
     this.seek(x === undefined ? this.cursor : this.frameAt(x), 'exact');

@@ -380,8 +380,7 @@ export function mountTimeline(
     const { x, y } = point(e);
     canvas.focus({ preventScroll: true });
     // Option or Alt asks for the other edit on a shot's edge.
-    controller.pointerDown(x, y, 1, e.altKey);
-    if (controller.dragging) capture(canvas, e.pointerId, 0);
+    if (controller.pointerDown(x, y, e.altKey)) capture(canvas, e.pointerId, 0);
   }, { signal });
   handle.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || drag) return;
@@ -394,19 +393,17 @@ export function mountTimeline(
     controller.beginScrub(center);
     capture(handle, e.pointerId, center - x);
   }, { signal });
-  // PointerEvent.detail is browser dependent; use the native double-click event to enter clips.
-  canvas.addEventListener('dblclick', (e) => {
-    const { x, y } = point(e);
-    if (controller.hitTest(x, y)?.kind === 'clip') controller.pointerDown(x, y, 2);
-  }, { signal });
   root.addEventListener('pointermove', (e) => {
-    if (drag && e.pointerId === drag.pointer) controller.pointerMove(point(e).x + drag.offset, point(e).y);
+    if (!drag || e.pointerId !== drag.pointer) return;
+    const { x, y } = point(e);
+    controller.pointerMove(x + drag.offset, y);
   }, { signal });
   root.addEventListener('pointerup', (e) => {
     if (!drag || e.pointerId !== drag.pointer) return;
     const { offset } = drag;
+    const { x, y } = point(e);
     drag = null;
-    controller.pointerUp(point(e).x + offset, point(e).y);
+    controller.pointerUp(x + offset, y, e.timeStamp);
   }, { signal });
   function cancel(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.pointer) return;

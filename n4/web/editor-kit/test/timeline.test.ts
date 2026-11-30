@@ -239,7 +239,11 @@ test('selection, shared definitions and local keys follow the selected occurrenc
   const c = new TimelineController(doc, (intent) => seeks.push(intent));
   c.resize(900, 300);
   const clip = c.layout().rows[0].clips[1];
-  c.pointerDown((clip.x + clip.right) / 2, 64, 2);
+  const x = (clip.x + clip.right) / 2, y = 64;
+  c.pointerDown(x, y);
+  c.pointerUp(x, y, 0);
+  c.pointerDown(x, y);
+  c.pointerUp(x, y, 100);
   assert.equal(c.layout().scopePath, clip.placement.path);
   assert.deepEqual(c.layout().rows[0].range, [105, 125]);
   c.pointerDown(10, c.layout().rows[0].top + 10);
@@ -802,7 +806,7 @@ test('an edge trims, ripples or rolls as the editing model says, and a slide lan
   c.cancelDrag();
   take();
   // With the alternate key the same edge moves alone and leaves a gap.
-  c.pointerDown(c.frameToX(28.5), y('V1'), 1, true);
+  c.pointerDown(c.frameToX(28.5), y('V1'), true);
   c.pointerMove(c.frameToX(23.5));
   assert.deepEqual(take(), [['begin', 'V1:a@0', 'end', 'trim'], ['update', { end: 25 }]]);
   assert.deepEqual(drawn('V1'), { a: [0, 25], b: [30, 90], c: [100, 150] });
@@ -819,7 +823,7 @@ test('an edge trims, ripples or rolls as the editing model says, and a slide lan
   assert.deepEqual([take(), drawn('V1').b], [[['update', { end: 100 }]], [30, 100]]);
   c.cancelDrag();
   take();
-  c.pointerDown(c.frameToX(88.5), y('V1'), 1, true);
+  c.pointerDown(c.frameToX(88.5), y('V1'), true);
   c.pointerMove(c.frameToX(83.5));
   assert.deepEqual(take(), [['begin', 'V1:b@30', 'end', 'ripple'], ['update', { end: 85 }]]);
   assert.deepEqual(drawn('V1'), { a: [0, 30], b: [30, 85], c: [95, 145] });

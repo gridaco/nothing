@@ -25,7 +25,11 @@ function clickClip(c: TimelineController, path: string, clicks = 2) {
   for (const row of c.layout().rows) {
     const clip = row.clips.find((clip) => clip.placement.path === path);
     if (clip) {
-      c.pointerDown((clip.x + clip.right) / 2, row.top + 14, clicks);
+      const x = (clip.x + clip.right) / 2, y = row.top + 14;
+      for (let i = 0; i < clicks; i++) {
+        c.pointerDown(x, y);
+        c.pointerUp(x, y, i * 100);
+      }
       return;
     }
   }
