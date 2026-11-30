@@ -32,6 +32,10 @@ async function run(win) {
   await waitFor(role('preview') + '?.dataset.frame !== undefined', 'no picture');
   await waitFor(role('timeline') + ".dataset.thumbnailsReady === 'true'", 'no filmstrips');
   await delay(300);
+  if (!await js('document.hasFocus()')) {
+    wc.debugger.attach();
+    await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  }
   const ask = command => js(`window.n4Viewer.editor(${JSON.stringify(command)}).then(reply => reply.result ?? null, () => null)`);
   // A question asked while an edit is on its way is refused as stale. Ask again.
   const state = async () => {
@@ -91,6 +95,7 @@ async function run(win) {
     await waitFor(`document.activeElement === ${field(name, index)}`, `the ${name} field did not take the click`);
     await js(`${field(name, index)}.select()`);
     await wc.insertText(text);
+    await waitFor(`${field(name, index)}.value === ${JSON.stringify(text)}`, `the ${name} field did not receive the text`);
     done();
     await waitFor(`document.activeElement !== ${field(name, index)}`, `the ${name} field kept the keyboard`);
   };

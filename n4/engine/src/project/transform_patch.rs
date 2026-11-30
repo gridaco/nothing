@@ -17,7 +17,7 @@ pub(crate) struct LayerTarget {
 }
 
 impl LayerTarget {
-    fn siblings<'a>(&self, project: &'a Project) -> Option<(&'a [Graphic], usize)> {
+    pub(super) fn siblings<'a>(&self, project: &'a Project) -> Option<(&'a [Graphic], usize)> {
         let (last, parents) = self.address.split_last()?;
         let mut siblings = scopes(project, self.owner)?;
         for &index in parents {
@@ -34,7 +34,7 @@ impl LayerTarget {
         siblings.get(index)
     }
 
-    fn graphic_mut<'a>(&self, project: &'a mut Project) -> Option<&'a mut Graphic> {
+    pub(super) fn graphic_mut<'a>(&self, project: &'a mut Project) -> Option<&'a mut Graphic> {
         let mut siblings = match self.owner {
             InputOwner::Shot(index) => &mut project.shots.get_mut(index)?.graphics,
             InputOwner::Overlay(index) => &mut project.overlays.get_mut(index)?.graphics,

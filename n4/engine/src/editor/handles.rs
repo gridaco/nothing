@@ -613,6 +613,12 @@ impl EditorSession {
     }
 
     pub(super) fn no_transform(&self) -> Result<(), EditorError> {
+        if self.text_edit.is_some() {
+            return Err(EditorError::new(
+                "gestureActive",
+                "finish or cancel the text edit first",
+            ));
+        }
         if self.transform.is_some() {
             return Err(EditorError::new(
                 "gestureActive",
@@ -1017,6 +1023,12 @@ impl EditorSession {
     }
 
     pub(super) fn poll_transform_preview(&mut self) {
+        if self.transform.is_some() && self.text_preview_work.is_some() {
+            self.poll_text_preview();
+            if self.text_preview_work.is_some() {
+                return;
+            }
+        }
         if let Some(work) = &self.preview_work {
             let picture = match work.picture.try_recv() {
                 Ok(picture) => picture.map_err(EditorError::operation),

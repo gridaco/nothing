@@ -291,6 +291,37 @@ impl Engine {
     }
 
     #[cfg(feature = "host-audio")]
+    fn render_text_preview(
+        &mut self,
+        frame: u32,
+        preview: project::text_patch::TextPreview,
+    ) -> Result<Frame> {
+        let mut patch = preview.prepare(&self.project)?;
+        patch.swap(&mut self.project);
+        let mut installed = Vec::new();
+        let result = (|| {
+            for target in &*preview.targets {
+                let content = &target
+                    .graphic(&self.project)
+                    .context("prepared text layer")?
+                    .content;
+                if self
+                    .graphics
+                    .prepare_draft_text(content, Arc::clone(&preview.shape))?
+                {
+                    installed.push(content.clone());
+                }
+            }
+            self.render_artwork_view(frame, None)
+        })();
+        patch.swap(&mut self.project);
+        for content in &installed {
+            self.graphics.remove_draft_text(content);
+        }
+        result
+    }
+
+    #[cfg(feature = "host-audio")]
     fn render_artwork_view(&mut self, frame: u32, view: Option<&Project>) -> Result<Frame> {
         // Derived lookups use their content identities. Requests to trace speculative
         // scenes are private and must never appear in the accepted project's Final queue.

@@ -57,6 +57,9 @@ pub struct PropertyState {
     /// A text that may run over several lines.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub lines: bool,
+    /// The viewport supplies an editing surface for this property at the sampled frame.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub canvas_editable: bool,
     pub keyable: bool,
 }
 
@@ -339,6 +342,7 @@ fn described(node: &Node, clock: &LayerClock, frame: u32) -> Vec<PropertyState> 
                 unit: property.unit,
                 choices: property.choices,
                 lines: property.lines,
+                canvas_editable: false,
                 keyable: property.keyable,
             }
         })
@@ -491,12 +495,22 @@ impl EditorSession {
     ) -> Result<PropertyList, EditorError> {
         self.frame_in_project(frame)?;
         let listed = |layer: &LayerRef| {
-            let (_, node) = self.authored_layer(layer)?;
+            let (file, node) = self.authored_layer(layer)?;
             let clock = self.clock_of(layer)?;
+            let mut properties = described(&node, &clock, frame);
+            if matches!(
+                node.stated(PropertyId::Copy),
+                Some(Stated::Written(Value::Text(_)))
+            ) && let Some(copy) = properties
+                .iter_mut()
+                .find(|property| property.name == "copy")
+            {
+                copy.canvas_editable = self.can_edit_copy_on_canvas(frame, layer, &file);
+            }
             Ok::<_, EditorError>(LayerProperties {
                 layer: layer.clone(),
                 kind: node.kind,
-                properties: described(&node, &clock, frame),
+                properties,
             })
         };
         let layers = match layer {

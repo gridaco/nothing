@@ -1,5 +1,5 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
-import type { EditorCommand, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
+import type { EditorCommand, EditorFeedback, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Placement } from '../timeline/index.ts';
@@ -14,6 +14,7 @@ import { guessedLanding, landedGhosts, pictureBox, trackDrop } from './media-dro
 import type { MediaSource } from './media-pane.ts';
 import type { PropertyPreview, PropertyRun, PropertySource } from './properties-pane.ts';
 import { labelOf } from './property-fields.ts';
+import { inTextBounds, mountTextEdit } from './text-edit.ts';
 
 /** `level` counts screen pixels for one picture pixel, so one is true size. */
 export interface PreviewZoom { level: number; fitted: boolean }
@@ -50,6 +51,8 @@ export interface ViewerOptions {
    * Pro does. `trackEditing` moves the edge alone, as Premiere and Resolve do.
    */
   editing?: EditingModel;
+  /** Receive one piece of editor feedback after its state is applied. Presentation belongs to the host. */
+  onEditorFeedback?: (feedback: EditorFeedback) => void;
   /** Something a person should be told that is no failure. Without this it goes to `onError`. */
   onNotice?: (text: string) => void;
   onError: PreviewEvents['error'];
@@ -82,7 +85,8 @@ type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'viewportInput' | 'nudgeSelection' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
-    'removeKey' | 'setEasing' | 'placeMedia' | 'remove'
+    'removeKey' | 'setEasing' | 'placeMedia' | 'remove' |
+    'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit'
 }>;
 
 let viewportPointerSequence = 0;
@@ -114,6 +118,7 @@ function mountDocument(
   let listing: { of: string; frame: number; list: Promise<PropertyList | undefined> } | undefined;
   /** Whether that list has a keyed value, which is another value at another frame. */
   let keyedShown = false;
+  let plainCopySelected = false;
   /** Lists asked for and not yet answered. A film that plays asks for one at a time. */
   let listsWaiting = 0;
   /** Values being dragged. One busy span covers each run. */
@@ -162,6 +167,21 @@ function mountDocument(
   abort.signal.addEventListener('abort', () => { pane.style.cursor = initialCursor; }, { once: true });
   // Zoom and pan belong to this view. The engine hears of them only as the view of an outline.
   const viewport = new PreviewViewport(doc.size);
+  const textEdit = editor && bridge.editorPreview && mountTextEdit(pane, viewport, sendTextAction, commit => {
+    void finishText(commit).catch(options.onError);
+  });
+  type TextView = {
+    docSession: string; revision: number; frame: number; id: number;
+    sequence: number; after: number; receiving: boolean;
+    shown?: TextEditState; arrived?: TransformPicture;
+    chrome: Map<number, TextEditState>;
+  };
+  let textView: TextView | undefined;
+  let finishingText: Promise<void> | undefined;
+  let textNotice: string | undefined;
+  let clearTextPointer: (() => void) | undefined;
+  let resetTextClicks: (() => void) | undefined;
+  let flushTextPointer: (() => void) | undefined;
   let announced: PreviewZoom | undefined;
   /** A pointer position in the pane, in CSS pixels. */
   function inPane(event: { clientX: number; clientY: number }, box = pane.getBoundingClientRect()): [number, number] {
@@ -178,6 +198,7 @@ function mountDocument(
     // Magnified, the film shows the pixels it has. The outline over it stays sharp.
     style.imageRendering = viewport.zoom >= 2 ? 'pixelated' : '';
     refreshHud();
+    textEdit?.layout();
     refreshPointer?.();
     const zoom = { level: viewport.zoom, fitted: viewport.fitted };
     if (announced?.level !== zoom.level || announced.fitted !== zoom.fitted) options.onZoom?.(announced = zoom);
@@ -250,7 +271,7 @@ function mountDocument(
       if (active) publishPropertyPreview(undefined);
       if (!disposed) view.setPlaying(active);
       if (startFrame !== undefined) timeline.setPlaybackFrame(startFrame);
-      timeline.setSkimmingEnabled(!active && !reload.busy && !editing);
+      timeline.setSkimmingEnabled(!active && !reload.busy && !editing && !editor?.textEdit);
       refreshHud();
       options.onPlayback?.(active);
     },
@@ -275,7 +296,7 @@ function mountDocument(
   let hudSubject: { state: EditorState; key: string | undefined; selected: boolean } | undefined;
   function refreshHud() {
     if (!hud) return;
-    if (!editor || playing || displayedFrame === undefined) {
+    if (!editor || editor.textEdit || playing || displayedFrame === undefined) {
       hud.clear();
       return;
     }
@@ -306,7 +327,8 @@ function mountDocument(
     editor = state;
     publishedEditor = state;
     acceptViewportState?.(state, installed);
-    if (!lead.grab) showCursor(handleCursor(state.handle));
+    acceptTextView(state, installed);
+    if (!lead.grab) showCursor(state.textEdit ? 'text' : handleCursor(state.handle));
     timeline.setEditorState(state);
     options.onEditorState?.(state);
     refreshHud();
@@ -318,6 +340,113 @@ function mountDocument(
     if (changed) propertiesChanged();
   }
 
+  function presentTextPicture(held: TextView) {
+    const picture = held.arrived;
+    if (textView !== held || !picture || doc.sessionId !== picture.sessionId ||
+        doc.revision !== picture.revision || displayedFrame !== picture.frame) return;
+    const chrome = held.chrome.get(picture.sequence);
+    if (!chrome || !preview.drawTentative(picture)) return;
+    held.arrived = undefined;
+    held.shown = chrome;
+    textEdit?.draw(chrome);
+  }
+
+  function receiveTextPicture(held: TextView) {
+    if (textView !== held || disposed || playing || reload.busy || !bridge.editorPreview ||
+        displayedFrame !== held.frame || displayedRevision !== held.revision ||
+        held.receiving || held.after >= held.sequence) return;
+    const asked = held.sequence;
+    held.receiving = true;
+    const fail = (error: unknown) => {
+      held.after = Math.max(held.after, asked);
+      if (textView === held && !finishingText && !reload.busy) options.onError(error);
+    };
+    void bridge.editorPreview(held.revision, held.frame, held.id, held.after).then(picture => {
+      if (!picture) {
+        held.after = Math.max(held.after, asked);
+        return;
+      }
+      if (picture.gesture !== held.id || picture.sequence <= held.after)
+        throw new Error('Mismatched text preview sequence');
+      held.after = picture.sequence;
+      if (textView !== held) return;
+      held.arrived = picture;
+      presentTextPicture(held);
+    }).catch(fail).finally(() => {
+      held.receiving = false;
+      receiveTextPicture(held);
+    });
+  }
+
+  function acceptTextView(state: EditorState, installed: boolean) {
+    if (!textEdit) return;
+    const edit = state.textEdit;
+    textEdit.sync(edit);
+    if (edit?.error !== textNotice) {
+      textNotice = edit?.error;
+      if (textNotice) (options.onNotice ?? (text => options.onError(new Error(text))))(textNotice);
+    }
+    if (!edit || edit.detached) {
+      if (!textView) return;
+      textView = undefined;
+      clearTextPointer?.();
+      textEdit.draw(undefined);
+      if (!installed) preview.clearTentative();
+      updateBusy();
+      return;
+    }
+    let held = textView;
+    if (!held || held.id !== edit.session || held.docSession !== state.sessionId ||
+        held.revision !== state.revision || held.frame !== state.frame) {
+      if (held) {
+        clearTextPointer?.();
+        textEdit.draw(undefined);
+      }
+      held = textView = {
+        docSession: state.sessionId, revision: state.revision, frame: state.frame, id: edit.session,
+        sequence: edit.sequence, after: 0, receiving: false, chrome: new Map(),
+      };
+      updateBusy();
+    }
+    held.sequence = edit.sequence;
+    held.chrome.set(edit.sequence, edit);
+    // A slow compositor can skip samples. Keep a short overlap for the picture on its way.
+    if (held.chrome.size > 16) held.chrome.delete(held.chrome.keys().next().value!);
+    if (held.shown?.sequence === edit.sequence) {
+      held.shown = edit;
+      textEdit.draw(edit);
+    }
+    presentTextPicture(held);
+    receiveTextPicture(held);
+  }
+
+  function sendTextAction(action: TextEditAction) {
+    flushTextPointer?.();
+    resetTextClicks?.();
+    const active = editor?.textEdit;
+    if (!active) return;
+    void runEditor(revision => editor?.textEdit?.session === active.session
+      ? { op: 'textEditInput', revision, session: active.session, action }
+      : undefined).catch(options.onError);
+  }
+
+  function finishText(commit: boolean): Promise<void> {
+    if (finishingText) return finishingText;
+    const active = editor?.textEdit;
+    if (!active) return Promise.resolve();
+    flushTextPointer?.();
+    const finish = () => runEditor(revision => editor?.textEdit?.session === active.session
+      ? { op: 'finishTextEdit', revision, session: active.session, commit }
+      : undefined, commit);
+    const settling = textEdit?.settleComposition();
+    finishingText = (settling ? settling.then(finish) : finish()).catch(error => {
+      deferredSeek = undefined;
+      if (editor?.textEdit?.session === active.session) textEdit?.focus();
+      throw error;
+    }).finally(() => { finishingText = undefined; });
+    return finishingText;
+  }
+
   function publishPropertyPreview(next: typeof propertyPreview) {
     if (propertyPreview === next) return;
     propertyPreview = next;
@@ -325,7 +454,7 @@ function mountDocument(
   }
 
   function showPropertyPreview(state: EditorState, of: string, installed: boolean, finalValues?: TransformPropertyValues[]) {
-    const { frame, transform } = state;
+    const { frame, transform, textEdit } = state;
     if (playing || reload.busy || state.sessionId !== doc.sessionId || state.revision !== doc.revision ||
         frame !== timeline.cursor || (deferredSeek !== undefined && frame !== deferredSeek)) {
       publishPropertyPreview(undefined);
@@ -333,6 +462,13 @@ function mountDocument(
     }
     if (installed && finalValues?.length) {
       publishPropertyPreview({ of, frame, values: finalValues, held: false });
+    } else if (textEdit && !textEdit.detached && frame === displayedFrame) {
+      const value = propertyPreview?.values[0]?.values.copy;
+      if (propertyPreview?.of !== of || value !== textEdit.text) {
+        publishPropertyPreview({
+          of, frame, values: [{ layer: textEdit.layer, values: { copy: textEdit.text } }], held: true,
+        });
+      }
     } else if (transform && frame === displayedFrame &&
         (!state.viewportGesture || state.viewportGesture.pointer !== cancelledPropertyPointer)) {
       const { gesture, sequence, previewValues } = transform;
@@ -350,13 +486,13 @@ function mountDocument(
   }
 
   /**
-   * A keyed value is another value at another frame, so the list is asked
-   * again where the playhead has moved on. While one answer is on its way
-   * the next waits, so a film that plays faster than the engine answers
-   * skips frames and leaves no line of questions behind it.
+   * Keyed values follow the playhead. A plain text layer can also become
+   * editable on the canvas at a new parked frame. Keep one request in flight
+   * so a fast playhead skips intermediate frames.
    */
   function followPlayhead() {
-    if (keyedShown && listsWaiting === 0 && listing?.frame !== timeline.cursor) propertiesChanged();
+    if ((keyedShown || (plainCopySelected && !playing)) &&
+        listsWaiting === 0 && listing?.frame !== timeline.cursor) propertiesChanged();
   }
 
   /**
@@ -392,6 +528,8 @@ function mountDocument(
     const list = next.then(() => {
       if (listed && listing?.of === of) {
         keyedShown = listed.layers.some(layer => layer.properties.some(property => property.state === 'keyed'));
+        plainCopySelected = !!textEdit && listed.layers.length === 1 &&
+          listed.layers[0].properties.some(property => property.name === 'copy' && property.state === 'written');
         // Subscribers switch from the release values when they render this list.
         if (release && propertyPreview === release) propertyPreview = undefined;
       }
@@ -425,8 +563,9 @@ function mountDocument(
     if (reload.busy) publishPropertyPreview(undefined);
     view.setRefreshing(busy);
     if (busy) preview.pause();
-    timeline.setSkimmingEnabled(!busy && !playing);
-    if (!busy && deferredSeek !== undefined) {
+    timeline.setSkimmingEnabled(!busy && !playing && !editor?.textEdit);
+    if (!busy && textView) receiveTextPicture(textView);
+    if (!busy && !editor?.textEdit && deferredSeek !== undefined) {
       const frame = Math.min(deferredSeek, doc.snapshot.duration - 1);
       deferredSeek = undefined;
       timeline.setPlaybackFrame(frame);
@@ -436,6 +575,11 @@ function mountDocument(
   }
 
   function requestSeek(frame: number, phase: 'scrub' | 'exact') {
+    if (editor?.textEdit) {
+      deferredSeek = frame;
+      if (!finishingText) void finishText(true).catch(options.onError);
+      return;
+    }
     if (propertyPreview && propertyPreview.frame !== frame) publishPropertyPreview(undefined);
     if (reload.busy || editing || lead.grab) deferredSeek = frame;
     else preview.seek(frame, phase);
@@ -505,15 +649,28 @@ function mountDocument(
       if (disposed || !editor || !bridge.editor) return;
       const request = command(doc.revision);
       if (!request) return;
+      if (editor.textEdit && request.op !== 'textEditInput' && request.op !== 'textEditPoint' &&
+          request.op !== 'finishTextEdit' && request.op !== 'reload') {
+        timeline.setEditorState(editor);
+        return;
+      }
       if (changesPicture) {
         editing = true;
         updateBusy();
       }
       try {
-        const reply = await bridge.editor(request);
         if (disposed) return;
+        const reply = await bridge.editor(request);
+        if (disposed) {
+          if ((request.op === 'beginTextEdit' || (request.op === 'viewportInput' && request.phase === 'up')) &&
+              'result' in reply && 'state' in reply.result) {
+            await discardTextEdit(reply.result.state).catch(() => {});
+          }
+          return;
+        }
         if ('error' in reply) {
           if (request.op === 'nudgeSelection' && reply.error.code === 'notTransformable') return;
+          if (request.op === 'beginTextEdit' && reply.error.code === 'notEditable') return;
           if (reply.error.code === 'diskConflict') {
             const current = await bridge.editor({op: 'getState'});
             if (!disposed && 'result' in current) acceptState(current.result);
@@ -524,6 +681,7 @@ function mountDocument(
         const finalValues = 'transformValues' in reply.result ? reply.result.transformValues : undefined;
         if (reply.transition) installDocument(reply.transition, state, request.op !== 'reload', finalValues);
         else acceptState(state);
+        if ('feedback' in reply.result && reply.result.feedback) options.onEditorFeedback?.(reply.result.feedback);
         const notice = 'notice' in reply.result ? reply.result.notice : undefined;
         if (notice) (options.onNotice ?? (text => options.onError(new Error(text))))(notice);
       } finally {
@@ -535,6 +693,16 @@ function mountDocument(
     });
     editorQueue = next.catch(() => {});
     return next;
+  }
+
+  async function discardTextEdit(owner: EditorState) {
+    const edit = owner.textEdit;
+    if (!edit || !bridge.editor) return;
+    const current = await bridge.editor({ op: 'getState' });
+    if ('result' in current && current.result.sessionId === owner.sessionId &&
+        current.result.textEdit?.session === edit.session) {
+      await bridge.editor({ op: 'finishTextEdit', revision: current.result.revision, session: edit.session, commit: false });
+    }
   }
 
   async function reopenDocument() {
@@ -643,7 +811,7 @@ function mountDocument(
         hover = undefined;
         if (!request) return;
         hovering = true;
-        void runEditor(revision => !gesture && !playing && !reload.busy &&
+        void runEditor(revision => !gesture && !editor?.textEdit && !playing && !reload.busy &&
           revision === request.revision && displayedFrame === request.frame ? request : undefined)
           .catch(options.onError).finally(() => {
             hovering = false;
@@ -657,7 +825,7 @@ function mountDocument(
       hoverScheduled = 0;
     }
     refreshPointer = () => {
-      if (gesture || playing || reload.busy || editing || displayedFrame === undefined) return;
+      if (gesture || editor?.textEdit || playing || reload.busy || editing || displayedFrame === undefined) return;
       const base = { op: 'viewportInput', revision: doc.revision, frame: displayedFrame } as const;
       const box = pane.getBoundingClientRect();
       hover = cursor && cursor.clientX >= box.left && cursor.clientX < box.right &&
@@ -680,7 +848,7 @@ function mountDocument(
       lead.grab = lead.base = lead.estimate = undefined;
       if (restore) preview.clearTentative();
       hud?.lead();
-      if (editor) showCursor(handleCursor(editor.handle));
+      if (editor) showCursor(editor.textEdit ? 'text' : handleCursor(editor.handle));
       if (refresh) {
         if (wasHolding) updateBusy();
         if (gesture) sendGesture(gesture, gesture.press);
@@ -864,7 +1032,88 @@ function mountDocument(
         queueSample(held, held.last);
     }
 
+    type TextPointInput = { point: [number, number]; session: number; sequence: number; extend: boolean; clickCount?: number };
+    let textPointer: { id: number; start: TextPointInput; client: [number, number]; last: [number, number]; dragged: boolean } | undefined;
+    let textClick: { client: [number, number]; time: number; count: number } | undefined;
+    let waitingTextPoint: TextPointInput | undefined;
+    let textPointQueued = false;
+    resetTextClicks = () => { textClick = undefined; };
+    function textPoint(sample: TextPointInput | undefined, revision: number) {
+      if (sample && editor?.textEdit?.session === sample.session)
+        return { op: 'textEditPoint', revision, ...sample } as const;
+    }
+    function queueTextPoint() {
+      if (!waitingTextPoint || textPointQueued) return;
+      textPointQueued = true;
+      void runEditor(revision => {
+        const sample = waitingTextPoint;
+        waitingTextPoint = undefined;
+        return textPoint(sample, revision);
+      }).catch(options.onError).finally(() => {
+        textPointQueued = false;
+        queueTextPoint();
+      });
+    }
+    function trackTextPoint(event: PointerEvent) {
+      const held = textPointer;
+      if (!held || held.id !== event.pointerId) return;
+      if (!held.dragged) {
+        const [x, y] = held.client;
+        const moved = (sample: PointerEvent) => Math.hypot(sample.clientX - x, sample.clientY - y) >= 4;
+        if (!moved(event) && !event.getCoalescedEvents?.().some(moved)) return;
+        held.dragged = true;
+        textClick = undefined;
+        void runEditor(revision => textPoint(held.start, revision)).catch(options.onError);
+      }
+      const point = viewport.toPicture(inPane(event));
+      if (point[0] === held.last[0] && point[1] === held.last[1]) return;
+      held.last = point;
+      waitingTextPoint = { ...held.start, point, extend: true };
+      queueTextPoint();
+    }
+    function tapTextPoint(held: NonNullable<typeof textPointer>, event: PointerEvent) {
+      const { clientX, clientY, timeStamp } = event;
+      const previous = textClick;
+      const continues = !held.start.extend && previous && timeStamp >= previous.time &&
+        timeStamp - previous.time < 500 && Math.hypot(clientX - previous.client[0], clientY - previous.client[1]) < 5;
+      const clickCount = continues ? previous.count % 4 + 1 : 1;
+      textClick = held.start.extend ? undefined : { client: [clientX, clientY], time: timeStamp, count: clickCount };
+      const sample = { ...held.start, point: viewport.toPicture(inPane(event)), clickCount };
+      void runEditor(revision => textPoint(sample, revision)).catch(options.onError);
+    }
+    flushTextPointer = () => {
+      const sample = waitingTextPoint;
+      waitingTextPoint = undefined;
+      if (sample) void runEditor(revision => textPoint(sample, revision)).catch(options.onError);
+    };
+    function releaseTextPointer() {
+      const pointer = textPointer;
+      textPointer = undefined;
+      if (pointer && pane.hasPointerCapture(pointer.id)) pane.releasePointerCapture(pointer.id);
+    }
+    clearTextPointer = () => {
+      waitingTextPoint = undefined;
+      textClick = undefined;
+      releaseTextPointer();
+    };
     pane.addEventListener('pointerdown', event => {
+      const active = editor?.textEdit;
+      if (active && event.button === 0) {
+        event.preventDefault();
+        if (textPointer || finishingText) return;
+        const geometry = textView?.shown ?? active;
+        const point = viewport.toPicture(inPane(event));
+        if (!inTextBounds(point, geometry.bounds)) {
+          void finishText(true).catch(options.onError);
+          return;
+        }
+        if (geometry.sequence !== active.sequence || active.composing || active.detached || textEdit?.composing) return;
+        textEdit?.focus();
+        const start = { point, session: active.session, sequence: geometry.sequence, extend: event.shiftKey };
+        textPointer = { id: event.pointerId, start, client: [event.clientX, event.clientY], last: point, dragged: false };
+        pane.setPointerCapture(event.pointerId);
+        return;
+      }
       if (event.button !== 0 || queuedPress || (gesture && gesture.end !== 'up') || displayedFrame === undefined ||
           reload.busy || (editing && !gesture) || !editor) return;
       const start = position(event);
@@ -878,7 +1127,8 @@ function mountDocument(
         id: event.pointerId, pointer, session: editor.sessionId, scope: editor.scope,
         revision: doc.revision, frame: displayedFrame, start, last: start, travel: 0, busy: false, waiting: [], time: event.timeStamp,
         press: { phase: 'down', pointer, point: start.point, shift: start.shift, alt: start.alt,
-          deep: deepest(event), pixel: 1 / viewport.scale, time: event.timeStamp },
+          deep: deepest(event), pixel: 1 / viewport.scale, time: event.timeStamp,
+          ...(!textEdit && {skipTextEdit: true}) },
       };
       if (playing) preview.pause();
       pane.setPointerCapture(event.pointerId);
@@ -889,6 +1139,10 @@ function mountDocument(
       }
     }, { signal });
     pane.addEventListener('pointermove', event => {
+      if (editor?.textEdit) {
+        trackTextPoint(event);
+        return;
+      }
       const held = queuedPress ?? gesture;
       if (held) {
         if (held.id !== event.pointerId || held.end) return;
@@ -907,6 +1161,14 @@ function mountDocument(
       refreshPointer?.();
     }, { signal });
     pane.addEventListener('pointerup', event => {
+      if (textPointer?.id === event.pointerId) {
+        const held = textPointer;
+        trackTextPoint(event);
+        if (held.dragged) flushTextPointer?.();
+        else tapTextPoint(held, event);
+        releaseTextPointer();
+        return;
+      }
       const held = queuedPress ?? gesture;
       if (held?.id !== event.pointerId || held.end) return;
       remember(held, event, true);
@@ -929,12 +1191,21 @@ function mountDocument(
       pump(held);
     }
     function lost(event: PointerEvent) {
+      if (textPointer?.id === event.pointerId) {
+        clearTextPointer?.();
+        return;
+      }
       if ((queuedPress ?? gesture)?.id === event.pointerId) cancel();
     }
     pane.addEventListener('pointercancel', lost, { signal });
     pane.addEventListener('lostpointercapture', lost, { signal });
+    pane.ownerDocument.addEventListener('pointerdown', event => {
+      if (event.button !== 0 || !editor?.textEdit || pane.contains(event.target as Node)) return;
+      void finishText(true).catch(options.onError);
+    }, { capture: true, signal });
     window.addEventListener('blur', () => {
       cursor = undefined;
+      clearTextPointer?.();
       if (gesture) cancel();
       else refreshPointer?.();
     }, { signal });
@@ -966,9 +1237,20 @@ function mountDocument(
     // The preview owns layer nudges while focused. Timeline arrows still move its playhead.
     pane.addEventListener('keydown', event => {
       if (event.target !== pane || event.defaultPrevented || event.metaKey || event.ctrlKey ||
-          !editor || playing || gesture || reload.busy || slide.path !== undefined || scrubs || displayedFrame === undefined) return;
+          !editor || editor.textEdit || playing || gesture || reload.busy || slide.path !== undefined ||
+          scrubs || displayedFrame === undefined || displayedRevision !== doc.revision) return;
       const { selections, scope, sessionId } = editor;
       if (!selections.length || selections.some(target => target.kind !== 'layer')) return;
+      if (event.key === 'Enter' && selections.length === 1 && !event.shiftKey && !event.altKey) {
+        if (!textEdit) return;
+        event.preventDefault();
+        const frame = displayedFrame, layer = selections[0];
+        void runEditor(revision => displayedFrame === frame && editor?.sessionId === sessionId &&
+          sameEditorTarget(editor.selection, layer)
+          ? { op: 'beginTextEdit', revision, frame }
+          : undefined).catch(options.onError);
+        return;
+      }
       const step = event.shiftKey ? 10 : 1;
       let delta: [number, number];
       switch (event.key) {
@@ -1014,7 +1296,7 @@ function mountDocument(
     // Option does too, as in Premiere.
     window.addEventListener('keydown', event => {
       if ((event.key !== 'Delete' && event.key !== 'Backspace') || event.metaKey || event.ctrlKey || event.repeat) return;
-      if (gesture || typesText(event.target) || !removable()) return;
+      if (gesture || editor?.textEdit || typesText(event.target) || !removable()) return;
       event.preventDefault();
       void removeSelected(event.shiftKey || event.altKey).catch(options.onError);
     }, { signal });
@@ -1229,6 +1511,7 @@ function mountDocument(
    */
   function mountProperties(): PropertySource {
     return {
+      canvasTextEditing: !!textEdit,
       list: listProperties,
       onChange(listener) {
         propertyListeners.add(listener);
@@ -1311,9 +1594,10 @@ function mountDocument(
     get playing() { return playing; },
     timeline,
     seek,
-    play() {
-      return reload.busy || editing || lead.grab ? Promise.resolve() :
-        preview.play(timeline.cursor, timeline.skimFrame ?? undefined);
+    async play() {
+      if (editor?.textEdit) await finishText(true).catch(options.onError);
+      if (!reload.busy && !editing && !lead.grab && !editor?.textEdit)
+        await preview.play(timeline.cursor, timeline.skimFrame ?? undefined);
     },
     pause() {
       preview.pause();
@@ -1343,6 +1627,10 @@ function mountDocument(
     dispose() {
       if (disposed) return;
       disposePointer?.();
+      clearTextPointer?.();
+      textEdit?.dispose();
+      const owner = editor;
+      if (owner?.textEdit) void editorQueue.then(() => discardTextEdit(owner)).catch(() => {});
       disposed = true;
       abort.abort();
       hud?.dispose();

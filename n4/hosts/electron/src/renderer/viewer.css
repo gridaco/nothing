@@ -67,6 +67,7 @@
 @layer components {
   .viewer-layout {
     --header-height: 44px;
+    --statusbar-height: 24px;
     --divider-size: 1px;
     --preview-min-height: 200px;
     --timeline-min-height: 160px;
@@ -84,8 +85,9 @@
       clamp(
         var(--timeline-min-height),
         var(--timeline-height, 38dvh),
-        calc(100% - var(--header-height) - var(--divider-size) - var(--preview-min-height))
-      );
+        calc(100% - var(--header-height) - var(--statusbar-height) - var(--divider-size) - var(--preview-min-height))
+      )
+      var(--statusbar-height);
   }
 
   /* The browser and the inspector stand either side of the viewer when an editor is open. */
@@ -115,6 +117,7 @@
   .viewer-layout > [data-role="properties-pane"] { grid-area: 2 / 5 / 3 / 6; }
   .viewer-layout > [data-role="timeline-divider"] { grid-area: 3 / 1 / 4 / -1; }
   .viewer-layout > [data-role="timeline-root"] { grid-area: 4 / 1 / 5 / -1; }
+  .viewer-layout > [data-role="status-bar"] { grid-area: 5 / 1 / 6 / -1; }
 
   .viewer-toolbar {
     display: flex;
@@ -145,23 +148,32 @@
     font-weight: 600;
   }
 
+  .viewer-statusbar {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding-inline: 12px;
+    border-top: 1px solid var(--app-line);
+    background: var(--app-bg);
+    color: var(--app-muted);
+    font-size: 11px;
+  }
+
   .viewer-status {
-    flex: 1;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    text-align: center;
-    color: var(--app-muted);
   }
 
-  .viewer-status[data-level="error"] {
+  .viewer-status:is([data-level="warning"], [data-level="error"]) {
     color: var(--app-warning);
   }
 
   .viewer-tools {
     display: flex;
     flex: none;
+    margin-inline-start: auto;
     align-items: center;
     gap: 10px;
   }

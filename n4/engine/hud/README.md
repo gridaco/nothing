@@ -54,6 +54,10 @@ The native painter uses Grida's selection blue for the single outline stroke, th
 - The hit test supplies the cursor's control and projected direction. During a drag, use the held control and the transform already used to preview the box. Cursor artwork and the fixed pointer hotspot belong to the presenter, so updating the cursor needs no HUD tile request. [Electron cursor renderer](../../web/editor-kit/src/view/transform-cursor.ts)
 - Keep the latest accepted raster while a new view is pending. Pin its CSS dimensions to its original device density and reproject it with the current view. Replace the backing store only after a usable tile arrives. During a seek or edit, the presenter can show the same selection for up to 150 ms while asking for the displayed picture's HUD. Input still goes through the session's current-frame picking. Clear on an incompatible subject, a current empty response, playback, or expiry. [HUD presenter](../../web/editor-kit/src/view/editor-hud.ts)
 
+## Text editing
+
+Text mode consumes a caret segment, selection quads and preedit segments from the editor's text layout. The editor resolves the text target and maps its layout into picture space. The presenter projects those marks to the viewport, keeps stroke widths in screen pixels, and uses the same caret for platform IME placement. The text session, authored copy and platform event ordering stay outside the HUD crate. [Text session contract](../../spec/editor-session.md#editing-plain-text)
+
 ## Failure modes to review
 
 | Pattern | Failure |

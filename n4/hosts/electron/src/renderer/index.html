@@ -10,7 +10,6 @@
 <body class="viewer-layout">
   <header class="viewer-toolbar" data-role="viewer-toolbar">
     <h1 class="viewer-title">Opening project…</h1>
-    <span role="status" class="viewer-status"></span>
     <div class="viewer-tools">
       <div class="viewer-group" hidden data-role="editor-actions">
         <button class="viewer-button" disabled data-role="undo" title="Undo" aria-label="Undo" aria-keyshortcuts="Meta+Z Control+Z"><i data-lucide="undo-2"></i></button>
@@ -52,6 +51,9 @@
   <aside id="properties-panel" class="viewer-inspector" hidden data-role="properties-pane" aria-label="Inspector"></aside>
   <div class="viewer-divider" role="separator" tabindex="0" aria-label="Timeline height" aria-orientation="horizontal" aria-controls="timeline-panel" data-role="timeline-divider"></div>
   <div id="timeline-panel" class="viewer-timeline" data-role="timeline-root"></div>
+  <footer class="viewer-statusbar" data-role="status-bar">
+    <span role="status" class="viewer-status" aria-atomic="true"></span>
+  </footer>
   <script type="module" src="renderer.js"></script>
 </body>
 </html>

@@ -164,7 +164,7 @@ test('occurrence evidence must address a unique current row within its half-open
   });
 });
 
-test('editable host validates viewport gestures, transition state and HUD bounds', async t => {
+test('editable host validates viewport gestures, interaction feedback, transitions and HUD bounds', async t => {
   await fake(`
     doc.editable = process.argv[2] === '--editor';
     if (op === 'inspect') send(doc);
@@ -173,6 +173,12 @@ test('editable host validates viewport gestures, transition state and HUD bounds
         selection:null, selections:[], selectionSource:null, hud:null, marquee:null, hover:null,
         tracks:[], dirty:false, conflict:false, placementMove:null, transform:null, handle:null,
         canUndo:false, canRedo:false};
+      if (command.op === 'beginTextEdit') {
+        const feedback = {kind:'rejection',code:'unsupportedCanvasText',
+          message:command.layer ? ' ' : 'Text with named spans can’t be edited on the canvas yet.'};
+        send({result:{state,change:null,feedback}});
+        continue;
+      }
       if (command.op === 'viewportInput') {
         if (command.phase === 'move') {
           const layer = {occurrence:'V1:card@0',layers:[0]};
@@ -215,6 +221,16 @@ test('editable host validates viewport gestures, transition state and HUD bounds
       assert.deepEqual(moved.result.state.transform?.previewValues,
         [{layer:{occurrence:'V1:card@0',layers:[0]},values:{position:[12,24]}}]);
       await assert.rejects(session.editor({...move, pointer:8}), /editor result for viewportInput/);
+      const edit = {op:'beginTextEdit',revision:0,frame:0} as const;
+      const refused = await session.editor(edit);
+      assert.ok('result' in refused);
+      assert.equal(refused.transition, undefined);
+      assert.deepEqual(refused.result.feedback, {
+        kind:'rejection', code:'unsupportedCanvasText',
+        message:'Text with named spans can’t be edited on the canvas yet.',
+      });
+      await assert.rejects(session.editor({...edit,layer:{occurrence:'V1:card@0',layers:[0]}}),
+        /editor result for beginTextEdit/);
       await assert.rejects(session.editor({op:'undo',revision:0}), /editor result/);
       assert.equal(session.document.revision, 0);
       await assert.rejects(session.hud(0, 0), /mismatched HUD tile/);

@@ -1,15 +1,33 @@
 use super::{ComposedFrameCache, Queue, RenderWorker, Transport};
 use crate::{
-    Frame, Project, RevisionChange, project::transform_patch::TransformPatch,
+    Frame, Project, RevisionChange,
+    project::{text_patch::TextPreview, transform_patch::TransformPatch},
     project_watch::ProjectInputs,
 };
 use anyhow::{Context, Result, ensure};
 use std::sync::mpsc;
 
+pub(crate) enum ArtworkPreview {
+    Transform(TransformPatch),
+    Text(TextPreview),
+}
+
+impl From<TransformPatch> for ArtworkPreview {
+    fn from(patch: TransformPatch) -> Self {
+        Self::Transform(patch)
+    }
+}
+
+impl From<TextPreview> for ArtworkPreview {
+    fn from(preview: TextPreview) -> Self {
+        Self::Text(preview)
+    }
+}
+
 pub(super) enum Work {
     Preview {
         revision: u64,
-        patch: TransformPatch,
+        patch: ArtworkPreview,
         frame: u32,
         result: mpsc::SyncSender<Result<Frame>>,
     },
@@ -36,7 +54,14 @@ impl Work {
                         worker.engine.revision() == revision,
                         "preview revision changed"
                     );
-                    worker.engine.render_artwork_preview(frame, patch)
+                    match patch {
+                        ArtworkPreview::Transform(patch) => {
+                            worker.engine.render_artwork_preview(frame, patch)
+                        }
+                        ArtworkPreview::Text(preview) => {
+                            worker.engine.render_text_preview(frame, preview)
+                        }
+                    }
                 };
                 let _ = result.send(preview());
             }
@@ -89,7 +114,7 @@ impl Transport {
     pub(crate) fn request_artwork_preview(
         &self,
         revision: u64,
-        patch: TransformPatch,
+        patch: ArtworkPreview,
         frame: u32,
     ) -> Result<mpsc::Receiver<Result<Frame>>> {
         self.check_frame(frame)?;

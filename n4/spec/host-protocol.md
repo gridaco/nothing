@@ -8,11 +8,15 @@ Send one JSON object per line on stdin with an unsigned integer `id` and an `op`
 
 A picture reply identifies its frame, revision, generation, dimensions, and byte count. Read the corresponding tightly packed RGBA8 bytes from inherited file descriptor 3 in reply order. A newer seek can supersede a pending one. Clients use transport generations to reject stale work. During playback, the client requests `next`, submits a returned picture, and acknowledges its frame and generation with `presented` before the next picture can leave the engine. [Client contract tests](../web/editor-kit/test/client.test.ts) · [Sidecar and CLI pixel comparison](../web/editor-kit/test/native-contract.mjs)
 
+An `editor` interaction can return `result.feedback` with the resulting state and `change: null`. A rejection has `kind: "rejection"`, a stable `code`, and a display-ready `message`. Read feedback from the originating reply. The host owns presentation and dismissal. Command failures continue to use `editorError`. [Editor contract](editor-session.md)
+
 ### Transform previews
 
 In protocol 6, `updateTransform` and viewport transform moves acknowledge the tentative state on the starting revision. A changed `finishTransform` or viewport release returns the normal accepted transition. Hosts can request `editorpreview` with `revision`, `frame`, `gesture`, and `after`, the last tentative sequence already shown (zero to start). Keep one pull outstanding. The sidecar responds with a newer completed picture and its `sessionId`, `revision`, `frame`, `gesture`, and `sequence`. Consume the RGBA bytes even if the visible gesture has since ended. A superseded or inactive pull returns `empty: true` without picture bytes.
 
 Present only a newer completion for the active session, revision, frame, and gesture. A completed picture can be shown while a newer input awaits rendering. Keep the last tentative picture until the commit transition arrives. Cancel or a failed commit restores the cached accepted picture. Tentative picture replies leave inspection, playback generation, export and thumbnail caches on the accepted revision. [Electron regression](../hosts/electron/test/electron-transform.cjs)
+
+A text edit uses the same `editorpreview` request with `textEdit.session` as `gesture`. The first text sequence is 1. Match the text chrome to the pictured sequence. Changes to the caret or selection can reuse the current sequence without a new picture. A failed text commit leaves the draft active for correction. [Plain text commands](editor-session.md#editing-plain-text)
 
 For profiling, `measure: true` adds setup, composition, and GPU submission and readback durations to the preview reply. These are elapsed times on the native process clock. Composition includes GPU submission and readback. [Replay harness](../hosts/electron/test/electron-transform-latency.cjs)
 

@@ -83,6 +83,7 @@ fn press(session: &mut EditorSession, point: [f64; 2]) -> Result<Value> {
             shift: false,
             deep: false,
             alt: false,
+            skip_text_edit: false,
         },
     )
 }

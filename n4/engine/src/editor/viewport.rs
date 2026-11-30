@@ -21,6 +21,8 @@ pub enum Input {
         deep: bool,
         #[serde(default)]
         alt: bool,
+        #[serde(default, rename = "skipTextEdit")]
+        skip_text_edit: bool,
     },
     Move {
         pointer: u32,
@@ -96,6 +98,7 @@ struct Pending {
     target: Option<Target>,
     select_on_tap: bool,
     double: bool,
+    skip_text_edit: bool,
     deep: bool,
     drag: PendingDrag,
 }
@@ -175,12 +178,22 @@ impl EditorSession {
                 shift,
                 deep,
                 alt,
+                skip_text_edit,
             } => {
                 check_point(point)?;
                 screen_pixel(Some(pixel))?;
                 check_nonnegative(time)?;
                 self.viewport_down(
-                    revision, frame, pointer, point, pixel, time, shift, deep, alt,
+                    revision,
+                    frame,
+                    pointer,
+                    point,
+                    pixel,
+                    time,
+                    shift,
+                    deep,
+                    alt,
+                    skip_text_edit,
                 )?;
             }
             Input::Move {
@@ -376,6 +389,7 @@ impl EditorSession {
         shift: bool,
         deep: bool,
         alt: bool,
+        skip_text_edit: bool,
     ) -> Result<(), EditorError> {
         if self.viewport_gesture.is_some() {
             return Ok(());
@@ -461,6 +475,7 @@ impl EditorSession {
                 target,
                 select_on_tap: decision.select == Select::OnTap,
                 double,
+                skip_text_edit,
                 deep,
                 drag,
             })
@@ -496,14 +511,18 @@ impl EditorSession {
         let before = gesture.state().kind;
         if let Mode::Pending(pending) = gesture.mode {
             if travel < intent::DRAG_THRESHOLD {
-                if let Some(time) = released {
-                    self.viewport_click(pending, revision, frame, time);
+                let feedback = if let Some(time) = released {
+                    let feedback = self.viewport_click(pending, revision, frame, time);
                     self.hud_version += 1;
+                    feedback
                 } else {
                     gesture.mode = Mode::Pending(pending);
                     self.viewport_gesture = Some(gesture);
-                }
-                return Ok(self.result(None));
+                    None
+                };
+                let mut result = self.result(None);
+                result.feedback = feedback;
+                return Ok(result);
             }
             gesture.mode = match pending.drag {
                 PendingDrag::Move => {
@@ -586,7 +605,24 @@ impl EditorSession {
         Ok(self.result(None))
     }
 
-    fn viewport_click(&mut self, pending: Pending, revision: u64, frame: u32, time: f64) {
+    fn viewport_click(
+        &mut self,
+        pending: Pending,
+        revision: u64,
+        frame: u32,
+        time: f64,
+    ) -> Option<super::EditorFeedback> {
+        if pending.double
+            && !pending.skip_text_edit
+            && let Some(Target::Layer { layer }) = &pending.raw
+            && self.selections.as_slice()
+                == [Target::Layer {
+                    layer: layer.clone(),
+                }]
+            && let Ok(result) = self.begin_text_edit(frame, Some(layer.clone()))
+        {
+            return result.feedback;
+        }
         if pending.select_on_tap {
             let target = if pending.double {
                 self.viewport_target(&pending.raw, TargetMode::Drill)
@@ -608,6 +644,7 @@ impl EditorSession {
                 time,
             });
         }
+        None
     }
 
     fn viewport_marquee(

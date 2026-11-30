@@ -653,3 +653,216 @@ fn viewport_moves_a_tiny_layer_with_one_undo_and_cancel_restores_it() -> Result<
     assert_eq!(selected_layers(&next), [json!([0])]);
     client.close()
 }
+
+#[test]
+fn editor_cli_edits_cjk_copy_with_a_private_picture_and_one_undo() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let artwork = folder.path().join("card.xml");
+    let original = r##"<sequence background="#102030">
+  <!-- Keep these source bytes throughout the gesture. -->
+  <text name="Title" position="40 32" rotation="12" span="0 6" font="ime.ttf" size="32" width="220" fill="#ffffff"><copy>OLD &amp; TEXT</copy></text>
+  <text name="Structured" position="20 85" font="ime.ttf" size="24" width="200" fill="#ffffff"><copy><span id="word">Word</span></copy></text>
+  <text name="Measured" position="20 120" font="ime.ttf" size="24" width="200" fill="#ffffff"><copy>A</copy></text>
+  <rect name="Badge" position="6 0" width="8" height="8" fill="#ff0000"><text-anchor target="Measured" point="last-line-right-baseline"/></rect>
+</sequence>
+"##;
+    fs::write(&artwork, original)?;
+    fs::write(
+        folder.path().join("composition.n4"),
+        "composition fps 24/1 size 320x180\n[0,12) V1 card\n",
+    )?;
+    let font = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/fonts/N4Ime.generated.ttf");
+    fs::copy(&font, folder.path().join("ime.ttf"))
+        .context("generate the IME witness font with just fixtures")?;
+    let mut cli = Client::open(folder.path())?;
+    let state = cli.state()?;
+    let revision = state["revision"].clone();
+    let layer = |index| json!({"occurrence":"V1:card@0","layers":[index]});
+    for (index, frame, state, canvas_editable) in [
+        (0, 0, "written", true),
+        (0, 8, "written", false),
+        (1, 0, "held", false),
+    ] {
+        let properties = cli.run(
+            json!({"op":"properties","revision":revision,"frame":frame,"layer":layer(index)}),
+        )?;
+        let copy = properties["layers"][0]["properties"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|property| property["name"] == "copy")
+            .unwrap();
+        assert_eq!(copy["state"], state);
+        assert_eq!(
+            copy["canvasEditable"].as_bool().unwrap_or(false),
+            canvas_editable
+        );
+    }
+    let begin =
+        |index| json!({"op":"beginTextEdit","frame":0,"revision":revision,"layer":layer(index)});
+    let rejected = json!({
+        "kind":"rejection",
+        "code":"unsupportedCanvasText",
+        "message":"Text with named spans can’t be edited on the canvas yet.",
+    });
+    let held = cli.run(begin(1))?;
+    assert_eq!(held["feedback"], rejected);
+    assert_eq!(held["state"]["selection"], state["selection"]);
+    assert!(held["change"].is_null());
+
+    for (pointer, time) in [(1, 100), (2, 200)] {
+        let point = [45, 96];
+        viewport(
+            &mut cli,
+            "down",
+            json!({"pointer":pointer,"point":point,"time":time,"pixel":1}),
+        )?;
+        let up = cli.run(
+            json!({"op":"viewportInput","revision":revision,"frame":0,"phase":"up",
+            "pointer":pointer,"point":point,"time":time + 10,"travel":0}),
+        )?;
+        if pointer == 1 {
+            assert!(up.get("feedback").is_none());
+        } else {
+            assert_eq!(up["feedback"], rejected);
+            assert_eq!(up["state"]["revision"], revision);
+            assert_eq!(selected_layers(&up["state"]), [json!([1])]);
+            assert_eq!(up["state"]["canUndo"], false);
+            assert!(up["state"].get("textEdit").is_none());
+            assert!(up["change"].is_null());
+        }
+    }
+    assert!(cli.state()?.get("feedback").is_none());
+    assert_eq!(fs::read_to_string(&artwork)?, original);
+    for (pointer, time) in [(3, 600), (4, 700)] {
+        let point = [46, 45];
+        viewport(
+            &mut cli,
+            "down",
+            json!({"pointer":pointer,"point":point,"time":time,"pixel":1,"skipTextEdit":true}),
+        )?;
+        let up = cli.run(json!({
+            "op":"viewportInput","revision":revision,"frame":0,"phase":"up",
+            "pointer":pointer,"point":point,"time":time + 10,"travel":0,
+        }))?;
+        assert_eq!(selected_layers(&up["state"]), [json!([0])]);
+        assert!(up["state"].get("textEdit").is_none());
+        assert!(up.get("feedback").is_none());
+    }
+    let points: Vec<_> = (35..75)
+        .step_by(5)
+        .flat_map(|y| (40..120).step_by(10).map(move |x| [x, y]))
+        .collect();
+    let accepted = cli.run(json!({"op":"render","revision":revision,"frame":0,"points":points}))?;
+    let active = cli.run(begin(0))?;
+    assert_eq!(active["state"]["textEdit"]["selectedText"], "OLD & TEXT");
+    let session = active["state"]["textEdit"]["session"].clone();
+    let caret = &active["state"]["textEdit"]["caret"];
+    assert_ne!(
+        caret[0][0], caret[1][0],
+        "the caret follows the rotated title"
+    );
+    let tap = |click_count| {
+        json!({"op":"textEditPoint","revision":revision,"session":session,
+            "point":[46.,45.],"clickCount":click_count})
+    };
+    assert_eq!(cli.run(tap(1))?["state"]["textEdit"]["selectedText"], "");
+    assert_eq!(cli.run(tap(2))?["state"]["textEdit"]["selectedText"], "OLD");
+    assert_eq!(
+        cli.run(tap(3))?["state"]["textEdit"]["selectedText"],
+        "OLD & TEXT"
+    );
+    assert_eq!(
+        cli.run(tap(4))?["state"]["textEdit"]["selectedText"],
+        "OLD & TEXT"
+    );
+    let action = |action| json!({"op":"textEditInput","revision":revision,"session":session,"action":action});
+    cli.run(action(json!({"kind":"selectAll"})))?;
+    cli.run(action(json!({"kind":"compositionStart"})))?;
+    let preedit = cli.run(action(json!({"kind":"compositionUpdate","text":"한글"})))?;
+    let text_edit = &preedit["state"]["textEdit"];
+    assert_eq!(text_edit["text"], "OLD & TEXT");
+    assert_eq!(text_edit["composing"], true);
+    assert!(!text_edit["preedit"].as_array().unwrap().is_empty());
+    let draft = cli.run(json!({
+        "op":"editorPreview","revision":revision,"frame":0,"gesture":session,
+        "sequence":text_edit["sequence"],"points":points,
+    }))?;
+    assert_ne!(draft["pixels"], accepted["pixels"]);
+    let during = cli.run(json!({"op":"render","revision":revision,"frame":0,"points":points}))?;
+    assert_eq!(
+        during["pixels"], accepted["pixels"],
+        "accepted render saw tentative copy"
+    );
+    assert_eq!(fs::read_to_string(&artwork)?, original);
+    assert_eq!(preedit["state"]["canUndo"], false);
+    let canceled = cli.run(action(json!({"kind":"compositionCancel"})))?;
+    assert_eq!(canceled["state"]["textEdit"]["selectedText"], "OLD & TEXT");
+
+    cli.run(action(json!({"kind":"compositionStart"})))?;
+    cli.run(action(json!({"kind":"compositionUpdate","text":"にほん"})))?;
+    let converted = cli.run(action(json!({"kind":"compositionCommit","text":"日本"})))?;
+    assert_eq!(converted["state"]["textEdit"]["text"], "日本");
+    let duplicate = cli.run(action(json!({"kind":"compositionCommit","text":"日本"})))?;
+    assert_eq!(duplicate["state"]["textEdit"]["text"], "日本");
+    cli.run(action(json!({"kind":"insert","text":"。"})))?;
+    assert_eq!(fs::read_to_string(&artwork)?, original);
+    let committed = cli
+        .run(json!({"op":"finishTextEdit","revision":revision,"session":session,"commit":true}))?;
+    assert!(committed["state"]["textEdit"].is_null());
+    assert_eq!(committed["state"]["canUndo"], true);
+    assert_eq!(
+        fs::read_to_string(&artwork)?,
+        original.replace("OLD &amp; TEXT", "日本。")
+    );
+    let undone = cli.run(json!({"op":"undo","revision":committed["state"]["revision"]}))?;
+    assert_eq!(undone["state"]["canUndo"], false);
+    assert_eq!(fs::read_to_string(&artwork)?, original);
+
+    let revision = &undone["state"]["revision"];
+    let badge =
+        cli.run(json!({"op":"layerGeometry","revision":revision,"frame":0,"layer":layer(3)}))?;
+    let bounds = badge["compositionQuad"].as_array().context("badge quad")?;
+    let x = bounds[0][0].as_f64().context("badge x")? as u32 + 3;
+    let y = bounds[0][1].as_f64().context("badge y")? as u32 + 3;
+    let points = [[x, y]];
+    let accepted = cli.run(json!({"op":"render","revision":revision,"frame":0,"points":points}))?;
+    assert_eq!(accepted["pixels"][0], json!([255, 0, 0, 255]));
+    let edit =
+        cli.run(json!({"op":"beginTextEdit","revision":revision,"frame":0,"layer":layer(2)}))?;
+    let session = &edit["state"]["textEdit"]["session"];
+    let draft = cli.run(
+        json!({"op":"textEditInput","revision":revision,"session":session,
+        "action":{"kind":"insert","text":"한글日本"}}),
+    )?;
+    let preview = cli.run(
+        json!({"op":"editorPreview","revision":revision,"frame":0,"gesture":session,
+        "sequence":draft["state"]["textEdit"]["sequence"],"points":points}),
+    )?;
+    assert_ne!(
+        preview["pixels"], accepted["pixels"],
+        "the attached badge follows the draft"
+    );
+    assert_eq!(fs::read_to_string(&artwork)?, original);
+
+    let outside = original.replace("<copy>A</copy>", "<copy>OUTSIDE</copy>");
+    fs::write(&artwork, &outside)?;
+    let mut latest = cli.state()?;
+    for _ in 0..80 {
+        if latest["revision"] != *revision {
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+        latest = cli.state()?;
+    }
+    assert_eq!(latest["textEdit"]["detached"], true);
+    assert_eq!(
+        latest["textEdit"]["text"], "한글日本",
+        "the conflicting draft can be recovered"
+    );
+    let finish = |commit| json!({"op":"finishTextEdit","revision":latest["revision"],"session":session,"commit":commit});
+    assert_eq!(cli.request(finish(true))?["error"]["code"], "outsideChange");
+    cli.run(finish(false))?;
+    assert_eq!(fs::read_to_string(&artwork)?, outside);
+    cli.close()
+}

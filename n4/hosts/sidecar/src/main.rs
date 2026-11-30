@@ -389,12 +389,12 @@ impl Service {
         let Session::Editable(editor) = &mut self.session else {
             unreachable!("a preview is only accepted for an editable session");
         };
-        if !editor.transform_preview_active(request.revision, request.frame, request.gesture) {
+        if !editor.editor_preview_active(request.revision, request.frame, request.gesture) {
             let id = request.id;
             self.editor_preview = None;
             return reply(id, json!({"empty":true}));
         }
-        let Some(result) = editor.take_transform_preview(
+        let Some(result) = editor.take_editor_preview(
             request.revision,
             request.frame,
             request.gesture,
@@ -534,7 +534,7 @@ impl Service {
                     bail!("the native session is read-only");
                 };
                 let revision = req.revision.context("editor preview requires a revision")?;
-                if !editor.transform_preview_active(revision, frame, gesture) {
+                if !editor.editor_preview_active(revision, frame, gesture) {
                     reply(id, json!({"empty":true}))?;
                     return Ok(true);
                 }

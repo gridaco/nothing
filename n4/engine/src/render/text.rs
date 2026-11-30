@@ -17,6 +17,11 @@ use skia_safe::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
+#[cfg(feature = "host-audio")]
+mod edit;
+#[cfg(feature = "host-audio")]
+pub(crate) use edit::{EditLayout, TextAffinity, TextPosition};
+
 pub struct Paragraph {
     pub width: u32,
     pub height: u32,
@@ -74,13 +79,13 @@ pub(crate) fn paint_with_face(
     width: u32,
     plate: Option<Backplate>,
 ) -> Result<Paragraph> {
-    let shaped = layout(text, font_path, typeface, font_size, width)?;
+    let mut shaped = layout(text, typeface, font_size, width)?;
+    require_glyphs(&mut shaped, font_path)?;
     paint_paragraph(&shaped, width, plate)
 }
 
 fn layout(
     text: &str,
-    font_path: &Path,
     typeface: Typeface,
     font_size: u32,
     width: u32,
@@ -111,12 +116,16 @@ fn layout(
     builder.add_text(text);
     let mut shaped = builder.build();
     shaped.layout(width as f32);
+    Ok(shaped)
+}
+
+fn require_glyphs(shaped: &mut skia_safe::textlayout::Paragraph, font_path: &Path) -> Result<()> {
     ensure!(
         shaped.unresolved_glyphs().unwrap_or(0) == 0,
         "paragraph contains glyphs missing from {}",
         font_path.display()
     );
-    Ok(shaped)
+    Ok(())
 }
 
 fn paint_paragraph(
@@ -248,7 +257,16 @@ impl ShapedLabel {
         size: u32,
         width: u32,
     ) -> Result<Self> {
-        let mut paragraph = layout(text, font_path, face, size, width)?;
+        let mut paragraph = layout(text, face, size, width)?;
+        require_glyphs(&mut paragraph, font_path)?;
+        Self::from_paragraph(text, width, paragraph)
+    }
+
+    fn from_paragraph(
+        text: &str,
+        width: u32,
+        mut paragraph: skia_safe::textlayout::Paragraph,
+    ) -> Result<Self> {
         let height = paragraph.height().ceil().max(1.) as u32;
         ensure!(
             height <= MAX_SURFACE_DIMENSION,

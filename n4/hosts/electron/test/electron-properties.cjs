@@ -1,6 +1,6 @@
 // Run from the repository root with pnpm exec electron hosts/electron/test/electron-properties.cjs.
 // Real input in the harness: a layer is selected in the picture and its values are read in
-// the inspector. A colour and a text are typed, a number is dragged, and the picture, the
+// the inspector. A colour is typed, a number is dragged, and the picture, the
 // history and the saved file follow each one.
 const { app } = require('electron');
 const assert = require('node:assert/strict');
@@ -153,10 +153,11 @@ async function run(win) {
   assert.equal((await state()).selections.length, 1, 'Backspace in a field removed the layer');
   assert.equal((await state()).revision, before);
 
-  // Press on the edition text. The inspector lists a text, with its copy.
+  // Press on the edition text. Copy stays in the canvas while other properties remain here.
   await click(at([120, 410]));
-  await waitFor(`${pane}.querySelector('.n4-properties-title').textContent === 'Edition' && ${field('copy')}`, 'the inspector did not list the text');
-  assert.equal(await shown('copy'), 'UNDERSEA SURVEY\nTRANSECT NO. 04');
+  await waitFor(`${pane}.querySelector('.n4-properties-title').textContent === 'Edition' && ${field('rotation')}`, 'the inspector did not list the text');
+  assert.equal(await js(`${pane}.querySelector('[data-property=copy]') === null`), true);
+  assert.equal((await valueOf('copy')).value, 'UNDERSEA SURVEY\nTRANSECT NO. 04');
   assert.deepEqual([await shown('position', 0), await shown('position', 1)], ['38', '397']);
 
   // Drag the rotation sideways. The number goes with the pointer, and the whole drag is one step.
@@ -203,12 +204,6 @@ async function run(win) {
   await changed(before, 'the position was not set');
   assert.deepEqual((await valueOf('position')).value, [60, 397]);
 
-  // A copy runs over lines, so Return breaks a line and Command-Return is done.
-  before = (await state()).revision;
-  await type('copy', 'NIGHT SURVEY & DAY', 0, () => key('Return', [process.platform === 'darwin' ? 'meta' : 'control']));
-  await changed(before, 'the copy was not set');
-  assert.equal((await valueOf('copy')).value, 'NIGHT SURVEY & DAY');
-
   // A choice from its list.
   before = (await state()).revision;
   await js(`(() => { const select = ${field('blend')}; select.value = 'multiply'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
@@ -222,7 +217,7 @@ async function run(win) {
   const expected = original
     .replace('height="5" fill="#ef713d"', 'height="5" fill="#3366cc"')
     .replace('name="Edition" position="38 397"', 'name="Edition" position="60 397"')
-    .replace('fill="#264c52"><copy>UNDERSEA SURVEY&#10;TRANSECT NO. 04</copy>', 'fill="#264c52" blend="multiply"><copy>NIGHT SURVEY &amp; DAY</copy>');
+    .replace('fill="#264c52"><copy>UNDERSEA SURVEY&#10;TRANSECT NO. 04</copy>', 'fill="#264c52" blend="multiply"><copy>UNDERSEA SURVEY&#10;TRANSECT NO. 04</copy>');
   assert.notEqual(expected, original);
   assert.equal(saved, expected);
 
@@ -235,10 +230,10 @@ async function run(win) {
     await changed(revision, 'undo did nothing');
     undone++;
   }
-  assert.equal(undone, 4, 'the colour, the position, the copy and the blend are a step each');
+  assert.equal(undone, 3, 'the colour, the position and the blend are a step each');
   await shows(rule, [0xef, 0x71, 0x3d], 'the picture did not go back');
 
-  console.log('A layer is selected and its values are read in the inspector. A colour, a number and a text are typed, ' +
+  console.log('A layer is selected and its values are read in the inspector. A colour and a number are typed, ' +
     'a turn is dragged as one step, a wrong value is refused, and the saved file changes by those values only.');
   app.exit(0);
 }

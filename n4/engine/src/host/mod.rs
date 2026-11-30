@@ -10,7 +10,7 @@ use crate::{
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
     inspect::Inspection,
     preview::{ClipThumbnails, Filmstrip, Thumbnail},
-    project::{TransformedArtwork, transform_patch::TransformPatch},
+    project::TransformedArtwork,
     project_watch::ProjectInputs,
     transport::{ComposedFrameCache, ExportJob, FrameCacheStats, Transport},
 };
@@ -438,11 +438,11 @@ impl Viewer {
 
     pub(crate) fn request_artwork_preview(
         &self,
-        patch: TransformPatch,
+        patch: impl Into<crate::transport::ArtworkPreview>,
         frame: u32,
     ) -> Result<mpsc::Receiver<Result<Frame>>> {
         self.controller
-            .request_artwork_preview(self.snapshot.revision, patch, frame)
+            .request_artwork_preview(self.snapshot.revision, patch.into(), frame)
     }
 
     /// A device is needed only when the user plays. Headless inspection and
@@ -706,7 +706,10 @@ mod tests {
         assert!(next.uses_accepted_resources);
         let pose = LayerPose::of(target.graphic(&next.snapshot.document.project).unwrap());
         let preview = viewer
-            .request_artwork_preview(TransformPatch::new(vec![(target, pose)]), 0)?
+            .request_artwork_preview(
+                crate::project::transform_patch::TransformPatch::new(vec![(target, pose)]),
+                0,
+            )?
             .recv_timeout(Duration::from_secs(5))??;
         assert_eq!(preview.trace.worker, before.trace.worker);
         assert_eq!(preview.trace.revision, 0);

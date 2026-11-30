@@ -176,7 +176,7 @@ type ViewportPick = Pick<ViewportPosition, 'point' | 'alt'> & { pixel: number; d
 type ViewportPress = { pointer: number };
 /** Normalized input. `samples` are intermediate positions and modifiers in input order. */
 export type ViewportInputEvent =
-  | ({ phase: 'down'; time: number; shift?: boolean } & ViewportPress & ViewportPick)
+  | ({ phase: 'down'; time: number; shift?: boolean; skipTextEdit?: boolean } & ViewportPress & ViewportPick)
   | ({ phase: 'move'; travel: number; samples?: ViewportPosition[] } & ViewportPress & ViewportPosition)
   | ({ phase: 'up'; travel: number; time: number; samples?: ViewportPosition[] } & ViewportPress & ViewportPosition)
   | ({ phase: 'cancel' } & ViewportPress)
@@ -184,6 +184,33 @@ export type ViewportInputEvent =
   | { phase: 'leave' };
 
 export type ViewportInput = { op: 'viewportInput'; revision: number; frame: number } & ViewportInputEvent;
+
+type TextPoint = [number, number];
+type TextSegment = [TextPoint, TextPoint];
+type TextQuad = [TextPoint, TextPoint, TextPoint, TextPoint];
+
+export interface TextEditState {
+  session: number;
+  /** Changes when the displayed paragraph changes, independently of the caret. */
+  sequence: number;
+  layer: LayerRef;
+  text: string;
+  selectedText: string;
+  composing: boolean;
+  caret: TextSegment;
+  selection: TextQuad[];
+  preedit: TextSegment[];
+  bounds: TextQuad;
+  /** The target changed externally. The current draft remains available to copy. */
+  detached?: boolean;
+  error?: string;
+}
+
+export type TextEditAction =
+  | { kind: 'insert' | 'paste' | 'cut' | 'compositionUpdate' | 'compositionCommit'; text: string }
+  | { kind: 'left' | 'right' | 'wordLeft' | 'wordRight' | 'up' | 'down' | 'lineStart' | 'lineEnd' | 'start' | 'end'; extend: boolean }
+  | { kind: 'backspace' | 'delete' | 'deleteWordBackward' | 'deleteWordForward' | 'selectAll' |
+      'undo' | 'redo' | 'compositionStart' | 'compositionCancel' };
 
 export interface EditorState {
   sessionId: string;
@@ -210,6 +237,7 @@ export interface EditorState {
     range: [number, number];
   } | null;
   transform: TransformState | null;
+  textEdit?: TextEditState;
   viewportGesture?: { pointer: number; kind: 'pending' | 'transform' | 'marquee'; marqueeOnDrag: boolean; dragThreshold: number };
   /** What the pointer would hold of the selected layer where it last hovered. */
   handle: EditorHandle | null;
@@ -231,6 +259,11 @@ export interface EditorState {
 export type EditorCommand =
   | { op: 'getState' }
   | ViewportInput
+  | { op: 'beginTextEdit'; revision: number; frame: number; layer?: LayerRef }
+  | { op: 'textEditInput'; revision: number; session: number; action: TextEditAction }
+  | { op: 'textEditPoint'; revision: number; session: number; sequence?: number; point: TextPoint; extend?: boolean;
+      clickCount?: number }
+  | { op: 'finishTextEdit'; revision: number; session: number; commit: boolean }
   | { op: 'inspect' }
   | { op: 'clearSelection' }
   | { op: 'seek'; frame: number }
@@ -360,6 +393,8 @@ export interface LayerProperty {
   choices?: string[];
   /** A text that may run over several lines. */
   lines?: boolean;
+  /** The canvas can edit this property at the requested frame. */
+  canvasEditable?: boolean;
   keyable: boolean;
 }
 
@@ -426,9 +461,20 @@ export interface TransformPropertyValues {
   values: Record<string, PropertyValue>;
 }
 
+/** Feedback from a recognized editor action, scoped to its reply. */
+export interface EditorFeedback {
+  kind: 'rejection';
+  /** Stable reason for hosts that need to handle the rejection. */
+  code: string;
+  /** A message suitable for presenting directly to the user. */
+  message: string;
+}
+
 export interface EditorEditResult {
   state: EditorState;
   change: RevisionChange | null;
+  /** The editor received the input and refused the requested action. */
+  feedback?: EditorFeedback;
   /** Values from the exact terminal sample of an accepted transform. */
   transformValues?: TransformPropertyValues[];
   /** What a drop added. */
@@ -448,7 +494,8 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'landMedia' ? MediaLanding :
   Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
     'updateTransform' | 'finishTransform' | 'cancelTransform' | 'transformLayer' | 'nudgeSelection' | 'viewportInput' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
-    'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
+    'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' |
+    'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;
 
@@ -518,7 +565,7 @@ export interface ViewerBridge {
   pause(generation: number): Promise<void>;
   reopen(frame?: number): Promise<ReopenedDocument>;
   editor?<C extends EditorCommand>(command: C): Promise<EditorReply<C>>;
-  /** The next available picture after the supplied pose, or null once superseded. */
+  /** The next available tentative picture, or null once superseded. The viewer needs it for canvas text editing. */
   editorPreview?(revision: number, frame: number, gesture: number, after: number, measure?: boolean): Promise<TransformPicture | null>;
   hud?(revision: number, frame: number, view?: HudView): Promise<HudSample>;
   /** Where a file dragged in from outside the window is on disk. Empty where it has no path. */

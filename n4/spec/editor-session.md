@@ -14,6 +14,8 @@ The session returns the active scope, playhead, selection, track states, HUD geo
 
 Run `just host-native` from the repository root, then open a control pipe with `target/debug/n4 editor PROJECT`. Send one JSON line with an integer `id` and an `op` per request. Replies echo the ID and carry `result` or an `error` with `code` and `message`. The pipe owns one session until EOF.
 
+An edit result can carry `feedback` for a recognized interaction the session declines. A rejection carries `kind: "rejection"`, a stable `code`, and a user-facing `message`. The reply includes the current state and has no document change for a rejected edit. Feedback belongs to that reply and is absent from later state queries. Hosts decide where and for how long to show it. Request failures continue to use the structured `error` reply.
+
 ```sh
 printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
   | target/debug/n4 editor examples/signal-atlas
@@ -29,6 +31,7 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `selectAt` | Use the hit test arguments to select the frontmost known layer or the fallback shot placement. A clear miss clears selection. Uncertain coverage ahead of every hit returns `indeterminateHit`. |
 | `hoverAt`, `clearHover` | Hover at a revision, frame and point, or clear hover at a revision. Return state with an optional `hover` layer reference. |
 | `viewportInput` | Supply a displayed `revision`, `frame` and input `phase`. The session resolves selection, marquee and transform actions. Return `state` and any document `change`. [Viewport pointer input](#viewport-pointer-input) |
+| `beginTextEdit`, `textEditInput`, `textEditPoint`, `finishTextEdit` | Enter at a displayed `revision` and parked `frame`, optionally with a `layer`. Subsequent commands supply the current `revision` and text `session`. Send an `action`, a picture-space `point` with optional `extend`, `clickCount` and displayed `sequence`, or a boolean `commit`, respectively. Return state and any document change. [Editing plain text](#editing-plain-text) |
 | `beginMarquee`, `updateMarquee`, `finishMarquee`, `cancelMarquee` | Begin at a revision, frame and point, with an optional drag `threshold` in picture pixels. Update and finish send the revision and point. A point outside the picture is taken at its nearest edge, so a drag may start beside the picture. Cancel sends the revision. Return state with the active `marquee` bounds and ordered `selections`. |
 | `layerGeometry` | Supply `revision`, `frame` and `layer` as `{occurrence,layers}`. Return the sampled layer pose and visibility, and its `outline`: the part of its box that shows and the marks of its kind. |
 | `select`, `clearSelection` | Select a checked `target` at the given `revision`, or clear it. A layer target has `kind: "layer"`, `occurrence` and `layers`. A placement has `kind: "placement"` and `occurrence`. A track has `kind: "track"`, `scope` and `track`. `targets` in place of `target` selects several in the order given, the primary first, and an empty list clears. A host uses it for what it found itself, such as the clips under a timeline marquee. |
@@ -53,7 +56,7 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `remove` | Supply `revision` and optionally `targets`, a list of clips and layers. Without it the selection is removed. With `close` the film after a removed shot moves up to it. With `attached`, an overlay or a sound that starts under a removed shot goes too. Remove them as one history entry and leave nothing selected. Return state and damage. [Removing clips and layers](#removing-clips-and-layers) |
 | `undo`, `redo`, `save`, `reload` | Supply `revision`. A session writes each finished edit as it is made, so `save` has something to write only after a write that failed, or in a session opened to keep a draft. `reload` reads in a change from outside. It accepts `discardChanges: true` to discard a dirty draft explicitly. [Writing as it goes](#writing-as-it-goes-beside-another-writer) |
 | `render` | Sample the accepted working document at `revision` and `frame`. Optional `points` request up to 64 in-bounds RGBA pixels for headless checks. Return the frame size, pixels and render trace. |
-| `transformPreview` | Sample a tentative picture while the transform is held. Supply the starting `revision` and `frame`, plus `gesture` and a positive `sequence` from its state. Return the requested or a newer completed sequence with the same picture fields as `render`. Optional `points` use the same coordinates and limit. |
+| `editorPreview` | Sample a tentative picture. Supply the `revision` and `frame`, plus the transform `gesture` or text `session` as `gesture` and a positive `sequence`. Return the requested or a newer completed sequence with the same picture fields as `render`. Optional `points` use the same coordinates and limit. `transformPreview` remains an alias. |
 
 The CLI can emit `stateChanged` after an external save or conflict. The Electron harness runs `n4-host --editor PROJECT`. It sends the same commands as the `command` field of a sidecar `editor` request. On an accepted revision transition, the sidecar returns the new inspection and parked picture together. [Native host protocol](host-protocol.md)
 
@@ -115,10 +118,12 @@ The preview sends `viewportInput` events for the displayed revision and frame. H
 | --- | --- |
 | `hover` | `point`, `pixel`, optional `deep` and `alt` |
 | `leave` | No additional fields |
-| `down` | `pointer`, `point`, `pixel`, `time`, optional `shift`, `deep` and `alt` |
+| `down` | `pointer`, `point`, `pixel`, `time`, optional `shift`, `deep`, `alt` and `skipTextEdit` |
 | `move` | `pointer`, `point`, `travel`, optional `shift`, `alt` and `samples` |
 | `up` | `pointer`, `point`, `travel`, `time`, optional `shift`, `alt` and `samples` |
 | `cancel` | `pointer` |
+
+Set `skipTextEdit: true` on a surface that cannot present tentative text pictures. A double tap can still select or drill into a layer or group on that surface.
 
 `pointer` identifies one press through its terminal event. `time` is a monotonic timestamp in milliseconds within the presenter. `shift` is Shift, `deep` is Command or Control, and `alt` is Option or Alt. The presenter can resend the last point when a modifier changes. `samples` contains up to 128 earlier `{point, shift?, alt?}` values in pointer order. The session evaluates them before the top-level point so rotation can cross a half-turn between replies. An active `viewportGesture` reports `pointer`, `kind` (`pending`, `marquee` or `transform`), `marqueeOnDrag` and `dragThreshold` for immediate rectangle feedback. The frame and revision stay pinned to the press. A changed release reports its new accepted revision.
 
@@ -166,6 +171,22 @@ Every member receives the same change in picture pixels under its own parent. Th
 `transform.previewValues` is the complete set of values the current pose changes at the held frame. Each member carries a `layer` reference and a `values` map keyed by property name. Omitting it restores the display to accepted values. The inspector can overlay these values immediately on the accepted `properties` list. The list's property metadata and keys stay on the accepted revision. A changed `up` or `finishTransform` reply carries `transformValues` in the same shape for the exact terminal sample. Cancel ends the overlay and reveals the accepted values.
 
 While held, the pose can change the HUD and the tentative picture. The draft, artwork files, history and revision stay fixed. `up` applies its terminal sample before committing. `finishTransform` commits the last direct update. A successful, changed commit publishes the exact parked picture and records all members as one undo step. Cancel drops the tentative pose and reveals the accepted picture. While a transform is active, changing the selection or playhead, other edits, undo, redo and save answer `gestureActive`. An accepted external reload ends the gesture and replays the value changes together when the affected targets can still be resolved. [Implementation notes](../engine/src/editor/README.md)
+
+### Editing plain text
+
+Select a single native 2D text layer with writable plain copy. A second viewport tap on that focused layer enters text mode below the drag threshold. A host can also send `beginTextEdit` for the current selection or an explicit layer. Entry selects the entire copy. An existing text layer can keep empty copy.
+
+When focused copy contains spans, the second tap or `beginTextEdit` returns rejection code `unsupportedCanvasText`. The attempted entry leaves the selection and authored text intact. The engine supplies the message “Text with named spans can’t be edited on the canvas yet.”
+
+Inside text mode, consecutive completed taps within 500 ms and five CSS pixels cycle through the caret, word, visual line and entire copy. The next tap returns to the caret. Shift-click extends the range and starts a new sequence. A drag extends from its press point and clears the click sequence, including when it returns to the press point. `textEditPoint` takes the normalized click count from one to four, with one as the default.
+
+An input `action` is an object with a `kind`. It can insert or paste `text`, delete by grapheme or word, move or extend a selection, select all, or undo and redo locally. IME actions are `compositionStart`, `compositionUpdate` with `text`, `compositionCommit` with `text`, and `compositionCancel`. Start captures the range the composition replaces. Updates change the displayed preedit. A terminal action either replaces the range once or restores the original selection.
+
+`state.textEdit` carries the `session`, `sequence`, `layer`, draft `text`, `selectedText`, and `composing`. The `caret` and `preedit` are picture-space segments, and `selection` and `bounds` are picture-space quads. Selection-only changes advance `hudVersion` and reuse the picture sequence. A pointer sample stamped with an older text sequence leaves the selection alone. While held, the engine renders the draft copy and its dependent anchors in a private picture and shows the full authored text for type-on or range-animated labels. Ordinary renders and document history use the accepted revision.
+
+The viewer uses `bounds` to outline the text box on the matching draft picture. Transform knobs stay hidden during the edit.
+
+In Electron, Escape, Command/Control-Enter and clicking outside finish the edit and commit after composition settles. While IME owns the keyboard, Escape goes to the input method. Other hosts finish with `commit: true`. A changed string uses the validated `setProperty` writeback and history for `copy`. An unchanged string and `commit: false` leave the accepted bytes and document history alone. Validation errors keep the draft. A compatible outside reload can rebind it. When the target or its starting copy changes, the state marks it `detached` with an error and keeps the buffer available for copying. Escape then closes the detached draft with `commit: false`.
 
 ### Bringing media in
 
@@ -267,7 +288,7 @@ A value equal to the one the layer has changes nothing and returns no damage.
 
 **A run.** A number that is dragged and a colour that is picked through pass many values. Each is sent with `continues`. The first starts a run and the next ones join it while they name the same layer and property and no other edit has come between. The run is one history entry. A step that returns to the value the run began with restores the text as it was then and leaves no entry, which is how a host cancels a drag. A host ends the run with `endRun` when the pointer is let go. Until then the run is in the hand and is not written.
 
-**What a host draws.** One field for each type, and nothing for a kind of layer: a number is typed, or dragged sideways as Premiere, Resolve and Figma change one, and a colour is picked or typed. The kit's pane shows the number under the pointer at once and sends it as a step of a run, with one step on its way and the newest waiting behind it. The picture follows the engine. [Pane](../web/editor-kit/src/view/properties-pane.ts) · [Fields](../web/editor-kit/src/view/property-fields.ts)
+**What a host draws.** One field for each type, and nothing for a kind of layer: a number is typed, or dragged sideways as Premiere, Resolve and Figma change one, and a colour is picked or typed. The pane omits properties marked `canvasEditable` at the requested frame. For plain copy this means the canvas handles text editing while the layer is available there. The pane preserves its held reason or the editable fallback when the canvas is unavailable. The kit's pane shows the number under the pointer at once and sends it as a step of a run, with one step on its way and the newest waiting behind it. The picture follows the engine. [Pane](../web/editor-kit/src/view/properties-pane.ts) · [Fields](../web/editor-kit/src/view/property-fields.ts)
 
 **Where the format is.** The editor does not know how a file spells a property. It asks the format for a layer as the model sees it and hands it an edit: set a value, give a value its keys, or remove a layer. The gestures, `remove` and the file a drop creates go the same way. [The layers](../wg/rfcs/0012-authoring-model.md#layers-that-outlast-a-format) · [Format module](../format/src/xml/authored.rs) · [The check that keeps it so](../engine/tests/format_seam.rs)
 

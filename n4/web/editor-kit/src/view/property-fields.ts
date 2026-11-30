@@ -96,10 +96,11 @@ export function withAxis(pair: [number, number], axis: 0 | 1, value: number): [n
  * What the pane is built from. While this is the same, a new list changes
  * the values of the fields that are there and builds none.
  */
-export function layoutKey(listed: LayerProperties[]) {
+export function layoutKey(listed: LayerProperties[], canvasTextEditing = false) {
   return JSON.stringify(listed.map(({ layer, kind, properties }) => [
     layer.occurrence, layer.layers, kind,
     // A value the file states and one it leaves out take the same field.
-    properties.map(property => [property.name, property.type, settable(property) || property.state, property.reason ?? '']),
+    properties.filter(property => !canvasTextEditing || !property.canvasEditable)
+      .map(property => [property.name, property.type, settable(property) || property.state, property.reason ?? '']),
   ]));
 }

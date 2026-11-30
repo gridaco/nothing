@@ -92,6 +92,12 @@ test('the fields are rebuilt for another layer or another set of properties, and
   // Keys switched on leave the field where it is. A value that is held has another.
   assert.equal(layoutKey(listed([{ ...rotation, state: 'keyed', value: 10 }, scale])), key);
   assert.notEqual(layoutKey(listed([{ ...rotation, state: 'held', value: undefined }, scale])), key);
+  const copy: LayerProperty = {
+    name: 'copy', group: 'text', type: 'text', state: 'written', value: 'Title', default: '',
+    keyable: false, canvasEditable: true,
+  };
+  assert.notEqual(layoutKey(listed([rotation, scale, copy])), key);
+  assert.equal(layoutKey(listed([rotation, scale, copy]), true), key);
   assert.notEqual(layoutKey([]), key);
   assert.equal(layoutKey([]), '[]');
 });

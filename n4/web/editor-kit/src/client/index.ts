@@ -183,10 +183,20 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
     return false;
   const finite = (item: unknown) => typeof item === 'number' && Number.isFinite(item);
   const pair = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(finite);
+  const segment = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(pair);
+  const quad = (item: unknown) => Array.isArray(item) && item.length === 4 && item.every(pair);
   const affine = (item: unknown) => Array.isArray(item) && item.length === 2 &&
     item.every(row => Array.isArray(row) && row.length === 3 && row.every(finite));
   const held = (item: unknown) => object(item) && ['move', 'rotate', 'scale'].includes(String(item.kind)) && pair(item.edge);
-  const { transform, handle, viewportGesture } = value;
+  const { transform, textEdit, handle, viewportGesture } = value;
+  if (textEdit !== undefined && !(object(textEdit) && Number.isSafeInteger(textEdit.session) &&
+      Number(textEdit.session) >= 0 && Number.isSafeInteger(textEdit.sequence) &&
+      Number(textEdit.sequence) >= 0 && layerRef(textEdit.layer) && typeof textEdit.text === 'string' &&
+      typeof textEdit.selectedText === 'string' && typeof textEdit.composing === 'boolean' &&
+      segment(textEdit.caret) && quad(textEdit.bounds) && Array.isArray(textEdit.selection) &&
+      textEdit.selection.every(quad) && Array.isArray(textEdit.preedit) && textEdit.preedit.every(segment) &&
+      (textEdit.detached === undefined || typeof textEdit.detached === 'boolean') &&
+      (textEdit.error === undefined || typeof textEdit.error === 'string'))) return false;
   if (viewportGesture !== undefined && !(object(viewportGesture) &&
       Number.isSafeInteger(viewportGesture.pointer) && Number(viewportGesture.pointer) >= 0 &&
       Number(viewportGesture.pointer) <= 0xffffffff && ['pending', 'transform', 'marquee'].includes(String(viewportGesture.kind)) &&
@@ -233,6 +243,10 @@ function validateEditorResult(
     case 'transformLayer':
     case 'nudgeSelection':
     case 'viewportInput':
+    case 'beginTextEdit':
+    case 'textEditInput':
+    case 'textEditPoint':
+    case 'finishTextEdit':
     case 'setProperty':
     case 'setKeyed':
     case 'moveKey':
@@ -248,6 +262,10 @@ function validateEditorResult(
           ? object(result.change) && result.change.fromRevision === transition.change.fromRevision &&
             result.change.toRevision === transition.change.toRevision
           : result.change === null) &&
+        (result.feedback === undefined || (!transition && object(result.feedback) &&
+          result.feedback.kind === 'rejection' &&
+          typeof result.feedback.code === 'string' && result.feedback.code.length > 0 &&
+          typeof result.feedback.message === 'string' && result.feedback.message.trim().length > 0)) &&
         (result.placed === undefined || landing(result.placed)) &&
         (result.transformValues === undefined || Boolean(transition &&
           (command.op === 'finishTransform' || (command.op === 'viewportInput' && command.phase === 'up')) &&

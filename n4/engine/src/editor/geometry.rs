@@ -123,7 +123,7 @@ fn children(layer: &Graphic) -> &[Graphic] {
     }
 }
 
-fn layer_source<'a>(
+pub(super) fn layer_source<'a>(
     project: &'a Project,
     inspection: &Inspection,
     layer: &LayerRef,

@@ -42,6 +42,18 @@ To offer export, pass a `chooseExportPath` save-dialog callback to `bindViewer`.
 
 The timeline view captures the pointer and forwards its samples and release time to the [timeline controller](src/timeline/index.ts). The controller enters a clip on the second completed click on the same occurrence. The releases must be within 350 ms and less than four CSS pixels apart. Moving four CSS pixels from the press point or canceling the pointer clears the click sequence. Route clip entry through the controller so the browser's `dblclick` event cannot open a clip after a drag.
 
+## Canvas text input
+
+The [text input relay](src/view/text-edit.ts) mounts a focused transparent textarea for the OS input method and places it at the projected caret. Forward printable text through browser input events and handle text navigation as engine commands. Let Chromium own composition keys and the textarea contents during composition. Route its terminal event once, even when a companion input event reports the same text.
+
+The viewer counts completed taps in CSS pixels and clears the count when a drag crosses the threshold. The engine selects the caret, word, visual line or full copy from the normalized count. Escape and click-away use the same commit path, with candidate keys staying with the IME during composition.
+
+The engine supplies picture-space caret, selection and composition geometry. The presenter keeps the latest matching text picture and marks while a newer draft is being drawn. Resize and zoom project the same marks and candidate anchor into the current view. Text navigation, selection changes and caret blink use existing geometry and leave the picture alone. [Editor session](../../spec/editor-session.md)
+
+Canvas editing uses the optional `ViewerBridge.editorPreview` method. On a bridge without it, plain copy remains available in the inspector. [Bridge type](src/client/types.ts)
+
 ## Windowless client
+
+An editor command can return `result.feedback` with a `kind`, stable `code`, and user-facing `message`. For example, the engine uses `unsupportedCanvasText` when it recognizes a text edit on the canvas and the copy has named spans. The viewer forwards each response through the optional `onEditorFeedback` callback after applying its state. Hosts decide where to display the message, how long it stays, and how assistive technology announces it. [Feedback type](src/client/types.ts) · [Viewer options](src/view/viewer.ts)
 
 Import `NativeSession` from `@n4/host-kit/client`. Open with `await NativeSession.open(executable, project)`. Its `document.snapshot` contains the placements and shared definitions. Use increasing transport generations for overlapping seeks. Await the exact release frame and acknowledge playback pictures with `presented`. The viewer's presenter handles acknowledgments when embedding the UI. Call `await session.close()` when finished. [Client](src/client/index.ts) · [Host protocol](../../spec/host-protocol.md)

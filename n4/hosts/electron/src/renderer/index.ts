@@ -22,7 +22,7 @@ const playLabel = play.querySelector('span')!;
 const stageName = document.querySelector<HTMLElement>('[data-role=stage-name]')!;
 const reopen = document.querySelector<HTMLButtonElement>('[data-role=reopen]')!;
 const exportButton = document.querySelector<HTMLButtonElement>('[data-role=export]')!;
-const status = document.querySelector<HTMLElement>('[role=status]')!;
+const status = document.querySelector<HTMLElement>('[data-role=status-bar] [role=status]')!;
 const title = document.querySelector<HTMLElement>('h1')!;
 const timecode = document.querySelector<HTMLOutputElement>('[data-role=timecode]')!;
 const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview]')!;
@@ -60,15 +60,40 @@ const dividers = [
     max: () => Math.max(lengthOf('--inspector-min-width'), propertiesRoot.clientWidth + stage.clientWidth - lengthOf('--stage-min-width')),
   }),
 ];
-window.addEventListener('pagehide', () => { for (const dispose of dividers) dispose(); }, { once: true });
+type StatusMessage = { text: string; level: 'info' | 'warning' | 'error' };
+const STATUS_DURATION_MS = 6000;
+let documentStatus: StatusMessage | undefined;
+let transientStatus: StatusMessage | undefined;
+let statusTimeout: number | undefined;
+window.addEventListener('pagehide', () => {
+  for (const dispose of dividers) dispose();
+  window.clearTimeout(statusTimeout);
+}, { once: true });
 
-function report(message: string, level = 'info') {
-  if (status.textContent !== message) status.textContent = message;
-  if (status.title !== message) status.title = message;
-  if (status.dataset.level !== level) status.dataset.level = level;
+function renderStatus() {
+  const current = transientStatus ?? documentStatus;
+  const text = current?.text ?? '';
+  if (status.textContent !== text) status.textContent = text;
+  if (status.title !== text) status.title = text;
+  if (status.dataset.level !== current?.level) {
+    if (current) status.dataset.level = current.level;
+    else delete status.dataset.level;
+  }
+}
+function report(text: string, level: StatusMessage['level'] = 'info') {
+  transientStatus = { text, level };
+  renderStatus();
+  window.clearTimeout(statusTimeout);
+  statusTimeout = window.setTimeout(() => {
+    transientStatus = undefined;
+    renderStatus();
+  }, STATUS_DURATION_MS);
+}
+function messageOf(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
 }
 function diagnostic(error: unknown) {
-  report(error instanceof Error ? error.message : String(error), 'error');
+  report(messageOf(error), 'error');
 }
 
 let skimmed = false;
@@ -89,6 +114,14 @@ async function mount() {
     saveLabel.textContent = !auto ? 'Save' : failed ? 'Not saved' : 'Saved';
     save.title = !auto ? 'Save project' : failed ? editorState!.unsaved! : 'Every edit is saved as it is made';
     save.disabled = refreshing || !editorState?.dirty || editorState.conflict || (auto && !failed);
+    if (editorState?.conflict) {
+      documentStatus = { text: 'The project changed on disk while you had unsaved edits.', level: 'error' };
+    } else if (editorState?.unsaved) {
+      documentStatus = { text: 'Could not save the project. ' + editorState.unsaved, level: 'error' };
+    } else {
+      documentStatus = undefined;
+    }
+    renderStatus();
   }
   function setRefreshing(active: boolean) {
     refreshing = active;
@@ -127,8 +160,8 @@ async function mount() {
     onRefresh(doc) {
       title.textContent = doc.snapshot.name;
       if (!skimmed) stageName.textContent = doc.snapshot.name;
-      report('');
     },
+    onEditorFeedback: feedback => report(feedback.message, 'warning'),
     // An edit dropped because the film changed outside under it is told, and is no failure.
     onNotice: text => report(text, 'warning'),
     onError: diagnostic,
@@ -170,7 +203,9 @@ async function mount() {
     save.onclick = () => { void viewer.editor!.save().then(() => report('Saved'), diagnostic); };
   }
   document.addEventListener('keydown', event => {
-    if (viewer.editor && (event.metaKey || event.ctrlKey) && !event.repeat) {
+    // Canvas text keeps its own undo until it is committed as one document edit.
+    if (viewer.editor && !event.defaultPrevented && !event.isComposing && !editorState?.textEdit &&
+        (event.metaKey || event.ctrlKey) && !event.repeat) {
       const key = event.key.toLowerCase();
       const action = key === 's' ? save : key === 'y' || (key === 'z' && event.shiftKey) ? redo : key === 'z' ? undo : undefined;
       if (action) {
@@ -212,4 +247,8 @@ async function mount() {
   };
   window.addEventListener('pagehide', () => viewer.dispose(), { once: true });
 }
-void mount().catch(diagnostic);
+void mount().catch(error => {
+  transientStatus = undefined;
+  documentStatus = { text: messageOf(error), level: 'error' };
+  renderStatus();
+});

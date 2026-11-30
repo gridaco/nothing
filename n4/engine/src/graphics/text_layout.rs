@@ -126,6 +126,10 @@ impl PreparedTextLayouts {
         })
     }
 
+    pub(crate) fn face(&self, path: &std::path::Path) -> Option<Typeface> {
+        self.faces.get(path).cloned()
+    }
+
     pub(crate) fn geometry(
         &self,
         content: &Content,
@@ -290,6 +294,25 @@ pub(super) fn validate_anchors(layers: &[Graphic]) -> Result<()> {
     Ok(())
 }
 
+pub(crate) fn text_anchor_position(
+    label: [i32; 2],
+    offset: [i32; 2],
+    point: TextAnchorPoint,
+    metrics: &TextMetrics,
+) -> Result<[i32; 2]> {
+    let at = match point {
+        TextAnchorPoint::LastLineLeftBaseline => metrics.last_line_left_baseline,
+        TextAnchorPoint::LastLineRightBaseline => metrics.last_line_right_baseline,
+    }
+    .unwrap_or([0.; 2]);
+    let mut resolved = [0; 2];
+    for axis in 0..2 {
+        let value = i64::from(label[axis]) + at[axis].round() as i64 + i64::from(offset[axis]);
+        resolved[axis] = i32::try_from(value).context("text anchor exceeds coordinate range")?;
+    }
+    Ok(resolved)
+}
+
 impl PaintCache {
     pub(crate) fn place_text_anchors(
         &mut self,
@@ -313,22 +336,12 @@ impl PaintCache {
                 has_anchors = true;
                 let label = target(layers, &anchor.target)?;
                 self.prepare_text(&label.content, accepted, &mut PaintStats::default())?;
-                let lines = &self.text[&label.content].shape.metrics.lines;
-                let at = lines.last().map_or([0., 0.], |line| {
-                    let x = match anchor.point {
-                        TextAnchorPoint::LastLineLeftBaseline => line.left,
-                        TextAnchorPoint::LastLineRightBaseline => line.right,
-                    };
-                    [x, line.baseline]
-                });
-                let mut resolved = [0; 2];
-                for axis in 0..2 {
-                    let value = i64::from(label.position[axis])
-                        + at[axis].round() as i64
-                        + i64::from(layers[index].position[axis]);
-                    resolved[axis] =
-                        i32::try_from(value).context("text anchor exceeds coordinate range")?;
-                }
+                let resolved = text_anchor_position(
+                    label.position,
+                    layers[index].position,
+                    anchor.point,
+                    &self.text[&label.content].shape.metrics,
+                )?;
                 layers[index].text_anchor.as_mut().unwrap().position = Some(resolved);
             }
             if let Content::Group { children } | Content::TransformGroup { children } =

@@ -22,6 +22,8 @@ export interface PropertyPreview {
 
 /** What the pane needs of a viewer. `mountViewer` returns one as `properties`. */
 export interface PropertySource {
+  /** Omit properties the engine says the canvas can edit when that surface is available. */
+  canvasTextEditing?: boolean;
   /**
    * What each selected layer has, with each value as it is at the playhead.
    * Nothing where an edit overtook the question: a change follows.
@@ -544,7 +546,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     accepted = list;
     shownValues = previewFor(list);
     const listed = list.layers;
-    const next = layoutKey(listed);
+    const next = layoutKey(listed, source.canvasTextEditing);
     const [only] = listed;
     if (next !== key) {
       key = next;
@@ -553,8 +555,9 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
       // TODO(editor): Show the values several layers share, and set them on each.
       else if (listed.length > 1) message(listed.length + ' layers are selected. Select one to change its values.');
       else {
-        fields = new Map(only.properties.map(property => [property.name, build(only.layer, property)]));
-        body.replaceChildren(...sections(only.properties));
+        const visible = only.properties.filter(property => !source.canvasTextEditing || !property.canvasEditable);
+        fields = new Map(visible.map(property => [property.name, build(only.layer, property)]));
+        body.replaceChildren(...sections(visible));
       }
     }
     if (listed.length !== 1) return;

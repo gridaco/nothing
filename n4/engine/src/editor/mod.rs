@@ -6,6 +6,7 @@ mod media;
 mod properties;
 mod remove;
 mod selection;
+mod text_edit;
 pub mod transform;
 mod transform_preview;
 mod viewport;
@@ -14,6 +15,7 @@ pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline
 pub use handles::{Handle, HandleKind, TransformPropertyValues, TransformState};
 pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
 pub use properties::{KeyState, LayerProperties, PropertyList, PropertyState};
+pub use text_edit::{TextAction, TextEditState};
 pub use viewport::{Input as ViewportInput, State as ViewportGestureState};
 
 use crate::{
@@ -103,6 +105,30 @@ pub enum EditorCommand {
         frame: u32,
         #[serde(flatten)]
         input: ViewportInput,
+    },
+    BeginTextEdit {
+        revision: u64,
+        frame: u32,
+        layer: Option<LayerRef>,
+    },
+    TextEditInput {
+        revision: u64,
+        session: u64,
+        action: TextAction,
+    },
+    TextEditPoint {
+        revision: u64,
+        session: u64,
+        point: [f64; 2],
+        sequence: Option<u64>,
+        click_count: Option<u8>,
+        #[serde(default)]
+        extend: bool,
+    },
+    FinishTextEdit {
+        revision: u64,
+        session: u64,
+        commit: bool,
     },
     BeginMarquee {
         revision: u64,
@@ -351,6 +377,7 @@ pub enum EditorCommand {
         #[serde(default)]
         points: Vec<[u32; 2]>,
     },
+    #[serde(alias = "editorPreview")]
     TransformPreview {
         revision: u64,
         frame: u32,
@@ -388,6 +415,13 @@ impl std::fmt::Display for EditorError {
 
 impl std::error::Error for EditorError {}
 
+/// Feedback about a recognized editor interaction. A host presents it from the reply.
+#[derive(Debug, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum EditorFeedback {
+    Rejection { code: &'static str, message: String },
+}
+
 #[derive(Debug, Serialize)]
 pub struct TrackState {
     pub scope: String,
@@ -415,6 +449,8 @@ pub struct EditorState {
     pub placement_move: Option<PlacementMoveState>,
     /// A move, a turn or a scale of a layer in progress.
     pub transform: Option<TransformState>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_edit: Option<TextEditState>,
     /// What the pointer would hold of the selected layer where it last hovered.
     pub handle: Option<Handle>,
     pub tracks: Vec<TrackState>,
@@ -509,6 +545,8 @@ struct EditResult {
     /// because the film changed outside under it.
     #[serde(skip_serializing_if = "Option::is_none")]
     notice: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    feedback: Option<EditorFeedback>,
     #[serde(skip)]
     picture: Option<Frame>,
 }
@@ -773,6 +811,8 @@ pub struct EditorSession {
     placement_move: Option<PlacementMove>,
     transform: Option<handles::TransformGesture>,
     preview_work: Option<handles::PreviewWork>,
+    text_edit: Option<text_edit::TextEdit>,
+    text_preview_work: Option<text_edit::PreviewWork>,
     handle: Option<Handle>,
     /// Where the pointer last was: the frame, the point and the size of a screen pixel.
     pointer: Option<(u32, [f64; 2], Option<f64>)>,
@@ -830,6 +870,8 @@ impl EditorSession {
             placement_move: None,
             transform: None,
             preview_work: None,
+            text_edit: None,
+            text_preview_work: None,
             handle: None,
             pointer: None,
             media_cache: Default::default(),
@@ -848,7 +890,9 @@ impl EditorSession {
     pub fn state(&self) -> EditorState {
         let selection = self.selections.first();
         let hud = match selection {
-            Some(Target::Layer { layer }) => self.geometry(self.frame, layer).ok(),
+            Some(Target::Layer { layer }) if self.text_edit.is_none() => {
+                self.geometry(self.frame, layer).ok()
+            }
             _ => None,
         };
         EditorState {
@@ -869,6 +913,7 @@ impl EditorSession {
                 .transform
                 .as_ref()
                 .map(handles::TransformGesture::state),
+            text_edit: self.text_edit.as_ref().map(text_edit::TextEdit::state),
             handle: self.handle.clone(),
             tracks: self.tracks(&self.scope),
             dirty: self.dirty(),
@@ -946,6 +991,9 @@ impl EditorSession {
             .unwrap_or_else(|| hud::View::picture(self.project().size));
         view.check()
             .map_err(|error| EditorError::new("invalidRequest", format!("{error:#}")))?;
+        if self.text_edit.is_some() {
+            return Ok(None);
+        }
         let geometry = self
             .selections
             .iter()
@@ -1461,6 +1509,7 @@ impl EditorSession {
             transform_values: Vec::new(),
             placed: None,
             notice: None,
+            feedback: None,
             picture,
         }
     }
@@ -1483,6 +1532,7 @@ impl EditorSession {
     fn in_hand(&self) -> bool {
         let revision = self.viewer.snapshot.revision;
         self.transform.is_some()
+            || self.text_edit.is_some()
             || self.placement_move.is_some()
             || self.scrub.as_ref().is_some_and(|run| run.open_at(revision))
     }
@@ -1580,7 +1630,7 @@ impl EditorSession {
         self.measurement = None;
         self.hud_version += 1;
         // The layers may have moved under a pointer that has not.
-        if self.transform.is_none() {
+        if self.transform.is_none() && self.text_edit.is_none() {
             self.point_handle();
         }
     }
@@ -1910,7 +1960,7 @@ impl EditorSession {
         self.placement_range(occurrence, to.edge(edge), mode.unwrap_or_default())
     }
 
-    /// No gesture of either kind is in progress.
+    /// No text edit, transform or placement move is in progress.
     fn no_placement_move(&self) -> Result<(), EditorError> {
         self.no_transform()?;
         if self.placement_move.is_some() {
@@ -2300,6 +2350,7 @@ impl EditorSession {
             .map_err(EditorError::operation)?;
         self.saved = bytes;
         self.working = working;
+        self.rebind_text_edit();
         if self.transform.take().is_some() {
             self.point_handle();
         }
@@ -2354,6 +2405,7 @@ impl EditorSession {
         })?;
         self.saved = Arc::clone(&bytes);
         self.working = bytes;
+        self.rebind_text_edit();
         self.saved_inputs = inputs;
         self.watch.accepted(&self.saved_inputs);
         self.undo.clear();
@@ -2433,6 +2485,41 @@ impl EditorSession {
         match command {
             EditorCommand::GetState => encode(self.state()),
             EditorCommand::Inspect => encode(self.inspection()),
+            EditorCommand::BeginTextEdit {
+                revision,
+                frame,
+                layer,
+            } => {
+                self.check_revision(revision)?;
+                finish_edit(self.begin_text_edit(frame, layer)?)
+            }
+            EditorCommand::TextEditInput {
+                revision,
+                session,
+                action,
+            } => {
+                self.check_revision(revision)?;
+                finish_edit(self.text_edit_input(session, action)?)
+            }
+            EditorCommand::TextEditPoint {
+                revision,
+                session,
+                point,
+                sequence,
+                click_count,
+                extend,
+            } => {
+                self.check_revision(revision)?;
+                finish_edit(self.text_edit_point(session, point, sequence, click_count, extend)?)
+            }
+            EditorCommand::FinishTextEdit {
+                revision,
+                session,
+                commit,
+            } => {
+                self.check_revision(revision)?;
+                finish_edit(self.finish_text_edit(session, commit)?)
+            }
             EditorCommand::Seek { frame } => {
                 self.set_playhead(frame)?;
                 encode(self.state())
@@ -2821,21 +2908,18 @@ impl EditorSession {
                 self.check_picture_points(&points)?;
                 self.check_revision(revision)?;
                 if sequence == 0
-                    || !self.transform_preview_active(revision, frame, gesture)
-                    || self
-                        .transform
-                        .as_ref()
-                        .is_some_and(|held| sequence > held.state.sequence)
+                    || !self.editor_preview_active(revision, frame, gesture)
+                    || sequence > self.editor_preview_sequence(gesture).unwrap_or(0)
                 {
                     return Err(EditorError::new(
                         "noPreview",
-                        "the requested transform pose is not active",
+                        "the requested editor preview is not active",
                     ));
                 }
                 let deadline = Instant::now() + Duration::from_secs(30);
                 loop {
                     if let Some(picture) =
-                        self.take_transform_preview(revision, frame, gesture, sequence - 1)
+                        self.take_editor_preview(revision, frame, gesture, sequence - 1)
                     {
                         let (sequence, picture) = picture?;
                         let mut sample = picture_sample(&picture, &points);
@@ -2846,7 +2930,7 @@ impl EditorSession {
                     if Instant::now() >= deadline {
                         return Err(EditorError::new(
                             "operationFailed",
-                            "timed out waiting for the transform preview",
+                            "timed out waiting for the editor preview",
                         ));
                     }
                     thread::sleep(Duration::from_millis(1));

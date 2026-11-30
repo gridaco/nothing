@@ -31,7 +31,7 @@ cp -R examples/signal-atlas "$trial/film"
 just viewer "$trial/film" --frame=42
 ```
 
-Click the orange status light at the upper left. Its outline and the Video 2 selection identify the same placement. Toggle Video 2, then try **Undo** and **Redo**. The save indicator reports the write result and lets you retry a failed write.
+Click the orange status light at the upper left. Its outline and the Video 2 selection identify the same placement. Toggle Video 2, then try **Undo** and **Redo**. The save indicator reports the write result and lets you retry a failed write. The bottom status bar clears short-lived messages after six seconds, then shows any unresolved save failure or file conflict again.
 
 | Edit | Gesture |
 | --- | --- |
@@ -40,6 +40,7 @@ Click the orange status light at the upper left. Its outline and the Video 2 sel
 | Transform a selection | Drag the selection to move, a handle to scale, or just outside a corner to rotate. Eligible layers in a multi-selection share one transform box. At low zoom, small layers stay movable when their handles hide. Alignment guides show when movement or scaling snaps. Shift constrains the gesture and Option/Alt scales around the center. Escape cancels a drag and Undo restores a completed drag in one step. |
 | Position layers precisely | Click the picture or Tab to the preview to focus it. Use an arrow key to nudge one picture pixel, or Shift plus an arrow to nudge ten. Tab shows the keyboard focus ring. Hold Option/Alt over another layer or the frame to measure spacing. |
 | Change a value | Use the inspector to type text, set a fill, choose a blend or drag a numeric field. The key button adds or removes a position or rotation key at the playhead. Choose easing between keys, then drag a timeline key to retime it. |
+| Edit text in the picture | Double-click a plain text layer, or focus the picture and press Enter with the layer selected. The inspector hides Copy while the canvas can edit it at the playhead. Entry selects all text. Repeated clicks cycle through the caret, word, visual line and all text. Drag to select a range. Enter starts a new line. Escape, Command/Control-Enter and clicking away commit one edit. The active input method handles its candidate keys while composing. |
 | Move or trim a clip | Drag an overlay or sound along its lane. Drag a Video 1 shot to reorder it. Drag a shared cut to roll it. A shot edge ripples by default. Option/Alt trims it in place. |
 | Insert or remove | A media drop on Video 1 inserts at the nearest cut. Option overwrites. Delete closes up a selected shot and Shift-Delete leaves a gap. Start with `--editing=tracks` to default to overwrite, in-place trim and gap deletion. |
 
@@ -64,11 +65,13 @@ For window behavior, run `just host-build` first. From the repository root, run 
 | Area | Electron checks |
 | --- | --- |
 | Focus, selection, timeline gestures | [Inspector](test/electron-inspector.cjs), [editor input](test/electron-editor.cjs), [clip moves and trims](test/electron-slide.cjs), [delete](test/electron-remove.cjs) |
-| Picture and properties | [Transform handles](test/electron-transform.cjs), [HUD continuity](test/electron-hud-continuity.cjs), [property fields](test/electron-properties.cjs), [keyframes](test/electron-keys.cjs) |
+| Picture and properties | [Transform handles](test/electron-transform.cjs), [HUD continuity](test/electron-hud-continuity.cjs), [property fields](test/electron-properties.cjs), [keyframes](test/electron-keys.cjs), [canvas text and CJK composition](test/electron-text-edit.cjs) |
 | Media, save and window integration | [Media pane](test/electron-media.cjs), [external edits and autosave](test/electron-autosave.cjs), [export dialog](test/electron-export.cjs), [system appearance](test/electron-theme.cjs) |
 | Embedding and performance | `node web/editor-kit/test/parent-consumer.mjs` checks mounting and disposal. The [performance guide](../../docs/performance.md) covers paired SDL and Electron scrub trials. |
 
 The transform check inspects the picture canvas while a handle is held, holds back a commit reply, and delivers a late preview after Escape.
+
+Run `just fixtures-ready` to generate the CJK test font before running the canvas text check. The test drives Chromium composition and checks the picture, HUD, history and saved copy. For macOS IME placement, also try a Korean or Japanese input source on a text layer whose project font covers the script. Start composing over a selection, move between candidates, and accept or cancel the composition. The candidate window should stay near the caret as the view pans or zooms.
 
 To check runtime packaging on macOS, create a fresh bundle and open the example through its packaged native tools.
 

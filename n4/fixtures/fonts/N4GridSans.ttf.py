@@ -71,11 +71,11 @@ def contours(drawing, x_offset=0):
             polygons.append([(round(a),round(b)) for a,b in corners])
     return polygons
 
-def main():
+def build(drawings, path, family="N4 Grid Sans", postscript="N4GridSans"):
     outlines = {".notdef": contours("0802424808 0842"), "space": []}
     advances = {".notdef": 570, "space": 265}
     cmap = {32: "space"}
-    for char, drawing in DRAWINGS.items():
+    for char, drawing in drawings.items():
         name = glyph_name(char)
         polygons = contours(drawing)
         outlines[name] = polygons
@@ -86,7 +86,7 @@ def main():
     outlines["ffi"] = []
     advance = 0
     for char in "ffi":
-        outlines["ffi"].extend(contours(DRAWINGS[char], advance))
+        outlines["ffi"].extend(contours(drawings[char], advance))
         advance += advances[glyph_name(char)] - 15
     advances["ffi"] = advance + 15
 
@@ -106,9 +106,9 @@ def main():
     font.setupGlyf(glyphs)
     font.setupHorizontalMetrics(metrics)
     font.setupHorizontalHeader(ascent=850, descent=-250)
-    font.setupNameTable(dict(familyName="N4 Grid Sans", styleName="Regular",
-                             uniqueFontIdentifier="N4GridSans-Regular-1", fullName="N4 Grid Sans",
-                             psName="N4GridSans-Regular", version="Version 1.0",
+    font.setupNameTable(dict(familyName=family, styleName="Regular",
+                             uniqueFontIdentifier=f"{postscript}-Regular-1", fullName=family,
+                             psName=f"{postscript}-Regular", version="Version 1.0",
                              licenseDescription="CC0 1.0 Universal",
                              licenseInfoURL="https://creativecommons.org/publicdomain/zero/1.0/"))
     font.setupOS2(sTypoAscender=850, sTypoDescender=-250, usWinAscent=850, usWinDescent=250)
@@ -121,7 +121,7 @@ def main():
     """)
     font.font["head"].created = font.font["head"].modified = 3700000000
     font.font.recalcTimestamp = False
-    font.save(Path(__file__).with_name("N4GridSans.generated.ttf"))
+    font.save(path)
 
 if __name__ == "__main__":
-    main()
+    build(DRAWINGS, Path(__file__).with_name("N4GridSans.generated.ttf"))

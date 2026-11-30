@@ -2,7 +2,6 @@
 use super::sound::Sound;
 use crate::{
     Frame, FrameRate, Project, RevisionChange, export,
-    project::transform_patch::TransformPatch,
     project_watch::ProjectInputs,
     transport::{ComposedFrameCache, ExportJob, Transport},
 };
@@ -128,7 +127,7 @@ impl Controller {
     pub(super) fn request_artwork_preview(
         &self,
         revision: u64,
-        patch: TransformPatch,
+        patch: crate::transport::ArtworkPreview,
         frame: u32,
     ) -> Result<mpsc::Receiver<Result<Frame>>> {
         self.transport
