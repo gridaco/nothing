@@ -92,15 +92,15 @@ async function run(win) {
   const line = () => js(`(() => { ${place} const [x, y] = at(${edge[0]}, ${edge[1]});
     const data = h.getContext('2d').getImageData(x, y - 16, 1, 32).data;
     let rows = 0;
-    for (let i = 0; i < data.length; i += 4) if (data[i] === 170 && data[i + 1] === 210 && data[i + 2] === 245 && data[i + 3] === 255) rows++;
+    for (let i = 0; i < data.length; i += 4) if (data[i] === 37 && data[i + 1] === 99 && data[i + 2] === 235 && data[i + 3] === 255) rows++;
     return { rows, settled: h.style.transform === '' }; })()`);
   const steady = async message => {
     let seen;
     for (let i = 0; i < 100; i++) { seen = await line(); if (seen.settled && seen.rows === wide) return; await delay(40); }
     throw Error(message + ': ' + JSON.stringify(seen));
   };
-  // The line is a point and a half wide, in whole screen pixels, at every zoom.
-  const wide = Math.max(1, Math.round(1.5 * picture.d));
+  // The line is one logical pixel wide, in whole screen pixels, at every zoom.
+  const wide = Math.max(1, Math.round(picture.d));
   await steady('fitted, the outline is not as wide as it should be');
   const pointer = { x: Math.round(picture.x + edge[0] * picture.s), y: Math.round(picture.y + edge[1] * picture.s) };
   const under = view => [(pointer.x - view.x) / view.s, (pointer.y - view.y) / view.s];

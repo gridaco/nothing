@@ -6,7 +6,7 @@ export function imageData(picture: Picture) {
 }
 
 export interface PreviewEvents {
-  picture(frame: number, playing: boolean): void;
+  picture(frame: number, playing: boolean, revision: number): void;
   playback(playing: boolean, startFrame?: number): void;
   seeking?(active: boolean): void;
   error(error: unknown): void;
@@ -46,7 +46,7 @@ export class PreviewController {
 
   private draw(picture: Picture) {
     this.present(picture);
-    this.events.picture(picture.frame, this.playing);
+    this.events.picture(picture.frame, this.playing, picture.revision);
   }
 
   private clampFrame(frame: number) {

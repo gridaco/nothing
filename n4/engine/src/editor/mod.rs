@@ -58,8 +58,6 @@ pub enum Target {
     },
 }
 
-// TODO(editor): Define a layer move intent in parent coordinates, including
-// base-value and keyframe edits, with one history entry per gesture.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum EditorCommand {
@@ -229,6 +227,12 @@ pub enum EditorCommand {
         frame: u32,
         layer: LayerRef,
         matrix: [[f64; 3]; 2],
+    },
+    /// Move the active editable selection by an exact picture-space delta.
+    NudgeSelection {
+        revision: u64,
+        frame: u32,
+        delta: [f64; 2],
     },
     /// What each selected layer has, or what `layer` has: every property of
     /// its kind, with the value its file states. A keyed value is read at
@@ -520,9 +524,9 @@ pub enum Saving {
 pub(super) struct Step {
     /// The film as it was before, while nothing outside has changed it since.
     files: Option<Draft>,
-    /// For a change to the values of a layer: the edits that take it back
+    /// For a change to layer values: the edits that take it back
     /// and make it again, on whatever its file has become.
-    values: Option<properties::ValueEdits>,
+    values: Option<properties::ValueTransaction>,
 }
 
 /// Read the text of every index and detail a document was loaded from.
@@ -751,6 +755,7 @@ pub struct EditorSession {
     viewport_gesture: Option<viewport::Gesture>,
     viewport_tap: Option<viewport::Tap>,
     hover: Option<(u32, LayerRef)>,
+    measurement: Option<viewport::MeasureTo>,
     placement_move: Option<PlacementMove>,
     transform: Option<handles::TransformGesture>,
     handle: Option<Handle>,
@@ -806,6 +811,7 @@ impl EditorSession {
             viewport_gesture: None,
             viewport_tap: None,
             hover: None,
+            measurement: None,
             placement_move: None,
             transform: None,
             handle: None,
@@ -883,9 +889,8 @@ impl EditorSession {
     pub fn set_playhead(&mut self, frame: u32) -> Result<(), EditorError> {
         self.frame_in_project(frame)?;
         if self.frame != frame {
-            if self.transform.is_none() {
-                self.reset_viewport_input();
-            }
+            self.no_transform()?;
+            self.reset_viewport_input();
             self.frame = frame;
             self.marquee = None;
             self.hover = None;
@@ -923,9 +928,43 @@ impl EditorSession {
             .filter(|(hover_frame, _)| *hover_frame == frame)
             .map(|(_, layer)| self.geometry(frame, layer))
             .transpose()?;
-        let handles = self.handle_corners(&geometry, view.density / view.scale);
-        hud::render_selection(&geometry, hover.as_ref(), handles.as_ref(), &view)
-            .map_err(EditorError::operation)
+        let chrome = self.selection_chrome(frame, &geometry, view.density / view.scale);
+        let alignment = self
+            .transform
+            .as_ref()
+            .filter(|gesture| gesture.frame == frame)
+            .map_or(&[][..], |gesture| gesture.guides.as_slice());
+        let target = match self.measurement {
+            Some(viewport::MeasureTo::Hover(at)) if at == frame => {
+                hover.as_ref().and_then(LayerGeometry::visible_bounds)
+            }
+            Some(viewport::MeasureTo::Frame(at)) if at == frame => {
+                let [width, height] = self.project().size.map(f64::from);
+                Some([0., 0., width, height])
+            }
+            _ => None,
+        };
+        let measurement = target.and_then(|target| {
+            let selected = geometry::picture_bounds(
+                geometry
+                    .iter()
+                    .filter_map(LayerGeometry::visible_outline)
+                    .flat_map(|outline| outline.showing.iter().copied()),
+            )?;
+            n4_editor_hud::Measurements::between(selected, target)
+        });
+        hud::render_selection(
+            &geometry,
+            hover.as_ref(),
+            chrome.as_ref().and_then(|chrome| chrome.corners.as_ref()),
+            hud::Extras {
+                envelope: chrome.as_ref().and_then(|chrome| chrome.envelope.as_ref()),
+                alignment,
+                measurement,
+            },
+            &view,
+        )
+        .map_err(EditorError::operation)
     }
 
     fn project(&self) -> &Project {
@@ -1153,6 +1192,13 @@ impl EditorSession {
         }
     }
 
+    fn change_measurement(&mut self, measurement: Option<viewport::MeasureTo>) {
+        if measurement != self.measurement {
+            self.measurement = measurement;
+            self.hud_version += 1;
+        }
+    }
+
     fn hover_at(
         &mut self,
         frame: u32,
@@ -1162,6 +1208,7 @@ impl EditorSession {
         if self.marquee.is_some() {
             return Ok(());
         }
+        self.change_measurement(None);
         self.frame_in_project(frame)?;
         let hit = geometry::hover_target(
             self.project(),
@@ -1215,6 +1262,7 @@ impl EditorSession {
         threshold: Option<f64>,
         pixel: Option<f64>,
     ) -> Result<(), EditorError> {
+        self.no_transform()?;
         self.frame_in_project(frame)?;
         let pixel = screen_pixel(pixel)?;
         let point = self.marquee_point(point)?;
@@ -1378,6 +1426,10 @@ impl EditorSession {
 
     /// Enter a change in history. `before` is the film it was made on.
     fn remember(&mut self, before: Draft, values: Option<properties::ValueEdits>) {
+        self.remember_values(before, values.map(properties::ValueTransaction::one));
+    }
+
+    fn remember_values(&mut self, before: Draft, values: Option<properties::ValueTransaction>) {
         self.undo.push(Step {
             files: Some(before),
             values,
@@ -1479,6 +1531,7 @@ impl EditorSession {
         }
         self.marquee = None;
         self.hover = None;
+        self.measurement = None;
         self.hud_version += 1;
         // The layers may have moved under a pointer that has not.
         if self.transform.is_none() {
@@ -1991,8 +2044,8 @@ impl EditorSession {
         };
         let draft = match (&step.files, &step.values) {
             (Some(files), _) => Arc::clone(files),
-            (None, Some(values)) => match values.made(&self.working, &values.back) {
-                Ok((draft, _)) => draft,
+            (None, Some(values)) => match values.undo(&self.working) {
+                Ok(draft) => draft,
                 // The step is gone: what it changed is no longer there.
                 Err(reason) => {
                     return Err(EditorError::new(
@@ -2014,7 +2067,7 @@ impl EditorSession {
         };
         let reverse = Step {
             files: step.files.is_some().then_some(previous),
-            values: step.values.map(properties::ValueEdits::reversed),
+            values: step.values.map(properties::ValueTransaction::reversed),
         };
         if undo {
             self.redo.push(reverse);
@@ -2133,14 +2186,12 @@ impl EditorSession {
         let mut working = Arc::clone(&bytes);
         let mut remade = None;
         if let Some(values) = pending {
-            let made = values
-                .made(&bytes, &values.again)
-                .and_then(|(draft, before)| {
-                    let candidate = self
-                        .prepare(Some(&draft))
-                        .map_err(|error| format!("{error:#}"))?;
-                    Ok((draft, candidate, values.rebased(&before)))
-                });
+            let made = values.reapply(&bytes).and_then(|(draft, rebased)| {
+                let candidate = self
+                    .prepare(Some(&draft))
+                    .map_err(|error| format!("{error:#}"))?;
+                Ok((draft, candidate, rebased))
+            });
             match made {
                 Ok((draft, prepared, values)) => {
                     candidate = prepared;
@@ -2168,7 +2219,7 @@ impl EditorSession {
         if let Some(values) = remade {
             self.undo.push(Step {
                 files: Some(Arc::clone(&self.saved)),
-                values,
+                values: Some(values),
             });
             self.redo.clear();
             // The run takes its next step from the film as it now is.
@@ -2322,9 +2373,8 @@ impl EditorSession {
                 pixel,
             } => {
                 self.check_revision(revision)?;
-                if self.transform.is_none() {
-                    self.reset_viewport_input();
-                }
+                self.no_transform()?;
+                self.reset_viewport_input();
                 self.select_at(frame, point, pixel)?;
                 encode(self.state())
             }
@@ -2341,6 +2391,7 @@ impl EditorSession {
             EditorCommand::ClearHover { revision } => {
                 self.check_revision(revision)?;
                 self.change_hover(None);
+                self.change_measurement(None);
                 self.pointer = None;
                 self.point_handle();
                 encode(self.state())
@@ -2393,6 +2444,7 @@ impl EditorSession {
                 targets,
             } => {
                 self.check_revision(revision)?;
+                self.no_transform()?;
                 let mut chosen = match (target, targets) {
                     (Some(target), None) => vec![target],
                     (None, Some(targets)) => targets,
@@ -2418,16 +2470,13 @@ impl EditorSession {
                     }
                     fresh
                 });
-                if self.transform.is_none() {
-                    self.reset_viewport_input();
-                }
+                self.reset_viewport_input();
                 self.change_selection(chosen);
                 encode(self.state())
             }
             EditorCommand::ClearSelection => {
-                if self.transform.is_none() {
-                    self.reset_viewport_input();
-                }
+                self.no_transform()?;
+                self.reset_viewport_input();
                 self.change_selection(vec![]);
                 encode(self.state())
             }
@@ -2528,6 +2577,14 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
                 finish_edit(self.transform_layer(frame, &layer, matrix)?)
+            }
+            EditorCommand::NudgeSelection {
+                revision,
+                frame,
+                delta,
+            } => {
+                self.check_revision(revision)?;
+                finish_edit(self.nudge_selection(frame, delta)?)
             }
             EditorCommand::Properties {
                 revision,

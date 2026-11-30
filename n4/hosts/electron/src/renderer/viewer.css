@@ -320,9 +320,14 @@
     touch-action: none;
   }
 
-  :focus-visible {
+  :focus-visible,
+  [data-role="preview-pane"]:focus:not([data-n4-pointer-focus]) {
     outline: 2px solid var(--app-accent);
     outline-offset: -2px;
+  }
+
+  [data-role="preview-pane"][data-n4-pointer-focus]:focus {
+    outline: none;
   }
 }
 

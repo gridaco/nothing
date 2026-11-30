@@ -1,5 +1,6 @@
 // Browser entry for a parent that wants both N4 surfaces in its own layout.
 import type { EditorCommand, EditorState, MediaDrop, MediaItem, MediaPicture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent } from '../client/types.ts';
+import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
@@ -7,7 +8,8 @@ import { mountTimeline, type OwnSlide } from './timeline.ts';
 import { mountEditorHud } from './editor-hud.ts';
 import { mountMarquee } from './marquee.ts';
 import { PreviewViewport } from './viewport.ts';
-import { gestureMatrix, handleCursor, type Matrix } from './transform-preview.ts';
+import { handleCursor } from './transform-cursor.ts';
+import { after, fromRows, gestureMatrix, inverse, type Matrix } from './transform-preview.ts';
 import { guessedLanding, landedGhosts, pictureBox, trackDrop } from './media-drop.ts';
 import type { MediaSource } from './media-pane.ts';
 import type { PropertyRun, PropertySource } from './properties-pane.ts';
@@ -69,7 +71,7 @@ export async function mountViewer(bridge: ViewerBridge, options: ViewerOptions) 
 type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
-    'viewportInput' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
+    'viewportInput' | 'nudgeSelection' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
     'removeKey' | 'setEasing' | 'placeMedia' | 'remove'
 }>;
 
@@ -87,6 +89,7 @@ function mountDocument(
   let editing = false;
   let deferredSeek: number | undefined;
   let displayedFrame: number | undefined;
+  let displayedRevision: number | undefined;
   let editorQueue = Promise.resolve();
   /** Told when what the film can place may have changed. */
   const mediaListeners = new Set<() => void>();
@@ -123,10 +126,11 @@ function mountDocument(
     });
   }
   /**
-   * A layer held by a handle. The outline is drawn from `now` at once. `base`
-   * is the change the engine has installed.
+   * The outline follows the pointer while a handle is held. `base` is the
+   * engine's accepted transform. `estimate` is the host's estimate for that
+   * same input, so an unaccepted step only leads by the newly traveled delta.
    */
-  const lead: { grab?: TransformState; now?: Matrix; base?: Matrix } = {};
+  const lead: { grab?: TransformState; base?: Matrix; estimate?: Matrix } = {};
   let acceptViewportState: ((state: EditorState, installed: boolean) => void) | undefined;
   let refreshPointer: (() => void) | undefined;
   let disposePointer: (() => void) | undefined;
@@ -136,6 +140,13 @@ function mountDocument(
   const parent = surface.parentElement;
   if (!parent) throw new Error('The preview canvas needs a parent element to be zoomed and panned in');
   const pane: HTMLElement = parent;
+  const initialCursor = pane.style.cursor;
+  let shownCursor = initialCursor;
+  function showCursor(css: string) {
+    if (css === shownCursor) return;
+    pane.style.cursor = shownCursor = css;
+  }
+  abort.signal.addEventListener('abort', () => { pane.style.cursor = initialCursor; }, { once: true });
   // Zoom and pan belong to this view. The engine hears of them only as the view of an outline.
   const viewport = new PreviewViewport(doc.size);
   let announced: PreviewZoom | undefined;
@@ -212,8 +223,9 @@ function mountDocument(
     },
   );
   const preview = mountPreview(options.preview, bridge, doc, {
-    picture(frame, running) {
+    picture(frame, running, revision) {
       displayedFrame = frame;
+      displayedRevision = revision;
       if (running) timeline.setPlaybackFrame(frame);
       refreshHud();
       if (!running) refreshPointer?.();
@@ -246,11 +258,33 @@ function mountDocument(
   timeline.editing = options.editing ?? magneticEditing;
   const view = mountTimeline(options.timeline, timeline, media(doc));
 
+  let hudSubject: { state: EditorState; key: string | undefined; selected: boolean } | undefined;
   function refreshHud() {
     if (!hud) return;
-    const visible = editor && (editor.hover || editor.selections.some(target => target.kind === 'layer'));
-    if (!editor || playing || displayedFrame === undefined || !visible) hud.clear();
-    else hud.draw(doc, displayedFrame, editor.hudVersion, viewport.view, lead.grab && lead.base);
+    if (!editor || playing || displayedFrame === undefined) {
+      hud.clear();
+      return;
+    }
+    // An accepted edit can update state and layout just before its picture
+    // is painted. Wait for that paint before asking for its HUD.
+    if (displayedRevision !== doc.revision || editor.revision !== doc.revision ||
+        editor.sessionId !== doc.sessionId) return;
+    if (hudSubject?.state !== editor) {
+      const layers = editor.selections.filter(target => target.kind === 'layer');
+      const selected = layers.length > 0;
+      const targets = selected ? layers : editor.hover ? [editor.hover] : [];
+      const key = targets.length
+        ? JSON.stringify([editor.scope, selected, targets.map(layer => [layer.occurrence, layer.layers])])
+        : undefined;
+      hudSubject = { state: editor, key, selected };
+    }
+    if (hudSubject.key === undefined) hud.clear();
+    else hud.draw({
+      sessionId: doc.sessionId, revision: displayedRevision, frame: displayedFrame,
+      hudVersion: editor.hudVersion, view: viewport.view,
+      subject: hudSubject.key, selected: hudSubject.selected, base: lead.grab && lead.base,
+      stationaryGuides: editor.transform?.hasSnapGuides,
+    });
   }
 
   function acceptState(state: EditorState, installed = false) {
@@ -258,8 +292,7 @@ function mountDocument(
     editor = state;
     publishedEditor = state;
     acceptViewportState?.(state, installed);
-    // What the pointer would hold shows in its cursor. A held layer keeps the cursor it was taken with.
-    if (!lead.grab) pane.style.cursor = handleCursor(state.handle);
+    if (!lead.grab) showCursor(handleCursor(state.handle));
     timeline.setEditorState(state);
     options.onEditorState?.(state);
     refreshHud();
@@ -404,6 +437,10 @@ function mountDocument(
       ] };
       slide.path = to;
     }
+    if (doc.sessionId !== accepted.sessionId || doc.size[0] !== accepted.size[0] || doc.size[1] !== accepted.size[1]) {
+      displayedRevision = undefined;
+      hud?.clear();
+    }
     doc = accepted;
     viewport.setPicture(doc.size);
     if (state) acceptState(state, true);
@@ -429,6 +466,7 @@ function mountDocument(
         const reply = await bridge.editor(request);
         if (disposed) return;
         if ('error' in reply) {
+          if (request.op === 'nudgeSelection' && reply.error.code === 'notTransformable') return;
           if (reply.error.code === 'diskConflict') {
             const current = await bridge.editor({op: 'getState'});
             if (!disposed && 'result' in current) acceptState(current.result);
@@ -523,8 +561,8 @@ function mountDocument(
     // The rectangle follows the pointer over the whole pane, not only over the picture.
     const band = mountMarquee(pane);
     signal.addEventListener('abort', () => band.dispose(), { once: true });
-    type Cursor = Pick<MouseEvent, 'clientX' | 'clientY' | 'shiftKey' | 'ctrlKey' | 'metaKey'>;
-    type Input = { point: [number, number]; client: [number, number]; shift: boolean };
+    type Cursor = Pick<MouseEvent, 'clientX' | 'clientY' | 'shiftKey' | 'ctrlKey' | 'metaKey' | 'altKey'>;
+    type Input = { point: [number, number]; client: [number, number]; shift: boolean; alt: boolean };
     type HeldInput = Extract<ViewportInputEvent, { pointer: number }>;
     type Gesture = {
       id: number; pointer: number; session: string; scope: string; revision: number; frame: number;
@@ -538,7 +576,8 @@ function mountDocument(
     let queuedPress: Gesture | undefined;
     let cursor: Cursor | undefined;
     function position(event: Cursor, box?: DOMRect): Input {
-      return { point: viewport.toPicture(inPane(event, box)), client: [event.clientX, event.clientY], shift: event.shiftKey };
+      return { point: viewport.toPicture(inPane(event, box)), client: [event.clientX, event.clientY],
+        shift: event.shiftKey, alt: event.altKey };
     }
     const deepest = (event: Cursor) => event.metaKey || event.ctrlKey;
 
@@ -573,7 +612,8 @@ function mountDocument(
       const box = pane.getBoundingClientRect();
       hover = cursor && cursor.clientX >= box.left && cursor.clientX < box.right &&
         cursor.clientY >= box.top && cursor.clientY < box.bottom
-        ? { ...base, phase: 'hover', point: position(cursor, box).point, pixel: 1 / viewport.scale, deep: deepest(cursor) }
+        ? { ...base, phase: 'hover', point: position(cursor, box).point, pixel: 1 / viewport.scale,
+          deep: deepest(cursor), alt: cursor.altKey }
         : { ...base, phase: 'leave' };
       scheduleHover();
     };
@@ -587,9 +627,9 @@ function mountDocument(
       band.hide();
       if (!gesture && pane.hasPointerCapture(capture)) pane.releasePointerCapture(capture);
       const wasHolding = !!lead.grab;
-      lead.grab = lead.now = lead.base = undefined;
+      lead.grab = lead.base = lead.estimate = undefined;
       hud?.lead();
-      if (editor) pane.style.cursor = handleCursor(editor.handle);
+      if (editor) showCursor(handleCursor(editor.handle));
       if (refresh) {
         if (wasHolding) updateBusy();
         if (gesture) sendGesture(gesture, gesture.press);
@@ -601,8 +641,12 @@ function mountDocument(
       if (!held.end && (route?.kind === 'marquee' || (route?.marqueeOnDrag && held.travel >= route.dragThreshold)))
         band.show(held.start.client, held.last.client, pane.getBoundingClientRect());
       if (lead.grab && held.end !== 'cancel') {
-        lead.now = gestureMatrix(lead.grab, held.last.point, held.last.shift);
-        hud?.lead(lead.now);
+        const guess = gestureMatrix(lead.grab, held.last.point, held.last.shift, held.last.alt);
+        const back = lead.estimate && inverse(lead.estimate);
+        const preview = lead.base ? (back ? after(after(guess, back), lead.base) : lead.base) : guess;
+        hud?.lead(preview);
+        const cursorPose = editor?.transform?.hasSnapGuides ? lead.base ?? preview : preview;
+        showCursor(handleCursor(editor?.handle, after(cursorPose, fromRows(lead.grab.matrix))));
       }
     }
     acceptViewportState = (state, installed) => {
@@ -619,12 +663,17 @@ function mountDocument(
       if (state.transform) {
         if (!lead.grab) {
           lead.grab = state.transform;
-          pane.style.cursor = handleCursor(state.handle);
           updateBusy();
         }
         // A transform can start and install its first picture in the same reply.
-        if (installed && held.sending)
-          lead.base = gestureMatrix(lead.grab, held.sending.point, held.sending.shift);
+        if (held.sending && (installed || state.transform.previewMatrix)) {
+          const { point, shift, alt } = held.sending;
+          lead.estimate = gestureMatrix(lead.grab, point, shift, alt);
+          lead.base = state.transform.previewMatrix ? fromRows(state.transform.previewMatrix) : lead.estimate;
+        } else if (!lead.base && state.transform.previewMatrix) {
+          lead.base = fromRows(state.transform.previewMatrix);
+          lead.estimate = lead.base;
+        }
       }
       showGesture(held);
     };
@@ -661,8 +710,8 @@ function mountDocument(
       const { pointer, end, last, travel, time, waiting } = held;
       held.waiting = undefined;
       if (end === 'cancel') sendGesture(held, { phase: 'cancel', pointer });
-      else if (end === 'up') sendGesture(held, { phase: 'up', pointer, point: last.point, shift: last.shift, travel, time }, last);
-      else if (waiting) sendGesture(held, { phase: 'move', pointer, point: waiting.point, shift: waiting.shift, travel }, waiting);
+      else if (end === 'up') sendGesture(held, { phase: 'up', pointer, point: last.point, shift: last.shift, alt: last.alt, travel, time }, last);
+      else if (waiting) sendGesture(held, { phase: 'move', pointer, point: waiting.point, shift: waiting.shift, alt: waiting.alt, travel }, waiting);
     }
     function remember(held: Gesture, event: PointerEvent) {
       const last = position(event), [x, y] = held.start.client;
@@ -678,13 +727,15 @@ function mountDocument(
           reload.busy || (editing && !gesture) || !editor) return;
       const start = position(event);
       event.preventDefault();
+      pane.dataset.n4PointerFocus = '';
+      pane.focus({ preventScroll: true });
       resetHover();
       if (event.pointerType !== 'touch') cursor = event;
       const pointer = ++viewportPointerSequence;
       const held: Gesture = {
         id: event.pointerId, pointer, session: editor.sessionId, scope: editor.scope,
         revision: doc.revision, frame: displayedFrame, start, last: start, travel: 0, busy: false, time: event.timeStamp,
-        press: { phase: 'down', pointer, point: start.point, shift: start.shift,
+        press: { phase: 'down', pointer, point: start.point, shift: start.shift, alt: start.alt,
           deep: deepest(event), pixel: 1 / viewport.scale, time: event.timeStamp },
       };
       if (playing) preview.pause();
@@ -744,23 +795,55 @@ function mountDocument(
       if (gesture) cancel();
       else refreshPointer?.();
     }, { signal });
+    // Pointer focus survives nudges. Tab switches back to keyboard navigation.
+    const clearPointerFocus = () => { delete pane.dataset.n4PointerFocus; };
+    pane.addEventListener('blur', clearPointerFocus, { signal });
+    signal.addEventListener('abort', clearPointerFocus, { once: true });
     for (const phase of ['keydown', 'keyup'] as const) {
       window.addEventListener(phase, event => {
-        if (event.key !== 'Control' && event.key !== 'Meta' && event.key !== 'Shift') return;
+        if (phase === 'keydown' && event.key === 'Tab') clearPointerFocus();
+        if (event.key !== 'Control' && event.key !== 'Meta' && event.key !== 'Shift' && event.key !== 'Alt') return;
+        if (cursor) cursor = { clientX: cursor.clientX, clientY: cursor.clientY,
+          shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, altKey: event.altKey };
         const held = queuedPress ?? gesture;
-        if (held && !held.end && event.key === 'Shift' && held.last.shift !== event.shiftKey) {
-          held.last = held.waiting = { ...held.last, shift: event.shiftKey };
+        if (held && !held.end && (held.last.shift !== event.shiftKey || held.last.alt !== event.altKey)) {
+          held.last = held.waiting = { ...held.last, shift: event.shiftKey, alt: event.altKey };
           if (held === gesture) {
             showGesture(held);
             pump(held);
           }
-        } else if (cursor) {
-          cursor = { clientX: cursor.clientX, clientY: cursor.clientY,
-            shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey };
-          refreshPointer?.();
-        }
+        } else if (cursor) refreshPointer?.();
       }, { signal });
     }
+    if (!pane.hasAttribute('tabindex')) {
+      pane.tabIndex = 0;
+      signal.addEventListener('abort', () => pane.removeAttribute('tabindex'), { once: true });
+    }
+    // The preview owns layer nudges while focused. Timeline arrows still move its playhead.
+    pane.addEventListener('keydown', event => {
+      if (event.target !== pane || event.defaultPrevented || event.metaKey || event.ctrlKey ||
+          !editor || playing || gesture || reload.busy || slide.path !== undefined || scrubs || displayedFrame === undefined) return;
+      const { selections, scope, sessionId } = editor;
+      if (!selections.length || selections.some(target => target.kind !== 'layer')) return;
+      const step = event.shiftKey ? 10 : 1;
+      let delta: [number, number];
+      switch (event.key) {
+        case 'ArrowLeft': delta = [-step, 0]; break;
+        case 'ArrowRight': delta = [step, 0]; break;
+        case 'ArrowUp': delta = [0, -step]; break;
+        case 'ArrowDown': delta = [0, step]; break;
+        default: return;
+      }
+      event.preventDefault();
+      const frame = displayedFrame;
+      void runEditor(revision => {
+        const current = editor;
+        if (displayedFrame !== frame || current?.sessionId !== sessionId || current.scope !== scope ||
+            selections.length !== current.selections.length ||
+            selections.some((target, index) => !sameEditorTarget(target, current.selections[index]))) return;
+        return { op: 'nudgeSelection', revision, frame, delta };
+      }, true).catch(options.onError).finally(() => refreshPointer?.());
+    }, { signal });
     window.addEventListener('keydown', event => {
       const held = queuedPress ?? gesture;
       if (event.key !== 'Escape' || !held || held.end) return;
@@ -1112,7 +1195,7 @@ function mountDocument(
       disposePointer?.();
       disposed = true;
       abort.abort();
-      hud?.clear();
+      hud?.dispose();
       unsubscribe?.();
       reload.dispose();
       preview.dispose();

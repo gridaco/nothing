@@ -72,15 +72,14 @@ test('the editable sidecar shares parked picture, native HUD, and saved track st
     const hud = await session.hud(0, 3);
     assert.equal(hud.hudVersion, selection.result.hudVersion);
     assert.ok(hud.tile);
-    assert.ok(hud.tile.x > 0 && hud.tile.y > 0);
-    assert.ok(hud.tile.width < 64 && hud.tile.height < 36);
+    assert.ok(hud.tile.x + hud.tile.width <= 64 && hud.tile.y + hud.tile.height <= 36);
     assert.ok(hud.tile.rgba.some((v, i) => i % 4 === 3 && v !== 0));
     assert.ok(hud.tile.rgba.some((v, i) => i % 4 === 3 && v === 0));
     assert.equal((await session.hud(0, 8)).tile, null);
     // With a view, the tile is in the pixels of the host's surface: eight times the size, moved right.
     const view = {scale: 8, origin: [100, 0], size: [612, 288], density: 2};
     const zoomed = await session.hud(0, 3, view);
-    assert.ok(zoomed.tile.x > hud.tile.x * 8 + 50 && zoomed.tile.width > hud.tile.width * 4);
+    assert.ok(zoomed.tile.x > 100 && zoomed.tile.width >= 22 * view.scale);
     assert.ok(zoomed.tile.x + zoomed.tile.width <= 612 && zoomed.tile.y + zoomed.tile.height <= 288);
     // A view that shows another part of the picture has no outline in it.
     assert.equal((await session.hud(0, 3, {...view, origin: [-4000, 0]})).tile, null);

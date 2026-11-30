@@ -409,6 +409,41 @@ fn selected_layers(state: &Value) -> Vec<Value> {
 }
 
 #[test]
+fn the_editor_pipe_nudges_multiple_layers_in_one_revision() -> Result<()> {
+    let film = viewport_film()?;
+    let mut client = Client::open(film.path())?;
+    let revision = client.state()?["revision"].clone();
+    let selected = client.run(json!({
+        "op":"select", "revision":revision, "targets":[
+            {"kind":"layer", "occurrence":"V1:card@0", "layers":[0]},
+            {"kind":"layer", "occurrence":"V1:card@0", "layers":[2]}
+        ]
+    }))?;
+    let moved = client.run(json!({
+        "op":"nudgeSelection", "revision":selected["revision"], "frame":0, "delta":[1,-2]
+    }))?;
+    let state = &moved["state"];
+    assert_eq!(
+        state["revision"].as_u64(),
+        selected["revision"].as_u64().map(|revision| revision + 1)
+    );
+    assert_eq!(selected_layers(state), [json!([0]), json!([2])]);
+    assert_eq!(
+        fs::read_to_string(film.path().join("card.xml"))?,
+        VIEWPORT_CARD
+            .replace("20 20", "21 18")
+            .replace("210 20", "211 18"),
+    );
+    let restored = client.run(json!({"op":"undo", "revision":state["revision"]}))?;
+    assert_eq!(restored["state"]["canUndo"], false);
+    assert_eq!(
+        fs::read_to_string(film.path().join("card.xml"))?,
+        VIEWPORT_CARD
+    );
+    client.close()
+}
+
+#[test]
 fn viewport_tap_drill_and_marquee_share_revision_scoped_selection() -> Result<()> {
     let film = viewport_film()?;
     let mut client = Client::open(film.path())?;

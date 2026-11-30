@@ -20,6 +20,8 @@ pub enum Input {
         shift: bool,
         #[serde(default)]
         deep: bool,
+        #[serde(default)]
+        alt: bool,
     },
     Move {
         pointer: u32,
@@ -27,6 +29,8 @@ pub enum Input {
         travel: f64,
         #[serde(default)]
         shift: bool,
+        #[serde(default)]
+        alt: bool,
     },
     Up {
         pointer: u32,
@@ -35,6 +39,8 @@ pub enum Input {
         time: f64,
         #[serde(default)]
         shift: bool,
+        #[serde(default)]
+        alt: bool,
     },
     Cancel {
         pointer: u32,
@@ -44,6 +50,8 @@ pub enum Input {
         pixel: f64,
         #[serde(default)]
         deep: bool,
+        #[serde(default)]
+        alt: bool,
     },
     Leave,
 }
@@ -80,6 +88,7 @@ struct Pending {
     start: [f64; 2],
     pixel: f64,
     shift: bool,
+    alt: bool,
     raw: Option<Target>,
     target: Option<Target>,
     select_on_tap: bool,
@@ -98,6 +107,13 @@ enum PendingDrag {
 struct Sample {
     point: [f64; 2],
     shift: bool,
+    alt: bool,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum MeasureTo {
+    Hover(u32),
+    Frame(u32),
 }
 
 pub(super) struct Tap {
@@ -153,11 +169,14 @@ impl EditorSession {
                 time,
                 shift,
                 deep,
+                alt,
             } => {
                 check_point(point)?;
                 screen_pixel(Some(pixel))?;
                 check_nonnegative(time)?;
-                self.viewport_down(revision, frame, pointer, point, pixel, time, shift, deep)?;
+                self.viewport_down(
+                    revision, frame, pointer, point, pixel, time, shift, deep, alt,
+                )?;
                 None
             }
             Input::Move {
@@ -165,6 +184,7 @@ impl EditorSession {
                 point,
                 travel,
                 shift,
+                alt,
             } => {
                 check_point(point)?;
                 check_nonnegative(travel)?;
@@ -172,7 +192,7 @@ impl EditorSession {
                     revision,
                     frame,
                     pointer,
-                    Sample { point, shift },
+                    Sample { point, shift, alt },
                     travel,
                     None,
                 )?
@@ -183,6 +203,7 @@ impl EditorSession {
                 travel,
                 time,
                 shift,
+                alt,
             } => {
                 check_point(point)?;
                 check_nonnegative(travel)?;
@@ -191,7 +212,7 @@ impl EditorSession {
                     revision,
                     frame,
                     pointer,
-                    Sample { point, shift },
+                    Sample { point, shift, alt },
                     travel,
                     Some(time),
                 )?
@@ -218,17 +239,23 @@ impl EditorSession {
                     None
                 }
             }
-            Input::Hover { point, pixel, deep } => {
+            Input::Hover {
+                point,
+                pixel,
+                deep,
+                alt,
+            } => {
                 check_point(point)?;
                 screen_pixel(Some(pixel))?;
                 if self.viewport_gesture.is_none() && self.transform.is_none() {
-                    self.viewport_hover(frame, point, pixel, deep)?;
+                    self.viewport_hover(frame, point, pixel, deep, alt)?;
                 }
                 None
             }
             Input::Leave => {
                 if self.viewport_gesture.is_none() && self.transform.is_none() {
                     self.change_hover(None);
+                    self.change_measurement(None);
                     self.pointer = None;
                     self.set_handle(None);
                 }
@@ -239,6 +266,7 @@ impl EditorSession {
     }
 
     pub(super) fn reset_viewport_input(&mut self) {
+        self.change_measurement(None);
         if let Some(gesture) = self.viewport_gesture.take() {
             self.hud_version += 1;
             if let Mode::Marquee { baseline, .. } = gesture.mode {
@@ -296,18 +324,37 @@ impl EditorSession {
         point: [f64; 2],
         pixel: f64,
         deep: bool,
+        alt: bool,
     ) -> Result<(), EditorError> {
-        let (raw, _) = self.viewport_pick(frame, point, pixel)?;
+        let (raw, blocked) = self.viewport_pick(frame, point, pixel)?;
         let mode = if deep {
             TargetMode::Deepest
         } else {
             TargetMode::Focus
         };
-        let hovered = match self.viewport_target(&raw, mode) {
+        let target = self.viewport_target(&raw, mode);
+        let in_picture = point
+            .into_iter()
+            .zip(self.project().size)
+            .all(|(p, span)| (0. ..f64::from(span)).contains(&p));
+        let measure = if alt {
+            match &target {
+                Some(Target::Layer { layer }) if !self.layer_selected(layer) => {
+                    Some(MeasureTo::Hover(frame))
+                }
+                Some(Target::Layer { .. }) => None,
+                _ if in_picture && !blocked => Some(MeasureTo::Frame(frame)),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let hovered = match target {
             Some(Target::Layer { layer }) if !self.layer_selected(&layer) => Some((frame, layer)),
             _ => None,
         };
         self.change_hover(hovered);
+        self.change_measurement(measure);
         self.pointer = Some((frame, point, Some(pixel)));
         let handle = self
             .handle_at(frame, point, Some(pixel))
@@ -327,6 +374,7 @@ impl EditorSession {
         time: f64,
         shift: bool,
         deep: bool,
+        alt: bool,
     ) -> Result<(), EditorError> {
         if self.viewport_gesture.is_some() {
             return Ok(());
@@ -334,6 +382,7 @@ impl EditorSession {
         self.no_placement_move()?;
         self.no_transform()?;
         self.cancel_marquee();
+        self.change_measurement(None);
         self.pointer = Some((frame, point, Some(pixel)));
         let handle = self.handle_at(frame, point, Some(pixel));
         let control = match &handle {
@@ -345,9 +394,15 @@ impl EditorSession {
         let mode = if control == ControlHit::Handle {
             let decision = intent::press(control, SceneHit::Empty, shift, deep, false);
             debug_assert_eq!(decision.drag, Drag::Handle);
-            self.begin_held_transform(frame, point, Some(pixel), handle.expect("real handle"))?;
+            self.begin_held_transform(
+                frame,
+                point,
+                Some(pixel),
+                handle.expect("real handle"),
+                true,
+            )?;
             Mode::Transform {
-                last: Sample { point, shift },
+                last: Sample { point, shift, alt },
             }
         } else {
             let (raw, blocked) = self.viewport_pick(frame, point, pixel)?;
@@ -400,6 +455,7 @@ impl EditorSession {
                 start: point,
                 pixel,
                 shift,
+                alt,
                 raw,
                 target,
                 select_on_tap: decision.select == Select::OnTap,
@@ -454,11 +510,18 @@ impl EditorSession {
                         edge: [0, 0],
                         angle: 0.,
                     };
-                    self.begin_held_transform(frame, pending.start, Some(pending.pixel), handle)?;
+                    self.begin_held_transform(
+                        frame,
+                        pending.start,
+                        Some(pending.pixel),
+                        handle,
+                        true,
+                    )?;
                     Mode::Transform {
                         last: Sample {
                             point: pending.start,
                             shift: pending.shift,
+                            alt: pending.alt,
                         },
                     }
                 }
@@ -474,7 +537,7 @@ impl EditorSession {
         }
         let step = match &mut gesture.mode {
             Mode::Transform { last } if *last != sample => self
-                .apply_transform_step(sample.point, sample.shift)
+                .apply_transform_step(sample.point, sample.shift, sample.alt)
                 .inspect(|_| *last = sample),
             Mode::Marquee { baseline, additive } => self
                 .viewport_marquee(sample.point, baseline, *additive)

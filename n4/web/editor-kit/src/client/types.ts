@@ -123,24 +123,34 @@ export interface EditorHandle {
 /** Two affine rows: `x' = a·x + c·y + e` and `y' = b·x + d·y + f` as `[[a, c, e], [b, d, f]]`. */
 export type AffineRows = [[number, number, number], [number, number, number]];
 
-/** A move, a turn or a scale of a layer in progress. Enough to draw the outline ahead of the engine. */
+/** A move, a turn or a scale in progress. Enough to draw the outline ahead of the engine. */
 export interface TransformState {
   layer: LayerRef;
+  /** The layers sharing the transform when more than one is held. */
+  layers?: LayerRef[];
   kind: HandleKind;
   edge: [number, number];
-  /** Layer pixels to picture pixels when the gesture began. */
+  /** Transform-box pixels to picture pixels when the gesture began. */
   matrix: AffineRows;
   /** The pointer when the gesture began, in picture pixels. */
   from: [number, number];
   /** The point a turn goes about, in picture pixels. */
   center: [number, number];
-  /** For a scale, the point that stays and the point held, in layer pixels. */
+  /** The starting angle in degrees used for Shift rotation increments. */
+  rotationStart?: number;
+  /** For a scale, the point that stays and the point held, in transform-box pixels. */
   anchor: [number, number];
   held: [number, number];
+  /** The center of a symmetric scale, in transform-box pixels. */
+  scaleCenter?: [number, number];
+  /** The accepted picture-space change since the gesture began. */
+  previewMatrix?: AffineRows;
+  /** The tile contains stationary alignment guides. */
+  hasSnapGuides?: boolean;
 }
 
-type ViewportPosition = { point: [number, number]; shift?: boolean };
-type ViewportPick = Pick<ViewportPosition, 'point'> & { pixel: number; deep?: boolean };
+type ViewportPosition = { point: [number, number]; shift?: boolean; alt?: boolean };
+type ViewportPick = Pick<ViewportPosition, 'point' | 'alt'> & { pixel: number; deep?: boolean };
 type ViewportPress = { pointer: number };
 /** Normalized input from the preview. `travel` includes motion suppressed by coalescing. */
 export type ViewportInputEvent =
@@ -237,6 +247,8 @@ export type EditorCommand =
   | { op: 'cancelTransform'; revision: number }
   /** A change in the pixels of the picture, applied to one layer as one edit. */
   | { op: 'transformLayer'; revision: number; frame: number; layer: LayerRef; matrix: AffineRows }
+  /** An exact translation of the selected layers, in picture pixels. */
+  | { op: 'nudgeSelection'; revision: number; frame: number; delta: [number, number] }
   /**
    * What each selected layer has, or what `layer` has: every property of its kind, with the value
    * its file states. A keyed value is read at `frame`, or at the playhead.
@@ -406,7 +418,7 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'importMedia' ? { sources: string[] } :
   Op extends 'landMedia' ? MediaLanding :
   Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
-    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'viewportInput' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
+    'updateTransform' | 'cancelTransform' | 'transformLayer' | 'nudgeSelection' | 'viewportInput' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
     'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;

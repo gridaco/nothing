@@ -45,6 +45,14 @@ impl TransformBox {
         self.local_to_picture
     }
 
+    pub fn local_bounds(&self) -> [f64; 4] {
+        self.bounds
+    }
+
+    pub fn quad(&self) -> [[f64; 2]; 4] {
+        CORNERS.map(|edge| self.picture_point(self.anchor(edge)))
+    }
+
     /// The named side's midpoint or corner, in local pixels.
     pub fn anchor(&self, [x, y]: [i8; 2]) -> [f64; 2] {
         let [left, top, right, bottom] = self.bounds;

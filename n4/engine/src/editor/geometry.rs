@@ -73,6 +73,14 @@ impl LayerGeometry {
                 )
         })
     }
+
+    pub(super) fn visible_bounds(&self) -> Option<[f64; 4]> {
+        bounds_of(self.visible_outline()?.showing.iter().copied())
+    }
+}
+
+pub(super) fn picture_bounds(points: impl IntoIterator<Item = [f64; 2]>) -> Option<[f64; 4]> {
+    bounds_of(points)
 }
 
 #[derive(Clone, Debug, Serialize)]

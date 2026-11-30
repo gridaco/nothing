@@ -263,10 +263,11 @@ fn the_pointer_holds_a_side_a_corner_the_layer_or_a_turn() -> Result<()> {
         tile.rgba[at..at + 4].to_vec()
     };
     for corner in [[78, 58], [242, 58], [242, 142], [78, 142]] {
-        assert_eq!(lit(corner[0], corner[1]), [235, 244, 252, 255]);
-        // A square is fifteen screen pixels on a dense display, with a dark border.
-        assert_eq!(lit(corner[0] + 7, corner[1]), [14, 26, 43, 255]);
-        assert_eq!(lit(corner[0] + 5, corner[1] - 5), [235, 244, 252, 255]);
+        assert_eq!(lit(corner[0], corner[1]), [255; 4]);
+        // A square is sixteen device pixels on a dense display, with a blue border.
+        assert_eq!(lit(corner[0] + 7, corner[1] - 7), [37, 99, 235, 255]);
+        assert_eq!(lit(corner[0] + 5, corner[1] - 5), [255; 4]);
+        assert_eq!(lit(corner[0] + 8, corner[1] - 7), [0; 4]);
     }
 
     // A layer whose place is keyed is held like any other, and a move keys
@@ -315,10 +316,10 @@ fn zoomed_out_knobs_disappear_in_logical_pixels_and_the_layer_still_moves() -> R
     };
     let knobs = |view: View| -> Result<bool> {
         let tile = film.session.render_hud(0, Some(&view))?.unwrap();
-        Ok(tile
-            .rgba
-            .chunks_exact(4)
-            .any(|pixel| pixel == [235, 244, 252, 255]))
+        // Read the corner itself. The meter's white text is also in the tile.
+        let [x, y] = [39., 29.].map(|v| (v * view.scale).floor() as u32);
+        let at = 4 * ((y - tile.origin[1]) * tile.size[0] + x - tile.origin[0]) as usize;
+        Ok(tile.rgba[at..at + 4] == [255; 4])
     };
     // The plate is wide enough in device pixels, but too short in pointer
     // pixels until the view zooms in again.
@@ -359,6 +360,7 @@ fn a_turn_and_a_scale_write_the_values_they_change() -> Result<()> {
     film.begin([60., 150.], Some(2.))?;
     let held = film.session.state().transform.unwrap();
     assert_eq!((held.kind, held.edge), (HandleKind::Rotate, [1, 1]));
+    assert_eq!(held.rotation_start, Some(60.52));
     film.update([-17.4, 111.9], true)?;
     film.finish()?;
     assert_eq!(

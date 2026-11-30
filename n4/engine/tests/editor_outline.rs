@@ -190,21 +190,29 @@ fn the_outline_is_drawn_in_the_pixels_of_the_view_that_shows_it() -> Result<()> 
         target: Some(Target::Layer { layer: layer(&[5]) }),
         targets: None,
     })?;
-    let light = |tile: &n4_engine::editor::hud::HudImage, x: u32| -> Vec<u32> {
-        (0..tile.size[1])
-            .filter(|y| {
-                let at = 4 * (y * tile.size[0] + x - tile.origin[0]) as usize;
-                tile.rgba[at..at + 4] == [170, 210, 245, 255]
+    let rows = |tile: &n4_engine::editor::hud::HudImage, x: u32, from: u32, to: u32| {
+        (from..to)
+            .filter_map(|y| {
+                let at = 4 * ((y - tile.origin[1]) * tile.size[0] + x - tile.origin[0]) as usize;
+                let color: [u8; 4] = tile.rgba[at..at + 4].try_into().unwrap();
+                (color[3] > 0).then_some((y, color))
             })
-            .map(|y| y + tile.origin[1])
-            .collect()
+            .collect::<Vec<_>>()
     };
-    // Without a view the tile is in picture pixels. The dark line of the mark
-    // along the rule covers the inner half of each edge of the box.
+    let outline = [37, 99, 235, 255];
+    let detail = [96, 165, 250, 255];
+    // Without a view the tile is in picture pixels. Only the box and detail
+    // strokes occupy rows near the rule. The contour can cover partial pixels.
     let plain = session
         .render_hud(FRAME, None)?
         .context("the rule has no outline")?;
-    assert_eq!(light(&plain, 480), [472, 477]);
+    let plain_rows = rows(&plain, 480, 470, 481);
+    let opaque: Vec<_> = plain_rows
+        .iter()
+        .copied()
+        .filter(|(_, color)| color[3] == 255)
+        .collect();
+    assert_eq!(opaque, [(473, outline), (477, outline)], "{plain_rows:?}");
 
     // A dense display shows the picture at four times its size, with the rule on row 200.
     let view = View {
@@ -216,17 +224,25 @@ fn the_outline_is_drawn_in_the_pixels_of_the_view_that_shows_it() -> Result<()> 
     let zoomed = session
         .render_hud(FRAME, Some(&view))?
         .context("the rule has no outline in the view")?;
-    // The box is sixteen rows tall there. Its edges are still three pixels
-    // wide and the mark along the rule two, with the picture between them.
+    // At 2× density each line has exactly two rows, with transparent space
+    // on either side instead of a second stroke.
     assert_eq!(
-        light(&zoomed, 400),
-        [191, 192, 193, 199, 200, 207, 208, 209]
+        rows(&zoomed, 400, 188, 213),
+        [
+            (191, outline),
+            (192, outline),
+            (199, detail),
+            (200, detail),
+            (207, outline),
+            (208, outline),
+        ]
     );
     // The rule runs past both sides of the surface, and the tile stops at its edges.
     assert_eq!((zoomed.origin[0], zoomed.size[0]), (0, 800));
     // The box is eight logical pixels high, so its perimeter handles are hidden.
-    // The tile leaves eight device pixels on each side for stroke and antialiasing.
-    assert_eq!(zoomed.size[1], 32);
+    // The tile still reaches past the size meter below the bottom edge.
+    assert_eq!(zoomed.origin[1], 184);
+    assert_eq!(zoomed.origin[1] + zoomed.size[1], 264);
 
     // A view that shows another part of the picture has nothing to draw.
     let elsewhere = View {

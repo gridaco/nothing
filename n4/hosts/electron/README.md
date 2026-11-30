@@ -37,7 +37,8 @@ Click the orange status light at the upper left. Its outline and the Video 2 sel
 | --- | --- |
 | Select layers | Click artwork to select its layer or group. Double-click to step into a group. Command/Control-click goes straight to the layer. Shift-click adds or removes a layer from the selection. |
 | Select an area | Drag from empty space or Command/Control-drag across artwork. The selection follows the rectangle as you drag. Shift adds layers to the starting selection. Escape restores it. |
-| Transform a layer | Drag the layer to move, a handle to scale, or just outside a corner to rotate. At low zoom, small layers stay movable when their handles hide. Shift constrains the gesture. Escape cancels a drag and Undo restores a completed drag in one step. |
+| Transform a selection | Drag the selection to move, a handle to scale, or just outside a corner to rotate. Eligible layers in a multi-selection share one transform box. At low zoom, small layers stay movable when their handles hide. Alignment guides show when movement or scaling snaps. Shift constrains the gesture and Option/Alt scales around the center. Escape cancels a drag and Undo restores a completed drag in one step. |
+| Position layers precisely | Click the picture or Tab to the preview to focus it. Use an arrow key to nudge one picture pixel, or Shift plus an arrow to nudge ten. Tab shows the keyboard focus ring. Hold Option/Alt over another layer or the frame to measure spacing. |
 | Change a value | Use the inspector to type text, set a fill, choose a blend or drag a numeric field. The key button adds or removes a position or rotation key at the playhead. Choose easing between keys, then drag a timeline key to retime it. |
 | Move or trim a clip | Drag an overlay or sound along its lane. Drag a Video 1 shot to reorder it. Drag a shared cut to roll it. A shot edge ripples by default. Option/Alt trims it in place. |
 | Insert or remove | A media drop on Video 1 inserts at the nearest cut. Option overwrites. Delete closes up a selected shot and Shift-Delete leaves a gap. Start with `--editing=tracks` to default to overwrite, in-place trim and gap deletion. |
@@ -63,7 +64,7 @@ For window behavior, run `just host-build` first. From the repository root, run 
 | Area | Electron checks |
 | --- | --- |
 | Focus, selection, timeline gestures | [Inspector](test/electron-inspector.cjs), [editor input](test/electron-editor.cjs), [clip moves and trims](test/electron-slide.cjs), [delete](test/electron-remove.cjs) |
-| Picture and properties | [Transform handles](test/electron-transform.cjs), [property fields](test/electron-properties.cjs), [keyframes](test/electron-keys.cjs) |
+| Picture and properties | [Transform handles](test/electron-transform.cjs), [HUD continuity](test/electron-hud-continuity.cjs), [property fields](test/electron-properties.cjs), [keyframes](test/electron-keys.cjs) |
 | Media, save and window integration | [Media pane](test/electron-media.cjs), [external edits and autosave](test/electron-autosave.cjs), [export dialog](test/electron-export.cjs), [system appearance](test/electron-theme.cjs) |
 | Embedding and performance | `node web/editor-kit/test/parent-consumer.mjs` checks mounting and disposal. The [performance guide](../../docs/performance.md) covers paired SDL and Electron scrub trials. |
 

@@ -197,6 +197,51 @@ impl ValueEdits {
     }
 }
 
+/// The replayable value changes of one history step. The caller installs the
+/// returned draft only after every layer has been checked and written.
+pub(super) struct ValueTransaction(Vec<ValueEdits>);
+
+impl ValueTransaction {
+    pub(super) fn new(edits: Vec<ValueEdits>) -> Option<Self> {
+        (!edits.is_empty()).then_some(Self(edits))
+    }
+
+    pub(super) fn one(edits: ValueEdits) -> Self {
+        Self(vec![edits])
+    }
+
+    pub(super) fn reversed(self) -> Self {
+        Self(self.0.into_iter().rev().map(ValueEdits::reversed).collect())
+    }
+
+    pub(super) fn undo(&self, on: &Draft) -> Result<Draft, String> {
+        self.0.iter().rev().try_fold(Arc::clone(on), |draft, edit| {
+            edit.made(&draft, &edit.back).map(|(draft, _)| draft)
+        })
+    }
+
+    pub(super) fn reapply(&self, on: &Draft) -> Result<(Draft, Self), String> {
+        let mut draft = Arc::clone(on);
+        let mut rebased = Vec::with_capacity(self.0.len());
+        for edit in &self.0 {
+            let (next, before) = edit.made(&draft, &edit.again)?;
+            rebased.push(
+                edit.rebased(&before)
+                    .ok_or("a changed value can no longer be restored")?,
+            );
+            draft = next;
+        }
+        Ok((draft, Self(rebased)))
+    }
+
+    fn advance_scrub(&mut self, edit: Edit) {
+        let [change] = self.0.as_mut_slice() else {
+            unreachable!("a property scrub has one layer");
+        };
+        change.again = vec![edit];
+    }
+}
+
 /// A run of changes to one property that leaves one history entry: a number
 /// dragged, or a colour picked through.
 pub(super) struct Scrub {
@@ -743,7 +788,7 @@ impl EditorSession {
             && let Some(values) = self.undo.last_mut().and_then(|step| step.values.as_mut())
         {
             // The entry of the run makes the value the run has come to.
-            values.again = vec![edit];
+            values.advance_scrub(edit);
         }
         if continues {
             self.scrub = Some(Scrub {

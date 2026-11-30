@@ -35,9 +35,10 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `setTrackEnabled` | Supply `revision`, `scope`, `track` and explicit `enabled`. The track is an overlay or a sound track of the film or of a placed composition. State lists each track in scope with `editable` and `enabled`. Return state and damage when the edit changes the document. |
 | `movePlacement` | Supply `revision`, an `occurrence` and one destination. An overlay or a sound slides to a `start` in the frames of the enclosing scope and keeps its length. It goes on `track` if one is named, and otherwise on its own track, or on the nearest free track of its kind where its own is taken. A V1 placement takes position `index` among the shots of its scope. With an `edge` of `"start"` or `"end"` the placement is edited there, and `mode` says how: `"trim"`, `"ripple"` or `"roll"`. An end edge takes an `end` and a start edge a `start`. An `end` alone implies the end edge, and no `mode` means a plain trim. Return state and damage as one history entry. |
 | `beginPlacementMove`, `updatePlacementMove`, `finishPlacementMove`, `cancelPlacementMove` | Begin with a `revision` and `occurrence`. Add an `edge` of `"start"` or `"end"` and a `mode` of `"trim"`, `"ripple"` or `"roll"` to edit an edge. State then carries `placementMove` with its `kind`, its `edge`, the current `occurrence` and `track`, and `from` and an inclusive `range`. The kind is `slide`, `reorder`, `trim`, `ripple` or `roll`. A slide counts starts anywhere in the scope and a reorder counts positions among the shots. The others count the frame the edge is dragged to. Each update sends the current `revision` and a `start`, an `index` or an `end`, and for a slide an optional `track`. It installs the step and returns state and damage. Finish records the drag as one history entry. Cancel reinstalls the first position. |
-| `handleAt` | Supply `revision`, `frame`, `point` and `pixel`. Return `handle`: what the pointer would hold of the selected layer, or null. `hoverAt` reports the same in the state's `handle`. |
-| `beginTransform`, `updateTransform`, `finishTransform`, `cancelTransform` | Begin with a `revision`, `frame`, `point` and `pixel`. State then carries `transform`. Each update sends the current `revision`, a `point` and an optional `constrain`. Finish leaves one history entry. Cancel puts the layer back. [Moving, turning and scaling a layer](#moving-turning-and-scaling-a-layer) |
+| `handleAt` | Supply `revision`, `frame`, `point` and `pixel`. Return `handle` for the editable selection, or null. `hoverAt` reports the same in the state's `handle`. |
+| `beginTransform`, `updateTransform`, `finishTransform`, `cancelTransform` | Begin with a `revision`, `frame`, `point` and `pixel`. State then carries `transform`. Each update sends the current `revision`, a `point` and an optional `constrain`. A gesture begun here uses exact pointer deltas. Finish leaves one history entry. Cancel restores every member. [Moving, turning and scaling a selection](#moving-turning-and-scaling-a-selection) |
 | `transformLayer` | Supply `revision`, `frame`, a `layer` and a `matrix`: a change in the pixels of the picture, as two affine rows. Apply it to the layer as one history entry. Return state and damage. |
+| `nudgeSelection` | Supply `revision`, `frame`, and `delta` as `[x,y]` in picture pixels. Move the editable selection by that delta. Return state and damage as one history entry. |
 | `properties` | Supply `revision` and optionally a `layer` and a `frame`. Return `layers`: for that layer, or for each selected layer, its `kind` and every property of that kind with what its file states. A keyed value is read at `frame`, or at the playhead. Also return that `frame` and the `easings` a key takes by name. A layer that is not written in an artwork file is left out. [Reading and setting a value](#reading-and-setting-a-value) |
 | `setProperty` | Supply `revision`, a `layer`, a `property` by name and a `value`. Set it as one history entry. A keyed property takes the value as a key at `frame`, or at the playhead. With `continues`, the edit joins the run of changes to the same property before it, and the run is one entry. Return state and damage. |
 | `endRun` | Supply `revision`. End the run of changes that `setProperty` with `continues` began, so the session writes what the run left. Return state. |
@@ -75,6 +76,8 @@ The engine decides what is drawn for a layer, and a host presents the tile it ra
 - **The box.** `showing` is the layer's box cut by the masks and wipes from its ancestors through the layer itself. It is the corners of a convex polygon in picture pixels, and it is empty where none of the layer shows. A child of a masked group is outlined only where the mask lets it show. The cut uses the bounds of a mask, so a rounded mask cuts square.
 - **The marks.** `marks` say what kind of layer it is. Text has a `baseline` for each line that shows glyphs, from its `from` to its `to`. A path or a rounded rectangle has a `contour`, with its edge as SVG path data in `d`. An unfilled stroke drawn part of the way traces the part that is drawn. A plain rectangle, an image, a video, an imported SVG and a group have no marks: the box describes them.
 - **Selected and hovered.** A selected layer shows its box and its marks. A hovered layer shows its marks in a lighter line, or its box where it has none. Marks are drawn inside the part of the picture the same masks leave.
+- **Size meter.** The selection shows one width × height label, in picture pixels, rounded to one decimal where needed. For one visible layer it measures the transformed lengths of the layer's own axes. Several visible selected layers use their combined picture-space bounds. During an active shared transform the meter follows the transformed shared box. The label sits just outside the edge that faces most directly down in the view. It follows that edge's angle with upright text and keeps its screen size as the host zooms. [Measurement](../engine/hud/src/size_meter.rs) · [Size meter regression](../engine/tests/editor_size_meter.rs)
+- **Precision cues.** An active alignment draws a red guide in picture space. Holding Option while hovering a different layer or open space in the frame shows the distances from the visible selection bounds to the hovered layer or picture frame, in picture pixels. These cues add no pointer targets. [Alignment](../engine/hud/src/snap.rs) · [Spacing](../engine/hud/src/measurement.rs)
 
 Each kind has a rule and the rules are tried in order. A layer no rule knows, or whose shape a rule cannot work out, keeps the box. A new kind is one more rule. [Rules](../engine/src/editor/geometry/outline.rs) · [Drawing](../engine/src/editor/hud.rs) · [Regression](../engine/tests/editor_outline.rs)
 
@@ -89,9 +92,11 @@ A host may show the picture at any size and may show only part of it. The outlin
 | `size` | The surface in pixels, as `[width, height]`, at most 16384 on a side. The tile never leaves it, and a selection that is out of view returns no tile. |
 | `density` | Surface pixels for one point of line width. It is two on a dense display and defaults to one. |
 
-Line widths are in points and become whole surface pixels. A selected box is a point and a half wide, and a mark or a hovered line is one point, each over a darker line that shows three quarters of a point on either side. The corners of a box and the ends of a baseline are moved to the nearest pixel, so a straight edge fills whole pixels. A contour is placed exactly. A view the engine cannot draw for is refused with `invalidRequest`.
+Line widths are in points and become whole surface pixels. The selected box uses a single one-point blue stroke. Detail marks use a one-point lighter blue stroke and hover uses two points in the lighter blue. The corners of a box and the ends of a baseline are snapped so a straight edge fills whole pixels. A contour is placed exactly. Visible corner grips are white eight-point squares with blue edges and follow the box's rotation. The size meter uses the same selection blue with white text. A view the engine cannot draw for is refused with `invalidRequest`.
 
 A pointer command still reports `pixel` in the host's own pointer units, which are CSS pixels in a browser. A zoomed-in view therefore forgives fewer picture pixels. [Drawing](../engine/src/editor/hud.rs) · [Regression](../engine/tests/editor_outline.rs)
+
+The presenter can reproject the last accepted tile on the same picture while a resize or zoom is being drawn. On a seek or edit, it can retain a compatible selection's tile briefly as visual feedback while requesting the HUD for the displayed picture. This provisional raster has no role in picking. An empty response clears the outline when it answers the current request for the current view. A reply for a superseded frame cannot replace the outline. [Presenter](../web/editor-kit/src/view/editor-hud.ts)
 
 ### How near a pointer has to come
 
@@ -107,35 +112,35 @@ The preview sends `viewportInput` events for the displayed revision and frame. H
 
 | Phase | Fields in addition to `revision` and `frame` |
 | --- | --- |
-| `hover` | `point`, `pixel`, optional `deep` |
+| `hover` | `point`, `pixel`, optional `deep` and `alt` |
 | `leave` | No additional fields |
-| `down` | `pointer`, `point`, `pixel`, `time`, optional `shift` and `deep` |
-| `move` | `pointer`, `point`, `travel`, optional `shift` |
-| `up` | `pointer`, `point`, `travel`, `time`, optional `shift` |
+| `down` | `pointer`, `point`, `pixel`, `time`, optional `shift`, `deep` and `alt` |
+| `move` | `pointer`, `point`, `travel`, optional `shift` and `alt` |
+| `up` | `pointer`, `point`, `travel`, `time`, optional `shift` and `alt` |
 | `cancel` | `pointer` |
 
-`pointer` identifies one press through its terminal event. `time` is a monotonic timestamp in milliseconds within the presenter. `shift` is Shift and `deep` is Command or Control. An active `viewportGesture` in state reports `pointer`, `kind` (`pending`, `marquee` or `transform`), `marqueeOnDrag` and `dragThreshold` for immediate rectangle feedback. The frame stays pinned to the press. A step that edits the document reports its accepted revision, which the next request uses.
+`pointer` identifies one press through its terminal event. `time` is a monotonic timestamp in milliseconds within the presenter. `shift` is Shift, `deep` is Command or Control, and `alt` is Option or Alt. The presenter can resend the last point when a modifier changes. An active `viewportGesture` reports `pointer`, `kind` (`pending`, `marquee` or `transform`), `marqueeOnDrag` and `dragThreshold` for immediate rectangle feedback. The frame stays pinned to the press. A step that edits the document reports its accepted revision, which the next request uses.
 
-- A resize or rotate handle claims the press immediately. A press that might be a tap or move resolves at release or at four screen pixels of travel. A new scene target selects on press. A tap within the selection narrows it on release, or toggles it with Shift. Dragging a selected body preserves the selection. A single editable layer can move.
+- A resize or rotate handle claims the press immediately. A press that might be a tap or move resolves at release or at four screen pixels of travel. A new scene target selects on press. A tap within the selection narrows it on release, or toggles it with Shift. Dragging the body of an editable selection preserves the selection and moves it together.
 - Scene hover and tap resolve the same authored target. The first tap into nested artwork selects its outer group. Later taps stay at the current focus depth where possible. A second tap on the same artwork within 350 milliseconds and four screen pixels steps one level inward. Command or Control resolves directly to the leaf when the press stays a tap. Shot fallback and unknown coverage follow the point-picking rules.
 - Drag on empty space for a live marquee. Command or Control can start a marquee over artwork. Resize and rotation handles still take priority. Shift adds the current hits to the gesture-start selection, preserving its primary target. Escape restores the gesture-start selection. Marquee selection does not enter undo history.
 
 [Internal interaction design](../engine/hud/README.md) · [CLI regression](../engine/tests/editor_cli.rs)
 
-### Moving, turning and scaling a layer
+### Moving, turning and scaling a selection
 
 A layer is drawn through an affine matrix and written as five values: `position`, `pivot`, `rotation`, `skew` and `scale`. A gesture changes the matrix and the engine writes the values. [The transform](../wg/rfcs/0012-authoring-model.md#decision-1--the-transform) · [Values and reading back](../engine/src/editor/transform.rs) · [Gestures](../engine/src/editor/handles.rs)
 
-**What can be held.** Handles require one selected layer in an artwork XML file, visible at the requested frame, with invertible local and parent transforms. All five transform values must be editable there. Supported keyed position and rotation retain handles. A `held` value disallows handles, for example a text anchor, grouped motion, keyed scale or position tracks the editor cannot rewrite. `handleAt` returns null when no handle is available. A direct `transformLayer` request on an ineligible layer returns `notTransformable`. [Property states](#reading-and-setting-a-value) · [Keyed handle regression](../engine/tests/editor_keys.rs)
+**What can be held.** Each effective member needs visible geometry at the requested frame, invertible local and parent transforms, and editable transform values. Supported keyed position and rotation retain handles. A `held` value disallows handles, for example a text anchor, grouped motion, keyed scale or position tracks the editor cannot rewrite. A selected ancestor already carries its selected descendants within the same occurrence. A selection containing mixed targets, unavailable members, or distinct occurrences that would write overlapping branches of the same artwork stays available for inspection. `handleAt` returns null for such a selection. `transformLayer` and `nudgeSelection` return `notTransformable` if their targets cannot be edited. [Property states](#reading-and-setting-a-value) · [Shared transform regression](../engine/tests/editor_shared_transform.rs)
 
 **What the pointer holds.** Hit regions are measured in logical screen pixels, independently of the visible marks. A comfortable selection uses this priority:
 
 | Where the pointer is | It holds | A drag |
 | --- | --- | --- |
-| Within seven screen pixels of a corner of the layer's box | That corner | Scales both axes about the opposite corner |
+| Within seven screen pixels of a corner of the selection box | That corner | Scales both axes about the opposite corner |
 | Within four screen pixels of a side | That side | Scales one axis about the opposite side |
-| Inside the box | The layer | Moves it |
-| Outside the box, within twenty-two screen pixels of a corner | A turn | Turns the layer about its pivot |
+| Inside the box | The selection | Moves it |
+| Outside the box, within twenty-two screen pixels of a corner | A turn | Turns the selection about its pivot |
 
 On a small selection, the body wins over overlapping corner regions and the sides keep a strip for resize. If either projected edge is shorter than 12 screen pixels, the perimeter controls are hidden and the body remains movable. The handle carries the `angle` it is pulled along on screen, so a host can choose a cursor. The engine draws a square at each available corner. Side and rotation hits are virtual. [Control layout](../engine/hud/src/controls.rs)
 
@@ -144,17 +149,18 @@ On a small selection, the body wins over overlapping corner regions and the side
 **What a step computes.** Every step starts from the text the gesture began with, so the pointer back at its start restores that text exactly.
 
 - A move is a translation by the pointer's travel.
-- A turn is a rotation about the pivot by the angle the pointer has swept. It keeps counting past half a turn.
-- A scale is along the layer's own axes, about the opposite side or corner, so only `scale` and `position` change. A handle pulled through the opposite side mirrors that axis. The scale stops a thousandth short of zero, because the painter cannot draw a flat layer yet.
-- With `constrain`, a move keeps to its longer axis, a turn ends on a multiple of fifteen degrees, and a corner scales both axes alike.
+- A single layer turns about its authored pivot and scales along its own axes. Several layers start from one picture-aligned envelope with a rotation pivot at its center. The members' outlines remain visible as they move with the envelope. The picture-aligned envelope is fitted again when the gesture ends.
+- Resize keeps the opposite side or corner anchored. With Option on a viewport drag, the box center stays anchored. Pulling through the anchor can mirror an axis. The editor holds the last representable shared pose near singular scales.
+- With Shift or `constrain`, a move keeps to its longer axis, a turn ends on a multiple of fifteen degrees, and a side or corner scales both axes alike.
+- Viewport moves align the selection's edges or centers with the picture frame or neighboring bounds within six logical pixels. Resize aligns the held point along its permitted motion. The frame and eligible neighbors are sampled at gesture start and guides show the alignment used. Nudges apply the requested delta exactly up to the editor's existing authored precision. In a focused Electron preview, arrows nudge by one picture pixel and Shift-arrows by ten.
 
-The change is applied in the pixels of the picture, under the layer's parents: `M′ = P⁻¹ · G · P · M`. The values are read back from `M′` with the values before the gesture as a hint. Under a parent scaled unevenly, a turn writes a `skew`.
+Every member receives the same change in picture pixels under its own parent. The new local matrix is `M′ = P⁻¹ · G · P · M`. The adapter reads values back from `M′` using the values from before the gesture. An uneven parent scale can require writing a `skew`.
 
 **What is written.** A gesture writes only changed values, rounded to a hundredth of a pixel or degree or four decimal places for scale. For a constant value, it replaces the value between its quotes or adds a missing attribute after the last attribute. For a supported keyed value, it sets a key at the playhead. The rest of the file stays as written. `scale` uses one number for equal axes and two for different axes.
 
-**State for the host.** `transform` carries the `layer`, the `kind` and `edge` held, the `matrix` from layer pixels to picture pixels when the gesture began, the pointer's `from`, the `center` of a turn, and the `anchor` and `held` points of a scale in layer pixels. With these a host draws the outline under the pointer before the engine has answered a step. The kit does so, and the engine's picture and outline replace it as they arrive.
+**State for the host.** `transform` carries `layer` (the first effective member), optional `layers` for a shared transform, and the `kind`, `edge` and `from` of the press. Its `matrix` projects the press-time box into picture pixels. The box's `anchor`, `held` and `scaleCenter` are in local box units. The turn `center` and the accepted `previewMatrix` are in picture coordinates. For a turn, `rotationStart` gives the starting angle in degrees for Shift increments. A presenter can lead with the outline and the held cursor while waiting for the next accepted pose. When `hasSnapGuides` is true, keep the guide-bearing tile fixed in the picture. Guide-only changes advance `hudVersion`.
 
-While a transform is active, other edits, undo, redo and save answer `gestureActive`. An accepted external reload ends it.
+Finish records all member changes as one undo step. Cancel restores their draft together. While a transform is active, changing the selection or playhead, other edits, undo, redo and save answer `gestureActive`. An accepted external reload ends the gesture and replays the value changes together when the affected targets can still be resolved.
 
 ### Bringing media in
 
@@ -320,7 +326,7 @@ A drag computes every position from the text it began with. Returning to the fir
 
 Apply, undo and redo prepare a candidate and validate the parked frame before installing a revision. A semantic no-op leaves the revision and history alone. The saved track value is read back by a fresh process.
 
-A write checks the accepted disk inputs, then atomically replaces each changed file through a temporary file in the same directory. An edit changes one directive, the rows it moves or the values it names, and preserves surrounding text. Cooperating writers take an advisory lock. Ordinary text editors can still race the final rename. The watcher acknowledges the editor's own write as the new disk baseline. The existing native reload transaction supplies validation and selective invalidation for both external and session edits.
+A write checks the accepted disk inputs, then atomically replaces each changed file through a temporary file in the same directory. A shared edit installs one revision and history entry in the session. If a later file fails during save, the session keeps the successful writes as its new disk baseline and retains the unsaved changes in its draft. An edit changes one directive, the rows it moves or the values it names, and preserves surrounding text. Cooperating writers take an advisory lock. Ordinary text editors can still race the final rename. The watcher acknowledges the editor's own write as the new disk baseline. The existing native reload transaction supplies validation and selective invalidation for both external and session edits.
 
 ### Writing as it goes, beside another writer
 
@@ -334,7 +340,7 @@ By default, the session writes completed edits and accepts external writes. The 
 
 **Finding the layer again.** An edit names a layer by its place among its siblings. An edit from outside can give that place to another layer. So an edit made again, and a history entry made on a changed film, is refused unless a layer of the same kind and name is still at that place. A selection is kept on the same rule, so a selected layer whose own values an agent changed stays selected. An id will replace this when the format writes one.
 
-**History.** An entry for a change to the values of a layer holds the edits that take it back and make it again, beside the film as it was. While nothing has changed outside, an undo puts those files back, byte for byte. After a change from outside the files as they were would take that change away, so they are let go: an undo then makes the earlier value again on the text as it is now, and leaves what came from outside. It makes the earlier value whoever wrote the one it replaces, as Figma's undo does. An entry whose layer is gone answers `stepLost` and leaves history. An entry that has no edits is dropped when a change from outside is read in: a row moved, trimmed or switched, a removed layer and dropped media are still kept as copies of files.
+**History.** An entry for a change to layer values holds the edits for every affected layer, beside the film as it was. While nothing has changed outside, an undo puts those files back, byte for byte. After a change from outside the files as they were would take that change away, so they are let go: an undo then makes the earlier values again on the text as it is now, and leaves what came from outside. It makes the earlier value whoever wrote the one it replaces, as Figma's undo does. An entry whose layer is gone answers `stepLost` and leaves history. Every member of a shared entry must resolve before it is installed. An entry that has no edits is dropped when a change from outside is read in: a row moved, trimmed or switched, a removed layer and dropped media are still kept as copies of files.
 
 **The order is the order of arrival.** No clock is compared. What is on disk is what the last writer left, and the next edit is made on it.
 

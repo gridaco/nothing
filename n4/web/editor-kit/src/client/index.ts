@@ -176,6 +176,8 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
     return false;
   const finite = (item: unknown) => typeof item === 'number' && Number.isFinite(item);
   const pair = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(finite);
+  const affine = (item: unknown) => Array.isArray(item) && item.length === 2 &&
+    item.every(row => Array.isArray(row) && row.length === 3 && row.every(finite));
   const held = (item: unknown) => object(item) && ['move', 'rotate', 'scale'].includes(String(item.kind)) && pair(item.edge);
   const { transform, handle, viewportGesture } = value;
   if (viewportGesture !== undefined && !(object(viewportGesture) &&
@@ -186,8 +188,11 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
   if (handle !== null && !(held(handle) && finite((handle as Record<string, unknown>).angle))) return false;
   if (transform !== null && !(held(transform) && object(transform) && layerRef(transform.layer) &&
       [transform.from, transform.center, transform.anchor, transform.held].every(pair) &&
-      Array.isArray(transform.matrix) && transform.matrix.length === 2 &&
-      transform.matrix.every(row => Array.isArray(row) && row.length === 3 && row.every(finite))))
+      affine(transform.matrix) && (transform.scaleCenter === undefined || pair(transform.scaleCenter)) &&
+      (transform.rotationStart === undefined || finite(transform.rotationStart)) &&
+      (transform.previewMatrix === undefined || affine(transform.previewMatrix)) &&
+      (transform.layers === undefined || Array.isArray(transform.layers) && transform.layers.every(layerRef)) &&
+      (transform.hasSnapGuides === undefined || typeof transform.hasSnapGuides === 'boolean')))
     return false;
   return Array.isArray(selections) && selections.every(editorTarget) &&
     (selections.length === 0 ? selection === null : editorTarget(selection) && sameEditorTarget(selection, selections[0])) &&
@@ -215,6 +220,7 @@ function validateEditorResult(
     case 'updateTransform':
     case 'cancelTransform':
     case 'transformLayer':
+    case 'nudgeSelection':
     case 'viewportInput':
     case 'setProperty':
     case 'setKeyed':

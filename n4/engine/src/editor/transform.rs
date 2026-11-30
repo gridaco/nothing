@@ -36,6 +36,10 @@ impl Affine {
         Self { a, b, c, d, e, f }
     }
 
+    pub(super) fn rows(self) -> [[f64; 3]; 2] {
+        [[self.a, self.c, self.e], [self.b, self.d, self.f]]
+    }
+
     pub fn translation([x, y]: [f64; 2]) -> Self {
         Self {
             e: x,

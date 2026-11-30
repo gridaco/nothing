@@ -110,14 +110,14 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
 - **What a person will expect that no milestone holds.** Each needs a decision before it has a place here.
   - [ ] **A transition between two shots, and the speed of a clip.** E5 and E6 name both as not yet.
   - [ ] **Type a text in the picture, and choose its font and size.** A copy is edited in the inspector. A font and a size are not in the table.
-  - [ ] **Snap to a neighbour.** A shot lands in the nearest gap and a drop on V1 at the nearest cut. Nothing else snaps: a dragged layer to another layer's edge, a slid clip or a dragged key to the playhead or a cut.
+  - [ ] **Snap to a neighbour.** A shot lands in the nearest gap and a drop on V1 at the nearest cut. Viewport drags snap to visible layers and the picture frame. Timeline snapping for slid clips and dragged keys is pending. [Viewport snapping](../../../spec/editor-session.md#moving-turning-and-scaling-a-selection)
   - [ ] **Change several things at once.** "Act on several selected clips" and "Change several layers at once" record the two halves.
   - [ ] **Edit a mask, an effect and a 3D object.** "Edit masks and spatial elements directly" records it.
   - [ ] **Cut, copy and paste, and the keys an editor has for them.** These come with step 3, and their shortcuts are not chosen.
 
 #### E1 · Move, turn and scale a layer in the picture — built
 
-- **A person can** select a layer in the preview, drag it, turn it from just outside a corner, scale it by its sides and corners, and flip it by pulling a handle through. The cursor shows what a press would hold. The outline follows the pointer at once and the picture follows it. Shift constrains each gesture and Escape puts the layer back. One gesture is one undo step. Save writes the artwork file, which changes by the one or two values that moved. [Gestures](../../../spec/editor-session.md#moving-turning-and-scaling-a-layer)
+- **A person can** select layers in the preview, drag them together, turn them from just outside a corner, scale them by the sides and corners of their box, and flip them by pulling a handle through. The cursor shows what a press would hold. Shift constrains each gesture and Escape restores the original pose. One gesture is one undo step. Save writes the edited layer values. [Gestures](../../../spec/editor-session.md#moving-turning-and-scaling-a-selection)
 - **In the file** a layer has `position`, `pivot`, `rotation`, `skew` and `scale`. A position may be a fraction and a scale may be negative. `scale` is one factor or two, and the `scale-x` and `scale-y` attributes are gone. [XML](../../../format/spec/sequence-xml.md#layer-and-group-transforms) · [Converter](../../../format/migrations/convert-transforms.py)
 - **Underneath:**
   - The five values, the matrix made from them and the reading back. [Code and tests](../../../engine/src/editor/transform.rs)

@@ -1,21 +1,29 @@
-//! Moving, turning and scaling a layer by its handles in the picture.
+//! Moving, turning and scaling a selection by its handles in the picture.
 //!
 //! A gesture is a change to the matrix a layer is drawn through. What it writes
 //! is the layer's five values in its artwork file, and only the ones that moved.
 //! A value that is keyed takes the change as a key at the playhead.
 use super::{
     Draft, EditResult, EditorError, EditorSession, EditorState, LayerGeometry, LayerRef, Target,
-    properties::{ValueEdits, edit_at},
+    geometry,
+    properties::{ValueEdits, ValueTransaction, edit_at},
     transform::{Affine, Values},
 };
 use crate::{
     Frame, RevisionChange,
-    model::{Edit, Node, PropertyId, Value},
+    model::{Address, Authored, Edit, Node, PropertyId, Value},
     project::{Drafts, artwork},
 };
-use n4_editor_hud::{ControlKind, TransformBox, TransformCapabilities, TransformControls};
+use n4_editor_hud::{
+    ControlKind, ResizeDrag, SnapGuide, SnapTargets, TransformBox, TransformCapabilities,
+    TransformControls,
+};
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// What a gesture writes: a hundredth of a pixel, a hundredth of a degree and
 /// four decimals of a scale.
@@ -53,6 +61,9 @@ pub struct Handle {
 #[serde(rename_all = "camelCase")]
 pub struct TransformState {
     pub layer: LayerRef,
+    /// Effective transform members, when the gesture targets several layers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<LayerRef>,
     pub kind: HandleKind,
     pub edge: [i8; 2],
     /// Layer pixels to picture pixels when the gesture began: two affine rows.
@@ -61,33 +72,37 @@ pub struct TransformState {
     pub from: [f64; 2],
     /// The point a turn goes about, in picture pixels.
     pub center: [f64; 2],
+    /// The starting angle in degrees used for Shift rotation increments.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rotation_start: Option<f64>,
     /// For a scale, the point that stays and the point held, in layer pixels.
     pub anchor: [f64; 2],
     pub held: [f64; 2],
+    pub scale_center: [f64; 2],
+    /// Picture-space delta accepted for the matching HUD tile.
+    pub preview_matrix: [[f64; 3]; 2],
+    pub has_snap_guides: bool,
 }
 
 pub(super) struct TransformGesture {
     /// The working text when the gesture began. Every step starts from it.
     origin: Draft,
-    subject: Subject,
+    selection: TransformSelection,
     /// The playhead when the gesture began.
-    frame: u32,
+    pub(super) frame: u32,
     /// The angle of the last step, so a turn past half way keeps going.
     turned: f64,
     /// The edits of the last step, which make the gesture so far.
-    latest: Vec<Edit>,
+    latest: Vec<Vec<Edit>>,
+    snap: Option<(SnapTargets, f64)>,
+    pub(super) guides: [Option<SnapGuide>; 2],
     pub(super) state: TransformState,
 }
 
 impl TransformGesture {
     /// What the gesture has done so far, as edits that can be made again.
-    pub(super) fn pending(self) -> Option<ValueEdits> {
-        let Subject {
-            file, layer, node, ..
-        } = self.subject;
-        (!self.latest.is_empty())
-            .then(|| ValueEdits::of(file, &layer, &node, self.latest))
-            .flatten()
+    pub(super) fn pending(self) -> Option<ValueTransaction> {
+        self.selection.history(self.latest)
     }
 }
 
@@ -106,6 +121,29 @@ struct Subject {
     /// The parent's pixels to picture pixels.
     parent: Affine,
     capabilities: TransformCapabilities,
+}
+
+/// The authored subjects that can accept one picture-space change atomically.
+/// A single member keeps its oriented box and its authored pivot.
+struct TransformSelection {
+    members: Vec<Subject>,
+    bounds: TransformBox,
+    rotation_center: [f64; 2],
+    rotation_start: f64,
+    capabilities: TransformCapabilities,
+    shared: bool,
+}
+
+pub(super) struct SelectionChrome {
+    pub envelope: Option<[[f64; 2]; 4]>,
+    pub corners: Option<[[f64; 2]; 4]>,
+}
+
+struct Motion {
+    picture: Affine,
+    local_scale: Option<Affine>,
+    turned: f64,
+    guides: [Option<SnapGuide>; 2],
 }
 
 fn refused(reason: impl Into<String>) -> EditorError {
@@ -206,10 +244,6 @@ impl Subject {
         })
     }
 
-    fn controls(&self, pixel: f64) -> Option<TransformControls> {
-        TransformControls::new(&self.transform_box, self.capabilities, pixel)
-    }
-
     /// An edit for each value that differs from what the layer has at this
     /// frame. A keyed value takes a key there.
     fn changes(&self, next: Values) -> Vec<Edit> {
@@ -236,15 +270,113 @@ impl Subject {
     }
 }
 
-impl EditorSession {
-    /// The selected layer, when it is the one thing selected.
-    fn single_layer(&self) -> Option<&LayerRef> {
-        match self.selections.as_slice() {
-            [Target::Layer { layer }] => Some(layer),
-            _ => None,
-        }
+impl TransformSelection {
+    fn new(members: Vec<Subject>) -> Result<Self, EditorError> {
+        let first = members
+            .first()
+            .ok_or_else(|| refused("select layers to transform"))?;
+        let shared = members.len() > 1;
+        let (bounds, rotation_center, rotation_start) = if shared {
+            let bounds = geometry::picture_bounds(
+                members
+                    .iter()
+                    .flat_map(|subject| subject.transform_box.quad()),
+            )
+            .ok_or_else(|| refused("the selection has no transform bounds"))?;
+            let bounds = TransformBox::new(bounds, Affine::IDENTITY.rows());
+            (bounds, bounds.anchor([0, 0]), 0.)
+        } else {
+            (
+                first.transform_box,
+                first.transform_box.picture_point(first.values.pivot),
+                first.values.rotation,
+            )
+        };
+        let capabilities = members
+            .iter()
+            .fold(TransformCapabilities::FULL, |all, subject| {
+                let next = subject.capabilities;
+                TransformCapabilities {
+                    translate: all.translate && next.translate,
+                    resize: std::array::from_fn(|axis| all.resize[axis] && next.resize[axis]),
+                    rotate: all.rotate && next.rotate,
+                }
+            });
+        Ok(Self {
+            members,
+            bounds,
+            rotation_center,
+            rotation_start,
+            capabilities,
+            shared,
+        })
     }
 
+    fn controls(&self, pixel: f64) -> Option<TransformControls> {
+        TransformControls::new(&self.bounds, self.capabilities, pixel)
+    }
+
+    fn history(&self, changes: Vec<Vec<Edit>>) -> Option<ValueTransaction> {
+        let edits = self
+            .members
+            .iter()
+            .zip(changes)
+            .filter(|(_, edits)| !edits.is_empty())
+            .map(|(subject, edits)| {
+                ValueEdits::of(subject.file.clone(), &subject.layer, &subject.node, edits)
+            })
+            .collect::<Option<Vec<_>>>()?;
+        ValueTransaction::new(edits)
+    }
+
+    fn edits(&self, motion: &Motion, kind: HandleKind) -> Option<Vec<Vec<Edit>>> {
+        if motion.picture == Affine::IDENTITY && motion.local_scale.is_none() {
+            return Some(vec![Vec::new(); self.members.len()]);
+        }
+        self.members
+            .iter()
+            .map(|subject| {
+                if kind == HandleKind::Move {
+                    let back = subject.parent.inverse()?;
+                    let [x, y] = subject.values.position;
+                    let (dx, dy) = (motion.picture.e, motion.picture.f);
+                    let position = [x + back.a * dx + back.c * dy, y + back.b * dx + back.d * dy];
+                    return Some(
+                        subject.changes(Values {
+                            position: rounded(Values {
+                                position,
+                                ..subject.values
+                            })
+                            .position,
+                            ..subject.values
+                        }),
+                    );
+                }
+                let next = if let Some(scale) = motion.local_scale {
+                    subject.values.read(subject.values.matrix().after(scale))
+                } else {
+                    subject.values.edited(motion.picture, subject.parent)?
+                };
+                let mut next = rounded(next);
+                for axis in 0..2 {
+                    let before = subject.values.scale[axis];
+                    if self.shared {
+                        // An unrepresentable shared affine holds the last accepted
+                        // edit rather than clamping members independently.
+                        if next.scale[axis].abs() < before.abs().min(THINNEST) {
+                            return None;
+                        }
+                    } else {
+                        next.scale[axis] = thick(next.scale[axis], before);
+                    }
+                }
+                Some(subject.changes(next))
+            })
+            .collect()
+    }
+}
+
+impl EditorSession {
     fn subject(&self, frame: u32, layer: &LayerRef) -> Result<Subject, EditorError> {
         let (file, node) = self
             .authored_layer(layer)
@@ -252,26 +384,112 @@ impl EditorSession {
         Subject::from_sample(file, node, &self.geometry(frame, layer)?)
     }
 
-    /// The visible knobs of the selected layer, in picture pixels at the
-    /// given view scale.
-    pub(super) fn handle_corners(
+    fn transform_selection(
         &self,
-        selection: &[LayerGeometry],
+        frame: u32,
+        sampled: Option<&[LayerGeometry]>,
+    ) -> Result<TransformSelection, EditorError> {
+        let picked = self
+            .selections
+            .iter()
+            .map(|target| match target {
+                Target::Layer { layer } => Ok(layer),
+                _ => Err(refused("select only artwork layers to transform")),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let keys: HashSet<_> = picked
+            .iter()
+            .map(|layer| (layer.occurrence.as_str(), layer.layers.as_slice()))
+            .collect();
+        let mut files = BTreeMap::<PathBuf, Authored>::new();
+        let mut members = Vec::with_capacity(picked.len());
+        for (index, &layer) in picked.iter().enumerate() {
+            // A selected ancestor already moves the descendants in this occurrence.
+            if (1..layer.layers.len())
+                .any(|len| keys.contains(&(layer.occurrence.as_str(), &layer.layers[..len])))
+            {
+                continue;
+            }
+            let (_, file) = self
+                .artwork_of(layer)
+                .map_err(|error| refused(error.message))?;
+            let art = match files.entry(file.clone()) {
+                std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let bytes = self
+                        .working
+                        .get(&file)
+                        .ok_or_else(|| refused("the artwork file is not part of the edit"))?;
+                    entry.insert(artwork::read(bytes).map_err(EditorError::operation)?)
+                }
+            };
+            let node = art
+                .node(&Address::place(&layer.layers))
+                .cloned()
+                .ok_or_else(|| refused("unknown layer"))?;
+            let resolved;
+            let sample = if let Some(sampled) = sampled {
+                &sampled[index]
+            } else {
+                resolved = self.geometry(frame, layer)?;
+                &resolved
+            };
+            let subject = Subject::from_sample(file, node, sample)?;
+            if subject.capabilities == TransformCapabilities::NONE {
+                return Err(refused("a selected layer does not show at this frame"));
+            }
+            members.push(subject);
+        }
+        // Writes address authored nodes. Two occurrences can name the same
+        // node, or an ancestor and descendant of the same artwork.
+        let mut writes: Vec<_> = members
+            .iter()
+            .map(|subject| (&subject.file, subject.layer.layers.as_slice()))
+            .collect();
+        writes.sort_unstable();
+        if writes
+            .windows(2)
+            .any(|pair| pair[0].0 == pair[1].0 && pair[1].1.starts_with(pair[0].1))
+        {
+            return Err(refused("selected occurrences overlap in the same artwork"));
+        }
+        TransformSelection::new(members)
+    }
+
+    /// The shared envelope and visible knobs in picture pixels.
+    pub(super) fn selection_chrome(
+        &self,
+        frame: u32,
+        sampled: &[LayerGeometry],
         pixel: f64,
-    ) -> Option<[[f64; 2]; 4]> {
-        let [geometry] = selection else {
-            return None;
-        };
-        let (file, node) = self.authored_layer(self.single_layer()?).ok()?;
-        let subject = Subject::from_sample(file, node, geometry).ok()?;
-        subject.controls(pixel)?.corner_marks()
+    ) -> Option<SelectionChrome> {
+        if let Some(gesture) = self
+            .transform
+            .as_ref()
+            .filter(|gesture| gesture.frame == frame && gesture.selection.shared)
+        {
+            let bounds = &gesture.selection.bounds;
+            let pose = Affine::from_rows(gesture.state.preview_matrix)
+                .after(Affine::from_rows(bounds.local_to_picture()));
+            let bounds = TransformBox::new(bounds.local_bounds(), pose.rows());
+            let controls = TransformControls::new(&bounds, gesture.selection.capabilities, pixel);
+            return Some(SelectionChrome {
+                envelope: Some(bounds.quad()),
+                corners: controls.and_then(|controls| controls.corner_marks()),
+            });
+        }
+        let selection = self.transform_selection(frame, Some(sampled)).ok()?;
+        Some(SelectionChrome {
+            envelope: selection.shared.then(|| selection.bounds.quad()),
+            corners: selection
+                .controls(pixel)
+                .and_then(|controls| controls.corner_marks()),
+        })
     }
 
     pub(super) fn can_move_selected(&self, frame: u32) -> bool {
-        self.single_layer().is_some_and(|layer| {
-            self.subject(frame, layer)
-                .is_ok_and(|subject| subject.capabilities.translate)
-        })
+        self.transform_selection(frame, None)
+            .is_ok_and(|selection| selection.capabilities.translate)
     }
 
     /// What the pointer would hold of the selection. `pixel` is the size of
@@ -282,11 +500,11 @@ impl EditorSession {
         point: [f64; 2],
         pixel: Option<f64>,
     ) -> Option<Handle> {
-        let subject = self.subject(frame, self.single_layer()?).ok()?;
+        let selection = self.transform_selection(frame, None).ok()?;
         let pixel = pixel
             .filter(|size| size.is_finite() && *size > 0.)
             .unwrap_or(1.);
-        let control = subject.controls(pixel)?.hit(point)?;
+        let control = selection.controls(pixel)?.hit(point)?;
         let kind = match control.kind {
             ControlKind::Move => HandleKind::Move,
             ControlKind::Rotate => HandleKind::Rotate,
@@ -334,7 +552,7 @@ impl EditorSession {
             self.point_handle();
             return Ok(self.state());
         };
-        self.begin_held_transform(frame, point, pixel, handle)?;
+        self.begin_held_transform(frame, point, pixel, handle, false)?;
         Ok(self.state())
     }
 
@@ -345,39 +563,58 @@ impl EditorSession {
         point: [f64; 2],
         pixel: Option<f64>,
         handle: Handle,
+        snap: bool,
     ) -> Result<(), EditorError> {
         self.no_placement_move()?;
         self.no_transform()?;
         self.frame_in_project(frame)?;
-        let layer = self
-            .single_layer()
-            .ok_or_else(|| refused("select one layer to transform"))?
-            .clone();
-        let subject = self.subject(frame, &layer)?;
+        let selection = self.transform_selection(frame, None)?;
+        let snap = (snap && handle.kind != HandleKind::Rotate).then(|| {
+            (
+                self.snap_targets(frame, &selection.members),
+                pixel.unwrap_or(1.),
+            )
+        });
         if frame != self.frame {
             self.set_playhead(frame)?;
         }
+        self.cancel_marquee();
         self.pointer = Some((frame, point, pixel));
         // The outline of what the pointer passed over would only be in the way.
         self.hover = None;
         let opposite = handle.edge.map(|side| -side);
-        let transform_box = &subject.transform_box;
+        let transform_box = &selection.bounds;
         let state = TransformState {
-            layer,
+            layer: selection.members[0].layer.clone(),
+            layers: if selection.shared {
+                selection
+                    .members
+                    .iter()
+                    .map(|subject| subject.layer.clone())
+                    .collect()
+            } else {
+                Vec::new()
+            },
             kind: handle.kind,
             edge: handle.edge,
             matrix: transform_box.local_to_picture(),
             from: point,
-            center: transform_box.picture_point(subject.values.pivot),
+            center: selection.rotation_center,
+            rotation_start: (handle.kind == HandleKind::Rotate).then_some(selection.rotation_start),
             anchor: transform_box.anchor(opposite),
             held: transform_box.anchor(handle.edge),
+            scale_center: transform_box.anchor([0, 0]),
+            preview_matrix: Affine::IDENTITY.rows(),
+            has_snap_guides: false,
         };
         self.transform = Some(TransformGesture {
             origin: Arc::clone(&self.working),
-            subject,
+            selection,
             frame: self.frame,
             turned: 0.,
             latest: Vec::new(),
+            snap,
+            guides: [None; 2],
             state,
         });
         self.set_handle(Some(handle));
@@ -385,25 +622,80 @@ impl EditorSession {
         Ok(())
     }
 
-    /// The values a gesture gives with the pointer at `point`. With `constrain`
-    /// a move keeps to one axis, a turn stops on every fifteenth degree and a
-    /// corner keeps the shape of the box.
-    fn gesture_values(
+    /// Resolve the frame and neighboring visible bounds once, before the
+    /// moving selection changes the sampled scene.
+    fn snap_targets(&self, frame: u32, moving: &[Subject]) -> SnapTargets {
+        let [width, height] = self.project().size.map(f64::from);
+        let frame_bounds = [0., 0., width, height];
+        let layers = geometry::marquee_hits(
+            self.project(),
+            self.inspection(),
+            self.geometry_assets(),
+            frame,
+            frame_bounds,
+        )
+        .unwrap_or_default();
+        let mut files = BTreeMap::new();
+        let neighbors = layers.iter().filter_map(|layer| {
+            let file = files
+                .entry(layer.occurrence.as_str())
+                .or_insert_with(|| self.artwork_of(layer).ok().map(|(_, file)| file));
+            let affected = moving.iter().any(|subject| {
+                let related = layer.layers.starts_with(&subject.layer.layers)
+                    || subject.layer.layers.starts_with(&layer.layers);
+                related
+                    && (layer.occurrence == subject.layer.occurrence
+                        || file.as_ref() == Some(&subject.file))
+            });
+            (!affected)
+                .then(|| self.geometry(frame, layer).ok()?.visible_bounds())
+                .flatten()
+        });
+        SnapTargets::new(frame_bounds, neighbors)
+    }
+
+    /// Resolve the gesture against its press-time geometry and snap targets.
+    fn gesture_motion(
         gesture: &TransformGesture,
         point: [f64; 2],
         constrain: bool,
-    ) -> Option<(Values, f64)> {
-        let TransformGesture { subject, state, .. } = gesture;
-        let values = subject.values;
+        centered: bool,
+    ) -> Option<Motion> {
+        let TransformGesture {
+            selection, state, ..
+        } = gesture;
+        let snap = gesture
+            .snap
+            .as_ref()
+            .map(|(targets, pixel)| (targets, *pixel));
         let mut turned = gesture.turned;
-        let next = match state.kind {
+        let mut local_scale = None;
+        let mut guides = [None; 2];
+        let delta = [point[0] - state.from[0], point[1] - state.from[1]];
+        if delta == [0.; 2] && state.kind != HandleKind::Rotate {
+            return Some(Motion {
+                picture: Affine::IDENTITY,
+                local_scale,
+                turned,
+                guides,
+            });
+        }
+        let picture = match state.kind {
             HandleKind::Move => {
-                let mut by = [point[0] - state.from[0], point[1] - state.from[1]];
+                let mut by = delta;
+                let mut axes = [true; 2];
                 if constrain {
                     let axis = usize::from(by[0].abs() >= by[1].abs());
                     by[axis] = 0.;
+                    axes[axis] = false;
                 }
-                values.edited(Affine::translation(by), subject.parent)?
+                if let Some((targets, pixel)) = snap.filter(|_| by != [0.; 2]) {
+                    let bounds = geometry::picture_bounds(selection.bounds.quad())?;
+                    let result = targets.translate(bounds, by, axes, pixel);
+                    by = result.delta;
+                    guides = result.guides;
+                }
+                Affine::translation(by)
             }
             HandleKind::Rotate => {
                 let heading = |p: [f64; 2]| {
@@ -415,66 +707,87 @@ impl EditorSession {
                 // On the turn nearest the last step, so a drag past half way keeps going.
                 turned = angle + 360. * ((turned - angle) / 360.).round();
                 let mut by = turned;
-                if constrain {
-                    by = ((values.rotation + by) / 15.).round() * 15. - values.rotation;
+                if constrain && by != 0. {
+                    let start = selection.rotation_start;
+                    by = ((start + by) / 15.).round() * 15. - start;
                 }
-                values.edited(Affine::rotation(by, state.center), subject.parent)?
+                Affine::rotation(by, state.center)
             }
             HandleKind::Scale => {
-                let back = Affine::from_rows(state.matrix).inverse()?;
-                let (now, began) = (back.apply(point), back.apply(state.from));
-                let mut factors = [1.; 2];
+                let resized = ResizeDrag {
+                    matrix: state.matrix,
+                    edge: state.edge,
+                    anchor: state.anchor,
+                    held: state.held,
+                    center: state.scale_center,
+                    bounds: selection.bounds.local_bounds(),
+                }
+                .resize(delta, constrain, centered, snap)?;
+                let mut factors = resized.factors;
                 for axis in 0..2 {
-                    let span = state.held[axis] - state.anchor[axis];
-                    if state.edge[axis] != 0 && span != 0. {
-                        // The pointer keeps the offset from the handle it began with.
-                        let reach =
-                            now[axis] - (began[axis] - state.held[axis]) - state.anchor[axis];
-                        factors[axis] = reach / span;
+                    let scale = if selection.shared {
+                        1.
+                    } else {
+                        selection.members[0].values.scale[axis]
+                    };
+                    let applied = scale * factors[axis];
+                    let clamped = thick(applied, scale);
+                    if clamped != applied {
+                        factors[axis] = clamped / scale;
                     }
                 }
-                if constrain && state.edge[0] != 0 && state.edge[1] != 0 {
-                    let larger = if (factors[0] - 1.).abs() >= (factors[1] - 1.).abs() {
-                        factors[0]
-                    } else {
-                        factors[1]
-                    };
-                    factors = [larger; 2];
+                if factors == resized.factors {
+                    guides = resized.guides;
                 }
-                for axis in 0..2 {
-                    let scale = values.scale[axis];
-                    factors[axis] = thick(scale * factors[axis], scale) / scale;
+                let local = Affine::scale(factors, resized.anchor);
+                if !selection.shared {
+                    // Local scaling preserves the layer's angle and skew.
+                    local_scale = Some(local);
                 }
-                // Along the layer's own axes, so only its scale and place change.
-                let local = values.matrix().after(Affine::scale(factors, state.anchor));
-                values.read(local)
+                let pose = Affine::from_rows(state.matrix);
+                pose.after(local).after(pose.inverse()?)
             }
         };
-        let mut next = rounded(next);
-        for axis in 0..2 {
-            next.scale[axis] = thick(next.scale[axis], values.scale[axis]);
-        }
-        Some((next, turned))
+        picture
+            .rows()
+            .into_iter()
+            .flatten()
+            .all(f64::is_finite)
+            .then_some(Motion {
+                picture,
+                local_scale,
+                turned,
+                guides,
+            })
     }
 
-    /// The draft in which `subject` has the values `next`, and the edits that
-    /// make it from `origin`.
-    fn transformed(
+    /// Write every file in a private draft before the session accepts any
+    /// part of the edit. Edits that share a file are applied together.
+    fn transformed<'a>(
         origin: &Draft,
-        subject: &Subject,
-        next: Values,
-    ) -> Result<(Draft, Vec<Edit>), EditorError> {
-        let changes = subject.changes(next);
-        if changes.is_empty() {
-            return Ok((Arc::clone(origin), changes));
+        changes: impl IntoIterator<Item = (&'a Subject, &'a [Edit])>,
+    ) -> Result<Draft, EditorError> {
+        let mut edits = BTreeMap::<&Path, Vec<Edit>>::new();
+        for (subject, changes) in changes {
+            if !changes.is_empty() {
+                edits
+                    .entry(&subject.file)
+                    .or_default()
+                    .extend_from_slice(changes);
+            }
         }
-        let bytes = origin
-            .get(&subject.file)
-            .ok_or_else(|| refused("the artwork file is not part of the edit"))?;
-        let text = artwork::apply(bytes, &changes).map_err(EditorError::operation)?;
+        if edits.is_empty() {
+            return Ok(Arc::clone(origin));
+        }
         let mut files = Drafts::clone(origin);
-        files.insert(subject.file.clone(), text.into());
-        Ok((Arc::new(files), changes))
+        for (file, edits) in edits {
+            let bytes = origin
+                .get(file)
+                .ok_or_else(|| refused("the artwork file is not part of the edit"))?;
+            let text = artwork::apply(bytes, &edits).map_err(EditorError::operation)?;
+            files.insert(file.to_path_buf(), text.into());
+        }
+        Ok(Arc::new(files))
     }
 
     pub(super) fn update_transform(
@@ -482,7 +795,7 @@ impl EditorSession {
         point: [f64; 2],
         constrain: bool,
     ) -> Result<EditResult, EditorError> {
-        let transition = self.apply_transform_step(point, constrain)?;
+        let transition = self.apply_transform_step(point, constrain, false)?;
         Ok(self.result(transition))
     }
 
@@ -492,6 +805,7 @@ impl EditorSession {
         &mut self,
         point: [f64; 2],
         constrain: bool,
+        centered: bool,
     ) -> Result<Option<(Frame, RevisionChange)>, EditorError> {
         let Some(gesture) = &self.transform else {
             return Err(EditorError::new("noGesture", "no transform is active"));
@@ -499,24 +813,41 @@ impl EditorSession {
         if !point.iter().all(|v| v.is_finite()) {
             return Err(EditorError::new("invalidRequest", "point must be finite"));
         }
-        let Some((next, turned)) = Self::gesture_values(gesture, point, constrain) else {
-            return Err(refused("the layer is flat at this frame"));
+        let Some(motion) = Self::gesture_motion(gesture, point, constrain, centered) else {
+            return Err(refused("the selection is flat at this frame"));
         };
-        let (draft, changes) = Self::transformed(&gesture.origin, &gesture.subject, next)?;
-        if let Some(gesture) = &mut self.transform {
-            gesture.turned = turned;
+        let Some(changes) = gesture.selection.edits(&motion, gesture.state.kind) else {
+            return Ok(None);
+        };
+        let draft = Self::transformed(
+            &gesture.origin,
+            gesture
+                .selection
+                .members
+                .iter()
+                .zip(changes.iter().map(Vec::as_slice)),
+        )?;
+        let transition = (draft != self.working)
+            .then(|| self.install_edit(draft))
+            .transpose()?;
+        let gesture = self
+            .transform
+            .as_mut()
+            .expect("an accepted step keeps its gesture");
+        gesture.turned = motion.turned;
+        if transition.is_some() {
+            gesture.latest = changes;
+            gesture.state.preview_matrix = motion.picture.rows();
+        }
+        if gesture.guides != motion.guides {
+            gesture.guides = motion.guides;
+            gesture.state.has_snap_guides = motion.guides.iter().any(Option::is_some);
+            self.hud_version += 1;
         }
         if let Some((_, at, _)) = &mut self.pointer {
             *at = point;
         }
-        if draft == self.working {
-            return Ok(None);
-        }
-        let transition = self.install_edit(draft)?;
-        if let Some(gesture) = &mut self.transform {
-            gesture.latest = changes;
-        }
-        Ok(Some(transition))
+        Ok(transition)
     }
 
     pub(super) fn finish_transform(&mut self) -> Result<EditorState, EditorError> {
@@ -525,7 +856,7 @@ impl EditorSession {
         };
         if gesture.origin != self.working {
             let origin = Arc::clone(&gesture.origin);
-            self.remember(origin, gesture.pending());
+            self.remember_values(origin, gesture.pending());
         }
         self.reset_viewport_input();
         self.hud_version += 1;
@@ -580,7 +911,8 @@ impl EditorSession {
         for axis in 0..2 {
             next.scale[axis] = thick(next.scale[axis], subject.values.scale[axis]);
         }
-        let (draft, changes) = Self::transformed(&self.working, &subject, next)?;
+        let changes = subject.changes(next);
+        let draft = Self::transformed(&self.working, [(&subject, changes.as_slice())])?;
         if draft == self.working {
             return Ok(self.result(None));
         }
@@ -588,6 +920,54 @@ impl EditorSession {
         let transition = self.install_edit(draft)?;
         let Subject { file, node, .. } = subject;
         self.remember(previous, ValueEdits::of(file, layer, &node, changes));
+        Ok(self.result(Some(transition)))
+    }
+
+    pub(super) fn nudge_selection(
+        &mut self,
+        frame: u32,
+        delta: [f64; 2],
+    ) -> Result<EditResult, EditorError> {
+        self.no_placement_move()?;
+        if self.viewport_gesture.is_some() {
+            return Err(EditorError::new(
+                "gestureActive",
+                "finish or cancel the pointer gesture first",
+            ));
+        }
+        self.frame_in_project(frame)?;
+        if !delta.into_iter().all(f64::is_finite) {
+            return Err(EditorError::new("invalidRequest", "delta must be finite"));
+        }
+        let selection = self.transform_selection(frame, None)?;
+        if !selection.capabilities.translate {
+            return Err(refused("the selection cannot be moved"));
+        }
+        let motion = Motion {
+            picture: Affine::translation(delta),
+            local_scale: None,
+            turned: 0.,
+            guides: [None; 2],
+        };
+        let changes = selection
+            .edits(&motion, HandleKind::Move)
+            .ok_or_else(|| refused("the selection cannot be moved"))?;
+        let draft = Self::transformed(
+            &self.working,
+            selection
+                .members
+                .iter()
+                .zip(changes.iter().map(Vec::as_slice)),
+        )?;
+        if draft == self.working {
+            return Ok(self.result(None));
+        }
+        let before = Arc::clone(&self.working);
+        let previous_frame = std::mem::replace(&mut self.frame, frame);
+        let transition = self
+            .install_edit(draft)
+            .inspect_err(|_| self.frame = previous_frame)?;
+        self.remember_values(before, selection.history(changes));
         Ok(self.result(Some(transition)))
     }
 }
