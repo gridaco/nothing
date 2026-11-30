@@ -4,11 +4,13 @@ on:
     paths:
       - 'n0-format/**'
       - '.github/workflows/check-n0a-vocabulary.yml'
+      - 'third_party/externals/fixtures'
   push:
     branches: [main]
     paths:
       - 'n0-format/**'
       - '.github/workflows/check-n0a-vocabulary.yml'
+      - 'third_party/externals/fixtures'
 
 jobs:
   vocabulary:
@@ -17,4 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 n0-format/tools/vocabulary.py --check
       - run: python3 n0-format/conformance/check_composition.py
+      - name: Set up shared fixtures
+        run: |
+          git submodule update --init --checkout third_party/externals/fixtures
+          bin/check-fixtures
       - run: cargo test --locked -p n0a-preview
