@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import childProcess, { type SpawnOptions } from 'node:child_process';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -10,7 +12,7 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
   const dir = await mkdtemp(join(tmpdir(), 'n4-wire-'));
   try {
     const script = join(dir, 'service.mjs');
-    await writeFile(script, `#!${process.execPath}
+    await writeFile(script, `
       import { createInterface } from 'node:readline';
       import { writeSync } from 'node:fs';
       const doc={sessionId:'test',revision:0,size:[1,1],protocol:5,waveforms:{},
@@ -20,7 +22,7 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
         function send(fields) { console.log(JSON.stringify({ id,ok:true,...fields })); }
         ${body}
       }
-    `, { mode: 0o700 });
+    `);
     await run(script);
   } finally { await rm(dir, { recursive:true, force:true }); }
 }
@@ -112,7 +114,7 @@ test('occurrence evidence must address a unique current row within its half-open
   });
 });
 
-test('editable host validates transition state and HUD bounds before presenting pixels', async () => {
+test('editable host validates transition state and HUD bounds before presenting pixels', async t => {
   await fake(`
     doc.editable = process.argv[2] === '--editor';
     if (op === 'inspect') send(doc);
@@ -133,7 +135,18 @@ test('editable host validates transition state and HUD bounds before presenting 
     }
     if (op === 'close') { send({}); break; }
   `, async path => {
-    const session = await NativeSession.open(path, 'fixture', undefined, {editor:true});
+    // Run the fixture through Node while exercising the client's real editor arguments and pipes.
+    const spawn = childProcess.spawn;
+    const launcher = t.mock.method(childProcess, 'spawn', (executable: string, args: string[], options: SpawnOptions) => {
+      assert.equal(executable, process.execPath);
+      assert.deepEqual(args, ['--editor', 'fixture']);
+      return spawn(executable, [path, ...args], options);
+    });
+    syncBuiltinESMExports();
+    const session = await NativeSession.open(process.execPath, 'fixture', undefined, {editor:true}).finally(() => {
+      launcher.mock.restore();
+      syncBuiltinESMExports();
+    });
     try {
       await assert.rejects(session.editor({op:'undo',revision:0}), /editor result/);
       assert.equal(session.document.revision, 0);
