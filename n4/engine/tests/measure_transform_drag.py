@@ -233,7 +233,7 @@ def drag_trace(editor, workload, distances, quad, source):
         ack_ms = elapsed_ms(began)
         transform = moved["transform"]
         assert transform and transform["kind"] == "move", transform
-        assert not moved["canUndo"], "a held gesture entered history"
+        assert moved["canUndo"] == down["canUndo"], "a held gesture changed undo availability"
         sequence = transform.get("sequence")
         if sequence is not None:
             assert editor.revision == revision, moved
@@ -285,9 +285,8 @@ def run_trace(engine, workload, directory, mode, distances):
         committed = source.read_bytes()
         assert committed != original, "the artwork did not change"
         if mode == "drag":
-            undo = state(editor.ask("undo"))
-            assert not undo["canUndo"], "the drag created more than one undo entry"
-            assert source.read_bytes() == original, "undo did not restore the artwork"
+            editor.ask("undo")
+            assert source.read_bytes() == original, "one undo did not restore the artwork"
             assert picture_digest(editor.sample(points)) == warm_picture
             editor.ask("redo")
             assert source.read_bytes() == committed, "redo did not restore the final artwork"

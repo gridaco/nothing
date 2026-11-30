@@ -1,7 +1,7 @@
 // Run from the repository root with pnpm exec electron hosts/electron/test/electron-editor.cjs.
 // Real input in the harness: a switch on every overlay and sound lane, Space with a button
 // focused, a near miss on a hairline, zoom about the pointer with an outline that keeps its
-// width, a marquee in the preview and in the timeline, and which changes are pointed out.
+// width, marquee selection and undo, and which changes are pointed out.
 const { app } = require('electron');
 const assert = require('node:assert/strict');
 const { writeFileSync, mkdtempSync, cpSync, readFileSync, rmSync } = require('node:fs');
@@ -147,17 +147,29 @@ async function run(win) {
   await steady('fitted again, the outline is not as wide as it should be');
 
   // Preview marquee from the black beside the picture.
+  const stateQuery = "window.n4Viewer.editor({op:'getState'}).then(reply => reply.result)";
+  const beforeMarquee = await js(stateQuery);
   wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
   const box = pane;
   const from = { x: Math.round(box.x + 40), y: Math.round(box.y + 60) };
   const to = { x: Math.round(box.x + box.w * 0.45), y: Math.round(box.y + box.h * 0.8) };
   wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...from });
+  wc.sendInputEvent({ type: 'mouseMove', x: to.x, y: Math.round((from.y + to.y) / 2), modifiers: ['leftButtonDown'] });
   wc.sendInputEvent({ type: 'mouseMove', ...to, modifiers: ['leftButtonDown'] });
   await delay(250);
   const band = await js(`(() => { const b = [...document.querySelectorAll('[data-role=marquee]')].find(e => e.style.display === 'block'); if (!b) return null; const r = b.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); })()`);
   assert.deepEqual(band, [from.x, from.y, to.x, to.y]);
   wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...to });
-  await delay(500);
+  await waitFor(`${stateQuery}.then(state => !state.marquee && state.selections.length > 1)`, 'the marquee did not select several layers');
+  const afterMarquee = await js(stateQuery);
+  const matches = selections => `${stateQuery}.then(state => JSON.stringify(state.selections) === ${JSON.stringify(JSON.stringify(selections))})`;
+  await js(role('undo') + '.click()');
+  await waitFor(matches(beforeMarquee.selections), 'one undo did not restore the selection before the marquee');
+  assert.equal((await js(stateQuery)).revision, beforeMarquee.revision, 'undoing a marquee changed the document revision');
+  await waitFor(`!${role('redo')}.disabled`, 'marquee redo not ready');
+  await js(role('redo') + '.click()');
+  await waitFor(matches(afterMarquee.selections), 'redo did not restore the ordered marquee selection');
+  assert.equal((await js(stateQuery)).revision, beforeMarquee.revision, 'redoing a marquee changed the document revision');
 
   // Timeline marquee over the empty right part of the top lanes down to the sound.
   const plot = await js(`(() => { const b = ${role('timeline')}.getBoundingClientRect(); return { x: b.x, y: b.y, w: b.width, h: b.height }; })()`);
@@ -188,7 +200,7 @@ async function run(win) {
   // A change from outside is still pointed out.
   writeFileSync(join(film, 'survey.xml'), readFileSync(join(film, 'survey.xml'), 'utf8').replace('SIGNAL', 'SIGNAL '));
   await waitFor('(window.__flashes || 0) > 0', 'an outside change was not pointed out');
-  console.log('Every overlay and sound lane has a switch, Space plays from a focused button, a near miss points at a hairline, the preview zooms about the pointer and its outline keeps its width, both marquees follow the pointer, and only an outside change is pointed out.');
+  console.log('Every overlay and sound lane has a switch, Space plays from a focused button, a near miss points at a hairline, the preview zooms about the pointer and its outline keeps its width, both marquees follow the pointer, one undo takes back the preview marquee, and only an outside change is pointed out.');
   app.exit(0);
 }
 app.once('browser-window-created', (_, win) => win.webContents.once('did-finish-load', () => run(win).catch(e => { console.error(e); app.exit(1); })));

@@ -2,7 +2,7 @@
 
 use super::{
     EditResult, EditorError, EditorSession, Handle, HandleKind, Target, geometry, screen_pixel,
-    selection::{self, TargetMode},
+    selection::{self, Bookmark, TargetMode},
 };
 use n4_editor_hud::intent::{self, ControlHit, Drag, SceneHit, Select};
 use serde::{Deserialize, Serialize};
@@ -74,18 +74,14 @@ pub(super) struct Gesture {
     pointer: u32,
     frame: u32,
     revision: u64,
+    pub(super) selection_before: Bookmark,
     mode: Mode,
 }
 
 enum Mode {
     Pending(Pending),
-    Marquee {
-        baseline: Vec<Target>,
-        additive: bool,
-    },
-    Transform {
-        last: Sample,
-    },
+    Marquee { additive: bool },
+    Transform { last: Sample },
     HeldSelection,
 }
 
@@ -105,7 +101,7 @@ struct Pending {
 
 enum PendingDrag {
     Move,
-    Marquee(Vec<Target>),
+    Marquee,
     KeepSelection,
 }
 
@@ -146,17 +142,10 @@ impl Gesture {
             marquee_on_drag: matches!(
                 self.mode,
                 Mode::Pending(Pending {
-                    drag: PendingDrag::Marquee(_),
+                    drag: PendingDrag::Marquee,
                     ..
                 }) | Mode::Marquee { .. }
             ),
-        }
-    }
-
-    pub(super) fn marquee_baseline(&self) -> Option<&[Target]> {
-        match &self.mode {
-            Mode::Marquee { baseline, .. } => Some(baseline),
-            _ => None,
         }
     }
 }
@@ -247,11 +236,10 @@ impl EditorSession {
                         .take()
                         .expect("matched viewport gesture");
                     self.hud_version += 1;
-                    match gesture.mode {
-                        Mode::Marquee { baseline, .. } => self.change_selection(baseline),
-                        Mode::Transform { .. } => return self.cancel_transform(),
-                        _ => {}
+                    if matches!(gesture.mode, Mode::Transform { .. }) {
+                        return self.cancel_transform();
                     }
+                    self.restore_selection(&gesture.selection_before);
                 }
             }
             Input::Hover {
@@ -283,8 +271,9 @@ impl EditorSession {
         self.change_measurement(None);
         if let Some(gesture) = self.viewport_gesture.take() {
             self.hud_version += 1;
-            if let Mode::Marquee { baseline, .. } = gesture.mode {
-                self.change_selection(baseline);
+            // Once a transform takes over, it owns selection restore on cancel.
+            if !matches!(gesture.mode, Mode::Transform { .. }) {
+                self.restore_selection(&gesture.selection_before);
             }
         }
         self.viewport_tap = None;
@@ -398,6 +387,7 @@ impl EditorSession {
         self.no_transform()?;
         self.cancel_marquee();
         self.change_measurement(None);
+        let selection_before = self.selection_bookmark();
         self.pointer = Some((frame, point, Some(pixel)));
         let handle = self.handle_at(frame, point, Some(pixel));
         let control = match &handle {
@@ -415,6 +405,7 @@ impl EditorSession {
                 Some(pixel),
                 handle.expect("real handle"),
                 true,
+                selection_before.clone(),
             )?;
             Mode::Transform {
                 last: Sample { point, shift, alt },
@@ -446,9 +437,6 @@ impl EditorSession {
                 None => SceneHit::Empty,
             };
             let decision = intent::press(control, scene, shift, deep, double);
-            let baseline = (decision.select == Select::OnPress
-                && decision.drag == Drag::MoveOrMarquee)
-                .then(|| self.selections.clone());
             if decision.select == Select::OnPress {
                 self.change_selection(selection::tap_selection(
                     &self.selections,
@@ -461,9 +449,7 @@ impl EditorSession {
                     PendingDrag::Move
                 }
                 Drag::Move => PendingDrag::KeepSelection,
-                Drag::Marquee | Drag::MoveOrMarquee => {
-                    PendingDrag::Marquee(baseline.unwrap_or_else(|| self.selections.clone()))
-                }
+                Drag::Marquee | Drag::MoveOrMarquee => PendingDrag::Marquee,
                 Drag::Handle => unreachable!("real handles were handled first"),
             };
             Mode::Pending(Pending {
@@ -485,6 +471,7 @@ impl EditorSession {
             pointer,
             frame,
             revision,
+            selection_before,
             mode,
         });
         self.hud_version += 1;
@@ -513,6 +500,7 @@ impl EditorSession {
             if travel < intent::DRAG_THRESHOLD {
                 let feedback = if let Some(time) = released {
                     let feedback = self.viewport_click(pending, revision, frame, time);
+                    self.remember_selection(gesture.selection_before);
                     self.hud_version += 1;
                     feedback
                 } else {
@@ -531,13 +519,17 @@ impl EditorSession {
                         edge: [0, 0],
                         angle: 0.,
                     };
-                    self.begin_held_transform(
+                    if let Err(error) = self.begin_held_transform(
                         frame,
                         pending.start,
                         Some(pending.pixel),
                         handle,
                         true,
-                    )?;
+                        gesture.selection_before.clone(),
+                    ) {
+                        self.restore_selection(&gesture.selection_before);
+                        return Err(error);
+                    }
                     Mode::Transform {
                         last: Sample {
                             point: pending.start,
@@ -546,10 +538,9 @@ impl EditorSession {
                         },
                     }
                 }
-                PendingDrag::Marquee(baseline) => {
+                PendingDrag::Marquee => {
                     self.begin_marquee(frame, pending.start, Some(0.), None)?;
                     Mode::Marquee {
-                        baseline,
                         additive: pending.shift,
                     }
                 }
@@ -572,8 +563,8 @@ impl EditorSession {
                 }
                 apply(sample)
             }
-            Mode::Marquee { baseline, additive } => {
-                self.viewport_marquee(sample.point, baseline, *additive)
+            Mode::Marquee { additive } => {
+                self.viewport_marquee(sample.point, &gesture.selection_before.targets, *additive)
             }
             _ => Ok(()),
         };
@@ -589,10 +580,14 @@ impl EditorSession {
                 }
                 Mode::Marquee { .. } => {
                     self.cancel_marquee();
-                    step?;
+                    if let Err(error) = step {
+                        self.restore_selection(&gesture.selection_before);
+                        return Err(error);
+                    }
                 }
                 _ => {}
             }
+            self.remember_selection(gesture.selection_before);
             self.hud_version += 1;
         } else {
             if gesture.state().kind != before {

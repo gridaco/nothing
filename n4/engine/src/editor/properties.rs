@@ -4,7 +4,7 @@
 //! each. A value is set by name. Neither side knows how the file spells it:
 //! the editor asks the format for the layer and hands it an edit.
 use super::{
-    Draft, EditResult, EditorError, EditorSession, LayerRef, Target,
+    Bookmark, Draft, EditResult, EditorError, EditorSession, LayerRef, Target,
     geometry::{self, LayerClock},
 };
 // TODO(editor): Make rows, a removed layer and a dropped file edits too, so
@@ -591,9 +591,13 @@ impl EditorSession {
         if draft == self.working {
             return Ok(self.result(None));
         }
-        let previous = Arc::clone(&self.working);
+        let (previous, selection) = self.edit_baseline();
         let transition = self.install_value_edit(draft, &file, layer, property.id)?;
-        self.remember(previous, ValueEdits::of(file, layer, &node, vec![edit]));
+        self.remember(
+            previous,
+            selection,
+            ValueEdits::of(file, layer, &node, vec![edit]),
+        );
         Ok(self.result(Some(transition)))
     }
 
@@ -749,6 +753,7 @@ impl EditorSession {
         wire: &Json,
         continues: bool,
         frame: u32,
+        selection_before: Option<Bookmark>,
     ) -> Result<EditResult, EditorError> {
         self.frame_in_project(frame)?;
         let Some(property) = property_named(name) else {
@@ -825,6 +830,10 @@ impl EditorSession {
             Some(run) => (Arc::clone(&run.origin), run.began.clone()),
             None => (Arc::clone(&self.working), began),
         };
+        self.reset_viewport_input();
+        let selection = run
+            .is_none()
+            .then(|| selection_before.unwrap_or_else(|| self.selection_bookmark()));
         let transition = match self.install_value_edit(draft, &file, &layer, property.id) {
             Ok(transition) => transition,
             Err(error) => {
@@ -832,17 +841,19 @@ impl EditorSession {
                 return Err(error);
             }
         };
-        if run.is_none() {
+        if let Some(selection) = selection {
             let values = made.and_then(|edit| ValueEdits::of(file, &layer, &node, vec![edit]));
-            self.remember(Arc::clone(&origin), values);
+            self.remember(Arc::clone(&origin), selection, values);
         } else if self.working == origin {
             // The run came back to where it began, so it left nothing to undo.
-            if self.undo.last().and_then(|step| step.files.as_ref()) == Some(&origin) {
-                self.undo.pop();
-            }
+            self.history
+                .take_last_document_if(|step| step.files.as_ref() == Some(&origin));
             return Ok(self.result(Some(transition)));
         } else if let Some(edit) = made
-            && let Some(values) = self.undo.last_mut().and_then(|step| step.values.as_mut())
+            && let Some(values) = self
+                .history
+                .last_document_mut()
+                .and_then(|step| step.values.as_mut())
         {
             // The entry of the run makes the value the run has come to.
             values.advance_scrub(edit);

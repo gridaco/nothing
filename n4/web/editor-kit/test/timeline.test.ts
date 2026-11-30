@@ -95,7 +95,10 @@ test('projects the native pick and track state through the timeline without acce
   c.selectRow(picked.id);
   assert.deepEqual(selections, [selected]);
   const first = picture.clips[0];
-  c.pointerDown((first.right + first.x) / 2, picture.top + 4);
+  const x = (first.right + first.x) / 2, y = picture.top + 4;
+  c.pointerDown(x, y);
+  assert.deepEqual(selections, [selected]);
+  c.pointerUp(x, y);
   assert.deepEqual(selections.at(-1), { kind: 'placement', occurrence: 'V1:card@0' });
   assert.equal(c.layout().rows.find(row => row.id === 'lane/V1')!.clips[1].selected, true);
   c.toggleTrack('lane/V2');
@@ -120,17 +123,19 @@ test('a key of the selected layer is drawn under its clip and follows the pointe
   snapshot.definitions.card.layers = [{ ...snapshot.definitions.card.layers[0]!, authoredPath: [0], tracks: [] }];
   const layer = { occurrence: 'V1:card@100', layers: [0] };
   const selected: EditorTarget = { kind: 'layer', ...layer };
+  const other: EditorTarget = { kind: 'layer', occurrence: 'V1:card@0', layers: [0] };
   const state: EditorState = {
     sessionId: 'session', revision: 3, hudVersion: 4, frame: 111, scope: 'root',
-    selection: selected, selections: [selected], selectionSource: null, hud: null, marquee: null, hover: null,
+    selection: selected, selections: [selected, other], selectionSource: null, hud: null, marquee: null, hover: null,
     placementMove: null, transform: null, handle: null, tracks: [],
     dirty: false, conflict: false, canUndo: false, canRedo: false,
   };
   const moves: [string, number, number][] = [];
+  const selections: (EditorTarget | EditorTarget[])[] = [];
   let moved = () => {};
   const seeks: SeekIntent[] = [];
   const c = new TimelineController(snapshot, seek => seeks.push(seek), undefined, {
-    select() {}, enterScope() {}, setTrackEnabled() {},
+    select: target => selections.push(target), enterScope() {}, setTrackEnabled() {},
     beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
     moveKey(_, property, frame, to) {
       moves.push([property, frame, to]);
@@ -166,6 +171,7 @@ test('a key of the selected layer is drawn under its clip and follows the pointe
   // Let go, the engine is asked once and the mark stays until the keys arrive.
   c.pointerUp(mark.x + 6 * frame, y);
   assert.deepEqual(moves, [['position', 120, 126]]);
+  assert.deepEqual(selections, []);
   assert.ok(!c.dragging);
   assert.equal(tracks()[0]!.keys[1]!.x, c.frameToX(126));
   c.setLayerKeys([{ layer, properties: [{ name: 'position', label: 'Position', frames: [110, 126] }] }]);
@@ -177,18 +183,24 @@ test('a key of the selected layer is drawn under its clip and follows the pointe
   const again = tracks()[0]!.keys[0]!;
   c.pointerDown(again.x, y);
   c.pointerMove(again.x + 8 * frame, y);
-  c.cancelDrag();
+  assert.equal(c.keyboard('Escape'), true);
   c.pointerUp();
   assert.equal(tracks()[0]!.keys[0]!.x, c.frameToX(110));
   assert.equal(moves.length, 1);
+  assert.deepEqual(selections, []);
   c.pointerDown(again.x + 200, bodyTop + 4);
   c.pointerUp(again.x + 200, bodyTop + 4);
   assert.equal(c.heldKey, null);
-  // A key that is gone is held no more.
+  // A completed tap narrows the layer selection.
   c.pointerDown(tracks()[0]!.keys[0]!.x, y);
+  assert.deepEqual(selections, []);
   c.pointerUp(tracks()[0]!.keys[0]!.x, y);
+  assert.deepEqual(selections, [selected]);
   const held = () => c.heldKey;
   assert.equal(held()?.frame, 110);
+  // The layer can leave the selection before the host receives its new key list.
+  c.setEditorState({ ...state, hudVersion: 5, selection: other, selections: [other] });
+  assert.equal(c.heldKey, null);
   c.setLayerKeys([]);
   assert.equal(c.heldKey, null);
   assert.equal(tracks().length, 0);
@@ -286,7 +298,7 @@ test('a pressed overlay or sound clip follows the pointer at once and settles on
   });
   c.resize(810, 360);
   c.setEditorState(state);
-  const take = () => calls.splice(0).filter(([name]) => name !== 'select');
+  const take = () => calls.splice(0);
   const row = (track: string) => c.layout().rows.find(item => item.id === 'lane/' + track)!;
   const lane = (track: string) => row(track).top + 4;
   // The clip in the hand is painted last. Find the first badge by position.
@@ -297,11 +309,12 @@ test('a pressed overlay or sound clip follows the pointer at once and settles on
 
   // A click selects and parks without starting an edit.
   c.pointerDown(grab, lane('V2'));
-  assert.deepEqual(calls, [['select', { kind: 'placement', occurrence: 'V2:badge@20' }]]);
+  assert.deepEqual(calls, []);
   assert.equal(c.dragging, true);
   c.pointerMove(grab + 3);
-  c.pointerUp(grab + 3);
-  assert.deepEqual([take(), c.dragging, c.moving, c.cursor, badge().shift], [[], false, false, 30, undefined]);
+  c.pointerUp(grab + 3, lane('V2'));
+  assert.deepEqual(take(), [['select', { kind: 'placement', occurrence: 'V2:badge@20' }]]);
+  assert.deepEqual([c.dragging, c.moving, c.cursor, badge().shift], [false, false, 30, undefined]);
 
   // The clip is drawn under the pointer before the engine has answered anything.
   c.pointerDown(grab, lane('V2'));
@@ -410,7 +423,7 @@ test('the end of an overlay or sound is a handle that trims it under the pointer
   });
   c.resize(810, 360);
   c.setEditorState(state);
-  const take = () => calls.splice(0).filter(([name]) => name !== 'select');
+  const take = () => calls.splice(0);
   const row = () => c.layout().rows.find(item => item.id === 'lane/V2')!;
   const y = row().top + 4;
   const badge = () => row().clips.toSorted((a, b) => a.x - b.x)[0];
@@ -422,9 +435,26 @@ test('the end of an overlay or sound is a handle that trims it under the pointer
   assert.equal(c.hitTest(c.frameToX(60) - 10, y)?.kind, 'clip');
   assert.equal(c.hitTest(c.frameToX(50) - 3, c.layout().rows[0].top + 4)?.kind, 'clip');
 
-  // Pressing the handle selects without moving the playhead. The edge then follows the pointer.
+  // A click on the handle selects without moving the playhead.
   c.pointerDown(edge, y);
-  assert.deepEqual([calls.splice(0), seeks, c.cursor], [[['select', { kind: 'placement', occurrence: 'V2:badge@20' }]], [], 5]);
+  assert.deepEqual(take(), []);
+  c.pointerUp(edge, y);
+  assert.deepEqual([take(), seeks, c.cursor], [[['select', { kind: 'placement', occurrence: 'V2:badge@20' }]], [], 5]);
+  // A small tap spanning the grip boundary still selects the same clip.
+  const grip = c.frameToX(60) - 5, body = grip - 2;
+  assert.equal(c.hitTest(grip, y)?.kind, 'edge');
+  assert.equal(c.hitTest(body, y)?.kind, 'clip');
+  c.pointerDown(grip, y);
+  c.pointerUp(body, y);
+  assert.deepEqual(take(), [['select', { kind: 'placement', occurrence: 'V2:badge@20' }]]);
+  // Escape disarms the press even before the pointer crosses the drag threshold.
+  c.pointerDown(edge, y);
+  c.keyboard('Escape');
+  c.pointerMove(edge - 40, y);
+  c.pointerUp(edge - 40, y);
+  assert.deepEqual(take(), []);
+  // The edge then follows the pointer as one trim.
+  c.pointerDown(edge, y);
   c.pointerMove(edge - 40);
   assert.deepEqual([take(), c.trimming, end(), badge().grow, c.cursor],
     [[['begin', 'V2:badge@20', 'end', 'trim'], ['update', { end: 50 }]], true, 50, -10, 49]);

@@ -186,7 +186,7 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
     assert_eq!(state["frame"], 2);
     assert_eq!(state["selection"], selected);
     assert_eq!(state["revision"], *revision);
-    assert_eq!(state["canUndo"], false);
+    assert_eq!(state["canUndo"], true);
     let geometry = client.run(json!({
         "op":"layerGeometry", "revision":revision, "frame":2, "layer":first["hits"][0]
     }))?;
@@ -216,7 +216,7 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
     );
     assert_eq!(finished["selection"], selected);
     assert_eq!(finished["revision"], *revision);
-    assert_eq!(finished["canUndo"], false);
+    assert_eq!(finished["canUndo"], true);
     client.run(json!({"op":"beginMarquee","revision":revision,"frame":2,"point":[0,0]}))?;
     client.run(json!({"op":"updateMarquee","revision":revision,"point":[30,24]}))?;
     let cancelled = client.run(json!({"op":"cancelMarquee","revision":revision}))?;
@@ -258,7 +258,12 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
         json!([{"kind":"layer","occurrence":"V1:plate@0","layers":[0]}])
     );
 
-    let undone = client.run(json!({"op":"undo","revision":disabled["state"]["revision"]}))?;
+    let selection_undo = client.run(json!({"op":"undo","revision":revision}))?;
+    assert_eq!(selection_undo["state"]["revision"], *revision);
+    assert_eq!(selection_undo["state"]["selection"], selected);
+    assert_eq!(selection_undo["change"], Value::Null);
+    assert_eq!(client.pixel(2)?, json!([255, 0, 0, 255]));
+    let undone = client.run(json!({"op":"undo","revision":revision}))?;
     assert_eq!(undone["state"]["dirty"], false);
     assert_eq!(client.pixel(2)?, json!([0, 255, 0, 255]));
     let redone = client.run(json!({"op":"redo","revision":undone["state"]["revision"]}))?;
@@ -356,6 +361,8 @@ const VIEWPORT_CARD: &str = r##"<sequence background="#102030">
   <rect name="Tiny" position="210 20" width="8" height="8" fill="#00ff00"/>
 </sequence>
 "##;
+const VIEWPORT_BADGE: &str =
+    r##"<sequence><rect x="8" y="8" width="10" height="10" fill="#111111"/></sequence>"##;
 
 fn viewport_film() -> Result<tempfile::TempDir> {
     let folder = tempfile::tempdir()?;
@@ -409,6 +416,159 @@ fn selected_layers(state: &Value) -> Vec<Value> {
 }
 
 #[test]
+fn selection_history_preserves_order_and_document_redo() -> Result<()> {
+    let film = viewport_film()?;
+    let mut client = Client::open(film.path())?;
+    let artwork = film.path().join("card.xml");
+    let layer = |index| json!({"kind":"layer", "occurrence":"V1:card@0", "layers":[index]});
+    let initial = client.state()?;
+    let revision = &initial["revision"];
+    let targets = json!([layer(2), layer(0)]);
+    for _ in 0..2 {
+        client.run(json!({"op":"select", "revision":revision, "targets":targets}))?;
+    }
+
+    client.run(json!({"op":"seek", "frame":7}))?;
+    let cleared = client.run(json!({"op":"undo", "revision":revision}))?;
+    assert_eq!(cleared["state"]["selections"], json!([]));
+    assert_eq!(cleared["state"]["canUndo"], false);
+    assert_eq!(cleared["state"]["revision"], *revision);
+    assert_eq!(cleared["state"]["frame"], 7);
+    assert_eq!(cleared["state"]["dirty"], false);
+    assert_eq!(cleared["change"], Value::Null);
+    let restored = client.run(json!({"op":"redo", "revision":revision}))?;
+    assert_eq!(restored["state"]["selections"], targets);
+    assert_eq!(restored["state"]["selection"], layer(2));
+    assert_eq!(restored["state"]["revision"], *revision);
+    assert_eq!(restored["state"]["frame"], 7);
+    assert_eq!(restored["change"], Value::Null);
+    assert_eq!(fs::read_to_string(&artwork)?, VIEWPORT_CARD);
+
+    let removed = client.run(json!({"op":"remove", "revision":revision}))?;
+    assert_eq!(removed["state"]["selections"], json!([]));
+    let undone = client.run(json!({"op":"undo", "revision":removed["state"]["revision"]}))?;
+    assert_eq!(undone["state"]["selections"], targets);
+    assert_eq!(fs::read_to_string(&artwork)?, VIEWPORT_CARD);
+    let revision = &undone["state"]["revision"];
+    client.run(json!({"op":"undo", "revision":revision}))?;
+    let picked = client.run(json!({"op":"select", "revision":revision, "target":layer(1)}))?;
+    assert_eq!(picked["canRedo"], true);
+    let redone = client.run(json!({"op":"redo", "revision":revision}))?;
+    assert_eq!(redone["state"]["canRedo"], false);
+    assert_eq!(redone["state"]["selections"], json!([]));
+    assert!(redone["change"].is_object(), "redo must reach the deletion");
+    let remaining = fs::read_to_string(&artwork)?;
+    assert!(remaining.contains("Outer"));
+    assert!(!remaining.contains("First"));
+    assert!(!remaining.contains("Tiny"));
+    client.close()
+}
+
+#[test]
+fn a_document_edit_uses_the_selection_from_before_an_interrupted_press() -> Result<()> {
+    let film = viewport_film()?;
+    let mut client = Client::open(film.path())?;
+    let selected = viewport_tap(&mut client, 1, [35, 35], 0, false, false)?;
+    assert_eq!(selected_layers(&selected), [json!([0])]);
+
+    let down = viewport(
+        &mut client,
+        "down",
+        json!({"pointer":2,"point":[214,24],"time":500,"pixel":1}),
+    )?;
+    assert_eq!(selected_layers(&down), [json!([2])]);
+    let edit = client.run(json!({
+        "op":"setProperty", "revision":down["revision"], "property":"fill", "value":"#ffffff",
+        "layer":{"occurrence":"V1:card@0","layers":[0]}
+    }))?;
+    assert_eq!(edit["state"]["viewportGesture"], Value::Null);
+    assert_eq!(edit["state"]["selections"], selected["selections"]);
+    let undone = client.run(json!({"op":"undo", "revision":edit["state"]["revision"]}))?;
+    assert_eq!(undone["state"]["selections"], selected["selections"]);
+
+    let down = viewport(
+        &mut client,
+        "down",
+        json!({"pointer":3,"point":[214,24],"time":1000,"pixel":1}),
+    )?;
+    let removed = client.run(json!({"op":"remove", "revision":down["revision"]}))?;
+    assert_eq!(removed["state"]["selections"], json!([]));
+    let artwork = fs::read_to_string(film.path().join("card.xml"))?;
+    assert!(!artwork.contains("First"));
+    assert!(artwork.contains("Tiny"));
+    let undone = client.run(json!({"op":"undo", "revision":removed["state"]["revision"]}))?;
+    assert_eq!(undone["state"]["selections"], selected["selections"]);
+    client.close()
+}
+
+#[test]
+fn a_media_drop_restores_selection_on_both_sides_of_history() -> Result<()> {
+    let film = viewport_film()?;
+    fs::write(film.path().join("badge.xml"), VIEWPORT_BADGE)?;
+    let mut client = Client::open(film.path())?;
+    let master = film.path().join("composition.n4");
+    let initial = client.state()?;
+    let revision = &initial["revision"];
+    let card = json!({"kind":"placement", "occurrence":"V1:card@0"});
+    client.run(json!({"op":"select", "revision":revision, "target":card}))?;
+    let drop = client.run(json!({
+        "op":"placeMedia", "revision":revision, "source":"badge", "track":"V2", "frame":0, "length":6
+    }))?;
+    let inserted = json!({"kind":"placement", "occurrence":"V2:badge@0"});
+    assert_eq!(drop["state"]["selection"], inserted);
+    let with_drop = fs::read_to_string(&master)?;
+    let undo = client.run(json!({"op":"undo", "revision":drop["state"]["revision"]}))?;
+    assert_eq!(undo["state"]["selection"], card);
+    assert_eq!(fs::read_to_string(&master)?, VIEWPORT_INDEX);
+    let redo = client.run(json!({"op":"redo", "revision":undo["state"]["revision"]}))?;
+    assert_eq!(redo["state"]["selection"], inserted);
+    assert_eq!(fs::read_to_string(&master)?, with_drop);
+    client.close()
+}
+
+#[test]
+fn selection_history_cannot_retarget_a_replacement_after_external_reload() -> Result<()> {
+    let film = viewport_film()?;
+    fs::write(
+        film.path().join("composition.n4"),
+        format!("{VIEWPORT_INDEX}[0,6) V2 badge\n"),
+    )?;
+    let badge = film.path().join("badge.xml");
+    fs::write(&badge, VIEWPORT_BADGE)?;
+    let mut client = Client::open(film.path())?;
+    let artwork = film.path().join("card.xml");
+    let initial = client.state()?;
+    let revision = &initial["revision"];
+    let first = json!({"kind":"layer", "occurrence":"V1:card@0", "layers":[0]});
+    client.run(json!({"op":"select", "revision":revision, "target":first}))?;
+    client.run(json!({"op":"clearSelection"}))?;
+
+    fs::write(&badge, VIEWPORT_BADGE.replace("#111111", "#222222"))?;
+    assert_eq!(client.next()?["event"], "stateChanged");
+    let unrelated = client.state()?;
+    let restored = client.run(json!({"op":"undo", "revision":unrelated["revision"]}))?;
+    assert_eq!(restored["state"]["selection"], first);
+    assert_eq!(restored["state"]["revision"], unrelated["revision"]);
+    client.run(json!({"op":"redo", "revision":unrelated["revision"]}))?;
+
+    let outside = VIEWPORT_CARD
+        .replace("First", "Replacement")
+        .replace("#ffba64", "#333333");
+    fs::write(&artwork, &outside)?;
+    assert_eq!(client.next()?["event"], "stateChanged");
+    let taken = client.state()?;
+    assert_eq!(taken["selection"], Value::Null);
+    for op in ["undo", "redo"] {
+        let result = client.run(json!({"op":op, "revision":taken["revision"]}))?;
+        assert_eq!(result["state"]["selections"], json!([]));
+        assert_eq!(result["state"]["revision"], taken["revision"]);
+        assert_eq!(result["change"], Value::Null);
+    }
+    assert_eq!(fs::read_to_string(&artwork)?, outside);
+    client.close()
+}
+
+#[test]
 fn the_editor_pipe_nudges_multiple_layers_in_one_revision() -> Result<()> {
     let film = viewport_film()?;
     let mut client = Client::open(film.path())?;
@@ -445,7 +605,11 @@ fn the_editor_pipe_nudges_multiple_layers_in_one_revision() -> Result<()> {
     assert_ne!(updated["pixels"], parked["pixels"]);
     assert_eq!(updated["trace"]["worker"], parked["trace"]["worker"]);
     let restored = client.run(json!({"op":"undo", "revision":state["revision"]}))?;
-    assert_eq!(restored["state"]["canUndo"], false);
+    assert_eq!(restored["state"]["selections"], selected["selections"]);
+    let cleared = client.run(json!({"op":"undo", "revision":restored["state"]["revision"]}))?;
+    assert_eq!(cleared["state"]["revision"], restored["state"]["revision"]);
+    assert_eq!(cleared["state"]["canUndo"], false);
+    assert_eq!(cleared["state"]["selections"], json!([]));
     assert_eq!(fs::read_to_string(artwork)?, VIEWPORT_CARD);
     assert_eq!(
         sample(&mut client, &restored["state"]["revision"])?["pixels"],
@@ -483,7 +647,10 @@ fn viewport_tap_drill_and_marquee_share_revision_scoped_selection() -> Result<()
         }),
     )?;
     assert_eq!(selected_layers(&released), [json!([0]), json!([1])]);
-    assert_eq!(released["canUndo"], false);
+    let revision = &released["revision"];
+    let previous = client.run(json!({"op":"undo","revision":revision}))?;
+    assert_eq!(selected_layers(&previous["state"]), [json!([0])]);
+    client.run(json!({"op":"redo","revision":revision}))?;
 
     let group = viewport_tap(&mut client, 4, [102, 43], 1500, false, false)?;
     assert_eq!(selected_layers(&group), [json!([1])]);
@@ -520,7 +687,10 @@ fn viewport_tap_drill_and_marquee_share_revision_scoped_selection() -> Result<()
     let cancelled = viewport(&mut client, "cancel", json!({"pointer":7}))?;
     assert_eq!(selected_layers(&cancelled), [json!([1, 0, 0])]);
     assert_eq!(cancelled["marquee"], Value::Null);
-    assert_eq!(cancelled["canUndo"], false);
+    let revision = &cancelled["revision"];
+    let previous = client.run(json!({"op":"undo","revision":revision}))?;
+    assert_eq!(selected_layers(&previous["state"]), [json!([1, 0])]);
+    client.run(json!({"op":"redo","revision":revision}))?;
 
     viewport(
         &mut client,
@@ -604,6 +774,7 @@ fn viewport_moves_a_tiny_layer_with_one_undo_and_cancel_restores_it() -> Result<
             let state = viewport(&mut client, "cancel", json!({"pointer":id}))?;
             assert_eq!(state["dirty"], false);
             assert_eq!(state["canUndo"], false);
+            assert_eq!(state["selections"], json!([]));
             assert_eq!(state["revision"], *revision);
             assert_eq!(client.request(preview)?["error"]["code"], "noPreview");
             assert_eq!(render(&mut client, revision)?["pixels"], parked["pixels"]);
@@ -630,6 +801,7 @@ fn viewport_moves_a_tiny_layer_with_one_undo_and_cancel_restores_it() -> Result<
             );
             let undo = client.run(json!({"op":"undo","revision":state["revision"]}))?;
             assert_eq!(undo["state"]["canUndo"], false);
+            assert_eq!(undo["state"]["selections"], json!([]));
             assert_eq!(fs::read_to_string(&card)?, VIEWPORT_CARD);
         }
     }
@@ -649,6 +821,11 @@ fn viewport_moves_a_tiny_layer_with_one_undo_and_cancel_restores_it() -> Result<
     let ended = client.run(json!({"op":"finishTransform","revision":active["revision"]}))?;
     assert_eq!(ended["state"]["viewportGesture"], Value::Null);
     assert_eq!(ended["change"]["fromRevision"], active["revision"]);
+    assert_eq!(selected_layers(&ended["state"]), [json!([2])]);
+    let undone = client.run(json!({"op":"undo","revision":ended["state"]["revision"]}))?;
+    assert!(selected_layers(&undone["state"]).is_empty());
+    let redone = client.run(json!({"op":"redo","revision":undone["state"]["revision"]}))?;
+    assert_eq!(selected_layers(&redone["state"]), [json!([2])]);
     let next = viewport_tap(&mut client, 4, [35, 35], 2000, false, false)?;
     assert_eq!(selected_layers(&next), [json!([0])]);
     client.close()
@@ -727,7 +904,7 @@ fn editor_cli_edits_cjk_copy_with_a_private_picture_and_one_undo() -> Result<()>
             assert_eq!(up["feedback"], rejected);
             assert_eq!(up["state"]["revision"], revision);
             assert_eq!(selected_layers(&up["state"]), [json!([1])]);
-            assert_eq!(up["state"]["canUndo"], false);
+            assert_eq!(up["state"]["canUndo"], true);
             assert!(up["state"].get("textEdit").is_none());
             assert!(up["change"].is_null());
         }
@@ -754,8 +931,11 @@ fn editor_cli_edits_cjk_copy_with_a_private_picture_and_one_undo() -> Result<()>
         .flat_map(|y| (40..120).step_by(10).map(move |x| [x, y]))
         .collect();
     let accepted = cli.run(json!({"op":"render","revision":revision,"frame":0,"points":points}))?;
+    let structured = json!({"kind":"layer","occurrence":"V1:card@0","layers":[1]});
+    cli.run(json!({"op":"select","revision":revision,"target":structured}))?;
     let active = cli.run(begin(0))?;
     assert_eq!(active["state"]["textEdit"]["selectedText"], "OLD & TEXT");
+    assert_eq!(selected_layers(&active["state"]), [json!([0])]);
     let session = active["state"]["textEdit"]["session"].clone();
     let caret = &active["state"]["textEdit"]["caret"];
     assert_ne!(
@@ -795,7 +975,7 @@ fn editor_cli_edits_cjk_copy_with_a_private_picture_and_one_undo() -> Result<()>
         "accepted render saw tentative copy"
     );
     assert_eq!(fs::read_to_string(&artwork)?, original);
-    assert_eq!(preedit["state"]["canUndo"], false);
+    assert_eq!(preedit["state"]["canUndo"], active["state"]["canUndo"]);
     let canceled = cli.run(action(json!({"kind":"compositionCancel"})))?;
     assert_eq!(canceled["state"]["textEdit"]["selectedText"], "OLD & TEXT");
 
@@ -816,8 +996,12 @@ fn editor_cli_edits_cjk_copy_with_a_private_picture_and_one_undo() -> Result<()>
         original.replace("OLD &amp; TEXT", "日本。")
     );
     let undone = cli.run(json!({"op":"undo","revision":committed["state"]["revision"]}))?;
-    assert_eq!(undone["state"]["canUndo"], false);
+    assert_eq!(undone["state"]["selection"], structured);
+    assert_eq!(undone["state"]["canUndo"], active["state"]["canUndo"]);
     assert_eq!(fs::read_to_string(&artwork)?, original);
+    let redone = cli.run(json!({"op":"redo","revision":undone["state"]["revision"]}))?;
+    assert_eq!(redone["state"]["selections"], active["state"]["selections"]);
+    let undone = cli.run(json!({"op":"undo","revision":redone["state"]["revision"]}))?;
 
     let revision = &undone["state"]["revision"];
     let badge =

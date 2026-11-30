@@ -210,10 +210,6 @@ const BLACK: Colour = Colour {
 };
 
 impl EditorSession {
-    fn root(&self) -> &Path {
-        self.path.parent().expect("an index has a folder")
-    }
-
     fn measured(&mut self, path: &Path) -> Measured {
         let file = fs::metadata(path).ok();
         let bytes = file.as_ref().map_or(0, fs::Metadata::len);
@@ -618,12 +614,12 @@ impl EditorSession {
     /// Bring one thing into the film as one edit, and select what was added.
     pub(super) fn place_media(&mut self, drop: &Drop) -> Result<EditResult, EditorError> {
         let landing = self.landing(drop)?;
-        let previous = Arc::clone(&self.working);
+        let (previous, selection) = self.edit_baseline();
         let transition = self.install_move(Arc::clone(&landing.draft), &landing.renamed)?;
-        self.remember(previous, None);
         if self.valid_target(&landing.select) {
             self.change_selection(vec![landing.select.clone()]);
         }
+        self.remember(previous, selection, None);
         let mut result = self.result(Some(transition));
         result.placed = Some(landing);
         Ok(result)

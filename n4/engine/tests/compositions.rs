@@ -727,10 +727,17 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
         })?;
     }
     let state = session.state();
-    assert!(!state.dirty && !state.can_undo && state.can_redo);
+    assert!(!state.dirty && state.can_undo && state.can_redo);
+    let selection = session.dispatch(EditorCommand::Undo {
+        revision: state.revision,
+    })?;
+    assert_eq!(selection["state"]["revision"], state.revision);
+    assert_eq!(selection["change"], Value::Null);
+    assert!(session.state().selections.is_empty());
+    assert!(!session.state().can_undo);
     assert!(rendered(&mut session, 0..50)? == before);
     assert!(changed_files(film.path(), &untouched)?.is_empty());
-    for _ in 0..3 {
+    for _ in 0..4 {
         session.dispatch(EditorCommand::Redo {
             revision: revision(&session),
         })?;

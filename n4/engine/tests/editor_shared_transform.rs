@@ -84,6 +84,17 @@ impl Film {
             fs::read_to_string(self.folder.path().join("badge.xml"))?,
         ])
     }
+
+    fn undo_selection(&mut self) -> Result<()> {
+        assert!(self.session.state().can_undo);
+        let revision = self.session.state().revision;
+        let undone = self.ask(json!({"op":"undo"}))?;
+        assert_eq!(undone["state"]["revision"], revision);
+        assert_eq!(undone["change"], Value::Null);
+        assert!(self.session.state().selections.is_empty());
+        assert!(!self.session.state().can_undo);
+        Ok(())
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -177,7 +188,8 @@ fn the_shared_body_moves_from_the_gap_and_snaps_to_the_frame_as_one_edit() -> Re
     assert_ne!(after[1], BADGE);
     film.ask(json!({"op":"undo"}))?;
     assert_eq!(film.files()?, [PLATE, BADGE]);
-    assert!(!film.session.state().can_undo);
+    film.undo_selection()?;
+    film.ask(json!({"op":"redo"}))?;
     film.ask(json!({"op":"redo"}))?;
     assert_eq!(film.files()?, after);
     Ok(())
@@ -216,7 +228,7 @@ fn shared_resize_and_rotation_keep_one_picture_anchor_across_parents() -> Result
     film.ask(json!({"op":"cancelTransform"}))?;
     transformed(initial, film.samples()?, IDENTITY);
     assert_eq!(film.files()?, [PLATE, BADGE]);
-    assert!(!film.session.state().can_undo);
+    film.undo_selection()?;
     Ok(())
 }
 
@@ -249,7 +261,7 @@ fn option_resize_snaps_the_shared_edge_about_its_fixed_center() -> Result<()> {
     film.ask(json!({"op":"viewportInput", "frame":0, "phase":"cancel", "pointer":8}))?;
     assert_eq!(film.samples()?, before);
     assert_eq!(film.files()?, [PLATE, BADGE]);
-    assert!(!film.session.state().can_undo);
+    film.undo_selection()?;
     Ok(())
 }
 
@@ -286,7 +298,7 @@ fn aliased_occurrences_cannot_write_the_same_layer_twice() -> Result<()> {
         .unwrap_err();
     assert_eq!(error.code, "notTransformable");
     assert_eq!(film.files()?, [PLATE, BADGE]);
-    assert!(!film.session.state().can_undo);
+    film.undo_selection()?;
     Ok(())
 }
 
@@ -374,6 +386,6 @@ fn an_external_reload_that_replaces_a_member_applies_none_of_the_shared_edit() -
     );
     assert_eq!(film.samples()?, initial);
     assert_eq!(film.files()?, [PLATE, badge.as_str()]);
-    assert!(!film.session.state().can_undo);
+    film.undo_selection()?;
     Ok(())
 }

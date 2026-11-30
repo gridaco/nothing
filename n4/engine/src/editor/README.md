@@ -8,6 +8,14 @@ Write the touched artwork into a private draft with the format's source-preservi
 
 The running transport stages the exact parked picture and checks the input observations again before adopting a transform revision. Resource reuse follows the validated candidate and its damage. The existing full candidate path covers edits that change render resources and the shape of the project. An unsuccessful candidate leaves the accepted picture, revision and undo stack intact. Saving is separate from accepting the edit and retains the session's existing conflict and retry rules.
 
+## Selection in history
+
+The session records selection at the action boundary. Pointer previews can change the HUD during a press or marquee. Capture the selection before the press and record the final result on release. If the press becomes a document edit, use those before and after selections on the document entry. Restore the press selection on cancellation.
+
+History tracks ordered target references and their scope. Keep a selection-only replay on the state and HUD path. A document entry restores its selection after the candidate is accepted, using the addresses for that side of the edit. Apply the same rule to undo and redo so a moved placement or a restored layer resolves against the correct revision.
+
+The session chooses what to record and the history module owns stack ordering and branching. A new selection step preserves document redo, and a new document edit clears it. Bookmarks share the authored source bytes for their captured revision. An external reload retains a target only when its owning indexes and source still match the bookmark. This check prevents a reused address from selecting a different object until authored IDs are available. A selection bookmark is best-effort context for a document entry. [Session contract](../../../spec/editor-session.md#undo-and-redo)
+
 ## Held transforms
 
 Keep the press-time revision, frame, targets and authored values for the gesture. Project each tentative edit onto the active runtime occurrences and sample them with the normal compositor. Preserve local key timing, dependent text anchors, masks, blend order and the placements that share artwork. Keep the pose adapter next to the editor and check it against the regular XML writer and reader whenever transform semantics change.

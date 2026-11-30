@@ -2,8 +2,8 @@
 mod buffer;
 
 use super::{
-    EditResult, EditorError, EditorFeedback, EditorSession, Frame, LayerRef, Target, geometry,
-    transform::Affine,
+    Bookmark, EditResult, EditorError, EditorFeedback, EditorSession, Frame, LayerRef, Target,
+    geometry, transform::Affine,
 };
 use crate::{
     graphics::{Content, LabelText},
@@ -66,6 +66,7 @@ pub(super) struct TextEdit {
     revision: u64,
     pub(super) frame: u32,
     layer: LayerRef,
+    selection_before: Bookmark,
     original: String,
     buffer: Buffer,
     label: Label,
@@ -322,6 +323,7 @@ impl EditorSession {
         let (layout, shape) = label.layout(&original).map_err(EditorError::operation)?;
         self.scrub = None;
         self.reset_viewport_input();
+        let selection_before = self.selection_bookmark();
         self.change_selection(vec![Target::Layer {
             layer: layer.clone(),
         }]);
@@ -335,6 +337,7 @@ impl EditorSession {
             revision: self.viewer.snapshot.revision,
             frame,
             layer,
+            selection_before,
             buffer,
             display: original.clone(),
             original,
@@ -439,14 +442,20 @@ impl EditorSession {
             ));
         }
         let changed = commit && edit.buffer.text() != edit.original;
+        let selection_before = edit.selection_before.clone();
         let mut result = if changed {
             let (layer, frame, value) = (
                 edit.layer.clone(),
                 edit.frame,
                 serde_json::json!(edit.buffer.text()),
             );
-            self.set_property(layer, "copy", &value, false, frame)?
+            self.set_property(layer, "copy", &value, false, frame, Some(selection_before))?
         } else {
+            if commit {
+                self.remember_selection(selection_before);
+            } else {
+                self.restore_selection(&selection_before);
+            }
             self.result(None)
         };
         self.text_edit = None;
@@ -462,6 +471,7 @@ impl EditorSession {
         let Some(mut edit) = self.text_edit.take() else {
             return;
         };
+        edit.selection_before.rebind(self);
         let target = Target::Layer {
             layer: edit.layer.clone(),
         };

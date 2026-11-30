@@ -28,6 +28,7 @@ impl EditorSession {
         close: bool,
         attached: bool,
     ) -> Result<EditResult, EditorError> {
+        let (previous, selection) = self.edit_baseline();
         let targets = targets.unwrap_or_else(|| self.selections.clone());
         if targets.is_empty() {
             return Ok(self.result(None));
@@ -138,7 +139,6 @@ impl EditorSession {
         if draft == self.working {
             return Ok(self.result(None));
         }
-        let previous = Arc::clone(&self.working);
         let selected = std::mem::take(&mut self.selections);
         let transition = match self.install_move(draft, &renamed) {
             Ok(transition) => transition,
@@ -147,7 +147,7 @@ impl EditorSession {
                 return Err(error);
             }
         };
-        self.remember(previous, None);
+        self.remember(previous, selection, None);
         Ok(self.result(Some(transition)))
     }
 }

@@ -431,13 +431,15 @@ async function run(win) {
   assert.equal((await state()).canUndo, false);
   assert.equal(await save(), original);
 
-  // At fitted zoom a tiny selected rectangle has a move body and its tap makes no edit.
+  // At fitted zoom a tiny selected rectangle has a move body and its tap records selection.
+  const beforeTap = (await state()).revision;
   const tiny = at([202, 112]);
   mouse('mouseDown', tiny);
   mouse('mouseUp', tiny);
   await waitFor(selected(7), 'the tiny rectangle was not selected');
   const tapped = await settled('the tiny tap did not settle');
-  assert.equal(tapped.canUndo, false, 'a tap left an edit');
+  assert.equal(tapped.canUndo, true, 'a tap left no selection history');
+  assert.equal(tapped.revision, beforeTap, 'a tap edited the document');
   await waitForPosition([0, 0], 'the inspector did not show the tiny rectangle position');
   mouse('mouseMove', tiny, false);
   await waitFor(`${role('preview-pane')}.style.cursor === 'move'`, 'the tiny selection lost its move body');

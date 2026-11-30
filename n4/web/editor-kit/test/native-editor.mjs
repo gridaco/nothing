@@ -107,7 +107,14 @@ test('the editable sidecar shares parked picture, native HUD, and saved track st
     assert.deepEqual(multiple.result.selections.map(target => target.occurrence), ['V2:badge@0', 'V1:plate@0']);
     assert.equal(multiple.result.marquee, null);
     assert.equal(multiple.result.dirty, false);
-    assert.equal(multiple.result.canUndo, false);
+    assert.equal(multiple.result.canUndo, true);
+    const cleared = await editor({op:'undo', revision:0});
+    assert.deepEqual(cleared.result.state.selections, []);
+    assert.equal(cleared.result.state.canUndo, false);
+    assert.equal(cleared.transition, undefined);
+    const restored = await editor({op:'redo', revision:0});
+    assert.deepEqual(restored.result.state.selections, multiple.result.selections);
+    assert.equal(restored.transition, undefined);
 
     // A host that found several things itself, as a timeline marquee does, names them in order.
     const plate = {kind:'placement', occurrence:'V1:plate@0'}, badge = {kind:'placement', occurrence:'V2:badge@0'};
@@ -205,7 +212,8 @@ test('a placement slide installs each position, leaves one undo step and saves o
 
     const undone = await editor({op:'undo', revision:2});
     assert.equal(lit(undone.transition.parked), false);
-    assert.equal(undone.result.state.canUndo, false);
+    assert.equal(undone.result.state.canUndo, true);
+    assert.deepEqual(undone.result.state.selection, {kind:'placement', occurrence:'V2:badge@0'});
     const redone = await editor({op:'redo', revision:3});
     assert.equal(lit(redone.transition.parked), true);
     await editor({op:'save', revision:4});
@@ -259,6 +267,7 @@ test('a shot reorder trades places as one undo step and leaves the overlay in fi
     assert.deepEqual([finished.result.placementMove, finished.result.canUndo], [null, true]);
     const undone = await editor({op:'undo', revision:1});
     assert.deepEqual(colors(undone.transition.parked), [[255, 0, 0], [0, 255, 0]]);
+    assert.deepEqual(undone.result.state.selection, {kind:'placement', occurrence:'V1:blue@4'});
     await editor({op:'redo', revision:2});
     await editor({op:'save', revision:3});
     assert.equal(await readFile(master, 'utf8'),

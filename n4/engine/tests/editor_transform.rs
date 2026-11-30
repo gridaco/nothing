@@ -242,6 +242,7 @@ fn a_drag_moves_a_layer_and_writes_only_its_position() -> Result<()> {
     })?;
     assert_eq!(film.colour(60, 50)?, PLATE);
     assert_eq!(film.session.state().can_undo, false);
+    assert!(film.session.state().selections.is_empty());
     assert_eq!(film.saved()?, CARD);
     let revision = film.revision();
     let undone = film.session.render(revision, 0)?;
@@ -251,17 +252,23 @@ fn a_drag_moves_a_layer_and_writes_only_its_position() -> Result<()> {
         "undo did not restore the picture"
     );
 
-    // A drag that returns to where it began changes nothing and leaves no history.
+    // A drag that returns to where it began records only its new selection.
     film.begin([60., 50.], Some(1.))?;
     film.update([90., 90.], false)?;
     let back = film.update([60., 50.], false)?;
     assert!(back["state"]["transform"].get("previewValues").is_none());
     let done = film.finish()?;
-    assert_eq!(done["state"]["canUndo"], false);
+    assert_eq!(done["state"]["selection"]["layers"], json!([0]));
+    assert_eq!(done["state"]["canUndo"], true);
     assert_eq!(done["state"]["dirty"], false);
     assert_eq!(done["change"], Value::Null);
     assert!(done.get("transformValues").is_none());
     assert_eq!(film.revision(), revision);
+    let undo = film.session.dispatch(EditorCommand::Undo { revision })?;
+    assert_eq!(undo["change"], Value::Null);
+    assert_eq!(film.revision(), revision);
+    assert_eq!(film.session.state().can_undo, false);
+    assert!(film.session.state().selections.is_empty());
 
     // A cancelled drag puts the layer back.
     film.begin([60., 50.], Some(1.))?;
@@ -273,6 +280,8 @@ fn a_drag_moves_a_layer_and_writes_only_its_position() -> Result<()> {
     assert_eq!(film.colour(60, 50)?, PLATE);
     assert_eq!(film.revision(), revision);
     assert_eq!(film.session.state().dirty, false);
+    assert_eq!(film.session.state().can_undo, false);
+    assert!(film.session.state().selections.is_empty());
     Ok(())
 }
 

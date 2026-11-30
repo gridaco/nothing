@@ -1,7 +1,93 @@
 //! Viewport targeting policy over the sampled leaf hits and session selection.
 
-use super::{LayerRef, Target};
+use super::{Draft, EditorSession, LayerRef, ROOT, Target};
 use std::collections::HashSet;
+use std::sync::Arc;
+
+/// Occurrence and child addresses are valid on the captured side of an edit.
+/// Keep its shared source bytes so an external reload can prove which addresses
+/// still refer to the same authored input.
+#[derive(Clone)]
+pub(super) struct Bookmark {
+    scope: String,
+    pub(super) targets: Vec<Target>,
+    sources: Draft,
+}
+
+impl Bookmark {
+    pub(super) fn same_selection(&self, other: &Self) -> bool {
+        self.scope == other.scope && self.targets == other.targets
+    }
+
+    pub(super) fn rebind(&mut self, session: &EditorSession) {
+        let same_source = |file| {
+            let absolute = session.root().join(file);
+            self.sources
+                .get(&absolute)
+                .is_some_and(|bytes| session.working.get(&absolute) == Some(bytes))
+        };
+        let same_occurrence = |mut path: &str| {
+            while path != ROOT {
+                if session.inspection().placement(path).is_none() {
+                    return false;
+                }
+                let holder = path.rsplit_once('/').map(|(parent, _)| parent);
+                if !session.index_file(holder).is_some_and(&same_source) {
+                    return false;
+                }
+                path = holder.unwrap_or(ROOT);
+            }
+            true
+        };
+        if !same_occurrence(&self.scope) {
+            self.scope = ROOT.into();
+        }
+        self.targets.retain(|target| {
+            session.valid_target(target)
+                && match target {
+                    Target::Layer { layer } => same_occurrence(&layer.occurrence),
+                    Target::Placement { occurrence } => same_occurrence(occurrence),
+                    Target::Track { scope, .. } => same_occurrence(scope),
+                }
+                && session
+                    .selection_source(target)
+                    .is_some_and(|source| same_source(source.file))
+        });
+        self.sources = Arc::clone(&session.working);
+    }
+}
+
+impl EditorSession {
+    pub(super) fn selection_bookmark(&self) -> Bookmark {
+        Bookmark {
+            scope: self.scope.clone(),
+            targets: self.selections.clone(),
+            sources: Arc::clone(&self.working),
+        }
+    }
+
+    pub(super) fn restore_selection(&mut self, bookmark: &Bookmark) {
+        let scope =
+            if bookmark.scope == ROOT || self.inspection().placement(&bookmark.scope).is_some() {
+                &bookmark.scope
+            } else {
+                ROOT
+            };
+        if self.scope != scope {
+            self.scope = scope.into();
+            self.change_hover(None);
+            self.change_measurement(None);
+            self.hud_version += 1;
+        }
+        let targets = bookmark
+            .targets
+            .iter()
+            .filter(|target| self.valid_target(target))
+            .cloned()
+            .collect();
+        self.change_selection(targets);
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum TargetMode {

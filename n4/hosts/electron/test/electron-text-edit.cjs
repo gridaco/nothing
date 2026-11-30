@@ -82,6 +82,7 @@ async function run(win) {
   await wait(() => js(`document.activeElement === ${input}`), 'the double-click did not focus text input');
   const opened = await wait(state(value => value.textEdit?.selectedText === initialCopy),
     'double-click entry did not select the whole copy');
+  assert.equal(opened.canUndo, true, 'the first tap left no selection history');
   await wait(() => js(`${chrome}.dataset.sequence === "${opened.textEdit.sequence}"`),
     'the initial text selection did not reach the HUD');
   assert.equal(await js(`${outline}.getAttribute('d')`), outlined(opened.textEdit), 'the text box outline is missing');
@@ -146,7 +147,7 @@ async function run(win) {
   await wait(state(value => !value.textEdit?.composing && value.textEdit?.text === '한글 日本'), 'Japanese committed incorrectly');
   assert.equal(readFileSync(xml, 'utf8'), original, 'IME acceptance persisted the text edit early');
   key('Z', [command]);
-  await wait(state(value => value.textEdit?.text === '한글 ' && !value.canUndo), 'Undo bypassed text-local history');
+  await wait(state(value => value.textEdit?.text === '한글 ' && value.revision === before), 'Undo bypassed text-local history');
   key('Z', [command, 'shift']);
   await wait(state(value => value.textEdit?.text === '한글 日本'), 'Redo bypassed text-local history');
 
@@ -162,8 +163,9 @@ async function run(win) {
   assert.equal(finished.revision, before + 1);
   assert.equal(readFileSync(xml, 'utf8'), original.replace(`>${initialCopy}</copy>`, '>한글 日本 中文</copy>'));
   key('Z', [command]);
-  const undone = await wait(state(value => !value.canUndo && value.revision > finished.revision), 'one document undo did not restore the original');
+  const undone = await wait(state(value => value.revision > finished.revision), 'one document undo did not restore the original');
   assert.equal(readFileSync(xml, 'utf8'), original);
+  assert.deepEqual(undone.selections, opened.selections, 'Undo did not restore the edited layer selection');
 
   await wait(() => js(`${preview}.dataset.revision === "${undone.revision}"`), 'undo picture is pending');
   key('Return');

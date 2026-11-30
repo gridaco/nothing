@@ -54,7 +54,8 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `landMedia` | Supply `revision` and a drop: a `source`, a `frame`, and the `track` or the `point` in the picture it was let go over. Optionally a `scope`, an `edit` of `insert` or `overwrite`, and a `length`. Return the `rows` the drop would add and the artwork file it `creates`. Nothing changes. |
 | `placeMedia` | The same request. Add the rows as one history entry and select what was added. Return state and damage, with `placed` as `landMedia` reports it. |
 | `remove` | Supply `revision` and optionally `targets`, a list of clips and layers. Without it the selection is removed. With `close` the film after a removed shot moves up to it. With `attached`, an overlay or a sound that starts under a removed shot goes too. Remove them as one history entry and leave nothing selected. Return state and damage. [Removing clips and layers](#removing-clips-and-layers) |
-| `undo`, `redo`, `save`, `reload` | Supply `revision`. A session writes each finished edit as it is made, so `save` has something to write only after a write that failed, or in a session opened to keep a draft. `reload` reads in a change from outside. It accepts `discardChanges: true` to discard a dirty draft explicitly. [Writing as it goes](#writing-as-it-goes-beside-another-writer) |
+| `undo`, `redo` | Supply `revision`. Replay one selection or document step. Return state and any document change. [Undo and redo](#undo-and-redo) |
+| `save`, `reload` | Supply `revision`. A session writes each finished edit as it is made, so `save` has something to write only after a write that failed, or in a session opened to keep a draft. `reload` reads in a change from outside. It accepts `discardChanges: true` to discard a dirty draft explicitly. [Writing as it goes](#writing-as-it-goes-beside-another-writer) |
 | `render` | Sample the accepted working document at `revision` and `frame`. Optional `points` request up to 64 in-bounds RGBA pixels for headless checks. Return the frame size, pixels and render trace. |
 | `editorPreview` | Sample a tentative picture. Supply the `revision` and `frame`, plus the transform `gesture` or text `session` as `gesture` and a positive `sequence`. Return the requested or a newer completed sequence with the same picture fields as `render`. Optional `points` use the same coordinates and limit. `transformPreview` remains an alias. |
 
@@ -129,7 +130,7 @@ Set `skipTextEdit: true` on a surface that cannot present tentative text picture
 
 - A resize or rotate handle claims the press immediately. A press that might be a tap or move resolves at release or at four screen pixels of travel. A new scene target selects on press. A tap within the selection narrows it on release, or toggles it with Shift. Dragging the body of an editable selection preserves the selection and moves it together.
 - Scene hover and tap resolve the same authored target. The first tap into nested artwork selects its outer group. Later taps stay at the current focus depth where possible. A second tap on the same artwork within 350 milliseconds and four screen pixels steps one level inward. Command or Control resolves directly to the leaf when the press stays a tap. Shot fallback and unknown coverage follow the point-picking rules.
-- Drag on empty space for a live marquee. Command or Control can start a marquee over artwork. Resize and rotation handles still take priority. Shift adds the current hits to the gesture-start selection, preserving its primary target. Escape restores the gesture-start selection. Marquee selection does not enter undo history.
+- Drag on empty space for a live marquee. Command or Control can start a marquee over artwork. Resize and rotation handles still take priority. Shift adds the current hits to the gesture-start selection, preserving its primary target. Escape restores the gesture-start selection. Release records the final selection as one history step.
 
 [Internal interaction design](../engine/hud/README.md) · [CLI regression](../engine/tests/editor_cli.rs)
 
@@ -350,15 +351,25 @@ A row reached through a use of a composition is written in that composition's in
 
 A drag computes every position from the text it began with. Returning to the first position restores that text exactly. While a move is active, other edits, undo, redo and save answer `gestureActive`. An accepted external reload ends the move.
 
-Apply, undo and redo prepare a candidate and validate the parked frame before installing a revision. A semantic no-op leaves the revision and history alone. The saved track value is read back by a fresh process.
+Applying, undoing or redoing a document edit prepares a candidate and validates the parked frame before installing a revision. A semantic no-op leaves the revision and history alone. The saved track value is read back by a fresh process.
 
 A write checks the accepted disk inputs, then atomically replaces each changed file through a temporary file in the same directory. A shared edit installs one revision and history entry in the session. If a later file fails during save, the session keeps the successful writes as its new disk baseline and retains the unsaved changes in its draft. An edit changes one directive, the rows it moves or the values it names, and preserves surrounding text. Cooperating writers take an advisory lock. Ordinary text editors can still race the final rename. The watcher acknowledges the editor's own write as the new disk baseline. The existing native reload transaction supplies validation and selective invalidation for both external and session edits.
+
+### Undo and redo
+
+A click, toggle, deselect or completed marquee that changes the selection records one step. Undo and redo restore the ordered targets, with the primary first. Intermediate pointer samples, canceled gestures and unchanged selections create no steps. Going into or out of a timeline scope creates no step of its own.
+
+A document edit and the selection it causes share a step. Undo restores the selection from before the edit, and redo restores the selection after it. For example, undoing Delete brings back and selects the removed targets. If a picture or timeline drag starts on an unselected target, one undo takes back the move and restores the selection before the drag.
+
+A fresh selection after undo discards pending selection steps in redo and preserves pending document edits. A new document edit clears redo. Replaying a selection step updates the session state and HUD at the current project frame without a new document revision or write. If the saved selection belongs to a different scope, replay can restore that scope when it still resolves. Document replay restores selection against the accepted result of the edit.
+
+After an external reload, replay restores only selection targets the session can identify unambiguously. It keeps their original order. Missing or ambiguous selections do not prevent replay of an otherwise valid document edit.
 
 ### Writing as it goes, beside another writer
 
 By default, the session writes completed edits and accepts external writes. The last writer of a value wins. [Session](../engine/src/editor/mod.rs) · [Headless tests](../engine/tests/editor_autosave.rs) · [Electron test](../hosts/electron/test/electron-autosave.cjs)
 
-**When an edit is written.** A typed value, drop, delete, undo or redo is written at once. A drag on the timeline, a handle in the picture and a run of `setProperty` defer writeback until finish. A held picture transform leaves the working draft unchanged. The reply to a successful finish comes after the write, with `dirty` false. `dirty` reports a working draft that differs from disk. If a write fails, `unsaved` says why, and the next write or `save` tries again.
+**When an edit is written.** A typed value, drop, delete, or replayed document edit is written at once. A drag on the timeline, a handle in the picture and a run of `setProperty` defer writeback until finish. A held picture transform leaves the working draft unchanged. The reply to a successful finish comes after the write, with `dirty` false. `dirty` reports a working draft that differs from disk. If a write fails, `unsaved` says why, and the next write or `save` tries again.
 
 **A change from outside.** The session reads it in whenever it arrives, as `reload` does, and nothing stays in conflict. A film that does not open, such as one half written, is refused, and the session keeps the film it had until a later write mends it.
 
@@ -366,7 +377,7 @@ By default, the session writes completed edits and accepts external writes. The 
 
 **Finding the layer again.** An edit names a layer by its place among its siblings. An edit from outside can give that place to another layer. So an edit made again, and a history entry made on a changed film, is refused unless a layer of the same kind and name is still at that place. A selection is kept on the same rule, so a selected layer whose own values an agent changed stays selected. An id will replace this when the format writes one.
 
-**History.** An entry for a change to layer values holds the edits for every affected layer, beside the film as it was. While nothing has changed outside, an undo puts those files back, byte for byte. After a change from outside the files as they were would take that change away, so they are let go: an undo then makes the earlier values again on the text as it is now, and leaves what came from outside. It makes the earlier value whoever wrote the one it replaces, as Figma's undo does. An entry whose layer is gone answers `stepLost` and leaves history. Every member of a shared entry must resolve before it is installed. An entry that has no edits is dropped when a change from outside is read in: a row moved, trimmed or switched, a removed layer and dropped media are still kept as copies of files.
+**Document history.** An entry for a change to layer values holds the edits for every affected layer, beside the film as it was. While nothing has changed outside, an undo puts those files back, byte for byte. After an external change, undo writes the earlier values into the current files and preserves other changes. It writes the earlier value whoever wrote the one it replaces, as Figma's undo does. An entry whose edited layer is gone returns `stepLost` and leaves history. Every layer edited by a shared entry must resolve before it is installed. An external reload drops document steps stored solely as file copies, including row moves, trims and switches, deletions and media drops.
 
 **The order is the order of arrival.** No clock is compared. What is on disk is what the last writer left, and the next edit is made on it.
 

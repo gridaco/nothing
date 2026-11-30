@@ -189,7 +189,11 @@ fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()>
     let undone = session.dispatch(EditorCommand::Undo {
         revision: revision(&session),
     })?;
-    assert_eq!(undone["state"]["canUndo"], false);
+    assert_eq!(undone["state"]["canUndo"], true);
+    assert_eq!(
+        undone["state"]["selection"],
+        json!({"kind": "placement", "occurrence": "V2:transmission@0"})
+    );
     assert_eq!(undone["state"]["dirty"], false);
     assert_eq!(pictures(&mut session)?, before);
     session.dispatch(EditorCommand::Redo {
@@ -481,9 +485,18 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
     assert_eq!(fs::read_to_string(&master)?, reordered(&original));
 
     let undone = session.dispatch(EditorCommand::Undo { revision: 4 })?;
-    assert_eq!(undone["state"]["canUndo"], false);
+    assert_eq!(undone["state"]["scope"], "V1:analysis@64");
+    assert_eq!(
+        undone["state"]["selection"],
+        json!({"kind": "placement", "occurrence": "V1:analysis@64/V1:sounding@0"})
+    );
     assert_eq!(pictures(&mut session)?, before);
-    session.dispatch(EditorCommand::Redo { revision: 5 })?;
+    let redone = session.dispatch(EditorCommand::Redo { revision: 5 })?;
+    assert_eq!(redone["state"]["scope"], "V1:analysis@0");
+    assert_eq!(
+        redone["state"]["selection"],
+        json!({"kind": "placement", "occurrence": "V1:analysis@0/V1:sounding@0"})
+    );
     session.dispatch(EditorCommand::Save { revision: 6 })?;
     assert_eq!(fs::read_to_string(&master)?, reordered(&original));
 
@@ -514,9 +527,13 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
         json!({"kind": "placement", "occurrence": "V1:survey@64"})
     );
     // Taken back, the film on disk is the one before the trade.
-    session.dispatch(EditorCommand::Undo {
+    let undone = session.dispatch(EditorCommand::Undo {
         revision: revision(&session),
     })?;
+    assert_eq!(
+        undone["state"]["selection"],
+        json!({"kind": "placement", "occurrence": "V1:survey@128"})
+    );
     drop(session);
     let mut reopened = EditorSession::open(&master)?;
     assert_eq!(pictures(&mut reopened)?, expected);

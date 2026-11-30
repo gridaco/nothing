@@ -233,7 +233,7 @@ export const bodyTop = headerHeight + rulerHeight;
 /** Pointer travel that turns a click on a clip into a slide. */
 export const moveThreshold = 4;
 const doubleClickMs = 350;
-type ClipPress = { path: string; x: number; y: number };
+type ClipPress = { path: string; kind: 'clip' | 'edge'; x: number; y: number };
 
 function clamp(n: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(n, hi));
@@ -338,7 +338,7 @@ export class TimelineController {
   private layerKeys: KeyedLayer[] = [];
   // A pressed key. Past the threshold its mark follows the pointer, and once
   // released it stays there until the engine has moved it.
-  private keyDrag?: KeyAddress & { to: number; x: number; active: boolean; sent: boolean };
+  private keyDrag?: KeyAddress & { to: number; x: number; y: number; tap: boolean; active: boolean; sent: boolean };
   /** The key a press last held. A host takes it away on Delete. */
   heldKey: KeyAddress | null = null;
   /** The edit a drag on a shot's edge performs. A host may assign another model at any time. */
@@ -399,6 +399,12 @@ export class TimelineController {
     if (frameChanged) this.cursor = frame;
     const selectionChanged = prior?.selections.length !== state.selections.length ||
       state.selections.some((target, index) => !sameEditorTarget(prior?.selections[index], target));
+    const heldKey = this.heldKey;
+    if (heldKey) {
+      const held = { kind: 'layer' as const, ...heldKey.layer };
+      if (scopeChanged || prior?.sessionId !== state.sessionId ||
+          !state.selections.some(target => sameEditorTarget(target, held))) this.heldKey = null;
+    }
     if ((selectionChanged || scopeChanged) && state.selection) {
       this.revealSelection = true;
       for (const target of state.selections) {
@@ -424,7 +430,7 @@ export class TimelineController {
         return track.scope !== previous.scope || track.track !== previous.track ||
           track.editable !== previous.editable || track.enabled !== previous.enabled;
       });
-    if (scopeChanged || selectionChanged || tracksChanged || settled) this.changed();
+    if (scopeChanged || selectionChanged || tracksChanged || settled || heldKey !== this.heldKey) this.changed();
     else if (frameChanged) this.changed(false);
     // The engine's range is the authority. A gesture it ended stops following the pointer.
     const move = this.move;
@@ -1133,9 +1139,9 @@ export class TimelineController {
   /** Start the gesture and report whether to capture the pointer. Alt swaps the shot-edge edit. */
   pointerDown(x: number, y: number, alternate = false) {
     const hit = this.hitTest(x, y);
-    this.clipPress = hit?.kind === 'clip' && hit.clip.placement.track !== 'CAM'
-      ? { path: hit.clip.placement.path, x, y } : undefined;
-    if (!this.clipPress) this.lastClipClick = undefined;
+    this.clipPress = hit?.kind === 'edge' || (hit?.kind === 'clip' && hit.clip.placement.track !== 'CAM')
+      ? { path: hit.clip.placement.path, kind: hit.kind, x, y } : undefined;
+    if (this.clipPress?.kind !== 'clip') this.lastClipClick = undefined;
     if (this.heldKey) {
       this.heldKey = null;
       this.changed();
@@ -1155,8 +1161,8 @@ export class TimelineController {
       case 'clip': {
         const p = hit.clip.placement;
         const frame = p.track === 'CAM' ? p.project[0] : this.frameAt(x);
-        if (this.editor) this.editor.select({ kind: 'placement', occurrence: p.path });
-        else this.selection = { id: p.path };
+        if (!this.editor) this.selection = { id: p.path };
+        else if (p.track === 'CAM') this.editor.select({ kind: 'placement', occurrence: p.path });
         this.seek(frame, 'exact');
         if (this.editor && p.track !== 'CAM') this.press(p, x);
         break;
@@ -1164,7 +1170,6 @@ export class TimelineController {
       case 'edge': {
         // The trim parks the picture on the edge, so the press itself does not seek.
         const p = hit.clip.placement;
-        this.editor!.select({ kind: 'placement', occurrence: p.path });
         // Overlays and sound float in film time, so their edges trim. A shot's edge
         // does what the host's editing model says, and the cut itself rolls.
         const mode: TrimMode = p.track !== 'V1' ? 'trim'
@@ -1173,18 +1178,20 @@ export class TimelineController {
         this.press(p, x, hit.edge, mode);
         break;
       }
-      case 'key':
-        if (this.editor) {
-          if (hit.row.target) this.editor.select(hit.row.target);
-        } else this.selection = { id: hit.row.id, frame: hit.key.frame };
+      case 'key': {
+        const { target } = hit.row;
+        if (!this.editor) this.selection = { id: hit.row.id, frame: hit.key.frame };
+        else if (this.editor.moveKey && hit.key.property && target?.kind === 'layer') {
+          if (!this.keyDrag) {
+            const { occurrence, layers } = target;
+            this.heldKey = { layer: { occurrence, layers }, property: hit.key.property, frame: hit.key.frame };
+            this.keyDrag = { ...this.heldKey, to: hit.key.frame, x, y, tap: true, active: false, sent: false };
+            this.changed();
+          }
+        } else if (target) this.editor.select(target);
         this.seek(hit.key.frame, 'exact');
-        if (this.editor?.moveKey && hit.key.property && hit.row.target?.kind === 'layer' && !this.keyDrag) {
-          const { occurrence, layers } = hit.row.target;
-          this.heldKey = { layer: { occurrence, layers }, property: hit.key.property, frame: hit.key.frame };
-          this.keyDrag = { ...this.heldKey, to: hit.key.frame, x, active: false, sent: false };
-          this.changed();
-        }
         break;
+      }
       case 'time':
         // The ruler scrubs. Below it, a drag draws a marquee and a click moves the playhead.
         if (this.editor && y >= bodyTop) this.band = { from: [x, y], to: [x, y], active: false };
@@ -1201,6 +1208,7 @@ export class TimelineController {
     const band = this.band;
     const key = this.keyDrag;
     if (key && !key.sent) {
+      key.tap &&= Math.hypot(x - key.x, (y ?? key.y) - key.y) < moveThreshold;
       key.active ||= Math.abs(x - key.x) >= moveThreshold;
       // By how far the pointer has gone, so the mark stays under it.
       const to = key.active ? clamp(key.frame + Math.round((x - key.x) / this.pixelsPerFrame),
@@ -1392,10 +1400,13 @@ export class TimelineController {
     const previous = this.lastClipClick;
     this.clearClipClicks();
     const hit = this.hitTest(x, y);
-    if (hit?.kind !== 'clip' || hit.clip.placement.path !== press.path) return;
+    if ((hit?.kind !== 'clip' && hit?.kind !== 'edge') || hit.clip.placement.path !== press.path) return;
+    // A completed click owns selection. A drag selects as part of its edit in the session.
+    this.editor?.select({ kind: 'placement', occurrence: press.path });
+    if (press.kind !== 'clip' || hit.kind !== 'clip') return;
     if (previous?.path === press.path && time >= previous.time && time - previous.time <= doubleClickMs &&
         Math.hypot(x - previous.x, y - previous.y) < moveThreshold) this.enter(press.path);
-    else this.lastClipClick = { path: press.path, x, y, time };
+    else this.lastClipClick = { ...press, x, y, time };
   }
 
   cancelDrag() {
@@ -1423,6 +1434,8 @@ export class TimelineController {
     if (key && !key.sent) {
       if (x === undefined || key.to === key.frame) {
         this.keyDrag = undefined;
+        if (x !== undefined && y !== undefined && key.tap)
+          this.editor!.select({ kind: 'layer', ...key.layer });
         this.changed();
         return;
       }
@@ -1495,7 +1508,7 @@ export class TimelineController {
         this.zoom(2);
         break;
       case 'Escape':
-        if (this.moving || this.band) {
+        if (this.clipPress || this.moving || this.band || (this.keyDrag && !this.keyDrag.sent)) {
           this.cancelDrag();
           break;
         }

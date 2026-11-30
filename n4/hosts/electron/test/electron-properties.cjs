@@ -221,16 +221,21 @@ async function run(win) {
   assert.notEqual(expected, original);
   assert.equal(saved, expected);
 
-  // Each value was one step back.
-  let undone = 0;
-  while ((await state()).canUndo) {
+  // Undo the blend and position, the selection of Edition, then the colour.
+  const undoValue = async () => {
     const revision = (await state()).revision;
     await waitFor('!' + role('undo') + '.disabled', 'undo not ready');
     await js(role('undo') + '.click()');
     await changed(revision, 'undo did nothing');
-    undone++;
-  }
-  assert.equal(undone, 3, 'the colour, the position and the blend are a step each');
+  };
+  await undoValue();
+  await undoValue();
+  const beforeSelectionUndo = (await state()).revision;
+  await js(role('undo') + '.click()');
+  await waitFor(`${pane}.querySelector('.n4-properties-title')?.textContent === 'Index rule'`, 'undo did not return to the rule');
+  assert.equal((await state()).revision, beforeSelectionUndo, 'undoing the selection changed the film');
+  await undoValue();
+  assert.equal(readFileSync(artwork, 'utf8'), original, 'undo did not restore the artwork');
   await shows(rule, [0xef, 0x71, 0x3d], 'the picture did not go back');
 
   console.log('A layer is selected and its values are read in the inspector. A colour and a number are typed, ' +

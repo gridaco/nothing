@@ -83,7 +83,8 @@ async function run(win) {
   let now = await edited(() => key('Delete'), 'Delete did not remove the overlay');
   assert.equal(now.selection, null);
   assert.deepEqual(await rows(), whole.filter(row => row !== '[0,56) V2 transmission'));
-  await undo();
+  now = await undo();
+  assert.deepEqual(now.selection, { kind: 'placement', occurrence: 'V2:transmission@0' });
   assert.deepEqual(await rows(), whole);
 
   // Delete on a shot closes the film up behind it. The second sound moves onto a free track beside the first.
@@ -108,6 +109,7 @@ async function run(win) {
   assert.deepEqual(await rows(), whole);
 
   // Drop the image on the picture. It is selected as a layer, and Backspace takes it away, clip and all.
+  const beforeDrop = (await state()).selections;
   const entry = `document.querySelector('.n4-media-item[data-source="assets/relief.png"]')`;
   await waitFor(`!!${entry}`, 'the media pane did not list the image');
   const from = await js(`(() => { const e = ${entry}; e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect();
@@ -140,10 +142,11 @@ async function run(win) {
   await delay(300);
   assert.equal((await state()).revision, quiet, 'a key removed something with nothing selected');
   // Each step is one undo: the removal, then the drop.
-  await undo();
+  now = await undo();
   assert.ok((await rows()).some(row => row.endsWith(' relief')), 'undo did not bring the picture back');
-  await undo();
-  assert.equal((await state()).canUndo, false);
+  assert.equal(now.selection?.kind, 'layer', 'undo did not select the recovered layer');
+  now = await undo();
+  assert.deepEqual(now.selections, beforeDrop, 'undo did not restore the selection before the drop');
   assert.equal(readFileSync(index, 'utf8'), original);
 
   console.log('Delete removed an overlay and closed the film up behind a shot, Shift-Delete left a gap, ' +

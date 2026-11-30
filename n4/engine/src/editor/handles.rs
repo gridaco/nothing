@@ -4,8 +4,8 @@
 //! is the layer's five values in its artwork file, and only the ones that moved.
 //! A value that is keyed takes the change as a key at the playhead.
 use super::{
-    Draft, EditResult, EditorError, EditorSession, EditorState, LayerGeometry, LayerRef, Target,
-    geometry,
+    Bookmark, Draft, EditResult, EditorError, EditorSession, EditorState, LayerGeometry, LayerRef,
+    Target, geometry,
     properties::{ValueEdits, ValueTransaction, edit_at},
     transform::{Affine, Values},
     transform_preview::PoseSource,
@@ -106,6 +106,7 @@ pub struct TransformPropertyValues {
 pub(super) struct TransformGesture {
     /// The press-time selection and its authored transform values.
     selection: TransformSelection,
+    pub(super) selection_before: Bookmark,
     /// The playhead when the gesture began.
     pub(super) frame: u32,
     revision: u64,
@@ -642,6 +643,7 @@ impl EditorSession {
         self.no_transform()?;
         self.frame_in_project(frame)?;
         self.reset_viewport_input();
+        let selection_before = self.selection_bookmark();
         self.pointer = Some((frame, point, pixel));
         let held = self.handle_at(frame, point, pixel).or_else(|| {
             // A hit that cannot be told is no reason to refuse the pointer.
@@ -651,9 +653,15 @@ impl EditorSession {
         });
         let Some(handle) = held else {
             self.point_handle();
+            self.remember_selection(selection_before);
             return Ok(self.state());
         };
-        self.begin_held_transform(frame, point, pixel, handle, false)?;
+        if let Err(error) =
+            self.begin_held_transform(frame, point, pixel, handle, false, selection_before.clone())
+        {
+            self.restore_selection(&selection_before);
+            return Err(error);
+        }
         Ok(self.state())
     }
 
@@ -665,6 +673,7 @@ impl EditorSession {
         pixel: Option<f64>,
         handle: Handle,
         snap: bool,
+        selection_before: Bookmark,
     ) -> Result<(), EditorError> {
         self.no_placement_move()?;
         self.no_transform()?;
@@ -715,6 +724,7 @@ impl EditorSession {
         self.transform = Some(TransformGesture {
             latest: vec![Vec::new(); selection.members.len()],
             selection,
+            selection_before,
             frame: self.frame,
             revision: self.viewer.snapshot.revision,
             turned: 0.,
@@ -1076,20 +1086,31 @@ impl EditorSession {
         self.hud_version += 1;
         self.point_handle();
         let values = gesture.property_values();
-        let transition =
-            match self.commit_transform(&gesture.selection, &gesture.latest, gesture.frame) {
-                Err(error) if error.code == "outsideChange" => {
-                    // The file watcher may not have reported this edit yet. Give
-                    // reload the final held values so it can replay them together.
-                    self.transform = Some(gesture);
-                    let rebased = self.absorb();
-                    if rebased.is_err() {
-                        self.cancel_transform()?;
-                    }
-                    return rebased;
+        let transition = match self.commit_transform(
+            &gesture.selection,
+            &gesture.latest,
+            gesture.frame,
+            gesture.selection_before.clone(),
+        ) {
+            Err(error) if error.code == "outsideChange" => {
+                // The file watcher may not have reported this edit yet. Give
+                // reload the final held values so it can replay them together.
+                self.transform = Some(gesture);
+                let rebased = self.absorb();
+                if rebased.is_err() {
+                    self.cancel_transform()?;
                 }
-                result => result?,
-            };
+                return rebased;
+            }
+            Err(error) => {
+                self.restore_selection(&gesture.selection_before);
+                return Err(error);
+            }
+            Ok(transition) => transition,
+        };
+        if transition.is_none() {
+            self.remember_selection(gesture.selection_before);
+        }
         let mut result = self.result(transition);
         if result.change.is_some() {
             result.transform_values = values;
@@ -1098,10 +1119,11 @@ impl EditorSession {
     }
 
     pub(super) fn cancel_transform(&mut self) -> Result<EditResult, EditorError> {
-        if self.transform.take().is_none() {
+        let Some(gesture) = self.transform.take() else {
             return Ok(self.result(None));
-        }
+        };
         self.reset_viewport_input();
+        self.restore_selection(&gesture.selection_before);
         self.hud_version += 1;
         self.point_handle();
         Ok(self.result(None))
@@ -1134,7 +1156,13 @@ impl EditorSession {
         }
         let changes = subject.changes(next);
         let selection = TransformSelection::new(vec![subject])?;
-        let transition = self.commit_transform(&selection, &[changes], self.frame)?;
+        self.reset_viewport_input();
+        let transition = self.commit_transform(
+            &selection,
+            &[changes],
+            self.frame,
+            self.selection_bookmark(),
+        )?;
         Ok(self.result(transition))
     }
 
@@ -1167,7 +1195,8 @@ impl EditorSession {
         let changes = selection
             .edits(&motion, HandleKind::Move)
             .ok_or_else(|| refused("the selection cannot be moved"))?;
-        let transition = self.commit_transform(&selection, &changes, frame)?;
+        let transition =
+            self.commit_transform(&selection, &changes, frame, self.selection_bookmark())?;
         Ok(self.result(transition))
     }
 
@@ -1176,6 +1205,7 @@ impl EditorSession {
         selection: &TransformSelection,
         changes: &[Vec<Edit>],
         frame: u32,
+        selection_before: Bookmark,
     ) -> Result<Option<(Frame, RevisionChange)>, EditorError> {
         let draft = Self::transformed(
             &self.working,
@@ -1198,7 +1228,7 @@ impl EditorSession {
         let transition = self
             .install_artwork_edit(draft, &sites)
             .inspect_err(|_| self.frame = previous_frame)?;
-        self.remember_values(before, Some(values));
+        self.remember_values(before, selection_before, Some(values));
         Ok(Some(transition))
     }
 }

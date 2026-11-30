@@ -100,6 +100,18 @@ fn pixel(tile: &HudImage, x: u32, y: u32) -> [u8; 4] {
     tile.rgba[offset..offset + 4].try_into().unwrap()
 }
 
+fn assert_only_selection_history(session: &mut EditorSession) -> Result<()> {
+    assert!(session.state().can_undo);
+    let revision = session.state().revision;
+    let undone = session.dispatch(EditorCommand::Undo { revision })?;
+    assert_eq!(undone["change"], Value::Null);
+    let state = session.state();
+    assert_eq!(state.revision, revision);
+    assert!(state.selections.is_empty());
+    assert!(!state.can_undo);
+    Ok(())
+}
+
 #[test]
 fn moving_aligns_to_the_neighbor_and_undo_restores_the_original_pose() -> Result<()> {
     let (_folder, mut session) = selection()?;
@@ -158,7 +170,7 @@ fn moving_aligns_to_the_neighbor_and_undo_restores_the_original_pose() -> Result
         revision: session.state().revision,
     })?;
     assert_eq!(quad(&mut session)?, original);
-    assert!(!session.state().can_undo);
+    assert_only_selection_history(&mut session)?;
     Ok(())
 }
 
@@ -206,7 +218,7 @@ fn resizing_a_side_aligns_the_held_edge_and_keeps_the_opposite_edge() -> Result<
     viewport(&mut session, ViewportInput::Cancel { pointer: 1 })?;
     assert_eq!(quad(&mut session)?, original);
     assert_eq!(session.state().revision, 0);
-    assert!(!session.state().can_undo);
+    assert_only_selection_history(&mut session)?;
     Ok(())
 }
 
@@ -245,9 +257,9 @@ fn an_unrepresentable_release_does_not_commit_the_previous_preview() -> Result<(
     let state = session.state();
     assert_eq!(state.revision, 0);
     assert!(state.transform.is_none());
-    assert!(!state.can_undo);
     assert_eq!(quad(&mut session)?, original);
     assert_eq!(fs::read_to_string(&path)?, source);
+    assert_only_selection_history(&mut session)?;
     Ok(())
 }
 
@@ -288,7 +300,7 @@ fn option_hover_changes_the_hud_only_and_measures_to_a_layer_or_frame() -> Resul
     viewport(&mut session, ViewportInput::Leave)?;
     assert_ne!(pixel(&hud(&session)?, 15, middle), ALIGNMENT_INK);
     assert_eq!(session.state().revision, parked.revision);
-    assert!(!session.state().can_undo);
     assert_eq!(quad(&mut session)?, original);
+    assert_only_selection_history(&mut session)?;
     Ok(())
 }
