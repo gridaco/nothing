@@ -1222,7 +1222,7 @@ fn stop_editor(
     ui.indent("gradient.stops", |ui| {
         for (si, stop) in stops.iter().enumerate() {
             ui.horizontal(|ui| {
-                let mut c = to_c32(stop.color);
+                let mut c = to_c32(stop.color.to_rgba8());
                 if ui.color_edit_button_srgba(&mut c).changed() {
                     let color = from_c32(c);
                     gradient::edit_stops(
@@ -1233,7 +1233,7 @@ fn stop_editor(
                         "gradient.stop.color",
                         move |s| {
                             if let Some(x) = s.get_mut(si) {
-                                x.color = color;
+                                x.color = color.into();
                             }
                         },
                     );
@@ -1813,7 +1813,7 @@ fn paint_swatch_color(paint: &Paint) -> CGColor {
     let first_stop = |stops: &[grida::cg::prelude::GradientStop]| {
         stops
             .first()
-            .map(|s| s.color)
+            .map(|s| s.color.to_rgba8())
             .unwrap_or(CGColor::from_rgba(0, 0, 0, 255))
     };
     match paint {

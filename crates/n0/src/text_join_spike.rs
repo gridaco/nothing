@@ -260,7 +260,7 @@ fn candidate_from_web(layout: &textlayout::ResolvedTextLayout) -> CandidateShape
 
 fn ahem_paint_ctx() -> PaintCtx {
     let typeface = FontMgr::new()
-        .new_from_data(AHEM, None)
+        .new_from_bytes(AHEM, None)
         .expect("pinned Ahem bytes parse as a typeface");
     PaintCtx::new(Some(typeface))
 }
@@ -403,7 +403,7 @@ fn realize_candidate_outlines(
         )
     })?;
     let typeface = FontMgr::new()
-        .new_from_data(bytes, run.key.face_index as usize)
+        .new_from_bytes(bytes, run.key.face_index)
         .ok_or("declared bytes do not parse as a face")?;
     let mut font = Font::new(typeface, run.font_size);
     // A consumer realizing meaning strips raster policy explicitly —

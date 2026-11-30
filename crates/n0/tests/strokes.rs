@@ -294,7 +294,7 @@ fn image_and_text_strokes_use_the_existing_paint_pipeline() {
 "##
     );
     let typeface = FontMgr::new()
-        .new_from_data(INTER, None)
+        .new_from_bytes(INTER, None)
         .expect("bundled Inter typeface");
     let mut ctx = PaintCtx::new(Some(typeface));
     ctx.insert_encoded(RID, IMAGE).unwrap();

@@ -1915,7 +1915,9 @@ impl UnknownTargetApplication {
             if let Some(mut ctx) = surface.recording_context() {
                 if let Some(mut direct) = ctx.as_direct_context() {
                     let __overlay_flush_start = std::time::Instant::now();
-                    direct.flush_and_submit();
+                    direct
+                        .flush_and_submit()
+                        .expect("Skia GPU submission failed");
                     overlay_flush_time = __overlay_flush_start.elapsed();
                 }
             }

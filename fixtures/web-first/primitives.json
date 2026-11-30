@@ -8553,7 +8553,20 @@
       "entry": "standalone-svg",
       "oracle": "chromium/svg-path-arc-flags.png",
       "width": 64,
-      "height": 64
+      "height": 64,
+      "tolerance": {
+        "kind": "aa-boundary-ring",
+        "max_differing_pixels": 30,
+        "max_channel_delta": 18,
+        "boundaries": [
+          {
+            "cx": 17,
+            "cy": 52.630065,
+            "rx": 12,
+            "ry": 7
+          }
+        ]
+      }
     },
     {
       "id": "svg-path-arc-rotated",

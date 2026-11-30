@@ -21,7 +21,7 @@ fn main() {
 
     // Load the Caveat font from embedded resources
     let font_mgr = FontMgr::new();
-    let typeface = font_mgr.new_from_data(fonts::CAVEAT_VF, None).unwrap();
+    let typeface = font_mgr.new_from_bytes(fonts::CAVEAT_VF, None).unwrap();
     let font = Font::new(typeface, 24.0);
 
     // Draw text with Caveat
@@ -30,21 +30,21 @@ fn main() {
     canvas.draw_str(text, point, &font, &paint);
 
     // Draw text with Bungee
-    if let Some(bungee_typeface) = font_mgr.new_from_data(fonts::BUNGEE_REGULAR, None) {
+    if let Some(bungee_typeface) = font_mgr.new_from_bytes(fonts::BUNGEE_REGULAR, None) {
         let bungee_font = Font::new(bungee_typeface, 24.0);
         let bungee_point = Point::new(50.0, 200.0);
         canvas.draw_str("Bungee Font!", bungee_point, &bungee_font, &paint);
     }
 
     // Draw text with Recursive
-    if let Some(recursive_typeface) = font_mgr.new_from_data(fonts::RECURSIVE_VF, None) {
+    if let Some(recursive_typeface) = font_mgr.new_from_bytes(fonts::RECURSIVE_VF, None) {
         let recursive_font = Font::new(recursive_typeface, 24.0);
         let recursive_point = Point::new(50.0, 300.0);
         canvas.draw_str("Recursive Font!", recursive_point, &recursive_font, &paint);
     }
 
     // Draw text and paragraph with VT323
-    if let Some(vt323_typeface) = font_mgr.new_from_data(fonts::VT323_REGULAR, None) {
+    if let Some(vt323_typeface) = font_mgr.new_from_bytes(fonts::VT323_REGULAR, None) {
         let vt323_font = Font::new(vt323_typeface.clone(), 24.0);
         let vt323_point = Point::new(50.0, 400.0);
         canvas.draw_str("VT323 Font!", vt323_point, &vt323_font, &paint);
@@ -59,7 +59,7 @@ fn main() {
         let mut font_collection = FontCollection::new();
         let mut provider = TypefaceFontProvider::new();
         provider.register_typeface(
-            font_mgr.new_from_data(fonts::VT323_REGULAR, None).unwrap(),
+            font_mgr.new_from_bytes(fonts::VT323_REGULAR, None).unwrap(),
             Some("VT323"),
         );
         font_collection.set_asset_font_manager(Some(provider.into()));

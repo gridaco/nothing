@@ -106,14 +106,14 @@ impl PreloadedFonts {
     }
 
     pub fn register(&mut self, bytes: &[u8]) -> Option<String> {
-        let tf = self.loader.new_from_data(bytes, None)?;
+        let tf = self.loader.new_from_bytes(bytes, None)?;
         let family = tf.family_name();
         self.provider.register_typeface(tf, Some(family.as_str()));
         Some(family)
     }
 
     pub fn register_as(&mut self, bytes: &[u8], family_alias: &str) -> bool {
-        let Some(tf) = self.loader.new_from_data(bytes, None) else {
+        let Some(tf) = self.loader.new_from_bytes(bytes, None) else {
             return false;
         };
         self.provider.register_typeface(tf, Some(family_alias));

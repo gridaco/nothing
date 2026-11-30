@@ -23,7 +23,9 @@ fn main() {
 
     // Load the Roboto Flex variable font
     let font_mgr = FontMgr::new();
-    let base_typeface = font_mgr.new_from_data(fonts::ROBOTO_FLEX_VF, None).unwrap();
+    let base_typeface = font_mgr
+        .new_from_bytes(fonts::ROBOTO_FLEX_VF, None)
+        .unwrap();
 
     // Create a paragraph style
     let mut paragraph_style = ParagraphStyle::new();

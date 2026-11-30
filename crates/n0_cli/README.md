@@ -11,7 +11,10 @@ The route is one pipeline: the websem compiler lowers standalone SVG or
 inline-HTML SVG from the retained document session to the shared
 `rframe::Frame`, which the n0 engine compiles and paints on a CPU raster.
 Static renders are the Base view; `--time-ns` renders one exact
-signed-nanosecond Sample of the same compile:
+signed-nanosecond Sample of the same compile.
+
+Run the examples from the repo root after initializing the pinned shared
+fonts. [Contributor setup](../../docs/contributing/setup.md#base)
 
 ```sh
 cargo run -p n0_cli --bin n0 -- \

@@ -114,7 +114,7 @@ python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated format/gri
 | `archive/model-v2/`                 | the frozen v2 workbench archive (phase papers, experiment verdicts, demo pages); paths inside the frozen papers refer to the pre-promotion layout — see its README's map |
 | `format/`                   | the FlatBuffers schema (`grida.fbs`) — **source of truth**; see `format/AGENTS.md`         |
 | `docs/wg/`                  | the engine's normative working-group specs (canvas, format, research, feat-*) — same-repo  |
-| `fixtures/`                 | test corpora (see the `fixtures` skill); **`fixtures/local/` is untracked** — large suites (resvg, W3C SVG 1.1, oxygen-icons, perf, refig) are downloaded per-machine |
+| `fixtures/`                 | engine test corpora (see the `fixtures` skill); `fonts/` links to the pinned shared corpus; **`local/` is untracked** — large suites are downloaded per-machine |
 | `packages/grida-reftest`    | the reftest diff/score/report npm tooling (run via `pnpm -C packages/grida-reftest exec …`) |
 | `third_party/`              | vendored usvg (reference source) + emsdk submodule                                         |
 | `bin/`                      | `activate-flatc`, `activate-emsdk` — pinned tool activators                                |

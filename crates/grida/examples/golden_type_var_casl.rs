@@ -23,7 +23,7 @@ fn main() {
 
     // Load the Recursive variable font
     let font_mgr = FontMgr::new();
-    let base_typeface = font_mgr.new_from_data(fonts::RECURSIVE_VF, None).unwrap();
+    let base_typeface = font_mgr.new_from_bytes(fonts::RECURSIVE_VF, None).unwrap();
 
     // Define the casual values we want to demonstrate (0 to 1 in 0.1 increments)
     // CASL axis typically ranges from 0 (linear) to 1 (casual)

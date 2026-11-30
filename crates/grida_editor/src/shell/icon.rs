@@ -124,7 +124,7 @@ mod tests {
     #[test]
     fn every_icon_has_a_glyph() {
         let tf = skia_safe::FontMgr::new()
-            .new_from_data(BYTES, None)
+            .new_from_bytes(BYTES, None)
             .expect("lucide.ttf parses");
         for &c in ALL {
             assert_ne!(

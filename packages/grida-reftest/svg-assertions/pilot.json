@@ -10,7 +10,7 @@
         "platform": "darwin",
         "arch": "arm64",
         "release": "25.6.0",
-        "version": "Darwin Kernel Version 25.6.0: Fri Jul 31 19:16:43 PDT 2026; root:xnu-12377.161.14~5/RELEASE_ARM64_VMAPPLE"
+        "version": "Darwin Kernel Version 25.6.0: Mon Oct 12 00:39:04 PDT 2026; root:xnu-12377.161.15.701.48~2/RELEASE_ARM64_VMAPPLE"
       },
       "browser": {
         "product": "HeadlessChrome/149.0.7827.55",

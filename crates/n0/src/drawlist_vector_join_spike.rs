@@ -413,7 +413,7 @@ enum Scope {
 
 fn paint_ctx() -> PaintCtx {
     let typeface = FontMgr::new()
-        .new_from_data(INTER, None)
+        .new_from_bytes(INTER, None)
         .expect("bundled Inter typeface");
     PaintCtx::new(Some(typeface))
 }
