@@ -17,6 +17,8 @@ const bundles = [
   ['main/index.ts', 'main.cjs', 'node', 'cjs'],
   ['preload/index.ts', 'preload.cjs', 'node', 'cjs'],
   ['renderer/index.ts', 'renderer.js', 'browser', 'esm'],
+  ['home/preload.ts', 'home-preload.cjs', 'node', 'cjs'],
+  ['home/index.ts', 'home.js', 'browser', 'esm'],
   ['assistant/preload.ts', 'assistant-preload.cjs', 'node', 'cjs'],
   ['assistant/renderer.ts', 'assistant.js', 'browser', 'esm'],
   ['export/preload.ts', 'export-preload.cjs', 'node', 'cjs'],
@@ -46,7 +48,9 @@ await Promise.all([
   copyFile(`${src}/assistant/elements/LICENSE`, `${out}/assistant-ui-elements-LICENSE.txt`),
   cp(`${src}/assistant/agent-icons`, `${out}/agent-icons`, { recursive: true }),
   copyFile(`${src}/renderer/index.html`, `${out}/index.html`),
+  copyFile(`${src}/home/index.html`, `${out}/home.html`),
   copyFile(`${src}/assistant/index.html`, `${out}/assistant.html`),
   copyFile(`${src}/export/index.html`, `${out}/export.html`),
   promisify(execFile)(process.execPath, [tailwind, '-i', `${src}/renderer/viewer.css`, '-o', `${out}/viewer.css`, '--minify']),
+  promisify(execFile)(process.execPath, [tailwind, '-i', `${src}/home/home.css`, '-o', `${out}/home.css`, '--minify']),
 ]);

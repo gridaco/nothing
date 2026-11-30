@@ -11,6 +11,7 @@ declare global {
   interface Window {
     n4Viewer: ViewerBridge;
     openN4Export(): Promise<void>;
+    reportN4ViewerStartup(error?: string): void;
     n4AssistantLauncher: AssistantLauncher;
   }
 }
@@ -262,9 +263,11 @@ async function mount() {
     try { await window.openN4Export(); } catch (error) { diagnostic(error); }
   };
   window.addEventListener('pagehide', () => viewer.dispose(), { once: true });
+  window.reportN4ViewerStartup();
 }
 void mount().catch(error => {
   transientStatus = undefined;
   documentStatus = { text: messageOf(error), level: 'error' };
   renderStatus();
+  window.reportN4ViewerStartup(documentStatus.text);
 });

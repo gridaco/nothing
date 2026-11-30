@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, type MessageBoxOptions } from 'electron';
 import { execFile } from 'node:child_process';
 import { resolve, join, dirname, basename } from 'node:path';
 import { existsSync, readdirSync, statSync } from 'node:fs';
@@ -8,50 +8,72 @@ import { bindViewer } from '@n4/host-kit/electron-main';
 import { AssistantWindow } from './assistant-window.ts';
 import { ExportWindow } from './export-window.ts';
 import { followAppearance, windowBackground } from './appearance.ts';
+import { openHome, type ProjectIntent } from './home-window.ts';
+import { RecentProjects } from './recent-projects.ts';
 
 app.setName('N4 Viewer');
 app.on('window-all-closed', () => app.quit());
 void app.whenReady().then(async () => {
   const args = process.argv.slice(process.defaultApp ? 2 : 1);
-  let project = args.find(a => !a.startsWith('--'));
-  if (!project) {
-    const choice = await dialog.showOpenDialog({
-      title: 'Open or Create an N4 Project', properties: ['openDirectory', 'createDirectory'],
-    });
-    if (choice.canceled) { app.quit(); return; }
-    project = choice.filePaths[0];
-  }
-  const projectPath = resolve(project);
   const executable = process.env.N4_HOST_BIN ?? (app.isPackaged ?
     join(process.resourcesPath, 'native', 'n4-host') : resolve(__dirname, '../../../target/debug/n4-host'));
   if (app.isPackaged) {
     // Native media commands resolve to the tools shipped with this harness.
     process.env.PATH = [dirname(executable), process.env.PATH].filter(Boolean).join(':');
   }
+  const recent = new RecentProjects(app.getPath('userData'));
+  const launch = { args, executable, recent };
+  const project = args.find(a => !a.startsWith('--'));
+  if (project) {
+    if (!await openProject(project, launch)) app.quit();
+  } else {
+    await openHome(recent, async (path, home, intent) => {
+      await openProject(path, { ...launch, home, intent });
+    });
+  }
+}).catch(error => { console.error(error); app.exit(1); });
+
+async function openProject(project: string, {
+  args, executable, recent, home, intent = 'open',
+}: {
+  args: string[];
+  executable: string;
+  recent: RecentProjects;
+  home?: BrowserWindow;
+  intent?: ProjectIntent;
+}) {
+  const projectPath = resolve(project);
   // A film is a composition folder. A single JSON fixture opens for viewing only.
   const isDirectory = statSync(projectPath, { throwIfNoEntry: false })?.isDirectory() ?? false;
   const directory = !isDirectory && basename(projectPath) === 'composition.n4' ? dirname(projectPath) : projectPath;
   const existingFilm = directory !== projectPath || existsSync(join(projectPath, 'composition.n4'));
-  const createFilm = isDirectory && !existingFilm &&
+  const createFilm = intent !== 'recent' && isDirectory && !existingFilm &&
     readdirSync(projectPath).every(name => name === '.DS_Store' || name === '.git');
+  if (intent === 'create' && !createFilm) throw new Error('Choose an empty folder for the new project.');
+  if (home && !existingFilm && !createFilm) throw new Error('This folder does not contain an N4 project.');
   if (createFilm) {
-    const choice = await dialog.showMessageBox({
-      type: 'question',
-      message: 'Create an N4 project in this folder?',
-      detail: projectPath,
-      buttons: ['Create Project', 'Cancel'],
-      defaultId: 0,
-      cancelId: 1,
-      noLink: true,
-    });
-    if (choice.response !== 0) { app.quit(); return; }
+    if (intent !== 'create') {
+      const options: MessageBoxOptions = {
+        type: 'question',
+        message: 'Create an N4 project in this folder?',
+        detail: projectPath,
+        buttons: ['Create Project', 'Cancel'],
+        defaultId: 0,
+        cancelId: 1,
+        noLink: true,
+      };
+      const choice = await (home ? dialog.showMessageBox(home, options) : dialog.showMessageBox(options));
+      if (choice.response !== 0) return false;
+    }
+    if (home?.isDestroyed()) return false;
     try {
       await promisify(execFile)(executable, ['--init', projectPath]);
     } catch (error) {
-      dialog.showErrorBox('Could Not Create N4 Project', error instanceof Error ? error.message : String(error));
+      if (!home) dialog.showErrorBox('Could Not Create N4 Project', error instanceof Error ? error.message : String(error));
       throw error;
     }
   }
+  if (home?.isDestroyed()) return false;
   const editor = existingFilm || createFilm;
   const insetTitleBar = process.platform === 'darwin';
   const url = pathToFileURL(join(__dirname, 'index.html'));
@@ -65,6 +87,7 @@ void app.whenReady().then(async () => {
   if (insetTitleBar) url.searchParams.set('insetTitleBar', '1');
   const win = new BrowserWindow({
     title: 'N4 Viewer', width: 1160, height: 820, minWidth: 600, minHeight: 460,
+    show: !home,
     backgroundColor: windowBackground(),
     ...(insetTitleBar && { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 14 } }),
     webPreferences: { preload: join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false },
@@ -89,8 +112,21 @@ void app.whenReady().then(async () => {
     rendererURL: url.href,
     chooseExportPath: name => exportWindow.choosePath(name),
   });
+  const startup = home && Promise.withResolvers<string | undefined>();
   let closing = false;
   let canClose = false;
+  const closePendingEditor = () => { if (!win.isDestroyed()) win.close(); };
+  home?.once('closed', closePendingEditor);
+  win.once('closed', () => startup?.resolve('The editor window closed before the project opened.'));
+  contents.once('render-process-gone', () => startup?.resolve('The editor stopped while opening the project.'));
+  let initialized = false;
+  contents.ipc.on('n4.viewer.initialized', (event, error: unknown) => {
+    if (initialized || closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
+        event.senderFrame.url !== url.href || (error !== undefined && typeof error !== 'string')) return;
+    initialized = true;
+    if (error === undefined && editor) recent.record(directory);
+    startup?.resolve(error);
+  });
   contents.ipc.handle('n4.viewer.openExport', event => {
     if (closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
         event.senderFrame.url !== url.href) throw new Error('Unknown export launcher');
@@ -119,5 +155,23 @@ void app.whenReady().then(async () => {
       if (!win.isDestroyed()) win.close();
     });
   });
-  await win.loadURL(url.href);
-}).catch(error => { console.error(error); app.exit(1); });
+  try {
+    await win.loadURL(url.href);
+    if (home) {
+      const error = await startup?.promise;
+      if (home.isDestroyed()) return false;
+      if (error !== undefined) throw new Error(error);
+      if (win.isDestroyed()) throw new Error('The editor closed before the project opened.');
+      home.off('closed', closePendingEditor);
+      win.show();
+      home.close();
+    }
+    return true;
+  } catch (error) {
+    closePendingEditor();
+    if (home?.isDestroyed()) return false;
+    throw error;
+  } finally {
+    home?.off('closed', closePendingEditor);
+  }
+}

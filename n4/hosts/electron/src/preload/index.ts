@@ -4,6 +4,7 @@ import type { AssistantAgent, AssistantLauncher } from '../assistant/types.ts';
 
 exposeViewer();
 contextBridge.exposeInMainWorld('openN4Export', () => ipcRenderer.invoke('n4.viewer.openExport'));
+contextBridge.exposeInMainWorld('reportN4ViewerStartup', (error?: string) => ipcRenderer.send('n4.viewer.initialized', error));
 const assistant: AssistantLauncher = {
   open: () => ipcRenderer.invoke('n4.viewer.openAssistant'),
   preferredAgent: () => ipcRenderer.invoke('n4.viewer.assistantAgent'),

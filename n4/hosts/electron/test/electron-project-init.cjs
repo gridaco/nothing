@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
-const { join } = require('node:path');
+const { basename, join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const [scenario, root] = process.argv.slice(2);
@@ -17,7 +17,7 @@ function fail(error) {
 function runScenarios() {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'n4-project-init-')));
   try {
-    for (const test of ['picker-create', 'direct-create', 'cancel', 'reopen']) {
+    for (const test of ['home-create', 'direct-create', 'home-open', 'home-recent', 'cancel', 'reopen']) {
       const child = spawnSync(process.execPath, [__filename, test, temp], { encoding: 'utf8', timeout: 30_000 });
       if (child.error) throw child.error;
       assert.equal(child.status, 0, `${test} failed\n${child.stdout}\n${child.stderr}`);
@@ -25,35 +25,49 @@ function runScenarios() {
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-  console.log('Electron creates a starter from the picker or an empty path, preserves files on cancel, and reopens an existing film.');
+  console.log('Electron starts at home, opens or creates films on request, remembers recent projects, and preserves direct-path startup.');
   app.exit(0);
 }
 
 function runScenario() {
-  const picker = scenario === 'picker-create';
+  const home = scenario.startsWith('home-');
   const cancel = scenario === 'cancel';
   const reopen = scenario === 'reopen';
-  const film = join(root, reopen ? 'picker-create' : scenario === 'direct-create' ? 'direct create' : scenario);
-  if (!reopen) mkdirSync(film);
+  const createsFilm = scenario === 'home-create' || scenario === 'direct-create';
+  const firstFilm = join(root, 'home-create');
+  const secondFilm = join(root, 'direct create');
+  const film = cancel ? join(root, 'cancel')
+    : scenario === 'home-open' || scenario === 'direct-create' ? secondFilm
+      : firstFilm;
+  if (createsFilm || cancel) mkdirSync(film);
   if (cancel) writeFileSync(join(film, '.DS_Store'), 'Finder metadata');
   const index = join(film, 'composition.n4');
-  const priorIndex = reopen ? readFileSync(index) : undefined;
-  const profile = join(root, `${scenario}-profile`);
-  mkdirSync(profile);
+  const priorIndex = createsFilm || cancel ? undefined : readFileSync(index);
+  const profile = join(root, home ? 'home-profile' : `${scenario}-profile`);
+  mkdirSync(profile, { recursive: true });
   app.setPath('userData', profile);
   app.commandLine.appendSwitch('disable-renderer-backgrounding');
   app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
   const calls = [];
-  dialog.showOpenDialog = async options => {
-    assert.equal(picker, true, 'An explicit path should skip the picker');
+  let action;
+  let pickedFolder = film;
+  let homeWindow;
+  let openingInvalid = false;
+  let verified = false;
+  dialog.showOpenDialog = async (...args) => {
+    const options = args.at(-1);
+    assert.ok(home && action, 'A home action should be required to open the picker');
+    assert.equal(args[0], homeWindow, 'The picker should belong to the home window');
     assert.ok(options.properties.includes('openDirectory'));
-    assert.ok(options.properties.includes('createDirectory'));
-    calls.push('picker');
-    return { canceled: false, filePaths: [film] };
+    if (action === 'create') assert.ok(options.properties.includes('createDirectory'));
+    calls.push(action);
+    if (scenario === 'home-create' && action === 'open') return { canceled: true, filePaths: [] };
+    return { canceled: false, filePaths: [pickedFolder] };
   };
-  dialog.showMessageBox = async options => {
-    assert.equal(reopen, false, 'An existing project should skip the create confirmation');
+  dialog.showMessageBox = async (...args) => {
+    const options = args.at(-1);
+    assert.ok(cancel || scenario === 'direct-create', 'Only an explicit path to an empty folder should need confirmation');
     assert.equal(options.detail, film);
     assert.deepEqual(options.buttons, ['Create Project', 'Cancel']);
     calls.push('confirm');
@@ -61,46 +75,111 @@ function runScenario() {
   };
   dialog.showErrorBox = (title, detail) => fail(new Error(`${title}\n${detail}`));
 
-  if (cancel) app.once('will-quit', event => {
+  app.once('will-quit', event => {
     try {
-      assert.deepEqual(calls, ['confirm']);
-      assert.deepEqual(readdirSync(film), ['.DS_Store']);
-      assert.equal(readFileSync(join(film, '.DS_Store'), 'utf8'), 'Finder metadata');
+      if (cancel) {
+        assert.deepEqual(calls, ['confirm']);
+        assert.deepEqual(readdirSync(film), ['.DS_Store']);
+        assert.equal(readFileSync(join(film, '.DS_Store'), 'utf8'), 'Finder metadata');
+      } else {
+        assert.ok(verified, 'The application closed before displaying the project');
+      }
     } catch (error) {
       event.preventDefault();
       fail(error);
     }
   });
 
-  app.once('browser-window-created', (_, win) => {
+  app.on('browser-window-created', (_, win) => {
     if (cancel) { fail(new Error('Cancelling initialization opened a viewer')); return; }
     win.webContents.setBackgroundThrottling(false);
-    win.webContents.once('did-finish-load', () => verifyViewer(win).catch(fail));
+    win.webContents.once('did-finish-load', () => {
+      const url = new URL(win.webContents.getURL());
+      if (url.pathname.endsWith('/home.html')) verifyHome(win).catch(fail);
+      else if (!openingInvalid) verifyViewer(win).catch(fail);
+    });
   });
 
-  async function verifyViewer(win) {
-    const expectedFrame = reopen ? '7' : '0';
-    let frame;
-    let assistantVisible;
+  async function waitFor(predicate, description) {
     for (let attempt = 0; attempt < 300; attempt++) {
-      [frame, assistantVisible] = await win.webContents.executeJavaScript(`[document.querySelector('[data-role=preview]').dataset.frame,
-        !document.querySelector('[data-role=assistant-toggle]').hidden]`);
-      if (frame === expectedFrame && assistantVisible) break;
+      const result = await predicate();
+      if (result) return result;
       await delay(40);
     }
-    assert.equal(frame, expectedFrame);
-    assert.equal(assistantVisible, true, 'The starter should open as an editable project with the Assistant');
-    assert.deepEqual(calls, picker ? ['picker', 'confirm'] : reopen ? [] : ['confirm']);
-    if (reopen) assert.deepEqual(readFileSync(index), priorIndex);
-    else {
+    throw new Error(`Timed out waiting for ${description}`);
+  }
+
+  async function verifyHome(win) {
+    assert.ok(home, 'An explicit project path should skip the home window');
+    homeWindow = win;
+    const run = source => win.webContents.executeJavaScript(source);
+    const open = "document.querySelector('[data-role=home-open]')";
+    const create = "document.querySelector('[data-role=home-create]')";
+    const entries = "Array.from(document.querySelectorAll('[data-role=home-recent-project]'))";
+    await waitFor(() => run(`${open} && ${create} && !!document.querySelector('[data-role=home-recent]')`), 'home controls');
+    assert.deepEqual(calls, [], 'The home window should start without a folder picker');
+    if (scenario === 'home-create') {
+      assert.equal(await run(`${entries}.length`), 0, 'A fresh profile should have no recent projects');
+      action = 'open';
+      await run(`${open}.click()`);
+      await waitFor(() => calls.length, 'the open-project picker');
+      await waitFor(() => run(`!${open}.disabled && !${create}.disabled`), 'the home screen to become available after cancel');
+      assert.equal(win.isDestroyed(), false, 'Cancelling a picker should leave the home window available');
+      assert.deepEqual(readdirSync(film), [], 'Cancelling a picker should create nothing');
+      action = 'create';
+      await run(`${create}.click()`);
+    } else if (scenario === 'home-open') {
+      await waitFor(() => run(`${entries}.some(button => button.dataset.path === ${JSON.stringify(firstFilm)})`), 'the previously created film');
+      action = 'open';
+      pickedFolder = join(root, 'invalid film');
+      mkdirSync(pickedFolder);
+      writeFileSync(join(pickedFolder, 'composition.n4'), 'This is not a composition.');
+      openingInvalid = true;
+      await run(`${open}.click()`);
+      const error = "document.querySelector('[data-role=home-error]')";
+      await waitFor(() => run(`!${error}.hidden && ${error}.textContent.includes('composition') && !${open}.disabled`), 'the inline project error');
+      assert.equal(win.isDestroyed(), false, 'An invalid project should leave the home window available');
+      const saved = await run('window.n4Home.recent()');
+      assert.deepEqual(saved.map(project => project.path), [firstFilm], 'A failed open should not add a recent project');
+      pickedFolder = film;
+      openingInvalid = false;
+      await run(`${open}.click()`);
+    } else {
+      const paths = await waitFor(async () => {
+        const list = await run(`${entries}.map(button => button.dataset.path)`);
+        return list.length ? list : false;
+      }, 'saved recent projects');
+      assert.deepEqual(paths, [secondFilm, firstFilm], 'The last opened project should come first after restarting');
+      await run(`${entries}.find(button => button.dataset.path === ${JSON.stringify(firstFilm)}).click()`);
+    }
+  }
+
+  async function verifyViewer(win) {
+    if (home) assert.ok(homeWindow, 'Wait for a home action before opening the viewer');
+    const expectedFrame = reopen ? '7' : '0';
+    await waitFor(() => win.webContents.executeJavaScript(`document.querySelector('[data-role=preview]').dataset.frame === ${JSON.stringify(expectedFrame)}
+      && document.querySelector('h1').textContent === ${JSON.stringify(basename(film))}
+      && !document.querySelector('[data-role=assistant-toggle]').hidden`), 'the requested frame in an editable project');
+    if (homeWindow) await waitFor(() => homeWindow.isDestroyed(), 'the home window to close after opening the project');
+    assert.deepEqual(calls, {
+      'home-create': ['open', 'create'],
+      'home-open': ['open', 'open'],
+      'home-recent': [],
+      'direct-create': ['confirm'],
+      reopen: [],
+    }[scenario]);
+    if (createsFilm) {
       for (const file of ['composition.n4', 'main.xml', 'AGENTS.md', 'llms.txt', 'alpha.txt', '.agents/skills/n4-film/SKILL.md']) {
         assert.ok(readFileSync(join(film, file)).length, `${file} should be initialized`);
       }
+    } else {
+      assert.deepEqual(readFileSync(index), priorIndex);
     }
+    verified = true;
     win.close();
   }
 
-  const args = picker ? [] : [reopen ? index : film, '--frame=7'];
+  const args = home ? [] : [reopen ? index : film, '--frame=7'];
   process.argv = [process.argv[0], process.argv[1], ...args];
   require('../dist/main.cjs');
 }
