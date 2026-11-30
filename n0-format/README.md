@@ -66,7 +66,9 @@ owns each property, what a key can store, and what value a sample between
 keys should produce. Test an edit to the primitive itself as well as a
 change to its enclosing shape. [Gradient animation cases](conformance/README.md#gradient-animation)
 
-**The core vocabulary is effect-agnostic.** Common production techniques
+**Common image effects have editable owners.** A drawable can run blur, drop shadows and inner shadows in sequence. A rectangle can draw independent outer and inset shadows from its geometry. [Effects contract](spec/filters.md) · [Runnable example](examples/layer-filters.n0a)
+
+Other production techniques
 give us cases to test. An editor might offer a typewriter preset, while the
 document records the editable text, the affected units, and how their
 properties change over time. A new core operation should have a meaning
@@ -80,6 +82,8 @@ For example, every gradient uses `<gradient>`, with its geometry selected by
 semantics match. In the long term, the format aims to represent any SVG
 document and to support 3D scenes. [Working draft](spec/README.md)
 
+Paths use the same `d` command strings as SVG 2, including compact syntax, relative commands, and elliptical arcs. [Path contract](spec/n0a.md#path-data) · [Runnable example](examples/path-syntax.n0a)
+
 The [SVG ↔ .n0a crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.
 
@@ -89,7 +93,9 @@ the copy, span keys, source timing, transforms, and coverage needed to
 reproduce the authored shot at any requested instant. Prepared footage is
 a valid source when the artist's edit concerns its placement.
 
-The [moving card](examples/composition-card.n0a) is the review example.
+The [linked artwork example](examples/linked-artwork/scene.n0a) uses one external SVG for a moving picture and an alpha mask. Both placements use ordinary image paint.
+
+The [moving card](examples/composition-card.n0a) is the review example. Its shared picture source has an animated scene background that follows its viewport. Its left aperture rounds one corner while three others retain their shared radius.
 Slip one panel by six frames, replace a word in the caption, or reveal one
 of two strokes. Then scale and fade them together. Each edit has a distinct
 source owner and an [expected result](conformance/composition-card.md).

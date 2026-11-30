@@ -5,7 +5,13 @@ use kurbo::BezPath;
 use roxmltree::Node;
 use std::fmt::Write;
 
+mod boolean;
+mod box_shadow;
+pub(crate) mod path;
+mod rounded_rect;
 mod trim;
+
+use rounded_rect::RoundedRect;
 
 type Result<T> = std::result::Result<T, String>;
 type Point = (f64, f64);
@@ -18,7 +24,12 @@ fn elements<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
 fn geometry<'a, 'i>(shape: Node<'a, 'i>) -> Node<'a, 'i> {
     // Document validation checks the cardinality before lowering.
     elements(shape)
-        .find(|n| !matches!(n.tag_name().name(), "fill" | "stroke" | "mask"))
+        .find(|n| {
+            !matches!(
+                n.tag_name().name(),
+                "fill" | "stroke" | "mask" | "filter" | "box-shadow"
+            )
+        })
         .unwrap()
 }
 
@@ -44,7 +55,7 @@ fn unit(ctx: &Context, node: Node, name: &str) -> Result<f64> {
     }
 }
 
-fn color_css(c: [f64; 4]) -> String {
+pub(crate) fn color_css(c: [f64; 4]) -> String {
     let [r, g, b, _] = c.map(|v| v * 255.0);
     if [r, g, b].iter().all(|v| (*v - v.round()).abs() < 1e-12) {
         format!(
@@ -177,17 +188,20 @@ fn paint(ctx: &mut Context, owner: Node, defs: &mut String, channel: &str) -> Re
     ))
 }
 
-// Simple region containment lets us emit exact compound paths for nested cutouts.
-// A crossing boundary needs a path-intersection backend and is diagnosed.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Boundary {
     Rect(f64, f64, f64, f64),
+    RoundedRect(RoundedRect),
     Oval(f64, f64, f64, f64),
 }
 impl Boundary {
     fn bbox(self) -> (f64, f64, f64, f64) {
         match self {
             Self::Rect(x, y, w, h) => (x, y, x + w, y + h),
+            Self::RoundedRect(rect) => {
+                let (x, y, w, h) = rect.bounds();
+                (x, y, x + w, y + h)
+            }
             Self::Oval(cx, cy, rx, ry) => (cx - rx, cy - ry, cx + rx, cy + ry),
         }
     }
@@ -201,25 +215,26 @@ impl Boundary {
                 let (x, y, r1, b1) = self.bbox();
                 x <= l && y <= t && r1 >= r && b1 >= b
             }
+            Self::RoundedRect(rect) => {
+                matches!(other, Self::RoundedRect(inner) if rect.contains_rounded(inner))
+                    || [(l, t), (l, b), (r, t), (r, b)]
+                        .into_iter()
+                        .all(|point| rect.contains_point(point))
+            }
             Self::Oval(cx, cy, rx, ry) if rx > 0.0 && ry > 0.0 => [(l, t), (l, b), (r, t), (r, b)]
                 .iter()
                 .all(|&(x, y)| ((x - cx) / rx).powi(2) + ((y - cy) / ry).powi(2) <= 1.0),
             _ => false,
         }
     }
-    fn disjoint(self, other: Self) -> bool {
-        let (l, t, r, b) = self.bbox();
-        let (l2, t2, r2, b2) = other.bbox();
-        r <= l2 || r2 <= l || b <= t2 || b2 <= t
-    }
 }
 
+#[derive(Clone)]
 struct Contour {
     path: String,
     closed: bool,
     trim_curve: Option<BezPath>,
     boundary: Option<Boundary>,
-    evenodd: bool,
 }
 
 fn line_path(points: &[Point], close: bool) -> String {
@@ -252,14 +267,35 @@ impl Contour {
             closed,
             trim_curve: Some(curve),
             boundary: None,
-            evenodd: false,
         }
+    }
+    fn rectangle(ctx: &Context, node: Node) -> Result<Self> {
+        let x = ctx.required(node, "x")?;
+        let y = ctx.required(node, "y")?;
+        let width = nonnegative(ctx, node, "width")?;
+        let height = nonnegative(ctx, node, "height")?;
+        let uniform = ctx.scalar(node, "corner-radius", 0.0)?;
+        let radii = [
+            ctx.scalar(node, "corner-top-left-radius", uniform)?,
+            ctx.scalar(node, "corner-top-right-radius", uniform)?,
+            ctx.scalar(node, "corner-bottom-right-radius", uniform)?,
+            ctx.scalar(node, "corner-bottom-left-radius", uniform)?,
+        ];
+        let boundary = RoundedRect::new(x, y, width, height, radii)
+            .map_or(Boundary::Rect(x, y, width, height), Boundary::RoundedRect);
+        Ok(Self::simple(boundary))
     }
     fn simple(boundary: Boundary) -> Self {
         let mut result = match boundary {
             Boundary::Rect(x, y, w, h) => {
                 Self::polygon(vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)], true)
             }
+            Boundary::RoundedRect(rect) => Self {
+                path: rect.path(),
+                closed: true,
+                trim_curve: None,
+                boundary: None,
+            },
             Boundary::Oval(x, y, rx, ry) => Self {
                 path: format!(
                     "M{} {y}A{rx} {ry} 0 1 1 {} {y}A{rx} {ry} 0 1 1 {} {y}Z",
@@ -270,7 +306,6 @@ impl Contour {
                 closed: true,
                 trim_curve: None,
                 boundary: None,
-                evenodd: false,
             },
         };
         let (l, t, r, b) = boundary.bbox();
@@ -284,72 +319,44 @@ impl Contour {
 }
 
 fn parsed_path(ctx: &Context, node: Node) -> Result<Contour> {
-    use svgtypes::{PathParser, PathSegment::*};
-    let data = value(ctx, node, "d", "")?;
-    // The review profile requires a letter for each command; SVG also accepts implicit repeats.
-    let explicit = data
-        .bytes()
-        .filter(|ch| matches!(ch, b'M' | b'L' | b'C' | b'Q' | b'Z'))
-        .count();
-    let mut count = 0;
-    let mut closed = false;
-    let mut moves = 0;
-    let mut curve = BezPath::new();
-    for segment in PathParser::from(data.as_str()) {
-        let s = segment.map_err(|_| ctx.error(node, "invalid path data"))?;
-        match s {
-            MoveTo { abs: true, x, y } => curve.move_to((x, y)),
-            LineTo { abs: true, x, y } => curve.line_to((x, y)),
-            Quadratic {
-                abs: true,
-                x1,
-                y1,
-                x,
-                y,
-            } => curve.quad_to((x1, y1), (x, y)),
-            CurveTo {
-                abs: true,
-                x1,
-                y1,
-                x2,
-                y2,
-                x,
-                y,
-            } => curve.curve_to((x1, y1), (x2, y2), (x, y)),
-            ClosePath { abs: true } => curve.close_path(),
-            _ => {
-                return Err(ctx.error(
-                    node,
-                    "preview admits explicit absolute M L Q C Z path commands",
-                ));
+    ctx.sample
+        .discrete(node, "d", "", |data| {
+            // svgtypes accepts legacy trailing decimal points and may consume a
+            // trailing list comma. Both are errors in authored SVG 2 path data.
+            for (index, byte) in data.bytes().enumerate() {
+                let rest = &data.as_bytes()[index + 1..];
+                if byte == b'.' && !rest.first().is_some_and(u8::is_ascii_digit) {
+                    return Err(format!(
+                        "invalid path data: expected a digit after '.' at byte {index}"
+                    ));
+                }
+                if byte == b',' {
+                    let next = rest.iter().find(|b| !b.is_ascii_whitespace());
+                    if !next.is_some_and(|b| matches!(b, b'0'..=b'9' | b'+' | b'-' | b'.')) {
+                        return Err(format!(
+                            "invalid path data: expected a number after ',' at byte {index}"
+                        ));
+                    }
+                }
             }
-        }
-        count += 1;
-        moves += usize::from(matches!(s, MoveTo { .. }));
-        closed = matches!(s, ClosePath { .. });
-    }
-    if explicit != count || moves == 0 {
-        return Err(ctx.error(node, "expected explicit path commands starting with M"));
-    }
-    Ok(Contour {
-        path: data,
-        closed: closed && moves == 1,
-        trim_curve: Some(curve),
-        boundary: None,
-        evenodd: false,
-    })
+            let curve = path::curve(data)?;
+            let closed = matches!(curve.elements().last(), Some(kurbo::PathEl::ClosePath))
+                && !trim::has_multiple_subpaths(&curve);
+            Ok(Contour {
+                path: data.to_owned(),
+                closed,
+                trim_curve: Some(curve),
+                boundary: None,
+            })
+        })
+        .map_err(|e| ctx.error(node, &e))
 }
 
 fn contour(ctx: &mut Context, node: Node) -> Result<Contour> {
     let n = |name| ctx.required(node, name);
     let nn = |name| nonnegative(ctx, node, name);
     match node.tag_name().name() {
-        "rect" => Ok(Contour::simple(Boundary::Rect(
-            n("x")?,
-            n("y")?,
-            nn("width")?,
-            nn("height")?,
-        ))),
+        "rect" => Contour::rectangle(ctx, node),
         "circle" => {
             let r = nn("r")?;
             Ok(Contour::simple(Boundary::Oval(n("cx")?, n("cy")?, r, r)))
@@ -385,7 +392,7 @@ fn contour(ctx: &mut Context, node: Node) -> Result<Contour> {
             Ok(Contour::polygon(points, node.has_tag_name("polygon")))
         }
         "path" => parsed_path(ctx, node),
-        "boolean" => boolean(ctx, node),
+        "boolean" => boolean::contour(ctx, node),
         _ => Err(ctx.error(
             node,
             "preview requires a supported geometric contour in this role",
@@ -393,107 +400,23 @@ fn contour(ctx: &mut Context, node: Node) -> Result<Contour> {
     }
 }
 
-fn boolean(ctx: &mut Context, node: Node) -> Result<Contour> {
-    let operation = value(ctx, node, "type", "")?;
-    let mut regions: Vec<Boundary> = Vec::new();
-    let mut empty = false;
-    for (index, operand) in elements(node).enumerate() {
-        let geo = contour(ctx, geometry(operand))?;
-        let primitive = geo.boundary.ok_or_else(|| {
-            ctx.error(
-                operand,
-                "boolean preview requires rectangle, circle or ellipse operands",
-            )
-        })?;
-        // Allow axis-aligned transformation on operands while keeping exact primitive bounds.
-        let v = |name, base| ctx.scalar(operand, name, base);
-        if v("rotate", 0.0)? % 360.0 != 0.0 {
-            return Err(ctx.error(operand, "boolean preview requires axis-aligned operands"));
-        }
-        let (sx, sy) = (v("scale-x", 1.0)?, v("scale-y", 1.0)?);
-        let (px, py) = (v("pivot-x", 0.0)?, v("pivot-y", 0.0)?);
-        let dx = v("translate-x", 0.0)? + px * (1.0 - sx);
-        let dy = v("translate-y", 0.0)? + py * (1.0 - sy);
-        let (l, t, r, b) = primitive.bbox();
-        let (a, b1, c, d) = (sx * l + dx, sy * t + dy, sx * r + dx, sy * b + dy);
-        let transformed = match primitive {
-            Boundary::Rect(..) => {
-                Boundary::Rect(a.min(c), b1.min(d), (a - c).abs(), (b1 - d).abs())
-            }
-            Boundary::Oval(..) => Boundary::Oval(
-                (a + c) / 2.0,
-                (b1 + d) / 2.0,
-                (a - c).abs() / 2.0,
-                (b1 - d).abs() / 2.0,
-            ),
-        };
-        let degenerate = a == c || b1 == d;
-        match operation.as_str() {
-            "subtraction" => {
-                if index == 0 {
-                    empty = degenerate;
-                    regions.push(transformed);
-                } else if !empty && !degenerate {
-                    let base = regions[0];
-                    if transformed.contains(base) {
-                        empty = true;
-                    } else if !base.disjoint(transformed) {
-                        if !base.contains(transformed) {
-                            return Err(ctx.error(
-                                operand,
-                                "preview cannot resolve crossing boolean contours",
-                            ));
-                        }
-                        if regions[1..].iter().any(|c| c.contains(transformed)) {
-                            continue;
-                        }
-                        if regions[1..]
-                            .iter()
-                            .any(|hole| !hole.disjoint(transformed) && !transformed.contains(*hole))
-                        {
-                            return Err(ctx.error(
-                                operand,
-                                "preview cannot resolve overlapping cut boundaries",
-                            ));
-                        }
-                        regions.retain(|r| *r == base || !transformed.contains(*r));
-                        regions.push(transformed);
-                    }
-                }
-            }
-            _ => return Err(ctx.error(node, "preview currently supports boolean subtraction")),
-        }
-    }
-    if regions.is_empty() {
-        return Err(ctx.error(node, "boolean requires operands"));
-    }
-    let path = if empty {
-        String::new()
-    } else {
-        regions
-            .into_iter()
-            .map(|r| Contour::simple(r).path)
-            .collect::<Vec<_>>()
-            .join(" ")
-    };
-    Ok(Contour {
-        path,
-        closed: true,
-        trim_curve: None,
-        boundary: None,
-        evenodd: true,
-    })
-}
-
 fn trim_path(ctx: &Context, contour: &Contour, node: Node) -> Result<String> {
     let start = ctx.trim_endpoint(node, "start", contour.closed)?;
     let end = ctx.trim_endpoint(node, "end", contour.closed)?;
+    if let Some(Boundary::RoundedRect(rect)) = contour.boundary {
+        return rect
+            .trim(&contour.path, start, end)
+            .map_err(|message| ctx.error(node, message));
+    }
     let curve = contour.trim_curve.as_ref().ok_or_else(|| {
         ctx.error(
             node,
-            "preview trims lines, polylines, polygons, rectangles and single-subpath M/L/Q/C/Z paths",
+            "preview trims lines, polylines, polygons, rectangles and single-subpath SVG paths",
         )
     })?;
+    if !trim::has_multiple_subpaths(curve) && trim::covers_full_turn(start, end) {
+        return Ok(contour.path.clone());
+    }
     trim::extract(curve, start, end)
         .map(|selected| selected.to_svg())
         .map_err(|message| ctx.error(node, message))
@@ -506,8 +429,10 @@ fn draw_fill(
     defs: &mut String,
 ) -> Result<String> {
     if let Some(image) = fill.descendants().find(|n| n.has_tag_name("image")) {
-        let Some(Boundary::Rect(x, y, width, height)) = geometry.boundary else {
-            return Err(ctx.error(image, "image fill preview requires rectangle geometry"));
+        let (x, y, width, height) = match geometry.boundary {
+            Some(Boundary::RoundedRect(rect)) => rect.bounds(),
+            Some(Boundary::Rect(x, y, width, height)) => (x, y, width, height),
+            _ => return Err(ctx.error(image, "image fill preview requires rectangle geometry")),
         };
         let entry = image.parent_element().unwrap();
         if elements(fill).count() != 1 || value(ctx, entry, "blend-mode", "normal")? != "normal" {
@@ -519,42 +444,41 @@ fn draw_fill(
         if value(ctx, image, "preserveAspectRatio", "xMidYMid slice")? != "xMidYMid slice" {
             return Err(ctx.error(image, "image fill preview requires xMidYMid slice"));
         }
-        let bytes = ctx.read_png(image)?;
-        let invalid = |e| {
-            ctx.error(
-                image,
-                &format!("invalid PNG {:?}: {e}", image.attribute("href").unwrap()),
-            )
-        };
-        let mut decoder = png::Decoder::new(std::io::Cursor::new(&bytes));
-        decoder.ignore_checksums(false);
-        let mut reader = decoder.read_info().map_err(invalid)?;
-        if reader.info().animation_control.is_some() {
-            return Err(ctx.error(image, "image fill preview requires a still PNG"));
+        let (media_type, bytes) = ctx.read_image(image)?;
+        if geometry.path.is_empty() {
+            return Ok(String::new());
         }
-        // A truncated IDAT stream can have a perfectly valid header. Verify the
-        // pixels one scanline at a time before exporting the original PNG bytes.
-        while reader.next_row().map_err(invalid)?.is_some() {}
-        reader.finish().map_err(invalid)?;
+        let clip = if matches!(geometry.boundary, Some(Boundary::RoundedRect(_))) {
+            let id = ctx.id();
+            write!(
+                defs,
+                "<clipPath id=\"{id}\"><path d=\"{}\"/></clipPath>",
+                geometry.path
+            )
+            .unwrap();
+            format!(" clip-path=\"url(#{id})\"")
+        } else {
+            String::new()
+        };
         let data = STANDARD.encode(bytes);
         return Ok(format!(
-            r#"<image x="{x}" y="{y}" width="{width}" height="{height}" preserveAspectRatio="xMidYMid slice" overflow="hidden" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/png;base64,{data}"/>"#
+            r#"<image x="{x}" y="{y}" width="{width}" height="{height}" preserveAspectRatio="xMidYMid slice" overflow="hidden" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:{media_type};base64,{data}"{clip}/>"#
         ));
     }
     let attrs = paint(ctx, fill, defs, "fill")?;
-    let rule = if geometry.evenodd {
-        "evenodd"
-    } else {
-        "nonzero"
-    };
     Ok(format!(
-        r#"<path d="{}" fill-rule="{rule}" {attrs}/>"#,
+        r#"<path d="{}" fill-rule="nonzero" {attrs}/>"#,
         geometry.path
     ))
 }
 
 pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
     let source = geometry(node);
+    if !source.has_tag_name("rect")
+        && let Some(shadow) = elements(node).find(|n| n.has_tag_name("box-shadow"))
+    {
+        return Err(ctx.error(shadow, "box-shadow requires rectangle geometry"));
+    }
     if source.has_tag_name("text") {
         if let Some(stroke) = elements(node).find(|e| e.has_tag_name("stroke")) {
             return Err(ctx.error(stroke, "preview does not stroke text outlines"));
@@ -564,9 +488,20 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
     let geometry = contour(ctx, source)?;
     let mut body = String::new();
     let mut defs = String::new();
+    let mut inset_shadows = String::new();
+    for shadow in elements(node).filter(|n| n.has_tag_name("box-shadow")) {
+        let inset = match value(ctx, shadow, "inset", "false")?.as_str() {
+            "true" => true,
+            "false" => false,
+            _ => return Err(ctx.error(shadow, "inset must be true or false")),
+        };
+        let output = if inset { &mut inset_shadows } else { &mut body };
+        box_shadow::draw(ctx, shadow, &geometry, inset, &mut defs, output)?;
+    }
     if let Some(fill) = elements(node).find(|e| e.has_tag_name("fill")) {
         body.push_str(&draw_fill(ctx, fill, &geometry, &mut defs)?);
     }
+    body.push_str(&inset_shadows);
     for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
         if source.has_tag_name("boolean") {
             return Err(ctx.error(stroke, "preview cannot stroke a derived boolean boundary"));
@@ -588,7 +523,10 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
         }
         if align != "center"
             && source.has_tag_name("path")
-            && geometry.path.matches('M').count() > 1
+            && geometry
+                .trim_curve
+                .as_ref()
+                .is_some_and(trim::has_multiple_subpaths)
         {
             return Err(ctx.error(
                 stroke,
@@ -603,7 +541,7 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
         let attrs = paint(ctx, stroke, &mut defs, "stroke")?;
         // A partial, aligned stroke is still clipped against the FULL filled region.
         let (extra, width) = if geometry.closed && align != "center" {
-            if align == "outside" || geometry.evenodd {
+            if align == "outside" {
                 return Err(ctx.error(stroke, "preview requires center alignment here"));
             }
             let id = ctx.id();
@@ -627,15 +565,48 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
     Ok(body)
 }
 
+// Painted coverage can vary outside the original contour. Size the SVG
+// mask from the complete rendered source in the owner's coordinates.
+fn painted_mask(ctx: &mut Context, kind: &str, source: Node, content: &str) -> Result<String> {
+    use crate::render::filters::{region_attributes, source_bounds};
+
+    let picture = ctx.drawable(source)?;
+    let Some(bounds) = source_bounds(&picture).map_err(|message| ctx.error(source, &message))?
+    else {
+        return Ok(String::new());
+    };
+    if !bounds.is_finite() || !bounds.width().is_finite() || !bounds.height().is_finite() {
+        return Err(ctx.error(source, "mask region exceeds preview precision"));
+    }
+    if bounds.width() <= 0.0 || bounds.height() <= 0.0 {
+        return Ok(String::new());
+    }
+    let area = region_attributes(bounds);
+    let id = ctx.id();
+    Ok(format!(
+        r#"<defs><mask id="{id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" {area} mask-type="{kind}" color-interpolation="sRGB">{picture}</mask></defs><g mask="url(#{id})">{content}</g>"#,
+    ))
+}
+
 pub(crate) fn mask(ctx: &mut Context, node: Node, content: &str) -> Result<String> {
     let kind = value(ctx, node, "type", "")?;
     let source = elements(node)
         .find(|e| e.has_tag_name("shape"))
         .ok_or_else(|| ctx.error(node, "mask requires a source shape"))?;
-    let geometry = contour(ctx, geometry(source))?;
+    if matches!(kind.as_str(), "alpha" | "luminance")
+        && elements(source).any(|e| matches!(e.tag_name().name(), "filter" | "box-shadow"))
+    {
+        return painted_mask(ctx, &kind, source, content);
+    }
+    let source_geometry = geometry(source);
+    let geometry = if kind == "geometry" && source_geometry.has_tag_name("text") {
+        boolean::text_contour(ctx, source_geometry)?
+    } else {
+        contour(ctx, source_geometry)?
+    };
     let coverage = match kind.as_str() {
         "geometry" => {
-            if !geometry.closed {
+            if !geometry.closed && !geometry.path.trim().is_empty() {
                 return Err(ctx.error(source, "a geometry mask requires a closed contour"));
             }
             1.0
@@ -653,6 +624,9 @@ pub(crate) fn mask(ctx: &mut Context, node: Node, content: &str) -> Result<Strin
                 ));
             }
             let color = match elements(source).find(|e| e.has_tag_name("fill")) {
+                Some(fill) if fill.descendants().any(|n| n.has_tag_name("image")) => {
+                    return painted_mask(ctx, &kind, source, content);
+                }
                 Some(fill) => solid_stack(ctx, fill)?,
                 None => [0.0; 4],
             };
@@ -666,14 +640,9 @@ pub(crate) fn mask(ctx: &mut Context, node: Node, content: &str) -> Result<Strin
         _ => return Err(ctx.error(node, "unknown mask type")),
     };
     let transform = ctx.transform(source)?;
-    let rule = if geometry.evenodd {
-        "evenodd"
-    } else {
-        "nonzero"
-    };
     let id = ctx.id();
     Ok(format!(
-        "<defs><clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\"><path transform=\"{transform}\" clip-rule=\"{rule}\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#{id})\" opacity=\"{coverage}\">{content}</g>",
+        "<defs><clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\"><path transform=\"{transform}\" clip-rule=\"nonzero\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#{id})\" opacity=\"{coverage}\">{content}</g>",
         geometry.path
     ))
 }

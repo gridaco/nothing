@@ -1,7 +1,7 @@
 //! Check source ownership before lowering so a misspelled or misplaced child cannot disappear.
 use crate::{location, tag};
 use roxmltree::{Document, Node};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::LazyLock;
 
@@ -9,6 +9,7 @@ type Names = HashMap<(&'static str, &'static str), &'static str>;
 struct Vocabulary {
     elements: Names,
     attributes: Names,
+    attribute_names: HashSet<&'static str>,
     properties: Names,
 }
 
@@ -16,6 +17,7 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
     let mut vocab = Vocabulary {
         elements: Names::new(),
         attributes: Names::new(),
+        attribute_names: HashSet::new(),
         properties: Names::new(),
     };
     for line in include_str!("../../../spec/vocabulary.tsv").lines().skip(1) {
@@ -39,6 +41,9 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
         }
     }
     vocab
+        .attribute_names
+        .extend(vocab.attributes.keys().map(|&(_, name)| name));
+    vocab
 });
 
 const GEOMETRIES: &[&str] = &[
@@ -55,11 +60,15 @@ fn check_node(n: Node) -> Result<(), String> {
     }
     for a in n.attributes() {
         let name = a.name();
-        let choices = VOCAB
-            .attributes
-            .get(&(kind, name))
-            .filter(|_| a.namespace().is_none())
-            .ok_or_else(|| format!("unknown attribute {name:?}"))?;
+        if a.namespace().is_some() {
+            continue;
+        }
+        let Some(choices) = VOCAB.attributes.get(&(kind, name)) else {
+            if VOCAB.attribute_names.contains(name) {
+                return Err(format!("attribute {name:?} does not belong on <{kind}>"));
+            }
+            continue;
+        };
         if !choices.is_empty() && !choices.split_whitespace().any(|v| v == a.value()) {
             return Err(format!("invalid {name}={:?}", a.value()));
         }
@@ -91,6 +100,10 @@ fn check_node(n: Node) -> Result<(), String> {
                 "expected exactly one geometry",
             )?;
             check_count(count("fill") <= 1, "expected at most one fill")?;
+            check_count(
+                count("box-shadow") == 0 || count("rect") == 1,
+                "box-shadow requires rectangle geometry",
+            )?;
         }
         "span" => check_count(count("fill") <= 1, "expected at most one span fill")?,
         "boolean" => check_count(count("shape") >= 2, "expected at least two operand shapes")?,
@@ -117,7 +130,8 @@ fn check_node(n: Node) -> Result<(), String> {
             let target = n
                 .attribute("attributeName")
                 .ok_or("missing attributeName")?;
-            if matches!(owner, "scene" | "animate" | "key")
+            if (owner == "scene" && target != "background")
+                || matches!(owner, "animate" | "key")
                 || matches!(target, "href" | "begin" | "dur" | "source-start")
                 || !(VOCAB.attributes.contains_key(&(owner, target))
                     || VOCAB.properties.contains_key(&(owner, target)))
@@ -150,6 +164,7 @@ fn check_node(n: Node) -> Result<(), String> {
         _ => {}
     }
     if matches!(kind, "shape" | "group" | "sequence") {
+        check_count(count("filter") <= 1, "expected at most one filter")?;
         check_count(count("mask") <= 1, "expected at most one mask")?;
     }
     let required: &[&str] = match kind {
@@ -163,7 +178,7 @@ fn check_node(n: Node) -> Result<(), String> {
         "boolean" | "mask" | "gradient" => &["type"],
         "trim" => &["start", "end"],
         "stroke" => &["stroke-width"],
-        "solid" => &["color"],
+        "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],
         "image" => &["href"],
         "sequence" => &["begin", "dur", "source-start"],

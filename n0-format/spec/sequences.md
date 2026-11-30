@@ -12,12 +12,12 @@ of a scene, group, or inline sequence. Each placement has exactly one source.
 
 | Form       | Source                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Referenced | `href` identifies an audio file, movie footage, or a complete `.n0a` scene. A placement mask and placement-property tracks may accompany the reference. |
+| Referenced | `href` identifies an audio file, movie footage, or a complete `.n0a` scene. A placement filter, mask and placement-property tracks may accompany the reference. |
 | Inline     | The element owns its content, which may include shapes, groups, and further sequences. The element omits `href`.                                        |
 
 Placing a composition inside another composition creates a **compound clip**.
-Either form admits property animations and one optional mask on the
-placement. The placement's properties and the shape inside its mask use
+Either form admits property animations, one optional filter and one optional mask on the
+placement. The placement's properties, filter operations, and the shape inside its mask use
 the enclosing composition's time and frame rate. Inline drawable children
 and a referenced scene's contents use mapped source time. Slipping the
 source leaves an aperture keyed on the placement at its original key times.
@@ -58,10 +58,10 @@ authored values.
 3. For a referenced scene or an inline source, evaluate its drawable
    children with `source-time` as their parent time. Spatial groups pass
    this time to every child. Nested placements perform their own time mapping.
-4. Begin each composition with transparent pixels. Composite active children
+4. Start each scene with its own viewport background, transparent by default. Inline compositions start transparent. Composite active children
    in document order, later children over earlier ones. The child composition
    contributes one composited visual result to the placement. Apply the
-   placement's mask and opacity once in its local coordinates, then place
+   placement's filter, then its mask and opacity in its local coordinates, then place
    the picture using its sampled transform. A shape or group can contribute
    throughout its enclosing interval.
 

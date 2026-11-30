@@ -14,6 +14,32 @@ The [SVG preview probes](check_preview.py) render temporary edits to the
 moving card, [rectangle](rectangle.n0a) and [subtraction](cutout.n0a) through
 the Rust CLI. [Run the checks](../tools/n0a-preview/README.md#checks)
 
+### SVG path data
+
+Render the [path syntax example](../examples/path-syntax.n0a) through the preview
+CLI at frames 0, 12, and 24. Replacing the mask's compact commands with
+equivalent absolute commands preserves its pixels. The same replacement
+preserves a trimmed stroke along that contour. The separate elliptical arc
+starts hidden, reaches its crest at frame 12, and reaches its far end at
+frame 24. Changing just the last trim key to 0.25 ends the stroke before the
+crest. An empty path contributes no paint. A bad arc flag, an incomplete
+group after valid commands, or a stray comma requires a diagnostic at the
+path. For an unrelated paint edit, the original `d` bytes survive. [Path contract](../spec/n0a.md#path-data)
+
+### Rounded rectangle edits
+
+In the [four-corner rectangle](../examples/rectangle-corners.n0a), clockwise radii
+are 0, 20, 40, and 10. At frame 0 the right edge limits their common factor
+to 48/60. At frame 24 the bottom edge limits it to 30/50. Frame 48 restores
+both the width and the opening pixels. The [moving card](composition-card.md)
+exercises a different edit by keying just the top-left radius of a mask.
+
+### Host metadata
+
+The [labeled card](../examples/host-labels/README.md) uses two host attributes.
+The SVG probe compares samples with their values present, renamed, or removed
+and checks a misspelling against the host's list.
+
 ## Ownership and source edits
 
 | Input or edit                                                                                         | Expected observation                                                                                                                                                                           |
@@ -35,6 +61,7 @@ the Rust CLI. [Run the checks](../tools/n0a-preview/README.md#checks)
   because the circle lies entirely inside the rectangle. With `union`,
   `intersection`, or `exclusion`, each operation produces the same region
   in either order.
+- **Text operand.** In the [cutout scene](cutout.n0a), the card stays blue inside the enclosed centers of both O glyphs in `BOOK` and the glyph ink is transparent. Change only the text to `INK`. The holes follow the new glyphs, the blue card stays fixed, and the later white line crosses the entire word. Changing operand paint or opacity leaves the holes intact.
 - **Order among cutters.** Restore the rectangle as the first operand of
   `subtraction` and append a third operand, a circle at (80, 160) with
   radius 8. Exchange the two circle shapes. In both orders (48, 160) and
@@ -47,6 +74,15 @@ the Rust CLI. [Run the checks](../tools/n0a-preview/README.md#checks)
   ends at y = 88, so (64, 174) becomes transparent whether the new child
   is placed before or after the mask. The right stripe at (274, 32) stays
   visible throughout.
+
+### Ungroup a skewed rectangle
+
+Place a square at 45° inside a group scaled (2, 1). Ungroup it, retaining
+the rectangle geometry. A local rotation of about 26.565051°, X-skew of
+−36.869898°, and scale (1.581138830084, 1.264911064067) keep its picture
+fixed. Changing only the skew to zero makes its sides perpendicular again.
+The [preview probe](check_preview.py) compares both authored scenes and
+checks that removing the skew changes the picture.
 
 ## Property animation cases
 
@@ -140,3 +176,27 @@ Change the casing's frame-12 width key from 16 to 20. The editor patches
 that key value alone. At frame 6 the casing is now 16 units wide. As a
 separate edit, reverse the two stroke elements. The opaque casing now
 covers the light center along the straight portions of the road.
+
+## A linked SVG with no intrinsic aspect ratio
+
+Use this SVG as an image paint on an 80 × 40 rectangle at the origin. Omit
+both root dimensions and the viewBox. An 8 × 8 red square occupies the top
+left, and the blue strip covers the rightmost eight columns.
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg">
+  <rect width="8" height="8" fill="red"/>
+  <rect x="90%" width="10%" height="100%" fill="blue"/>
+</svg>
+```
+
+In Chromium, the sampled SVG and an HTML image displaying the linked file
+at the same size match pixel for pixel. At (3, 3) the pixel is red and at
+(75, 36) it is blue. On a transparent canvas (3, 14) is clear.
+The resvg 0.44.0 CLI misses the red sample for this dimensionless source.
+The automated resvg probes use the [viewBox-based artwork](../examples/linked-artwork/mark.svg)
+to check aspect ratio, cropping, partial alpha and replacement.
+
+## Layer effects
+
+Render [layer filters](../examples/layer-filters.n0a) with the preview CLI. The [raster probes](check_preview.py) exercise rounded geometry shadows, transparent image pixels, repeated and reordered shadow steps, animated blur, and filtering before masking and opacity. The [inner shadows example](../examples/inner-shadows.n0a) checks the geometry inset and the alpha-preserving image operation.

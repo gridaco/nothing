@@ -1,5 +1,6 @@
 use crate::{Context, graphics};
 use icu_segmenter::LineSegmenter;
+use kurbo::{Affine, BezPath};
 use roxmltree::Node;
 use rustybuzz::{
     Direction, Face, UnicodeBuffer,
@@ -100,6 +101,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
         ctx: &mut Context,
         node: Node<'a, 'input>,
         parent: Option<Style>,
+        paint: bool,
     ) -> Result<(), String> {
         let inherited = parent.map(|s| &ctx.fonts.entries[s.face]);
         let family = ctx.string(node, "font-family", inherited.map_or("", |e| e.0.as_str()))?;
@@ -124,7 +126,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
             return Err(ctx.error(node, "font-size must be positive"));
         }
         let mut ink = parent.map_or(0, |s| s.ink);
-        if let Some(fill) = node.children().find(|n| n.has_tag_name("fill")) {
+        if paint && let Some(fill) = node.children().find(|n| n.has_tag_name("fill")) {
             ink = self.paints.len();
             self.paints.push(graphics::fill(ctx, fill)?);
         }
@@ -142,7 +144,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
             if child.is_text() {
                 self.append(ctx, node, child.text().unwrap(), style)?;
             } else if child.has_tag_name("span") {
-                self.collect(ctx, child, Some(style))?;
+                self.collect(ctx, child, Some(style), paint)?;
             }
         }
         Ok(())
@@ -278,22 +280,27 @@ impl Line {
 }
 
 #[derive(Default)]
-struct Path(String);
+struct Path(BezPath);
 impl OutlineBuilder for Path {
     fn move_to(&mut self, x: f32, y: f32) {
-        write!(self.0, "M{x} {y}").unwrap();
+        self.0.move_to((f64::from(x), f64::from(y)));
     }
     fn line_to(&mut self, x: f32, y: f32) {
-        write!(self.0, "L{x} {y}").unwrap();
+        self.0.line_to((f64::from(x), f64::from(y)));
     }
     fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
-        write!(self.0, "Q{x1} {y1} {x} {y}").unwrap();
+        self.0
+            .quad_to((f64::from(x1), f64::from(y1)), (f64::from(x), f64::from(y)));
     }
     fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
-        write!(self.0, "C{x1} {y1} {x2} {y2} {x} {y}").unwrap();
+        self.0.curve_to(
+            (f64::from(x1), f64::from(y1)),
+            (f64::from(x2), f64::from(y2)),
+            (f64::from(x), f64::from(y)),
+        );
     }
     fn close(&mut self) {
-        self.0.push('Z');
+        self.0.close_path();
     }
 }
 
@@ -317,11 +324,22 @@ impl Ink {
     }
 }
 
-pub(crate) fn render(ctx: &mut Context, text: Node) -> Result<String, String> {
-    let shape = text.parent_element().unwrap();
-    if shape.children().any(|n| n.has_tag_name("stroke")) {
-        return Err(ctx.error(shape, "text strokes are outside the preview profile"));
-    }
+struct PositionedGlyph {
+    path: BezPath,
+    ink: usize,
+    x: f64,
+    y: f64,
+    scale: f64,
+    bounds: rustybuzz::ttf_parser::Rect,
+}
+
+#[derive(Default)]
+struct Layout {
+    glyphs: Vec<PositionedGlyph>,
+    paints: Vec<String>,
+}
+
+fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> {
     let anchor = ctx.string(text, "text-anchor", "start")?;
     let alignment = match anchor.as_str() {
         "start" => 0.,
@@ -352,19 +370,22 @@ pub(crate) fn render(ctx: &mut Context, text: Node) -> Result<String, String> {
     }
 
     let mut paragraph = Paragraph::default();
-    let base_fill = shape.children().find(|n| n.has_tag_name("fill"));
-    paragraph.paints.push(match base_fill {
-        Some(fill) => graphics::fill(ctx, fill)?,
-        None => "fill=\"none\"".to_string(),
-    });
-    paragraph.collect(ctx, text, None)?;
+    if paint {
+        let shape = text.parent_element().unwrap();
+        let base_fill = shape.children().find(|n| n.has_tag_name("fill"));
+        paragraph.paints.push(match base_fill {
+            Some(fill) => graphics::fill(ctx, fill)?,
+            None => "fill=\"none\"".to_string(),
+        });
+    }
+    paragraph.collect(ctx, text, None, paint)?;
     let faces: Vec<_> = ctx
         .fonts
         .entries
         .iter()
         .map(|e| Face::from_slice(&e.2, 0).unwrap())
         .collect();
-    let mut inks: Vec<_> = paragraph.paints.iter().map(|_| Ink::new()).collect();
+    let mut positioned = Vec::new();
     for (line_number, line) in paragraph.lines(&faces, width).into_iter().enumerate() {
         let left = x - line.width * alignment;
         let baseline = y + line_number as f64 * step;
@@ -378,12 +399,14 @@ pub(crate) fn render(ctx: &mut Context, text: Node) -> Result<String, String> {
             let run = paragraph.run_at(glyph.cluster.start);
             let first = &paragraph.runs[run];
             let style = first.style;
-            for covered in &paragraph.runs[run + 1..=paragraph.run_at(glyph.cluster.end - 1)] {
-                if covered.style.ink != style.ink {
-                    return Err(ctx.error(
-                        covered.owner,
-                        "a shaped glyph cluster crosses a span fill boundary",
-                    ));
+            if paint {
+                for covered in &paragraph.runs[run + 1..=paragraph.run_at(glyph.cluster.end - 1)] {
+                    if covered.style.ink != style.ink {
+                        return Err(ctx.error(
+                            covered.owner,
+                            "a shaped glyph cluster crosses a span fill boundary",
+                        ));
+                    }
                 }
             }
             let face = &faces[style.face];
@@ -400,24 +423,73 @@ pub(crate) fn render(ctx: &mut Context, text: Node) -> Result<String, String> {
                 }
                 return Err(ctx.error(first.owner, "glyph has no usable monochrome outline"));
             };
-            let ink = &mut inks[style.ink];
-            let gx = left + glyph.x;
-            let gy = baseline - glyph.y;
-            let scale = glyph.scale;
-            write!(
-                ink.outlines,
-                r#"<path transform="matrix({scale} 0 0 -{scale} {gx} {gy})" d="{}"/>"#,
-                path.0
-            )
-            .unwrap();
-            ink.left = ink.left.min(gx + f64::from(bounds.x_min) * scale);
-            ink.top = ink.top.min(gy - f64::from(bounds.y_max) * scale);
-            ink.right = ink.right.max(gx + f64::from(bounds.x_max) * scale);
-            ink.bottom = ink.bottom.max(gy - f64::from(bounds.y_min) * scale);
+            positioned.push(PositionedGlyph {
+                path: path.0,
+                ink: style.ink,
+                x: left + glyph.x,
+                y: baseline - glyph.y,
+                scale: glyph.scale,
+                bounds,
+            });
         }
     }
+    Ok(Layout {
+        glyphs: positioned,
+        paints: paragraph.paints,
+    })
+}
+
+pub(crate) fn glyph_geometry(ctx: &mut Context, text: Node) -> Result<Vec<BezPath>, String> {
+    layout(ctx, text, false)?
+        .glyphs
+        .into_iter()
+        .map(|glyph| {
+            let PositionedGlyph {
+                path, x, y, scale, ..
+            } = glyph;
+            let path = Affine::new([scale, 0.0, 0.0, -scale, x, y]) * path;
+            if path.is_finite() {
+                Ok(path)
+            } else {
+                Err(ctx.error(
+                    text,
+                    "resolved glyph bounds exceed the finite coordinate range",
+                ))
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn render(ctx: &mut Context, text: Node) -> Result<String, String> {
+    let shape = text.parent_element().unwrap();
+    if shape.children().any(|n| n.has_tag_name("stroke")) {
+        return Err(ctx.error(shape, "text strokes are outside the preview profile"));
+    }
+    let Layout { glyphs, paints } = layout(ctx, text, true)?;
+    let mut inks: Vec<_> = paints.iter().map(|_| Ink::new()).collect();
+    for glyph in glyphs {
+        let PositionedGlyph {
+            path,
+            ink,
+            x: gx,
+            y: gy,
+            scale,
+            bounds,
+        } = glyph;
+        let ink = &mut inks[ink];
+        write!(
+            ink.outlines,
+            r#"<path transform="matrix({scale} 0 0 -{scale} {gx} {gy})" d="{}"/>"#,
+            path.to_svg()
+        )
+        .unwrap();
+        ink.left = ink.left.min(gx + f64::from(bounds.x_min) * scale);
+        ink.top = ink.top.min(gy - f64::from(bounds.y_max) * scale);
+        ink.right = ink.right.max(gx + f64::from(bounds.x_max) * scale);
+        ink.bottom = ink.bottom.max(gy - f64::from(bounds.y_min) * scale);
+    }
     let mut svg = String::new();
-    for (ink, paint) in inks.into_iter().zip(paragraph.paints) {
+    for (ink, paint) in inks.into_iter().zip(paints) {
         if ink.outlines.is_empty() {
             continue;
         }

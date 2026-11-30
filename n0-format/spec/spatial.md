@@ -10,7 +10,7 @@ leave the children's coordinates editable.
 A `group` is a drawable with zero or more ordered `shape`, `group`, or
 `sequence` children. It can occur directly under a scene, another group,
 or an inline sequence. Later drawable children paint over earlier ones.
-A group also admits its own property animations and at most one mask.
+A group also admits its own property animations, at most one source filter and at most one mask.
 Those children describe the group and occupy no drawing slots.
 
 Grouping introduces local coordinates and an isolated visual result.
@@ -30,13 +30,19 @@ defaults.
 | Attributes                   | Default | Meaning                                                                                  |
 | ---------------------------- | ------- | ---------------------------------------------------------------------------------------- |
 | `translate-x`, `translate-y` | 0 each  | Move the result along the parent's x and y axes, in parent units.                        |
-| `pivot-x`, `pivot-y`         | 0 each  | Center for scaling and rotation, in the owner's local units.                             |
+| `pivot-x`, `pivot-y`         | 0 each  | Center for scaling, skew and rotation, in the owner's local units.                             |
 | `scale-x`, `scale-y`         | 1 each  | Dimensionless factors along the owner's local axes. A negative factor reflects its axis. |
+| `skew-x`                     | 0       | Horizontal shear angle in degrees, strictly between −90 and 90.                         |
 | `rotate`                     | 0       | Angle in degrees, positive clockwise in the default y-down coordinate system.            |
 | `opacity`                    | 1       | Multiplier in [0, 1] on the completed visual result.                                     |
 
 For a local point `v`, pivot `p`, translation `d`, diagonal scale `S`,
-and rotation `R`, the point in the parent is `d + p + R × S × (v − p)`.
+horizontal shear `K`, and rotation `R`, the point in the parent is
+`d + p + R × K × S × (v − p)`. For angle θ, K maps (x, y) to
+(x + tan(θ) × y, y), with θ converted from degrees. Apply scale, then
+shear, then rotation about the local pivot. Omitted skew is the identity.
+For example, with pivot (2, 3), scale (2, 3), skew 45°, rotation 90°
+and translation (10, 20), local (3, 4) maps to parent (9, 28).
 At +90 degrees, `R` maps (1, 0) to (0, 1). Apply the child's map first,
 then each ancestor's map out to the scene. A zero on either scale axis
 collapses the visual result to zero area and contributes transparent pixels.
@@ -50,6 +56,14 @@ at (14, 28). If the parent then translates by (3, −2), the latter point
 lands at (17, 26) in the grandparent's coordinates. Stroke outlines, paint
 and coverage move with their owners, including under nonuniform scaling.
 
+A rotated child under a nonuniformly scaled parent can have nonperpendicular
+axes in the scene. When ungrouping, a single local shear lets a writer keep
+the child's geometry and all four corners for any invertible 2D affine pose.
+Rotation and signed scale can give several equivalent decompositions.
+Preserve the existing authored components when the operation permits it.
+The zero-scale rule also permits collapsed artwork. Some singular matrices
+cannot be expressed on one drawable with a finite shear.
+
 ## Compositing and coverage
 
 At each sample a drawable produces a local image on transparent black. A
@@ -60,7 +74,7 @@ within that drawable's own result. A paint's bottom blend mode can see
 earlier operations in the same shape. External siblings do not supply a
 backdrop to its paints. [Paint stacks](n0a.md#paint)
 
-1. Assemble the contents in the owner's local coordinates.
+1. Assemble the contents in the owner's local coordinates. Run its [source filter](filters.md) on that picture.
 2. If a `mask` is present, evaluate its single source shape in those same
    coordinates. For geometry coverage apply that shape's local transform
    to its filled contour. For alpha or luminance use its rendered visual

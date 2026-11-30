@@ -18,15 +18,20 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `shape` | `polyline` |  | Open chain of line segments. |
 | `shape` | `polygon` |  | Closed chain of line segments. |
 | `shape` | `path` |  | Contour described by path commands. |
-| `shape` | `boolean` |  | Combine ordered operand shapes into a region. |
+| `shape` | `boolean` |  | Combine ordered operand shapes into a region. Text contributes its laid-out glyph ink. |
 | `shape`, `span` | `fill` |  | Paint the interior. |
 | `shape` | `stroke` |  | Paint a band along the contour. Repeat for independent widths. |
 | `stroke` | `trim` |  | Select a distance interval on the contour for this stroke. |
 | `fill`, `stroke` | `paint` |  | One layer in the owner's bottom-to-top paint stack. |
 | `paint` | `solid` |  | Solid color paint. |
-| `paint` | `image` |  | Image paint from a referenced asset. |
+| `paint` | `image` |  | Image paint from a referenced asset, including still SVG artwork. |
 | `paint` | `gradient` |  | Gradient paint with ordered stops. |
 | `gradient` | `stop` |  | Color at a position on the ramp. |
+| `shape`, `group`, `sequence` | `filter` |  | Ordered source-image operations applied to the assembled drawable. |
+| `filter` | `blur` |  | Isotropic Gaussian blur of the previous image. |
+| `filter` | `drop-shadow` |  | Composite the previous image over a tinted, offset blur of its alpha. |
+| `filter` | `inner-shadow` |  | Tint the previous image inside its alpha silhouette, preserving alpha. |
+| `shape` | `box-shadow` |  | Independent outer or inset shadow of the rectangle geometry. |
 | `shape`, `group`, `sequence` | `mask` |  | Apply coverage from one source shape. |
 | `scene`, `group`, `sequence` | `sequence` |  | Place referenced media, a scene, or inline content in time. |
 | property owner | `animate` |  | Key one animatable property on the enclosing element. |
@@ -37,11 +42,13 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | Owner | Spelling | Named values | Meaning |
 | --- | --- | --- | --- |
 | `scene` | `width`, `height` |  | Positive finite canvas dimensions supplied together. Omit both to use the caller's viewport. |
+| `scene` | `background` |  | Solid viewport background as #RRGGBBAA. Defaults to transparent black. |
 | `scene` | `frame-rate` |  | Positive integer or rational frames per second. |
 | `shape`, `group`, `sequence` | `translate-x`, `translate-y` |  | Horizontal and vertical translation in parent coordinates. Each defaults to zero. |
 | `shape`, `group`, `sequence` | `opacity` |  | Opacity of the composited picture, from zero to one. |
-| `shape`, `group`, `sequence` | `pivot-x`, `pivot-y` |  | Center of scaling and rotation in local units, default zero per axis. |
+| `shape`, `group`, `sequence` | `pivot-x`, `pivot-y` |  | Center of scaling, skew and rotation in local units, default zero per axis. |
 | `shape`, `group`, `sequence` | `scale-x`, `scale-y` |  | Local-axis scale factor, default one per axis. |
+| `shape`, `group`, `sequence` | `skew-x` |  | Horizontal shear in degrees after local scale, strictly between -90 and 90. Defaults to zero. |
 | `shape`, `group`, `sequence` | `rotate` |  | Rotation in degrees, clockwise in default scene coordinates. |
 | `text` | `x`, `y` |  | Horizontal anchor and alphabetic baseline of the first line. |
 | `text`, `span` | `font-family` |  | Family name in the supplied font environment. |
@@ -54,12 +61,14 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `trim` | `start`, `end` |  | Required positions in local contour lengths. Open contours use [0, 1]. Closed contours use unwrapped positions. |
 | `rect` | `x`, `y` |  | Top-left coordinates. |
 | `rect` | `width`, `height` |  | Rectangle dimensions in local units. |
+| `rect` | `corner-radius` |  | Shared nonnegative circular radius in local units, default zero. |
+| `rect` | `corner-top-left-radius`, `corner-top-right-radius`, `corner-bottom-right-radius`, `corner-bottom-left-radius` |  | Nonnegative radius of this local corner. Defaults to the sampled shared radius. |
 | `circle`, `ellipse`, `gradient` | `cx`, `cy` |  | Center coordinates. |
 | `circle`, `gradient` | `r` |  | Circle or radial gradient radius. |
 | `ellipse`, `gradient` | `rx`, `ry` |  | Ellipse or diamond gradient radii. |
 | `line`, `gradient` | `x1`, `y1`, `x2`, `y2` |  | Endpoints of a line or linear gradient. |
 | `polyline`, `polygon` | `points` |  | Ordered coordinate pairs. |
-| `path` | `d` |  | SVG path data. The specimen uses absolute M, L, Q, C, and Z. |
+| `path` | `d` |  | SVG 2 XML path data, including absolute and relative commands, implicit repetitions, and elliptical arcs. |
 | `boolean` | `type` | `union`, `intersection`, `subtraction`, `exclusion` | Operation on operand regions in document order. |
 | `stroke` | `stroke-width` |  | Width of this stroke in local units. |
 | `stroke` | `stroke-align` | `center`, `inside`, `outside` | Placement relative to a closed contour. Open contours use center. |
@@ -67,7 +76,11 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `stroke` | `stroke-linejoin` | `miter`, `round`, `bevel` | Shape of a join between segments. |
 | `stroke` | `stroke-miterlimit` |  | Miter limit, default 4. |
 | `paint` | `blend-mode` | `normal`, `multiply`, `screen` | How the paint blends with its destination. |
-| `solid` | `color` |  | Eight-digit hexadecimal RGBA. |
+| `blur`, `drop-shadow`, `inner-shadow`, `box-shadow` | `sigma` |  | Nonnegative Gaussian standard deviation in local units, default zero. |
+| `drop-shadow`, `inner-shadow`, `box-shadow` | `dx`, `dy` |  | Signed local shadow offsets, default zero per axis. |
+| `box-shadow` | `inset` | `false`, `true` | Paint inside the rectangle above its fill and below its strokes. Default false. |
+| `box-shadow` | `spread` |  | Signed local spread, default zero. Positive grows an outer caster or shrinks an inset opening. |
+| `solid`, `drop-shadow`, `inner-shadow`, `box-shadow` | `color` |  | Eight-digit hexadecimal RGBA. |
 | `image`, `sequence` | `href` |  | Source reference relative to the declaring file. |
 | `image` | `preserveAspectRatio` |  | The specimen uses xMidYMid slice to center and cover. |
 | `gradient` | `type` | `linear`, `radial`, `sweep`, `diamond` | How the ramp maps onto the shape. |

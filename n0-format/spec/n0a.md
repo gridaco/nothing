@@ -41,7 +41,7 @@ A shape under a boolean or mask contributes to its owner in the role given below
 
 | Owner      | Graphics children                                                                    | Meaning of order                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `shape`    | One geometry, zero or one `fill`, zero or more `stroke` siblings, zero or one `mask` | Fill precedes all strokes in the drawing result. Later strokes cover earlier ones. The mask applies to the result. |
+| `shape`    | One geometry, zero or one `fill`, zero or more `stroke` siblings, outer rectangle shadows, optional `filter` and `mask` | Box shadows precede fill and strokes. Filter the assembled picture before masking. |
 | `boolean`  | Two or more operand shapes                                                           | The first operand supplies the starting region for subtraction.                                                    |
 | `fill`     | One or more `paint` children                                                         | Later paints cover earlier paints within this operation.                                                           |
 | `stroke`   | One or more `paint` children and zero or one `trim`                                  | Paints stack in authored order on the selected stroke region.                                                      |
@@ -75,32 +75,71 @@ their SVG meanings. Author point lists as ordered `x,y` pairs separated
 by whitespace. The single-contour examples use straight segments between
 successive points. [SVG shapes](https://www.w3.org/TR/SVG2/shapes.html)
 
-The review profile covers explicitly written absolute path commands. Each
-subpath starts with `M x y`. Use `L x y` for a line, `Q cx cy x y` for a
-quadratic Bézier curve, `C c1x c1y c2x c2y x y` for a cubic Bézier curve,
-and `Z` to close to the subpath start. Parameters follow SVG path-data
-separation rules. Additional SVG commands and implicit command repetition
-remain interchange work. [SVG paths](https://www.w3.org/TR/SVG2/paths.html)
+### Path data
+
+A `path` requires one `d` attribute in the [SVG 2 path-data syntax](https://www.w3.org/TR/SVG2/paths.html#PathDataBNF), evaluated after XML attribute decoding. Use the raw command string in local units. CSS values such as `none` and `path(...)` are outside this grammar. An empty or whitespace-only value gives empty geometry. A nonempty path starts with `M` or `m`.
+
+Use either case for each command family. `M/m` moves, `Z/z` closes, `L/l`, `H/h` and `V/v` draw lines, `C/c` and `S/s` draw cubic Béziers, `Q/q` and `T/t` draw quadratic Béziers, and `A/a` draw elliptical arcs. Lowercase drawing and move commands use relative coordinates. An initial `m` is relative to the origin. Extra coordinate pairs after either move command draw implicit lines in the same coordinate mode. Other commands with parameters can repeat across complete argument groups. A close returns the current point to the subpath start. Each smooth curve reflects the preceding control point only after a curve of the corresponding family and otherwise uses the current point.
+
+Apply SVG's comma and whitespace rules, including adjacent numbers when their token boundaries are unambiguous, signed coordinates, fractional numbers and exponents. A decimal point requires at least one digit after it. Arc flags consume exactly one digit each, either `0` or `1`, including when adjacent to each other or the endpoint. For arcs, omit a segment ending at its start point, draw a line for a zero radius, use the magnitudes of signed radii, and scale insufficient radii together until the ellipse reaches the endpoints. [SVG path commands and implementation notes](https://www.w3.org/TR/SVG2/paths.html)
+
+Consume the entire attribute. An invalid command, separator, flag, incomplete argument group or non-finite number requires a diagnostic at the path's source location. Reject the malformed value as a whole. Keep the authored spelling, separators and command case when saving an unrelated edit.
+
+A path can have multiple subpaths. The [fill operation](#paint) receives the whole path, and [contour trim](contour-trim.md) selects a distance interval on a single-subpath path. [Structured animation rules](animation.md#property-types-and-exceptions) apply to `d` values.
+
+### Rectangle corners
+
+A rectangle owns five optional nonnegative finite lengths in local units.
+`corner-radius` supplies the shared radius and defaults to zero.
+`corner-top-left-radius`, `corner-top-right-radius`,
+`corner-bottom-right-radius`, and `corner-bottom-left-radius` each default
+to the sampled shared radius. An explicit corner value, including zero,
+overrides that default. Each property accepts an ordinary scalar track on
+the rectangle. When a corner track releases, use its authored base or,
+if absent, the current shared radius. Left and right refer to the local
+rectangle before any transform or reflection.
+
+```xml
+<rect x="0" y="0" width="120" height="40"
+      corner-radius="12" corner-bottom-left-radius="0"/>
+```
+
+First sample the dimensions and the four corner values. For each edge,
+divide its length by the sum of its two adjacent radii, skipping a sum of
+zero. Multiply all four radii by the smallest of those ratios and 1.
+These used radii determine circular quarter-arcs tangent to the edges. A
+zero radius leaves a square corner. A zero width or height gives empty
+geometry. For example, radius 100 on a 120 × 40 rectangle uses 20 at every
+corner. Increasing just the height to 80 gives 40. Saving the width or
+height edit preserves the authored radius of 100. This proportional rule
+keeps the corner radii in the same ratios when constraints overlap.
+[CSS overlapping curves](https://www.w3.org/TR/css-backgrounds-3/#corner-overlap)
+
+Fills, strokes, trim, mask coverage and boolean operands use this contour.
+Image paints still fit to the rectangle's full width and height before
+clipping to its rounded outline. Stroke distance starts on the top edge
+at `(x + usedTopLeft, y)` and increases clockwise. [Contour trim](contour-trim.md)
 
 ### Boolean geometry
 
 A `boolean` occupies the geometry slot of a `shape`. It owns two or more
-ordered `shape` children as operands. In this example the circle cuts a hole
-in the rectangle. Moving the circle moves the hole.
+ordered `shape` children as operands. Here the word cuts its letter shapes out of
+the rectangle. The enclosing shape supplies the blue paint.
 
 ```xml
 <shape>
   <boolean type="subtraction">
     <shape>
-      <rect x="0" y="128" width="96" height="64"/>
+      <rect x="104" y="0" width="200" height="64" corner-radius="8"/>
     </shape>
     <shape>
-      <circle cx="48" cy="160" r="16"/>
+      <text x="204" y="48" text-anchor="middle" font-family="PT Serif"
+            font-size="44" font-weight="700">BOOK</text>
     </shape>
   </boolean>
   <fill>
     <paint>
-      <solid color="#3366FFFF"/>
+      <solid color="#29547EFF"/>
     </paint>
   </fill>
 </shape>
@@ -117,7 +156,7 @@ Only direct `shape` children are operands. Reordering them preserves the
 region for union, intersection, and exclusion. For subtraction, the first
 shape is the region to cut. The remaining shapes can be reordered freely.
 In the example, reversing the two operands gives an empty result because the
-rectangle contains the entire circle. Preserve the authored order on save,
+rectangle contains all of the glyph ink. Preserve the authored order on save,
 including for operations whose resulting region is invariant under reordering.
 
 An operand contributes its geometry in the enclosing shape's coordinate space.
@@ -130,11 +169,25 @@ the result, including holes. Changing `type` preserves the operand shapes and
 their order. A child shape can itself have boolean geometry for a nested
 operation.
 
-This rule covers simple closed operands, the union of filled glyph outlines
-from a text operand, and nested boolean results. Subtracting a letter cuts
-out its ink while preserving material inside its counters. [Glyph geometry](text.md#glyph-geometry)
-How an
-open contour or the expanded outline of an operand's stroke could supply a
+A shape whose geometry is `text` is a valid operand in **every position** of
+`union`, `intersection`, `subtraction`, and `exclusion`. At the requested
+sample, lay out its current text and spans using the bound fonts. Use the union
+of the positioned glyphs’ filled outlines as one operand. Spaces contribute
+advance only. Overlapping glyphs contribute their shared area once, including
+when the enclosing operation is exclusion. An empty string contributes an
+empty region. Apply the operand shape’s transform once. Its fill, stroke,
+shadows, filter, mask and opacity have no effect on this geometry. Preserve
+the editable text, spans and font properties when saving the boolean.
+[Glyph geometry](text.md#glyph-geometry)
+
+The [cutout example](../conformance/cutout.n0a) subtracts `BOOK` from a blue
+card. Each O’s ink cuts through the card, leaving its enclosed center blue.
+Changing the word to `INK` recomputes the holes. The white line drawn later
+crosses them continuously. With the text as the first operand instead,
+subtraction would retain only the glyph ink outside the rectangle.
+
+The same operand model admits simple closed contours and nested boolean
+results. How an open contour or the expanded outline of an operand's stroke could supply a
 boolean region remains open, as do winding rules for self-intersecting paths.
 
 ## Paint
@@ -181,6 +234,21 @@ the document that declares the paint. Report a missing image at that paint.
 The reference form uses `preserveAspectRatio="xMidYMid slice"`. Scale the
 intrinsic image uniformly until it covers the local geometry bounds on both
 axes, center it in those bounds, and paint through the operation's coverage.
+A referenced still SVG uses the same image paint as a raster asset. The
+shape owns the placement and the asset owns its artwork. Resolve SVG
+intrinsic proportions from its intrinsic dimensions or `viewBox` according
+to SVG image sizing. With no intrinsic aspect ratio, use the paint bounds
+as the SVG viewport. Apply the image fit once and clip through the shape.
+Treat the asset as an independent image document. Internal IDs, styles
+and fragment references resolve within that document. Use ordinary SVG
+image processing for still artwork, with scripting, interaction and external
+resource loading disabled. Embedded data and same-document references can
+supply its pixels. Preserve painted alpha, including for an image-painted
+mask source. A source-preserving edit retains the authored `href`. Replacing
+the asset affects each use on the next render. This case covers still images.
+[SVG image placement](https://www.w3.org/TR/SVG2/embedded.html#ImageElement) ·
+[SVG image processing modes](https://www.w3.org/TR/SVG2/conform.html#referencing-modes)
+
 A `gradient` carries ordered stops and a required `type`
 that determines how the stops map onto the shape. Changing the type can
 reuse the same stops in the same order.
@@ -241,7 +309,7 @@ the fill and every stroke. Outside the source, coverage is zero.
 - `type="geometry"` takes the filled interior of the source geometry with
   its local transform. It admits simple closed contours, the glyph region
   of text, and closed regions produced by the admitted boolean operations.
-  Skip the source's paint, strokes, opacity and own mask. [Letter matte and cutout](text.md#a-letter-as-a-matte-or-cutout)
+  Skip the source's paint, strokes, box shadows, filter, opacity and own mask. [Letter matte and cutout](text.md#a-letter-as-a-matte-or-cutout)
 - `type="alpha"` uses the rendered source alpha. Opaque black and opaque
   white both reveal the owner.
 - `type="luminance"` samples the composited source in encoded sRGB. For
@@ -262,7 +330,7 @@ remain open. [Spatial composition](spatial.md) · [Renderer precedents and remai
 
 1. Sample the shape, its geometry, paint, and mask properties at the owning
    composition's time. Base evaluation uses their authored values.
-2. Resolve the geometry. Paint the fill and each stroke as described above.
+2. Resolve the geometry. Draw its outer box shadows, fill, inset box shadows, and strokes in that order. Run its [source filter](filters.md) on the assembled image.
 3. Apply the sampled mask coverage and the shape's `opacity` to the completed
    appearance. Opacity ranges from 0 to 1 and defaults to 1. Where opaque
    fill and stroke overlap on a transparent destination, a shape opacity

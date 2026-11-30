@@ -1,0 +1,4 @@
+<scene width="320" height="200" frame-rate="24" xmlns:ui="urn:example:host">
+  <sequence name="Status card" ui:color="blue" href="../composition-card.n0a"
+            begin="0s" dur="3s" source-start="0s"/>
+</scene>

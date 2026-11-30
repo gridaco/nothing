@@ -106,4 +106,6 @@ Use the same regular PT Serif face for this mask. At y = 45 the letter's left st
 | On the alpha mask, set the source fill to `#FFFFFFFF`                                                                      | Opaque white       | Transparent        |
 | Instead subtract the original text source from the rectangle using `boolean type="subtraction"` and paint the result white | Transparent        | Opaque white       |
 
+Try the [editable word cutout](../conformance/cutout.n0a). Change `BOOK` to `INK`, or move the operand shape to slide the letters within the card.
+
 Inline graphics, text on a path, vertical writing, font fallback lists, and selectors over generated words, lines, or graphemes remain subjects for further profiles. The author of a fixed two-line title can insert a line feed to preserve that break or mark the words with spans to preserve their styling through a different break. [Design studies](../docs/text.md)

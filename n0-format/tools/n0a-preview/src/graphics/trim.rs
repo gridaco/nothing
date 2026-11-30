@@ -6,7 +6,7 @@ use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg};
 /// the original line, quadratic, or cubic restricted to that parameter range.
 const RELATIVE_ACCURACY: f64 = 1e-10;
 
-fn covers_full_turn(start: f64, end: f64) -> bool {
+pub(super) fn covers_full_turn(start: f64, end: f64) -> bool {
     if start < 0.0 && end > 0.0 {
         return end - start >= 1.0;
     }
@@ -24,12 +24,24 @@ fn covers_full_turn(start: f64, end: f64) -> bool {
     }
 }
 
-pub(super) fn extract(path: &BezPath, start: f64, end: f64) -> Result<BezPath, &'static str> {
-    if path
-        .elements()
+pub(super) fn turn_ranges(start: f64, end: f64) -> [(f64, f64); 2] {
+    let crosses_seam = start.floor() != end.floor();
+    let (start, end) = (start.rem_euclid(1.0), end.rem_euclid(1.0));
+    if crosses_seam {
+        [(start, 1.0), (0.0, end)]
+    } else {
+        [(start, end), (0.0, 0.0)]
+    }
+}
+
+pub(super) fn has_multiple_subpaths(path: &BezPath) -> bool {
+    path.elements()
         .windows(2)
         .any(|pair| matches!(pair[1], PathEl::MoveTo(_)) || matches!(pair[0], PathEl::ClosePath))
-    {
+}
+
+pub(super) fn extract(path: &BezPath, start: f64, end: f64) -> Result<BezPath, &'static str> {
+    if has_multiple_subpaths(path) {
         return Err("trim requires a single subpath");
     }
     if start >= end {
@@ -63,15 +75,8 @@ pub(super) fn extract(path: &BezPath, start: f64, end: f64) -> Result<BezPath, &
             measured.push((offset, length, measure, segment));
         }
     }
-    let crosses_seam = start.floor() != end.floor();
-    let (start, end) = (start.rem_euclid(1.0), end.rem_euclid(1.0));
-    let ranges = if crosses_seam {
-        [(start, 1.0), (0.0, end)]
-    } else {
-        [(start, end), (0.0, 0.0)]
-    };
     let mut selected = BezPath::new();
-    for (from, to) in ranges {
+    for (from, to) in turn_ranges(start, end) {
         if from < to {
             append_range(&mut selected, &measured, from * total, to * total)?;
         }

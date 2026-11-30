@@ -34,26 +34,31 @@ to machines with different installed fonts.
   [Expected samples](../../conformance/composition-card.md)
 - In the [cutout](../../conformance/cutout.n0a), exchange the rectangle
   and circle inside the subtraction. The blue rectangle with a circular
-  hole becomes transparent. [Operand and mask membership cases](../../conformance/README.md#reorder-or-reparent)
+  hole becomes transparent. On the adjacent card, change the text operand from `BOOK` to `INK`. Its holes follow the new copy. [Operand and mask membership cases](../../conformance/README.md#reorder-or-reparent)
 
 ## Preview coverage
 
 The tool samples nested local `.n0a` references and inline placements using
-exact rational clocks. It applies local transforms, opacity, geometry masks,
-and uniform filled alpha or luminance masks. It supports the basic
-geometries, explicit absolute M/L/Q/C/Z paths, solid paint stacks, single
-user-space linear or radial gradients and sibling strokes. A stroke can trim
-a line, polyline, polygon, rectangle or single-subpath M/L/Q/C/Z path by
+exact rational clocks. It paints each scene’s sampled RGBA background over its resolved viewport, then applies local transforms, opacity, geometry masks,
+and alpha or luminance masks with uniform or image-filled sources. It supports the basic
+geometries, SVG 2 path data, solid paint stacks, single user-space linear or
+radial gradients and sibling strokes. A stroke can trim
+a line, polyline, polygon, rectangle or single-subpath path by
 local arc length. On a closed contour, `<trim start="0.875" end="1.125"/>`
 draws a single band through the seam with a join there and a cap at each tip.
 Editing a Bézier control point recomputes the cut at the
-sampled distance. Subtraction supports axis-aligned rectangle, circle and ellipse
-operands where the tool can establish containment or disjointness.
+sampled distance. The [path syntax example](../../examples/path-syntax.n0a)
+contains relative commands, smooth curves, and elliptical arcs. Booleans use transformed closed regions, including the
+shaped outlines of editable text. The preview evaluates union, intersection,
+subtraction and exclusion and paints the resulting path. The normal font and
+text-layout limits apply to text operands.
 
-A rectangle can use a single local still PNG as its fill. Set
+A rectangle can use one shared radius and individual corner radii, including when it supplies mask coverage. Its contour also clips a single local still PNG or UTF-8 SVG used as its fill. Set
 `preserveAspectRatio="xMidYMid slice"` on the image paint to center and
 cover the rectangle. The CLI resolves the image relative to the declaring
-scene and embeds the PNG bytes in the sampled SVG.
+scene and embeds the asset bytes as an SVG image data URL in the sample. Internal SVG IDs stay local to the image. Use still artwork for this preview. Animation authored inside the image has no defined sampling clock here. [Picture and mask example](../../examples/linked-artwork/scene.n0a)
+
+The preview samples ordered `blur`, `drop-shadow` and `inner-shadow` operations, and both outer and inset rectangle shadows. The raster checks use the linked-artwork alpha and distinguish a shadow from its box. [Layer filters](../../examples/layer-filters.n0a) · [Effects contract](../../spec/filters.md)
 
 The text profile shapes horizontal left-to-right printable ASCII with
 tab and LF, using the bound static fonts. It supports held copy, nested

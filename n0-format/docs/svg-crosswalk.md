@@ -54,7 +54,7 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 | `a` | Gap | Hyperlink, target, navigation and focus behavior. |
 | `script` | Gap | Script, DOM manipulation and event-driven state. |
 | `foreignObject` | Gap | Embedded foreign namespace, its layout and rendering environment. |
-| `image` | Structural | A raster image can use an image-painted rectangle at native display size or a centered slice. A group mask and child transform can express a fixed, clipped view. Mapping SVG references to documents, responsive fitting, and nested viewport behavior needs additional rules. |
+| `image` | Structural | A whole SVG or raster image can use the same image-painted rectangle with a centered slice. Preserve the external asset and its painted alpha. Standalone intrinsic-size placement, other fit modes and links to individual SVG fragments remain open. |
 
 ### Geometry and paint
 
@@ -62,13 +62,13 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 
 | SVG | Status | `.n0a` counterpart and conversion boundary |
 | --- | --- | --- |
-| `rect` | Structural | `shape/rect`. Explicit `x y width height` map directly. Rounded `rx ry` remain open. |
+| `rect` | Structural | `shape/rect`. Explicit `x y width height` map directly. A uniform circular used radius maps to `corner-radius`. Match clamping on resize before claiming the authored values round-trip. Asymmetric circular corners export as a closed SVG path with quarter-arcs. Unequal horizontal and vertical radii within one corner remain open. |
 | `circle` | Structural | `shape/circle`. Explicit `cx cy r` map directly. |
 | `ellipse` | Structural | `shape/ellipse`. Explicit `cx cy rx ry` map directly. |
 | `line` | Structural | `shape/line`. Explicit `x1 y1 x2 y2` map directly. Preserve the stroke separately. |
 | `polyline` | Structural | `shape/polyline`. Ordered `points` form an open contour. |
 | `polygon` | Structural | `shape/polygon`. Ordered `points` close back to the first vertex. |
-| `path` | Structural | `shape/path@d`. The draft refers to SVG path data; its specimen demonstrates absolute M, L, Q, C, Z. Arc, shorthand, relative, implicit-repeat and degenerate cases need explicit conversion evidence. |
+| `path` | Structural | `shape/path@d`. Valid SVG 2 XML path data maps directly in matching local coordinates, preserving command spelling, including arcs, shorthand, relative commands and implicit repetitions. The shape owns paint separately. Malformed values require a diagnostic. [Path data](../spec/n0a.md#path-data) |
 | `linearGradient` | Structural | `paint/gradient type="linear"` with `x1 y1 x2 y2` and local stops. Export requires a paint server and URL reference. |
 | `radialGradient` | Structural | `paint/gradient type="radial"` with `cx cy r`. Off-center focal circles and `fr` have no specified equivalent. |
 | `stop` | Structural | `gradient/stop`. Explicit unit-interval `offset` maps directly. Static color plus opacity can be combined into RGBA within precision limits. Native stops retain their order when sampled offsets cross. Compare the separate SVG color and opacity tracks against the single native RGBA trajectory. |
@@ -88,15 +88,15 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 | `textPath` | Proposal | Level 1 lays out horizontal lines. One path baseline for a whole text object is a design proposal. SVG can switch baselines inside mixed content and places subsequent text according to its continuation rules. |
 | `animate` | Structural | Owner-local `animate` and typed `key` for deterministic property animation. See timing below for where conversion loses author intent. |
 | `set` | Structural | A constant value over a finite clock interval can use two equal-valued keys with hold and remove. A one-key track is invalid in the current draft. Event timing remains open. |
-| `animateTransform` | Structural | Translation, scale, and rotation about a known pivot can map to an owner's component tracks if transform order and timing agree throughout the animation. Arbitrary matrices, skew, additive composition, and interpolation across transform lists require conversion rules. |
+| `animateTransform` | Structural | Translation, scale, and rotation about a known pivot can map to an owner's component tracks if transform order and timing agree throughout the animation. Arbitrary matrices, differently oriented skew axes, additive composition, and interpolation across transform lists require conversion rules. |
 | `animateMotion` | Gap | Motion along a trajectory with distance, orientation and compositing rules. Curved text layout solves a different problem. |
 | `mpath` | Gap | Path reference for `animateMotion`. |
 
 ### Filters
 
-Every row below has status **Gap**. SVG connects filter primitives into an ordered image-processing graph using named inputs/results, filter regions, units and color spaces. A planned host-defined effect would need a documented equivalent for each operation and its inputs before claiming interchange. [Filter Effects](https://www.w3.org/TR/filter-effects-1/) · [Format milestones](../TODO.md)
+The N0A [source-filter list](../spec/filters.md) directly expresses isotropic Gaussian blur and an offset, colored alpha shadow on the preceding result. An SVG graph using other inputs, regions or edge policies needs separate treatment. Remaining graph operations below are gaps. SVG connects filter primitives into an ordered image-processing graph using named inputs/results, filter regions, units and color spaces. A planned host-defined effect would need a documented equivalent for each operation and its inputs before claiming interchange. [Filter Effects](https://www.w3.org/TR/filter-effects-1/) · [Format milestones](../TODO.md)
 
-| SVG | Missing operation or role |
+| SVG | Operation or role |
 | --- | --- |
 | `filter` | Own the graph, region, input sources and output. |
 | `feBlend` | Blend two inputs by mode. |
@@ -111,9 +111,9 @@ Every row below has status **Gap**. SVG connects filter primitives into an order
 | `feDiffuseLighting` | Compute diffuse illumination from a height field. |
 | `feDisplacementMap` | Displace one image using channels of another. |
 | `feDistantLight` | Define a directional light for a lighting primitive. |
-| `feDropShadow` | Produce a drop shadow. |
+| `feDropShadow` | Map to `drop-shadow` when input, color, region and offset agree. |
 | `feFlood` | Generate a constant-color image. |
-| `feGaussianBlur` | Blur an input image. |
+| `feGaussianBlur` | Map equal x/y standard deviations to `blur.sigma` when input, region, color space and edge sampling agree. |
 | `feImage` | Supply a referenced image or graphic as a filter input. |
 | `feMerge` | Composite a list of inputs in order. |
 | `feMergeNode` | Select one input to a merge. |
@@ -131,10 +131,10 @@ Look up the **owner and role** as well as the spelling. For example, `fill` on a
 
 | Owner or role | SVG names | Mapping and open semantics |
 | --- | --- | --- |
-| Geometry | `x`, `y`, `width`, `height`, `cx`, `cy`, `r`, `rx`, `ry`, `x1`, `y1`, `x2`, `y2`, `points`, `d` | Direct on the supported geometry and numeric domain listed above. The same names on viewport, filter, text, pattern or marker owners have different semantics. Missing general length units, percentages, omitted values, degenerate inputs and CSS geometry resolution. |
+| Geometry | `x`, `y`, `width`, `height`, `cx`, `cy`, `r`, `rx`, `ry`, `x1`, `y1`, `x2`, `y2`, `points`, `d` | Direct on the supported geometry and numeric domain listed above. The same names on viewport, filter, text, pattern or marker owners have different semantics. General length units, percentages, omitted values and CSS geometry resolution need conversion rules. For a valid XML `d` value, use the [path-data contract](../spec/n0a.md#path-data). |
 | Distance calibration | `pathLength`, `path-length` | Gap for SVG path-distance calibration. Native stroke trim measures a selected interval as fractions of one contour's current arc length. Dashes and text placement may also consume SVG's calibrated distances. |
 | Viewports and fitting | `viewBox`, `preserveAspectRatio`, `overflow` | Image paint supports `xMidYMid slice`. A resolved fixed viewport can often be drawn with a child transform and a stationary geometry mask on its group. Export or reimport must account for alignment on resize, nested SVG viewport units, and overflow. |
-| Transforms | `transform`, `transform-origin` | The native point map scales about the local pivot, rotates about that pivot, and finally translates in parent coordinates. Compare the resulting local-to-parent matrix. Additional nested groups can preserve compatible stages. Skew, arbitrary affine matrices on one owner, and bounds-relative origins have no direct component. |
+| Transforms | `transform`, `transform-origin` | Native components apply scale, horizontal shear and rotation about the local pivot, then translate in parent coordinates. SVG `skewX` maps directly at the matching point in that order. Other nonsingular affine lists can be decomposed for a static pose. This can change independently editable controls such as a vertical shear. Raw matrix attributes and bounds-relative origins remain open. |
 | References and identity | `id`, `href`, `xlink:href` | Local asset and sequence references exist. SVG fragment resolution, linked paint servers, external document targets and reuse have no general mapping. |
 | Solid paint | `fill`, `stroke`, `color`, `fill-opacity`, `stroke-opacity` | Resolved solid paint goes on its consumer. For a static solid layer, multiply its color alpha by paint opacity if the result is representable. Distinguish omitted paint, `none`, `currentColor`, URL fallback, context paints and inherited paint. Both operations can coexist, with fill below stroke. Multiple native paints per operation may need layered SVG output. |
 | Winding and stroke | `fill-rule`, `stroke-width`, `stroke-linecap`, `stroke-linejoin`, `stroke-miterlimit`, `stroke-dasharray`, `stroke-dashoffset`, `vector-effect`, `paint-order` | Direct scalar width on `stroke` in local units. A stroke-local trim selects one interval by normalized arc length. SVG dashing repeats a pattern and has an independent phase. Gaps include winding for compound paths, general dashes, non-scaling strokes and alternate paint order. Basic caps, joins and miter limits map to the native stroke. Exporting sibling strokes requires separate SVG drawing operations in order. They can reference one geometry with `use` to preserve shared contour edits. |

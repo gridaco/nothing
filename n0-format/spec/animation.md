@@ -108,7 +108,7 @@ The property type supplies the interpolation rule.
 - **Continuous values.** Finite scalars support hold, linear, and spline
   segments. This covers a gradient endpoint, a stop offset, and a stroke
   width, a trim endpoint, or a pivot coordinate using each property's units and range.
-- **Colors.** `solid.color` and `stop.stop-color` support hold, linear,
+- **Colors.** `scene.background`, `solid.color`, and `stop.stop-color` support hold, linear,
   and spline. Decode each byte of `#RRGGBBAA` to a value from 0 to 1.
   Interpolate the three straight, encoded sRGB components and alpha
   independently with the same eased fraction. Preserve intermediate precision

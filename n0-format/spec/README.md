@@ -12,6 +12,7 @@ contents evaluate. A rule marked open identifies a limit of this draft.
 | Chapter                           | What it defines                                                                                                   |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | [Graphics](n0a.md)                | Shape geometry, editable boolean operands, multiple paints and strokes, gradients, images, masks, and compositing |
+| [Image effects](filters.md) | Ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
 | [Spatial composition](spatial.md) | Groups, local coordinates, pivots, mask ownership, and composited opacity                                         |
@@ -47,8 +48,16 @@ and the five predefined entity references have their XML meanings. The
 document grammar admits comments and whitespace between elements. Character
 data is significant inside `text` and `span`; elsewhere only inter-element
 whitespace is permitted. See [text content](text.md) before indenting mixed
-content. A DTD, processing instruction, or unknown
-element or attribute requires a diagnostic. [XML 1.0](https://www.w3.org/TR/xml/)
+content. A DTD, processing instruction, or unknown element requires a diagnostic. [XML 1.0](https://www.w3.org/TR/xml/)
+
+Attributes outside the Level 1 vocabulary are permitted on any element.
+Their values are opaque to N0A evaluation and have no effect on the sampled
+picture, audio mix, or animation. Source-preserving editors retain them on
+unrelated edits. An unqualified core attribute still requires its specified
+owner and value. A namespaced attribute has a distinct expanded name even
+when its local spelling matches a core field. A host can supply a list of
+well-known attribute names to a spelling checker. That list affects lint
+diagnostics only. [Host vocabulary example](../examples/host-labels/README.md)
 
 Read a scalar number as a finite signed decimal in local units unless its
 property gives another unit. The lexical form is an optional sign, decimal
@@ -77,6 +86,14 @@ grammars. Resolve names on their owning element. For example, `fill` on
   size and scaled explicitly. [Source coordinates](sequences.md#source-coordinates)
   SVG distinguishes viewport establishment from
   the transform into user coordinates. [SVG coordinate systems](https://www.w3.org/TR/SVG2/coords.html)
+- Optional `background="#RRGGBBAA"` fills the resolved scene viewport once,
+  beneath all drawable children. The default is transparent black
+  (`#00000000`). Background alpha participates in ordinary compositing.
+  On resize the fill follows the viewport. A referenced scene uses its own
+  resolved viewport and local time. Its placement transforms, clips, masks,
+  and fades the entire picture, background included. Inline sequences and
+  groups start transparent. The scene owns its background color track.
+  [Color sampling](animation.md#property-types-and-exceptions)
 - A scene containing a placement or a property track declares `frame-rate`.
   A still containing neither can omit it. Canvas dimensions
   and frame rate are document settings. Moving a key and changing the rate
@@ -85,7 +102,7 @@ grammars. Resolve names on their owning element. For example, `fill` on
 ### From source to a sample
 
 A scene owns zero or more shapes, groups, and sequence placements in drawing order.
-Start with transparent pixels and silence. Resolve at Base to inspect
+Start with the sampled scene background and silence. Resolve at Base to inspect
 authored properties, or at an explicit instant to obtain animated values.
 Each group passes the enclosing time to its children. For each active
 placement, map parent time to source time before resolving its contents.
@@ -139,10 +156,10 @@ exercises copy replacement, source slip, framing, stroke trim, and group opacity
 
 | Area                       | In this draft                                                                         | Decision still needed                                                                    |
 | -------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Content and geometry       | Basic shapes, paths and editable boolean geometry                                     | Standalone images, further path and shape coverage                                       |
+| Content and geometry       | Basic shapes, per-corner rectangle radii, paths and editable boolean geometry                                     | Standalone images, further path and shape coverage                                       |
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
-| Structure and placement    | Spatial groups, pivoted scale and rotation, independent parent and source clocks      | Skew, arbitrary matrices and automatic fitting on resize                                 |
-| Appearance and compositing | Local masks and isolated opacity on visual results, ordered paints, animated RGBA     | Layer blend modes, general filters and host-defined shaders                              |
+| Structure and placement    | Spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
+| Appearance and compositing | Local masks, isolated opacity, ordered paints and filters, blur and shadows     | Layer blend modes, general filters and host-defined shaders                              |
 | Geometry modifiers         | Independent strokes and stroke-local trim on a single contour                         | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md)      |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 

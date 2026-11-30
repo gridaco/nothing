@@ -56,6 +56,27 @@ fn stroke_paths(file: &Path, args: &[&str]) -> Vec<BezPath> {
 }
 
 #[test]
+fn horizontal_skew_rejects_singular_angles_and_transforms_boolean_operands() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("skew.n0a");
+    for angle in ["-90", "90", "180"] {
+        let scene = format!(r#"<scene width="16" height="16"><group skew-x="{angle}"/></scene>"#);
+        fs::write(&file, scene).unwrap();
+        let output = cli(&file).output().unwrap();
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("invalid skew-x"));
+    }
+
+    let cutout = fs::read_to_string(specimen("conformance/cutout.n0a")).unwrap();
+    let skewed = cutout.replacen("<shape><rect", "<shape skew-x=\"20\"><rect", 1);
+    assert_ne!(skewed, cutout);
+    fs::write(&file, skewed).unwrap();
+    let transformed = svg_output(&file, &[]);
+    fs::write(&file, cutout).unwrap();
+    assert_ne!(transformed, svg_output(&file, &[]));
+}
+
+#[test]
 fn closed_trim_keeps_a_crossed_seam_in_one_subpath_and_paints_full_laps_once() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("trim.n0a");
@@ -140,6 +161,35 @@ fn an_open_trim_diagnoses_unbounded_base_values_and_future_keys() {
 }
 
 #[test]
+fn scene_diagnoses_invalid_background_colors_and_rejects_viewport_tracks() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("scene.n0a");
+    for (base, property, end, message) in [
+        ("green", "background", "#FFFFFFFF", "#RRGGBBAA"),
+        ("#00000000", "background", "#fff", "#RRGGBBAA"),
+        ("#00000000", "width", "32", "invalid animation target"),
+    ] {
+        fs::write(
+            &file,
+            format!(
+                r##"<scene width="32" height="32" frame-rate="24" background="{base}">
+                 <animate attributeName="{property}">
+                   <key frame="8" value="#FFFFFFFF" ease="linear"/>
+                   <key frame="16" value="{end}"/>
+                 </animate></scene>"##
+            ),
+        )
+        .unwrap();
+        let output = cli(&file).args(["--frame", "0"]).output().unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && error.contains(message),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn rectangle_writes_standalone_svg() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("output.svg");
@@ -164,6 +214,53 @@ fn rectangle_writes_standalone_svg() {
         n.attribute("fill")
             .is_some_and(|fill| fill.eq_ignore_ascii_case("#cd6843"))
     }));
+}
+
+#[test]
+fn rectangle_rejects_invalid_corner_bases_and_future_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("corner.n0a");
+    for name in [
+        "corner-radius",
+        "corner-top-left-radius",
+        "corner-top-right-radius",
+        "corner-bottom-right-radius",
+        "corner-bottom-left-radius",
+    ] {
+        for (suffix, owner, reason) in [
+            (format!(r#" {name}="-1"/>"#), "<rect>", name),
+            (format!(r#" {name}="1e999"/>"#), "<rect>", "finite"),
+            (
+                format!(
+                    r#">
+      <animate attributeName="{name}" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="24" value="-1"/>
+      </animate>
+    </rect>"#
+                ),
+                "<key>",
+                name,
+            ),
+        ] {
+            let scene = format!(
+                r##"<scene width="16" height="16" frame-rate="24">
+  <shape><rect x="0" y="0" width="16" height="16"{suffix}
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+</scene>"##
+            );
+            fs::write(&file, scene).unwrap();
+            let result = cli(&file).args(["--frame", "0"]).output().unwrap();
+            let stderr = String::from_utf8(result.stderr).unwrap();
+            assert!(!result.status.success(), "{name}: {suffix}");
+            assert!(result.stdout.is_empty());
+            assert!(
+                stderr.contains(owner) && stderr.contains(reason),
+                "{stderr}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -196,6 +293,34 @@ fn card_frame_matches_exact_time_and_resolves_source_files() {
     assert!(!svg.contains("card-picture.n0a"));
     let doc = Document::parse(&svg).unwrap();
     assert_eq!(doc.root_element().attribute("viewBox"), Some("0 0 320 200"));
+}
+
+#[test]
+fn host_attributes_do_not_supply_core_values_or_animation_targets() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("owner.n0a");
+    for (node, message) in [
+        (
+            r#"<rect x="0" y="0" h:width="16" height="16"/>"#,
+            "missing required attribute width",
+        ),
+        (
+            r#"<rect x="0" y="0" width="16" height="16" href="x"/>"#,
+            "does not belong on <rect>",
+        ),
+        (
+            r#"<rect x="0" y="0" width="16" height="16" name="Box"><animate attributeName="name"><key frame="0" value="a"/><key frame="1" value="b"/></animate></rect>"#,
+            "invalid animation target rect.name",
+        ),
+    ] {
+        fs::write(&input, format!(r#"<scene xmlns:h="urn:host" width="16" height="16" frame-rate="24"><shape>{node}</shape></scene>"#)).unwrap();
+        let result = cli(&input).output().unwrap();
+        let error = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            !result.status.success() && error.contains(message),
+            "{error}"
+        );
+    }
 }
 
 #[test]
@@ -345,4 +470,231 @@ fn image_errors_identify_the_paint_and_preserve_files() {
     fs::write(&plate, &bytes).unwrap();
     assert!(failure(&plate).contains("overwrite PNG"));
     assert_eq!(fs::read(&plate).unwrap(), bytes);
+}
+
+#[test]
+fn linked_svg_is_an_isolated_image_and_errors_preserve_the_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("scene.n0a");
+    let artwork = dir.path().join("mark.svg");
+    let output = dir.path().join("frame.svg");
+    let bytes = fs::read(specimen("examples/linked-artwork/mark.svg")).unwrap();
+    fs::write(&artwork, &bytes).unwrap();
+    fs::copy(specimen("examples/linked-artwork/scene.n0a"), &scene).unwrap();
+    let svg = svg_output(&scene, &["--frame", "6"]);
+    let doc = Document::parse(&svg).unwrap();
+    let images: Vec<_> = doc
+        .descendants()
+        .filter(|n| n.has_tag_name((SVG_NS, "image")))
+        .collect();
+    assert_eq!(images.len(), 2);
+    for image in images {
+        let href = image
+            .attribute(("http://www.w3.org/1999/xlink", "href"))
+            .unwrap();
+        assert_eq!(
+            STANDARD
+                .decode(href.strip_prefix("data:image/svg+xml;base64,").unwrap())
+                .unwrap(),
+            bytes
+        );
+    }
+    let run = |dest: &Path| {
+        cli(&scene)
+            .args(["--frame", "0", "-o"])
+            .arg(dest)
+            .output()
+            .unwrap()
+    };
+    let overwrite = run(&artwork);
+    assert!(!overwrite.status.success());
+    assert!(String::from_utf8_lossy(&overwrite.stderr).contains("overwrite SVG"));
+    assert_eq!(fs::read(&artwork).unwrap(), bytes);
+    fs::write(&output, "previous sample").unwrap();
+    for invalid in ["<svg", "<scene/>"] {
+        fs::write(&artwork, invalid).unwrap();
+        let result = run(&output);
+        assert!(!result.status.success());
+        assert!(String::from_utf8_lossy(&result.stderr).contains("<image>: invalid SVG"));
+        assert_eq!(fs::read(&output).unwrap(), b"previous sample");
+    }
+}
+
+#[test]
+fn svg_path_keeps_its_source_spelling_and_accepts_an_empty_contour() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("path.n0a");
+    let d = "m1e1,10  3-2h.5v3s2,2 4,0t4 0a5 3 -30 0110 5z";
+    write_trim_scene(&file, d, "");
+    let before = fs::read_to_string(&file).unwrap();
+    for width in ["8", "12"] {
+        let source = before.replace("stroke-width=\"8\"", &format!("stroke-width=\"{width}\""));
+        fs::write(&file, &source).unwrap();
+        let svg = svg_output(&file, &[]);
+        let doc = Document::parse(&svg).unwrap();
+        let path = doc
+            .descendants()
+            .find(|n| n.has_tag_name((SVG_NS, "path")))
+            .unwrap();
+        assert_eq!(path.attribute("d"), Some(d));
+        assert_eq!(path.attribute("stroke-width"), Some(width));
+        assert_eq!(fs::read_to_string(&file).unwrap(), source);
+    }
+    write_trim_scene(&file, "", "");
+    assert!(stroke_paths(&file, &[]).is_empty());
+}
+
+#[test]
+fn malformed_paths_reject_the_whole_sample_including_bad_future_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("bad-path.n0a");
+    let destination = dir.path().join("review.svg");
+    fs::write(&destination, "previous review").unwrap();
+    for d in [
+        "L1 2",
+        "M0 0L12",
+        "M0 0,",
+        "M0 0, H2",
+        "M10. 2",
+        "M0 0A3 4 0 2 1 8 9",
+        "M0 0z1 2",
+        "M0 0 X9 2",
+        "M0 0L1e99foo 0",
+    ] {
+        write_trim_scene(&file, d, "");
+        let output = cli(&file).arg("-o").arg(&destination).output().unwrap();
+        assert!(!output.status.success(), "{d}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains("<path>"));
+        assert_eq!(fs::read_to_string(&destination).unwrap(), "previous review");
+    }
+
+    fs::write(
+        &file,
+        r#"<scene width="32" height="32" frame-rate="24">
+      <shape><path d="M0 0h5"><animate attributeName="d">
+        <key frame="0" value="m0 0h5" ease="hold"/>
+        <key frame="24" value="M0 0h"/>
+      </animate></path></shape></scene>"#,
+    )
+    .unwrap();
+    let output = cli(&file).args(["--frame", "0"]).output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("<key>"));
+}
+
+#[test]
+fn relative_compound_paths_draw_but_still_require_single_subpath_trim() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("compound.n0a");
+    let data = "m2 2h4z m8 0h4z";
+    write_trim_scene(&file, data, "");
+    assert!(svg_output(&file, &[]).contains(data));
+    write_trim_scene(&file, data, r#"<trim start="0" end="1"/>"#);
+    let output = cli(&file).output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("single subpath"));
+}
+
+#[test]
+fn source_filter_errors_identify_the_owner_and_preserve_the_destination() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("effects.n0a");
+    let output = dir.path().join("existing.svg");
+    fs::write(&output, b"previous preview").unwrap();
+    for (body, diagnostic) in [
+        ("<filter/>", "unexpected element under <scene>"),
+        ("<group><filter/><filter/></group>", "at most one filter"),
+        (
+            r##"<shape><circle r="4"/><box-shadow color="#FFFFFFFF"/></shape>"##,
+            "rectangle geometry",
+        ),
+        ("<group><filter><drop-shadow/></filter></group>", "color"),
+        ("<group><filter><inner-shadow/></filter></group>", "color"),
+        (
+            r##"<group><filter><inner-shadow spread="1" color="#11223344"/></filter></group>"##,
+            "spread",
+        ),
+        (
+            r##"<group><filter><inner-shadow sigma="-1" color="#11223344"/></filter></group>"##,
+            "<inner-shadow>",
+        ),
+        (
+            r##"<shape><rect x="0" y="0" width="12" height="12"/><box-shadow inset="yes" color="#11223344"/></shape>"##,
+            "inset",
+        ),
+        (
+            r#"<group><filter><blur sigma="-1"/></filter></group>"#,
+            "<blur>",
+        ),
+        (
+            r#"<group><filter><blur><animate attributeName="sigma"><key frame="0" value="0" ease="linear"/><key frame="12" value="-1"/></animate></blur></filter></group>"#,
+            "<key>",
+        ),
+    ] {
+        fs::write(
+            &input,
+            format!(r#"<scene width="32" height="32" frame-rate="24">{body}</scene>"#),
+        )
+        .unwrap();
+        let failure = cli(&input)
+            .args(["--frame", "0", "-o"])
+            .arg(&output)
+            .output()
+            .unwrap();
+        let message = String::from_utf8_lossy(&failure.stderr);
+        assert!(
+            !failure.status.success() && message.contains(diagnostic),
+            "{body}: {message}"
+        );
+        assert_eq!(fs::read(&output).unwrap(), b"previous preview");
+    }
+}
+
+#[test]
+fn inset_shadow_switches_paint_phase_on_a_held_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("held-inset.n0a");
+    let scene = |inset: &str, track: &str| {
+        format!(
+            r##"
+        <scene width="32" height="32" frame-rate="24"><shape>
+          <rect x="8" y="8" width="16" height="16"/>
+          <box-shadow dx="4" inset="{inset}" color="#206080FF">{track}</box-shadow>
+          <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+        </shape></scene>"##
+        )
+    };
+    let sample = |inset, track, frame| {
+        fs::write(&input, scene(inset, track)).unwrap();
+        svg_output(&input, &["--frame", frame])
+    };
+    let track = r#"<animate attributeName="inset" fill="freeze">
+      <key frame="0" value="false" ease="hold"/><key frame="12" value="true"/>
+    </animate>"#;
+    let outer = sample("false", "", "0");
+    let inner = sample("true", "", "0");
+    assert_ne!(outer, inner);
+    assert_eq!(sample("false", track, "11"), outer);
+    assert_eq!(sample("false", track, "12"), inner);
+    assert_eq!(sample("false", track, "18"), inner);
+}
+
+#[test]
+fn boolean_refuses_an_authored_path_with_ambiguous_winding() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("winding.n0a");
+    fs::write(
+        &file,
+        r#"<scene width="20" height="20"><shape><boolean type="union">
+      <shape><path d="M1 1H9V9H1V1H9V9H1Z"/></shape>
+      <shape><rect x="10" y="10" width="5" height="5"/></shape>
+    </boolean></shape></scene>"#,
+    )
+    .unwrap();
+    let output = cli(&file).output().unwrap();
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && error.contains("winding rule"),
+        "{error}"
+    );
 }

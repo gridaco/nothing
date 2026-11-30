@@ -99,7 +99,16 @@ fn valid_scalar(owner: Node, name: &str, v: f64) -> bool {
         (_, "font-size" | "line-height" | "inline-size") | ("gradient", "r" | "rx" | "ry") => {
             v > 0.0
         }
-        (_, "r" | "rx" | "ry" | "width" | "height" | "stroke-width" | "gain") => v >= 0.0,
+        (_, "r" | "rx" | "ry" | "width" | "height" | "stroke-width" | "gain" | "sigma") => v >= 0.0,
+        (
+            "rect",
+            "corner-radius"
+            | "corner-top-left-radius"
+            | "corner-top-right-radius"
+            | "corner-bottom-right-radius"
+            | "corner-bottom-left-radius",
+        ) => v >= 0.0,
+        (_, "skew-x") => v > -90.0 && v < 90.0,
         ("stroke", "stroke-miterlimit") => v >= 1.0,
         _ => true,
     }
@@ -335,10 +344,11 @@ impl Sample {
     }
 
     pub fn color(&self, owner: Node, name: &str) -> Result<[f64; 4]> {
-        let raw = owner
-            .attribute(name)
-            .ok_or_else(|| at(owner, format!("missing {name}")))?;
-        let base = parse_color(raw).map_err(|e| at(owner, e))?;
+        let base = match owner.attribute(name) {
+            Some(raw) => parse_color(raw).map_err(|e| at(owner, e))?,
+            None if owner.has_tag_name("scene") && name == "background" => [0.0; 4],
+            None => return Err(at(owner, format!("missing {name}"))),
+        };
         self.property(
             owner,
             name,
@@ -349,14 +359,18 @@ impl Sample {
     }
 
     pub fn string(&self, owner: Node, name: &str, base: &str) -> Result<String> {
-        let parse = |s: &str| Ok(s.to_owned());
-        self.property(
-            owner,
-            name,
-            owner.attribute(name).unwrap_or(base).to_owned(),
-            parse,
-            None,
-        )
+        self.discrete(owner, name, base, |s| Ok(s.to_owned()))
+    }
+
+    pub fn discrete<T: Clone>(
+        &self,
+        owner: Node,
+        name: &str,
+        default: &str,
+        parse: impl Fn(&str) -> Result<T>,
+    ) -> Result<T> {
+        let base = parse(owner.attribute(name).unwrap_or(default))?;
+        self.property(owner, name, base, parse, None)
     }
 }
 

@@ -1,7 +1,16 @@
 <scene width="320" height="200" frame-rate="24">
   <group pivot-x="160" pivot-y="100">
     <group>
-      <mask type="geometry"><shape><rect x="16" y="16" width="128" height="72"/></shape></mask>
+      <mask type="geometry">
+        <shape>
+          <rect x="16" y="16" width="128" height="72" corner-radius="8" corner-top-left-radius="0">
+            <animate attributeName="corner-top-left-radius" fill="freeze">
+              <key frame="0" value="0" ease="linear"/>
+              <key frame="24" value="36"/>
+            </animate>
+          </rect>
+        </shape>
+      </mask>
       <sequence href="./card-picture.n0a" begin="0s" dur="3s" source-start="0s" translate-x="16" translate-y="16"/>
     </group>
     <group translate-x="160">
@@ -25,7 +34,7 @@
         </animate></span>.</text>
       <fill><paint><solid color="#182C38FF"/></paint></fill>
     </shape>
-    <shape>
+    <shape pivot-y="174">
       <polyline points="16,174 96,174 96,134"/>
       <stroke stroke-width="10"><paint><solid color="#687882FF"/></paint></stroke>
       <stroke stroke-width="4">
@@ -37,6 +46,10 @@
         </trim>
         <paint><solid color="#55E0B8FF"/></paint>
       </stroke>
+      <animate attributeName="skew-x" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="48" value="-45"/>
+      </animate>
     </shape>
     <animate attributeName="scale-x" fill="freeze">
       <key frame="48" value="1" ease="linear"/>

@@ -11,6 +11,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+pub(crate) mod filters;
+
 pub(crate) fn tag<'input>(node: Node<'_, 'input>) -> &'input str {
     node.tag_name().name()
 }
@@ -36,7 +38,7 @@ struct Output {
 
 pub(crate) struct Context<'a> {
     path: &'a Path,
-    sample: Sample,
+    pub(super) sample: Sample,
     viewport: (f64, f64),
     pub(crate) fonts: &'a Fonts,
     output: &'a mut Output,
@@ -46,30 +48,68 @@ impl Context<'_> {
     pub(crate) fn error(&self, node: Node, message: &str) -> String {
         format!("{}: {message}", location(self.path, node))
     }
-    pub(crate) fn read_png(&self, image: Node) -> Result<Vec<u8>, String> {
+    pub(crate) fn read_image(&self, image: Node) -> Result<(&'static str, Vec<u8>), String> {
         let href = image.attribute("href").unwrap(); // Required by the schema.
         let relative = Path::new(href);
-        if relative.is_absolute()
-            || href.contains(':')
-            || !relative
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("png"))
-        {
+        if relative.is_absolute() || href.contains(':') {
             return Err(self.error(
                 image,
-                "image paint preview requires a local relative .png reference",
+                "image paint preview requires a local relative reference",
             ));
         }
-        let resource = self.path.parent().unwrap_or(Path::new(".")).join(relative);
-        let io_error = |e| self.error(image, &format!("PNG {href:?}: {e}"));
-        let canonical = resource.canonicalize().map_err(io_error)?;
+        let extension = relative
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .unwrap_or("");
+        let (kind, media_type) = if extension.eq_ignore_ascii_case("png") {
+            ("PNG", "image/png")
+        } else if extension.eq_ignore_ascii_case("svg") {
+            ("SVG", "image/svg+xml")
+        } else {
+            return Err(self.error(
+                image,
+                "image paint preview supports local .png and .svg files",
+            ));
+        };
+        let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
+        let io_error = |e| self.error(image, &format!("{kind} {href:?}: {e}"));
+        let canonical = path.canonicalize().map_err(io_error)?;
         if self.output.destination.as_ref() == Some(&canonical) {
-            return Err(self.error(image, &format!("output would overwrite PNG {href:?}")));
+            return Err(self.error(image, &format!("output would overwrite {kind} {href:?}")));
         }
         if !canonical.is_file() {
-            return Err(self.error(image, &format!("PNG {href:?} must be a file")));
+            return Err(self.error(image, &format!("{kind} {href:?} must be a file")));
         }
-        fs::read(canonical).map_err(io_error)
+        let bytes = fs::read(canonical).map_err(io_error)?;
+        if media_type == "image/png" {
+            let invalid = |e| self.error(image, &format!("invalid PNG {href:?}: {e}"));
+            let mut decoder = png::Decoder::new(std::io::Cursor::new(&bytes));
+            decoder.ignore_checksums(false);
+            let mut reader = decoder.read_info().map_err(invalid)?;
+            if reader.info().animation_control.is_some() {
+                return Err(self.error(image, "image fill preview requires a still PNG"));
+            }
+            // A truncated IDAT stream can have a perfectly valid header. Verify the
+            // pixels one scanline at a time before exporting the original PNG bytes.
+            while reader.next_row().map_err(invalid)?.is_some() {}
+            reader.finish().map_err(invalid)?;
+        } else {
+            let invalid = |e: &str| self.error(image, &format!("invalid SVG {href:?}: {e}"));
+            let xml = std::str::from_utf8(&bytes).map_err(|e| invalid(&e.to_string()))?;
+            let options = roxmltree::ParsingOptions {
+                allow_dtd: true,
+                ..Default::default()
+            };
+            let doc =
+                Document::parse_with_options(xml, options).map_err(|e| invalid(&e.to_string()))?;
+            if !doc
+                .root_element()
+                .has_tag_name(("http://www.w3.org/2000/svg", "svg"))
+            {
+                return Err(invalid("expected an SVG document element"));
+            }
+        }
+        Ok((media_type, bytes))
     }
     pub(crate) fn required(&self, node: Node, name: &str) -> Result<f64, String> {
         self.sample
@@ -112,12 +152,28 @@ impl Context<'_> {
         let py = self.scalar(node, "pivot-y", 0.)?;
         let sx = self.scalar(node, "scale-x", 1.)?;
         let sy = self.scalar(node, "scale-y", 1.)?;
+        let skew = self.scalar(node, "skew-x", 0.)?;
         let r = self.scalar(node, "rotate", 0.)?;
         Ok(format!(
-            "translate({x} {y}) translate({px} {py}) rotate({r}) scale({sx} {sy}) translate({} {})",
+            "translate({x} {y}) translate({px} {py}) rotate({r}) skewX({skew}) scale({sx} {sy}) translate({} {})",
             -px, -py
         ))
     }
+    fn scene(&mut self, root: Node) -> Result<String, String> {
+        let color = self.color(root, "background")?;
+        let mut picture = String::new();
+        if color[3] > 0.0 {
+            let (w, h) = self.viewport;
+            picture = format!(
+                r#"<rect width="{w}" height="{h}" fill="{}" fill-opacity="{}"/>"#,
+                graphics::color_css(color),
+                color[3]
+            );
+        }
+        picture.push_str(&self.children(root)?);
+        Ok(picture)
+    }
+
     fn children(&mut self, node: Node) -> Result<String, String> {
         let mut result = String::new();
         for child in node.children().filter(Node::is_element) {
@@ -137,6 +193,9 @@ impl Context<'_> {
             },
             _ => return Err(self.error(node, "expected drawable")),
         };
+        if let Some(filter) = node.children().find(|n| n.has_tag_name("filter")) {
+            body = filters::render(self, filter, body)?;
+        }
         if let Some(mask) = node.children().find(|n| n.has_tag_name("mask")) {
             body = graphics::mask(self, mask, &body)?;
         }
@@ -268,7 +327,7 @@ fn render_file(
         fonts,
         output,
     }
-    .children(root);
+    .scene(root);
     output.sources.pop();
     let (w, h) = dims;
     Ok(format!(

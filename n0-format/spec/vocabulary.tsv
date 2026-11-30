@@ -11,25 +11,32 @@ element	shape	line		Straight segment between two endpoints.
 element	shape	polyline		Open chain of line segments.
 element	shape	polygon		Closed chain of line segments.
 element	shape	path		Contour described by path commands.
-element	shape	boolean		Combine ordered operand shapes into a region.
+element	shape	boolean		Combine ordered operand shapes into a region. Text contributes its laid-out glyph ink.
 element	shape span	fill		Paint the interior.
 element	shape	stroke		Paint a band along the contour. Repeat for independent widths.
 element	stroke	trim		Select a distance interval on the contour for this stroke.
 element	fill stroke	paint		One layer in the owner's bottom-to-top paint stack.
 element	paint	solid		Solid color paint.
-element	paint	image		Image paint from a referenced asset.
+element	paint	image		Image paint from a referenced asset, including still SVG artwork.
 element	paint	gradient		Gradient paint with ordered stops.
 element	gradient	stop		Color at a position on the ramp.
+element	shape group sequence	filter		Ordered source-image operations applied to the assembled drawable.
+element	filter	blur		Isotropic Gaussian blur of the previous image.
+element	filter	drop-shadow		Composite the previous image over a tinted, offset blur of its alpha.
+element	filter	inner-shadow		Tint the previous image inside its alpha silhouette, preserving alpha.
+element	shape	box-shadow		Independent outer or inset shadow of the rectangle geometry.
 element	shape group sequence	mask		Apply coverage from one source shape.
 element	scene group sequence	sequence		Place referenced media, a scene, or inline content in time.
 element	property owner	animate		Key one animatable property on the enclosing element.
 element	animate	key		Assign a typed value at a frame or exact time.
 attribute	scene	width height		Positive finite canvas dimensions supplied together. Omit both to use the caller's viewport.
+attribute	scene	background		Solid viewport background as #RRGGBBAA. Defaults to transparent black.
 attribute	scene	frame-rate		Positive integer or rational frames per second.
 attribute	shape group sequence	translate-x translate-y		Horizontal and vertical translation in parent coordinates. Each defaults to zero.
 attribute	shape group sequence	opacity		Opacity of the composited picture, from zero to one.
-attribute	shape group sequence	pivot-x pivot-y		Center of scaling and rotation in local units, default zero per axis.
+attribute	shape group sequence	pivot-x pivot-y		Center of scaling, skew and rotation in local units, default zero per axis.
 attribute	shape group sequence	scale-x scale-y		Local-axis scale factor, default one per axis.
+attribute	shape group sequence	skew-x		Horizontal shear in degrees after local scale, strictly between -90 and 90. Defaults to zero.
 attribute	shape group sequence	rotate		Rotation in degrees, clockwise in default scene coordinates.
 attribute	text	x y		Horizontal anchor and alphabetic baseline of the first line.
 attribute	text span	font-family		Family name in the supplied font environment.
@@ -42,12 +49,14 @@ attribute	text	line-height		Positive baseline step in local units.
 attribute	trim	start end		Required positions in local contour lengths. Open contours use [0, 1]. Closed contours use unwrapped positions.
 attribute	rect	x y		Top-left coordinates.
 attribute	rect	width height		Rectangle dimensions in local units.
+attribute	rect	corner-radius		Shared nonnegative circular radius in local units, default zero.
+attribute	rect	corner-top-left-radius corner-top-right-radius corner-bottom-right-radius corner-bottom-left-radius		Nonnegative radius of this local corner. Defaults to the sampled shared radius.
 attribute	circle ellipse gradient	cx cy		Center coordinates.
 attribute	circle gradient	r		Circle or radial gradient radius.
 attribute	ellipse gradient	rx ry		Ellipse or diamond gradient radii.
 attribute	line gradient	x1 y1 x2 y2		Endpoints of a line or linear gradient.
 attribute	polyline polygon	points		Ordered coordinate pairs.
-attribute	path	d		SVG path data. The specimen uses absolute M, L, Q, C, and Z.
+attribute	path	d		SVG 2 XML path data, including absolute and relative commands, implicit repetitions, and elliptical arcs.
 attribute	boolean	type	union intersection subtraction exclusion	Operation on operand regions in document order.
 attribute	stroke	stroke-width		Width of this stroke in local units.
 attribute	stroke	stroke-align	center inside outside	Placement relative to a closed contour. Open contours use center.
@@ -55,7 +64,11 @@ attribute	stroke	stroke-linecap	butt round square	Shape of the stroke at an open
 attribute	stroke	stroke-linejoin	miter round bevel	Shape of a join between segments.
 attribute	stroke	stroke-miterlimit		Miter limit, default 4.
 attribute	paint	blend-mode	normal multiply screen	How the paint blends with its destination.
-attribute	solid	color		Eight-digit hexadecimal RGBA.
+attribute	blur drop-shadow inner-shadow box-shadow	sigma		Nonnegative Gaussian standard deviation in local units, default zero.
+attribute	drop-shadow inner-shadow box-shadow	dx dy		Signed local shadow offsets, default zero per axis.
+attribute	box-shadow	inset	false true	Paint inside the rectangle above its fill and below its strokes. Default false.
+attribute	box-shadow	spread		Signed local spread, default zero. Positive grows an outer caster or shrinks an inset opening.
+attribute	solid drop-shadow inner-shadow box-shadow	color		Eight-digit hexadecimal RGBA.
 attribute	image sequence	href		Source reference relative to the declaring file.
 attribute	image	preserveAspectRatio		The specimen uses xMidYMid slice to center and cover.
 attribute	gradient	type	linear radial sweep diamond	How the ramp maps onto the shape.

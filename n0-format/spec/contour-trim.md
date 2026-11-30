@@ -49,9 +49,9 @@ or control points change. Apply the owner's spatial transform after stroking.
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `line`, `polyline`  | Start at the first endpoint or vertex. Follow the authored order.                                                             |
 | `polygon`           | Follow the authored vertices and include the return segment to the first vertex.                                              |
-| `rect`              | Start at the top left, traverse the top edge toward the right, and continue clockwise.                                        |
+| `rect`              | Start at (x + used top-left radius, y), traverse the top edge to the right, and continue clockwise through the corner arcs.                                        |
 | `circle`, `ellipse` | Start at the rightmost point and travel clockwise in the local x-right, y-down coordinate system.                             |
-| `path`              | Follow one subpath from its initial `M`, in command order. For a closed contour, include the final `Z` segment in its length. |
+| `path`              | Follow one subpath from its initial move, in command order. For a closed contour, include the final close segment in its length. |
 
 This profile supports one contour with the directions above. Diagnose a
 trim on a path with several subpaths, a boolean result, or text geometry.
