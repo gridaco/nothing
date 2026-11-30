@@ -18,7 +18,7 @@ One drawing is seen through four cameras, and everything laid over the plan stay
 From the N4 checkout:
 
 ```sh
-just viewer examples/map-explainer --frame=100
+just editor examples/map-explainer --frame=100
 ```
 
 ## What to try

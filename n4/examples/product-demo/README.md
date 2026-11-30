@@ -19,7 +19,7 @@ An interface is built from ordinary layers, so every part of it can be edited an
 From the N4 checkout:
 
 ```sh
-just viewer examples/product-demo --frame=112
+just editor examples/product-demo --frame=112
 ```
 
 ## What to try

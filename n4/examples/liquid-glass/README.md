@@ -17,7 +17,7 @@ One keyed number drives a material that belongs to the project.
 From the N4 checkout:
 
 ```sh
-just viewer examples/liquid-glass --frame=54
+just editor examples/liquid-glass --frame=54
 ```
 
 ## What to try

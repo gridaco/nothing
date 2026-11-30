@@ -17,7 +17,7 @@ One piece of footage is drawn twice, and a live headline decides where each draw
 From the N4 checkout:
 
 ```sh
-just viewer examples/print-through-type --frame=60
+just editor examples/print-through-type --frame=60
 ```
 
 ## What to try

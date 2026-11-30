@@ -9,14 +9,14 @@ Install the [native prerequisites](../../engine/README.md#build-and-run) and Nod
 ```sh
 npm install --global "$(node -p 'require("./package.json").packageManager')"
 pnpm --version
-just viewer examples/signal-atlas --frame=42
+just editor examples/signal-atlas --frame=42
 ```
 
-Run `just viewer` without a path to choose a project in the folder picker. Choose or pass an empty folder and confirm **Create Project** to open the bundled starter at frame 0. Cancelling leaves the folder as it was.
+Run `just editor` without a path to choose a project in the folder picker. Choose or pass an empty folder and confirm **Create Project** to open the bundled starter at frame 0. Cancelling leaves the folder as it was.
 
 The starter includes [alpha notes](../../templates/blank/alpha.txt) for checking films after a rebuild and migrating them case by case.
 
-If the version check fails with `ENOEXEC` while switching pnpm versions on macOS, check `command -v pnpm`. Put the directory containing the pinned npm installation ahead of any older pnpm on `PATH`, then verify the version again before running `just viewer`.
+If the version check fails with `ENOEXEC` while switching pnpm versions on macOS, check `command -v pnpm`. Put the directory containing the pinned npm installation ahead of any older pnpm on `PATH`, then verify the version again before running `just editor`.
 
 | Task | Controls |
 | --- | --- |
@@ -32,7 +32,7 @@ The harness saves edits as you make them. Open a scratch copy to try the control
 ```sh
 trial=$(mktemp -d)
 cp -R examples/signal-atlas "$trial/film"
-just viewer "$trial/film" --frame=42
+just editor "$trial/film" --frame=42
 ```
 
 Click the orange status light at the upper left. Its outline and the Video 2 selection identify the same placement. Toggle Video 2, then try **Undo** and **Redo**. The save indicator reports the write result and lets you retry a failed write. The bottom status bar clears short-lived messages after six seconds, then shows any unresolved save failure or file conflict again.

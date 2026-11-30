@@ -12,7 +12,7 @@ These editable projects ship with the checkout. Each uses assets dedicated to CC
 | [Liquid glass](liquid-glass/README.md) | One keyed number drives a refracting material written for the project. | Stop the two bodies short of joining by changing four keys. |
 | [Field Unit](field-unit/README.md) | An editable spatial product shot: a USD assembly, lighting, camera cuts and a live instrument display. | Inspect its assembly and display. Requires the OpenUSD build. |
 
-Run `just projects` to list the public projects, `just demo` to open Signal Atlas, or `just viewer examples/map-explainer` to open any of them. `just examples-check` validates every one. Use `just viewer PATH` with a personal project under `.local/examples/` to open it in the same Electron harness.
+Run `just projects` to list the public projects, `just demo` to open Signal Atlas, or `just editor examples/map-explainer` to open any of them. `just examples-check` validates every one. Use `just editor PATH` with a personal project under `.local/examples/` to open it in the same Electron harness.
 
 ## What a public example is
 

@@ -17,7 +17,7 @@ A headline here is one editable paragraph, and the choreography is written again
 From the N4 checkout:
 
 ```sh
-just viewer examples/kinetic-headline --frame=70
+just editor examples/kinetic-headline --frame=70
 ```
 
 ## What to try

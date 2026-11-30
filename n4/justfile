@@ -48,9 +48,9 @@ host-deps:
 host-build: host-native host-deps
     @pnpm run build
 
-# Choose a project or open a path in the Electron harness, e.g. just viewer examples/signal-atlas --frame=42
+# Choose a project or open a path in the Electron harness, e.g. just editor examples/signal-atlas --frame=42
 [no-cd]
-viewer project="" *args: host-build
+editor project="" *args: host-build
     @project_arg="$1"; shift; if [ -n "$project_arg" ]; then project_path="$(realpath "$project_arg")" || exit; set -- "$project_path" "$@"; fi; cd {{quote(justfile_directory())}} && exec pnpm run start "$@"
 
 # Run the class-level tests, real inspection fixtures and sidecar pixel-parity checks.

@@ -40,7 +40,7 @@ After you update
 ----------------
 
 Pull and rebuild in the N4 checkout. Open the same review copy with
-`just viewer "$film"` and repeat the checks with the rebuilt CLI if available.
+`just editor "$film"` and repeat the checks with the rebuilt CLI if available.
 Use the same frames, media, render mode and export settings. Compare the
 timeline, cut positions, pictures and any audio cues against the old build.
 If you already updated, an approved earlier export can serve as the reference.

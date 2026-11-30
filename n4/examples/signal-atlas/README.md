@@ -26,7 +26,7 @@ From the N4 checkout:
 
 ```sh
 just demo
-just viewer examples/signal-atlas --frame=42
+just editor examples/signal-atlas --frame=42
 ```
 
 - At **frame 42**, select the contour plate, its rounded mask area, the cream station symbol or the title. Edit the path in [survey.xml](survey.xml) and save. The first and last shots share that definition.
