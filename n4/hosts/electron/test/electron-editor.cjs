@@ -37,24 +37,33 @@ async function run(win) {
   assert.equal(await js(`[...document.querySelectorAll('[data-role=timeline-row]')].some(b => b.textContent === 'Audio mix')`), false);
 
   // Space with a button focused plays, and the button is not pressed.
-  await js(`document.querySelector('[data-timeline-action=closer]').focus()`);
+  await js(`(() => {
+    const closer = document.querySelector('[data-timeline-action=closer]');
+    window.zoomClicks = 0;
+    closer.addEventListener('click', () => { window.zoomClicks++; });
+    closer.focus();
+  })()`);
+  assert.equal(await js("document.activeElement?.dataset.timelineAction"), 'closer');
   const key = keyCode => { wc.sendInputEvent({ type: 'keyDown', keyCode }); wc.sendInputEvent({ type: 'keyUp', keyCode }); };
   const playing = `${role('play')}.textContent.trim() === 'Pause'`;
-  const zoom = () => js(`document.querySelector('.n4-timeline-playhead-wrap').style.transform`);
-  const fitted = await zoom();
   key('Space');
   await waitFor(playing, 'Space on a focused button did not play');
   key('Space');
   await waitFor('!(' + playing + ')', 'Space did not pause');
-  await delay(200);
-  // Had Space pressed the zoom button, the playhead would have moved on the plot.
-  assert.equal(await zoom(), fitted, 'Space pressed the focused button');
+  assert.equal(await js('window.zoomClicks'), 0, 'Space pressed the focused button');
   await js(`document.querySelector('[data-role=timeline-track-toggle][data-track=A2]').focus()`);
   key('Space');
   await waitFor(playing, 'Space on a focused switch did not play');
   key('Space');
   await waitFor('!(' + playing + ')', 'Space did not pause');
   assert.equal(await js(`document.querySelector('[data-role=timeline-track-toggle][data-track=A2]').getAttribute('aria-pressed')`), 'true', 'Space pressed the switch');
+
+  // Playback can park on another frame. Return to the title card for the picture tests.
+  const click = point => { for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, button: 'left', clickCount: 1, ...point }); };
+  const ruler = await js(`${role('timeline')}.getBoundingClientRect().toJSON()`);
+  click({ x: Math.round(ruler.x + 42.5 * ruler.width / 192), y: Math.round(ruler.y + 12) });
+  wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 });
+  await waitFor(`${role('timeline')}.getAttribute('aria-valuenow') === '42' && ${role('preview')}.dataset.frame === '42'`, 'The title card did not park at frame 42');
 
   // A pointer three screen pixels from a hairline still points at it. The engine draws its outline.
   // The outline is drawn on a canvas that covers the pane in screen pixels. The rule runs
@@ -80,7 +89,6 @@ async function run(win) {
   // Select the plate, then zoom about the pointer on the top edge of its outline.
   const zoomMenu = role('zoom');
   assert.equal(await js(zoomMenu + '.value'), 'fit');
-  const click = point => { for (const type of ['mouseDown', 'mouseUp']) wc.sendInputEvent({ type, button: 'left', clickCount: 1, ...point }); };
   click({ x: Math.round(picture.x + 600 * picture.s), y: Math.round(picture.y + 300 * picture.s) });
   const selected = `window.n4Viewer.editor({op:'getState'}).then(reply => reply.result.hud?.outline?.showing ?? null)`;
   let quad;

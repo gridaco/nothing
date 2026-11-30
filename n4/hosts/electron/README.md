@@ -56,6 +56,8 @@ Run `just watch-project /path/to/film 42` in another terminal for the same event
 
 From the repository root, `just host-build` builds the native sidecar and bundles main, preload and renderer. For UI edits, run `pnpm run watch` and, in another terminal, `pnpm start examples/signal-atlas`. Reload the window after renderer changes and relaunch Electron after main or preload changes.
 
+The viewer and Export windows share the [Mira theme](src/renderer/mira.css) from shadcn preset `b1D0dv73`. Use its `ui-button` and `ui-native-select` classes with native HTML controls. The Electron build bundles Inter Variable and its license with the window assets. The editor kit receives its palette through the host stylesheet.
+
 ## What to run when changing the host
 
 `just host-test` runs TypeScript checks, Node interaction tests, sidecar-to-CLI pixel comparisons, edit commands and live reload. Use `just test-invalidation` for shared graphics, audio and camera damage. With the OpenUSD SDK installed, `N4_TEST_OPENUSD=1 just host-test` also checks Field Unit.

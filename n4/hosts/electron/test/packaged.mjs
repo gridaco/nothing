@@ -61,6 +61,11 @@ async function until(fn) {
 }
 const timer = setTimeout(() => { child.kill('SIGKILL'); console.error('Harness deadline: ' + errors); process.exit(1); }, 100000);
 const shown = `document.querySelector('[data-role=preview]')?.dataset.frame === '${Number(target)}'`;
+const usesInter = `(async () => {
+  const active = getComputedStyle(document.body).fontFamily.includes('Inter Variable');
+  const faces = await document.fonts.load('400 12px "Inter Variable"', 'Export');
+  return active && faces.some(face => face.status === 'loaded');
+})()`;
 async function leaveSkimmer() {
   // The window can open with the physical pointer already over the timeline.
   if (await evaluate("document.querySelector('[data-role=skimmer]')?.hidden === false")) {
@@ -83,6 +88,7 @@ try {
     lastPageState = JSON.stringify(state);
     return state.frame === target;
   });
+  assert.ok(await evaluate(usesInter), 'The packaged viewer did not load Inter Variable');
   await evaluate("document.querySelector('[data-role=export]').click()");
   const exportPage = await until(async () => (await cdp('Target.getTargets')).targetInfos
     .find(target => target.type === 'page' && target.url.endsWith('/export.html')));
@@ -93,6 +99,7 @@ try {
     "!!document.querySelector('[data-role=start-export]:enabled')",
     exportSession,
   ));
+  assert.ok(await evaluate(usesInter, exportSession), 'The packaged export window did not load Inter Variable');
   await cdp('Target.closeTarget', { targetId: exportPage.targetId });
   await until(async () => !(await cdp('Target.getTargets')).targetInfos
     .some(target => target.targetId === exportPage.targetId));

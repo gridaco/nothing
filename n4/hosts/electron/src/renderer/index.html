@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>N4 Viewer</title>
+  <link rel="stylesheet" href="inter.css">
   <link rel="stylesheet" href="viewer.css">
 </head>
 <body class="viewer-layout">
@@ -12,13 +13,13 @@
     <h1 class="viewer-title">Opening project…</h1>
     <div class="viewer-tools">
       <div class="viewer-group" hidden data-role="editor-actions">
-        <button class="viewer-button" disabled data-role="undo" title="Undo" aria-label="Undo" aria-keyshortcuts="Meta+Z Control+Z"><i data-lucide="undo-2"></i></button>
-        <button class="viewer-button" disabled data-role="redo" title="Redo" aria-label="Redo" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"><i data-lucide="redo-2"></i></button>
-        <button class="viewer-button" disabled data-role="save" title="Save project" aria-keyshortcuts="Meta+S Control+S"><i data-lucide="save"></i><span data-role="save-label">Save</span></button>
+        <button class="ui-button" data-size="icon" disabled data-role="undo" title="Undo" aria-label="Undo" aria-keyshortcuts="Meta+Z Control+Z"><i data-lucide="undo-2"></i></button>
+        <button class="ui-button" data-size="icon" disabled data-role="redo" title="Redo" aria-label="Redo" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"><i data-lucide="redo-2"></i></button>
+        <button class="ui-button" data-variant="secondary" disabled data-role="save" title="Save project" aria-keyshortcuts="Meta+S Control+S"><i data-lucide="save"></i><span data-role="save-label">Save</span></button>
       </div>
       <div class="viewer-group">
-        <button class="viewer-button" disabled data-role="reopen" title="Reload project from disk"><i data-lucide="rotate-cw"></i>Reload</button>
-        <button class="viewer-button" disabled data-role="export" title="Export the film"><i data-lucide="share"></i>Export</button>
+        <button class="ui-button" data-variant="outline" disabled data-role="reopen" title="Reload project from disk"><i data-lucide="rotate-cw"></i>Reload</button>
+        <button class="ui-button" data-variant="default" disabled data-role="export" title="Export the film"><i data-lucide="share"></i>Export</button>
       </div>
     </div>
   </header>
@@ -27,7 +28,7 @@
   <section class="viewer-stage" aria-label="Viewer" data-role="viewer-stage">
     <div class="viewer-stage-bar">
       <span class="viewer-stage-name" data-role="stage-name"></span>
-      <select class="viewer-menu" data-role="zoom" disabled aria-label="Preview zoom" title="Preview zoom. Shift+1 fits the picture. Shift+0 shows it at true size." aria-keyshortcuts="Shift+1 Shift+0 Shift+Z">
+      <select class="ui-native-select" data-role="zoom" disabled aria-label="Preview zoom" title="Preview zoom. Shift+1 fits the picture. Shift+0 shows it at true size." aria-keyshortcuts="Shift+1 Shift+0 Shift+Z">
         <option value="fit">Fit</option>
         <option value="0.25">25%</option>
         <option value="0.5">50%</option>
@@ -43,7 +44,7 @@
       <canvas class="viewer-hud" data-role="preview-hud" aria-hidden="true"></canvas>
     </main>
     <div class="viewer-transport" aria-label="Transport" data-role="transport">
-      <button class="viewer-play group" data-role="play" disabled aria-keyshortcuts="Space" title="Play (Space)"><i data-lucide="play" class="group-data-[playing=true]:hidden"></i><i data-lucide="pause" class="hidden group-data-[playing=true]:block"></i><span class="sr-only">Play</span></button>
+      <button class="ui-button group" data-size="icon" data-role="play" disabled aria-keyshortcuts="Space" title="Play (Space)"><i data-lucide="play" class="group-data-[playing=true]:hidden"></i><i data-lucide="pause" class="hidden group-data-[playing=true]:block"></i><span class="sr-only">Play</span></button>
       <output class="viewer-timecode" data-role="timecode" aria-live="off"></output>
     </div>
   </section>

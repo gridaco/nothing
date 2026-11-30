@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "./mira.css";
 @import "@n4/host-kit/timeline.css";
 @import "@n4/host-kit/media.css";
 @import "@n4/host-kit/properties.css";
@@ -14,21 +15,19 @@
  *
  * The window follows the system's appearance, light or dark, with no setting
  * of its own: a light window is light and a dark one dark. A scheme is a few
- * greys. The panes are one background, the picture sits in a slightly deeper
- * one, and controls, hairlines and quieter text each take one more. Every
- * colour is a token here, so the timeline's canvas reads the scheme's values
- * too and repaints when the system switches.
+ * greys. Pane and picture colors belong to the editor. The Mira tokens supply
+ * the controls and text in the DOM and in the timeline's canvas.
  */
 @layer base {
   :root {
     color-scheme: dark;
     --app-bg: #121212;
     --app-picture: #0a0a0a;
-    --app-control: #222222;
-    --app-control-hover: #2c2c2c;
-    --app-line: #262626;
-    --app-text: #e8e8e8;
-    --app-muted: #8e8e8e;
+    --app-control: var(--secondary);
+    --app-control-hover: var(--secondary-hover);
+    --app-line: var(--border);
+    --app-text: var(--foreground);
+    --app-muted: var(--muted-foreground);
     --app-accent: #3d8bfd;
     --app-select: #f2c230;
     --app-playhead: #ececec;
@@ -42,11 +41,6 @@
       color-scheme: light;
       --app-bg: #fbfbfb;
       --app-picture: #efefef;
-      --app-control: #ececec;
-      --app-control-hover: #e2e2e2;
-      --app-line: #e2e2e2;
-      --app-text: #1c1c1e;
-      --app-muted: #707075;
       --app-accent: #0a6cf0;
       --app-select: #d99e00;
       --app-playhead: #1c1c1e;
@@ -57,9 +51,9 @@
   }
 
   body {
-    background: var(--app-line);
+    background: var(--app-bg);
     color: var(--app-text);
-    font: 12px/1.35 -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    font: 12px/1.35 var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
 }
@@ -184,31 +178,8 @@
     gap: 1px;
   }
 
-  .viewer-group > .viewer-button:not(:first-child) { border-start-start-radius: 0; border-end-start-radius: 0; }
-  .viewer-group > .viewer-button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
-
-  .viewer-button {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: 6px;
-    height: 26px;
-    padding-inline: 10px;
-    border-radius: 6px;
-    background: var(--app-control);
-    color: var(--app-text);
-    font-weight: 500;
-  }
-
-  .viewer-button:hover:enabled { background: var(--app-control-hover); }
-  .viewer-button:disabled { opacity: 0.4; }
-
-  .viewer-button svg,
-  .viewer-play svg {
-    width: 14px;
-    height: 14px;
-    flex: none;
-  }
+  .viewer-group > .ui-button:not(:first-child) { border-start-start-radius: 0; border-end-start-radius: 0; }
+  .viewer-group > .ui-button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
 
   .viewer-browser,
   .viewer-inspector {
@@ -243,17 +214,6 @@
     color: var(--app-muted);
   }
 
-  .viewer-menu {
-    height: 22px;
-    padding-inline: 6px;
-    border-radius: 5px;
-    background: transparent;
-    color: var(--app-text);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .viewer-menu:hover:enabled { background: var(--app-control); }
-
   .viewer-picture {
     position: relative;
     min-width: 0;
@@ -275,18 +235,6 @@
     gap: 14px;
     border-top: 1px solid var(--app-line);
   }
-
-  .viewer-play {
-    display: grid;
-    place-items: center;
-    width: 30px;
-    height: 26px;
-    border-radius: 6px;
-    color: var(--app-text);
-  }
-
-  .viewer-play:hover:enabled { background: var(--app-control); }
-  .viewer-play:disabled { opacity: 0.4; }
 
   .viewer-timecode {
     min-width: 96px;
@@ -393,6 +341,6 @@
   --n4-properties-text: var(--app-text);
   --n4-properties-muted: var(--app-muted);
   --n4-properties-control: var(--app-control);
-    --n4-properties-control-hover: var(--app-control-hover);
+  --n4-properties-control-hover: var(--app-control-hover);
   --n4-properties-line: var(--app-line);
 }

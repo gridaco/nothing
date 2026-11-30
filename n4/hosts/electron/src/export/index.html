@@ -2,53 +2,54 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Export Video</title>
+  <link rel="stylesheet" href="inter.css">
   <link rel="stylesheet" href="viewer.css">
 </head>
-<body class="flex h-dvh flex-col bg-(--app-bg) font-sans text-[13px] text-(--app-text)">
+<body class="flex h-dvh flex-col bg-(--app-bg) font-sans text-[13px] text-foreground">
   <main class="flex min-h-0 flex-1 flex-col gap-3 px-5 py-4" aria-labelledby="export-project">
     <header class="flex items-center gap-3">
-      <div class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-(--app-line) bg-(--app-control) text-(--app-accent)">
+      <div class="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-secondary text-secondary-foreground">
         <i data-lucide="film" class="size-5"></i>
       </div>
       <div class="min-w-0">
         <h1 id="export-project" class="truncate text-base font-semibold">Loading project…</h1>
-        <p class="text-xs text-(--app-muted)">Full timeline</p>
+        <p class="text-xs text-muted-foreground">Full timeline</p>
       </div>
     </header>
-    <dl class="grid shrink-0 grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-(--app-line) bg-(--app-picture) px-4 py-2">
+    <dl class="grid shrink-0 grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-border bg-card px-4 py-2 text-card-foreground">
       <div>
-        <dt class="text-[11px] text-(--app-muted)">Format</dt>
-        <dd class="mt-0.5 font-medium">MP4 <span class="font-normal text-(--app-muted)">· H.264 / AAC</span></dd>
+        <dt class="text-[11px] text-muted-foreground">Format</dt>
+        <dd class="mt-0.5 font-medium">MP4 <span class="font-normal text-muted-foreground">· H.264 / AAC</span></dd>
       </div>
       <div>
-        <dt class="text-[11px] text-(--app-muted)">Resolution</dt>
+        <dt class="text-[11px] text-muted-foreground">Resolution</dt>
         <dd data-field="size" class="mt-0.5 font-medium tabular-nums">—</dd>
       </div>
       <div>
-        <dt class="text-[11px] text-(--app-muted)">Frame rate</dt>
+        <dt class="text-[11px] text-muted-foreground">Frame rate</dt>
         <dd data-field="fps" class="mt-0.5 font-medium tabular-nums">—</dd>
       </div>
       <div>
-        <dt class="text-[11px] text-(--app-muted)">Duration</dt>
+        <dt class="text-[11px] text-muted-foreground">Duration</dt>
         <dd data-field="duration" class="mt-0.5 font-medium tabular-nums">—</dd>
       </div>
     </dl>
     <div class="min-h-0 flex-1 space-y-2 overflow-auto">
       <div id="export-meter" class="flex items-center gap-3" hidden>
         <progress data-role="export-progress" aria-label="Export progress" class="h-1.5 min-w-0 flex-1 accent-(--app-accent)" hidden></progress>
-        <span data-role="export-percent" aria-hidden="true" class="w-9 shrink-0 text-right text-xs text-(--app-muted) tabular-nums"></span>
+        <span data-role="export-percent" aria-hidden="true" class="w-9 shrink-0 text-right text-xs text-muted-foreground tabular-nums"></span>
       </div>
-      <p role="status" class="wrap-anywhere text-xs leading-4 text-(--app-muted) data-[level=error]:text-(--app-warning) data-[level=success]:text-(--app-success)"></p>
+      <p role="status" class="wrap-anywhere text-xs leading-4 text-muted-foreground data-[level=error]:text-(--app-warning) data-[level=success]:text-(--app-success)"></p>
     </div>
   </main>
-  <footer class="flex shrink-0 items-center justify-end gap-2 border-t border-(--app-line) px-5 py-2.5">
-    <button class="viewer-button" data-role="close-export">Close</button>
-    <button class="viewer-button" data-role="cancel-export" hidden>Cancel export</button>
-    <button class="inline-flex h-7 items-center gap-2 rounded-md bg-(--app-accent) px-3 font-semibold text-white hover:enabled:brightness-110 disabled:opacity-50" data-role="start-export" disabled>
-      <i data-lucide="download" class="size-3.5"></i>Export…
+  <footer class="flex shrink-0 items-center justify-end gap-2 border-t border-border px-5 py-2.5">
+    <button class="ui-button" data-variant="outline" data-role="close-export">Close</button>
+    <button class="ui-button" data-variant="secondary" data-role="cancel-export" hidden>Cancel export</button>
+    <button class="ui-button" data-variant="default" data-role="start-export" disabled>
+      <i data-lucide="download"></i>Export…
     </button>
   </footer>
   <script type="module" src="export.js"></script>

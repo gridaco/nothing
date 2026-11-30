@@ -30,6 +30,14 @@ const bundles = [
 
 await Promise.all([
   ...bundles,
+  build({
+    entryPoints: [require.resolve('@fontsource-variable/inter')],
+    outfile: `${out}/inter.css`,
+    bundle: true,
+    loader: { '.woff2': 'file' },
+    assetNames: 'fonts/[name]-[hash]',
+  }),
+  copyFile(require.resolve('@fontsource-variable/inter/LICENSE'), `${out}/inter-OFL.txt`),
   copyFile(`${src}/renderer/index.html`, `${out}/index.html`),
   copyFile(`${src}/export/index.html`, `${out}/export.html`),
   promisify(execFile)(process.execPath, [tailwind, '-i', `${src}/renderer/viewer.css`, '-o', `${out}/viewer.css`, '--minify']),
