@@ -1,7 +1,6 @@
 # Contributing to nothing | Setup
 
-What a fresh clone needs before the workspace builds. Everything here is
-per-machine — none of it is checked in.
+What a fresh clone needs before the workspace builds.
 
 ## Base
 
@@ -12,7 +11,16 @@ cargo --version
 # 2. ninja — required by skia-bindings
 brew install ninja                      # macOS
 # sudo apt-get install -y ninja-build   # Ubuntu/Debian
+
+# 3. Shared font fixtures — run from the repository root
+git submodule update --init --checkout third_party/externals/fixtures
+bin/check-fixtures
 ```
+
+The engine pins the [shared font corpus](https://github.com/gridaco/fixtures/tree/main/fonts).
+`fixtures/fonts/` is a symlink into that checkout. Use a checkout with Git
+symlink support and run the submodule command in each clone or worktree that
+builds targets using these fonts. Source archives omit the submodule contents.
 
 That covers `cargo test` and the `n0` binary. `skia-bindings` downloads a
 prebuilt Skia for target/feature combinations that rust-skia publishes and

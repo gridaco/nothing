@@ -3,26 +3,20 @@
 use fonts::parse_ui::{CurrentTextStyle, UIFontFace, UIFontParser};
 use std::collections::HashMap;
 use std::fs;
+use std::path::PathBuf;
 
-fn font_path(filename: &str) -> std::path::PathBuf {
-    let mut path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    path.push("fixtures");
-    path.push("fonts");
-    path.push(filename);
-    path
+fn read_font(filename: &str) -> Vec<u8> {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../fixtures/fonts")
+        .join(filename);
+    fs::read(&path).unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()))
 }
 
 /// Test get_italics with no current style (should return all italics)
 #[test]
 fn test_get_italics_no_current_style() {
-    let path = font_path("Molle/Molle-Italic.ttf");
-    if !path.exists() {
-        println!("Molle font not found, skipping test");
-        return;
-    }
-
     let parser = UIFontParser::new();
-    let font_data = fs::read(&path).unwrap();
+    let font_data = read_font("Molle/Molle-Italic.ttf");
     let font_faces = vec![UIFontFace {
         face_id: "Molle-Italic.ttf".to_string(),
         data: &font_data,
@@ -47,29 +41,18 @@ fn test_get_italics_no_current_style() {
 /// Test get_italics with current style matching
 #[test]
 fn test_get_italics_with_current_style() {
-    let paths = vec![
-        font_path("Inter/Inter-VariableFont_opsz,wght.ttf"),
-        font_path("Inter/Inter-Italic-VariableFont_opsz,wght.ttf"),
-    ];
-
-    // Check if fonts exist
-    let existing_paths: Vec<_> = paths.iter().filter(|p| p.exists()).collect();
-    if existing_paths.len() < 2 {
-        println!("Inter fonts not found, skipping test");
-        return;
-    }
-
     let parser = UIFontParser::new();
-    let font_data: Vec<_> = existing_paths
-        .iter()
-        .map(|p| fs::read(*p).unwrap())
-        .collect();
-    let font_faces: Vec<UIFontFace> = existing_paths
+    let font_data = [
+        "Inter/Inter-VariableFont_opsz,wght.ttf",
+        "Inter/Inter-Italic-VariableFont_opsz,wght.ttf",
+    ]
+    .map(read_font);
+    let font_faces: Vec<UIFontFace> = font_data
         .iter()
         .enumerate()
-        .map(|(i, _p)| UIFontFace {
+        .map(|(i, data)| UIFontFace {
             face_id: format!("Inter-{}", i),
-            data: &font_data[i],
+            data,
             user_font_style_italic: None,
         })
         .collect();
@@ -99,14 +82,8 @@ fn test_get_italics_with_current_style() {
 /// Test get_italics with max_results limit
 #[test]
 fn test_get_italics_max_results() {
-    let path = font_path("Molle/Molle-Italic.ttf");
-    if !path.exists() {
-        println!("Molle font not found, skipping test");
-        return;
-    }
-
     let parser = UIFontParser::new();
-    let font_data = fs::read(&path).unwrap();
+    let font_data = read_font("Molle/Molle-Italic.ttf");
     let font_faces = vec![UIFontFace {
         face_id: "Molle-Italic.ttf".to_string(),
         data: &font_data,
@@ -136,14 +113,8 @@ fn test_get_italics_max_results() {
 /// Test get_italics with variable font (Recursive)
 #[test]
 fn test_get_italics_variable_font() {
-    let path = font_path("Recursive/Recursive-VariableFont_CASL,CRSV,MONO,slnt,wght.ttf");
-    if !path.exists() {
-        println!("Recursive font not found, skipping test");
-        return;
-    }
-
     let parser = UIFontParser::new();
-    let font_data = fs::read(&path).unwrap();
+    let font_data = read_font("Recursive/Recursive-VariableFont_CASL,CRSV,MONO,slnt,wght.ttf");
     let font_faces = vec![UIFontFace {
         face_id: "Recursive-Variable.ttf".to_string(),
         data: &font_data,
@@ -189,30 +160,20 @@ fn test_get_italics_variable_font() {
 /// Test get_italics with custom axes
 #[test]
 fn test_get_italics_custom_axes() {
-    let path = font_path("Recursive/Recursive-VariableFont_CASL,CRSV,MONO,slnt,wght.ttf");
-    if !path.exists() {
-        println!("Recursive font not found, skipping test");
-        return;
-    }
-
     let parser = UIFontParser::new();
-    let font_data = fs::read(&path).unwrap();
+    let font_data = read_font("Recursive/Recursive-VariableFont_CASL,CRSV,MONO,slnt,wght.ttf");
     let font_faces = vec![UIFontFace {
         face_id: "Recursive-Variable.ttf".to_string(),
         data: &font_data,
         user_font_style_italic: None,
     }];
 
-    let mut custom_axes = HashMap::new();
-    custom_axes.insert("wght".to_string(), 500.0);
-    custom_axes.insert("slnt".to_string(), -10.0);
-
+    // Recursive's italic recipe uses -10°. Supply a different slant via custom_axes.
     let current_style = CurrentTextStyle {
-        weight: Some(500),
-        width: Some(100),
-        slant: Some(-10.0),
-
-        custom_axes,
+        weight: None,
+        width: None,
+        slant: None,
+        custom_axes: HashMap::from([("slnt".to_string(), -5.0)]),
     };
 
     let matches = parser
@@ -226,21 +187,18 @@ fn test_get_italics_custom_axes() {
 
     assert!(!matches.is_empty());
 
-    // Should have some distance since we're not exactly matching an italic variant
     assert!(matches[0].distance > 0.0);
+    let diffs = matches[0].axis_diffs.as_deref().unwrap();
+    assert_eq!(diffs.len(), 1);
+    assert_eq!(diffs[0].tag, "slnt");
+    assert_eq!(diffs[0].diff, -5.0);
 }
 
 /// Test get_italics with no italic variants available
 #[test]
 fn test_get_italics_no_italics() {
-    let path = font_path("Allerta/Allerta-Regular.ttf");
-    if !path.exists() {
-        println!("Allerta font not found, skipping test");
-        return;
-    }
-
     let parser = UIFontParser::new();
-    let font_data = fs::read(&path).unwrap();
+    let font_data = read_font("Allerta/Allerta-Regular.ttf");
     let font_faces = vec![UIFontFace {
         face_id: "Allerta-Regular.ttf".to_string(),
         data: &font_data,

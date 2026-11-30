@@ -1,3 +1,6 @@
 [submodule "third_party/externals/emsdk"]
 	path = third_party/externals/emsdk
 	url = https://github.com/emscripten-core/emsdk.git
+[submodule "third_party/externals/fixtures"]
+	path = third_party/externals/fixtures
+	url = https://github.com/gridaco/fixtures.git
