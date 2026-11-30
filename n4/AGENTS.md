@@ -1,5 +1,9 @@
 # Working on the N4 engine
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [contract for the subsystem](docs/README.md) you are changing. Keep engine behavior and edit state testable through Rust and the headless CLI. Use the Electron harness to exercise host integration. Report the build and tests actually run, including any device or optional SDK required.
+Read the [contributor guide](CONTRIBUTING.md) and the affected [contract](spec/README.md). Keep engine behavior and edit state testable through Rust and the headless CLI. Use the Electron harness for host integration. Report the builds and tests you ran and any device or optional SDK they required.
 
-Public examples and test media need documented CC0 provenance. Keep private studies under `.local/`. When the assignment is to **make a film**, start with [llms.txt](llms.txt) and the instructions in the copied project. [Signal Atlas creator instructions](spikes/examples/signal-atlas/AGENTS.md)
+Find the owning component in the [repository topology](wg/topology.md). Start in [format/](format/), [engine/](engine/), [adapters/](adapters/), [cli/](cli/), [hosts/](hosts/), [web/editor-kit/](web/editor-kit/), or [python/](python/).
+
+Use [shared fixtures](fixtures/README.md) for reusable test media. Document CC0 provenance for public examples and test media. Keep private studies under `.local/`.
+
+When the task is to **make a film**, start with [llms.txt](llms.txt) and follow the [project instructions](examples/signal-atlas/AGENTS.md) in your copy of the example.

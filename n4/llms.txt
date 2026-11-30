@@ -1,38 +1,40 @@
 # N4
 
-> N4 renders editable video projects with a native Rust engine. Signal Atlas is the copyable 2D template. Its index schedules shots, XML describes their artwork, and all media travel with the project.
+> N4 renders editable video projects. A film is a folder with a composition index, XML artwork, and local assets. Use Signal Atlas as a copyable starting point.
 
-Start from the spikes branch on an Apple Silicon Mac. Install the prerequisites in README.md and run `just host-native` from the checkout root. Copy `spikes/examples/signal-atlas` to a new project folder. Read the AGENTS.md in that copy. Give the film a subject, a short sequence of beats, and a few frames where the intended motion should be unmistakable.
+## Copy, edit, and review a film
 
-A familiar production recipe is a good starting point. For a launch title, choreograph the emphasis across editable words. For a map explainer, reveal a route and carry its registration through a camera cut. Supply artwork, type, footage and audio you can use for the production.
+Run these commands from a built or buildable N4 checkout on an Apple Silicon Mac. See the [setup](README.md#run-the-first-film) for dependencies.
 
-Edit `composition.n4` for cuts and placements. A row such as `[0,64) V1 survey` places `survey.xml`, the file beside the index, for frames 0 through 63. V2 carries overlays and A1 carries sound. A row names a movie or a sound by its file, such as `[0,128) A1 assets/pings.wav in 16`, where `in` is the frame of the file it starts on. A row can also place a folder that has a `composition.n4` of its own, which is an edit inside the edit on its own clock. In a sequence, paint order follows child order. Editable labels use `<text><copy>…</copy></text>` with an explicit font, size and width. An `<animate attributeName="stroke-end">` on a path reveals its stroke using local frame/value keys. Edit the shared detail to update every placement, or duplicate it under a new ID for a different take.
+```sh
+just host-native
+export N4_BIN="$(pwd)/target/debug/n4"
+work=$(mktemp -d)
+cp -R examples/signal-atlas "$work/film"
+cd "$work/film"
+"$N4_BIN" validate .
+"$N4_BIN" inspect .
+```
 
-Set N4_BIN to the absolute path of spikes/engine/target/debug/n4 in the built checkout. From the project folder, run `"$N4_BIN" validate .`, then `"$N4_BIN" render . --frames 42,76,142 --out /tmp/n4-look-01`. Review the actual PNGs, including both sides of any cut you change. Export with `"$N4_BIN" export . --out /tmp/n4-cut-01.mp4`. Use a new output path for each review. No generator is required to render the template.
+Read the copied `AGENTS.md`. It identifies the editable layers, timing, and frames to check. Give the film a subject and a short sequence of beats, then edit its files. Use `composition.n4` for cuts, placements, camera cuts, and sound. Use the XML details for artwork and local keyframes.
 
-## Make a film
+A placement such as `[0,64) V1 survey` plays `survey.xml` for frames 0 through 63. The end is exclusive. A placement can also name a nested composition folder. Editing a shared detail changes every use. Duplicate the detail and retarget one placement for a change confined to that use. Asset paths are relative to the file that names them.
 
-- [Install and run N4](README.md)
-- [Instructions for the agent working on the film](spikes/examples/signal-atlas/AGENTS.md)
-- [Signal Atlas edit and frame guide](spikes/examples/signal-atlas/README.md)
-- [Timeline syntax, time units and directory layout](docs/project-format.md)
-- [Visual XML including local animation, cameras, masks and source effects](spikes/docs/research/video-editor/sequence-xml.md)
-- [Python SDK for generated artwork and validated edits](spikes/sdk/python/README.md)
+Validate again after editing. Render the frames that prove the change and inspect the images before exporting. Use a fresh review directory for each pass.
 
-## Worked productions
+```sh
+"$N4_BIN" validate .
+review=$(mktemp -d)
+"$N4_BIN" render . --frames 42,76,142 --out "$review/frames"
+"$N4_BIN" export . --out "$review/film.mp4"
+```
 
-- [Production recipes for editable motion graphics and explainers](spikes/docs/research/video-editor/production-recipes.md)
-- [Signal Atlas index showing a nested edit and shared shot](spikes/examples/signal-atlas/composition.n4)
-- [Survey title, clipped image and animated path](spikes/examples/signal-atlas/survey.xml)
-- [Kinetic headline: colour passes timed across the named parts of one paragraph](spikes/examples/kinetic-headline/README.md)
-- [Product demo: a masked camera window, a typed reply, an anchored chip and a notification](spikes/examples/product-demo/README.md)
-- [Map explainer: one plan through four cameras, a travelling focus, a highlighter and a drawn grid](spikes/examples/map-explainer/README.md)
-- [Print through type: footage, a knockout headline and a project halftone shader](spikes/examples/print-through-type/README.md)
-- [Liquid glass: one keyed number driving a project backdrop shader](spikes/examples/liquid-glass/README.md)
-- [Field Unit product spot with 3D camera cuts and a live display](spikes/examples/field-unit/README.md)
+## Reference
 
-## Optional
-
-- [Inspect selection, query geometry and save a track edit through the CLI](spikes/rfcs/0008-editor-session.md)
-- [Engineering contracts and capability boundaries](docs/README.md)
-- [Asset provenance for work submitted to N4](docs/assets.md)
+- [Signal Atlas template and frame guide](examples/signal-atlas/README.md)
+- [Timeline syntax and relative references](format/spec/project-format.md)
+- [Visual XML for artwork, cameras, masks, and animation](format/spec/sequence-xml.md)
+- [Python SDK for generated artwork and validated writes](python/README.md)
+- [Headless edit-session commands](spec/editor-session.md)
+- [Editable examples](examples/README.md)
+- [Asset provenance](docs/assets.md)

@@ -1,0 +1,71 @@
+# N4 Electron host
+
+The desktop demo assembles the [editor kit](../../web/editor-kit/README.md) and owns the application windows, dialogs and shortcuts. The Rust [sidecar](../sidecar/) supplies frames, sound, selection, HUD geometry and edit commands.
+
+## Run the harness
+
+Install the [native prerequisites](../../engine/README.md#build-and-run) and Node 24. From the repository root, install the workspace's pinned pnpm and launch the viewer.
+
+```sh
+npm install --global "$(node -p 'require("./package.json").packageManager')"
+just viewer examples/signal-atlas --frame=42
+```
+
+| Task | Controls |
+| --- | --- |
+| Review a cut | Drag the ruler or playhead to scrub. Hover across the paused timeline to skim. Space plays from the skimmed or parked frame. Double-click a placement to enter its timeline and press Escape to return. |
+| Inspect the picture | Choose Fit or 100% from the zoom menu. Pinch or use Command/Control-wheel to zoom around the pointer. Wheel or middle-drag to pan. Shift+1 or Shift+Z fits the pane and Shift+0 shows one screen pixel per picture pixel. |
+| Browse media | Skim a browser entry to preview its source. Drop an entry on the timeline to place a clip, or drop a movie or image on the picture to position a layer. Dropping an external file also copies it into the project's `assets` folder. |
+| Export | Click **Export**, choose a new filename, and follow progress or cancel in the export window. The sidecar exports the accepted revision to H.264/AAC MP4. |
+
+## Try the editor
+
+The harness saves edits as you make them. Open a scratch copy to try the controls.
+
+```sh
+trial=$(mktemp -d)
+cp -R examples/signal-atlas "$trial/film"
+just viewer "$trial/film" --frame=42
+```
+
+Click the orange status light at the upper left. Its outline and the Video 2 selection identify the same placement. Toggle Video 2, then try **Undo** and **Redo**. The save indicator reports the write result and lets you retry a failed write.
+
+| Edit | Gesture |
+| --- | --- |
+| Transform a layer | Drag the layer to move, a handle to scale, or just outside a corner to rotate. Shift constrains the gesture. Command/Control-drag selects layers in a rectangle. Escape cancels a drag and Undo restores a completed drag in one step. |
+| Change a value | Use the inspector to type text, set a fill, choose a blend or drag a numeric field. The key button adds or removes a position or rotation key at the playhead. Choose easing between keys, then drag a timeline key to retime it. |
+| Move or trim a clip | Drag an overlay or sound along its lane. Drag a Video 1 shot to reorder it. Drag a shared cut to roll it. A shot edge ripples by default. Option/Alt trims it in place. |
+| Insert or remove | A media drop on Video 1 inserts at the nearest cut. Option overwrites. Delete closes up a selected shot and Shift-Delete leaves a gap. Start with `--editing=tracks` to default to overwrite, in-place trim and gap deletion. |
+
+A nested edit updates every use of that composition. Drag editing inside a trimmed use requires the full composition timeline. The [editor contract](../../spec/editor-session.md) defines what each edit writes and what Undo restores.
+
+## Live project reload
+
+In the scratch film, change the background in `survey.xml` from `#eeebde` to `#dedccd` in another editor and save. Both survey placements update at the parked frame. A whitespace-only save preserves the thumbnails. A malformed edit reports a diagnostic and the previous accepted revision stays available.
+
+Run `just watch-project /path/to/film 42` in another terminal for the same events as JSON. Use **Reload** to retry a candidate. [Host protocol](../../spec/host-protocol.md#live-project-reload)
+
+## Develop the host
+
+From the repository root, `just host-build` builds the native sidecar and bundles main, preload and renderer. For UI edits, run `pnpm run watch` and, in another terminal, `pnpm start examples/signal-atlas`. Reload the window after renderer changes and relaunch Electron after main or preload changes.
+
+## What to run when changing the host
+
+`just host-test` runs TypeScript checks, Node interaction tests, sidecar-to-CLI pixel comparisons, edit commands and live reload. Use `just test-invalidation` for shared graphics, audio and camera damage. With the OpenUSD SDK installed, `N4_TEST_OPENUSD=1 just host-test` also checks Field Unit.
+
+For window behavior, run `just host-build` first. From the repository root, run the matching script with Electron, for example `pnpm exec electron hosts/electron/test/electron-media.cjs`.
+
+| Area | Electron checks |
+| --- | --- |
+| Focus, selection, timeline gestures | [Inspector](test/electron-inspector.cjs), [editor input](test/electron-editor.cjs), [clip moves and trims](test/electron-slide.cjs), [delete](test/electron-remove.cjs) |
+| Picture and properties | [Transform handles](test/electron-transform.cjs), [property fields](test/electron-properties.cjs), [keyframes](test/electron-keys.cjs) |
+| Media, save and window integration | [Media pane](test/electron-media.cjs), [external edits and autosave](test/electron-autosave.cjs), [export dialog](test/electron-export.cjs), [system appearance](test/electron-theme.cjs) |
+| Embedding and performance | `node web/editor-kit/test/parent-consumer.mjs` checks mounting and disposal. The [performance guide](../../docs/performance.md) covers paired SDL and Electron scrub trials. |
+
+To check runtime packaging on macOS, create a fresh bundle and open the example through its packaged native tools.
+
+```sh
+bundle="$(mktemp -d)/N4 Viewer.app"
+pnpm run package "$bundle"
+node hosts/electron/test/packaged.mjs "$bundle" examples/signal-atlas 42
+```

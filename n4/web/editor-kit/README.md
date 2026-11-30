@@ -1,0 +1,43 @@
+# N4 web editor kit
+
+`@n4/host-kit` is a source package in the pnpm workspace. It provides the native-session client, Electron bindings, timeline, preview, media browser and properties pane. The [Electron harness](../../hosts/electron/README.md) supplies windows, shortcuts, dialogs and styling.
+
+## Use the kit in a parent
+
+Bind each window to one project, one local renderer URL and the path to the native `n4-host` executable. Enable `editor` for a composition project.
+
+```ts
+// Main process
+import { bindViewer } from '@n4/host-kit/electron-main';
+
+const disposeBinding = bindViewer(window.webContents, {
+  executable, project, rendererURL, editor: true,
+});
+```
+
+```ts
+// Isolated, sandboxed preload
+import { exposeViewer } from '@n4/host-kit/electron-preload';
+
+exposeViewer('film');
+```
+
+```ts
+// Renderer
+import { mountViewer } from '@n4/host-kit/viewer';
+import '@n4/host-kit/timeline.css';
+
+const viewer = await mountViewer(window.film, {
+  preview: previewCanvas, hud: overlayCanvas, timeline: timelineContainer,
+  frame: 42, onError: showDiagnostic,
+});
+viewer.seek(76);
+```
+
+Size and position the preview canvas's parent and set `overflow: hidden`. The optional HUD canvas covers the same pane. Give the timeline container a height. Use `viewer.zoom.fit()`, `viewer.zoom.to(1)`, `viewer.play()` and `viewer.pause()` for the surrounding controls. Call `viewer.dispose()` on unmount and `await disposeBinding()` when replacing the project grant. [Parent integration test](test/parent-consumer.mjs) · [Harness renderer](../../hosts/electron/src/renderer/index.ts)
+
+To offer export, pass a `chooseExportPath` save-dialog callback to `bindViewer`. Main can then call `startExport(revision)`, `exportStatus()` and `cancelExport()` on the returned binding. [Export window](../../hosts/electron/src/main/export-window.ts)
+
+## Windowless client
+
+Import `NativeSession` from `@n4/host-kit/client`. Open with `await NativeSession.open(executable, project)`. Its `document.snapshot` contains the placements and shared definitions. Use increasing transport generations for overlapping seeks. Await the exact release frame and acknowledge playback pictures with `presented`. The viewer's presenter handles acknowledgments when embedding the UI. Call `await session.close()` when finished. [Client](src/client/index.ts) · [Host protocol](../../spec/host-protocol.md)

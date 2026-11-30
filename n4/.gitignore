@@ -1,6 +1,84 @@
+# Local N4 files
 .DS_Store
 *.n4.lock
-
-# Private production mirrors, third-party media, local receipts and recovery bundles.
 /.local/
+/fixtures/**/*.generated.*
+
+# Cargo and Rust tooling
+target/
+*.rs.bk
+mutants.out*/
+rustc-ice-*.txt
+
+# Python environments, caches, and packaging
 __pycache__/
+*.py[codz]
+*$py.class
+.venv/
+/venv/
+/env/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.hypothesis/
+.tox/
+.nox/
+.eggs/
+*.egg-info/
+*.whl
+
+# Node, pnpm, TypeScript, and Electron
+node_modules/
+.pnpm-store/
+.npm/
+*.tsbuildinfo
+.eslintcache
+.node_repl_history
+dist/
+/out/
+/*.tgz
+*.app/
+
+# Local environment and diagnostics
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.envrc
+*.log
+report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
+coverage/
+htmlcov/
+.coverage
+.coverage.*
+*.lcov
+.nyc_output/
+.cache/
+
+# C, C++, and native build outputs
+[Bb]uild/
+[Bb]uild-*/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
+install_manifest.txt
+*.d
+*.o
+*.lo
+# Keep Wavefront .obj assets visible outside the native adapters.
+/adapters/**/*.obj
+*.gch
+*.pch
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.dSYM/
+*.dwo
+*.pdb

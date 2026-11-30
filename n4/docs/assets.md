@@ -1,16 +1,13 @@
-# Public examples, fixtures and private studies
+# Assets, examples, and fixtures
 
-The Git checkout contains two kinds of redistributable inputs.
+| Location | What belongs there |
+| --- | --- |
+| [Examples](../examples/README.md) | Editable films that open from a copy. Include authored files, media, a reference image or export, an edit to try, and asset provenance. |
+| [Shared fixtures](../fixtures/README.md) | Small, stable test inputs with known properties. Track original inputs and one adjacent Python recipe per generated output. |
+| `.local/` | Private sources, studies, trial edits, comparison exports, and device receipts. |
 
-| Location | What belongs here | Evidence of origin |
-| --- | --- | --- |
-| [Examples](../spikes/examples/README.md) | An editable, portable production worth watching. Include the index, artwork, inputs, a representative frame or export, and a concrete edit to try. | Each project's README identifies its inputs and CC0 dedication. A public project opens from a copy with its dependencies beside it. |
-| [Engine fixtures](../spikes/engine/fixtures/README.md) and [spatial fixtures](../spikes/spatial/openusd/fixtures/README.md) | Small controls with a known frame, sample, geometric or material property a test can assert. | Preserve an original generator, source drawing or documented external CC0 origin and the expected result. |
+Public example assets and test media require CC0 provenance. Record the author, source or generator, terms, and derived files. Free downloads and attribution alone do not establish CC0. Code, documentation, and reusable kernels use the repository's software license. Dependencies keep their own licenses. [CC0](../LICENSES/CC0-1.0.txt) · [Software license](../LICENSE)
 
-Shared example artwork and test media must be CC0. Record the author and source or generator, the terms, and any derived files, including previews, textures and fonts. A free download, permissive software license, attribution, or link to a video does not establish CC0. For an original contribution the rights holder must be willing to dedicate it. Engine and SDK code, documentation and reusable kernels keep the repository's Apache license. Dependency licenses continue to apply to those dependencies. [Software license](../LICENSE) · [CC0 terms](../LICENSES/CC0-1.0.txt)
+The [media inventory](media.sha256) records hashes for reviewed assets. Update the entry after reviewing a changed asset's provenance. Compute the hash with `shasum -a 256 path/to/asset`. After staging, run `python3 tools/check-assets.py` from the root to check the inventory, local documentation links, and relative symlinks.
 
-The [media inventory](media.sha256) pins the bytes of the reviewed binary assets and authored SVG/USD assets. When an input changes, review its provenance and update its entry (`shasum -a 256 path/to/asset` from the root). After staging, run `python3 scripts/check-assets.py`. CI checks tracked media hashes, relative symlinks and local documentation paths. This detects additions and replacements. Rights review belongs to the contributor and reviewer.
-
-## Working from a reference locally
-
-Put experiments, footage, comparison exports and notes in `.local/`. For example, `just inspect .local/examples/my-cut` opens a private project through the same entry point. This directory is ignored. Public builds, examples, CI and normal regression suites must work with it absent. Keep the source film, publisher-specific notes and comparison renders together in the private study. For the public suite, describe the production technique, use documented CC0 inputs and retain a test for the specific edit or rendering behavior.
+Builds, public examples, and normal regression suites must work without `.local/`. For a private film, run `just inspect .local/examples/my-cut` with the path to your project.

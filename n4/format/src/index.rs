@@ -1,0 +1,505 @@
+//! Read and write composition index syntax.
+use anyhow::{Context, Result, bail, ensure};
+
+/// The fixed name of a composition index.
+pub const INDEX: &str = "composition.n4";
+
+/// A row names what it places by a path relative to its index: `survey`,
+/// `../shared/logo`. Each segment is a plain name or `..`. A name whose last
+/// segment has an extension is a media file, named as it is on disk:
+/// `assets/pings.wav`. Returns whether it is one.
+pub fn reference(value: &str) -> Result<bool> {
+    let media = is_media(value);
+    if media {
+        // A slip such as `intro.xml` must not turn artwork into footage.
+        let extension = leaf_name(value).rsplit('.').next().unwrap_or_default();
+        ensure!(
+            !["xml", "json", "n4"].contains(&extension.to_ascii_lowercase().as_str()),
+            "invalid name {value:?}; artwork, a detail and a composition are named without an extension"
+        );
+        ensure!(
+            value.split('/').all(|part| part == ".." || file_name(part)),
+            "invalid media path {value:?}; name the file as it is on disk, relative to this index"
+        );
+    } else {
+        ensure!(
+            !value.is_empty()
+                && value
+                    .split('/')
+                    .all(|part| part == ".." || id(part).is_ok()),
+            "invalid name {value:?}; use letters, digits, '-' or '_', with '/' and '..' for a path"
+        );
+    }
+    Ok(media)
+}
+
+/// Whether a reference names a media file: its last segment has an extension.
+pub fn is_media(reference: &str) -> bool {
+    let name = leaf_name(reference);
+    name != ".." && name.contains('.')
+}
+
+/// One segment of a media path.
+fn file_name(part: &str) -> bool {
+    !part.is_empty() && part != "." && !part.chars().any(|c| c == '"' || c.is_control())
+}
+
+/// A reference as a row writes it: in double quotes where it holds a space or a `#`.
+pub fn written(reference: &str) -> String {
+    if reference.contains(|c: char| c.is_whitespace() || c == '#') {
+        format!("\"{reference}\"")
+    } else {
+        reference.to_owned()
+    }
+}
+
+/// The part of a line before its comment. A `#` inside double quotes belongs to a name.
+fn code_of(raw: &str) -> &str {
+    let mut quoted = false;
+    for (at, c) in raw.char_indices() {
+        match c {
+            '"' => quoted = !quoted,
+            '#' if !quoted => return &raw[..at],
+            _ => {}
+        }
+    }
+    raw
+}
+
+/// The byte ranges of the words of a line. A word in double quotes may hold spaces.
+fn words_of(code: &str) -> Vec<std::ops::Range<usize>> {
+    let mut words = Vec::new();
+    let (mut start, mut quoted) = (None, false);
+    for (at, c) in code.char_indices().chain([(code.len(), ' ')]) {
+        // The end of the line closes a quote that was left open, so the word is reported.
+        quoted = (quoted ^ (c == '"')) && at < code.len();
+        match (start, c.is_ascii_whitespace() && !quoted) {
+            (None, false) => start = Some(at),
+            (Some(from), true) => {
+                words.push(from..at);
+                start = None;
+            }
+            _ => {}
+        }
+    }
+    words
+}
+
+/// The name a placement goes by in an address: the last segment of its reference.
+pub fn leaf_name(reference: &str) -> &str {
+    reference.rsplit('/').next().unwrap_or(reference)
+}
+
+/// One segment of a reference.
+fn id(value: &str) -> Result<()> {
+    ensure!(
+        !value.is_empty()
+            && value
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')),
+        "invalid name {value:?}; use letters, digits, '-' or '_'"
+    );
+    Ok(())
+}
+
+/// What a track carries. `V1` is the base picture. `V2` and up are overlays,
+/// painted in the order of their numbers. `A1` and up are sound, mixed together.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lane {
+    Picture,
+    Overlay(u32),
+    Sound(u32),
+    Camera,
+}
+
+/// The kind of a track name, or nothing for a name the format does not have.
+pub fn lane(track: &str) -> Option<Lane> {
+    match track {
+        "V1" => return Some(Lane::Picture),
+        "CAM" => return Some(Lane::Camera),
+        _ => {}
+    }
+    let number = track.get(1..)?;
+    // One spelling for each track: no sign, no leading zero.
+    if number.starts_with('0') || !number.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    match (track.as_bytes()[0], number.parse().ok()?) {
+        (b'V', number @ 2..) => Some(Lane::Overlay(number)),
+        (b'A', number @ 1..) => Some(Lane::Sound(number)),
+        _ => None,
+    }
+}
+
+impl Lane {
+    /// An overlay or a sound: a placement that slides and trims on its own.
+    pub fn is_free(self) -> bool {
+        matches!(self, Self::Overlay(_) | Self::Sound(_))
+    }
+}
+
+fn pair(value: &str, separator: char) -> Result<(u32, u32)> {
+    let (a, b) = value
+        .split_once(separator)
+        .context("expected a pair of integers")?;
+    Ok((a.parse()?, b.parse()?))
+}
+
+/// The authored settings at the start of a composition index.
+pub struct Header {
+    pub fps: (u32, u32),
+    pub size: [u32; 2],
+}
+
+/// The first line of a composition index: `composition fps 24/1 size 960x540`.
+pub fn composition_header(line: &str) -> Result<Header> {
+    let words: Vec<_> = line.split_ascii_whitespace().collect();
+    let ["composition", "fps", fps, "size", size] = words.as_slice() else {
+        bail!("expected 'composition fps <numerator>/<denominator> size <width>x<height>'");
+    };
+    let (numerator, denominator) = pair(fps, '/')?;
+    let (width, height) = pair(size, 'x')?;
+    Ok(Header {
+        fps: (numerator, denominator),
+        size: [width, height],
+    })
+}
+
+#[derive(Clone, Copy)]
+pub struct IndexLine<'a> {
+    pub number: usize,
+    offset: usize,
+    raw: &'a str,
+    pub code: &'a str,
+}
+
+pub fn lines(source: &str) -> impl Iterator<Item = IndexLine<'_>> {
+    source
+        .split_inclusive('\n')
+        .enumerate()
+        .scan(0, |offset, (index, raw)| {
+            let line = IndexLine {
+                number: index + 1,
+                offset: *offset,
+                raw,
+                code: code_of(raw).trim_end(),
+            };
+            *offset += raw.len();
+            Some(line)
+        })
+        .filter(|line| !line.code.is_empty())
+}
+
+/// The `track <name> on|off` lines after the header. Each switches one overlay
+/// or sound track of this composition. A track without a line is on.
+pub fn take_track_directives<'a>(
+    lines: &mut std::iter::Peekable<impl Iterator<Item = IndexLine<'a>>>,
+) -> Result<Vec<(IndexLine<'a>, &'a str, bool)>> {
+    let mut directives: Vec<(IndexLine<'a>, &'a str, bool)> = Vec::new();
+    while let Some(line) =
+        lines.next_if(|line| line.code.split_ascii_whitespace().next() == Some("track"))
+    {
+        let words: Vec<_> = line.code.split_ascii_whitespace().collect();
+        let (track, enabled) = match words.as_slice() {
+            ["track", track, "on"] if line.code.starts_with("track") => (*track, true),
+            ["track", track, "off"] if line.code.starts_with("track") => (*track, false),
+            _ => bail!(
+                "line {}: expected a directive such as 'track V2 off' or 'track A1 on'",
+                line.number
+            ),
+        };
+        ensure!(
+            lane(track).is_some_and(Lane::is_free),
+            "line {}: a switch names an overlay track such as V2 or a sound track such as A1, not {track}",
+            line.number
+        );
+        ensure!(
+            directives.iter().all(|(_, other, _)| *other != track),
+            "line {}: track {track} is switched twice",
+            line.number
+        );
+        directives.push((line, track, enabled));
+    }
+    Ok(directives)
+}
+
+/// Switch one overlay or sound track of an index, preserving the rest of its text.
+pub fn set_track_enabled(bytes: &[u8], track: &str, enabled: bool) -> Result<Vec<u8>> {
+    ensure!(
+        lane(track).is_some_and(Lane::is_free),
+        "a switch names an overlay track such as V2 or a sound track such as A1, not {track}"
+    );
+    let mut lines = lines(std::str::from_utf8(bytes)?).peekable();
+    let header_line = lines.next().context("the index is empty")?;
+    composition_header(header_line.code).with_context(|| format!("line {}", header_line.number))?;
+    let directives = take_track_directives(&mut lines)?;
+    let mut result = bytes.to_vec();
+    match directives.iter().find(|(_, name, _)| *name == track) {
+        Some((line, _, previous)) if *previous != enabled => {
+            let end = line.offset + line.code.len();
+            let previous_len = if *previous { "on".len() } else { "off".len() };
+            let value = if enabled { "on" } else { "off" };
+            result.splice(end - previous_len..end, value.bytes());
+        }
+        None if !enabled => {
+            // After the switches already there, or else after the header.
+            let last = directives.last().map_or(&header_line, |(line, ..)| line);
+            let end = last.offset + last.raw.len();
+            let directive = if last.raw.ends_with("\r\n") {
+                format!("track {track} off\r\n")
+            } else if last.raw.ends_with('\n') {
+                format!("track {track} off\n")
+            } else {
+                format!("\ntrack {track} off")
+            };
+            result.splice(end..end, directive.bytes());
+        }
+        _ => {}
+    }
+    Ok(result)
+}
+
+pub struct Placement<'a> {
+    pub line: usize,
+    pub depth: usize,
+    pub start: u32,
+    pub end: u32,
+    pub track: &'a str,
+    /// What the row places, without the quotes a name with a space is written in.
+    pub name: &'a str,
+    /// Whether the name is a media file, which has an extension.
+    pub media: bool,
+    /// The frame of the detail's own clock shown at the placement's first frame.
+    pub inpoint: u32,
+}
+
+pub fn placement(number: usize, line: &str) -> Result<Placement<'_>> {
+    let content = line.trim_start_matches(' ');
+    let indent = line.len() - content.len();
+    ensure!(
+        indent.is_multiple_of(2) && !content.starts_with(char::is_whitespace),
+        "expected two spaces per indentation level"
+    );
+    let words: Vec<_> = words_of(content)
+        .into_iter()
+        .map(|word| &content[word])
+        .collect();
+    let (span, track, name, inpoint) = match words.as_slice() {
+        [span, track, name] => (span, track, name, 0),
+        [span, track, name, "in", frames] => {
+            let frames = frames
+                .parse()
+                .with_context(|| format!("expected a frame count after 'in', found {frames:?}"))?;
+            (span, track, name, frames)
+        }
+        _ => bail!("expected '[start,end) <track> <detail-id>' and an optional 'in <frames>'"),
+    };
+    let name = match name.strip_prefix('"') {
+        Some(rest) => rest
+            .strip_suffix('"')
+            .filter(|inner| !inner.contains('"'))
+            .with_context(|| format!("expected a closing quote in {name}"))?,
+        None => name,
+    };
+    let media = reference(name)?;
+    let (start, end) = pair(
+        span.strip_prefix('[')
+            .and_then(|s| s.strip_suffix(')'))
+            .context("expected [start,end)")?,
+        ',',
+    )?;
+    ensure!(start < end, "expected a positive placement duration");
+    Ok(Placement {
+        line: number,
+        depth: indent / 2,
+        start,
+        end,
+        track,
+        name,
+        media,
+        inpoint,
+    })
+}
+
+/// A top-level placement and any camera cuts written beneath it.
+pub struct TrackPlacement<'a> {
+    pub row: Placement<'a>,
+    pub kind: Lane,
+    pub cuts: Vec<Placement<'a>>,
+}
+
+/// Read the placement section of an index and check its local track structure.
+pub fn placements<'a>(
+    code: impl Iterator<Item = IndexLine<'a>>,
+) -> Result<(Vec<TrackPlacement<'a>>, u32)> {
+    let mut rows: Vec<TrackPlacement<'_>> = Vec::new();
+    // Where the last row on each track ends. One track holds one thing at a time.
+    let mut ends: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
+    let (mut length, mut previous_start) = (0, 0);
+    for line in code {
+        let number = line.number;
+        let row = placement(number, line.code).with_context(|| format!("line {number}"))?;
+        if row.track == "CAM" {
+            let shot = rows
+                .last_mut()
+                .filter(|shot| row.depth == 1 && shot.kind == Lane::Picture);
+            let shot = shot.with_context(|| {
+                format!("line {number}: a camera cut is indented under its V1 row")
+            })?;
+            ensure!(
+                row.inpoint == 0,
+                "line {number}: a camera cut does not take an in-point"
+            );
+            shot.cuts.push(row);
+            continue;
+        }
+        ensure!(
+            row.depth == 0,
+            "line {number}: nest an edit by placing a composition folder, not by indenting rows"
+        );
+        ensure!(
+            row.start >= previous_start,
+            "line {number}: expected time-first placement order"
+        );
+        previous_start = row.start;
+        let Some(kind) = lane(row.track) else {
+            bail!(
+                "line {number}: unsupported track {}; expected V1, an overlay track from V2 up, or a sound track from A1 up",
+                row.track
+            );
+        };
+        let end = ends.entry(row.track).or_insert(0);
+        ensure!(
+            row.start >= *end,
+            "line {number}: overlapping {} placements",
+            row.track
+        );
+        *end = row.end;
+        length = length.max(row.end);
+        if row.media {
+            ensure!(
+                matches!(kind, Lane::Picture | Lane::Sound(_)),
+                "line {number}: {} is a media file on {}; a row places a movie on V1 and a sound on a sound track, and an overlay holds one as a layer of its artwork",
+                row.name,
+                row.track
+            );
+        }
+        rows.push(TrackPlacement {
+            row,
+            kind,
+            cuts: vec![],
+        });
+    }
+    ensure!(length > 0, "a composition needs at least one row");
+    Ok((rows, length))
+}
+
+/// Spell the settings line of a new index without a line ending.
+pub fn write_header((numerator, denominator): (u32, u32), [width, height]: [u32; 2]) -> String {
+    format!("composition fps {numerator}/{denominator} size {width}x{height}")
+}
+
+/// Spell a new placement without a line ending.
+pub fn write_row(depth: usize, span: [u32; 2], track: &str, target: &str, inpoint: u32) -> String {
+    write_row_with_reference(depth, span, track, &written(target), inpoint)
+}
+
+/// Spell a new placement with an already quoted target copied from another row.
+pub fn write_row_with_reference(
+    depth: usize,
+    [start, end]: [u32; 2],
+    track: &str,
+    target: &str,
+    inpoint: u32,
+) -> String {
+    let mut row = format!("{}[{start},{end}) {track} {target}", "  ".repeat(depth));
+    if inpoint > 0 {
+        row.push_str(&format!(" in {inpoint}"));
+    }
+    row
+}
+
+/// The original spelling of the target, including any quotes.
+pub fn written_reference(raw: &str) -> Result<&str> {
+    let words = words_of(code_of(raw));
+    let target = words.get(2).context("expected a placement target")?;
+    Ok(&raw[target.clone()])
+}
+
+/// A row's line with another interval and the rest of its text.
+pub fn rewrite_span(raw: &str, depth: usize, [start, end]: [u32; 2]) -> Result<String> {
+    let indent = depth * 2;
+    let span = raw
+        .get(indent..)
+        .context("invalid row indentation")?
+        .find(|c: char| c.is_ascii_whitespace())
+        .context("expected '[start,end) <track> <detail-id>'")?;
+    Ok(format!(
+        "{}[{start},{end}){}",
+        &raw[..indent],
+        &raw[indent + span..]
+    ))
+}
+
+/// A row's line with other values and the rest of its text.
+pub fn rewrite_row(
+    raw: &str,
+    [start, end]: [u32; 2],
+    track: Option<&str>,
+    inpoint: u32,
+) -> Result<String> {
+    let words = words_of(code_of(raw));
+    let [span, lane, name, ..] = words.as_slice() else {
+        bail!("expected '[start,end) <track> <detail-id>'");
+    };
+    let mut line = String::with_capacity(raw.len() + 8);
+    line.push_str(&raw[..span.start]);
+    line.push_str(&format!("[{start},{end})"));
+    line.push_str(&raw[span.end..lane.start]);
+    line.push_str(track.unwrap_or(&raw[lane.clone()]));
+    line.push_str(&raw[lane.end..name.end]);
+    // `in <frames>` follows the name when the row has one.
+    let after = match (words.get(4), inpoint) {
+        (Some(frames), 1..) => {
+            line.push_str(&raw[name.end..frames.start]);
+            line.push_str(&inpoint.to_string());
+            frames.end
+        }
+        (Some(frames), 0) => frames.end,
+        (None, 1..) => {
+            line.push_str(&format!(" in {inpoint}"));
+            name.end
+        }
+        (None, 0) => name.end,
+    };
+    line.push_str(&raw[after..]);
+    Ok(line)
+}
+
+/// Join edited rows with the first line's newline style and the original trailing newline.
+pub fn join(source: &str, lines: &[&str]) -> Vec<u8> {
+    let newline = if source
+        .split_inclusive('\n')
+        .next()
+        .is_some_and(|line| line.ends_with("\r\n"))
+    {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let mut result = String::with_capacity(source.len() + 8);
+    for line in lines {
+        result.push_str(line);
+        if !line.ends_with('\n') {
+            result.push_str(newline);
+        }
+    }
+    if !source.ends_with('\n') {
+        if result.ends_with("\r\n") {
+            result.truncate(result.len() - 2);
+        } else if result.ends_with('\n') {
+            result.pop();
+        }
+    }
+    result.into_bytes()
+}
