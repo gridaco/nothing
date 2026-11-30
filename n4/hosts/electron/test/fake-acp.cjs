@@ -19,6 +19,11 @@ const update = update => {
   sessionUpdate(update);
 };
 const text = text => update({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } });
+const recordPrompt = prompt => {
+  const messageId = randomUUID();
+  for (const content of prompt) history.push({ sessionUpdate: 'user_message_chunk', messageId, content });
+  saveSession();
+};
 const mode = {
   id: 'mode', name: 'Mode', category: 'mode', type: 'select',
   currentValue: isCodex ? 'workspace-write' : 'default',
@@ -66,7 +71,7 @@ createInterface({ input: process.stdin }).on('line', line => {
         loadSession: true,
         sessionCapabilities: { delete: {} },
         promptCapabilities: { embeddedContext: true, image: true },
-      } : {}, authMethods: [] });
+      } : {}, authMethods: [], ...(isCodex && { _meta: { steering: { supported: true } } }) });
       break;
     case 'session/new': {
       sessionId = `${agent}-test-session-${randomUUID()}`;
@@ -135,13 +140,14 @@ createInterface({ input: process.stdin }).on('line', line => {
       reply(id, { configOptions });
       break;
     case 'session/prompt': {
-      const messageId = randomUUID();
-      for (const content of params.prompt) history.push({ sessionUpdate: 'user_message_chunk', messageId, content });
-      saveSession();
+      recordPrompt(params.prompt);
       if (params.prompt[0].text === 'Wait for cancellation.') {
         pendingTurn = id;
         text('Waiting for Stop.');
         update({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Checking what to read next.' } });
+      } else if (params.prompt[0].text === 'Keep this turn running for the queue test.') {
+        pendingTurn = id;
+        text('The queue test turn is running.');
       } else if (params.prompt.some(part => part.type === 'resource_link')) {
         text(loaded ? 'Resumed Codex response.' : 'Received external references.');
         reply(id, { stopReason: 'end_turn' });
@@ -170,6 +176,22 @@ createInterface({ input: process.stdin }).on('line', line => {
       }
       break;
     }
+    case '_session/steering':
+      if (pendingTurn === undefined) {
+        reply(id, { outcome: 'promptRequired', reason: 'noRunningTurn' });
+      } else if (params.prompt[0].text === 'Send when a steer misses.') {
+        const finished = pendingTurn;
+        pendingTurn = undefined;
+        reply(finished, { stopReason: 'end_turn' });
+        // The turn's response can reach the host before the steer outcome.
+        setTimeout(() => reply(id, { outcome: 'promptRequired', reason: 'noRunningTurn' }), 75);
+      } else {
+        // The Codex v1 adapter records a steer without a live user-message echo.
+        recordPrompt(params.prompt);
+        reply(id, { outcome: 'injected' });
+        text('The active reply continued after steering.');
+      }
+      break;
     case 'session/cancel':
       reply(pendingTurn, { stopReason: 'cancelled' });
       pendingTurn = undefined;

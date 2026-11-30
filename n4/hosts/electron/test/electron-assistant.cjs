@@ -53,7 +53,7 @@ function runScenarios() {
       process.env[adapterEnv] = adapter;
       process.env[cliEnv] = cliEnv === 'CLAUDE_CODE_EXECUTABLE' ? claudeCLI : adapter;
     }
-    for (const test of ['codex', 'codex-restart', 'codex-draft-races', 'claude']) {
+    for (const test of ['codex', 'codex-restart', 'codex-draft-races', 'codex-queue', 'claude']) {
       if (test !== 'codex-restart') {
         cpSync(resolve(__dirname, '../../../examples/signal-atlas'), join(temp, `${test}-film`), { recursive: true });
       }
@@ -307,6 +307,9 @@ async function run(win, film, temp) {
   const claudeOption = `${agents}?.querySelector('option[value=claude]')`;
   const modelPicker = role('assistant-model');
   const attachments = '[data-role=assistant-editor-context]';
+  const queueItems = `Array.from(document.querySelectorAll('[data-role=assistant-queue-item]'))`;
+  const queuedRow = text => `${queueItems}.find(row => row.innerText.includes(${JSON.stringify(text)}))`;
+  const queueControl = (text, action) => `${queuedRow(text)}?.querySelector('[data-role=assistant-queue-${action}]')`;
   async function sendComment(total, title, withEnter = false) {
     if (withEnter) await key('Enter');
     else await viewerJs(`${commentSend}.click()`);
@@ -545,6 +548,119 @@ async function run(win, film, temp) {
     return;
   }
 
+  if (scenario === 'codex-queue') {
+    const input = role('assistant-input');
+    const stop = role('assistant-stop');
+    const submit = role('assistant-send');
+    const stopOnly = `!!${stop} && !${submit}`;
+    const sendOnly = `!!${submit} && !${stop}`;
+    const chat = role('assistant-chat');
+    const list = role('assistant-chat-list');
+    const start = 'Keep this turn running for the queue test.';
+    const first = 'Send the queued file first.';
+    const second = 'Send this after the file.';
+    const removed = 'Remove this queued message.';
+    const injected = 'Adjust the active turn.';
+    const missed = 'Send when a steer misses.';
+    const userCount = text => `Array.from(document.querySelectorAll('[data-message-role=user]'))
+      .filter(message => message.innerText.includes(${JSON.stringify(text)})).length`;
+    const requests = () => readJournal(temp, 'codex-acp').filter(entry => entry.cwd === film);
+    const prompts = () => requests().filter(entry => entry.method === 'session/prompt');
+    async function queueMessage(text, click = false) {
+      await js(`${input}.focus()`);
+      await wc.insertText(text);
+      await waitForChat(`${input}.value === ${JSON.stringify(text)} && ${sendOnly} && !${submit}.disabled`,
+        'A draft should replace Stop with an enabled Send button');
+      if (click) await js(`${submit}.click()`);
+      else for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Enter' });
+      await waitForChat(`!!${queuedRow(text)} && !${input}.value && ${stopOnly}`,
+        `Queuing ${text} should clear the draft and restore Stop`);
+    }
+    async function steer(text, checkAppearance = false) {
+      const button = queueControl(text, 'steer');
+      await waitForChat(`!!${button} && !${button}.disabled`, `The active agent should offer steering for ${text}`);
+      if (checkAppearance) {
+        assert.equal(await js(`${button}.textContent.trim()`), 'Steer');
+        assert.ok(await js(`!!${button}.querySelector('svg')`), 'Steer should show an icon beside its label');
+        wc.sendInputEvent({ type: 'mouseMove', x: 4, y: 4 });
+        await waitForChat(`!${button}.matches(':hover')`, 'The pointer should start away from Steer');
+        const idleBackground = await js(`getComputedStyle(${button}).backgroundColor`);
+        const point = await js(`(() => {
+          const button = ${button};
+          button.scrollIntoView({ block: 'nearest' });
+          const bounds = button.getBoundingClientRect();
+          return { x: Math.round(bounds.left + bounds.width / 2), y: Math.round(bounds.top + bounds.height / 2) };
+        })()`);
+        wc.sendInputEvent({ type: 'mouseMove', ...point });
+        await waitForChat(`${button}.matches(':hover') && getComputedStyle(${button}).backgroundColor !== ${JSON.stringify(idleBackground)}`,
+          'Steer should have a distinct hover background');
+      }
+      await js(`${button}.click()`);
+    }
+
+    await waitForChat(`${agents}?.value === 'codex'`, 'The queue test needs an empty Codex chat');
+    await waitForChat(`${sendOnly} && ${submit}.disabled`, 'An idle empty composer should show only disabled Send');
+    const chatId = await js(`${chat}.dataset.chatId`);
+    await send(start);
+    await waitForChat(`(${assistantText}).includes('The queue test turn is running.') && ${stopOnly}`,
+      'A running turn with an empty composer should show only Stop');
+    await js(`${input}.focus()`);
+    await wc.insertText('Temporary draft');
+    await waitForChat(`${sendOnly} && !${submit}.disabled`, 'Typing during a reply should show only Send');
+    await js(`${input}.select()`);
+    for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Backspace' });
+    await waitForChat(`!${input}.value && ${stopOnly}`, 'Clearing the draft should restore Stop');
+    await dragFiles('.assistant-header', [references[0].path]);
+    await waitForChat(`${hasChips(draftFileChips, [fileName])} && !${input}.value && ${sendOnly} && !${submit}.disabled`,
+      'A file-only draft should show only Send');
+    await queueMessage(first, true);
+    assert.equal(await js(`${queuedRow(first)}.textContent.includes(${JSON.stringify(fileName)})`), true,
+      'A staged queue row should show its attachment');
+    await queueMessage(removed);
+    await queueMessage(second);
+    await queueMessage(injected);
+    assert.deepEqual(prompts().map(entry => entry.params.prompt[0].text), [start], 'Nothing queued should be sent during the active turn');
+
+    await js(`${role('assistant-chat-back')}.click()`);
+    await waitForChat(`!!${list}`, 'Back should show the chat list');
+    await js(`${role('assistant-new-chat')}.click()`);
+    await waitForChat(`${chat}?.dataset.chatId && ${chat}.dataset.chatId !== ${JSON.stringify(chatId)}`, 'A second chat did not open');
+    assert.equal(await js(`${queueItems}.length`), 0, 'Another chat should have a separate queue');
+    await js(`${role('assistant-chat-back')}.click()`);
+    const original = `document.querySelector('[data-chat-id="${chatId}"] [data-role=assistant-open-chat]')`;
+    await waitForChat(`!!${original}`, 'The original chat should be listed');
+    await js(`${original}.click()`);
+    await waitForChat(`${chat}?.dataset.chatId === ${JSON.stringify(chatId)} && ${queueItems}.length === 4`, 'Switching chats lost the original queue');
+    await js(`${queueControl(removed, 'remove')}.click()`);
+    await waitForChat(`!${queuedRow(removed)}`, 'The removed message should leave the queue');
+
+    await js(`window.n4Assistant.steerQueued(${JSON.stringify(chatId)}, ${queuedRow(injected)}.dataset.queueId, 'previous-turn')`);
+    assert.ok(await js(`!!${queuedRow(injected)}`), 'A steer for a previous turn should stay queued');
+    assert.ok(!requests().some(entry => entry.method === '_session/steering'),
+      'A stale Steer click must not target the active turn');
+    await steer(injected, true);
+    await waitForChat(`${userCount(injected)} === 1 && !${queuedRow(injected)} && !!${stop} &&
+      (${assistantText}).includes('The active reply continued after steering.')`,
+    'Steering should insert the user message once and keep the active reply streaming');
+    await queueMessage(missed);
+    await steer(missed);
+    await waitForChat(`${queueItems}.length === 0 && !${stop} && ${userCount(missed)} === 1 &&
+      ${userCount(first)} === 1 && ${userCount(second)} === 1`, 'After a missed steer the pending messages should send once each');
+
+    const ordinary = prompts();
+    assert.deepEqual(ordinary.map(entry => entry.params.prompt[0].text), [start, first, second, missed]);
+    verifyResourceLinks(ordinary[1].params.prompt.slice(1), references.slice(0, 1));
+    const sessionId = ordinary[0].params.sessionId;
+    assert.ok(ordinary.every(entry => entry.params.sessionId === sessionId));
+    assert.deepEqual(requests().filter(entry => entry.method === '_session/steering').map(entry => entry.params),
+      [injected, missed].map(text => ({ sessionId, prompt: [{ type: 'text', text }],
+        _meta: { steering: { idleBehavior: 'promptRequired' } } })));
+    assert.equal(await js(userCount(injected)), 1, 'A successful steer should not be submitted again as a new turn');
+    await closeProject();
+    console.log('Electron Assistant queued across chat switches, retained file references, and handled injected and missed steers.');
+    return;
+  }
+
   if (scenario === 'claude') {
     await waitForChat(`${agents}?.value === 'codex' && ${claudeOption}?.disabled === false`,
       'The new project should offer Claude Code when its CLI is installed');
@@ -663,20 +779,26 @@ async function run(win, film, temp) {
     'The point marker should anchor to the clicked location');
   await writeComment(notes.layer);
   await viewerJs(`${commentSend}.click()`);
-  await waitForEditor(`/(busy|turn|wait|respond)/i.test(${commentStatus}?.textContent ?? '')`, 'A busy chat did not explain the failed send');
-  assert.equal(await viewerJs(`${commentInput}.value`), notes.layer, 'A busy chat should preserve the editor draft');
+  await waitForEditor(`!(${commentVisible}) && !(${markerVisible})`, 'Queuing the editor comment should clear the draft and overlay');
 
   await reopenAssistant();
   assert.equal(await js(`(${assistantText}).includes('Waiting for Stop.')`), true,
     'The streaming turn should remain in the transcript after reopening');
+  await waitForChat(`!!${queuedRow(notes.layer)}`, 'A busy hidden chat should queue the editor comment');
   await js(`${role('assistant-stop')}.click()`);
-  await waitForChat(`!${modelPicker}.disabled`, 'The turn did not stop');
+  const resume = role('assistant-queue-resume');
+  await waitForChat(`!${role('assistant-stop')} && !!${resume} && !${resume}.disabled`, 'Stop should pause the queued comment');
   await waitForChat(`${reasoningTrigger}?.getAttribute('aria-expanded') === 'false'`, 'Reasoning should collapse when the turn stops');
   await js(`${reasoningTrigger}.click()`);
   assert.equal(await js(`document.querySelector('[data-slot=reasoning-panel]').innerText.includes('Checking what to read next.')`), true,
     'Opening the disclosure should reveal the streamed reasoning');
 
-  await sendComment(1, /Status light.*Frame 42/i);
+  assert.equal(readJournal(temp, 'codex-acp').some(entry => entry.params?.prompt?.[0]?.text === notes.layer), false,
+    'The editor comment should wait for Resume after Stop');
+  await js(`${resume}.click()`);
+  await waitForChat(`document.querySelectorAll('${attachments}').length === 1 && !${modelPicker}.disabled`,
+    'The resumed editor comment did not appear in Assistant');
+  assert.match(await js(`document.querySelector('${attachments}').textContent`), /Status light.*Frame 42/i);
 
   await dragFiles('.assistant-header', [join(temp, removeName)], 'dragCancel');
   assert.equal(await js(hasChips(draftFileChips, [])), true, 'Cancelling a drag should leave the draft empty');

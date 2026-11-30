@@ -1,7 +1,7 @@
 import {
   client, methods, ndJsonStream, PROTOCOL_VERSION, RequestError,
   type AgentCapabilities, type ClientConnection, type RequestPermissionRequest, type RequestPermissionResponse, type SessionNotification,
-  type ContentBlock, type PromptCapabilities, type SessionConfigOption,
+  type ContentBlock, type PromptCapabilities, type SessionConfigOption, type StopReason,
 } from '@agentclientprotocol/sdk';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -33,6 +33,7 @@ interface RunningSession {
   sessionId?: string;
   promptCapabilities?: PromptCapabilities;
   canDelete?: boolean;
+  canSteer?: boolean;
   replay?: { sessionId: string; transcript: SessionReplay; didReceive(): void };
   modelConfig?: { id: string; models: AssistantModels };
   configuring?: boolean;
@@ -146,6 +147,24 @@ function missingSession(error: unknown, sessionId: string) {
 
 const editorContextURI = 'n4-context://editor/comment';
 const editorContextTextPrefix = 'N4 editor context captured with this comment\n';
+
+function promptContent(text: string, comment: EditorComment | undefined, attachments: AssistantFileReference[],
+  capabilities: PromptCapabilities | undefined): ContentBlock[] {
+  const prompt: ContentBlock[] = text ? [{ type: 'text', text }] : [];
+  for (const attachment of attachments) {
+    prompt.push({ type: 'resource_link', name: attachment.name, uri: fileReferenceURI(attachment) });
+  }
+  if (comment) {
+    const context = JSON.stringify(comment.context);
+    if (capabilities?.embeddedContext) {
+      prompt.push({ type: 'resource', resource: { uri: editorContextURI, mimeType: 'application/json', text: context } });
+    } else {
+      prompt.push({ type: 'text', text: editorContextTextPrefix + context });
+    }
+    if (comment.image && capabilities?.image) prompt.push({ type: 'image', ...comment.image });
+  }
+  return prompt;
+}
 
 function replayEditorContext(json: string): AssistantChatPart | undefined {
   try {
@@ -329,6 +348,9 @@ export class AssistantSession {
     const capabilities = result.agentCapabilities ?? undefined;
     running.promptCapabilities = capabilities?.promptCapabilities ?? undefined;
     running.canDelete = capabilities?.sessionCapabilities?.delete != null;
+    const steering = result._meta?.steering;
+    running.canSteer = steering !== null && typeof steering === 'object' &&
+      'supported' in steering && steering.supported === true;
     return capabilities;
   }
 
@@ -420,38 +442,48 @@ export class AssistantSession {
     }
   }
 
-  prompt(text: string, comment: EditorComment | undefined, attachments: AssistantFileReference[]) {
+  prompt(text: string, comment: EditorComment | undefined, attachments: AssistantFileReference[]): Promise<StopReason> {
     const running = this.running;
     if (!running?.sessionId) throw new Error('Connect to an assistant first.');
     if (running.prompting) throw new Error('An assistant turn is already running.');
     if (running.configuring) throw new Error('The assistant is changing models.');
 
-    const prompt: ContentBlock[] = text ? [{ type: 'text', text }] : [];
-    for (const attachment of attachments) {
-      prompt.push({ type: 'resource_link', name: attachment.name, uri: fileReferenceURI(attachment) });
-    }
-    if (comment) {
-      const context = JSON.stringify(comment.context);
-      if (running.promptCapabilities?.embeddedContext) {
-        prompt.push({ type: 'resource', resource: { uri: editorContextURI, mimeType: 'application/json', text: context } });
-      } else {
-        prompt.push({ type: 'text', text: editorContextTextPrefix + context });
-      }
-      if (comment.image && running.promptCapabilities?.image) prompt.push({ type: 'image', ...comment.image });
-    }
-
+    const prompt = promptContent(text, comment, attachments, running.promptCapabilities);
     running.prompting = true;
     return this.runPrompt(running, running.sessionId, prompt);
   }
 
-  private async runPrompt(running: RunningSession, sessionId: string, prompt: ContentBlock[]) {
+  get canSteer(): boolean {
+    const running = this.running;
+    return running?.sessionId !== undefined && running.canSteer === true && !running.connection.signal.aborted;
+  }
+
+  async steer(text: string, comment: EditorComment | undefined, attachments: AssistantFileReference[]): Promise<'injected' | 'promptRequired'> {
+    const running = this.running;
+    if (!running?.sessionId || !this.canSteer) throw new Error('This assistant does not support live steering.');
+    if (!running.prompting || running.cancellation) return 'promptRequired';
+
+    const prompt = promptContent(text, comment, attachments, running.promptCapabilities);
+    const result = await running.connection.agent.request('_session/steering', {
+      sessionId: running.sessionId, prompt,
+      _meta: { steering: { idleBehavior: 'promptRequired' } },
+    }, { cancellationSignal: AbortSignal.timeout(30_000), stopWaitingOnCancel: true })
+      .catch(error => { throw sessionError(running.agent, error); });
+    const outcome = result !== null && typeof result === 'object' && 'outcome' in result ? result.outcome : undefined;
+    if (outcome === 'injected' || outcome === 'promptRequired') return outcome;
+    if (outcome === 'failed') throw new Error('The assistant could not apply the steer.');
+    throw new Error('The assistant could not confirm how it delivered the steer.');
+  }
+
+  private async runPrompt(running: RunningSession, sessionId: string, prompt: ContentBlock[]): Promise<StopReason> {
     try {
       const result = await running.connection.agent.request(methods.agent.session.prompt, { sessionId, prompt });
       if (result.stopReason === 'max_tokens') throw new Error('The assistant reached its token limit.');
       if (result.stopReason === 'max_turn_requests') throw new Error('The assistant reached its turn limit.');
       if (result.stopReason === 'refusal') throw new Error('The assistant declined this request.');
+      return result.stopReason;
     } catch (error) {
-      if (running.cancellation && error instanceof RequestError && error.code === -32800) return;
+      if (running.cancellation && error instanceof RequestError && error.code === -32800) return 'cancelled';
       throw sessionError(running.agent, error);
     } finally {
       clearTimeout(running.cancellation);

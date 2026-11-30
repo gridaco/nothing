@@ -92,12 +92,24 @@ export type AssistantEvent =
 
 export type AssistantPermission = Extract<AssistantEvent, { type: 'permission' }>;
 
+export interface AssistantQueuedMessage {
+  id: string;
+  text: string;
+  attachments: AssistantFileReference[];
+  context?: EditorCommentContext;
+}
+
 export interface AssistantChatView {
   chat: AssistantChatEntry;
   messages: AssistantChatMessage[];
   models?: AssistantModels | null;
   permissions: AssistantPermission[];
   running: boolean;
+  activeTurnId?: string;
+  queue: AssistantQueuedMessage[];
+  queuePaused: boolean;
+  canSteer: boolean;
+  steeringId?: string;
   error?: string;
 }
 
@@ -121,6 +133,9 @@ export type AssistantRequest =
   | { type: 'start'; chatId: string }
   | { type: 'model'; chatId: string; id: string }
   | { type: 'prompt'; chatId: string; text: string; attachments?: AssistantFileReference[] }
+  | { type: 'removeQueued'; chatId: string; id: string }
+  | { type: 'steerQueued'; chatId: string; id: string; turnId: string }
+  | { type: 'resumeQueue'; chatId: string }
   | { type: 'permission'; chatId: string; requestId: string; optionId: string }
   | { type: 'cancel'; chatId: string };
 
@@ -138,6 +153,9 @@ export interface AssistantBridge {
   start(chatId: string): Promise<void>;
   setModel(chatId: string, id: string): Promise<void>;
   prompt(chatId: string, text: string, attachments?: AssistantFileReference[]): Promise<void>;
+  removeQueued(chatId: string, id: string): Promise<void>;
+  steerQueued(chatId: string, id: string, turnId: string): Promise<void>;
+  resumeQueue(chatId: string): Promise<void>;
   respondToPermission(chatId: string, requestId: string, optionId: string): Promise<void>;
   cancel(chatId: string): Promise<void>;
   subscribe(listener: (event: AssistantRendererEvent) => void): () => void;

@@ -64,7 +64,7 @@ Use **Back** to see the project's chats and **New chat** to start another one. A
 
 N4 saves each chat's adapter, ACP session ID, draft, and list metadata in local app data. It loads the transcript from the agent when you reopen a saved chat. If the agent confirms the session is gone, the list marks it unavailable.
 
-Choose **Codex** or **Claude Code** in the composer before sending the first message. **Stop** cancels the current turn. Install and sign in to your chosen CLI locally. Before connecting to an agent, N4 checks `PATH` and common macOS install locations when the Assistant opens, and disables unavailable agents in the picker.
+Choose **Codex** or **Claude Code** in the composer before sending the first message. Install and sign in to your chosen CLI locally. Before connecting to an agent, N4 checks `PATH` and common macOS install locations when the Assistant opens, and disables unavailable agents in the picker.
 
 | Agent | CLI sign-in | CLI path override |
 | --- | --- | --- |
@@ -79,9 +79,13 @@ Open **Models** in the composer before or between prompts. The picker shows the 
 
 Drop files or folders anywhere in the Assistant window to add them to the current draft. A drop on the chat list opens the most recently viewed available chat, or starts a new one. You can remove references before sending. N4 sends local paths as ACP resource links, so the agent can open them under its usual permissions.
 
+While the agent is replying, the composer shows **Stop** until you type a message or attach a file. Press `Enter` or click the send arrow to queue the draft. Queued messages go in order after the current turn. Use **Steer** on a queued message to send it into the active turn when the adapter supports steering. If the turn ends first, the message keeps its place in the queue.
+
+**Stop** cancels the current turn and pauses pending messages. Use **Resume** to continue or remove individual messages from the queue. Each chat keeps its own queue when you switch chats or hide Assistant. Closing the project or quitting the app clears pending messages.
+
 ### Comment from the editor
 
-Right-click a preview layer or point, timeline clip, or media item and choose **Comment to Assistant**. Press `Enter` to send the note and its context attachment to the project's most recently viewed active chat. The same chat receives comments while the chat list is visible or the Assistant window is hidden. Use `Shift+Enter` for a new line. Press `C` to switch to the comment cursor, then click a target or drag a rectangle in the preview. Press `V` or `Esc` to return to the normal cursor.
+Right-click a preview layer or point, timeline clip, or media item and choose **Comment to Assistant**. Press `Enter` to send the note and its context attachment to the project's most recently viewed active chat. The comment queues when that chat is busy, including while the chat list is visible or the Assistant window is hidden. Use `Shift+Enter` for a new line. Press `C` to switch to the comment cursor, then click a target or drag a rectangle in the preview. Press `V` or `Esc` to return to the normal cursor.
 
 The comment composer shares a host overlay with the point marker or dashed region. Preview marks follow pan and zoom on the captured frame and clear when the comment is sent or dismissed. Preview comments may include a small frame image or region crop when the agent supports images. The clip and media attachments tell the agent where to look. For more detail the agent can run the N4 CLI, which `just editor` builds and supplies through `N4_BIN`.
 
@@ -105,7 +109,7 @@ For window behavior, run `just host-build` first. From the repository root, run 
 | Focus, selection, timeline gestures | [Inspector](test/electron-inspector.cjs), [editor input](test/electron-editor.cjs), [clip moves and trims](test/electron-slide.cjs), [delete](test/electron-remove.cjs) |
 | Picture and properties | [Transform handles](test/electron-transform.cjs), [HUD continuity](test/electron-hud-continuity.cjs), [property fields](test/electron-properties.cjs), [keyframes](test/electron-keys.cjs), [canvas text and CJK composition](test/electron-text-edit.cjs) |
 | Media, save and window integration | [Media pane](test/electron-media.cjs), [external edits and autosave](test/electron-autosave.cjs), [export dialog](test/electron-export.cjs), [system appearance](test/electron-theme.cjs) |
-| Assistant | [Chat and ACP smoke test](test/electron-assistant.cjs) uses local test adapters for chat management, transcript replay after restart, file and folder drops, and editor comment routing while the chat list is open or the window is hidden. |
+| Assistant | [Chat and ACP smoke test](test/electron-assistant.cjs) uses local test adapters for chat management, transcript replay, file and folder drops, queueing, steering, and editor comment routing. |
 | Embedding and performance | `node web/editor-kit/test/parent-consumer.mjs` checks mounting and disposal. The [performance guide](../../docs/performance.md) covers paired SDL and Electron scrub trials. |
 
 The transform check inspects the picture canvas while a handle is held, holds back a commit reply, and delivers a late preview after Escape.

@@ -17,6 +17,9 @@ const assistant: AssistantBridge = {
   start: chatId => request({ type: 'start', chatId }),
   setModel: (chatId, id) => request({ type: 'model', chatId, id }),
   prompt: (chatId, text, attachments) => request({ type: 'prompt', chatId, text, attachments }),
+  removeQueued: (chatId, id) => request({ type: 'removeQueued', chatId, id }),
+  steerQueued: (chatId, id, turnId) => request({ type: 'steerQueued', chatId, id, turnId }),
+  resumeQueue: chatId => request({ type: 'resumeQueue', chatId }),
   respondToPermission: (chatId, requestId, optionId) => request({ type: 'permission', chatId, requestId, optionId }),
   cancel: chatId => request({ type: 'cancel', chatId }),
   subscribe(listener) {

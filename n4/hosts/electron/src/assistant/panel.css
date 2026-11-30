@@ -350,6 +350,75 @@
 
   .assistant-composer:focus-within { border-color: var(--ring); }
 
+  .assistant-queue {
+    display: grid;
+    gap: 4px;
+    padding: 2px 2px 7px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .assistant-queue-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 20px;
+    padding-inline: 4px;
+    color: var(--muted-foreground);
+    font-size: 11px;
+    font-weight: 600;
+  }
+
+  .assistant-queue-items {
+    display: grid;
+    gap: 4px;
+    max-height: min(9rem, 23vh);
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    list-style: none;
+  }
+
+  .assistant-queue-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 5px 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--muted);
+    font-size: 12px;
+    line-height: 1.35;
+  }
+
+  .assistant-queue-preview { flex: 1; min-width: 0; }
+
+  :is(.assistant-queue-preview > span, .assistant-queue-references > span) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .assistant-queue-preview > .assistant-queue-references {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted-foreground);
+    font-size: 11px;
+  }
+
+  .assistant-queue-references svg { flex: none; width: 11px; height: 11px; }
+  .assistant-queue .ui-button { flex: none; height: 24px; padding-inline: 6px; font-size: 11px; }
+  .assistant-queue .assistant-queue-steer { gap: 4px; color: var(--muted-foreground); }
+  .assistant-queue-steer svg { width: 13px; height: 13px; }
+  .assistant-queue .assistant-queue-steer:is(:hover, :focus-visible):enabled {
+    background: color-mix(in oklch, var(--muted), var(--foreground) 12%);
+    color: var(--foreground);
+  }
+  .assistant-queue .assistant-queue-remove { width: 24px; padding: 0; }
+  .assistant-queue-remove svg { width: 13px; height: 13px; }
+
   .assistant-composer textarea {
     width: 100%;
     min-height: 44px;

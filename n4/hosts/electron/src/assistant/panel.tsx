@@ -4,14 +4,18 @@ import {
   ComposerPrimitive,
   MessagePartPrimitive,
   MessagePrimitive,
+  QueueItemPrimitive,
   ThreadPrimitive,
+  useAuiState,
   useExternalStoreRuntime,
+  type AppendMessage,
   type Attachment,
+  type QueueItemState,
   type ThreadComposerRuntime,
   type ThreadMessageLike,
 } from '@assistant-ui/react';
 import { MarkdownTextPrimitive } from '@assistant-ui/react-markdown';
-import { Archive, ArrowLeft, ArrowUp, File as FileIcon, Folder, Paperclip, Plus, RotateCcw, Square, Trash, X } from 'lucide';
+import { Archive, ArrowLeft, ArrowUp, CornerDownRight, File as FileIcon, Folder, Paperclip, Plus, RotateCcw, Square, Trash, X } from 'lucide';
 import { createElement, useCallback, useEffect, useEffectEvent, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import remarkGfm from 'remark-gfm';
@@ -22,7 +26,7 @@ import { ReasoningPanel } from './elements/reasoning-panel.tsx';
 import { ToolGroup } from './elements/tool-group.tsx';
 import { assistantAgentIcons, assistantAgentNames, editorCommentLabel, isAssistantAgent,
   type AssistantAgent, type AssistantAvailability, type AssistantBridge, type AssistantChatView,
-  type AssistantFileReference, type AssistantRendererEvent, type AssistantSetup, type EditorCommentContext,
+  type AssistantFileReference, type AssistantQueuedMessage, type AssistantRendererEvent, type AssistantSetup, type EditorCommentContext,
 } from './types.ts';
 
 const agents = ['codex', 'claude'] as const;
@@ -35,7 +39,7 @@ type ChatScreen = { kind: 'list' }
   | { kind: 'loading'; chatId: string }
   | { kind: 'failed'; chatId: string; error: string }
   | { kind: 'chat'; chatId: string; view: AssistantChatView };
-type Operation = 'send' | 'stop' | 'agent' | 'model';
+type Operation = 'stop' | 'agent' | 'model';
 
 const convertMessage = (message: Message): ThreadMessageLike => message;
 
@@ -73,6 +77,58 @@ function FileReferenceChip({ reference, children }: { reference: AssistantFileRe
     <span>{reference.name}</span>
     {children}
   </div>;
+}
+
+function QueuedMessage({ message, canSteer, steering, locked }: {
+  message: AssistantQueuedMessage;
+  canSteer: boolean;
+  steering: boolean;
+  locked: boolean;
+}) {
+  const references = message.attachments.map(reference => reference.name);
+  if (message.context) references.unshift(editorCommentLabel(message.context));
+  const label = references.join(', ');
+
+  return (
+    <li className="assistant-queue-item" data-role="assistant-queue-item" data-queue-id={message.id}>
+      <div className="assistant-queue-preview">
+        {message.text ? <QueueItemPrimitive.Text title={message.text} /> : null}
+        {label ? <span className="assistant-queue-references" title={label}>
+          <AssistantIcon nodes={Paperclip} /><span>{label}</span>
+        </span> : null}
+      </div>
+      {canSteer ? (
+        <QueueItemPrimitive.Steer type="button" className="ui-button assistant-queue-steer" data-variant="ghost"
+          data-role="assistant-queue-steer" disabled={locked}>
+          <AssistantIcon nodes={CornerDownRight} />{steering ? 'Steering…' : 'Steer'}
+        </QueueItemPrimitive.Steer>
+      ) : null}
+      <QueueItemPrimitive.Remove type="button" className="ui-button assistant-queue-remove" data-variant="ghost"
+        data-role="assistant-queue-remove" aria-label="Remove queued message" title="Remove queued message" disabled={steering}>
+        <AssistantIcon nodes={X} />
+      </QueueItemPrimitive.Remove>
+    </li>
+  );
+}
+
+function ComposerAction({ running, queuePaused, stopping }: { running: boolean; queuePaused: boolean; stopping: boolean }) {
+  const empty = useAuiState(state => state.composer.isEmpty);
+  if (running && empty) {
+    return (
+      <ComposerPrimitive.Cancel className="ui-button assistant-submit" data-variant="default" data-role="assistant-stop"
+        aria-label="Stop" title="Stop" disabled={stopping}>
+        <AssistantIcon nodes={Square} filled />
+      </ComposerPrimitive.Cancel>
+    );
+  }
+
+  const label = running || queuePaused ? 'Queue message' : 'Send';
+  return (
+    <ComposerPrimitive.Send className="ui-button assistant-submit" data-variant="default" data-role="assistant-send"
+      aria-label={label} title={label}>
+      <AssistantIcon nodes={ArrowUp} />
+    </ComposerPrimitive.Send>
+  );
 }
 
 function fileReferences(attachments: readonly Attachment[] | undefined) {
@@ -406,28 +462,30 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
   pendingReferences?: AssistantFileReference[];
   onReferencesStaged(chatId: string, staged: AssistantFileReference[]): void;
 }) {
-  const { chat, messages, models, permissions, running } = view;
+  const { chat, messages, models, permissions, running, activeTurnId, queue, queuePaused, canSteer, steeringId } = view;
   const { id: chatId, agent } = chat;
   const [error, setError] = useState('');
   const [responding, setResponding] = useState<string>();
   const [operation, setOperation] = useState<Operation>();
-  const working = useRef<{ kind: Operation } | undefined>(undefined);
+  const [pendingSends, setPendingSends] = useState(0);
+  const working = useRef(false);
   const modelPopover = useRef<HTMLDivElement>(null);
   const draftAtOpen = useRef({ text: chat.draft, references: chat.draftAttachments ?? [] });
   const submittingDraft = useRef(false);
-  const isRunning = running || operation === 'send' || operation === 'stop';
+  const connecting = pendingSends > 0 && !running && !queuePaused;
+  const isRunning = running || connecting || operation === 'stop';
   const installed = (name: AssistantAgent) => availability.type === 'ready' &&
     availability.agents.some(info => info.agent === name && info.available);
-  const canSend = installed(agent) && !chat.archived && !running && !operation;
+  const canSend = installed(agent) && !chat.archived && !operation;
+  const canConfigure = canSend && !isRunning;
   const newChat = !chat.archived && !chat.sessionId && !messages.length;
   const unavailable = availability.type === 'ready' ? availability.agents.filter(info => !info.available) : [];
   const modelLabel = models?.options.find(model => model.id === models.selectedId)?.name
     ?? models?.selectedId ?? (models === null ? 'Default model' : 'Models');
 
   async function perform(kind: Operation, action: () => Promise<void>) {
-    if (working.current && (kind !== 'stop' || working.current.kind !== 'send')) return;
-    const token = { kind };
-    working.current = token;
+    if (working.current) return;
+    working.current = true;
     setOperation(kind);
     setError('');
     try {
@@ -435,10 +493,8 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
     } catch (failure) {
       setError(errorText(failure));
     } finally {
-      if (working.current === token) {
-        working.current = undefined;
-        setOperation(undefined);
-      }
+      working.current = false;
+      setOperation(undefined);
     }
   }
 
@@ -448,7 +504,7 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
   }
 
   function loadModels() {
-    if (!canSend || models !== undefined) return;
+    if (!canConfigure || models !== undefined) return;
     void perform('model', async () => {
       try {
         await bridge.start(chatId);
@@ -476,25 +532,50 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
     }
   }
 
+  async function submit(message: AppendMessage) {
+    const text = message.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n');
+    const references = fileReferences(message.attachments);
+    if (!text.trim() && !references.length) return;
+    submittingDraft.current = true;
+    setError('');
+    setPendingSends(count => count + 1);
+    try {
+      await bridge.prompt(chatId, text, references);
+    } catch (failure) {
+      if (!composer.getState().text) composer.setText(text);
+      addFileReferences(composer, references);
+      setError(errorText(failure));
+    } finally {
+      setPendingSends(count => count - 1);
+    }
+  }
+
+  function queueCommand(action: () => Promise<void>) {
+    setError('');
+    void action().catch(failure => setError(errorText(failure)));
+  }
+
+  const queueItems = queue.map((item): QueueItemState => ({
+    id: item.id, prompt: item.text, parts: item.text ? [{ type: 'text', text: item.text }] : [],
+  }));
   const runtime = useExternalStoreRuntime({
     messages,
     convertMessage,
     isRunning,
     isSendDisabled: !canSend,
-    onNew: async message => {
-      const text = message.content.flatMap(part => part.type === 'text' ? [part.text] : []).join('\n');
-      const references = fileReferences(message.attachments);
-      if (!text.trim() && !references.length) return;
-      submittingDraft.current = true;
-      return perform('send', async () => {
-        try {
-          await bridge.prompt(chatId, text, references);
-        } catch (failure) {
-          if (!composer.getState().text) composer.setText(text);
-          addFileReferences(composer, references);
-          throw failure;
-        }
-      });
+    onNew: submit,
+    queue: chat.archived ? undefined : {
+      items: queueItems,
+      steerItems: [],
+      enqueue: submit,
+      // The runtime also calls steer for plain mid-turn sends. Only the row's action opts in to live steering.
+      steer: submit,
+      move(id, placement) {
+        if (placement.lane === 'steer' && activeTurnId)
+          queueCommand(() => bridge.steerQueued(chatId, id, activeTurnId));
+      },
+      remove: id => queueCommand(() => bridge.removeQueued(chatId, id)),
+      edit() {},
     },
     onCancel: () => perform('stop', () => bridge.cancel(chatId)),
   });
@@ -509,7 +590,7 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
     return composer.subscribe(() => {
       if (scheduled) return;
       scheduled = true;
-      // assistant-ui detaches a sent draft immediately before calling onNew.
+      // assistant-ui detaches a sent draft before dispatching it to the queue adapter.
       queueMicrotask(() => {
         scheduled = false;
         const submitted = submittingDraft.current;
@@ -590,6 +671,27 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
             </div>
           )}
           <ComposerPrimitive.Root className="assistant-composer">
+            {queue.length > 0 && !chat.archived ? (
+              <section className="assistant-queue" data-role="assistant-queue" aria-label="Message queue">
+                <div className="assistant-queue-header">
+                  <span role="status">{queuePaused ? 'Queue paused' : 'Queued'}</span>
+                  {queuePaused ? (
+                    <button type="button" className="ui-button" data-variant="ghost" data-role="assistant-queue-resume"
+                      disabled={!canSend || isRunning || !!steeringId}
+                      onClick={() => queueCommand(() => bridge.resumeQueue(chatId))}>Resume</button>
+                  ) : null}
+                </div>
+                <ol className="assistant-queue-items">
+                  <ComposerPrimitive.Queue>
+                    {({ queueItem }) => {
+                      const entry = queue.find(message => message.id === queueItem.id);
+                      return entry ? <QueuedMessage message={entry} canSteer={canSteer || steeringId === entry.id}
+                        steering={steeringId === entry.id} locked={!canSend || !!steeringId} /> : null;
+                    }}
+                  </ComposerPrimitive.Queue>
+                </ol>
+              </section>
+            ) : null}
             <div className="assistant-file-reference-list" role="group" aria-label="Attachments">
               <ComposerPrimitive.Attachments>
                 {({ attachment }) => fileReferences([attachment]).map(reference => (
@@ -612,7 +714,7 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
                 <div className="assistant-agent-picker">
                   <img className="assistant-agent-symbol" src={assistantAgentIcons[agent]} width="16" height="16" alt="" />
                   <select className="ui-native-select" data-role="assistant-agent" aria-label="Agent"
-                    value={agent} disabled={isRunning || !!operation || !agents.some(installed)}
+                    value={agent} disabled={isRunning || queue.length > 0 || !!operation || !agents.some(installed)}
                     onChange={event => chooseAgent(event.currentTarget.value)}>
                     {agents.map(name => (
                       <option key={name} value={name} disabled={!installed(name)}>
@@ -622,10 +724,10 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
                   </select>
                 </div>
               )}
-              {operation === 'send' && !running ? <span aria-live="polite">Connecting…</span> : null}
+              {connecting ? <span aria-live="polite">Connecting…</span> : null}
               {operation === 'stop' ? <span aria-live="polite">Stopping…</span> : null}
               <button type="button" className="ui-button assistant-model-trigger" data-role="assistant-model"
-                aria-label={`Model: ${modelLabel}`} popoverTarget="assistant-models" disabled={!canSend}
+                aria-label={`Model: ${modelLabel}`} popoverTarget="assistant-models" disabled={!canConfigure}
                 onClick={loadModels} title={modelLabel}>
                 <span>{modelLabel}</span><ChevronDownIcon />
               </button>
@@ -638,17 +740,7 @@ function ChatThread({ bridge, availability, view, pendingReferences, onReference
                   </p>
                 )}
               </div>
-              {isRunning ? (
-                <ComposerPrimitive.Cancel className="ui-button assistant-submit" data-variant="default" data-role="assistant-stop"
-                  aria-label="Stop" title="Stop" disabled={operation === 'stop'}>
-                  <AssistantIcon nodes={Square} filled />
-                </ComposerPrimitive.Cancel>
-              ) : (
-                <ComposerPrimitive.Send className="ui-button assistant-submit" data-variant="default" data-role="assistant-send"
-                  aria-label="Send" title="Send">
-                  <AssistantIcon nodes={ArrowUp} />
-                </ComposerPrimitive.Send>
-              )}
+              <ComposerAction running={isRunning} queuePaused={queuePaused} stopping={operation === 'stop'} />
             </div>
           </ComposerPrimitive.Root>
         </footer>

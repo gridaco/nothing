@@ -380,7 +380,7 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
 
 An editor comment is a message in the project's most recently viewed active Assistant chat. That chat receives comments while the list is visible or the window is hidden. N4 saves chat metadata and drafts, and loads transcripts from ACP. The editor kit owns target and coordinate lookup. The Electron harness owns the menu, composer and delivery to Assistant.
 
-1. **Send a preview comment.** Right-click a layer or point and choose **Comment to Assistant**. An anchored composer sends to the active chat on explicit submit. A right-click inside the existing selection keeps the selected targets together. A right-click elsewhere addresses what was clicked while preserving the editor selection. Keep the draft if the chat is busy or disconnects before accepting it. The composer offers to open the Assistant when the project has no chat yet.
+1. **Send a preview comment.** Right-click a layer or point and choose **Comment to Assistant**. An anchored composer sends to the active chat on explicit submit. A right-click inside the existing selection keeps the selected targets together. A right-click elsewhere addresses what was clicked while preserving the editor selection. The comment queues while the chat is busy. Keep the draft if the chat cannot accept it. The composer offers to open the Assistant when the project has no chat yet.
 2. **Add timeline and media targets.** Offer the same action on clips and in the media picker. Reuse the timeline hit test and add a focusable media selection that preserves skimming and drag to place.
 3. **Add the comment cursor and picture regions.** `C` toggles the tool. Click a target or drag a rectangle in the preview to open the composer beside a point marker or dashed outline. `V` and `Esc` return to the normal cursor. Electron draws the marks and composer in one DOM overlay and reads the editor kit's view snapshot. For preview comments, attach a bounded clean frame or region crop when the agent advertises image support.
 
@@ -391,6 +391,7 @@ The transcript stores the note and a typed context part. ACP receives the note a
 The [Electron regression](../../hosts/electron/test/electron-assistant.cjs) sends a normal message and layer, clip, media and region comments into the same ACP session and checks their attachments. It covers a zoomed and panned preview, reused artwork, a busy chat and a reload during drafting with local test adapters.
 
 - [x] **Manage multiple project chats.** Use a chat list behind Back to create, archive, restore, and delete chats. Route editor comments to the most recently viewed active chat.
+- [x] **Queue and steer Assistant messages.** Keep pending inputs per chat in Electron and use ACP steering when the active adapter supports it. [Assistant controls](../../hosts/electron/README.md#try-the-assistant)
 - [ ] **Coordinate chat saves across simultaneous editor launches of the same film.** Separate processes each hold a copy of the project chat list, so the last writer can overwrite another window's chat or draft changes.
 
 ## Electron harness follow-ups

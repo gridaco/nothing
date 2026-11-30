@@ -7,24 +7,41 @@ import { readEditorComment } from './editor-comment.ts';
 import { readFileReferences, resolveFileReferences } from './file-reference.ts';
 import { AssistantSession, availableAgents, MissingAssistantSessionError } from './session.ts';
 import { isAssistantAgent, type AssistantAgent, type AssistantChatView, type AssistantEvent, type AssistantRendererEvent,
-  type AssistantFileReference, type AssistantRequest, type EditorComment } from './types.ts';
+  type AssistantQueuedMessage, type AssistantRequest, type EditorComment, type AssistantFileReference } from './types.ts';
+
+type PendingPrompt = Omit<AssistantQueuedMessage, 'context'> & { comment?: EditorComment };
+
+interface ActiveTurn {
+  id: string;
+  stopped: boolean;
+  responses: AssistantChatMessage[];
+  awaitingAdmission?: PendingPrompt;
+}
 
 interface OpenChat {
-  state: Omit<AssistantChatView, 'chat'>;
+  state: Omit<AssistantChatView, 'chat' | 'queue' | 'running' | 'activeTurnId' | 'canSteer' | 'steeringId'>;
+  pending: PendingPrompt[];
+  turn?: ActiveTurn;
+  steeringId?: string;
   connection?: { session: AssistantSession; started: Promise<string> };
-  stopBeforeSend?: () => void;
   update?: NodeJS.Timeout;
 }
 
-function appendUpdate(parts: AssistantChatPart[], event: Extract<AssistantEvent, { type: 'text' | 'thought' | 'tool' }>) {
+function appendUpdate(turn: ActiveTurn, event: Extract<AssistantEvent, { type: 'text' | 'thought' | 'tool' }>) {
+  const response = turn.responses.at(-1);
+  if (!response) return;
+  const parts = response.content;
   if (event.type === 'tool') {
-    const group = parts.find(part => part.type === 'data' && part.name === 'acp-tools' && part.data.some(tool => tool.id === event.id));
-    if (group?.type === 'data' && group.name === 'acp-tools') {
-      const tool = group.data.find(item => item.id === event.id)!;
-      if (event.title !== undefined) tool.title = event.title;
-      if (event.kind !== undefined) tool.kind = event.kind;
-      if (event.status !== undefined) tool.status = event.status;
-      return;
+    for (const reply of turn.responses) {
+      for (const part of reply.content) {
+        if (part.type !== 'data' || part.name !== 'acp-tools') continue;
+        const tool = part.data.find(item => item.id === event.id);
+        if (!tool) continue;
+        if (event.title !== undefined) tool.title = event.title;
+        if (event.kind !== undefined) tool.kind = event.kind;
+        if (event.status !== undefined) tool.status = event.status;
+        return;
+      }
     }
     const last = parts.at(-1);
     if (last?.type === 'data' && last.name === 'acp-tools') last.data.push(event);
@@ -35,6 +52,13 @@ function appendUpdate(parts: AssistantChatPart[], event: Extract<AssistantEvent,
   const last = parts.at(-1);
   if (last?.type === type) last.text += event.text;
   else parts.push({ type, text: event.text });
+}
+
+function userMessage({ id, text, comment, attachments }: PendingPrompt): AssistantChatMessage {
+  const content: AssistantChatPart[] = text ? [{ type: 'text', text }] : [];
+  if (comment) content.push({ type: 'data', name: 'n4-editor-context', data: comment.context });
+  for (const data of attachments) content.push({ type: 'data', name: 'n4-file-reference', data });
+  return { id, role: 'user', content };
 }
 
 function message(error: unknown) { return error instanceof Error ? error.message : String(error); }
@@ -100,14 +124,20 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
   function openChat(id: string) {
     let chat = opened.get(id);
     if (!chat) {
-      chat = { state: { messages: [], permissions: [], running: false } };
+      chat = { state: { messages: [], permissions: [], queuePaused: false }, pending: [] };
       opened.set(id, chat);
     }
     return chat;
   }
 
+  function canSteer(open: OpenChat) {
+    return !!open.turn?.responses.length && !open.turn.stopped && !!open.connection?.session.canSteer;
+  }
+
   function view(id: string, open: OpenChat): AssistantChatView {
-    return { chat: entry(id), ...open.state };
+    return { chat: entry(id), ...open.state, running: !!open.turn, activeTurnId: open.turn?.id, canSteer: canSteer(open),
+      steeringId: open.steeringId,
+      queue: open.pending.map(({ id, text, attachments, comment }) => ({ id, text, attachments, context: comment?.context })) };
   }
 
   function publish(id: string, open: OpenChat, soon = false) {
@@ -127,8 +157,16 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
     open?.connection?.session.dispose();
   }
 
-  function releaseConnections() {
-    for (const id of opened.keys()) discard(id);
+  function releaseConnections(keepPending = false) {
+    for (const [id, open] of [...opened]) {
+      discard(id);
+      const awaiting = open.turn?.awaitingAdmission;
+      if (keepPending && (awaiting || open.pending.length)) {
+        const next = openChat(id);
+        next.pending = awaiting ? [awaiting, ...open.pending] : open.pending;
+        next.state.queuePaused = true;
+      }
+    }
     save();
   }
 
@@ -147,12 +185,10 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
           open.connection = undefined;
           open.state.models = undefined;
           open.state.permissions = [];
+          if (open.pending.length) open.state.queuePaused = true;
           open.state.error = event.message;
           break;
-        default: {
-          const last = open.state.messages.at(-1);
-          if (open.state.running && last?.role === 'assistant') appendUpdate(last.content, event);
-        }
+        default: if (open.turn) appendUpdate(open.turn, event);
       }
       publish(id, open, true);
     }, n4Bin);
@@ -175,65 +211,133 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
     return open.connection;
   }
 
-  async function turn(chat: AssistantChatEntry, text: string, {
-    comment, attachments = [],
-  }: { comment?: EditorComment; attachments?: AssistantFileReference[] } = {}) {
-    const { id } = chat;
-    const open = openChat(id);
-    if (open.state.running) throw new Error('The Assistant is busy.');
+  function requireActive(chat: AssistantChatEntry) {
     if (chat.archived) throw new Error('Restore this chat before sending a message.');
-    let stopped = false;
-    let response: AssistantChatMessage | undefined;
-    open.stopBeforeSend = () => { stopped = true; };
-    open.state.running = true;
+    if (chat.unavailable) throw new Error('This chat is unavailable. The agent could not find its session.');
+  }
+
+  function clearSubmittedDraft(id: string, { text, attachments, comment }: PendingPrompt) {
+    if (comment) return;
+    const current = entry(id);
+    const submittedPaths = new Set(attachments.map(attachment => attachment.path));
+    const remaining = current.draftAttachments?.filter(attachment => !submittedPaths.has(attachment.path));
+    updateChat(id, { draft: current.draft === text ? '' : current.draft,
+      draftAttachments: remaining?.length ? remaining : undefined }, true);
+  }
+
+  function beginResponse(open: OpenChat, turn: ActiveTurn) {
+    const response: AssistantChatMessage = { id: randomUUID(), role: 'assistant', content: [] };
+    turn.responses.push(response);
+    open.state.messages.push(response);
+  }
+
+  async function turn(chat: AssistantChatEntry, open: OpenChat, prompt: PendingPrompt, fromQueue: boolean) {
+    const { id } = chat;
+    const { text, comment, attachments } = prompt;
+    const active: ActiveTurn = { id: prompt.id, stopped: false, responses: [], awaitingAdmission: fromQueue ? prompt : undefined };
+    open.turn = active;
     open.state.error = undefined;
     publish(id, open);
 
-    function finished(error?: unknown) {
-      if (opened.get(id) !== open) return;
-      open.stopBeforeSend = undefined;
-      if (error !== undefined && !stopped) open.state.error = message(error);
-      if (response) {
-        if (response.content.length === 0) open.state.messages.pop();
+    function finished(cancelled: boolean, error?: unknown) {
+      if (opened.get(id) !== open || open.turn !== active) return;
+      const pause = active.stopped || cancelled || error !== undefined;
+      if (error !== undefined && !active.stopped) open.state.error = message(error);
+      for (const response of active.responses) {
+        if (!response.content.length) {
+          const index = open.state.messages.indexOf(response);
+          if (index >= 0) open.state.messages.splice(index, 1);
+        }
         for (const part of response.content) {
           if (part.type !== 'data' || part.name !== 'acp-tools') continue;
           for (const tool of part.data) tool.interrupted = tool.status !== 'completed' && tool.status !== 'failed';
         }
       }
       open.state.permissions = [];
-      open.state.running = false;
+      open.turn = undefined;
+      if (pause && open.pending.length) open.state.queuePaused = true;
       publish(id, open);
+      if (!pause) drain(id, open);
     }
 
-    let reply: Promise<void>;
+    let reply: ReturnType<AssistantSession['prompt']>;
     try {
       const { session, started } = connect(chat, open);
       const sessionId = await started;
       if (opened.get(id) !== open || open.connection?.session !== session) throw new Error('The Assistant disconnected.');
-      if (stopped) throw new Error('The Assistant stopped before sending the message.');
-      open.stopBeforeSend = undefined;
+      if (active.stopped) throw new Error('The Assistant stopped before sending the message.');
       reply = session.prompt(text, comment, attachments);
-      if (!comment) {
-        const current = entry(id);
-        const submittedPaths = new Set(attachments.map(attachment => attachment.path));
-        const remaining = current.draftAttachments?.filter(attachment => !submittedPaths.has(attachment.path));
-        updateChat(id, { draft: current.draft === text ? '' : current.draft,
-          draftAttachments: remaining?.length ? remaining : undefined }, true);
-      }
+      active.awaitingAdmission = undefined;
+      if (!fromQueue) clearSubmittedDraft(id, prompt);
       // Some adapters persist a new session only after receiving its first prompt.
       if (chat.sessionId !== sessionId) updateChat(id, { sessionId, title: assistantChatTitle(text.trim() || attachments[0]?.name || '') });
       preference.chooseAgent(chat.agent);
-      const content: AssistantChatPart[] = text ? [{ type: 'text', text }] : [];
-      if (comment) content.push({ type: 'data', name: 'n4-editor-context', data: comment.context });
-      for (const data of attachments) content.push({ type: 'data', name: 'n4-file-reference', data });
-      response = { id: randomUUID(), role: 'assistant', content: [] };
-      open.state.messages.push({ id: randomUUID(), role: 'user', content }, response);
+      open.state.messages.push(userMessage(prompt));
+      beginResponse(open, active);
       publish(id, open);
     } catch (error) {
-      finished(error);
+      finished(false, error);
       throw error;
     }
-    void reply.then(() => finished(), finished);
+    void reply.then(reason => finished(reason === 'cancelled'), error => finished(false, error));
+  }
+
+  function drain(id: string, open: OpenChat) {
+    if (closed || opened.get(id) !== open || open.turn || open.steeringId || open.state.queuePaused || deleting.has(id)) return;
+    const chat = entry(id);
+    if (chat.archived || chat.unavailable) return;
+    const next = open.pending.shift();
+    if (!next) return;
+    void turn(chat, open, next, true).catch(() => {
+      if (opened.get(id) !== open) return;
+      open.pending.unshift(next);
+      open.state.queuePaused = true;
+      publish(id, open);
+    });
+  }
+
+  async function submit(chat: AssistantChatEntry, text: string, attachments: AssistantFileReference[], comment?: EditorComment) {
+    requireActive(chat);
+    const open = openChat(chat.id);
+    const prompt = { id: randomUUID(), text, attachments, comment };
+    if (!open.turn && !open.steeringId && !open.pending.length) {
+      await turn(chat, open, prompt, false);
+      return;
+    }
+    open.pending.push(prompt);
+    if (open.turn?.stopped) open.state.queuePaused = true;
+    clearSubmittedDraft(chat.id, prompt);
+    publish(chat.id, open);
+    drain(chat.id, open);
+  }
+
+  async function steer(chat: AssistantChatEntry, open: OpenChat, prompt: PendingPrompt, turnId: string) {
+    const id = chat.id;
+    requireActive(chat);
+    const { turn: active, connection } = open;
+    // A different queued turn may already be running by the time the click arrives.
+    if (!active || active.id !== turnId || !connection || !canSteer(open)) return;
+    if (open.steeringId) throw new Error('A message is already steering this reply.');
+    open.steeringId = prompt.id;
+    open.state.error = undefined;
+    publish(id, open);
+    try {
+      const outcome = await connection.session.steer(prompt.text, prompt.comment, prompt.attachments);
+      if (opened.get(id) !== open || outcome === 'promptRequired') return;
+      open.pending = open.pending.filter(item => item !== prompt);
+      open.state.messages.push(userMessage(prompt));
+      if (open.turn === active) beginResponse(open, active);
+    } catch (error) {
+      // A failed request can have an unknown delivery outcome. Require a deliberate retry.
+      open.state.queuePaused = true;
+      open.state.error = message(error);
+      throw error;
+    } finally {
+      open.steeringId = undefined;
+      if (!open.pending.length) open.state.queuePaused = false;
+      publish(id, open);
+      drain(id, open);
+    }
   }
 
   function setup() { return { agents: availableAgents(), preferredAgent: preference.preferredAgent(), chats }; }
@@ -242,9 +346,9 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
     replace({ chats: list, primaryId: assistantPrimaryChatId(list, chats.primaryId) });
   }
 
-  contents.on('did-navigate', releaseConnections);
-  contents.on('render-process-gone', releaseConnections);
-  contents.once('destroyed', releaseConnections);
+  contents.on('did-navigate', () => releaseConnections(true));
+  contents.on('render-process-gone', () => releaseConnections(true));
+  contents.once('destroyed', () => releaseConnections());
   contents.ipc.handle('n4.assistant.request', async (event, request: AssistantRequest) => {
     if (closed || !event.senderFrame || event.senderFrame !== contents.mainFrame || event.senderFrame.url !== rendererURL)
       throw new Error('Unknown assistant launcher');
@@ -278,13 +382,16 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
       case 'archiveChat': {
         const chat = entry(request.chatId);
         if (typeof request.archived !== 'boolean') throw new Error('Invalid archive state.');
+        const open = opened.get(chat.id);
+        if (request.archived && open?.pending.length) open.state.queuePaused = true;
         updateList(chats.chats.map(item => item.id === chat.id ? { ...item, archived: request.archived } : item));
+        if (open) publish(chat.id, open);
         return;
       }
       case 'deleteChat': {
         const chat = entry(request.chatId);
         const open = opened.get(chat.id);
-        if (open?.state.running) throw new Error('Stop the current reply before deleting this chat.');
+        if (open?.turn || open?.steeringId) throw new Error('Stop the current reply before deleting this chat.');
         deleting.add(chat.id);
         try {
           if (chat.sessionId && !chat.unavailable) {
@@ -333,7 +440,8 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
       case 'chooseAgent': {
         const chat = entry(request.chatId);
         if (!isAssistantAgent(request.agent)) throw new Error('Unknown assistant');
-        if (chat.sessionId || opened.get(chat.id)?.state.running) throw new Error('The chat already has an agent.');
+        const open = opened.get(chat.id);
+        if (chat.sessionId || open?.turn || open?.pending.length) throw new Error('The chat already has an agent.');
         if (request.agent !== chat.agent) {
           discard(chat.id);
           updateChat(chat.id, { agent: request.agent });
@@ -351,7 +459,7 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
         const chat = entry(request.chatId);
         const attachments = request.attachments === undefined ? [] : readFileReferences(request.attachments);
         if (typeof request.text !== 'string' || (!request.text.trim() && !attachments.length)) throw new Error('Enter a message.');
-        try { await turn(chat, request.text, { attachments }); } catch (error) {
+        try { await submit(chat, request.text, attachments); } catch (error) {
           const current = chats.chats.find(item => item.id === chat.id);
           if (current && !closed) {
             const drafts = new Map(attachments.map(attachment => [attachment.path, attachment]));
@@ -361,6 +469,29 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
           }
           throw error;
         }
+        return;
+      }
+      case 'removeQueued':
+      case 'steerQueued': {
+        const chat = entry(request.chatId);
+        const open = openChat(chat.id);
+        const prompt = open.pending.find(item => item.id === request.id);
+        if (!prompt) return;
+        if (request.type === 'steerQueued') return steer(chat, open, prompt, request.turnId);
+        if (open.steeringId === prompt.id) throw new Error('This message is steering the current reply.');
+        open.pending = open.pending.filter(item => item !== prompt);
+        if (!open.pending.length) open.state.queuePaused = false;
+        publish(chat.id, open);
+        return;
+      }
+      case 'resumeQueue': {
+        const chat = entry(request.chatId);
+        requireActive(chat);
+        const open = openChat(chat.id);
+        if (open.turn || open.steeringId) throw new Error('Wait for the current reply before resuming the queue.');
+        open.state.queuePaused = false;
+        publish(chat.id, open);
+        drain(chat.id, open);
         return;
       }
       case 'model': {
@@ -380,8 +511,13 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
       case 'cancel': {
         const chat = entry(request.chatId);
         const open = opened.get(chat.id);
-        if (open?.stopBeforeSend) return open.stopBeforeSend();
-        if (open?.state.running && open.connection) return open.connection.session.cancel();
+        const active = open?.turn;
+        if (active) {
+          active.stopped = true;
+          if (open.pending.length) open.state.queuePaused = true;
+          publish(chat.id, open);
+          if (active.responses.length) return open.connection?.session.cancel();
+        }
         return;
       }
       default: throw new Error('Unknown assistant request');
@@ -404,7 +540,7 @@ export function bindAssistant(contents: WebContents, rendererURL: string, direct
       if (loadError) throw loadError;
       const comment = readEditorComment(value);
       if (closed || !chats.primaryId) throw new Error('Open a chat in Assistant to send a comment.');
-      await turn(entry(chats.primaryId), comment.text, { comment });
+      await submit(entry(chats.primaryId), comment.text, [], comment);
     },
   };
 }
