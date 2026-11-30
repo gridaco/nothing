@@ -2,6 +2,8 @@
 
 Test behavior at the boundary that owns it. Use Rust or the CLI for engine behavior, the host kit for protocol and interaction logic, and a real window for input and presentation. Run commands from the repository root unless a guide says otherwise. [Build prerequisites](../engine/README.md#build-and-run) · [Public contracts](../spec/README.md)
 
+Contributor CI runs the format, SDK-free USD adapter, editor kit, and Electron bundle checks on Linux x64 and Windows x64. The macOS job also builds the native binaries and runs the engine and CLI-backed checks. Issue #4 tracks Direct3D 12 and Vulkan rendering, the Windows sidecar, and packaged desktop smoke tests. [Workflow](../.github/workflows/ci.yml) · [Native port issue](https://github.com/gridaco/n4/issues/4)
+
 ## Running the current suites
 
 Run `just fixtures` before calling engine or Python tests directly when they use shared media. `just editor-test` prepares missing inputs automatically. [Fixture setup](../fixtures/README.md#prepare-fixtures)

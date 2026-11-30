@@ -1,10 +1,15 @@
 import { execFile } from 'node:child_process';
 import { copyFile, mkdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { dirname, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { build } from 'esbuild';
 
 const src = 'hosts/electron/src';
 const out = 'hosts/electron/dist';
+const require = createRequire(import.meta.url);
+const tailwindPackage = require.resolve('@tailwindcss/cli/package.json');
+const tailwind = resolve(dirname(tailwindPackage), require(tailwindPackage).bin.tailwindcss);
 await mkdir(out, { recursive: true });
 
 const bundles = [
@@ -27,5 +32,5 @@ await Promise.all([
   ...bundles,
   copyFile(`${src}/renderer/index.html`, `${out}/index.html`),
   copyFile(`${src}/export/index.html`, `${out}/export.html`),
-  promisify(execFile)('tailwindcss', ['-i', `${src}/renderer/viewer.css`, '-o', `${out}/viewer.css`, '--minify']),
+  promisify(execFile)(process.execPath, [tailwind, '-i', `${src}/renderer/viewer.css`, '-o', `${out}/viewer.css`, '--minify']),
 ]);
