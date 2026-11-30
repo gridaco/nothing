@@ -8,4 +8,4 @@ Track planned work and follow-ups in the [working-group backlog](wg/todos/README
 
 Use [shared fixtures](fixtures/README.md) for reusable test media. Document CC0 provenance for public examples and test media. Keep private studies under `.local/`.
 
-When the task is to **make a film**, start with [llms.txt](llms.txt) and follow the [project instructions](examples/signal-atlas/AGENTS.md) in your copy of the example.
+When the task is to **make a film**, start with [llms.txt](llms.txt) and follow the generated film's `AGENTS.md` or the [project instructions](examples/signal-atlas/AGENTS.md) in your copy of Signal Atlas.

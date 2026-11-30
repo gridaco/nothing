@@ -1,0 +1,26 @@
+# N4 film
+
+> An N4 film is a folder with a timeline, XML artwork, and any local media it references.
+
+## Edit the film
+
+- [Project instructions](AGENTS.md)
+- [Timeline](composition.n4)
+- [Starter sequence](main.xml)
+- [Authoring skill](.agents/skills/n4-film/SKILL.md)
+- [Alpha builds and project upgrades](alpha.txt)
+
+The timeline header sets the canvas size and frame rate. `[0,48) V1 main` places `main.xml` on Video 1 for frames 0 through 47. The sequence owns artwork and animation on its local clock. Asset paths are relative to the file that names them.
+
+## Review an edit
+
+With `n4` available on PATH, run these commands from this film folder. If `N4_BIN` names an absolute path to the executable, use that path in place of `n4`.
+
+```sh
+n4 validate .
+n4 inspect .
+review=$(mktemp -d)
+n4 render . --frames 0,24,47 --out "$review/frames"
+```
+
+Pick frames that show the changed timing or appearance. If the CLI is unavailable, review the same frames in the N4 viewer.

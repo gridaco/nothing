@@ -13,6 +13,8 @@ N4 builds from the repository root. This layout defines the ownership of each la
 | `hosts/sidecar/` | The persistent `n4-host` process and its wire protocol for Electron and windowless clients. |
 | `web/editor-kit/` | The reusable TypeScript package. Own the session client, timeline, preview, media picker, properties pane, drag-and-drop presentation, and Electron bindings. |
 | `python/` | The installable Python authoring SDK and its tests. Preserve the `n4` import. |
+| `templates/` | The blank film and project instructions bundled by `n4 init`. |
+| `skills/` | The source of project-local authoring skills included in new films. |
 | `examples/` | Copyable films with documented asset provenance. |
 | `fixtures/` | Shared test inputs grouped by format, with provenance and expected properties. |
 | `tools/` | Repository maintenance and checks spanning multiple hosts. |

@@ -4,6 +4,7 @@ Use this record to check whether an agent can finish a film task through public 
 
 | Workflow | Evidence |
 | --- | --- |
+| Start a blank film with local authoring guidance | `n4 init` creates the bundled [blank film](templates/blank/) with project instructions and the [N4 film skill](skills/n4-film/SKILL.md). |
 | Copy a project and find the frames to review | [Signal Atlas](examples/signal-atlas/AGENTS.md) documents the film, its files, and the frames that show each edit. |
 | Validate authored files before rendering | The CLI reports project errors. [Format tests](format/tests/) exercise authored input and [Python tests](python/tests/) exercise validated writes. |
 | Inspect and revise a live edit | The [headless editor](spec/editor-session.md) exposes selection, geometry, history, and saving. [CLI tests](engine/tests/editor_cli.rs) drive the session. |

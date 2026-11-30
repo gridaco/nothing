@@ -1,8 +1,8 @@
 # N4
 
-> N4 renders editable video projects. A film is a folder with a composition index, XML artwork, and local assets. Use Signal Atlas as a copyable starting point.
+> N4 renders editable video projects. A film is a folder with a composition index, XML artwork, and local assets.
 
-## Copy, edit, and review a film
+## Start, edit, and review a film
 
 Run these commands from a built or buildable N4 checkout on an Apple Silicon Mac. See the [setup](README.md#run-the-first-film) for dependencies.
 
@@ -10,28 +10,29 @@ Run these commands from a built or buildable N4 checkout on an Apple Silicon Mac
 just host-native
 export N4_BIN="$(pwd)/target/debug/n4"
 work=$(mktemp -d)
-cp -R examples/signal-atlas "$work/film"
+"$N4_BIN" init "$work/film"
 cd "$work/film"
 "$N4_BIN" validate .
 "$N4_BIN" inspect .
 ```
 
-Read the copied `AGENTS.md`. It identifies the editable layers, timing, and frames to check. Give the film a subject and a short sequence of beats, then edit its files. Use `composition.n4` for cuts, placements, camera cuts, and sound. Use the XML details for artwork and local keyframes.
+The generated film starts with one blank sequence. Its `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. For a worked example, copy `examples/signal-atlas` and read its `AGENTS.md`. Use `composition.n4` for cuts, placements, camera cuts, and sound. Use the XML details for artwork and local keyframes.
 
 A placement such as `[0,64) V1 survey` plays `survey.xml` for frames 0 through 63. The end is exclusive. A placement can also name a nested composition folder. Editing a shared detail changes every use. Duplicate the detail and retarget one placement for a change confined to that use. Asset paths are relative to the file that names them.
 
-Validate again after editing. Render the frames that prove the change and inspect the images before exporting. Use a fresh review directory for each pass.
+Validate again after editing. Choose frames that show the change and inspect the images before exporting. The frames below sample the starter shot. Use a fresh review directory for each pass.
 
 ```sh
 "$N4_BIN" validate .
 review=$(mktemp -d)
-"$N4_BIN" render . --frames 42,76,142 --out "$review/frames"
+"$N4_BIN" render . --frames 0,24,47 --out "$review/frames"
 "$N4_BIN" export . --out "$review/film.mp4"
 ```
 
 ## Reference
 
 - [Signal Atlas template and frame guide](examples/signal-atlas/README.md)
+- [Bundled blank template](templates/blank/)
 - [Timeline syntax and relative references](format/spec/project-format.md)
 - [Visual XML for artwork, cameras, masks, and animation](format/spec/sequence-xml.md)
 - [Python SDK for generated artwork and validated writes](python/README.md)

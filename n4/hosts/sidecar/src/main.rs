@@ -5,6 +5,7 @@ use n4_engine::{
     Frame, RevisionChange,
     editor::{EditorCommand, EditorError, EditorSession, Saving},
     host::{ThumbnailTicket, Viewer},
+    init_project,
     project_watch::ProjectWatch,
     transport::ExportJob,
 };
@@ -768,12 +769,17 @@ fn frame_pipe() -> Result<File> {
 }
 
 fn main() -> Result<()> {
-    let mut binary = frame_pipe()?;
     let mut args = std::env::args_os().skip(1);
+    let usage = "usage: n4-host [--editor [--manual-save]] <project> | n4-host --init <directory>";
+    let first = args.next().context(usage)?;
+    if first == "--init" {
+        let directory = PathBuf::from(args.next().context(usage)?);
+        ensure!(args.next().is_none(), "{usage}");
+        return init_project(&directory);
+    }
+    let mut binary = frame_pipe()?;
     // An editable session writes each edit as it is made. With
     // `--manual-save` it keeps a draft until a `save` request.
-    let usage = "usage: n4-host [--editor [--manual-save]] <project>";
-    let first = args.next().context(usage)?;
     let mut editable = (first == "--editor").then_some(Saving::Auto);
     let mut project = if editable.is_some() {
         args.next().context(usage)?

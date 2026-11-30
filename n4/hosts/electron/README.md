@@ -12,6 +12,10 @@ pnpm --version
 just viewer examples/signal-atlas --frame=42
 ```
 
+Run `just viewer` without a path to choose a project in the folder picker. Choose or pass an empty folder and confirm **Create Project** to open the bundled starter at frame 0. Cancelling leaves the folder as it was.
+
+The starter includes [alpha notes](../../templates/blank/alpha.txt) for checking films after a rebuild and migrating them case by case.
+
 If the version check fails with `ENOEXEC` while switching pnpm versions on macOS, check `command -v pnpm`. Put the directory containing the pinned npm installation ahead of any older pnpm on `PATH`, then verify the version again before running `just viewer`.
 
 | Task | Controls |
@@ -87,6 +91,7 @@ For window behavior, run `just host-build` first. From the repository root, run 
 
 | Area | Electron checks |
 | --- | --- |
+| Project startup | [Create and reopen](test/electron-project-init.cjs) covers the folder picker, an explicit path to an empty folder, cancellation and reopening an existing film. |
 | Focus, selection, timeline gestures | [Inspector](test/electron-inspector.cjs), [editor input](test/electron-editor.cjs), [clip moves and trims](test/electron-slide.cjs), [delete](test/electron-remove.cjs) |
 | Picture and properties | [Transform handles](test/electron-transform.cjs), [HUD continuity](test/electron-hud-continuity.cjs), [property fields](test/electron-properties.cjs), [keyframes](test/electron-keys.cjs), [canvas text and CJK composition](test/electron-text-edit.cjs) |
 | Media, save and window integration | [Media pane](test/electron-media.cjs), [external edits and autosave](test/electron-autosave.cjs), [export dialog](test/electron-export.cjs), [system appearance](test/electron-theme.cjs) |

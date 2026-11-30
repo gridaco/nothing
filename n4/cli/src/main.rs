@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
-use n4_engine::{AuthoringDocument, Engine, Project};
+use n4_engine::{AuthoringDocument, Engine, Project, init_project};
 use std::{
     fs,
     io::{BufRead, BufWriter, Read, Write},
@@ -16,6 +16,8 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Create a project from the bundled blank starter.
+    Init { directory: PathBuf },
     /// Print the accepted hierarchy, shared definitions and their authored keyframes.
     Inspect {
         project: PathBuf,
@@ -215,6 +217,11 @@ fn inspect_document(
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Init { directory } => {
+            init_project(&directory)?;
+            println!("Created N4 project at {}", directory.display());
+            Ok(())
+        }
         Command::Inspect {
             project,
             placement,

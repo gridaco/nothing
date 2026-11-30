@@ -10,6 +10,7 @@ use std::{
 
 mod composition;
 mod damage;
+mod init;
 mod rows;
 #[cfg(feature = "host-audio")]
 pub(crate) mod text_patch;
@@ -18,6 +19,7 @@ pub(crate) mod transform_patch;
 use crate::project_watch::InputOwner;
 pub(crate) use composition::{INDEX, normalize, relative};
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
+pub use init::init_project;
 pub(crate) use n4_format::xml::authored as artwork;
 pub use rows::{
     Lane, MovedPlacement, NewRow, PictureEdit, Side, index_extent, is_media, landing_track, lane,

@@ -358,6 +358,7 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - [ ] **Carry a handle gesture across a change from outside.** It ends with its move kept, and the pointer holds nothing until it is pressed again. A dragged number goes on.
   - [ ] **Say what changed outside, and let it be taken back.** The change shows in the picture and the timeline marks its frames. Nothing names the layer or the value, and an outside change is no step of history.
   - [x] **Open a local agent beside the film.** The Electron Assistant uses the film directory with Codex or Claude Code over ACP. [Smoke test](../../hosts/electron/test/electron-assistant.cjs)
+  - [x] **Start a film with local agent guidance.** The CLI and Electron create the same [blank starter](../../templates/blank/) and bundle the [film authoring skill](../../skills/n4-film/SKILL.md).
   - [ ] **Give the agent the selection and the playhead.** The Assistant currently takes typed messages in the open film directory.
   - [ ] **Retry an edit that met a file not yet read in.** It answers `outsideChange` and the person makes it again. The window is the fraction of a second the watch takes to see a write.
   - [ ] **Let a host ask for a session that keeps a draft.** The sidecar takes `--manual-save`. The kit has no option for it.

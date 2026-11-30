@@ -37,7 +37,8 @@ use std::sync::{
 pub use plan::{CameraSelection, FrameRequest, OverlayFrameRequest, VideoFrameRequest};
 pub use project::{
     AuthoringDocument, Background, Backplate, FrameRate, GraphicsPlacement, Lane, OccurrenceRanges,
-    OutputDamage, Project, ProjectDamage, RevisionChange, Shot, TimelineChange, Title, lane,
+    OutputDamage, Project, ProjectDamage, RevisionChange, Shot, TimelineChange, Title,
+    init_project, lane,
 };
 pub use render::path_trace::FinalCancel;
 

@@ -2,6 +2,8 @@
 
 A host opens one project per `n4-host` process. It can request playback and inspection, or pass `--editor` to enable the shared editor session. Electron and windowless clients use the same protocol. [Sidecar](../hosts/sidecar/src/main.rs) · [Typed client](../web/editor-kit/src/client/index.ts) · [Editor commands](editor-session.md)
 
+`n4-host --init <directory>` is a one-shot command for the desktop create flow. It writes the same bundled starter as `n4 init`, then exits. It needs no frame pipe and refuses to overwrite existing files. The host can open the new directory in a normal editor session after initialization succeeds.
+
 ## Control and pictures
 
 Send one JSON object per line on stdin with an unsigned integer `id` and an `op`. Each stdout reply echoes the ID and reports `ok`. A failure includes an `error` string and can include a structured `editorError`. Notifications can arrive between replies. Inspect with `{"id":1,"op":"inspect"}`. The reply includes `protocol: 6`, `sessionId` and `revision`. Revision numbers are scoped to a session.
