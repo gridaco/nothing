@@ -3,12 +3,12 @@
 > **Scannable status:** [STATUS.md](./STATUS.md) is the generated,
 > freshness-gated view of both corpora — the baked cells and the refusal
 > register in the compiler's own words
-> (`crates/websem/tests/capability_status.rs` regenerates and gates it).
+> (`n2/crates/websem/tests/capability_status.rs` regenerates and gates it).
 
 The Chromium-baked oracle corpus for the SVG engine of record — the path an
 `.svg` or `.html` source takes through one document, one cascade
-(`crates/csscascade`), one compiler (`crates/websem`), one resolved contract
-(`crates/rframe`) and one kernel (`crates/n0`).
+(`n2/crates/csscascade`), one compiler (`n2/crates/websem`), one resolved contract
+(`n2/crates/rframe`) and one kernel (`n2/crates/n0`).
 
 *Web-first* names the ratified amendment that path implements, not a phase of
 work: [docs/wg/consolidation/web-first.md](../../docs/wg/consolidation/web-first.md)
@@ -358,11 +358,11 @@ separates source membership from visible paint and records the bounded profile.
 | `svg-path-fill-rule-nonzero.svg` · `svg-path-fill-rule-evenodd.svg` · `svg-path-fill-rule-inherited.svg` | One self-intersecting star under each fill rule (core filled vs hollow), and the rule inherited from a `<g>` through the one cascade. |
 | `svg-path-two-subpaths.svg` · `svg-path-in-scaled-group.svg` | Two closed contours in one `d`, and a path carried by a group's `scale(2)`. |
 | `svg-path-draws-nothing.svg` | An empty `d` and a move-only contour: both admitted, both paint nothing, baked as proof rather than asserted. |
-| `html-webpage-mockup.html` | A webpage-*design* (header / hero / cards / footer) expressed as 27 inline-SVG rects; the brand purple cascades from the HTML `<style>` via `fill="currentColor"`. Guarded by `crates/websem/tests/webpage_mockup.rs`. Not a real HTML/CSS layout — the slice renders solid-fill shapes only. |
+| `html-webpage-mockup.html` | A webpage-*design* (header / hero / cards / footer) expressed as 27 inline-SVG rects; the brand purple cascades from the HTML `<style>` via `fill="currentColor"`. Guarded by `n2/crates/websem/tests/webpage_mockup.rs`. Not a real HTML/CSS layout — the slice renders solid-fill shapes only. |
 | `primitives.json` | Closed enumeration of every root HTML/SVG primitive, its grammar entry, dimensions, Chromium oracle, and (where its ideal raster is curved) its declared comparison tolerance. Adding an unlisted root input fails the test gate. |
 | `chromium/*.png` | One committed Chromium oracle per primitive, capturing the SVG-local raster at deviceScaleFactor=1. |
 | `oracle-bake.json` | Bake provenance (browser version + sha256 of the suite, sources, oracles, and bake script). |
-| `bake_chromium.ts` | Verifies existing oracle pixels and creates missing oracles; it never overwrites a differing baseline. Run: `pnpm -C packages/grida-reftest exec tsx "$(pwd)/fixtures/web-first/bake_chromium.ts"`. |
+| `bake_chromium.ts` | Verifies existing oracle pixels and creates missing oracles; it never overwrites a differing baseline. Run: `pnpm -C n2/packages/grida-reftest exec tsx "$(pwd)/fixtures/web-first/bake_chromium.ts"`. |
 | `pages/` | The target-only real-world page corpus. It is not a runnable reftest gate yet; see [`pages/README.md`](./pages/README.md). |
 | `unsupported/` | Inputs that deliberately have no pixels yet and must fail explicitly instead of being approximated; see [`unsupported/README.md`](./unsupported/README.md). |
 | `animation/` | The sampling corpus: animated documents with their static Base projections, baked at a paused Chromium timeline. It carries `svg-scene-cub` — a whole composition that exercises this rung ladder end to end, statically and at exact times; see [`animation/README.md`](./animation/README.md). |
@@ -370,7 +370,7 @@ separates source membership from visible paint and records the bounded profile.
 Exact expectation: every primitive's full RGBA raster matches its Chromium
 oracle with zero differing pixels. The gate also validates enumeration and
 provenance and double-runs both raw raster and PNG encoding (see
-`crates/websem/tests/reftest_oracle.rs`).
+`n2/crates/websem/tests/reftest_oracle.rs`).
 
 One class departs from that, and only by declaration: **native oval
 construction**. A filled ellipse reaches `SkCanvas::drawOval`; the clip cell
@@ -446,7 +446,7 @@ malformed-grammar and not-yet-consumed sizing class collected in
 `unsupported/` — refuse in both admissions:
 
 ```sh
-cargo run -p n0_cli --bin n0 -- \
+cargo run --manifest-path n2/Cargo.toml -p n0_cli --bin n0 -- \
   fixtures/web-first/svg-currentcolor-rect.svg /tmp/out.png 64x64
 ```
 
@@ -494,7 +494,7 @@ a shadow corpus. The pre-landing verification ritual is the saved
 `assertions-gate <new-absolute-output-directory>` runs its small actual-CLI pilot
 and fresh Chromium captures. `assertions-opacity-gate <new-absolute-output-directory>`
 runs seven described blur/pattern/radial rendering claims and two named-refusal
-claims from the ordinary-opacity rung. The [SVG assertion tool](../../packages/grida-reftest/svg-assertions/README.md)
+claims from the ordinary-opacity rung. The [SVG assertion tool](../../n2/packages/grida-reftest/svg-assertions/README.md)
 records each described claim, reference decision, both admissions and their
 diagnostics, independent exact image comparisons, and a discrete verdict. A
 verified refusal is not rendering support; unresolved or missing required

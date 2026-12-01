@@ -26,11 +26,11 @@ not). A row ticks only for its own section's index entry: an attribute
 spelling and its CSS property twin are separate rows, each ticked on its own
 docs-commit evidence. A rung's docs commit ticks its rows. **To *see* what is done, open
 [the visual corpus](../../../fixtures/web-first/STATUS.md)** — semantics live
-in [the statement of record](../../../crates/n0_cli/README.md), rung history
+in [the statement of record](../../../n2/crates/n0_cli/README.md), rung history
 in [the D-N register](./svg-engine-of-record.md), and no score is computed
 from this list (FLIP is unratified).
 
-The [SVG assertion harness](../../../packages/grida-reftest/svg-assertions/README.md)
+The [SVG assertion harness](../../../n2/packages/grida-reftest/svg-assertions/README.md)
 distinguishes described rendering assertions, named refusals, and unresolved
 observations. None of those individual results substitutes for this checklist's
 full-grammar tick rule.
@@ -697,7 +697,7 @@ excluded.
 > attributes. All three rows remain open: the other live blend values,
 > source/effect precision profiles, resource programs, animation and HTML
 > exterior-backdrop composition are not complete; `background-blend-mode` is
-> untouched. The [admitted slice](../../../crates/n0_cli/README.md) names the
+> untouched. The [admitted slice](../../../n2/crates/n0_cli/README.md) names the
 > boundaries, and the [B1 evidence](./svg-engine-of-record.md#b1-svg-group-blending)
 > records the measured split. Partial coverage is not a tick under
 > gridaco/nothing#81/#89/#90.

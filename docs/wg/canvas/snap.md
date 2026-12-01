@@ -31,7 +31,7 @@ system with its own agents and chrome:
 vector-edit feature).
 
 Snapping is **interpretation, not interaction**: the HUD emits raw
-gesture geometry and stays snap-blind ([hud.md](../../../crates/grida_editor/docs/hud.md), the one
+gesture geometry and stays snap-blind ([hud.md](../../../n2/crates/grida_editor/docs/hud.md), the one
 law); the host's interpretation module applies snapping between
 intent and mutation. It is gesture-time only — it shapes previewed
 and committed values and leaves no other trace in the document.
@@ -270,7 +270,7 @@ orchestration; `math2::measurement` is complete. The Rust canvas
 orchestration returns only `{translated, delta}` — it drops the
 hit-index detail guide chrome needs — so the reference editor owns
 its own orchestration at the axis level
-(`crates/grida_editor/src/snap.rs`), which is also where the TS
+(`n2/crates/grida_editor/src/snap.rs`), which is also where the TS
 `guide.plot` (snap result → guide geometry) translation and the space
 orchestration live (both-sides snap over the distribution projections
 plus the direction-aligned anchor filter; the reference combines a

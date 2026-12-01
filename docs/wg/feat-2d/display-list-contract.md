@@ -163,10 +163,10 @@ in-tree with gridaco/nothing#5).
 
 - Production engine (`main`): the retained layer tree, per-layer base
   record, mask groups, and effect surfaces in
-  [`crates/grida/src/painter/layer.rs`](../../../crates/grida/src/painter/layer.rs).
+  [`n2/crates/grida/src/painter/layer.rs`](../../../n2/crates/grida/src/painter/layer.rs).
 - v2 engine (see
   [gridaco/nothing#9](https://github.com/gridaco/nothing/issues/9)):
   the flat item stream, paired scope commands, and per-item world
   transforms in
-  [`crates/n0/src/drawlist.rs`](../../../crates/n0/src/drawlist.rs)
+  [`n2/crates/n0/src/drawlist.rs`](../../../n2/crates/n0/src/drawlist.rs)
   (promoted from the `model-v2-anchor` branch's `archive/model-v2/engine`).

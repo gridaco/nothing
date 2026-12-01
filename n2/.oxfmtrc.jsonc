@@ -1,0 +1,17 @@
+// https://oxc.rs/docs/guide/usage/formatter/config-file-reference.html
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "trailingComma": "es5",
+  "experimentalSortPackageJson": {
+    "sortScripts": true,
+  },
+  "ignorePatterns": [
+    "AGENTS.md",
+    "docs/",
+    "target/",
+    // Generated Emscripten glue and binaries.
+    "crates/grida-canvas-wasm/lib/bin/",
+    "crates/grida-canvas-wasm/dist/",
+  ],
+}

@@ -180,10 +180,10 @@ cross-frame replacement identity, or authorize parallel policies.
 ## The text-stage evidence
 
 The two-producer spike this finding required ran on 2026-08-05 as
-[`crates/n0/src/text_join_spike.rs`](../../../crates/n0/src/text_join_spike.rs)
+[`n2/crates/n0/src/text_join_spike.rs`](../../../n2/crates/n0/src/text_join_spike.rs)
 — in-tree and unit-test-only, like the vector spike, surviving as the witness
 behind the decision rather than as a proposal. The Web family's producer is
-[`crates/textlayout`](../../../crates/textlayout/src/lib.rs) at oracle v0
+[`n2/crates/textlayout`](../../../n2/crates/textlayout/src/lib.rs) at oracle v0
 (`textlayout` enters `n0` as a dev-dependency for this evidence alone, and the
 spike locks it out of the shipping graph); n0's producer is its Skia Paragraph
 oracle over its private font registry. Both were pushed at one spike-local

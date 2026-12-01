@@ -598,18 +598,18 @@ engines are cited by path in this repository (the v2 proof landed
 in-tree with gridaco/nothing#5).
 
 - Production engine (`main`): the paint vocabulary and color value in
-  [`crates/cg/src/types.rs`](../../../crates/cg/src/types.rs)
-  and [`crates/cg/src/color.rs`](../../../crates/cg/src/color.rs);
+  [`n2/crates/cg/src/types.rs`](../../../n2/crates/cg/src/types.rs)
+  and [`n2/crates/cg/src/color.rs`](../../../n2/crates/cg/src/color.rs);
   the archive schema [`gfbs/grida.fbs`](../../../gfbs/grida.fbs)
   (float color struct, gradient tables); the rounding archive decode in
-  [`crates/grida/src/io/io_grida_fbs.rs`](../../../crates/grida/src/io/io_grida_fbs.rs);
+  [`n2/crates/grida/src/io/io_grida_fbs.rs`](../../../n2/crates/grida/src/io/io_grida_fbs.rs);
   the truncating conversion and the dropped stop-opacity / focal-point
-  imports in [`crates/grida/src/import/html/mod.rs`](../../../crates/grida/src/import/html/mod.rs)
-  and [`crates/grida/src/import/svg/from_usvg.rs`](../../../crates/grida/src/import/svg/from_usvg.rs)
-  with [`crates/grida/src/import/svg/pack.rs`](../../../crates/grida/src/import/svg/pack.rs).
+  imports in [`n2/crates/grida/src/import/html/mod.rs`](../../../n2/crates/grida/src/import/html/mod.rs)
+  and [`n2/crates/grida/src/import/svg/from_usvg.rs`](../../../n2/crates/grida/src/import/svg/from_usvg.rs)
+  with [`n2/crates/grida/src/import/svg/pack.rs`](../../../n2/crates/grida/src/import/svg/pack.rs).
 - v2 engine (see
   [gridaco/nothing#9](https://github.com/gridaco/nothing/issues/9)):
   the packed color, paint variants, paint stack, and unified stroke
   application in
-  [`crates/n0-model/src/model.rs`](../../../crates/n0-model/src/model.rs)
+  [`n2/crates/n0-model/src/model.rs`](../../../n2/crates/n0-model/src/model.rs)
   (promoted from the `model-v2-anchor` branch's `archive/model-v2/anchor/lab`).

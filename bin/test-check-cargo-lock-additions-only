@@ -92,12 +92,19 @@ def lock(*packages: tuple[str, ...]) -> str:
 BASE_LOCK = lock(("widget", "1.0.0"), ("gizmo", "3.0.0"))
 
 
-def verdict(head_toml: str, head_lock: str, ledger: str | None) -> tuple[int, str]:
+def verdict(
+    head_toml: str,
+    head_lock: str,
+    ledger: str | None,
+    *,
+    base_workspace: str = "",
+    head_workspace: str = "",
+) -> tuple[int, str]:
     files = {
-        ("BASE", "Cargo.toml"): NO_CUT,
-        ("HEAD", "Cargo.toml"): head_toml,
-        ("BASE", "Cargo.lock"): BASE_LOCK,
-        ("HEAD", "Cargo.lock"): head_lock,
+        ("BASE", f"{base_workspace}Cargo.toml"): NO_CUT,
+        ("HEAD", f"{head_workspace}Cargo.toml"): head_toml,
+        ("BASE", f"{base_workspace}Cargo.lock"): BASE_LOCK,
+        ("HEAD", f"{head_workspace}Cargo.lock"): head_lock,
     }
     if ledger is not None:
         files[("HEAD", gate.LEDGER_PATH)] = ledger
@@ -219,9 +226,31 @@ def main() -> int:
             for line in output.splitlines():
                 print(f"       {line}")
 
+    relocation_cases = [
+        ("relocating the workspace does not add its existing crates again", 0, "", NO_CUT),
+        ("relocating does not hide a new crate or its dependency changes", 1, "", CRATE_CUT),
+        ("the gate still enforces dependency changes after relocation", 1, "n2/", CRATE_CUT),
+    ]
+    for name, expected, base_workspace, head_toml in relocation_cases:
+        code, output = verdict(
+            head_toml,
+            lock(("widget", "9.9.9")),
+            None,
+            base_workspace=base_workspace,
+            head_workspace="n2/",
+        )
+        ok = code == expected
+        failures += not ok
+        print(f"  {'ok  ' if ok else 'FAIL'} {name}")
+        if not ok:
+            print(f"       expected exit {expected}, got {code}")
+            for line in output.splitlines():
+                print(f"       {line}")
+
+    total = len(CASES) + len(relocation_cases)
     print(
         f"Cargo.lock gate controls: {'PASS' if not failures else 'FAIL'} "
-        f"({len(CASES) - failures}/{len(CASES)})"
+        f"({total - failures}/{total})"
     )
     return 1 if failures else 0
 

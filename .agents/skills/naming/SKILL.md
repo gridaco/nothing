@@ -106,7 +106,7 @@ This asymmetry is why the directory name and the published name
 `@grida/cg`: the long directory pays for browsability (the
 canvas family clusters in the file tree) where rename is cheap;
 the short scope pays for ergonomics where rename is expensive.
-The Rust side, by contrast, currently aligns — `crates/grida`
+The Rust side, by contrast, currently aligns — `n2/crates/grida`
 publishes as `grida` because the core crate is also the
 project's public namespace, and keeping the two in lockstep
 removes a name to remember. Two different trade-offs; pick per

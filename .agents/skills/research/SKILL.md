@@ -103,7 +103,7 @@ Write as if Grida did not exist. The reader is someone trying to understand the 
 Forbidden in research docs:
 
 - "Relevance to Grida" / "What we borrow" / "What we differ on" sections.
-- Citations of `crates/grida/...` or any in-repo file path.
+- Citations of `n2/crates/grida/...` or any in-repo file path.
 - "Plan for our implementation" / "Implementation checklist" sections.
 - Sentences using "we", "our renderer", "our codebase", or "our fix" for Grida-side work.
 - "This is the gap blocking N fixtures" intros, "TODO" lists, "where the fix lands" footers.
@@ -125,7 +125,7 @@ A neutral "the Rust binding for this Skia API is `skia_safe::FooBar`" is fine �
 
 Treat this as a required step — past drafts have repeatedly slipped Grida-side content into research, and it's cheapest to catch right before save:
 
-- [ ] Search for `Grida`, `grida`, `crates/grida`, `our `, `we `, `we'd`, `we have`, `we use`. Every match must justify itself — usually by being removed.
+- [ ] Search for `Grida`, `grida`, `n2/crates/grida`, `our `, `we `, `we'd`, `we have`, `we use`. Every match must justify itself — usually by being removed.
 - [ ] Skim for headings like "Relevance to ...", "What we borrow", "What we differ on", "Plan for ...", "Implementation checklist", "Where our code is wrong". Delete them.
 - [ ] Check the intro and conclusion. Framed around an upstream question, or around a Grida gap? Reframe to upstream.
 - [ ] Check "See also" / "References". Internal Grida paths there are a smell.

@@ -2,7 +2,7 @@
 name: io-svg
 description: >
   Guides work on SVG import into the Grida Canvas Rust engine (grida crate).
-  Covers crates/grida/src/import/svg/, the grida_dev svg-to-grida CLI, cross-boundary
+  Covers n2/crates/grida/src/import/svg/, the grida_dev svg-to-grida CLI, cross-boundary
   FBS codec tests (Rust encode → TS decode), SVG fixture authoring, and known SVG
   import limitations (text model, filters, transforms).
   Use when adding SVG feature support, fixing import bugs, authoring SVG test fixtures,
@@ -12,7 +12,7 @@ description: >
 
 # SVG I/O — Rust SVG Import Pipeline
 
-Crate: `crates/grida/src/import/svg/`
+Crate: `n2/crates/grida/src/import/svg/`
 
 ## When to Use This Skill
 
@@ -40,7 +40,7 @@ Crate: `crates/grida/src/import/svg/`
 **Cross-boundary status**: the TS-side codec test (`fbs-svg-cross-boundary.test.ts`,
 grida repo) was **retired at the engine split** — it reached across the repo seam
 and consumed Rust-generated artifacts from this repo's gitignored
-`fixtures/test-svg/.generated/`. Verification is now Rust-side (`cargo test -p grida`
+`fixtures/test-svg/.generated/`. Verification is now Rust-side (`cargo test --manifest-path n2/Cargo.toml -p grida`
 round-trips). If TS-decode coverage is ever wanted again, it must be re-plumbed
 deliberately (publishable artifact or in-repo wasm-decode test), not revived as-was.
 
@@ -50,11 +50,11 @@ deliberately (publishable artifact or in-repo wasm-decode test), not revived as-
 
 | Path                                                                | Role                                      |
 | ------------------------------------------------------------------- | ----------------------------------------- |
-| `crates/grida/src/import/svg/packed_scene.rs`                       | Core conversion: usvg nodes → Grida nodes |
-| `crates/grida/src/import/svg/pack.rs`                               | Packs converted nodes into scene document |
-| `crates/grida/src/import/svg/from_usvg.rs`                          | High-level entry: bytes → scene           |
-| `crates/grida/src/formats/svg/sanitize.rs`                          | Pre-processing / sanitization             |
-| `crates/grida_dev/src/main.rs`                                      | `svg-to-grida` subcommand                 |
+| `n2/crates/grida/src/import/svg/packed_scene.rs`                       | Core conversion: usvg nodes → Grida nodes |
+| `n2/crates/grida/src/import/svg/pack.rs`                               | Packs converted nodes into scene document |
+| `n2/crates/grida/src/import/svg/from_usvg.rs`                          | High-level entry: bytes → scene           |
+| `n2/crates/grida/src/formats/svg/sanitize.rs`                          | Pre-processing / sanitization             |
+| `n2/crates/grida_dev/src/main.rs`                                      | `svg-to-grida` subcommand                 |
 | `fixtures/test-svg/L0/`                                             | Committed SVG fixtures                    |
 | `fixtures/test-svg/.generated/`                                     | Gitignored, generated `.grida` outputs    |
 
@@ -64,7 +64,7 @@ deliberately (publishable artifact or in-repo wasm-decode test), not revived as-
 
 ### Orient before touching code
 
-1. Read `crates/grida/AGENTS.md` for crate conventions and commands.
+1. Read `n2/crates/grida/AGENTS.md` for crate conventions and commands.
 2. Read `docs/wg/feat-svg/text-import.md` before touching text conversion — the text model is intentionally limited and the design is documented there.
 3. Grep for the relevant element in `packed_scene.rs`.
 
@@ -78,7 +78,7 @@ deliberately (publishable artifact or in-repo wasm-decode test), not revived as-
 ### Generate `.grida` outputs from fixtures
 
 ```sh
-cargo run -p grida_dev -- svg-to-grida fixtures/test-svg/L0
+cargo run --manifest-path n2/Cargo.toml -p grida_dev -- svg-to-grida fixtures/test-svg/L0
 ```
 
 Outputs land in `fixtures/test-svg/.generated/` (gitignored).
@@ -86,26 +86,26 @@ Outputs land in `fixtures/test-svg/.generated/` (gitignored).
 For custom SVG files:
 
 ```sh
-cargo run -p grida_dev -- svg-to-grida path/to/svgs -r
+cargo run --manifest-path n2/Cargo.toml -p grida_dev -- svg-to-grida path/to/svgs -r
 ```
 
 ### Run SVG reftests
 
 ```sh
 # W3C SVG test suite (requires separate download — see docs/wg/feat-svg/testing.md)
-cargo run -p grida_dev --release -- reftest path/to/w3c-suite/
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- reftest path/to/w3c-suite/
 
 # resvg test suite
-cargo run -p grida_dev --release -- reftest path/to/resvg-test-suite/
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- reftest path/to/resvg-test-suite/
 ```
 
-See `crates/grida_dev/TESTING.md` for full reftest flags.
+See `n2/crates/grida_dev/TESTING.md` for full reftest flags.
 
 ### Rust tests for SVG
 
 ```sh
-cargo test -p grida
-cargo test -p grida svg        # filter to SVG tests only
+cargo test --manifest-path n2/Cargo.toml -p grida
+cargo test --manifest-path n2/Cargo.toml -p grida svg        # filter to SVG tests only
 ```
 
 ---
@@ -164,7 +164,7 @@ When fixing a codec bug in the SVG→`.grida` path:
 ## Verification After Changes
 
 ```sh
-cargo check -p grida --all-targets
-cargo test -p grida
-cargo run -p grida_dev -- svg-to-grida fixtures/test-svg/L0
+cargo check --manifest-path n2/Cargo.toml -p grida --all-targets
+cargo test --manifest-path n2/Cargo.toml -p grida
+cargo run --manifest-path n2/Cargo.toml -p grida_dev -- svg-to-grida fixtures/test-svg/L0
 ```

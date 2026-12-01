@@ -1,10 +1,6 @@
-# This Vercel project builds from www/ but consumes the root pnpm workspace and
-# docs/wg. Keep the Rust workspace and fixture corpora out of CLI deployments.
+# The website builds from www/ and reads the published working-group docs.
+# Keep other projects and fixture corpora out of CLI deployments.
 /*
 
-!.nvmrc
-!package.json
-!pnpm-lock.yaml
-!pnpm-workspace.yaml
 !docs
 !www

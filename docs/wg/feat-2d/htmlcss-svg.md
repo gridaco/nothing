@@ -13,8 +13,8 @@ tags:
 # htmlcss::svg — Design Study
 
 The structure-and-semantics study that informs the Skia-backed SVG
-renderer at `crates/htmlcss/src/svg/`. Companion to the module's
-`crates/htmlcss/src/svg/README.md`.
+renderer at `n2/crates/htmlcss/src/svg/`. Companion to the module's
+`n2/crates/htmlcss/src/svg/README.md`.
 
 The renderer's lineage is **Blink** (Chromium). usvg and resvg are
 secondary references — usvg as a parse-time normalization model, resvg
@@ -325,10 +325,10 @@ through `htmlcss::ImageProvider`.
 
 Two wiring changes (not yet in place — happen as features land):
 
-1. `htmlcss::render_svg` (`crates/htmlcss/src/lib.rs`)
+1. `htmlcss::render_svg` (`n2/crates/htmlcss/src/lib.rs`)
    becomes a thin wrapper around `htmlcss::svg::render_to_picture`. The
    `skia_safe::svg::Dom` call is removed.
-2. `htmlcss::paint::paint_inline_svg` (`crates/htmlcss/src/paint.rs`)
+2. `htmlcss::paint::paint_inline_svg` (`n2/crates/htmlcss/src/paint.rs`)
    becomes a wrapper around `htmlcss::svg::render_into`. The
    `skia_safe::svg::Dom` call is removed.
 
@@ -344,8 +344,8 @@ what `render_into` consumes. `ReplacedContent::svg_xml` stays.
   The pipeline is designed holistically; features fill it in.
 - Animation, scripting, hit-testing, accessibility surfaces. Documented
   as non-goals in the module README.
-- A change to `crates/grida/src/import/svg/`
-  or `crates/grida/src/formats/svg/`.
+- A change to `n2/crates/grida/src/import/svg/`
+  or `n2/crates/grida/src/formats/svg/`.
   Different role, different consumer; they continue to use usvg.
 
 ---
@@ -447,12 +447,12 @@ arrays (acceptable simplicity; revisit if profiling demands).
 
 ## References
 
-- Module: `crates/htmlcss/src/svg/`
-- Module README: `crates/htmlcss/src/svg/README.md`
+- Module: `n2/crates/htmlcss/src/svg/`
+- Module README: `n2/crates/htmlcss/src/svg/README.md`
 - Chromium SVG research: [`docs/wg/research/chromium/svg/`](../research/chromium/svg/)
 - Cross-engine compare: [`docs/wg/research/chromium/svg/comparison.md`](../research/chromium/svg/comparison.md)
 - Reftest corpus: `fixtures/local/resvg-test-suite/` (1,679 SVGs)
-- Reftest runner: `crates/grida_dev/src/reftest/`
+- Reftest runner: `n2/crates/grida_dev/src/reftest/`
 - Feature loop: `.agents/skills/dev-render-htmlcss-feature/SKILL.md`
 - Reftest gate: `.agents/skills/render-reftest/SKILL.md`
 - resvg upstream: [github.com/linebender/resvg](https://github.com/linebender/resvg)

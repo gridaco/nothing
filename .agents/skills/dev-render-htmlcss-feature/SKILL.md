@@ -15,7 +15,7 @@ over `/research`, `/fixtures`, and `/render-reftest` — those auto-trigger
 on their own for narrower work.
 
 **Sibling skill.** For features in the SVG path
-(`crates/htmlcss/src/svg/`, `resvg-test-suite` corpus,
+(`n2/crates/htmlcss/src/svg/`, `resvg-test-suite` corpus,
 multi-oracle scoring against expected.png + baked Chrome PNG), use
 [`dev-render-htmlcss-svg-feature`](../dev-render-htmlcss-svg-feature/SKILL.md)
 instead. Same five-phase shape, different tooling.
@@ -50,7 +50,7 @@ coincidentally-correctly but by the wrong path?
 
 **Actions.**
 
-- Scan `crates/htmlcss/src/` for the property name in
+- Scan `n2/crates/htmlcss/src/` for the property name in
   stylo enum mapping, paint emit, layout feed. A property can be
   parsed-but-dropped, emitted-but-wrong, or unhandled — each has a
   different fix shape.
@@ -147,7 +147,7 @@ the suite config is wrong and the score will be zero.
 ### 4. Implement — "what code change realizes the behavior?"
 
 **Question.** What is the minimum set of edits in
-`crates/htmlcss/src/` to make the fixture match?
+`n2/crates/htmlcss/src/` to make the fixture match?
 
 **Actions.**
 
@@ -172,7 +172,7 @@ the suite config is wrong and the score will be zero.
   behavior change, written in spec terms, not implementation
   terms.
 
-**Exit when.** `cargo check -p grida` is clean, existing tests pass,
+**Exit when.** `cargo check --manifest-path n2/Cargo.toml -p grida` is clean, existing tests pass,
 and the fixture renders through `grida_wpt render --suite` without
 error. Similarity score is measured in phase 5 — do not gate on
 it here.
@@ -187,7 +187,7 @@ in the change:
 
 1. Render expecteds (Playwright Chromium) into
    `target/refbrowser/<suite>/expected`.
-2. Render actuals (`cargo run -p grida_wpt -- render --suite …
+2. Render actuals (`cargo run --manifest-path n2/Cargo.toml -p grida_wpt -- render --suite …
 --out-dir target/refbrowser/<suite>/actual`).
 3. Diff with `@grida/reftest`, threshold 0 (the strict default).
 4. Read similarity against the suite's `gate.floor`.
@@ -232,7 +232,7 @@ pick up, and no context is lost. The durable artifacts:
 | Audit     | Current-state note, priority bucket                      | PR description / task prompt                           |
 | Ground    | Research note (spec + engine cross-ref)                  | PR description or `docs/wg/feat-2d/`                   |
 | Fixture   | `.html` fixture(s), suite entries, viewport measurement  | `fixtures/test-html/L0/`, `fixtures/test-html/suites/` |
-| Implement | Code change, data tests, behavior summary                | `crates/htmlcss/src/`                                  |
+| Implement | Code change, data tests, behavior summary                | `n2/crates/htmlcss/src/`                                  |
 | Verify    | Before/after scores, diff PNG review, divergence surface | PR description                                         |
 
 If a phase's artifact is missing, the phase isn't done — even if

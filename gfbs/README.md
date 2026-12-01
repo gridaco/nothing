@@ -56,14 +56,14 @@ python3 bin/activate-flatc -- --rust -o /tmp/grida-fbs-gen/rust gfbs/grida.fbs
 
 > Generated code — where it lives post-split:
 >
-> - **Rust (this repo)**: `crates/grida/src/io/generated/grida.rs` — **committed**; CI asserts freshness (`.github/workflows/check-generated-fbs.yml`). Changes to it are expected in PRs that modify `grida.fbs`.
+> - **Rust (this repo)**: `n2/crates/grida/src/io/generated/grida.rs` — **committed**; CI asserts freshness (`.github/workflows/check-generated-fbs.yml`). Changes to it are expected in PRs that modify `grida.fbs`.
 > - **TypeScript (gridaco/grida)**: the product repo holds a **frozen tombstone** of the TS bindings (`packages/grida-format/src`, generator severed at the split) — it follows schema changes only by a deliberate re-snapshot there.
 >
 > **Contributor workflow**: after editing `grida.fbs`, regenerate and commit the Rust bindings:
 >
 > ```sh
-> python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated gfbs/grida.fbs \
->   && mv crates/grida/src/io/generated/grida_generated.rs crates/grida/src/io/generated/grida.rs
+> python3 bin/activate-flatc -- --rust -o n2/crates/grida/src/io/generated gfbs/grida.fbs \
+>   && mv n2/crates/grida/src/io/generated/grida_generated.rs n2/crates/grida/src/io/generated/grida.rs
 > ```
 
 ## Format & Import Mapping Docs

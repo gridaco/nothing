@@ -4,34 +4,36 @@
 set shell := ["bash", "-cu"]
 
 # Node env for the Playwright-side scripts (the pinned Chromium lives in
-# packages/grida-reftest's workspace; that package's scoring machinery is
+# n2/packages/grida-reftest's workspace; that package's scoring machinery is
 # legacy-engine estate the loop never touches). nvm is sourced only where it
 # exists — a machine with pnpm already on PATH needs nothing.
 node_env := 'export NVM_DIR="$HOME/.nvm"; { [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"; } || true;'
 cargo_env := 'export PATH="$HOME/.cargo/bin:$PATH";'
+engine_dir := justfile_directory() / "../../n2"
+reftest_dir := engine_dir / "packages/grida-reftest"
 
 # Bake/verify all committed oracles: creates missing, refuses drift.
 bake:
-    {{node_env}} pnpm -C {{justfile_directory()}}/../../packages/grida-reftest exec tsx {{justfile_directory()}}/bake_chromium.ts
+    {{node_env}} pnpm -C "{{reftest_dir}}" exec tsx {{justfile_directory()}}/bake_chromium.ts
 
 # Run a scratch probe script (author it against probe_harness.ts; never commit it).
 probe file:
-    {{node_env}} pnpm -C {{justfile_directory()}}/../../packages/grida-reftest exec tsx {{file}}
+    {{node_env}} pnpm -C "{{reftest_dir}}" exec tsx {{file}}
 
 # Bake/verify the dedicated deterministic-font text suite. Text is kept out of
 # the primitive root by the ratified corpus-growth law.
 text-bake:
-    {{node_env}} pnpm -C {{justfile_directory()}}/../../packages/grida-reftest exec tsx {{justfile_directory()}}/text/bake_chromium.ts
+    {{node_env}} pnpm -C "{{reftest_dir}}" exec tsx {{justfile_directory()}}/text/bake_chromium.ts
 
 # Bake/verify real-font artifact geometry through Chromium's SVG text DOM
 # measurement APIs. These JSON oracles make no browser-pixel claim.
 text-geometry-bake:
-    {{node_env}} pnpm -C {{justfile_directory()}}/../../packages/grida-reftest exec tsx {{justfile_directory()}}/text/geometry/bake_chromium.ts
+    {{node_env}} pnpm -C "{{reftest_dir}}" exec tsx {{justfile_directory()}}/text/geometry/bake_chromium.ts
 
 # The exact declared-font text gate through websem → rframe → n0.
 text-gate:
-    {{cargo_env}} cargo test -p websem --test svg_text
-    {{cargo_env}} cargo test -p websem --test svg_text_geometry
+    {{cargo_env}} cd "{{engine_dir}}" && cargo test -p websem --test svg_text
+    {{cargo_env}} cd "{{engine_dir}}" && cargo test -p websem --test svg_text_geometry
 
 # Register one deterministic-font text cell without overwriting any source or
 # oracle. The default text canvas is 100x100.
@@ -46,14 +48,14 @@ text-geometry-add id source facts:
 # are byte-exact except where their declared tolerance blocks carry measured
 # bounds; the dedicated text suite is exact-byte only.
 gate:
-    {{cargo_env}} cargo test -p websem --test reftest_oracle
-    {{cargo_env}} cargo test -p websem --test svg_text
-    {{cargo_env}} cargo test -p websem --test svg_text_geometry
-    {{cargo_env}} cargo test -p websem --test unsupported_corpus
+    {{cargo_env}} cd "{{engine_dir}}" && cargo test -p websem --test reftest_oracle
+    {{cargo_env}} cd "{{engine_dir}}" && cargo test -p websem --test svg_text
+    {{cargo_env}} cd "{{engine_dir}}" && cargo test -p websem --test svg_text_geometry
+    {{cargo_env}} cd "{{engine_dir}}" && cargo test -p websem --test unsupported_corpus
 
 # Regenerate STATUS.md and its freshness gate.
 status:
-    {{cargo_env}} UPDATE_CAPABILITY_STATUS=1 cargo test -p websem --test capability_status
+    {{cargo_env}} cd "{{engine_dir}}" && UPDATE_CAPABILITY_STATUS=1 cargo test -p websem --test capability_status
 
 # Register a new 64x64 cell (fixture + sorted manifest entry). The optional
 # entry is `standalone-svg` or `html-inline-svg`.
@@ -62,14 +64,14 @@ add id source entry="standalone-svg":
 
 # Assertion-tool contracts and deliberately failing synthetic controls; no scores.
 assertions-test:
-    {{node_env}} pnpm -C {{justfile_directory()}}/../../packages/grida-reftest exec tsc --noEmit -p svg-assertions/tsconfig.json
-    {{node_env}} pnpm -C {{justfile_directory()}}/../../packages/grida-reftest exec vitest run svg-assertions --passWithNoTests=false
+    {{node_env}} pnpm -C "{{reftest_dir}}" exec tsc --noEmit -p svg-assertions/tsconfig.json
+    {{node_env}} pnpm -C "{{reftest_dir}}" exec vitest run svg-assertions --passWithNoTests=false
 
 # Actual CLI pilot + fresh pinned Chromium, with a new absolute output directory.
 # This supplements, and does not replace, the existing full fixture gate.
 assertions-gate out:
-    {{node_env}} {{cargo_env}} pnpm -C {{justfile_directory()}}/../../packages/grida-reftest exec tsx {{justfile_directory()}}/../../packages/grida-reftest/svg-assertions/cli.ts --manifest {{justfile_directory()}}/../../packages/grida-reftest/svg-assertions/pilot.json --out "{{out}}"
+    {{node_env}} {{cargo_env}} pnpm -C "{{reftest_dir}}" exec tsx {{reftest_dir}}/svg-assertions/cli.ts --manifest {{reftest_dir}}/svg-assertions/pilot.json --out "{{out}}"
 
 # Ordinary-opacity precision claims and named boundaries through the actual CLI.
 assertions-opacity-gate out:
-    {{node_env}} {{cargo_env}} pnpm -C {{justfile_directory()}}/../../packages/grida-reftest exec tsx {{justfile_directory()}}/../../packages/grida-reftest/svg-assertions/cli.ts --manifest {{justfile_directory()}}/../../packages/grida-reftest/svg-assertions/opacity-source.json --out "{{out}}"
+    {{node_env}} {{cargo_env}} pnpm -C "{{reftest_dir}}" exec tsx {{reftest_dir}}/svg-assertions/cli.ts --manifest {{reftest_dir}}/svg-assertions/opacity-source.json --out "{{out}}"

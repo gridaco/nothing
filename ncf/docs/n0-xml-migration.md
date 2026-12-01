@@ -6,13 +6,13 @@ New authored scenes use the Level 1 `.nothing` vocabulary and a `scene` root. Th
 
 | Consumer | What it exercises |
 | --- | --- |
-| [Model parser and writer](../../crates/n0-model/src/n0_xml.rs) | Draft 0 parsing, canonical writing, renderability checks and round trips through the model. |
-| [Source linker](../../crates/n0-model/src/n0_xml_source.rs) | Version 1–4 component linkage, scalar arguments, slots, source-relative resource resolution and durable source identities. |
-| [Native PNG proof](../../crates/n0/src/bin/n0_xml_render.rs) | Filesystem ingestion, source linking, resource loading and native rendering through the ordinary frame entry. |
-| [Effective values demo](../../crates/n0/src/bin/effective_values_demo.rs) | Compiles an authored component occurrence into an engine property target. |
-| [Native render tests](../../crates/n0/tests/n0_xml_examples.rs) and [model format tests](../../crates/n0-model/tests/n0_xml_suite.rs) | Exercise the original XML documents, round trips, resource handling and rendering. |
+| [Model parser and writer](../../n2/crates/n0-model/src/n0_xml.rs) | Draft 0 parsing, canonical writing, renderability checks and round trips through the model. |
+| [Source linker](../../n2/crates/n0-model/src/n0_xml_source.rs) | Version 1–4 component linkage, scalar arguments, slots, source-relative resource resolution and durable source identities. |
+| [Native PNG proof](../../n2/crates/n0/src/bin/n0_xml_render.rs) | Filesystem ingestion, source linking, resource loading and native rendering through the ordinary frame entry. |
+| [Effective values demo](../../n2/crates/n0/src/bin/effective_values_demo.rs) | Compiles an authored component occurrence into an engine property target. |
+| [Native render tests](../../n2/crates/n0/tests/n0_xml_examples.rs) and [model format tests](../../n2/crates/n0-model/tests/n0_xml_suite.rs) | Exercise the original XML documents, round trips, resource handling and rendering. |
 
-The public Web-oriented `n0` command accepts SVG and HTML inputs. Its format dispatch is independent of the XML proof. For the authored scene draft, `ncf-preview` samples Level 1 scenes to standalone SVG. [File command](../../crates/n0_cli/README.md) · [NCF preview](../tools/ncf-preview/README.md)
+The public Web-oriented `n0` command accepts SVG and HTML inputs. Its format dispatch is independent of the XML proof. For the authored scene draft, `ncf-preview` samples Level 1 scenes to standalone SVG. [File command](../../n2/crates/n0_cli/README.md) · [NCF preview](../tools/ncf-preview/README.md)
 
 ## Fixture provenance
 

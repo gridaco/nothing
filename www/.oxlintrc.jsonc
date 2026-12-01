@@ -1,4 +1,30 @@
 {
-  "extends": ["../.oxlintrc.jsonc"],
-  "plugins": ["nextjs"],
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc",
+    "react",
+    "react-perf",
+    "import",
+    "nextjs",
+    "vitest",
+  ],
+  "categories": {
+    "correctness": "error",
+  },
+  "rules": {
+    "no-namespace": "off",
+    "no-explicit-any": "error",
+    "no-import-type-side-effects": "error",
+    "no-var": "error",
+    "vitest/warn-todo": "warn",
+  },
+  "env": {
+    "builtin": true,
+    "browser": true,
+    "node": true,
+    "es2024": true,
+  },
+  "ignorePatterns": [".source/", ".next/"],
 }

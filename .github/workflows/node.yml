@@ -1,26 +1,28 @@
-name: node
+name: website
 
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths:
+      - ".github/workflows/node.yml"
+      - ".vercelignore"
+      - "docs/wg/**"
+      - "www/**"
   pull_request:
     paths:
       - ".github/workflows/node.yml"
-      - ".nvmrc"
-      - ".oxfmtrc.jsonc"
-      - ".oxlintrc.jsonc"
+      - ".vercelignore"
       - "docs/wg/**"
-      - "package.json"
-      - "packages/grida-reftest/**"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
       - "www/**"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: www
 
 jobs:
   build:
@@ -32,12 +34,15 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
+        with:
+          package_json_file: www/package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version-file: www/.nvmrc
           cache: pnpm
+          cache-dependency-path: www/pnpm-lock.yaml
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -49,16 +54,7 @@ jobs:
         run: pnpm exec oxlint --deny-warnings
 
       - name: Type-check website
-        run: pnpm --filter www types:check
+        run: pnpm types:check
 
       - name: Build website
-        run: pnpm --filter www build
-
-      - name: Type-check reftest
-        run: pnpm --filter @grida/reftest typecheck
-
-      - name: Build reftest
-        run: pnpm --filter @grida/reftest build
-
-      - name: Test reftest
-        run: pnpm --filter @grida/reftest test
+        run: pnpm build

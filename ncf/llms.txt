@@ -141,7 +141,7 @@ To study these owners together, edit one panel and a caption in the [moving card
 
 ## Working references
 
-Preview a timed scene from the repo root with `cargo run -p ncf-preview -- path/to/scene.nothing --frame 24 -o target/preview.svg`. Use `--time 1/3s` for an exact time. [Supported preview operations](tools/ncf-preview/README.md)
+Preview a timed scene from the repo root with `cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- path/to/scene.nothing --frame 24 -o ncf/target/preview.svg`. Use `--time 1/3s` for an exact time. [Supported preview operations](tools/ncf-preview/README.md)
 
 The specification defines authoring behavior. The expanded single-file reference is deferred. [Canonical specimen](examples/canonical-draft.nothing) · [llms-full.txt](llms-full.txt)
 

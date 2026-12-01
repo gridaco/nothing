@@ -7,6 +7,10 @@ on:
       - main
   pull_request:
 
+defaults:
+  run:
+    working-directory: n2
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -28,6 +32,7 @@ jobs:
 
       - name: Resolve revisions and engine scope
         id: refs
+        working-directory: .
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -44,26 +49,25 @@ jobs:
             base=$(git rev-parse HEAD^)
           fi
 
+          scope_base="$base"
+          if [[ "$EVENT_NAME" == pull_request ]]; then
+            scope_base=$(git merge-base "$base" "$head")
+          fi
+
           engine=false
-          if ! git diff --quiet "$base" "$head" -- \
-            .github/workflows \
+          if [[ "$EVENT_NAME" == workflow_dispatch ]] || ! git diff --quiet "$scope_base" "$head" -- \
+            .github/workflows/consolidation-gates.yml \
             .gitmodules \
             bin/check-cargo-lock-additions-only \
+            bin/test-check-cargo-lock-additions-only \
             bin/check-legacy-pixel-sweep \
-            Cargo.lock \
-            Cargo.toml \
-            rust-toolchain.toml \
-            crates \
+            bin/check-fixtures \
+            docs/wg/consolidation/lock-graph-changes.toml \
+            docs/wg/consolidation/paint-vocabulary-gap.md \
+            n2 \
             fixtures \
-            packages/grida-reftest/svg-assertions \
-            packages/grida-reftest/package.json \
-            packages/grida-reftest/tsconfig.json \
-            packages/grida-reftest/vitest.config.ts \
-            package.json \
-            pnpm-lock.yaml \
-            pnpm-workspace.yaml \
-            .nvmrc \
-            third_party; then
+            third_party/externals/fixtures \
+            third_party/usvg; then
             engine=true
           fi
 
@@ -74,6 +78,7 @@ jobs:
   lock_additions_only:
     name: Cargo.lock additions only
     needs: scope
+    if: needs.scope.outputs.engine == 'true'
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout head revision
@@ -83,9 +88,11 @@ jobs:
           ref: ${{ needs.scope.outputs.head }}
 
       - name: Check the gate still refuses what it must
+        working-directory: .
         run: python3 bin/test-check-cargo-lock-additions-only
 
       - name: Gate workspace crate cuts
+        working-directory: .
         run: >-
           python3 bin/check-cargo-lock-additions-only
           "${{ needs.scope.outputs.base }}"
@@ -108,6 +115,7 @@ jobs:
           ref: ${{ needs.scope.outputs.head }}
 
       - name: Set up shared fixtures
+        working-directory: .
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
@@ -150,6 +158,7 @@ jobs:
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
+          workspaces: n2 -> target
           shared-key: consolidation-seams
           # Seed a cache containing the new dev-profile CLI build, not only
           # the prior test-profile artifacts restored by the old immutable key.
@@ -182,12 +191,15 @@ jobs:
 
       - name: Setup pnpm for the SVG assertion pilot
         uses: pnpm/action-setup@v4
+        with:
+          package_json_file: n2/package.json
 
       - name: Setup Node for the SVG assertion pilot
         uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version-file: n2/.nvmrc
           cache: pnpm
+          cache-dependency-path: n2/pnpm-lock.yaml
 
       - name: Install the pinned assertion-tool dependencies and Chromium
         run: |
@@ -202,10 +214,10 @@ jobs:
           pnpm -C packages/grida-reftest exec tsc --noEmit -p svg-assertions/tsconfig.json
           pnpm -C packages/grida-reftest exec vitest run svg-assertions --passWithNoTests=false
           pnpm -C packages/grida-reftest exec tsx svg-assertions/cli.ts \
-            --manifest "$GITHUB_WORKSPACE/packages/grida-reftest/svg-assertions/pilot.json" \
+            --manifest "$GITHUB_WORKSPACE/n2/packages/grida-reftest/svg-assertions/pilot.json" \
             --out "$RUNNER_TEMP/$SVG_ASSERTION_DIR" --obligation engine
           pnpm -C packages/grida-reftest exec tsx svg-assertions/cli.ts \
-            --manifest "$GITHUB_WORKSPACE/packages/grida-reftest/svg-assertions/opacity-source.json" \
+            --manifest "$GITHUB_WORKSPACE/n2/packages/grida-reftest/svg-assertions/opacity-source.json" \
             --out "$RUNNER_TEMP/$SVG_ASSERTION_DIR/opacity-source" --obligation engine
 
       - name: Upload SVG assertion observations
@@ -232,6 +244,7 @@ jobs:
           lfs: true
           ref: ${{ needs.scope.outputs.head }}
       - name: Set up shared fixtures
+        working-directory: .
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
@@ -240,13 +253,17 @@ jobs:
           toolchain: 1.92.0
       - uses: Swatinem/rust-cache@v2
         with:
+          workspaces: n2 -> target
           shared-key: svg-arm-capture
           cache-on-failure: true
       - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: n2/package.json
       - uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version-file: n2/.nvmrc
           cache: pnpm
+          cache-dependency-path: n2/pnpm-lock.yaml
       - name: Install capture and build dependencies
         run: |
           brew install ninja
@@ -255,10 +272,10 @@ jobs:
       - name: Require canonical reproduction and ARM engine pixels
         run: |
           pnpm -C packages/grida-reftest exec tsx svg-assertions/cli.ts \
-            --manifest "$GITHUB_WORKSPACE/packages/grida-reftest/svg-assertions/pilot.json" \
+            --manifest "$GITHUB_WORKSPACE/n2/packages/grida-reftest/svg-assertions/pilot.json" \
             --out "$RUNNER_TEMP/svg-arm-capture"
           pnpm -C packages/grida-reftest exec tsx svg-assertions/cli.ts \
-            --manifest "$GITHUB_WORKSPACE/packages/grida-reftest/svg-assertions/opacity-source.json" \
+            --manifest "$GITHUB_WORKSPACE/n2/packages/grida-reftest/svg-assertions/opacity-source.json" \
             --out "$RUNNER_TEMP/svg-arm-capture/opacity-source"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -319,12 +336,14 @@ jobs:
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
+          workspaces: n2 -> target
           shared-key: consolidation-pixels
           cache-all-crates: true
           cache-workspace-crates: true
           cache-on-failure: true
 
       - name: A/B the declared 65-fixture subset
+        working-directory: .
         env:
           FORCE_SKIA_BINARIES_DOWNLOAD: "1"
         run: >-
@@ -352,6 +371,7 @@ jobs:
           ref: ${{ needs.scope.outputs.head }}
 
       - name: Set up shared fixtures
+        working-directory: .
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
@@ -394,6 +414,7 @@ jobs:
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
+          workspaces: n2 -> target
           shared-key: consolidation-n0-release
           cache-all-crates: true
           cache-workspace-crates: true
@@ -424,8 +445,8 @@ jobs:
         with:
           name: n0-gate-baseline-candidate-${{ github.run_id }}
           path: |
-            crates/n0/rig/baselines.json
-            crates/n0_dev/shots/*.png
+            n2/crates/n0/rig/baselines.json
+            n2/crates/n0_dev/shots/*.png
           if-no-files-found: error
           retention-days: 7
 
@@ -448,6 +469,7 @@ jobs:
           ref: ${{ needs.scope.outputs.head }}
 
       - name: Set up shared fixtures
+        working-directory: .
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
@@ -490,6 +512,7 @@ jobs:
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
+          workspaces: n2 -> target
           shared-key: consolidation-scoreboard-v0
           cache-all-crates: true
           cache-workspace-crates: true
@@ -516,6 +539,7 @@ jobs:
     steps:
       - name: Require every applicable consolidation gate
         env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
           ENGINE_SCOPE: ${{ needs.scope.outputs.engine }}
           LOCK_RESULT: ${{ needs.lock_additions_only.result }}
           SEAM_RESULT: ${{ needs.seam_architecture.result }}
@@ -524,11 +548,12 @@ jobs:
           N0_RESULT: ${{ needs.n0_gate.result }}
           SCOREBOARD_RESULT: ${{ needs.scoreboard_shape.result }}
         run: |
-          if [[ "$LOCK_RESULT" != success ]]; then
+          if [[ "$SCOPE_RESULT" != success ]]; then
             exit 1
           fi
           if [[ "$ENGINE_SCOPE" == true ]] && \
-             [[ "$SEAM_RESULT" != success || \
+             [[ "$LOCK_RESULT" != success || \
+                "$SEAM_RESULT" != success || \
                 "$REFERENCE_RESULT" != success || \
                 "$PIXEL_RESULT" != success || \
                 "$N0_RESULT" != success || \

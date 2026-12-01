@@ -192,7 +192,7 @@ font identity. Applied to the engine of record:
 - A render's fonts are **declared inputs pinned by content hash**, and the
   hash is executable, not documentation. Proposed n0_cli surface: a
   repeatable, hash-bearing `--font FAMILY=PATH@sha256:HEX` (exact grammar
-  owned by [the statement of record](../../../crates/n0_cli/README.md) when
+  owned by [the statement of record](../../../n2/crates/n0_cli/README.md) when
   text-1 lands); the host verifies the loaded bytes against the declared
   digest and refuses — typed, before any pixel — on mismatch, so a swapped
   file can never silently re-bake.

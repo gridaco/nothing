@@ -1,16 +1,25 @@
 name: Check NCF vocabulary
 on:
-  pull_request:
-    paths:
-      - 'ncf/**'
-      - '.github/workflows/check-ncf-vocabulary.yml'
-      - 'third_party/externals/fixtures'
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'ncf/**'
-      - '.github/workflows/check-ncf-vocabulary.yml'
-      - 'third_party/externals/fixtures'
+      - "ncf/**"
+      - ".github/workflows/check-ncf-vocabulary.yml"
+      - ".gitmodules"
+      - "third_party/externals/fixtures"
+      - "bin/check-fixtures"
+      - "fixtures/fonts"
+      - "fixtures/images/**"
+  pull_request:
+    paths:
+      - "ncf/**"
+      - ".github/workflows/check-ncf-vocabulary.yml"
+      - ".gitmodules"
+      - "third_party/externals/fixtures"
+      - "bin/check-fixtures"
+      - "fixtures/fonts"
+      - "fixtures/images/**"
 
 jobs:
   vocabulary:
@@ -24,5 +33,7 @@ jobs:
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
       - run: cargo test --locked -p ncf-preview
+        working-directory: ncf
       - run: cargo build --locked -p ncf-preview
-      - run: python3 ncf/conformance/check_attached_drawables.py target/debug/ncf-preview
+        working-directory: ncf
+      - run: python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview

@@ -5,7 +5,10 @@
   "scripts": {
     "build": "next build",
     "dev": "next dev",
-    "lint": "oxlint .",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint --deny-warnings",
+    "lint:fix": "oxlint --fix",
     "postinstall": "fumadocs-mdx",
     "start": "next start",
     "types:check": "fumadocs-mdx && next typegen && tsc --noEmit"
@@ -26,8 +29,15 @@
     "@types/node": "catalog:",
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
+    "oxfmt": "^0.59.0",
+    "oxlint": "^1.74.0",
     "postcss": "^8.5.17",
     "tailwindcss": "^4.3.2",
     "typescript": "catalog:"
-  }
+  },
+  "engines": {
+    "node": ">=24.11.0",
+    "pnpm": ">=11.0.0"
+  },
+  "packageManager": "pnpm@11.5.2"
 }

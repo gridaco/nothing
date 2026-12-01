@@ -13,7 +13,7 @@ tags:
 Renders HTML+CSS to a Skia Picture for opaque embedding on the canvas
 (HTMLEmbedNode).
 
-**Source:** `crates/htmlcss/src/`
+**Source:** `n2/crates/htmlcss/src/`
 
 ## Inputs
 

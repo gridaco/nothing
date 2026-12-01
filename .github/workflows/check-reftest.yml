@@ -1,0 +1,75 @@
+name: N2 reftest tooling
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/check-reftest.yml"
+      - "n2/.nvmrc"
+      - "n2/.oxfmtrc.jsonc"
+      - "n2/.oxlintrc.jsonc"
+      - "n2/package.json"
+      - "n2/pnpm-lock.yaml"
+      - "n2/pnpm-workspace.yaml"
+      - "n2/crates/grida-canvas-wasm/**"
+      - "n2/packages/grida-reftest/**"
+      - "fixtures/web-first/chromium_capture/**"
+  pull_request:
+    paths:
+      - ".github/workflows/check-reftest.yml"
+      - "n2/.nvmrc"
+      - "n2/.oxfmtrc.jsonc"
+      - "n2/.oxlintrc.jsonc"
+      - "n2/package.json"
+      - "n2/pnpm-lock.yaml"
+      - "n2/pnpm-workspace.yaml"
+      - "n2/crates/grida-canvas-wasm/**"
+      - "n2/packages/grida-reftest/**"
+      - "fixtures/web-first/chromium_capture/**"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: n2
+
+jobs:
+  reftest:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: n2/package.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: n2/.nvmrc
+          cache: pnpm
+          cache-dependency-path: n2/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Check formatting
+        run: pnpm fmt:check
+
+      - name: Lint
+        run: pnpm exec oxlint --deny-warnings
+
+      - name: Type-check reftest
+        run: pnpm --filter @grida/reftest typecheck
+
+      - name: Build reftest
+        run: pnpm --filter @grida/reftest build
+
+      - name: Test reftest
+        run: pnpm --filter @grida/reftest test

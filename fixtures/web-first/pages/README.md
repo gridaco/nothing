@@ -37,7 +37,7 @@ requests aborted. It writes `reference/<name>.png` + `reference-bake.json`
 (provenance: browser version, per-file sha256, dimensions).
 
 ```sh
-pnpm -C packages/grida-reftest exec tsx "$(pwd)/fixtures/web-first/pages/bake_reference.ts"
+pnpm -C n2/packages/grida-reftest exec tsx "$(pwd)/fixtures/web-first/pages/bake_reference.ts"
 ```
 
 The `reference/` renders are **regenerable and environment-dependent**

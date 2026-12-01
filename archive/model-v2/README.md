@@ -15,9 +15,9 @@ out of scope here.
 > at the repo root as `model-v2/` during the program). Its proving stack
 > was promoted into the workspace at the landing of
 > [gridaco/nothing#5](https://github.com/gridaco/nothing/pull/5):
-> `a/lab` → [`crates/n0-model`](../crates/n0-model), `engine/` →
-> [`crates/n0`](../crates/n0), `a/spike-canvas` →
-> [`crates/n0_dev`](../crates/n0_dev). What remains here — the phase
+> `a/lab` → [`crates/n0-model`](../../n2/crates/n0-model), `engine/` →
+> [`crates/n0`](../../n2/crates/n0), `a/spike-canvas` →
+> [`crates/n0_dev`](../../n2/crates/n0_dev). What remains here — the phase
 > papers, the experiment dirs with their frozen outputs and verdicts, the
 > demo pages, and the format drafts — is the decision record, kept
 > verbatim apart from two repo-wide canonicalizations applied at
@@ -36,16 +36,16 @@ out of scope here.
 > [gridaco/nothing#9](https://github.com/gridaco/nothing/issues/9)
 > (formerly gridaco/grida#957, transferred at the engine split).
 > Implementation status and module boundaries live with the engine:
-> [`crates/n0/ANIMATION.md`](../crates/n0/ANIMATION.md).
+> [`crates/n0/ANIMATION.md`](../../n2/crates/n0/ANIMATION.md).
 
 ## Run
 
 ```sh
 # the model crate (formerly a/lab) — full conformance suite
-cargo test -p n0-model
+cargo test --manifest-path n2/Cargo.toml -p n0-model
 
 # the dev shell (formerly a/spike-canvas) — native skia window on the model
-cargo run --release -p n0_dev
+cargo run --manifest-path n2/Cargo.toml --release -p n0_dev
 
 # the demo pages (proof, model walkthrough, edge cases, DEC-0 fork, free editing)
 python3 -m http.server 4173 --directory archive/model-v2/anchor/.preview
@@ -69,8 +69,8 @@ them — problems first, then candidates, then spec.
 | ----------------------- | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Problems & harnesses | `problems.md`, `harnesses.md`, `study.md`                      | stable draft                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 2. Candidate models     | `paradigm.md`, `axes.md`, `models/*`, `finale.md`, `triage.md` | **DECIDED — `anchor`** (+5 triage amendments)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| 3. Spec                 | normative doc + `grida.fbs` draft                              | **experiments RUN, model PROVEN** — E1–E10 complete with verdicts; **DEC-0 decided: VISUAL-ONLY rotation (the CSS framing), CSS-pure sizing** ([`anchor/dec0-visual-only.md`](./anchor/dec0-visual-only.md)); flips built (E-A14, cross-zero resize); conformance lab; native interactive spike (now [`crates/n0_dev`](../crates/n0_dev)); open calls parked in [`anchor/DECISIONS.md`](./anchor/DECISIONS.md). Remaining: fold deltas into a normative rewrite of `models/anchor.md` + WG graduation                                                                  |
-| 4. Runtime              | `crates/grida` implementation                                  | **proving engine BUILT and PROMOTED** — [`crates/n0`](../crates/n0) (formerly `engine/`, `anchor-engine`): the `resolve → drawlist → paint` pipeline + query/journal/replay/damage sockets, spike re-hosted onto it, gate green (shots byte-identical, replay deterministic, budgets baselined). The bounded explicit-time SVG animation checkpoint adds pure sampling, Base/Sample frame integration, exact-time rendering, a caller-owned playback clock, and a controlled native host; see [`crates/n0/ANIMATION.md`](../crates/n0/ANIMATION.md). Production migration remains separate |
+| 3. Spec                 | normative doc + `grida.fbs` draft                              | **experiments RUN, model PROVEN** — E1–E10 complete with verdicts; **DEC-0 decided: VISUAL-ONLY rotation (the CSS framing), CSS-pure sizing** ([`anchor/dec0-visual-only.md`](./anchor/dec0-visual-only.md)); flips built (E-A14, cross-zero resize); conformance lab; native interactive spike (now [`crates/n0_dev`](../../n2/crates/n0_dev)); open calls parked in [`anchor/DECISIONS.md`](./anchor/DECISIONS.md). Remaining: fold deltas into a normative rewrite of `models/anchor.md` + WG graduation                                                                  |
+| 4. Runtime              | `crates/grida` implementation                                  | **proving engine BUILT and PROMOTED** — [`crates/n0`](../../n2/crates/n0) (formerly `engine/`, `anchor-engine`): the `resolve → drawlist → paint` pipeline + query/journal/replay/damage sockets, spike re-hosted onto it, gate green (shots byte-identical, replay deterministic, budgets baselined). The bounded explicit-time SVG animation checkpoint adds pure sampling, Base/Sample frame integration, exact-time rendering, a caller-owned playback clock, and a controlled native host; see [`crates/n0/ANIMATION.md`](../../n2/crates/n0/ANIMATION.md). Production migration remains separate |
 
 Ground rules:
 
@@ -125,8 +125,8 @@ Ground rules:
   ship-readiness census ([`anchor/LIMITS.md`](./anchor/LIMITS.md)), the peer-compat
   matrix, the phase-4 engine layer programs with day-1 contracts
   ([`anchor/ENGINE.md`](./anchor/ENGINE.md)), the Rust conformance lab (now
-  [`crates/n0-model`](../crates/n0-model)), and the native interactive
-  spike (now [`crates/n0_dev`](../crates/n0_dev)).
+  [`crates/n0-model`](../../n2/crates/n0-model)), and the native interactive
+  spike (now [`crates/n0_dev`](../../n2/crates/n0_dev)).
 - [`models/`](./models/) — concrete candidate models, one file each,
   harness-scored, best-faith. Files carry their working identifiers
   (renamed from letter slots at landing);
@@ -145,7 +145,7 @@ Ground rules:
 
 ## Relationship to existing docs
 
-- [`docs/wg/feat-layout/index.md`](../docs/wg/feat-layout/index.md) — the
+- [`docs/wg/feat-layout/index.md`](../../docs/wg/feat-layout/index.md) — the
   anchor+flex+grid positioning vision (draft, gridaco/grida#437). It covers positioning
   intent only and is **silent on rotation/transform and their layout
   coupling** — that gap is a large part of this catalog. When phase 3 produces

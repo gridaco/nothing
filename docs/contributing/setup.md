@@ -5,8 +5,8 @@ What a fresh clone needs before the workspace builds.
 ## Base
 
 ```sh
-# 1. Rust toolchain — auto-pins via rust-toolchain.toml (rustfmt + clippy included)
-cargo --version
+# 1. Rust toolchain — pinned by n2/rust-toolchain.toml
+(cd n2 && cargo --version)
 
 # 2. ninja — required by skia-bindings
 brew install ninja                      # macOS
@@ -22,7 +22,7 @@ The engine pins the [shared font corpus](https://github.com/gridaco/fixtures/tre
 symlink support and run the submodule command in each clone or worktree that
 builds targets using these fonts. Source archives omit the submodule contents.
 
-That covers `cargo test` and the `n0` binary. `skia-bindings` downloads a
+Run `cargo test` from `n2/` after setup. `skia-bindings` downloads a
 prebuilt Skia for target/feature combinations that rust-skia publishes and
 builds from source otherwise, which is what ninja is for — so the first
 build on a combination without a prebuilt is long, and later ones are not.
@@ -30,7 +30,7 @@ build on a combination without a prebuilt is long, and later ones are not.
 ## WebAssembly
 
 Only needed to build `@grida/canvas-wasm`. Nothing else in the workspace
-targets WASM — see the caveats in [AGENTS.md](../../AGENTS.md#current-state-and-caveats).
+targets WASM — see the caveats in [AGENTS.md](../../n2/AGENTS.md#current-state-and-caveats).
 
 ### Emscripten
 
@@ -52,18 +52,18 @@ Two things to know:
 
 ### Build
 
-The crate's [justfile](../../crates/grida-canvas-wasm/justfile) is the supported
+The crate's [justfile](../../n2/crates/grida-canvas-wasm/justfile) is the supported
 path — it activates emsdk, builds, copies the artifacts into `lib/bin/`, and
 packages:
 
 ```sh
 brew install just               # or: cargo install just
-cd crates/grida-canvas-wasm && just build
+cd n2/crates/grida-canvas-wasm && just build
 ```
 
 `just dev` is the same thing in debug mode (~100MB output rather than ~10MB).
 Publishing is separate — see
-[PUBLISHING.md](../../crates/grida-canvas-wasm/PUBLISHING.md).
+[PUBLISHING.md](../../n2/crates/grida-canvas-wasm/PUBLISHING.md).
 
 ### Building without the justfile
 
@@ -75,8 +75,8 @@ These steps were tested on a fresh Ubuntu container and produce the same
 
    ```sh
    git submodule update --init --recursive
-   rustup target add wasm32-unknown-emscripten
-   pnpm install
+   (cd n2 && rustup target add wasm32-unknown-emscripten)
+   pnpm -C n2 install
    ```
 
 2. **Install and activate Emscripten** — as above, from the repo root:
@@ -95,8 +95,8 @@ These steps were tested on a fresh Ubuntu container and produce the same
 4. **Build the crate**
 
    ```sh
-   cd crates/grida-canvas-wasm
-   source ../../third_party/externals/emsdk/emsdk_env.sh
+   cd n2/crates/grida-canvas-wasm
+   source ../../../third_party/externals/emsdk/emsdk_env.sh
    export CC=emcc CXX=em++ AR=emar
    cargo build --release --target wasm32-unknown-emscripten
    ```
@@ -127,9 +127,9 @@ or publishing.
 
 ## See also
 
-- [`crates/grida-canvas-wasm/AGENTS.md`](../../crates/grida-canvas-wasm/AGENTS.md)
+- [`n2/crates/grida-canvas-wasm/AGENTS.md`](../../n2/crates/grida-canvas-wasm/AGENTS.md)
   — build system internals, bundler compatibility, output layout.
-- [`crates/grida-canvas-wasm/PUBLISHING.md`](../../crates/grida-canvas-wasm/PUBLISHING.md)
+- [`n2/crates/grida-canvas-wasm/PUBLISHING.md`](../../n2/crates/grida-canvas-wasm/PUBLISHING.md)
   — cutting an npm release.
 - [Web Platform Tests](./wpt.md) — the separate sibling-checkout setup that
   suite needs.

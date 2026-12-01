@@ -216,9 +216,9 @@ This is closest to how both Chromium (`pattern_map_` per client) and usvg
 
 | File                                                     | Change                                                       |
 | -------------------------------------------------------- | ------------------------------------------------------------ |
-| `crates/cg/src/svg.rs`                                   | Add `SVGPatternPaint` struct and `SVGPaint::Pattern` variant |
-| `crates/grida/src/import/svg/from_usvg.rs`               | Convert `usvg::Paint::Pattern` instead of discarding         |
-| `crates/cg/src/types.rs`                                 | Possibly add `Paint::Pattern(...)` variant                   |
-| `crates/grida/src/painter/paint.rs`                      | Handle pattern shader creation                               |
-| `crates/grida-canvas-wasm/lib/modules/svg-bindings.d.ts` | Update `SVGPaint` type                                       |
+| `n2/crates/cg/src/svg.rs`                                   | Add `SVGPatternPaint` struct and `SVGPaint::Pattern` variant |
+| `n2/crates/grida/src/import/svg/from_usvg.rs`               | Convert `usvg::Paint::Pattern` instead of discarding         |
+| `n2/crates/cg/src/types.rs`                                 | Possibly add `Paint::Pattern(...)` variant                   |
+| `n2/crates/grida/src/painter/paint.rs`                      | Handle pattern shader creation                               |
+| `n2/crates/grida-canvas-wasm/lib/modules/svg-bindings.d.ts` | Update `SVGPaint` type                                       |
 | `gfbs/grida.fbs`                                         | Add pattern paint type (if persisting to file format)        |

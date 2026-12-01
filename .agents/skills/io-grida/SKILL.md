@@ -28,15 +28,15 @@ Two on-disk variants:
 | ---------------------------------------- | ----------------------------------------------------------- |
 | `gfbs/grida.fbs`                         | **Source of truth** — FlatBuffers schema                    |
 | `gfbs/AGENTS.md`                         | Schema evolution rules (append-only, never reuse field IDs) |
-| `crates/grida/src/io/`                   | Rust decoder (FBS/ZIP/JSON → `Scene`)                       |
-| `crates/grida/src/io/generated/grida.rs` | Auto-generated Rust FlatBuffers bindings (committed)        |
-| `crates/grida/src/node/schema.rs`        | Rust runtime node schema                                    |
+| `n2/crates/grida/src/io/`                   | Rust decoder (FBS/ZIP/JSON → `Scene`)                       |
+| `n2/crates/grida/src/io/generated/grida.rs` | Auto-generated Rust FlatBuffers bindings (committed)        |
+| `n2/crates/grida/src/node/schema.rs`        | Rust runtime node schema                                    |
 
 The **TS side** (reader/writer, archive pack, clipboard) lives in the grida
 product repo: [`packages/grida-canvas-io`](https://github.com/gridaco/grida/tree/main/packages/grida-canvas-io)
 and [`packages/grida-canvas-schema/grida.ts`](https://github.com/gridaco/grida/blob/main/packages/grida-canvas-schema/grida.ts).
 
-## Rust Side — `crates/grida/src/io/`
+## Rust Side — `n2/crates/grida/src/io/`
 
 | File               | Role                                                           |
 | ------------------ | -------------------------------------------------------------- |
@@ -49,7 +49,7 @@ Schema → generated Rust code (committed; CI asserts freshness via
 `.github/workflows/check-generated-fbs.yml`):
 
 ```sh
-python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated gfbs/grida.fbs
+python3 bin/activate-flatc -- --rust -o n2/crates/grida/src/io/generated gfbs/grida.fbs
 ```
 
 Uses pinned `flatc` v25.12.19 via `bin/activate-flatc`. The `--ts` mode also
@@ -59,7 +59,7 @@ its **frozen** TS bindings (its generator was severed at the engine split).
 ## Verification
 
 ```sh
-cargo test -p grida --test fbs_roundtrip
+cargo test --manifest-path n2/Cargo.toml -p grida --test fbs_roundtrip
 ```
 
 ## Schema Changes
@@ -78,7 +78,7 @@ When you need to invalidate old files:
 
 1. **Bump MINOR** (while MAJOR=0) in both places — **this is now a
    cross-REPO lockstep**:
-   - Rust: `SCHEMA_VERSION` in `crates/grida/src/io/io_grida_fbs.rs` (here)
+   - Rust: `SCHEMA_VERSION` in `n2/crates/grida/src/io/io_grida_fbs.rs` (here)
    - TS: `grida.program.document.SCHEMA_VERSION` in
      [`packages/grida-canvas-schema/grida.ts`](https://github.com/gridaco/grida/blob/main/packages/grida-canvas-schema/grida.ts)
      (grida repo — coordinate the change there)
