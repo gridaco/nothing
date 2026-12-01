@@ -172,6 +172,17 @@ fn check_node(n: Node) -> Result<(), String> {
     if matches!(kind, "shape" | "group" | "sequence") {
         check_count(count("filter") <= 1, "expected at most one filter")?;
         check_count(count("mask") <= 1, "expected at most one mask")?;
+        check_count(
+            count("backdrop-filter") <= 1,
+            "expected at most one backdrop-filter",
+        )?;
+        check_count(
+            kind == "shape" || count("backdrop-filter") == 0 || count("mask") == 1,
+            "backdrop-filter on a group or sequence requires a mask",
+        )?;
+    }
+    if kind == "backdrop-filter" {
+        check_count(count("blur") == 1, "backdrop-filter requires one blur")?;
     }
     let required: &[&str] = match kind {
         "rect" => &["width", "height"],

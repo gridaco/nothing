@@ -6,7 +6,7 @@
 | --- | --- |
 | [Route Card](route-card/README.md) | Reroute a polyline and watch its vertex waypoint and contour-following arrow update in both timeline uses. Run `just demo` to play it. |
 | [Tide Table](tide-table/README.md) | Change high water and watch the readout and buoy follow the surface. Give the buoy a different drift by editing its own bounds locator. |
-| [Night Glass](night-glass/README.md) | Recolor or retime one reflection in a stack of paints. Edit the copy that cuts through the entire stack. |
+| [Night Glass](night-glass/README.md) | Focus the light behind the frosted coating, retime its reflection, or edit the word cut through the glass. |
 | [Signal Atlas](signal-atlas/README.md) | Reframe a reprise of shared artwork in a full three-shot edit with nested timing, portable type, and a soundtrack. |
 
 Run `just projects` to list the catalog, `just example-assets` to prepare Signal Atlas, and `just examples-check` to validate all projects. Use `cp -RL` for a self-contained copy under `.local/examples/` and open it with `just editor PATH`. The font links resolve to [shared fixtures](../fixtures/fonts/README.md).

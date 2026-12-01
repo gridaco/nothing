@@ -32,14 +32,15 @@
       <shape><rect x="156" y="184" width="8" height="43" corner-radius="4"/></shape>
       <shape><rect x="796" y="297" width="8" height="43" corner-radius="4"/></shape>
     </boolean>
+    <backdrop-filter><blur sigma="6"/></backdrop-filter>
     <fill>
       <paint label:name="Coating">
         <gradient type="linear" x1="138" y1="155" x2="825" y2="355" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#C96E52FF"/>
-          <stop offset="0.29" stop-color="#CA8470FF"/>
-          <stop offset="0.55" stop-color="#735DA0FF"/>
-          <stop offset="0.79" stop-color="#466888FF"/>
-          <stop offset="1" stop-color="#608D9EFF"/>
+          <stop offset="0" stop-color="#C96E52A8"/>
+          <stop offset="0.29" stop-color="#CA8470A8"/>
+          <stop offset="0.55" stop-color="#735DA0A8"/>
+          <stop offset="0.79" stop-color="#466888A8"/>
+          <stop offset="1" stop-color="#608D9EA8"/>
         </gradient>
       </paint>
       <paint label:name="Shade" blend-mode="multiply">

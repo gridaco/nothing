@@ -15,15 +15,12 @@ N4 authoring now uses the current scene grammar on each dated build.
 | Current paths | The path example checks equivalent SVG commands in masks and a single-contour trim. The draft requires a diagnostic for trim on multiple subpaths. [Example](../../../ncf/examples/path-syntax.nothing) · [Trim contract](../../../ncf/spec/contour-trim.md#directed-contour-and-distance) |
 | Font binding | N4 supplies the document's exact family-and-weight map. The wrapped-caption check moves the project with its bound arithmetic face. [Typeface contract](../../../ncf/spec/text.md#typeface-and-paragraph) · [Fixture face](../../../ncf/conformance/attached-drawables/arithmetic.ttf) |
 
+The 2026-12-02 backdrop promotion extends that baseline. Its fixtures cover independent panel and shadow edits, reference and placement scopes, and the camera-scaled kernel at a translucent viewport edge. [Pixel expectations](../../../ncf/conformance/README.md#layer-effects) · [Native cutover tests](../../engine/tests/ncf_cutover.rs)
+
+The 2026-12-02 layer blending contract adds drawable multiply and screen, group and shape pass-through, and a stable source scope while blur animates through zero. [Layer blending fixtures](../../../ncf/conformance/README.md#drawable-blending)
+
 ## Open format decisions
 
-- **Layer blend and backdrop reads.** Define the destination visible to a
-  layer operation and a mask-limited backdrop blur, across both isolated and
-  pass-through groups and across referenced-scene boundaries. Specify the
-  layer blend color space and when mask coverage and opacity enter it. The
-  required fixtures compare the same translucent panel over earlier stripes
-  and the same multiply foreground over different surfaces, across both group
-  scopes. [Nothing #149](https://github.com/gridaco/nothing/issues/149)
 - **Compound paths.** Define the default fill rule and alternate rule for
   the filled path, geometry masks and boolean operands. Specify trim across
   authored disconnected contours, including how moves, closes, endpoints

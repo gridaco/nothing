@@ -6,6 +6,7 @@ use crate::{
     schema,
     text::Fonts,
 };
+use kurbo::Affine;
 use num_traits::Zero;
 use roxmltree::{Document, Node};
 use std::{
@@ -15,6 +16,7 @@ use std::{
 };
 
 pub(crate) mod attachments;
+mod backdrop;
 pub(crate) mod filters;
 
 #[derive(Default)]
@@ -55,6 +57,7 @@ pub(crate) struct Context<'a> {
     path: &'a Path,
     pub(super) sample: Sample,
     viewport: (f64, f64),
+    scope_to_viewport: Option<Affine>,
     pub(crate) fonts: &'a Fonts,
     output: &'a mut Output,
 }
@@ -238,11 +241,24 @@ impl Context<'_> {
             );
         }
         let camera = self.camera_transform(root)?;
-        let children = self.children(root, &Host::scene(self.viewport.0, self.viewport.1))?;
+        let host = Host::scene(self.viewport.0, self.viewport.1);
         if let Some(transform) = camera {
-            picture.push_str(&format!(r#"<g transform="{transform}">{children}</g>"#));
+            let mut contents = String::new();
+            if self.scope_to_viewport.is_some() {
+                let projection = backdrop::affine(&transform)?;
+                self.scope_to_viewport = Some(projection);
+                if root
+                    .children()
+                    .any(|child| child.descendants().any(needs_destination))
+                {
+                    contents =
+                        backdrop::transformed(projection.inverse(), &std::mem::take(&mut picture));
+                }
+            }
+            self.paint_children(root, &host, &mut contents)?;
+            picture.push_str(&format!(r#"<g transform="{transform}">{contents}</g>"#));
         } else {
-            picture.push_str(&children);
+            self.paint_children(root, &host, &mut picture)?;
         }
         Ok(picture)
     }
@@ -298,14 +314,48 @@ impl Context<'_> {
 
     fn children(&mut self, node: Node, host: &Host) -> Result<String, String> {
         let mut result = String::new();
-        for child in node.children().filter(Node::is_element) {
-            if matches!(tag(child), "shape" | "group" | "sequence") {
-                result.push_str(&self.drawable(child, host)?);
-            }
-        }
+        self.paint_children(node, host, &mut result)?;
         Ok(result)
     }
+
+    fn paint_children(
+        &mut self,
+        node: Node,
+        host: &Host,
+        picture: &mut String,
+    ) -> Result<(), String> {
+        for child in node.children().filter(|&n| attachments::drawable(n)) {
+            self.paint_into(child, host, picture)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn drawable(&mut self, node: Node, parent_host: &Host) -> Result<String, String> {
+        let mut picture = String::new();
+        self.paint_into(node, parent_host, &mut picture)?;
+        Ok(picture)
+    }
+
+    fn paint_into(
+        &mut self,
+        node: Node,
+        parent_host: &Host,
+        picture: &mut String,
+    ) -> Result<(), String> {
+        let source_time = if node.has_tag_name("sequence") {
+            let Some(time) = self.sequence_time(node)? else {
+                if self.output.options.inspect_attachments {
+                    picture.push_str(&format!(
+                        "<g{}/>",
+                        self.inspection(node, kurbo::Point::ORIGIN, false)
+                    ));
+                }
+                return Ok(());
+            };
+            Some(time)
+        } else {
+            None
+        };
         // A host is sampled in its own clock. Its measured geometry is immutable
         // while a nested sequence temporarily advances or slips the child clock.
         let own_host;
@@ -328,40 +378,166 @@ impl Context<'_> {
         } else {
             parent_host
         };
-        let mut body = match tag(node) {
-            "group" => self.children(node, host)?,
-            "shape" => self.shape_with_attachments(node, host)?,
-            "sequence" => match self.sequence(node, host)? {
-                Some(picture) => picture,
-                None if self.output.options.inspect_attachments => {
-                    return Ok(format!(
-                        "<g{}/>",
-                        self.inspection(node, kurbo::Point::ORIGIN, false)
-                    ));
-                }
-                None => return Ok(String::new()),
-            },
-            _ => return Err(self.error(node, "expected drawable")),
-        };
-        if let Some(filter) = node.children().find(|n| n.has_tag_name("filter")) {
-            body = filters::render(self, filter, body)?;
-        }
-        if let Some(mask) = node.children().find(|n| n.has_tag_name("mask")) {
-            body = graphics::mask(self, mask, &body, host)?;
-        }
         let (transform, inspect) = self.placed_transform(node, parent_host)?;
+        let parent = self.scope_to_viewport;
+        let local = if parent.is_some() {
+            backdrop::affine(&transform).map_err(|message| self.error(node, &message))?
+        } else {
+            Affine::IDENTITY
+        };
+        let scope = parent.map(|parent| parent * local);
+        let filter = node
+            .children()
+            .find(|n| n.has_tag_name("filter"))
+            .filter(|filter| {
+                filter
+                    .children()
+                    .any(|n| n.is_element() && n.tag_name().namespace().is_none())
+            });
+        let mode = self.string(
+            node,
+            "blend-mode",
+            if tag(node) == "group" {
+                "pass-through"
+            } else {
+                "normal"
+            },
+        )?;
+        let pass = mode == "pass-through" && filter.is_none();
+        let blend = match mode.as_str() {
+            "normal" | "pass-through" => backdrop::Blend::Normal,
+            "multiply" => backdrop::Blend::Multiply,
+            "screen" => backdrop::Blend::Screen,
+            _ => return Err(self.error(node, "invalid drawable blend mode")),
+        };
         let opacity = self.scalar(node, "opacity", 1.)?;
         if !(0.0..=1.0).contains(&opacity) {
             return Err(self.error(node, "opacity outside [0,1]"));
         }
-        Ok(format!(
+        let mask = node.children().find(|n| n.has_tag_name("mask"));
+        let sigma = backdrop::operation(node)
+            .map(|blur| {
+                self.sample
+                    .scalar_checked(blur, "sigma", Some(0.0), |v| v >= 0.0)
+                    .map_err(|message| self.error(blur, &message))
+            })
+            .transpose()?
+            .unwrap_or_default();
+        let content = |ctx: &mut Self, picture: &mut String| match tag(node) {
+            "group" => ctx.paint_children(node, host, picture),
+            "shape" => ctx.paint_shape(node, host, picture),
+            "sequence" => {
+                picture.push_str(&ctx.sequence(
+                    node,
+                    host,
+                    source_time.expect("active sequence time"),
+                )?);
+                Ok(())
+            }
+            _ => Err(ctx.error(node, "expected drawable")),
+        };
+        let pass_reads = pass && node.descendants().skip(1).any(needs_destination);
+        let uses_destination =
+            pass_reads || sigma > 0.0 || !matches!(blend, backdrop::Blend::Normal);
+        let mut body = String::new();
+        if let (Some(parent), Some(owner)) = (parent, scope)
+            && uses_destination
+            && opacity > 0.0
+            && !picture.is_empty()
+            && owner.determinant() != 0.0
+        {
+            let mut frame = backdrop::Frame {
+                viewport: self.viewport,
+                parent,
+                local,
+                sigma,
+                opacity,
+                blend,
+                pass_through: false,
+            };
+            let geometry = if sigma > 0.0 && tag(node) == "shape" {
+                Some(graphics::geometry_coverage(self, node)?)
+            } else {
+                None
+            };
+            let coverage = if let Some(mask) = mask {
+                let white = frame.coverage_plane();
+                Some(self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &white, host))?)
+            } else {
+                None
+            };
+            if pass {
+                let mut initial = picture.clone();
+                if sigma > 0.0 {
+                    frame.opacity = 1.0;
+                    frame
+                        .replace(&mut initial, "", geometry.as_deref(), None, "", &self.id())
+                        .map_err(|message| self.error(node, &message))?;
+                }
+                body = backdrop::transformed(local.inverse(), &initial);
+                self.in_scope(scope, |ctx| content(ctx, &mut body))?;
+                if mask.is_none() && opacity == 1.0 {
+                    *picture = format!(r#"<g{inspect} transform="{transform}">{body}</g>"#);
+                } else {
+                    frame.pass_through = true;
+                    frame.opacity = opacity;
+                    frame.sigma = 0.0;
+                    frame
+                        .replace(picture, &body, None, coverage.as_deref(), "", &self.id())
+                        .map_err(|message| self.error(node, &message))?;
+                }
+                return Ok(());
+            }
+            self.in_scope(scope, |ctx| content(ctx, &mut body))?;
+            if let Some(filter) = filter {
+                body = filters::render(self, filter, body)?;
+            }
+            let ordinary = if let Some(mask) = mask {
+                self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &body, host))?
+            } else {
+                body.clone()
+            };
+            let normal = format!(
+                r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">{ordinary}</g>"#
+            );
+            return frame
+                .replace(
+                    picture,
+                    &body,
+                    geometry.as_deref(),
+                    coverage.as_deref(),
+                    &normal,
+                    &self.id(),
+                )
+                .map_err(|message| self.error(node, &message));
+        } else {
+            self.in_scope(scope, |ctx| content(ctx, &mut body))?;
+            if let Some(filter) = filter {
+                body = filters::render(self, filter, body)?;
+            }
+        }
+        if let Some(mask) = mask {
+            body = self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &body, host))?;
+        }
+        picture.push_str(&format!(
             r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">{body}</g>"#
-        ))
+        ));
+        Ok(())
     }
 
-    fn shape_with_attachments(&mut self, node: Node, host: &Host) -> Result<String, String> {
+    fn in_scope<T>(
+        &mut self,
+        scope: Option<Affine>,
+        action: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let previous = std::mem::replace(&mut self.scope_to_viewport, scope);
+        let result = action(self);
+        self.scope_to_viewport = previous;
+        result
+    }
+
+    fn paint_shape(&mut self, node: Node, host: &Host, picture: &mut String) -> Result<(), String> {
         let geometry = graphics::geometry(node);
-        let mut picture = String::new();
         for child in node.children().filter(Node::is_element) {
             if child == geometry {
                 let own = graphics::shape(self, node)?;
@@ -375,13 +551,13 @@ impl Context<'_> {
                     picture.push_str(&own);
                 }
             } else if attachments::drawable(child) {
-                picture.push_str(&self.drawable(child, host)?);
+                self.paint_into(child, host, picture)?;
             }
         }
-        Ok(picture)
+        Ok(())
     }
 
-    fn sequence(&mut self, node: Node, host: &Host) -> Result<Option<String>, String> {
+    fn sequence_time(&self, node: Node) -> Result<Option<Time>, String> {
         let clock = |name| {
             self.sample
                 .placement_time(node.attribute(name).unwrap_or(""))
@@ -405,7 +581,10 @@ impl Context<'_> {
         if *t < begin || *t >= &begin + dur {
             return Ok(None);
         }
-        let source_time = start + (t - begin);
+        Ok(Some(start + (t - begin)))
+    }
+
+    fn sequence(&mut self, node: Node, host: &Host, source_time: Time) -> Result<String, String> {
         if let Some(href) = node.attribute("href") {
             let relative = Path::new(href);
             if relative.is_absolute() || href.contains(':') || !is_scene_path(relative) {
@@ -430,14 +609,12 @@ impl Context<'_> {
                 self.output,
             );
             self.output.inspection_prefix.truncate(prefix_len);
-            return inner
-                .map(Some)
-                .map_err(|e| self.error(node, &format!("source {href:?}: {e}")));
+            return inner.map_err(|e| self.error(node, &format!("source {href:?}: {e}")));
         }
         let parent_time = self.sample.time.replace(source_time);
         let body = self.children(node, host);
         self.sample.time = parent_time;
-        body.map(Some)
+        body
     }
 }
 
@@ -511,6 +688,10 @@ fn render_file(
         path,
         sample: Sample { time, rate },
         viewport: dims,
+        scope_to_viewport: doc
+            .descendants()
+            .any(needs_destination)
+            .then_some(Affine::IDENTITY),
         fonts,
         output,
     }
@@ -537,4 +718,12 @@ pub(crate) fn preview(
         ..Output::default()
     };
     render_file(path, address, viewport, fonts, &mut output)
+}
+
+fn needs_destination(node: Node) -> bool {
+    node.has_tag_name("backdrop-filter")
+        || node
+            .attribute("blend-mode")
+            .is_some_and(|mode| mode != "normal")
+        || (node.has_tag_name("animate") && node.attribute("attributeName") == Some("blend-mode"))
 }

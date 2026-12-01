@@ -29,7 +29,8 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `paint` | `gradient` |  | Gradient paint with ordered stops. |
 | `gradient` | `stop` |  | Color at a position on the ramp. |
 | `shape`, `group`, `sequence` | `filter` |  | Ordered source-image operations applied to the assembled drawable. |
-| `filter` | `blur` |  | Isotropic Gaussian blur of the previous image. |
+| `shape`, `group`, `sequence` | `backdrop-filter` |  | Blur the accumulated picture through this drawable at its paint position. |
+| `filter`, `backdrop-filter` | `blur` |  | Isotropic Gaussian blur of the previous image. |
 | `filter` | `drop-shadow` |  | Composite the previous image over a tinted, offset blur of its alpha. |
 | `filter` | `inner-shadow` |  | Tint the previous image inside its alpha silhouette, preserving alpha. |
 | `shape` | `box-shadow` |  | Independent outer or inset shadow of the rectangle geometry. |
@@ -86,6 +87,8 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `stroke` | `stroke-linecap` | `butt`, `round`, `square` | Shape of the stroke at an open endpoint. |
 | `stroke` | `stroke-linejoin` | `miter`, `round`, `bevel` | Shape of a join between segments. |
 | `stroke` | `stroke-miterlimit` |  | Miter limit, default 4. |
+| `shape`, `group` | `blend-mode` | `normal`, `multiply`, `screen`, `pass-through` | Blend the assembled image or paint into the enclosing scope. Defaults to normal on shape and pass-through on group. Held keys. |
+| `sequence` | `blend-mode` | `normal`, `multiply`, `screen` | Blend the sampled picture into the enclosing scope. Defaults to normal. Held keys. |
 | `paint` | `blend-mode` | `normal`, `multiply`, `screen` | How the paint blends with its destination. |
 | `blur`, `drop-shadow`, `inner-shadow`, `box-shadow` | `sigma` |  | Nonnegative Gaussian standard deviation in local units, default zero. |
 | `drop-shadow`, `inner-shadow`, `box-shadow` | `dx`, `dy` |  | Signed local shadow offsets, default zero per axis. |

@@ -197,6 +197,7 @@ fn validate_node(node: Node) -> Result<()> {
             count("solid") + count("image") + count("gradient") == 1,
             "expected one paint value"
         ),
+        "backdrop-filter" => ensure!(count("blur") == 1, "expected one backdrop blur"),
         "sequence" => {
             let children = count("shape") + count("group") + count("sequence");
             ensure!(
@@ -260,7 +261,15 @@ fn validate_node(node: Node) -> Result<()> {
     }
     if matches!(kind, "shape" | "group" | "sequence") {
         ensure!(count("filter") <= 1, "expected at most one filter");
+        ensure!(
+            count("backdrop-filter") <= 1,
+            "expected at most one backdrop-filter"
+        );
         ensure!(count("mask") <= 1, "expected at most one mask");
+        ensure!(
+            kind == "shape" || count("backdrop-filter") == 0 || count("mask") == 1,
+            "a {kind} with a backdrop-filter requires a mask"
+        );
     }
     let required: &[&str] = match kind {
         "rect" => &["width", "height"],

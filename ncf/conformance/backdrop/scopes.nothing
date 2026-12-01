@@ -1,0 +1,11 @@
+<scene width="32" height="32" frame-rate="24" background="#000000FF">
+  <shape>
+    <rect width="32" height="16"/>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+  <sequence href="window.nothing" source-start="0s" begin="0f" dur="2f" translate-y="10"/>
+  <sequence href="window.nothing" source-start="0s" begin="1f" dur="1f" translate-x="16" translate-y="10">
+    <backdrop-filter><blur sigma="2"/></backdrop-filter>
+    <mask type="geometry"><shape><rect width="12" height="12"/></shape></mask>
+  </sequence>
+</scene>

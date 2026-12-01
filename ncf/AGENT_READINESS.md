@@ -17,6 +17,8 @@ fixture's values and checks the expected arithmetic.
 The [camera fixtures](conformance/cameras/) give interior pixel witnesses for
 named cuts, pan, zoom, roll, and a referenced scene with its own camera.
 
+The [backdrop panel](conformance/backdrop/panel.nothing) pairs a geometry-bounded blur with a source shadow and independently editable tint.
+
 The [layer filters case](examples/layer-filters.nothing) exercises changing a single blur key and reordering source-image operations. The [inner shadows example](examples/inner-shadows.nothing) distinguishes rectangle geometry from an image’s painted alpha. [Filter contract](spec/filters.md)
 
 The [boolean cutout](conformance/cutout.nothing) keeps the word editable. Change its copy and compare the glyph holes, enclosed counters and overlaid line in the [pixel checks](conformance/check_preview.py).
@@ -33,3 +35,5 @@ The closed-rail probe checks the join where a translucent band crosses the
 seam and the butt caps at its two tips.
 Editor save/reopen, full canonical-specimen rendering, and round-trip SVG
 conversion still need implementation evidence.
+
+The [layer blend fixtures](conformance/README.md#drawable-blending) distinguish isolated and pass-through artwork, once-only coverage and a source blur animated from zero.

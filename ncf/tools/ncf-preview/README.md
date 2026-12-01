@@ -67,6 +67,11 @@ scene and embeds the asset bytes as an SVG image data URL in the sample. Interna
 
 The preview samples ordered `blur`, `drop-shadow` and `inner-shadow` operations, and both outer and inset rectangle shadows. The raster checks use the linked-artwork alpha and distinguish a shadow from its box. [Layer filters](../../examples/layer-filters.nothing) · [Effects contract](../../spec/filters.md)
 
+For drawable-owned backdrop blur, the CLI samples the previously painted scope
+with its built-in resvg rasterizer and embeds the composited pixels in the
+standalone SVG. Output detail depends on the sampled viewport dimensions.
+[Backdrop panel](../../conformance/backdrop/panel.nothing) · [Backdrop scopes](../../conformance/backdrop/scopes.nothing)
+
 The text profile shapes horizontal left-to-right printable ASCII with
 tab and LF, using the bound static fonts. It supports held copy, nested
 span styles and solid fills, line wrapping and anchoring. Broader script

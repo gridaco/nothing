@@ -1,4 +1,4 @@
-# Source filters and box shadows
+# Source filters, backdrop filters and box shadows
 
 A shape, group or sequence can own one optional `filter`. Its children form an ordered list of named image operations. The first operation receives the assembled local picture. Each subsequent operation receives the entire preceding result. Operations may repeat, and an empty list returns its input. The filter occupies no drawing slot among the owner's children.
 
@@ -16,13 +16,31 @@ A shape, group or sequence can own one optional `filter`. Its children form an o
 </shape>
 ```
 
-For a shape, start with attached drawables written before the geometry. Assemble outer box shadows, fill, inset box shadows and strokes, then the attachments written after the geometry. [Attachment order](attached-drawables.md#order-and-compositing) For a group, assemble its children on transparency. For an active sequence, obtain its sampled picture. Filter the resulting image in the owner's local coordinates, apply the owner's mask and opacity once, then transform and composite into the parent. A filter can extend pixels outside the original geometry. The scene viewport and any enclosing clips still apply. On a referenced sequence, the source scene clips its own picture before the placement filters it. Sound is independent of these operations. [Spatial composition](spatial.md#compositing-and-coverage) · [Sequence clocks](sequences.md)
+For a shape, start with attached drawables written before the geometry. Assemble outer box shadows, fill, inset box shadows and strokes, then the attachments written after the geometry. [Attachment order](attached-drawables.md#order-and-compositing) For a group, assemble its children on transparency. For an active sequence, obtain its sampled picture. A nonempty source filter establishes this isolated input even on a pass-through owner and even for a sampled identity operation. Filter the resulting image in the owner's local coordinates, apply the owner's mask and opacity once, then transform and composite into the parent. A filter can extend pixels outside the original geometry. The scene viewport and any enclosing clips still apply. On a referenced sequence, the source scene clips its own picture before the placement filters it. Sound is independent of these operations. [Spatial composition](spatial.md#compositing-and-coverage) · [Sequence clocks](sequences.md)
+
+## Backdrop blur
+
+A shape, group or sequence may own one `backdrop-filter` in addition to its source `filter`. It contains exactly one `blur`. Its nonnegative `sigma`, default zero, and its animation use the ordinary blur units and owner clock. Both filter declarations are properties of the drawable. Their XML positions do not determine their evaluation order.
+
+At the owner's paint position, take the accumulated image **D** in its parent paint scope at the sampled instant. At the scene root this includes the background and earlier drawables. Inside an isolated owner it includes earlier painting in that picture. An unfiltered pass-through owner also exposes its enclosing backdrop to its contents. Inside a referenced scene the read starts with that scene's own background. A backdrop filter on the *placement* reads the enclosing scope. An inactive sequence contributes nothing. Sampling a standalone scene requires only its declared inputs.
+
+Compute **F** by Gaussian convolution of D in premultiplied linear sRGB, including alpha, using the owner's local coordinates. The full local-to-picture map carries the kernel into picture space, including camera zoom and nonuniform scale. Clamp samples at a finite scene viewport edge. Empty parts of an isolated scope are transparent. The kernel may read past the edge of the affected geometry or mask. An allocation or tile edge introduces no sampling boundary.
+
+For a shape, let **g** be coverage of its sampled filled geometry, including holes, independently of fill paint, stroke, shadow and attachments. For a group or sequence, require an explicit owner mask and use **g = 1**. A missing required mask, a duplicate backdrop filter, or any operation list other than one blur requires a diagnostic. Let **w** be its mask coverage (default one) times its opacity. Keep the existing source compositing behavior throughout the owner:
+
+1. Form the adjusted background **A = mix(D, F, g)** in premultiplied linear sRGB.
+2. Convert A to premultiplied encoded sRGB. Draw the owner onto A according to its [layer blend mode and source scope](spatial.md#compositing-and-coverage) to obtain **C**.
+3. Replace the destination with **mix(D, C, w)** in that same premultiplied encoded space. Apply w once to all four channels.
+
+A zero sigma gives the ordinary source compositing result. A transparent panel can blur through its geometry. Its source shadow can extend beyond that geometry. A geometry mask or boolean operand reads only geometry. When rendering a mask's visual source, evaluate it in its own transparent scope.
+
+In the [panel case](../conformance/backdrop/panel.nothing), resize one rectangle to move the tint and blur boundary together. Edit the blur's sigma to soften the plate, or edit the separate source shadow to move the panel's shadow. CSS also gives a drawable a backdrop effect and an independent source effect. SVG 1.1 exposes image inputs on individual graph primitives. An After Effects adjustment layer gives the effect its own position in the layer stack. The panel edit needs one geometry owner and two independently editable effects. [CSS backdrop filters](https://drafts.fxtf.org/filter-effects-2/#BackdropFilterProperty) · [SVG filter inputs](https://www.w3.org/TR/SVG11/filters.html#FilterPrimitiveInAttribute) · [After Effects adjustment layers](https://helpx.adobe.com/after-effects/desktop/work-with-layers/create-layers/creating-layers.html)
 
 ## Operations
 
 | Operation | Meaning |
 | --- | --- |
-| `blur` | Convolve premultiplied linear-sRGB color and alpha with a normalized, isotropic Gaussian. Sample transparent black beyond the input. |
+| `blur` | Convolve premultiplied linear-sRGB color and alpha with a normalized, isotropic Gaussian. Source blur samples transparent black beyond the input. Backdrop blur uses its scope’s sampling boundary. |
 | `drop-shadow` | Blur the **input alpha**, offset it by `dx` and `dy`, and multiply it by the alpha of `color`. Tint with that color's RGB. Composite the original input over this shadow in linear sRGB. The next operation sees both. |
 | `inner-shadow` | Tint the **preceding image** along the inside of its alpha silhouette, including around holes. Preserve its alpha at every pixel. Positive `dx` shades the left inside edge of an opaque vertical bar. |
 

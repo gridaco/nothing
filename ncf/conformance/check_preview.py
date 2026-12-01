@@ -16,6 +16,138 @@ EXAMPLES = HERE.parent / "examples"
 MINT = (85, 224, 184, 255)
 
 
+def check_backdrop(render, directory):
+    folder = HERE / "backdrop"
+    panel = ET.parse(folder / "panel.nothing").getroot()
+    sampled = render(panel)
+    assert sampled.getpixel((21, 2)) == (255, 255, 255, 255)
+    assert sampled.getpixel((28, 14)) == (255, 255, 0, 255)
+    sigma = panel.find("shape/backdrop-filter/blur")
+    sigma.set("sigma", "0")
+    sharp = render(panel)
+    assert sampled.getpixel((21, 14))[0] < sharp.getpixel((21, 14))[0]
+    assert sampled.getpixel((25, 14))[0] > sharp.getpixel((25, 14))[0]
+    assert sampled.getpixel((51, 16)) == sharp.getpixel((51, 16))
+    assert sampled.getpixel((51, 16))[0] > 0
+    sigma.set("sigma", "3")
+    panel.find("shape/filter/drop-shadow").set("dx", "0")
+    assert render(panel).getpixel((21, 14)) == sampled.getpixel((21, 14))
+
+    shutil.copy(folder / "window.nothing", directory)
+    scopes = ET.parse(folder / "scopes.nothing").getroot()
+    outside = render(scopes, "--frame", "0")
+    scoped = render(scopes, "--frame", "1")
+    black, white = (0, 0, 0, 255), (255, 255, 255, 255)
+    assert outside.getpixel((22, 16)) == black
+    assert scoped.getpixel((6, 16)) == scoped.getpixel((29, 16)) == black
+    assert scoped.getpixel((6, 15)) == white
+    r, g, b, a = scoped.getpixel((22, 16))
+    assert 0 < r == g == b < 255 and a == 255
+    assert render(scopes, "--time", "1/24s").tobytes() == scoped.tobytes()
+
+    camera = render(ET.parse(folder / "camera.nothing").getroot())
+    assert camera.getpixel((0, 16))[3] == 128
+    assert abs(camera.getpixel((35, 16))[3] - 24) <= 5
+    assert camera.getpixel((63, 16))[3] == 0
+
+    shutil.copy(folder / "camera.nothing", directory)
+    rotated = render(ET.fromstring("""
+        <scene width="112" height="96" frame-rate="24">
+          <sequence href="camera.nothing" begin="0f" dur="1f" source-start="0s"
+                    translate-x="40" translate-y="20" rotate="30"/>
+        </scene>
+    """), "--frame", "0")
+    # Interior samples near the oblique left viewport edge and across the
+    # original half-plane edge carry the referenced camera's alpha response.
+    assert rotated.getpixel((33, 35))[3] == 128
+    assert abs(rotated.getpixel((62, 52))[3] - 24) <= 5
+
+    # At the black side of a bright edge, mask alpha and owner opacity
+    # multiply once. The mask's left edge must not crop the blur's input.
+    weighted = ET.fromstring("""
+        <scene width="64" height="32" background="#000000FF">
+          <shape><rect width="32" height="32"/>
+            <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+          </shape>
+          <group opacity="0.5">
+            <backdrop-filter><blur sigma="4"/></backdrop-filter>
+            <mask type="alpha"><shape><rect x="32" width="32" height="32"/>
+              <fill><paint><solid color="#FFFFFF80"/></paint></fill>
+            </shape></mask>
+          </group>
+        </scene>
+    """)
+    mixed = render(weighted)
+    weighted.find("group").set("opacity", "1")
+    weighted.find("group/mask/shape/fill/paint/solid").set("color", "#FFFFFFFF")
+    full = render(weighted)
+    assert mixed.getpixel((31, 16)) == full.getpixel((31, 16)) == white
+    r, g, b, a = mixed.getpixel((32, 16))
+    uncovered = full.getpixel((32, 16))[0]
+    assert uncovered > 128 and a == 255 and r == g == b
+    assert abs(r - uncovered * 0.5 * 128 / 255) <= 2
+
+
+def check_drawable_blending(render, directory):
+    folder = HERE / "blending"
+    scene = ET.parse(folder / "source-filter.nothing").getroot()
+    zero, first, end = (render(scene, "--frame", str(frame)) for frame in (0, 1, 4))
+    for image in (zero, first):
+        assert image.getpixel((20, 4)) == (0, 0, 0, 255)
+        assert image.getpixel((44, 4)) == (255, 255, 0, 255)
+        assert image.getpixel((31, 30)) == (0, 0, 255, 255)
+        assert image.getpixel((32, 30)) == (255, 255, 255, 255)
+    assert zero.getpixel((20, 20)) == (255, 255, 0, 255)
+    assert first.getpixel((20, 20))[0] >= 253
+    assert zero.getpixel((20, 13)) == (0, 0, 255, 255)
+    assert 0 < first.getpixel((20, 13))[0] < end.getpixel((20, 13))[0]
+
+    assert render(scene, "--frame", "0").tobytes() == zero.tobytes()
+
+    plate = render(ET.parse(folder / "plate.nothing").getroot())
+    for point, value in [((8, 4), 64), ((24, 4), 128), ((40, 4), 192),
+                         ((8, 20), 96), ((24, 20), 96), ((40, 20), 96)]:
+        *rgb, alpha = plate.getpixel(point)
+        assert alpha == 255 and all(abs(c - value) <= 1 for c in rgb), (point, rgb)
+
+    shutil.copy(folder / "plate.nothing", directory)
+    placement = ET.parse(folder / "placement.nothing").getroot()
+    for frame, value in enumerate((64, 64, 192, 128)):
+        *rgb, alpha = render(placement, "--frame", str(frame)).getpixel((24, 4))
+        assert alpha == 255 and all(abs(c - value) <= 1 for c in rgb), (frame, rgb)
+
+    group = scene.findall("group")[1]
+    group.find("filter").clear()
+    empty = render(scene, "--frame", "0")
+    assert empty.getpixel((20, 20)) == (0, 0, 0, 255)
+
+
+    frost = ET.fromstring("""
+        <scene width="64" height="32" background="#000000FF">
+          <shape><rect width="32" height="32"/>
+            <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+          </shape>
+          <group opacity="0.5">
+            <mask type="alpha"><shape><rect x="32" width="32" height="32"/>
+              <fill><paint><solid color="#FFFFFF80"/></paint></fill>
+            </shape></mask>
+            <shape><rect x="32" width="32" height="32"/>
+              <backdrop-filter><blur sigma="4"/></backdrop-filter>
+            </shape>
+          </group>
+        </scene>
+    """)
+    mixed = render(frost)
+    frost.find("group").set("opacity", "1")
+    frost.find("group").remove(frost.find("group/mask"))
+    full = render(frost)
+    uncovered = full.getpixel((32, 16))[0]
+    assert uncovered > 128
+    assert abs(mixed.getpixel((32, 16))[0] - uncovered * 0.5 * 128 / 255) <= 2
+    frost.find("group").set("blend-mode", "normal")
+    assert render(frost).getpixel((32, 16)) == (0, 0, 0, 255)
+
+
 def check_layer_filters(render, directory):
     def assert_pixel(image, point, expected):
         pixel = image.getpixel(point)
@@ -613,6 +745,8 @@ def check(binary, directory):
     check_placement_units(render)
     check_cameras(render, binary, directory)
     check_layer_filters(render, directory)
+    check_backdrop(render, directory)
+    check_drawable_blending(render, directory)
     check_inner_shadows(render)
     check_attachments(render, directory)
 
@@ -1033,4 +1167,4 @@ if __name__ == "__main__":
         sys.exit("usage: python3 check_preview.py PATH_TO_NCF_PREVIEW")
     with TemporaryDirectory() as tmp:
         check(Path(sys.argv[1]).resolve(), Path(tmp))
-    print("Named cameras, attached drawable order, isolation, masks and referenced scenes, inner shadows, layer filters, canvas background, rectangle corners, skewed ungroup, animated skew, linked SVG picture and mask, PNG fill, text and circle cutouts, mask membership, source slip, caption reflow, SVG path syntax, straight, cubic, elliptic arc and seam-crossing trim, cap and fade probes passed.")
+    print("Named cameras, attached drawable order, isolation, masks and referenced scenes, inner shadows, source and backdrop filters, drawable blending, canvas background, rectangle corners, skewed ungroup, animated skew, linked SVG picture and mask, PNG fill, text and circle cutouts, mask membership, source slip, caption reflow, SVG path syntax, straight, cubic, elliptic arc and seam-crossing trim, cap and fade probes passed.")

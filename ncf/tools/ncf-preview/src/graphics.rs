@@ -29,6 +29,19 @@ pub(crate) fn geometry<'a, 'i>(shape: Node<'a, 'i>) -> Node<'a, 'i> {
         .unwrap()
 }
 
+pub(crate) fn geometry_coverage(ctx: &mut Context, shape: Node) -> Result<String> {
+    let source = geometry(shape);
+    let geometry = if source.has_tag_name("text") {
+        boolean::text_contour(ctx, source)?
+    } else {
+        contour(ctx, source)?
+    };
+    Ok(format!(
+        r#"<path fill="white" fill-rule="nonzero" d="{}"/>"#,
+        geometry.path
+    ))
+}
+
 fn nonnegative(ctx: &Context, node: Node, name: &str) -> Result<f64> {
     let value = ctx.required(node, name)?;
     if value < 0.0 {

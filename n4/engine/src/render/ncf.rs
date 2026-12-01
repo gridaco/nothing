@@ -1,5 +1,6 @@
 //! Sample a prepared NCF scene into the native compositor's artwork texture.
 mod attach;
+mod backdrop;
 mod filter;
 mod geometry;
 mod media;
@@ -168,6 +169,7 @@ struct SceneFile {
     references: BTreeMap<String, Arc<SceneFile>>,
     images: BTreeMap<String, paint::Picture>,
     media: BTreeMap<String, Arc<media::Picture>>,
+    reads_backdrop: bool,
     still: bool,
     static_prefix: usize,
 }
@@ -634,6 +636,7 @@ impl Preparation<'_> {
         let viewport;
         let rate;
         let picture_source;
+        let reads_backdrop;
         let still;
         let static_prefix;
         {
@@ -642,6 +645,9 @@ impl Preparation<'_> {
             picture_source = picture_tokens(root);
             viewport = ncf::viewport(root)?;
             rate = ncf::scene_rate(root)?;
+            reads_backdrop = root
+                .descendants()
+                .any(|node| node.has_tag_name("backdrop-filter"));
             still = !time_dependent(root);
             // A varying scene background or camera would change the pixels of
             // even unanimated drawables. Keep the cached prefix in output space.
@@ -718,6 +724,7 @@ impl Preparation<'_> {
             references,
             images,
             media,
+            reads_backdrop,
             still,
             static_prefix,
         });
@@ -977,6 +984,68 @@ fn draw_scene(
     result
 }
 
+fn draw_reference(
+    canvas: &Canvas,
+    file: &SceneFile,
+    ctx: &PictureContext<'_>,
+    time: &ExactTime,
+    reader: &RefCell<VideoReader>,
+) -> Result<()> {
+    let viewport = file.viewport.unwrap_or(ctx.viewport);
+    let draw = |canvas| {
+        draw_scene(
+            canvas,
+            file,
+            ctx.fonts,
+            time,
+            viewport,
+            reader,
+            0..usize::MAX,
+            ctx.pose,
+        )
+    };
+    if !file.reads_backdrop {
+        return draw(canvas);
+    }
+
+    // Evaluate a backdrop-reading scene inside its own viewport. A parent's
+    // clip or the bounding box of a rotated placement is not its sampling edge.
+    let bounds = view_rect(viewport)?;
+    let transform = canvas.local_to_device_as_3x3();
+    let scale = [(1., 0.), (0., 1.)].map(|axis| transform.map_vector(axis).length());
+    let size = std::array::from_fn::<_, 2, _>(|axis| {
+        (viewport[axis] * f64::from(scale[axis]))
+            .ceil()
+            .clamp(1., f64::from(MAX_SURFACE_DIMENSION)) as i32
+    });
+    let info = skia_safe::ImageInfo::new(
+        (size[0], size[1]),
+        skia_safe::ColorType::RGBA8888,
+        skia_safe::AlphaType::Premul,
+        ColorSpace::new_srgb(),
+    );
+    let mut surface = canvas
+        .new_surface(&info, None)
+        .context("allocate referenced backdrop scope")?;
+    let target = surface.canvas();
+    target.clear(Color::TRANSPARENT);
+    target.scale((
+        size[0] as f32 / bounds.width(),
+        size[1] as f32 / bounds.height(),
+    ));
+    draw(target)?;
+    let mut brush = Paint::default();
+    brush.set_anti_alias(true);
+    canvas.draw_image_rect_with_sampling_options(
+        surface.image_snapshot(),
+        None,
+        bounds,
+        skia_safe::FilterMode::Linear,
+        &brush,
+    );
+    Ok(())
+}
+
 fn elements<'a, 'input>(
     node: Element<'a, 'input>,
 ) -> impl DoubleEndedIterator<Item = Element<'a, 'input>> {
@@ -1078,13 +1147,6 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
     canvas.concat(&matrix);
     let result = (|| -> Result<()> {
         let mask = child(node, "mask");
-        // Isolate each drawable, including paint stacks with a non-normal bottom paint.
-        // Mask coverage and opacity affect the assembled picture exactly once.
-        canvas.save_layer_alpha_f(None, opacity);
-        let filter = child(node, "filter")
-            .map(|filter| filter::begin(canvas, ctx, filter))
-            .transpose()?
-            .flatten();
         let geometry = if name == "shape" {
             let node = geometry::element(node)?;
             Some((
@@ -1098,6 +1160,55 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
         let host = geometry.as_ref().map(|(_, g)| attach::Host::shape(g));
         let local_ctx = host.as_ref().map(|host| ctx.with_host(host));
         let ctx = local_ctx.as_ref().unwrap_or(ctx);
+        let source_filter = child(node, "filter");
+        let default = if name == "group" {
+            "pass-through"
+        } else {
+            "normal"
+        };
+        let (blend, pass_through) = match ctx.string(node, "blend-mode", default)?.as_str() {
+            "normal" => (BlendMode::SrcOver, false),
+            "multiply" => (BlendMode::Multiply, false),
+            "screen" => (BlendMode::Screen, false),
+            "pass-through" => (
+                BlendMode::SrcOver,
+                !source_filter.is_some_and(|filter| elements(filter).next().is_some()),
+            ),
+            mode => bail!(
+                "{}",
+                ctx.error(node, format!("unsupported drawable blend mode {mode}"))
+            ),
+        };
+        let has_backdrop = if let Some(adjustment) = child(node, "backdrop-filter") {
+            backdrop::begin(
+                canvas,
+                ctx,
+                adjustment,
+                geometry.as_ref().map(|(_, g)| &g.path),
+                mask,
+                opacity,
+            )?
+        } else {
+            false
+        };
+        if pass_through {
+            if !has_backdrop {
+                backdrop::begin_replacement(canvas, ctx, mask, opacity)?;
+            }
+        } else {
+            let source_opacity = if has_backdrop { 1. } else { opacity };
+            if blend == BlendMode::SrcOver {
+                canvas.save_layer_alpha_f(None, source_opacity);
+            } else {
+                let mut composite = Paint::default();
+                composite.set_blend_mode(blend).set_alpha_f(source_opacity);
+                canvas.save_layer(&SaveLayerRec::default().paint(&composite));
+            }
+        }
+        let filter = source_filter
+            .map(|filter| filter::begin(canvas, ctx, filter))
+            .transpose()?
+            .flatten();
         match name {
             "shape" => {
                 let (element, geometry) = geometry.as_ref().expect("sampled shape geometry");
@@ -1109,17 +1220,7 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
                 if let Some(href) = node.attribute("href") {
                     let reader = ctx.reader.expect("picture-sampling decoder");
                     if let Some(file) = ctx.file.references.get(href) {
-                        let viewport = file.viewport.unwrap_or(ctx.viewport);
-                        draw_scene(
-                            canvas,
-                            file,
-                            ctx.fonts,
-                            source,
-                            viewport,
-                            reader,
-                            0..usize::MAX,
-                            ctx.pose,
-                        )?;
+                        draw_reference(canvas, file, ctx, source, reader)?;
                     } else {
                         let picture =
                             ctx.file.media.get(href).with_context(|| {
@@ -1136,7 +1237,7 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
         if let Some(state) = filter {
             canvas.restore_to_count(state);
         }
-        if let Some(mask) = mask {
+        if let Some(mask) = mask.filter(|_| !has_backdrop && !pass_through) {
             draw_mask(canvas, ctx, mask)?;
         }
         Ok(())
@@ -1176,10 +1277,19 @@ fn draw_shape(
 }
 
 fn draw_mask(canvas: &Canvas, ctx: &PictureContext<'_>, mask: Element<'_, '_>) -> Result<()> {
+    draw_mask_layer(canvas, ctx, mask, BlendMode::DstIn)
+}
+
+fn draw_mask_layer(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    mask: Element<'_, '_>,
+    blend: BlendMode,
+) -> Result<()> {
     let source = child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
     let kind = ctx.string(mask, "type", "")?;
     let mut brush = Paint::default();
-    brush.set_blend_mode(BlendMode::DstIn);
+    brush.set_blend_mode(blend);
     if kind == "luminance" {
         brush.set_color_filter(luma_color_filter::new());
     }
@@ -1403,6 +1513,14 @@ impl Picker {
             }
             if !self.finished() {
                 self.children(ctx, node, &area, |n| !above(n))?;
+            }
+            if !self.finished()
+                && !covered
+                && let Some(adjustment) = child(node, "backdrop-filter")
+                && backdrop::sigma(ctx, adjustment)? > 0.
+                && area.clipped(&geometry.path).is_some()
+            {
+                self.hits.push(self.path.clone());
             }
         } else if node.has_tag_name("group") {
             self.children(ctx, node, &area, |_| true)?;
@@ -1920,6 +2038,111 @@ mod tests {
     }
 
     #[test]
+    fn backdrop_clamps_at_a_rotated_references_own_viewport() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let child = folder.path().join("window.nothing");
+        std::fs::write(
+            &child,
+            r##"<scene width="24" height="20" background="#FFFFFF80">
+              <shape><rect width="24" height="20"/>
+                <backdrop-filter><blur sigma="4"/></backdrop-filter>
+              </shape>
+            </scene>"##,
+        )?;
+        let document = Arc::new(NcfDocument::parse(
+            folder.path().join("master.nothing"),
+            r#"<scene width="64" height="64" frame-rate="24">
+              <sequence href="window.nothing" begin="0f" dur="1f" source-start="0s"
+                        rotate="45" translate-x="30" translate-y="10"/>
+            </scene>"#
+                .to_owned(),
+        )?);
+        let scene = Scene::prepare(
+            document,
+            Arc::default(),
+            &mut |path| NcfDocument::open(path).map(Arc::new),
+            &mut |_| {},
+        )?;
+        let raster = scene.paint_frame(
+            [64, 64],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        // A constant translucent plate stays constant, including pixels one
+        // unit in from its scene edge after the placement rotates it.
+        assert_eq!(pixel(&raster, 29, 13), [128; 4]);
+        assert_eq!(pixel(&raster, 16, 10), [0; 4]);
+        Ok(())
+    }
+
+    #[test]
+    fn backdrop_kernel_follows_rotation_and_shear() -> Result<()> {
+        let render = |transform| {
+            source(&format!(
+                r##"<scene width="64" height="64" background="#000000FF">
+                  <shape><rect x="30" y="30" width="4" height="4"/>
+                    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                  </shape>
+                  <shape pivot-x="32" pivot-y="32" {transform}>
+                    <rect width="64" height="64"/>
+                    <backdrop-filter><blur sigma="3"/></backdrop-filter>
+                  </shape>
+                </scene>"##,
+            ))?
+            .paint_frame(
+                [64, 64],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+        };
+        let rotated = render(r#"scale-x="3" rotate="90""#)?;
+        assert!(pixel(&rotated, 31, 39)[0] > 2 * pixel(&rotated, 39, 31)[0]);
+
+        let sheared = render(r#"skew-x="45""#)?;
+        assert!(pixel(&sheared, 36, 36)[0] > 2 * pixel(&sheared, 27, 36)[0]);
+        Ok(())
+    }
+
+    #[test]
+    fn pass_through_source_filter_isolates_before_its_blur_animates() -> Result<()> {
+        let scene = fixture("conformance/blending/source-filter.nothing", &[])?;
+        for frame in [0, 1, 4, 0] {
+            let raster = scene.paint_frame(
+                [64, 32],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            if frame == 0 {
+                assert_eq!(pixel(&raster, 16, 4), [0, 0, 0, 255]);
+                assert_eq!(pixel(&raster, 48, 4), [255, 255, 0, 255]);
+            }
+            assert_eq!(pixel(&raster, 31, 0), [0, 0, 255, 255]);
+            assert_eq!(pixel(&raster, 32, 0), [255; 4]);
+            let [r, g, b, a] = pixel(&raster, 16, 20);
+            assert!(
+                r > 200 && r == g && b < 55 && a == 255,
+                "{frame}: {r}, {g}, {b}, {a}"
+            );
+            let edge = pixel(&raster, 16, 13);
+            if frame == 0 {
+                assert_eq!(edge, [0, 0, 255, 255]);
+            } else {
+                assert!(edge[0] > 0 && edge[2] < 255, "{frame}: {edge:?}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn source_filters_feed_forward_before_mask_and_opacity() -> Result<()> {
         let scene = source(
             r##"<scene width="96" height="44">
@@ -2199,6 +2422,45 @@ mod tests {
             });
             assert_eq!(observed, expected, "frame {frame}");
         }
+        Ok(())
+    }
+
+    #[cfg(feature = "host-audio")]
+    #[test]
+    fn an_unpainted_backdrop_shape_is_pickable_when_its_blur_is_active() -> Result<()> {
+        let scene = source(
+            r##"<scene width="48" height="40" frame-rate="24">
+          <shape><rect width="48" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+          <shape translate-x="5">
+            <rect x="4" y="4" width="20" height="20"/>
+            <backdrop-filter><blur>
+              <animate attributeName="sigma" fill="freeze">
+                <key frame="0" value="0" ease="hold"/><key frame="1" value="2"/>
+              </animate>
+            </blur></backdrop-filter>
+            <mask type="geometry"><shape><rect x="8" y="8" width="8" height="8"/></shape></mask>
+          </shape>
+        </scene>"##,
+        )?;
+        let seek = |frame, area, front_only| {
+            scene.pick(
+                [48, 40],
+                &ncf::frame_time(frame, 24, 1),
+                true,
+                area,
+                front_only,
+            )
+        };
+        let inside = PickArea::Point(Point::new(16., 15.));
+        assert_eq!(seek(0, inside.clone(), true)?, vec![vec![0]]);
+        assert_eq!(seek(1, inside, true)?, vec![vec![1]]);
+        let outside_mask = PickArea::Point(Point::new(10., 15.));
+        assert_eq!(seek(1, outside_mask, true)?, vec![vec![0]]);
+        let region = SkPath::rect(Rect::new(15., 14., 17., 16.), None);
+        assert_eq!(
+            seek(1, PickArea::Region(region), false)?,
+            [vec![1], vec![0]]
+        );
         Ok(())
     }
 

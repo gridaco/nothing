@@ -1,0 +1,7 @@
+<scene width="64" height="32" frame-rate="24" background="#808080FF">
+  <sequence href="plate.nothing" begin="0f" dur="3f" source-start="0s" blend-mode="multiply">
+    <animate attributeName="blend-mode" fill="freeze">
+      <key frame="0" value="multiply" ease="hold"/><key frame="2" value="screen"/>
+    </animate>
+  </sequence>
+</scene>

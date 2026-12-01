@@ -67,7 +67,9 @@ owns each property, what a key can store, and what value a sample between
 keys should produce. Test an edit to the primitive itself as well as a
 change to its enclosing shape. [Gradient animation cases](conformance/README.md#gradient-animation)
 
-**Common image effects have editable owners.** A drawable can run blur, drop shadows and inner shadows in sequence. A rectangle can draw independent outer and inset shadows from its geometry. [Effects contract](spec/filters.md) · [Runnable example](examples/layer-filters.nothing)
+**Layer blending.** Groups pass through by default. Shapes and placements default to normal. Multiply and screen combine an assembled picture with its destination. [Layer blend modes](spec/spatial.md#compositing-and-coverage)
+
+**Common image effects have editable owners.** A drawable can run blur, drop shadows and inner shadows in sequence. A backdrop blur on the same drawable samples earlier paint through its geometry or mask. A rectangle can draw independent outer and inset shadows from its geometry. [Effects contract](spec/filters.md) · [Runnable example](examples/layer-filters.nothing)
 
 Other production techniques
 give us cases to test. An editor might offer a typewriter preset, while the

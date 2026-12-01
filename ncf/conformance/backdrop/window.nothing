@@ -1,0 +1,6 @@
+<scene width="12" height="12">
+  <shape>
+    <rect width="12" height="12"/>
+    <backdrop-filter><blur sigma="2"/></backdrop-filter>
+  </shape>
+</scene>

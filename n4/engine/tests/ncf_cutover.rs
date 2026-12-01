@@ -32,6 +32,7 @@ const SCENE: &str = r##"<?xml version='1.0'?>
 </scene>
 "##;
 const FONT: &[u8] = include_bytes!("../../../ncf/conformance/attached-drawables/arithmetic.ttf");
+const BACKDROP_PANEL: &str = include_str!("../../../ncf/conformance/backdrop/panel.nothing");
 const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
 const CLEAR: [u8; 4] = [0; 4];
@@ -92,17 +93,25 @@ fn editor(path: &Path, requests: &[Value]) -> Result<Vec<Value>> {
     Ok(replies)
 }
 
-fn read_png(path: &Path) -> Result<Vec<u8>> {
+fn read_png_at_size(path: &Path, size: [u32; 2]) -> Result<Vec<u8>> {
     let mut reader =
         png::Decoder::new(std::io::BufReader::new(fs::File::open(path)?)).read_info()?;
-    assert_eq!([reader.info().width, reader.info().height], [48, 40]);
+    assert_eq!([reader.info().width, reader.info().height], size);
     let mut rgba = vec![0; reader.output_buffer_size().context("PNG byte count")?];
     reader.next_frame(&mut rgba)?;
     Ok(rgba)
 }
 
+fn read_png(path: &Path) -> Result<Vec<u8>> {
+    read_png_at_size(path, [48, 40])
+}
+
 fn pixel(rgba: &[u8], [x, y]: [usize; 2]) -> [u8; 4] {
-    let start = (y * 48 + x) * 4;
+    pixel_at_width(rgba, 48, [x, y])
+}
+
+fn pixel_at_width(rgba: &[u8], width: usize, [x, y]: [usize; 2]) -> [u8; 4] {
+    let start = (y * width + x) * 4;
     rgba[start..start + 4].try_into().unwrap()
 }
 
@@ -309,6 +318,130 @@ fn still_ncf_texture_is_reused_across_distinct_frames_and_placements() -> Result
     Ok(())
 }
 
+#[test]
+fn cli_keeps_backdrop_blur_and_source_shadow_independently_editable() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let scene = dir.path().join("panel.nothing");
+    fs::write(&scene, BACKDROP_PANEL)?;
+    let sample = |revision| json!({"op":"render","revision":revision,"frame":0,"points":[[21,2],[21,14],[25,14],[28,14],[51,16]]});
+    let edit = |revision, elements: &[usize], attribute, value| json!({"op":"setNcfAttribute","revision":revision,"occurrence":"V1:scene@0","elements":elements,"attribute":attribute,"value":value});
+    let opening = editor(
+        &scene,
+        &[
+            sample(0),
+            edit(0, &[1, 1, 0], "sigma", "3"),
+            json!({"op":"save","revision":0}),
+            edit(0, &[0, 1, 0, 0], "color", "#000000FF"),
+            sample(1),
+        ],
+    )?;
+    assert_eq!(fs::read_to_string(&scene)?, BACKDROP_PANEL);
+    let original: [[u8; 4]; 5] = serde_json::from_value(opening[0]["pixels"].clone())?;
+    assert_eq!(original[0], [255, 255, 255, 255]);
+    assert_eq!(original[3], [255, 255, 0, 255]);
+    let shadow = original[4];
+    assert!(shadow[0] > 20 && shadow[1..3] == [0, 0] && shadow[3] == 255);
+    let revised: [[u8; 4]; 5] = serde_json::from_value(opening[4]["pixels"].clone())?;
+    assert_eq!(revised[0], BLACK);
+    assert!(
+        revised[1][2] < original[1][2],
+        "repaint the changed backdrop"
+    );
+
+    let edited = editor(
+        &scene,
+        &[
+            edit(0, &[1, 1, 0], "sigma", "0"),
+            json!({"op":"save","revision":1}),
+            sample(1),
+        ],
+    )?;
+    let sharp: [[u8; 4]; 5] = serde_json::from_value(edited[2]["pixels"].clone())?;
+    assert_eq!(
+        fs::read_to_string(&scene)?,
+        BACKDROP_PANEL.replace("sigma=\"3\"", "sigma=\"0\"")
+    );
+    assert!(original[1][2] < sharp[1][2]);
+    assert!(original[2][2] > sharp[2][2]);
+    for point in [0, 3, 4] {
+        assert_eq!(original[point], sharp[point]);
+    }
+    let moved_shadow = editor(&scene, &[edit(0, &[1, 3, 0], "dx", "0"), sample(1)])?;
+    assert_eq!(moved_shadow[1]["pixels"][0], json!(sharp[0]));
+    assert_eq!(moved_shadow[1]["pixels"][1], json!(sharp[1]));
+    assert_eq!(moved_shadow[1]["pixels"][4], json!(BLACK));
+    Ok(())
+}
+
+#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
+#[test]
+fn a_moving_backdrop_reads_the_current_frame_and_reuses_the_static_prefix() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let scene = dir.path().join("moving.nothing");
+    // Place a still patch before the moving stripe to exercise prefix reuse
+    // and keep the stripe behind the backdrop reader at both instants.
+    let motion = BACKDROP_PANEL.replacen(
+        "<rect x=\"20\" width=\"4\" height=\"32\"/>",
+        r#"<rect x="20" width="4" height="32"/>
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="0" ease="linear"/><key frame="2" value="12"/>
+        </animate>"#,
+        1,
+    );
+    let motion = motion.replacen(
+        "<shape>",
+        r##"<shape><rect x="2" y="27" width="4" height="3"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+        <shape>"##,
+        1,
+    );
+    // Keep the parity comparison away from backend-specific curve coverage.
+    let motion = motion.replace("corner-radius=\"3\"", "corner-radius=\"0\"");
+    fs::write(&scene, motion)?;
+    let graphite = dir.path().join("graphite");
+    let cpu = dir.path().join("cpu");
+    let frame_requests = "0,2,1,0";
+    let receipt = render_receipt(&scene, &graphite, frame_requests, true)?;
+    render_receipt(&scene, &cpu, frame_requests, false)?;
+    let frames = receipt["frames"].as_array().context("rendered frames")?;
+    assert_eq!(frames.len(), 4);
+    let mut sampled = Vec::new();
+    for frame in frames {
+        let name = frame["file"].as_str().context("frame file")?;
+        let actual = read_png_at_size(&graphite.join(name), [64, 32])?;
+        let expected = read_png_at_size(&cpu.join(name), [64, 32])?;
+        for (index, (a, b)) in actual
+            .chunks_exact(4)
+            .zip(expected.chunks_exact(4))
+            .enumerate()
+        {
+            assert!(
+                a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 3),
+                "{name} at ({}, {}): Graphite {a:?}, CPU {b:?}",
+                index % 64,
+                index / 64
+            );
+        }
+        sampled.push(pixel_at_width(&actual, 64, [21, 14])[2]);
+    }
+    assert_eq!(sampled[0], sampled[3]);
+    assert!(sampled[0] > sampled[2] && sampled[2] > sampled[1]);
+    assert!(
+        frames[1]["trace"]["graphics"]["raster_hits"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0,
+        "the moving backdrop should retain the cached static prefix"
+    );
+    assert!(
+        frames[1]["trace"]["graphics"]["ncf_gpu_paints"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0,
+        "the moving backdrop should render through Graphite"
+    );
+    Ok(())
+}
+
 fn tone(root: &Path) -> Result<()> {
     run(Command::new("ffmpeg")
         .args([
@@ -425,6 +558,117 @@ fn next_picture(transport: &Transport) -> Result<n4_engine::Frame> {
         thread::sleep(Duration::from_millis(2));
     }
     anyhow::bail!("timed out waiting for the native transport")
+}
+
+#[test]
+fn backdrop_reads_its_placement_scope_and_direct_seek_matches_playback() -> Result<()> {
+    let scene =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/backdrop/scopes.nothing");
+    let transport = Transport::open(Project::load(&scene)?)?;
+    transport.seek(1)?;
+    let sought = next_picture(&transport)?;
+    assert_eq!(sought.size, [32, 32]);
+    let pixel = |point| pixel_at_width(&sought.rgba, 32, point);
+    assert_eq!(
+        pixel([6, 16]),
+        BLACK,
+        "reference reads its transparent scope"
+    );
+    assert_eq!(pixel([6, 15]), [255; 4]);
+    assert_eq!(pixel([29, 16]), BLACK, "outside the placement mask");
+    let [r, g, b, a] = pixel([22, 16]);
+    assert!(r > 100 && r < 240 && r == g && g == b && a == 255);
+
+    transport.play_from(0)?;
+    let first = next_picture(&transport)?;
+    assert_eq!(first.trace.request.timeline_frame, 0);
+    assert_eq!(pixel_at_width(&first.rgba, 32, [22, 16]), BLACK);
+    let second = next_picture(&transport)?;
+    assert_eq!(second.trace.request.timeline_frame, 1);
+    assert_eq!(second.rgba, sought.rgba);
+    Ok(())
+}
+
+#[test]
+fn backdrop_sigma_follows_camera_zoom_and_clamps_viewport_alpha() -> Result<()> {
+    let scene =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/backdrop/camera.nothing");
+    let replies = editor(
+        &scene,
+        &[json!({"op":"render","revision":0,"frame":0,"points":[[0,16],[35,16],[63,16]]})],
+    )?;
+    let pixels: [[u8; 4]; 3] = serde_json::from_value(replies[0]["pixels"].clone())?;
+    assert_eq!(pixels[0], [255, 255, 255, 128]);
+    // Unpremultiplication at this alpha may round white down by one byte.
+    assert!(pixels[1][..3].iter().all(|&channel| channel >= 254));
+    assert!(pixels[1][3].abs_diff(24) <= 5, "{:?}", pixels[1]);
+    assert_eq!(pixels[2], CLEAR);
+    Ok(())
+}
+
+#[test]
+fn backdrop_uses_group_isolation_and_replaces_through_mask_and_opacity_once() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let scene = dir.path().join("coverage.nothing");
+    fs::write(
+        &scene,
+        r##"<scene width="64" height="40">
+  <shape>
+    <rect width="64" height="12"/>
+    <fill><paint><solid color="#FFFFFF80"/></paint></fill>
+  </shape>
+  <shape>
+    <rect y="4" width="12" height="24"/>
+    <backdrop-filter><blur sigma="2"/></backdrop-filter>
+  </shape>
+  <group opacity="0.5">
+    <backdrop-filter><blur sigma="2"/></backdrop-filter>
+    <mask type="alpha"><shape>
+      <rect x="16" y="4" width="12" height="24"/>
+      <fill><paint><solid color="#FFFFFF80"/></paint></fill>
+    </shape></mask>
+  </group>
+  <group blend-mode="normal">
+    <shape>
+      <rect x="32" y="4" width="12" height="24"/>
+      <backdrop-filter><blur sigma="2"/></backdrop-filter>
+    </shape>
+  </group>
+  <group opacity="0.5">
+    <mask type="alpha"><shape>
+      <rect x="48" y="4" width="12" height="24"/>
+      <fill><paint><solid color="#FFFFFF80"/></paint></fill>
+    </shape></mask>
+    <shape>
+      <rect x="48" y="4" width="12" height="24"/>
+      <backdrop-filter><blur sigma="2"/></backdrop-filter>
+    </shape>
+  </group>
+</scene>"##,
+    )?;
+    let replies = editor(
+        &scene,
+        &[
+            json!({"op":"render","revision":0,"frame":0,"points":[[6,11],[22,11],[38,11],[6,12],[22,12],[38,12],[54,11],[54,12]]}),
+        ],
+    )?;
+    let pixels: [[u8; 4]; 8] = serde_json::from_value(replies[0]["pixels"].clone())?;
+    assert_eq!(pixels[2], [255, 255, 255, 128]);
+    assert_eq!(pixels[5], CLEAR, "a child cannot read outside its group");
+    assert!(pixels[0][3] < 128 && pixels[3][3] > 0);
+    for [full, partial, original] in [[0, 1, 2], [3, 4, 5]] {
+        let base = f32::from(pixels[original][3]);
+        let filtered = f32::from(pixels[full][3]);
+        let mixed = (base + (filtered - base) * 0.5 * 128. / 255.).round() as u8;
+        assert!(
+            mixed.abs_diff(pixels[partial][3]) <= 2,
+            "expected coverage alpha {mixed}, got {:?}",
+            pixels[partial]
+        );
+    }
+    assert_eq!(pixels[6], pixels[1]);
+    assert_eq!(pixels[7], pixels[4]);
+    Ok(())
 }
 
 #[test]
@@ -857,5 +1101,88 @@ fn live_ncf_resize_reuses_untouched_prefix_and_matches_commit() -> Result<()> {
         json!({"op":"render","revision":1,"frame":1,"points":points}),
     )?;
     assert_eq!(new["pixels"], final_pixels);
+    Ok(())
+}
+
+#[test]
+fn a_source_filter_isolates_pass_through_at_zero_and_during_animation() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let scene = dir.path().join("source-filter.nothing");
+    let source = include_str!("../../../ncf/conformance/blending/source-filter.nothing");
+    fs::write(&scene, source)?;
+
+    let render = |frame| json!({"op":"render","revision":0,"frame":frame,"points":[[20,4],[44,4],[20,20],[44,20],[20,13],[31,31],[32,31]]});
+    let replies = editor(&scene, &[render(0), render(1), render(4), render(0)])?;
+    let pixels = |reply: &serde_json::Value| -> Result<[[u8; 4]; 7]> {
+        Ok(serde_json::from_value(reply["pixels"].clone())?)
+    };
+    let zero = pixels(&replies[0])?;
+    let positive = pixels(&replies[1])?;
+    let full = pixels(&replies[2])?;
+    let yellow = [255, 255, 0, 255];
+    let blue = [0, 0, 255, 255];
+    let white = [255; 4];
+    assert_eq!(zero, [BLACK, yellow, yellow, yellow, blue, blue, white]);
+    assert_eq!(zero, pixels(&replies[3])?);
+    assert_eq!(positive[..4], zero[..4]);
+    assert!(positive[4][0] > 0 && full[4][0] > positive[4][0]);
+    assert_eq!(full[5][2], full[6][2]);
+    assert!(full[6][0].saturating_sub(full[5][0]) > 100);
+
+    let (start, finish) = (
+        source.find("<filter>").unwrap(),
+        source.find("</filter>").unwrap(),
+    );
+    let empty = format!(
+        "{}<filter/>{}",
+        &source[..start],
+        &source[finish + "</filter>".len()..]
+    );
+    fs::write(&scene, empty)?;
+    let empty = editor(&scene, &[render(0)])?;
+    assert_eq!(pixels(&empty[0])?[2..4], [BLACK, yellow]);
+    Ok(())
+}
+
+#[test]
+fn pass_through_shape_paints_read_parent_and_group_opacity_applies_once() -> Result<()> {
+    let scene =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/blending/plate.nothing");
+    let replies = editor(
+        &scene,
+        &[
+            json!({"op":"render","revision":0,"frame":0,"points":[[8,4],[24,4],[40,4],[8,20],[24,20],[40,20]]}),
+        ],
+    )?;
+    let pixels: [[u8; 4]; 6] = serde_json::from_value(replies[0]["pixels"].clone())?;
+    for (pixel, expected) in pixels.into_iter().zip([64, 128, 192, 96, 96, 96]) {
+        assert!(
+            pixel[..3]
+                .iter()
+                .all(|&value| value.abs_diff(expected) <= 1),
+            "{pixel:?}, expected gray {expected}"
+        );
+        assert_eq!(pixel[3], 255);
+    }
+    Ok(())
+}
+
+#[test]
+fn reference_placement_holds_blend_mode_on_the_parent_clock() -> Result<()> {
+    let scene = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../ncf/conformance/blending/placement.nothing");
+    let requests = [0, 1, 2, 1]
+        .map(|frame| json!({"op":"render","revision":0,"frame":frame,"points":[[24,4]]}));
+    let replies = editor(&scene, &requests)?;
+    for (reply, expected) in replies.iter().zip([64, 64, 192, 64]) {
+        let [pixel]: [[u8; 4]; 1] = serde_json::from_value(reply["pixels"].clone())?;
+        assert!(
+            pixel[..3]
+                .iter()
+                .all(|&value| value.abs_diff(expected) <= 1),
+            "{pixel:?}, expected gray {expected}"
+        );
+        assert_eq!(pixel[3], 255);
+    }
     Ok(())
 }

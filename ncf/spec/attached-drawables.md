@@ -103,9 +103,9 @@ Attached drawables paint in document order. One written before the shape's geome
 1. Draw the attached drawables written before the geometry, in order.
 2. Draw the shape's outer box shadows, fill, inset box shadows and strokes.
 3. Draw the attached drawables written after the geometry, in order.
-4. Run the shape's filter on that picture, apply its mask and its opacity once, then its transform.
+4. Run the shape's filter on that picture, apply its mask and its opacity once, then its transform. A shape with a backdrop filter combines this source with the picture at its paint position using the [backdrop rule](filters.md#backdrop-blur).
 
-A shape with attached drawables is one isolated picture, as a group is. A card at opacity 0.5 with a badge overlapping its corner has alpha 0.5 throughout, including the overlap. Inside that picture the drawables beneath are earlier operations of the same shape, so the bottom blend mode of the shape's fill sees them. Each attached drawable is itself an isolated picture, composited source-over.
+By default a shape assembles its attached drawables on transparency. An unfiltered pass-through shape draws into its parent scope. A card at opacity 0.5 with a badge overlapping its corner has alpha 0.5 throughout, including the overlap. Inside that picture the drawables beneath are earlier operations of the same shape, so the bottom blend mode of the shape's fill sees them. Each attachment uses its own [layer blend mode](spatial.md#compositing-and-coverage).
 
 **Mask sources.** A mask's source shape is written inside its owner, so it takes a locator like any drawable there. Its host is the nearest enclosing shape: the owner itself when the owner is a shape. An iris can open from `u="0.5" v="0.5"` of a word whatever the word is. Drawables attached to a mask source are part of its rendered picture. An alpha or luminance mask sees them. A geometry mask takes the source's own geometry and ignores them, as it ignores the source's paint.
 

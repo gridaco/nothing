@@ -12,7 +12,7 @@ contents evaluate. A rule marked open identifies a limit of this draft.
 | Chapter                           | What it defines                                                                                                   |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | [Graphics](graphics.md)                | Shape geometry, editable boolean operands, multiple paints and strokes, gradients, images, masks, and compositing |
-| [Image effects](filters.md) | Ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
+| [Image effects](filters.md) | Drawable-owned backdrop blur, ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
 | [Attached drawables](attached-drawables.md) | Placement on bounds, a contour or a vertex, host ownership, facing and paint order |
@@ -162,7 +162,7 @@ exercises copy replacement, source slip, framing, stroke trim, and group opacity
 | Content and geometry       | Basic shapes, per-corner rectangle radii, paths and editable boolean geometry                                     | Standalone images, further path and shape coverage                                       |
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
 | Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
-| Appearance and compositing | Local masks, isolated opacity, ordered paints and filters, blur and shadows     | Layer blend modes, general filters and host-defined shaders                              |
+| Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
 | Geometry modifiers         | Independent strokes and stroke-local trim on a single contour                         | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md)      |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 

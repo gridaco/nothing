@@ -4,6 +4,109 @@ use n4_format::ncf::{
 };
 
 #[test]
+fn source_and_backdrop_blur_keep_separate_values_and_keys() -> anyhow::Result<()> {
+    let source = r#"<scene xmlns:host='urn:host' frame-rate='24'>
+  <shape>
+    <rect width='8' height='8'/>
+    <filter><blur sigma='2.00'/></filter>
+    <!-- The backdrop has its own chain and authored clock. -->
+    <backdrop-filter host:label='Glass &amp; ink'>
+      <blur sigma='2.00'>
+        <animate attributeName='sigma' fill='freeze'>
+          <key frame='0' value='1' ease='linear'/>
+          <key time='1/2s' value='5'/>
+        </animate>
+      </blur>
+    </backdrop-filter>
+  </shape>
+  <group>
+    <backdrop-filter><blur/></backdrop-filter>
+    <mask type='geometry'><shape><rect width='2' height='2'/></shape></mask>
+  </group>
+  <sequence begin='0f' dur='12f' source-start='0s'>
+    <backdrop-filter><blur sigma='1'/></backdrop-filter>
+    <mask type='geometry'><shape><rect width='2' height='2'/></shape></mask>
+    <shape><rect width='2' height='2'/></shape>
+  </sequence>
+</scene>"#;
+    let doc = NcfDocument::parse("glass.nothing", source.into())?;
+    doc.validate()?;
+    assert_eq!(doc.source(), source);
+    assert_eq!(
+        doc.edit_attributes(&[0, 2, 0], &[("sigma", "2.00")])?
+            .source(),
+        source
+    );
+    let edited = doc.edit_attributes(&[0, 2, 0, 0, 1], &[("value", "7")])?;
+    edited.validate()?;
+    assert_eq!(edited.source(), source.replace("value='5'", "value='7'"));
+
+    let xml = edited.xml();
+    let rate = edited.frame_rate()?.unwrap();
+    let time = seconds("1/4s")?;
+    let sample = Sample {
+        rate: Some(&rate),
+        time: Some(&time),
+    };
+    assert_eq!(
+        sample.scalar(node_at(&xml, &[0, 1, 0])?, "sigma", Some(0.))?,
+        2.
+    );
+    assert_eq!(
+        sample.scalar(node_at(&xml, &[0, 2, 0])?, "sigma", Some(0.))?,
+        4.
+    );
+    Ok(())
+}
+
+#[test]
+fn backdrop_blur_uses_one_chain_and_has_explicit_coverage_without_geometry() -> anyhow::Result<()> {
+    for (body, expected) in [
+        (
+            "<backdrop-filter><blur/></backdrop-filter>",
+            "unexpected element <backdrop-filter> under <scene>",
+        ),
+        (
+            "<shape><rect width='1' height='1'/><backdrop-filter/></shape>",
+            "expected one backdrop blur",
+        ),
+        (
+            "<shape><rect width='1' height='1'/><backdrop-filter><blur/><blur/></backdrop-filter></shape>",
+            "expected one backdrop blur",
+        ),
+        (
+            "<shape><rect width='1' height='1'/><backdrop-filter><blur sigma='-1'/></backdrop-filter></shape>",
+            "invalid sigma",
+        ),
+        (
+            "<shape><rect width='1' height='1'/><backdrop-filter><blur/><drop-shadow color='#000000FF'/></backdrop-filter></shape>",
+            "unexpected element <drop-shadow> under <backdrop-filter>",
+        ),
+        (
+            "<shape><rect width='1' height='1'/><backdrop-filter><blur/></backdrop-filter><backdrop-filter><blur/></backdrop-filter></shape>",
+            "expected at most one backdrop-filter",
+        ),
+        (
+            "<group><backdrop-filter><blur/></backdrop-filter></group>",
+            "a group with a backdrop-filter requires a mask",
+        ),
+        (
+            "<sequence begin='0f' dur='1f' source-start='0s'><backdrop-filter><blur/></backdrop-filter></sequence>",
+            "a sequence with a backdrop-filter requires a mask",
+        ),
+    ] {
+        let source = format!("<scene frame-rate='24'>{body}</scene>");
+        let document = NcfDocument::parse("glass.nothing", source)?;
+        let error = format!("{:#}", document.validate().unwrap_err());
+        assert!(
+            error.contains(expected),
+            "expected {expected:?} in {error:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn camera_views_inherit_the_resolved_viewport_and_sample_in_the_scene_clock() -> anyhow::Result<()>
 {
     let source = r#"<scene frame-rate='24' camera='wide'>
@@ -413,6 +516,48 @@ fn a_new_scalar_track_gives_untimed_art_its_project_frame_rate() -> anyhow::Resu
         flattened
             .source()
             .contains("<rect width='20' height='8'></rect>")
+    );
+    Ok(())
+}
+
+#[test]
+fn drawable_blend_modes_follow_owner_and_hold_rules() -> anyhow::Result<()> {
+    let source = r#"<scene frame-rate="24" xmlns:host="urn:host">
+  <group blend-mode='pass-through' host:blend-mode='host-mode'>
+    <shape blend-mode="screen">
+      <rect width="4" height="4"/>
+      <animate attributeName="blend-mode">
+        <key frame="0" value="normal" ease="hold"/>
+        <key frame="1" value="multiply"/>
+      </animate>
+    </shape>
+  </group>
+  <sequence blend-mode="multiply" begin="0f" dur="2f" source-start="0s">
+    <shape blend-mode="pass-through"><rect width="4" height="4"/></shape>
+  </sequence>
+</scene>"#;
+    let check = |source: &str| NcfDocument::parse("blend.nothing", source.into())?.validate();
+    let doc = NcfDocument::parse("blend.nothing", source.into())?;
+    doc.validate()?;
+    assert_eq!(
+        doc.edit_attributes(&[0], &[("blend-mode", "normal")])?
+            .source(),
+        source.replace("blend-mode='pass-through'", "blend-mode='normal'")
+    );
+    assert!(check(&source.replace("ease=\"hold\"", "ease=\"linear\"")).is_err());
+    assert!(
+        check(&source.replace(
+            "<sequence blend-mode=\"multiply\"",
+            "<sequence blend-mode=\"pass-through\""
+        ))
+        .is_err()
+    );
+    assert!(
+        check(&source.replace(
+            "<rect width=\"4\" height=\"4\"/>",
+            "<rect width=\"4\" height=\"4\"/><fill><paint blend-mode=\"pass-through\"><solid color=\"#FFFFFFFF\"/></paint></fill>"
+        ))
+        .is_err()
     );
     Ok(())
 }

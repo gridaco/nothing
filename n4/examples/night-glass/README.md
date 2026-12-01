@@ -2,7 +2,7 @@
 
 A reflection travels across a coated optical plate. The word is cut through
 the plate, exposing the mint line behind it. One fill stacks the coating,
-a multiply shade, and a screen reflection on the same cutout.
+a multiply shade, and a screen reflection on the same cutout. The translucent coating softens the mint line underneath it. The line stays sharp in the letters and beyond the plate.
 [Scene](glass.nothing) · [Timeline](composition.timeline)
 
 From `n4/`, open `just editor examples/night-glass --frame=24` or render the
@@ -32,6 +32,10 @@ Try these edits in a copy of the project.
 3. Replace `LUMEN` with `PRISM` in the text operand and render frame 24.
    The new word punches through the same three paints and reveals the line.
    [Boolean geometry](../../../ncf/spec/graphics.md#boolean-geometry)
+4. At timeline frame 24, change the coated glass’s backdrop blur from
+   `sigma="6"` to `sigma="0"`. Follow the mint line from the left edge into
+   the plate. It comes into focus under the coating while the cutout letters
+   keep their sharp edges. [Backdrop blur](../../../ncf/spec/filters.md#backdrop-blur)
 
 The artwork and Grid Sans face are original to Nothing and dedicated under
 [CC0 1.0](../../LICENSES/CC0-1.0.txt). [Shared font](../../fixtures/fonts/N4GridSans.ttf) · [Font binding](ncf-fonts.json)

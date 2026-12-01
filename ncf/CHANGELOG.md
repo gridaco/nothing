@@ -4,6 +4,10 @@ Records changes to the format and its public tooling.
 
 ## [Unreleased]
 
+- 2026-12-02. Promoted drawable multiply, screen and pass-through scopes with stable isolation during source-filter animation. [Compositing](spec/spatial.md#compositing-and-coverage)
+
+- 2026-12-02. A shape, group, or sequence can own a [backdrop blur](spec/filters.md#backdrop-blur) alongside its source filter.
+
 - Sequence starts and durations accept integer frames such as `48f` and `12f` at the enclosing scene’s authored rate. Existing seconds values keep their meaning. Source in-points continue to use exact seconds. [Sequence timing](spec/sequences.md#sequence)
 
 - Adopted `.nothing` as the canonical text extension. The preview tool is now `ncf-preview`. The [legacy XML corpus](docs/n0-xml-migration.md#fixture-provenance) retains the originals of the duplicate migration examples.

@@ -39,8 +39,11 @@ elements. Keep one timing owner per occurrence.
    on the new project, compare picture and PCM at matching instants, then make
    a small edit, undo, save and reopen.
 
-Review layer multiply, backdrop blur, alternate winding and multi-contour
-stroke trim by hand. The canonical decisions for those are tracked in #149.
+For frosted panels use the drawable’s [backdrop filter](../../../ncf/spec/filters.md#backdrop-blur) and verify that the earlier picture lies in its paint scope.
+
+For layer multiply, put `blend-mode="multiply"` on the drawable. Groups pass through by default. Set `blend-mode="normal"` on a group whose children need an isolated backdrop. [Layer blending](../../../ncf/spec/spatial.md#compositing-and-coverage)
+
+Review alternate winding and multi-contour stroke trim by hand. The canonical decisions for those are tracked in #149.
 Other differences can require changing the example or keeping a reference
 render until the needed feature lands. [Open parity work](../../wg/todos/ncf.md) · [Nothing #149](https://github.com/gridaco/nothing/issues/149)
 

@@ -32,9 +32,10 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 - [ ] Responsive viewport sizing, view boxes, and fitting across unequal viewports. The review draft covers a fixed canvas or a caller-supplied viewport.
 - [ ] Compound mask sources and explicit mask regions.
-- [ ] Layer blend modes and pass-through groups. The draft defines isolated groups and blending within a paint stack.
+- [x] Drawable blend modes and pass-through groups and shapes. [Compositing contract](spec/spatial.md#compositing-and-coverage)
 - [x] Ordered source filters with editable Gaussian blur, alpha drop and inner shadows, and independent outer and inset box shadows. [Effects](spec/filters.md)
-- [ ] RGB grading and backdrop effects. Define backdrop inputs and their interaction with group isolation.
+- [x] Drawable-owned Gaussian backdrop blur, including isolated groups and referenced scenes. [Contract](spec/filters.md#backdrop-blur) · [Conformance cases](conformance/README.md#layer-effects)
+- [ ] RGB grading.
 
 ## Layout
 

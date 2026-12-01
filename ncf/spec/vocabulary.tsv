@@ -22,7 +22,8 @@ element	paint	image		Image paint from a referenced asset, including still SVG ar
 element	paint	gradient		Gradient paint with ordered stops.
 element	gradient	stop		Color at a position on the ramp.
 element	shape group sequence	filter		Ordered source-image operations applied to the assembled drawable.
-element	filter	blur		Isotropic Gaussian blur of the previous image.
+element	shape group sequence	backdrop-filter		Blur the accumulated picture through this drawable at its paint position.
+element	filter backdrop-filter	blur		Isotropic Gaussian blur of the previous image.
 element	filter	drop-shadow		Composite the previous image over a tinted, offset blur of its alpha.
 element	filter	inner-shadow		Tint the previous image inside its alpha silhouette, preserving alpha.
 element	shape	box-shadow		Independent outer or inset shadow of the rectangle geometry.
@@ -74,6 +75,8 @@ attribute	stroke	stroke-align	center inside outside	Placement relative to a clos
 attribute	stroke	stroke-linecap	butt round square	Shape of the stroke at an open endpoint.
 attribute	stroke	stroke-linejoin	miter round bevel	Shape of a join between segments.
 attribute	stroke	stroke-miterlimit		Miter limit, default 4.
+attribute	shape group	blend-mode	normal multiply screen pass-through	Blend the assembled image or paint into the enclosing scope. Defaults to normal on shape and pass-through on group. Held keys.
+attribute	sequence	blend-mode	normal multiply screen	Blend the sampled picture into the enclosing scope. Defaults to normal. Held keys.
 attribute	paint	blend-mode	normal multiply screen	How the paint blends with its destination.
 attribute	blur drop-shadow inner-shadow box-shadow	sigma		Nonnegative Gaussian standard deviation in local units, default zero.
 attribute	drop-shadow inner-shadow box-shadow	dx dy		Signed local shadow offsets, default zero per axis.

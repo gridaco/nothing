@@ -50,10 +50,10 @@ contract. [Source coordinates](sequences.md#source-coordinates)
 A `group` is a drawable with zero or more ordered `shape`, `group`, or
 `sequence` children. It can occur directly under a scene, another group,
 a host shape, or an inline sequence. Later drawable children paint over earlier ones.
-A group also admits its own property animations, at most one source filter and at most one mask.
+A group also admits its own property animations, at most one source filter, one backdrop filter and one mask. A backdrop filter on a group requires that mask.
 Those children describe the group and occupy no drawing slots.
 
-Grouping introduces local coordinates and an isolated visual result.
+Grouping introduces local coordinates. By default, wrapping adjacent siblings in a group preserves their composite.
 A group's coordinate plane extends beyond its children's bounds. Its visible
 extent follows the content and any explicit mask. A group uses its enclosing
 composition's time, frame rate, and viewport. A key at frame 12 keeps the
@@ -108,24 +108,21 @@ cannot be expressed on one drawable with a finite shear.
 
 ## Compositing and coverage
 
-At each sample a drawable produces a local image on transparent black. A
-shape assembles attachments below its geometry, its own appearance, then attachments above it. A group composites
-its visual children in source order. A placement obtains an image from its
-active source. Each drawable's internal paint blending therefore starts
-within that drawable's own result. A paint's bottom blend mode can see
-earlier operations in the same shape. External siblings do not supply a
-backdrop to its paints. [Paint stacks](graphics.md#paint)
+The `blend-mode` of a drawable selects how it paints into its parent at its position in document order. Sample a mode change as a held enumerated property on the owner's clock.
 
-1. Assemble the contents in the owner's local coordinates. Run its [source filter](filters.md) on that picture.
-2. If a `mask` is present, evaluate its single source shape in those same
-   coordinates. For geometry coverage apply that shape's local transform
-   to its filled contour. For alpha or luminance use its rendered visual
-   result. Multiply the owner's premultiplied color and alpha by the
-   mask coverage and by the owner's opacity once.
-3. Map the result into the parent's coordinates and composite source-over.
-   Implementations may evaluate directly at sample positions. An
-   intermediate bitmap and a particular rasterization resolution are
-   implementation choices.
+| Owner | Default | Accepted modes |
+| --- | --- | --- |
+| Shape | `normal` | normal, multiply, screen, pass-through |
+| Group | `pass-through` | normal, multiply, screen, pass-through |
+| Sequence | `normal` | normal, multiply, screen |
+| Paint | `normal` | normal, multiply, screen |
+
+Let **D** be the premultiplied encoded-sRGB destination before the drawable. Its own backdrop filter, when present, produces **A** by the [backdrop blur rule](filters.md#backdrop-blur). Otherwise **A = D**. Apply the owner's transform to locate all samples. Resolve the parent's earlier pixels only as far as the nearest enclosing paint scope.
+
+- With **normal, multiply or screen**, first assemble the contents on transparent black in local coordinates. Run the owner's source filter on that image. Blend the resulting source onto A using the selected mode to produce **C**. For straight encoded-sRGB channels s and d with alphas u and v, the premultiplied output channel is `u(1−v)s + v(1−u)d + uv B(s,d)`. Output alpha is `u + v − uv`. B is s for normal, sd for multiply and s+d−sd for screen. Transparent pixels contribute zero premultiplied color.
+- With **pass-through**, begin with A. Paint the group's children, or the shape's attachments and appearance, in their ordinary order into that destination to obtain C. Each fill or stroke keeps its own paint stack. Its bottom paint's mode places the assembled stack into this destination. [Paint stacks](graphics.md#paint)
+- A **nonempty source filter** on a pass-through owner establishes an isolated source for the entire lifetime of the declaration. Assemble the contents on transparency, filter them, then use normal source-over onto A. This structural boundary applies at every sampled sigma, including zero. An absent or empty filter preserves pass-through. Inserting the first operation can therefore change a child's Multiply result before any blur is visible. Animating that operation through zero preserves the child's blend destination. This lets artists filter the group as a unit while keeping earlier artwork sharp. [Animated filter case](../conformance/blending/source-filter.nothing)
+- For every mode, return **mix(D, C, w)** on all four premultiplied encoded channels. **w** is the owner's mask coverage times opacity, with each defaulting to one. The parent backdrop therefore contributes once. Fractional opacity and masks preserve the child's chosen blend destination. A visual mask source starts on transparency. Referenced scenes retain their own initial background and inline sequences start on transparency.
 
 Two overlapping opaque children in a group at opacity 0.5 yield alpha 0.5
 throughout their union on a transparent destination. At a point admitted

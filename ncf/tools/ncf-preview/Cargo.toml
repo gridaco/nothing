@@ -16,6 +16,7 @@ num-bigint = "0.4"
 num-rational = { version = "0.4", features = ["num-bigint"] }
 num-traits = "0.2"
 png = "0.18"
+resvg = { version = "0.44", default-features = false, features = ["raster-images"] }
 roxmltree = "0.20"
 rustybuzz = "0.20"
 svgtypes = "0.16"

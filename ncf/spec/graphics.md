@@ -41,7 +41,7 @@ A shape under a boolean or mask contributes to its owner in the role given below
 
 | Owner      | Graphics children                                                                    | Meaning of order                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `shape`    | One geometry, zero or one `fill`, zero or more `stroke` siblings, rectangle shadows, attached drawables, optional `filter` and `mask` | An attachment before the geometry paints beneath the host’s own appearance. One after it paints above. [Paint order](attached-drawables.md#order-and-compositing) |
+| `shape`    | One geometry, zero or one `fill`, zero or more `stroke` siblings, rectangle shadows, attached drawables, optional `filter`, `backdrop-filter` and `mask` | An attachment before the geometry paints beneath the host’s own appearance. One after it paints above. [Paint order](attached-drawables.md#order-and-compositing) |
 | `boolean`  | Two or more operand shapes                                                           | The first operand supplies the starting region for subtraction.                                                    |
 | `fill`     | One or more `paint` children                                                         | Later paints cover earlier paints within this operation.                                                           |
 | `stroke`   | One or more `paint` children and zero or one `trim`                                  | Paints stack in authored order on the selected stroke region.                                                      |
@@ -309,7 +309,7 @@ the fill, every stroke and all attached pictures. Outside the source, coverage i
 - `type="geometry"` takes the filled interior of the source geometry with
   its local transform. It admits simple closed contours, the glyph region
   of text, and closed regions produced by the admitted boolean operations.
-  Skip the source’s attachments, paint, strokes, box shadows, filter, opacity and own mask. Its own locator and transform still place the geometry. [Letter matte and cutout](text.md#a-letter-as-a-matte-or-cutout)
+  Skip the source’s attachments, paint, strokes, box shadows, source and backdrop filters, opacity and own mask. Its own locator and transform still place the geometry. [Letter matte and cutout](text.md#a-letter-as-a-matte-or-cutout)
 - `type="alpha"` uses the rendered source alpha. Opaque black and opaque
   white both reveal the owner.
 - `type="luminance"` samples the composited source in encoded sRGB. For
