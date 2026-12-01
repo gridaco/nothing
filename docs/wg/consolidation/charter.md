@@ -56,7 +56,7 @@ read it before starting work.
   conflict resolution, a patrol triages the affected content and produces
   a captured-essence ledger; load-bearing caveats are re-homed, the rest
   named in the commit message. Applies to every absorption step.
-- **Frozen surfaces.** `format/grida.fbs` (v1, SCHEMA_VERSION lockstep)
+- **Frozen surfaces.** `gfbs/grida.fbs` (v1, SCHEMA_VERSION lockstep)
   and the `@grida/canvas-wasm@0.91.0-canary.22` freeze contract are
   untouched until Phase 6 says otherwise.
 - **Owner gates.** Merges to main and every registry decision need the

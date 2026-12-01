@@ -23,8 +23,8 @@ it is a reference contract that runtimes and codecs can conform to.
 
 ## File layout
 
-- [`format/properties.toml`](./properties.toml) — the catalog (authoritative).
-- [`format/grida.fbs`](./grida.fbs) — the FlatBuffers persistency schema.
+- [`gfbs/properties.toml`](./properties.toml) — the catalog (authoritative).
+- [`gfbs/grida.fbs`](./grida.fbs) — the FlatBuffers persistency schema.
 
 Top-level TOML fields:
 

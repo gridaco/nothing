@@ -105,7 +105,7 @@ Stated once, owned by the [charter's doctrine section](./charter.md):
   unmeasured.
 - **Oracle discipline.** The conformance bar is the Chromium/consensus
   oracle — never the legacy engine itself.
-- **Frozen surfaces.** The v1 schema (`format/grida.fbs`) and the
+- **Frozen surfaces.** The v1 schema (`gfbs/grida.fbs`) and the
   published wasm freeze contract stay untouched until Phase 6 says
   otherwise.
 - **Owner gates.** Merges to main and every registry decision need the

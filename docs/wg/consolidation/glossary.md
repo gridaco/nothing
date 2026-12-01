@@ -37,7 +37,7 @@ drift.
   caveats with provenance, re-home destinations, and deliberate drops
   with reasons.
 - **frozen surface** — a contract the program must not touch until
-  Phase 6: the v1 schema (`format/grida.fbs`) and the published wasm
+  Phase 6: the v1 schema (`gfbs/grida.fbs`) and the published wasm
   package's freeze contract.
 - **the freeze contract** — the standing obligation that the published
   v1 wasm artifact is never unpublished or deprecated; emergency

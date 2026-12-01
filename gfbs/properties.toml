@@ -10,11 +10,11 @@
 #   2. Establish stable numeric column ids that may later drive codegen,
 #      diffing, and wire formats.
 #   3. Serve as a completeness check against the persistency schema
-#      (format/grida.fbs).
+#      (gfbs/grida.fbs).
 #
 # This catalog is intentionally runtime-agnostic. It describes WHAT properties
 # a node has, their types, nullability, and how each maps to the on-disk
-# FlatBuffers schema (`format/grida.fbs`). It does NOT assume any particular
+# FlatBuffers schema (`gfbs/grida.fbs`). It does NOT assume any particular
 # runtime representation, column store, or CRDT strategy — those choices are
 # left to consumers.
 #

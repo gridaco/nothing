@@ -1,4 +1,4 @@
-# `format/grida.fbs` Changelog
+# `gfbs/grida.fbs` Changelog
 
 ## `0.91.0-beta+20260311` ⚠️ Breaking
 

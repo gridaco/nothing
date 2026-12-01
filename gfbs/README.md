@@ -1,10 +1,10 @@
-# `format/`
+# Grida FlatBuffers
 
-This directory contains **canonical file formats and schemas** used across Grida.
+`gfbs/` contains the FlatBuffers schema, contributor tooling notes, and property catalog for `.grida` documents.
 
 ## FlatBuffers
 
-- **Schema**: `format/grida.fbs`
+- **Schema**: `gfbs/grida.fbs`
 - **File identifier**: `"GRID"`
 - **File extension**: `"grida"`
 - **Docs**: [FlatBuffers documentation](https://flatbuffers.dev/)
@@ -23,7 +23,7 @@ brew install flatbuffers
 
 ```sh
 # Compiles the schema to a binary schema file (.bfbs)
-flatc --schema --binary -o /tmp/grida-fbs-check format/grida.fbs
+flatc --schema --binary -o /tmp/grida-fbs-check gfbs/grida.fbs
 ls -la /tmp/grida-fbs-check
 ```
 
@@ -31,10 +31,10 @@ ls -la /tmp/grida-fbs-check
 
 ```sh
 # TypeScript
-flatc --ts --ts-no-import-ext -o /tmp/grida-fbs-gen/ts format/grida.fbs
+flatc --ts --ts-no-import-ext -o /tmp/grida-fbs-gen/ts gfbs/grida.fbs
 
 # Rust
-flatc --rust -o /tmp/grida-fbs-gen/rust format/grida.fbs
+flatc --rust -o /tmp/grida-fbs-gen/rust gfbs/grida.fbs
 ```
 
 ### Also available: `bin/activate-flatc` (the repo's pinned flatc)
@@ -45,13 +45,13 @@ so regenerated output is byte-stable.
 
 ```sh
 # Compiles the schema to a binary schema file (.bfbs)
-python3 bin/activate-flatc -- --schema --binary -o /tmp/grida-fbs-check format/grida.fbs
+python3 bin/activate-flatc -- --schema --binary -o /tmp/grida-fbs-check gfbs/grida.fbs
 
 # TypeScript
-python3 bin/activate-flatc -- --ts --ts-no-import-ext -o /tmp/grida-fbs-gen/ts format/grida.fbs
+python3 bin/activate-flatc -- --ts --ts-no-import-ext -o /tmp/grida-fbs-gen/ts gfbs/grida.fbs
 
 # Rust
-python3 bin/activate-flatc -- --rust -o /tmp/grida-fbs-gen/rust format/grida.fbs
+python3 bin/activate-flatc -- --rust -o /tmp/grida-fbs-gen/rust gfbs/grida.fbs
 ```
 
 > Generated code — where it lives post-split:
@@ -62,7 +62,7 @@ python3 bin/activate-flatc -- --rust -o /tmp/grida-fbs-gen/rust format/grida.fbs
 > **Contributor workflow**: after editing `grida.fbs`, regenerate and commit the Rust bindings:
 >
 > ```sh
-> python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated format/grida.fbs \
+> python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated gfbs/grida.fbs \
 >   && mv crates/grida/src/io/generated/grida_generated.rs crates/grida/src/io/generated/grida.rs
 > ```
 

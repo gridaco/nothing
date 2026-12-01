@@ -108,7 +108,7 @@ Tray is implemented as a first-class node type with visual rendering across all 
 
 ### What's Done
 
-**Format Schema** (`format/grida.fbs`):
+**Format Schema** (`gfbs/grida.fbs`):
 
 - `Tray` in `NodeType` enum
 - `TrayNode` table with SystemNodeTrait, LayerTrait, stroke_geometry, corner_radius, fill_paints, stroke_paints

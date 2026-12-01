@@ -26,8 +26,8 @@ Two on-disk variants:
 
 | Path                                     | Role                                                        |
 | ---------------------------------------- | ----------------------------------------------------------- |
-| `format/grida.fbs`                       | **Source of truth** — FlatBuffers schema                    |
-| `format/AGENTS.md`                       | Schema evolution rules (append-only, never reuse field IDs) |
+| `gfbs/grida.fbs`                         | **Source of truth** — FlatBuffers schema                    |
+| `gfbs/AGENTS.md`                         | Schema evolution rules (append-only, never reuse field IDs) |
 | `crates/grida/src/io/`                   | Rust decoder (FBS/ZIP/JSON → `Scene`)                       |
 | `crates/grida/src/io/generated/grida.rs` | Auto-generated Rust FlatBuffers bindings (committed)        |
 | `crates/grida/src/node/schema.rs`        | Rust runtime node schema                                    |
@@ -49,7 +49,7 @@ Schema → generated Rust code (committed; CI asserts freshness via
 `.github/workflows/check-generated-fbs.yml`):
 
 ```sh
-python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated format/grida.fbs
+python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated gfbs/grida.fbs
 ```
 
 Uses pinned `flatc` v25.12.19 via `bin/activate-flatc`. The `--ts` mode also
@@ -85,7 +85,7 @@ When you need to invalidate old files:
 2. Keep them **exactly in sync** — both writers must emit the same version string.
 3. Old files will be **rejected** by the TS reader (`isSchemaCompatible()` throws on mismatch).
 
-Format: `MAJOR.MINOR.PATCH-prerelease+build`. See `format/AGENTS.md` for the full checklist.
+Format: `MAJOR.MINOR.PATCH-prerelease+build`. See `gfbs/AGENTS.md` for the full checklist.
 
 ## Debugging FlatBuffers Issues
 

@@ -106,7 +106,7 @@ repositions along its axis or is deleted, never re-axed.
 
 File persistence is document truth's third leg, and it is a **named
 gap** in the reference implementation: the `.grida` schema
-(`format/grida.fbs`) already defines per-scene `Guide2D`s, but the
+(`gfbs/grida.fbs`) already defines per-scene `Guide2D`s, but the
 engine encoder the editor drives does not map them yet, so guides do
 not survive a save/open round-trip there. History and sync are
 unaffected — both ride the editor's own mutation wire, and the sync

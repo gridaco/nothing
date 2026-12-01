@@ -761,7 +761,7 @@ TextSpan(
 - [Attributed Text Data Model](./attributed-text.md)
 - [Performance Model](./impl-performance.md)
 - [Paragraph Feature Roadmap](../feat-paragraph/index.md)
-- [FlatBuffers Schema](../../../format/grida.fbs)
+- [FlatBuffers Schema](../../../gfbs/grida.fbs)
 - [Figma Kiwi Schema Reference](https://github.com/gridaco/grida/blob/main/.ref/figma/fig.kiwi)
 - [Figma Kiwi Glossary](https://github.com/gridaco/grida/blob/main/docs/wg/feat-fig/glossary/fig.kiwi.md)
 - [OpenType Features Reference](https://github.com/gridaco/grida/blob/main/docs/reference/open-type-features.md)

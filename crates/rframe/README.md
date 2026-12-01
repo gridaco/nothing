@@ -146,7 +146,7 @@ helper never understates the mathematical bound.
   cascade, an element or an attribute. A producer resolves those away first.
 - **Not a file format.** Provisional, internal and breakable by design; nothing
   serializes it and there is no round-trip promise. The repository's serialized
-  format is `format/grida.fbs`.
+  format is `gfbs/grida.fbs`.
 - **Not a renderer.** The crate is backend-free, and a test locks that: no Skia,
   no canvas, no paint call can enter it.
 - **Not a source enclosure resolver.** An isolated source domain is a complete

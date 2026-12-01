@@ -1,13 +1,13 @@
-# `format` agent guide
+# `gfbs` agent guide
 
-This file is **for LLM agents** working in `./format`.
+This file is **for LLM agents** working in `./gfbs`.
 
 You are editing Grida’s **canonical on-disk contract** (the `.grida` file format). Treat changes here like public API changes: they ripple into Rust + TypeScript codecs, and (eventually) into real user files.
 
 ## What lives here
 
-- **Schema**: `format/grida.fbs` (FlatBuffers)
-- **Tooling notes**: `format/README.md` (how to validate/compile with `flatc`, including pinned `flatc` via `bin/activate-flatc`)
+- **Schema**: `gfbs/grida.fbs` (FlatBuffers)
+- **Tooling notes**: `gfbs/README.md` (how to validate/compile with `flatc`, including pinned `flatc` via `bin/activate-flatc`)
 - **Import mapping docs**: `docs/wg/format/` — tracks how CSS, HTML, and SVG properties map to the Grida IR, including TODO lists for missing IR fields. Consult these when deciding what to add to the schema.
 
 ## Where the schema is consumed (update these together)
@@ -97,5 +97,5 @@ Schema changes require round-trip tests in both Rust and TS. New union members m
 - **Compatibility**:
   - Evolution: older files still load, unknown data is ignored safely.
   - Breaking: old files either migrate or fail loudly (no silent misreads).
-- **Schema validity**: `grida.fbs` compiles with `flatc` (see `format/README.md` for the repo’s preferred workflow).
-- **Generated artifacts committed and fresh**: the Rust bindings (`crates/grida/src/io/generated/grida.rs`) ARE committed — regenerate them with the pinned flatc and include them in the PR; CI rejects a schema change whose committed bindings are stale (see `format/README.md`).
+- **Schema validity**: `grida.fbs` compiles with `flatc` (see `gfbs/README.md` for the repo’s preferred workflow).
+- **Generated artifacts committed and fresh**: the Rust bindings (`crates/grida/src/io/generated/grida.rs`) ARE committed — regenerate them with the pinned flatc and include them in the PR; CI rejects a schema change whose committed bindings are stale (see `gfbs/README.md`).

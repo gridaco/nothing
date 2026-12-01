@@ -14,7 +14,7 @@ The Grida IR is the in-memory scene graph used by all Grida rendering, layout, a
 **Canonical sources:**
 
 - Rust runtime model: `crates/grida/src/node/schema.rs`
-- FlatBuffers schema: `format/grida.fbs`
+- FlatBuffers schema: `gfbs/grida.fbs`
 - TypeScript model: `packages/grida-canvas-schema/grida.ts`
 
 ## Node Types

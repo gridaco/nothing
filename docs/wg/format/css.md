@@ -276,7 +276,7 @@ IR:   [SpacerNode(1)] [A] [SpacerNode(1)]
 
 ### Future: first-class margin on LayoutChildStyle
 
-If the wrapper approach proves insufficient (tree bloat, round-trip fidelity), margin can be added as `Option<MarginEdgeInsets>` on `LayoutChildStyle` with per-edge `Fixed(f32)` / `Auto` variants, wired directly to Taffy's `Style.margin: Rect<LengthPercentageAuto>`. See `format/grida.fbs` `LayoutChildStyle` table for the schema extension point.
+If the wrapper approach proves insufficient (tree bloat, round-trip fidelity), margin can be added as `Option<MarginEdgeInsets>` on `LayoutChildStyle` with per-edge `Fixed(f32)` / `Auto` variants, wired directly to Taffy's `Style.margin: Rect<LengthPercentageAuto>`. See `gfbs/grida.fbs` `LayoutChildStyle` table for the schema extension point.
 
 ### Fixture
 

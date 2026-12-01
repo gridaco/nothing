@@ -600,7 +600,7 @@ in-tree with gridaco/nothing#5).
 - Production engine (`main`): the paint vocabulary and color value in
   [`crates/cg/src/types.rs`](../../../crates/cg/src/types.rs)
   and [`crates/cg/src/color.rs`](../../../crates/cg/src/color.rs);
-  the archive schema [`format/grida.fbs`](../../../format/grida.fbs)
+  the archive schema [`gfbs/grida.fbs`](../../../gfbs/grida.fbs)
   (float color struct, gradient tables); the rounding archive decode in
   [`crates/grida/src/io/io_grida_fbs.rs`](../../../crates/grida/src/io/io_grida_fbs.rs);
   the truncating conversion and the dropped stop-opacity / focal-point

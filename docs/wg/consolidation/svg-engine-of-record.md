@@ -2118,7 +2118,7 @@ stop colour's alpha byte and `stop-opacity`, and `stop-opacity="0.5"` is
 distinguishable from *both* 127/255 (992 pixels) and 128/255 (2,424). The
 resolved leaf now carries that product unquantized — `cg::GradientStop` and
 the model tier's `GradientStop` hold checked unit-sRGB float components,
-which is the width `format/grida.fbs` already declared and the decoder was
+which is the width `gfbs/grida.fbs` already declared and the decoder was
 narrowing. Byte RGB is enough: every path that could have carried sub-byte
 RGB is either quantized by Chromium itself (measured — a solid, a degenerate
 substitution, `rgb()`, and a colour's own alpha all land on bytes) or is a

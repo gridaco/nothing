@@ -30,8 +30,9 @@ out of scope here.
 > their letter slots — the ledger ids remain as the register keys in
 > prose and in [`anchor/README.md`](./anchor/README.md)'s table).
 > **Relative paths inside the frozen papers refer to the pre-promotion
-> layout** (`a/lab`, `engine/`, `a/spike-canvas`); follow the map
-> above. Tracking issue:
+> layout** (`a/lab`, `engine/`, `a/spike-canvas`); follow the map above.
+> Historical references to `format/grida.fbs` name the former path of the
+> [Grida FlatBuffers schema](../../gfbs/grida.fbs). Tracking issue:
 > [gridaco/nothing#9](https://github.com/gridaco/nothing/issues/9)
 > (formerly gridaco/grida#957, transferred at the engine split).
 > Implementation status and module boundaries live with the engine:
@@ -150,6 +151,6 @@ Ground rules:
   coupling** — that gap is a large part of this catalog. When phase 3 produces
   a spec, it graduates into `docs/wg/` under WG doctrine (code-agnostic) and
   this directory's evidence links stay behind as the working record.
-- [`format/grida.fbs`](../format/grida.fbs) — the current archive draft; its
+- [Grida FlatBuffers schema](../../gfbs/grida.fbs) — its
   header rules (unset-vs-default, tables-over-structs, additive evolution) are
   binding harnesses on whatever phase 3 encodes (see H9).

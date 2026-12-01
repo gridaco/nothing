@@ -35,7 +35,7 @@ you meant?
 
 | Rendered in                       | Target                                   | Use                                                       |
 | --------------------------------- | ---------------------------------------- | --------------------------------------------------------- |
-| anywhere in this repo             | anything in this repo (crates, docs/wg, fixtures, format) | **relative repo path** — same host (GitHub) everywhere |
+| anywhere in this repo             | anything in this repo (crates, docs/wg, fixtures, gfbs)   | **relative repo path** — same host (GitHub) everywhere |
 | anywhere in this repo             | a grida-repo file/dir                    | **absolute** `https://github.com/gridaco/grida/blob|tree/main/<path>` |
 | anywhere in this repo             | a published grida docs page (staying clusters: platform, ai, …) | hosted URL `https://grida.co/docs/<path>` |
 | npm package README                | anything in-repo                         | **absolute** `https://github.com/gridaco/nothing/blob/main/<path>` — relative dies on npmjs.com |

@@ -89,7 +89,7 @@ cargo fmt --all
 cd crates/grida-canvas-wasm && just build
 
 # FlatBuffers codegen (pinned flatc; CI asserts freshness of grida.rs)
-python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated format/grida.fbs \
+python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated gfbs/grida.fbs \
   && mv crates/grida/src/io/generated/grida_generated.rs crates/grida/src/io/generated/grida.rs
 ```
 
@@ -112,7 +112,7 @@ python3 bin/activate-flatc -- --rust -o crates/grida/src/io/generated format/gri
 | `crates/textlayout`         | the Web family's text resolution oracle ([the text-layout RFD](./docs/wg/feat-paragraph/text-layout.md) at its v6 profile): attributed text + an ordered family and exact static face request + a declared font environment → one immutable resolved layout with exact selected-face identity and explicit source/glyph cluster ranges, or a typed refusal. Owns no font discovery, no render contract, no clock — and is *not* an engine-wide text service **by decision**: the D-M text stage joined low (2026-08-05), so each engine keeps its own text artifact and `rframe` carries no text fact ([the text-stage evidence](./docs/wg/consolidation/n0-join-point.md#the-text-stage-evidence)) |
 | `crates/n0_cli`             | thin `n0` file-render command on the SVG engine of record (`websem → rframe → n0`): Base and exact-time SVG/HTML renders at WxH-as-initial-viewport — best-effort by default (constructs outside the admitted slice declared on stderr), `--strict` refuses loudly. Its README is the statement of record for that slice |
 | `archive/model-v2/`                 | the frozen v2 workbench archive (phase papers, experiment verdicts, demo pages); paths inside the frozen papers refer to the pre-promotion layout — see its README's map |
-| `format/`                   | the FlatBuffers schema (`grida.fbs`) — **source of truth**; see `format/AGENTS.md`         |
+| [`gfbs/`](./gfbs/README.md) | the Grida FlatBuffers schema for `.grida` files and its tooling guide |
 | `docs/wg/`                  | the engine's normative working-group specs (canvas, format, research, feat-*) — same-repo  |
 | `fixtures/`                 | engine test corpora (see the `fixtures` skill); `fonts/` links to the pinned shared corpus; **`local/` is untracked** — large suites are downloaded per-machine |
 | `packages/grida-reftest`    | the reftest diff/score/report npm tooling (run via `pnpm -C packages/grida-reftest exec …`) |
@@ -163,7 +163,7 @@ engine loops and doctrine — `render-perf`, `render-reftest`, `io-svg`,
 
 ## Link discipline (see the `links` skill)
 
-Engine paths (`crates/`, `format/`, `docs/wg/**`, `fixtures/`) → same-repo
+Engine paths (`crates/`, `gfbs/`, `docs/wg/**`, `fixtures/`) → same-repo
 relative. grida-side references → absolute
 `https://github.com/gridaco/grida/blob/main/<path>` or `https://grida.co/...`.
 **Never** author `https://grida.co/docs/wg/...` links for docs that live here —
