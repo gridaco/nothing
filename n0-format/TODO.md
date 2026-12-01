@@ -1,6 +1,6 @@
 # TODO
 
-Open topics for the canonical draft. [Current vocabulary](spec/n0a.md)
+Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Planned milestones
 
@@ -13,10 +13,10 @@ Open topics for the canonical draft. [Current vocabulary](spec/n0a.md)
 - [ ] **Text choreography.** Decide how to select generated graphemes, words or lines after reflow. Authored spans already follow their copy. Test complex shaping, SVG interchange and actual editor saves. [Deferred RFC](rfcs/text-animator.md) · [Text study](docs/text.md)
 - [ ] **Text on a path (later).** Define a curved baseline and animatable offset for a text object. Track SVG inline path switching as an interchange case. [Layout questions](docs/text.md#future-layout-on-a-path)
 - [ ] **Native-size image placement (deferred).** Study asset replacement and intrinsic sizing before revisiting a standalone image drawable. [Deferred RFC](rfcs/native-size-images.md)
-- [x] Circular [rectangle corners](spec/n0a.md#rectangle-corners) with independently editable radii. Elliptical radii remain open.
+- [x] Circular [rectangle corners](spec/graphics.md#rectangle-corners) with independently editable radii. Elliptical radii remain open.
 - [ ] Parametric arcs, sectors, and rings with editable radii and angles.
 - [ ] Regular polygons and stars with editable side or point counts.
-- [ ] Define how open contours and expanded strokes contribute to boolean geometry. [Boolean geometry](spec/n0a.md#boolean-geometry)
+- [ ] Define how open contours and expanded strokes contribute to boolean geometry. [Boolean geometry](spec/graphics.md#boolean-geometry)
 
 ## Fill and stroke
 

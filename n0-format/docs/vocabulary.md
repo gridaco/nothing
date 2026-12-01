@@ -1,4 +1,4 @@
-# .n0a Level 1 draft vocabulary
+# .nothing Level 1 draft vocabulary
 
 Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives the owning element and its local spellings. For a value such as a color, number, path, or resource reference, the Meaning column describes the value grammar. The [specifications](../spec/README.md) define cardinality, defaults, and evaluation.
 

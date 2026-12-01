@@ -117,7 +117,7 @@ The property type supplies the interpolation rule.
   to opaque blue, halfway gives straight RGBA (0.5, 0, 0.5, 0.5) and
   premultiplied RGBA (0.25, 0, 0.25, 0.5). A hold retains the left
   color, including RGB at zero alpha. This uses the same channel rule in
-  time and across a [gradient ramp](n0a.md#paint). SVG supplies the precedent
+  time and across a [gradient ramp](graphics.md#paint). SVG supplies the precedent
   for keying color with an ordinary property track. [SVG color animation](https://www.w3.org/TR/SVG11/animate.html#AnimateColorElement)
   A transparent endpoint's RGB can therefore tint the middle of a fade.
   Key only opacity for a fade that keeps the same ink. Importing a CSS

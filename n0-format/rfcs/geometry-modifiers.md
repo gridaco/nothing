@@ -7,7 +7,7 @@ center stripe. Moving a bend edits one vertex. The two proposals below explore
 shape-wide or branched processing of that geometry. Level 1 addresses a
 narrower operation with `trim` on the stroke that owns a reveal. B and C
 below deliberately use different owners to test further design choices.
-Their XML is proposal material. [Working paint specification](../spec/n0a.md#paint) · [Stroke trimming](../spec/contour-trim.md)
+Their XML is proposal material. [Working paint specification](../spec/graphics.md#paint) · [Stroke trimming](../spec/contour-trim.md)
 
 ## B. Shape-wide modifiers
 

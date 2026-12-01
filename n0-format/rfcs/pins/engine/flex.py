@@ -37,7 +37,7 @@ from typing import List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import n0a_layout as L   # noqa: E402
+import ncf_layout as L   # noqa: E402
 from measure import Mono  # noqa: E402
 
 X0, Y0 = 50.0, 40.0          # where the container sits in the scene
@@ -154,7 +154,7 @@ def spec(rng: random.Random) -> Flex:
     for _ in range(rng.randint(0, 6)):
         if align == "baseline" or (row and rng.random() < 0.25):
             size = rng.choice([12.0, 20.0, 48.0])
-            text = rng.choice(["go", "n0a", "make it"])
+            text = rng.choice(["go", "nothing", "make it"])
             items.append(Item(0.6 * size * len(text), size, text, size))
         else:
             cross_size = None if align == "stretch" and rng.random() < 0.6 else rng.choice([10.0, 40.0, 75.5])

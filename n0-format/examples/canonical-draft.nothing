@@ -139,5 +139,5 @@
       </shape>
     </mask>
   </shape>
-  <sequence href="./graphic.n0a" begin="2s" dur="3s" source-start="0s"/>
+  <sequence href="./graphic.nothing" begin="2s" dur="3s" source-start="0s"/>
 </scene>

@@ -33,12 +33,12 @@ from typing import Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import n0a_layout as L   # noqa: E402
+import ncf_layout as L   # noqa: E402
 from measure import Mono  # noqa: E402
 
 X_PINS, Y_PINS = ("left", "center-x", "right"), ("top", "center-y", "bottom", "baseline")
 X_LINES, Y_LINES = X_PINS, Y_PINS + ("last-baseline",)
-WORDS = ("go", "make it move", "n0a", "", "a b c d e f g h", "Status\nREADY")
+WORDS = ("go", "make it move", "nothing", "", "a b c d e f g h", "Status\nREADY")
 FRAMES = (None, 5, 17)
 
 

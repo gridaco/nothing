@@ -3,7 +3,7 @@
      copy changes and the plate follows. The entrances are transforms, which layout never reads. -->
 <scene width="1280" height="720" background="#101820FF" frame-rate="24">
   <shape id="show" left="64" center-y="live">
-    <text font-family="PT Serif" font-weight="700" font-size="20">N0A WEEKLY</text>
+    <text font-family="PT Serif" font-weight="700" font-size="20">NCF WEEKLY</text>
     <fill><paint><solid color="#9FB3C8FF"/></paint></fill>
   </shape>
 

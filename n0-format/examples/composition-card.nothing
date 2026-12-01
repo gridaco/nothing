@@ -11,11 +11,11 @@
           </rect>
         </shape>
       </mask>
-      <sequence href="./card-picture.n0a" begin="0s" dur="3s" source-start="0s" translate-x="16" translate-y="16"/>
+      <sequence href="./card-picture.nothing" begin="0s" dur="3s" source-start="0s" translate-x="16" translate-y="16"/>
     </group>
     <group translate-x="160">
       <mask type="geometry"><shape><rect x="16" y="16" width="128" height="72"/></shape></mask>
-      <sequence href="./card-picture.n0a" begin="0s" dur="3s" source-start="1s" translate-x="16" translate-y="16">
+      <sequence href="./card-picture.nothing" begin="0s" dur="3s" source-start="1s" translate-x="16" translate-y="16">
         <animate attributeName="translate-x" fill="freeze">
           <key frame="0" value="16" ease="linear"/>
           <key frame="24" value="4"/>

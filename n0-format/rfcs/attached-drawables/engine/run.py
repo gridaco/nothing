@@ -41,7 +41,7 @@ OUT = os.path.normpath(os.path.join(HERE, "../out"))
 
 
 def expectations(path):
-    expect = path[:-4] + ".expect"
+    expect = os.path.splitext(path)[0] + ".expect"
     lines = open(expect).read().splitlines() if os.path.exists(expect) else []
     return [line.split("#")[0].strip() for line in lines if line.split("#")[0].strip()]
 
@@ -120,10 +120,10 @@ def main(argv):
     bad = total = 0
     folder = next((os.path.abspath(a[6:]) for a in argv if a.startswith("--dir=")), CASES)
     out = next((os.path.abspath(a[6:]) for a in argv if a.startswith("--out=")), None)
-    paths = [p for p in sorted(glob.glob(os.path.join(folder, "*.n0a")))
+    paths = [p for p in sorted(glob.glob(os.path.join(folder, "*.nothing")))
              if not only or any(o in os.path.basename(p) for o in only)]
     for path in paths:
-        name = os.path.basename(path)[:-4]
+        name = os.path.splitext(os.path.basename(path))[0]
         root, count, failures = check(path)
         total += count
         print(f"{'ok  ' if not failures else 'FAIL'} {name}  ({count} checks)")

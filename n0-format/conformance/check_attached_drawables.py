@@ -1,4 +1,4 @@
-"""Run the published attachment expectations on SVG emitted by n0a-preview."""
+"""Run the published attachment expectations on SVG emitted by ncf-preview."""
 
 import argparse
 from collections import defaultdict
@@ -26,7 +26,7 @@ def compose(parent, local):
 
 
 def svg_transform(attrs):
-    """Read the SVG transform list, independently of the N0A placement rules."""
+    """Read the SVG transform list, independently of the NCF placement rules."""
     matrix = IDENTITY
     remaining = attrs.strip()
     while remaining:
@@ -67,11 +67,11 @@ def inspect(svg):
         world = compose(parent, svg_transform(node.get("transform", "")))
         if not all(isfinite(n) for n in world):
             raise ValueError(f"non-finite SVG transform: {world}")
-        if (address := node.get("data-n0a-address")) is not None:
+        if (address := node.get("data-ncf-address")) is not None:
             owner = scope + address
             if owner in drawables:
                 raise ValueError(f"duplicate drawable {owner}")
-            x, y = map(float, node.attrib["data-n0a-point"].split())
+            x, y = map(float, node.attrib["data-ncf-point"].split())
             a, b, c, d, e, f = parent
             point = (a*x + c*y + e, b*x + d*y + f)
             if not all(isfinite(n) for n in point):
@@ -79,10 +79,10 @@ def inspect(svg):
             drawables[owner] = {
                 "origin": world[4:], "point": point,
                 "angle": (degrees(atan2(world[1], world[0])),),
-                "active": ({"true": 1, "false": 0}[node.attrib["data-n0a-active"]],),
+                "active": ({"true": 1, "false": 0}[node.attrib["data-ncf-active"]],),
             }
         visible = visible and node.tag != "{http://www.w3.org/2000/svg}defs"
-        if visible and (paint := node.get("data-n0a-paint")) is not None:
+        if visible and (paint := node.get("data-ncf-paint")) is not None:
             paints.append(scope + paint)
         for child in node:
             visit(child, world, visible, scope, owner)
@@ -173,16 +173,16 @@ def check(binary, fixture):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("binary", type=Path, help="path to the built n0a-preview")
+    parser.add_argument("binary", type=Path, help="path to the built ncf-preview")
     args = parser.parse_args()
     binary = args.binary.resolve()
     with TemporaryDirectory() as dest:
         for src in (CASES, AUTHORS):
             work = Path(dest) / src.name
             shutil.copytree(src, work)
-            fixtures = sorted(work.glob("*.n0a"))
+            fixtures = sorted(work.glob("*.nothing"))
             if not fixtures or {p.stem for p in fixtures} != {p.stem for p in work.glob("*.expect")}:
-                raise ValueError(f"expected a .n0a and .expect pair for every case in {src}")
+                raise ValueError(f"expected a .nothing and .expect pair for every case in {src}")
             count = sum(check(binary, path) for path in fixtures)
             print(f"{src.name}: {len(fixtures)} scenes, {count} expectations passed")
 

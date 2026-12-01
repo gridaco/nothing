@@ -22,7 +22,7 @@ A generator can apply the same shared curve to an ordinary paragraph and
 export positioned letters with individual tracks. Both workflows permit a
 copy edit and a timing edit at their respective sources. A dedicated element
 would let a receiving editor recover the paragraph and shared motion from
-the N0A document alone.
+the NCF document alone.
 
 Adoption needs an editing case that distinguishes a dedicated text operation
 from ordinary span animation and a general scheduling operation. Test which

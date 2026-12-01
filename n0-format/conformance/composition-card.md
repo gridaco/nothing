@@ -1,7 +1,7 @@
 # Edit a moving card
 
-Open [the card](../examples/composition-card.n0a) and seek to frame 24.
-Both panels place [the same animated picture](../examples/card-picture.n0a).
+Open [the card](../examples/composition-card.nothing) and seek to frame 24.
+Both panels place [the same animated picture](../examples/card-picture.nothing).
 Each window shows a moving stripe. The right picture has its own in-point
 and pan. A centered caption and a two-stroke progress line sit below the
 panels. The entire card scales and fades around (160, 100).

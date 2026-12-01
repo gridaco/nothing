@@ -23,7 +23,7 @@ def check_layer_filters(render, directory):
         assert all(abs(a - b) <= 2 for a, b in zip(pixel, expected)), (point, pixel)
 
     shutil.copytree(EXAMPLES / "linked-artwork", directory / "linked-artwork")
-    scene = ET.parse(EXAMPLES / "layer-filters.n0a").getroot()
+    scene = ET.parse(EXAMPLES / "layer-filters.nothing").getroot()
     sharp = render(scene, "--frame", "0")
 
     # Both geometry shadows cast from the bare rectangle, including its
@@ -181,8 +181,8 @@ def check_layer_filters(render, directory):
     source = ET.Element("scene", {"width": "32", "height": "44"})
     layer.remove(shape)
     source.append(shape)
-    ET.ElementTree(source).write(directory / "filter-source.n0a", encoding="utf-8")
-    layer.set("href", "./filter-source.n0a")
+    ET.ElementTree(source).write(directory / "filter-source.nothing", encoding="utf-8")
+    layer.set("href", "./filter-source.nothing")
     assert render(masked, "--frame", "0").tobytes() == crop.tobytes()
 
 
@@ -252,11 +252,11 @@ def check_attachments(render, directory):
           <rect width="4" height="4"/><fill><paint><solid color="#0000FFFF"/></paint></fill>
         </shape></scene>
     """)
-    ET.ElementTree(source).write(directory / "attachment-source.n0a", encoding="utf-8")
+    ET.ElementTree(source).write(directory / "attachment-source.nothing", encoding="utf-8")
     host.remove(mask)
     scene.set("frame-rate", "24")
     ET.SubElement(host, "sequence", {"u": "0.5", "v": "0", "begin": "0s", "dur": "1s",
-                                     "source-start": "0s", "href": "attachment-source.n0a"})
+                                     "source-start": "0s", "href": "attachment-source.nothing"})
     image = render(scene, "--frame", "0")
     assert image.getpixel((25, 17)) == (0, 0, 255, 255)
     assert image.getpixel((22, 17)) == (255, 0, 0, 255)
@@ -282,7 +282,7 @@ def check_attachments(render, directory):
 
 
 def check_inner_shadows(render):
-    scene = ET.parse(EXAMPLES / "inner-shadows.n0a").getroot()
+    scene = ET.parse(EXAMPLES / "inner-shadows.nothing").getroot()
     start, middle, end = (render(scene, "--frame", str(frame)) for frame in (0, 12, 24))
 
     # The inset follows the rounded geometry above fill and under strokes.
@@ -532,7 +532,7 @@ def check_boolean_text(render, cutout, normal):
 
 def check(binary, directory):
     def render(scene, *clock):
-        source = directory / "case.n0a"
+        source = directory / "case.nothing"
         svg = directory / "sample.svg"
         png = directory / "sample.png"
         ET.ElementTree(scene).write(source, encoding="utf-8")
@@ -570,10 +570,10 @@ def check(binary, directory):
 
     # A small placed scene contributes only on its viewport. Placement opacity
     # applies once to its translucent background before it meets the parent.
-    (directory / "panel.n0a").write_text('<scene width="8" height="6" background="#FF000080"/>')
+    (directory / "panel.nothing").write_text('<scene width="8" height="6" background="#FF000080"/>')
     parent = ET.fromstring("""
         <scene width="20" height="16" frame-rate="24" background="#0000FFFF">
-          <sequence href="./panel.n0a" begin="0s" dur="1s" source-start="0s"
+          <sequence href="./panel.nothing" begin="0s" dur="1s" source-start="0s"
                     translate-x="4" translate-y="3" opacity="0.5"/>
         </scene>
     """)
@@ -584,11 +584,11 @@ def check(binary, directory):
         assert placed.getpixel(point) == (0, 0, 255, 255)
     assert render(parent, "--frame", "24").getpixel((4, 3)) == (0, 0, 255, 255)
 
-    rect = render(ET.parse(HERE / "rectangle.n0a").getroot())
+    rect = render(ET.parse(HERE / "rectangle.nothing").getroot())
     assert rect.getpixel((12, 12)) == (205, 104, 67, 255)
     assert rect.getpixel((4, 4))[3] == 0
 
-    corners = ET.parse(EXAMPLES / "rectangle-corners.n0a").getroot()
+    corners = ET.parse(EXAMPLES / "rectangle-corners.nothing").getroot()
     wide = render(corners, "--frame", "0")
     assert wide.getpixel((8, 8)) == MINT
     assert wide.getpixel((68, 11))[3] == 0
@@ -632,7 +632,7 @@ def check(binary, directory):
     shape.set("skew-x", "0")
     assert render(grouped).tobytes() != expected.tobytes()
 
-    paths = ET.parse(EXAMPLES / "path-syntax.n0a").getroot()
+    paths = ET.parse(EXAMPLES / "path-syntax.nothing").getroot()
     compact_mask = paths.find("shape/mask/shape/path")
     compact_data = compact_mask.attrib["d"]
     absolute_data = (
@@ -711,7 +711,7 @@ def check(binary, directory):
     case = EXAMPLES / "linked-artwork"
     mark = directory / "mark.svg"
     shutil.copyfile(case / "mark.svg", mark)
-    artwork = ET.parse(case / "scene.n0a").getroot()
+    artwork = ET.parse(case / "scene.nothing").getroot()
     for frame, cy in ((0, 28), (6, 34), (12, 40), (24, 28)):
         shot = render(artwork, "--frame", str(frame))
         assert shot.getpixel((44, cy)) == (0, 120, 128, 255)
@@ -742,7 +742,7 @@ def check(binary, directory):
     assert masked_png.getpixel((128, 32))[3] == 64
     assert masked_png.getpixel((142, 32))[3] == 0
 
-    cutout = ET.parse(HERE / "cutout.n0a").getroot()
+    cutout = ET.parse(HERE / "cutout.nothing").getroot()
     normal = render(cutout)
     assert normal.getpixel((16, 32)) == (51, 102, 255, 255)
     assert normal.getpixel((48, 32))[3] == 0
@@ -832,15 +832,15 @@ def check(binary, directory):
     for point in [(16, 16), (16, 40), (62, 16), (64, 64)]:
         assert curved_band.getpixel(point)[3] == 0, point
 
-    card = ET.parse(EXAMPLES / "composition-card.n0a").getroot()
-    shutil.copy(EXAMPLES / "card-picture.n0a", directory)
+    card = ET.parse(EXAMPLES / "composition-card.nothing").getroot()
+    shutil.copy(EXAMPLES / "card-picture.nothing", directory)
     def at(scene, frame=24):
         return render(scene, "--frame", str(frame))
 
     # A host-labeled placement has the same source clock and picture as the
     # unlabeled one. Exercise the shipped example and the optional spelling list.
     profile = EXAMPLES / "host-labels"
-    host_source = profile / "card.n0a"
+    host_source = profile / "card.nothing"
     checker = [sys.executable, HERE.parent / "tools/vocabulary.py"]
     listed = [*checker, "--host-attributes", profile / "attributes.txt"]
     subprocess.run([*listed, host_source], check=True)
@@ -848,10 +848,10 @@ def check(binary, directory):
     assert unlisted.returncode and "unlisted spelling sequence.name" in unlisted.stderr
 
     # Retain the example's relative resource layout for each edited copy.
-    shutil.copy(EXAMPLES / "composition-card.n0a", directory)
+    shutil.copy(EXAMPLES / "composition-card.nothing", directory)
     host_dir = directory / "host-labels"
     host_dir.mkdir()
-    edited_host = host_dir / "card.n0a"
+    edited_host = host_dir / "card.nothing"
     labeled = host_source.read_bytes()
     plain = labeled.replace(b' name="Status card" ui:color="blue"', b'')
     assert labeled != plain
@@ -876,7 +876,7 @@ def check(binary, directory):
     assert original.getpixel((55, 52)) == (84, 64, 72, 255)
     assert original.getpixel((210, 52)) == (148, 88, 88, 255)
     assert original.getpixel((0, 0))[3] == 0
-    source_path = directory / "card-picture.n0a"
+    source_path = directory / "card-picture.nothing"
     source_bytes = source_path.read_bytes()
     original_key = b'frame="48" value="#945858FF"'
     assert source_bytes.count(original_key) == 1
@@ -959,7 +959,7 @@ def check(binary, directory):
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("usage: python3 check_preview.py PATH_TO_N0A_PREVIEW")
+        sys.exit("usage: python3 check_preview.py PATH_TO_NCF_PREVIEW")
     with TemporaryDirectory() as tmp:
         check(Path(sys.argv[1]).resolve(), Path(tmp))
     print("Attached drawable order, isolation, masks and referenced scenes, inner shadows, layer filters, canvas background, rectangle corners, skewed ungroup, animated skew, linked SVG picture and mask, PNG fill, text and circle cutouts, mask membership, source slip, caption reflow, SVG path syntax, straight, cubic, elliptic arc and seam-crossing trim, cap and fade probes passed.")

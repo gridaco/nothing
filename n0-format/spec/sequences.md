@@ -12,7 +12,7 @@ of a scene, shape, group, or inline sequence. Each placement has exactly one sou
 
 | Form       | Source                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Referenced | `href` identifies an audio file, movie footage, or a complete `.n0a` scene. A placement filter, mask and placement-property tracks may accompany the reference. |
+| Referenced | `href` identifies an audio file, movie footage, or a complete `.nothing` scene. A placement filter, mask and placement-property tracks may accompany the reference. |
 | Inline     | The element owns its content, which may include shapes, groups, and further sequences. The element omits `href`.                                        |
 
 Placing a composition inside another composition creates a **compound clip**.
@@ -134,20 +134,20 @@ time 4s with `source-start="0s"` and lasts 6s, the voice is active on
 
 ## Example and expected samples
 
-In this illustrative `shot.n0a`, all sources share the shot's dimensions and
+In this illustrative `shot.nothing`, all sources share the shot's dimensions and
 origin. The movie starts ten seconds into its footage. The graphic appears
 two seconds into the shot.
 
 ```xml
 <scene frame-rate="24">
   <sequence href="./take.mp4" begin="0s" dur="8s" source-start="10s"/>
-  <sequence href="./graphic.n0a" begin="2s" dur="3s" source-start="0s"/>
+  <sequence href="./graphic.nothing" begin="2s" dur="3s" source-start="0s"/>
 </scene>
 ```
 
-The referenced `graphic.n0a` can itself contain a sequence. Here its first
+The referenced `graphic.nothing` can itself contain a sequence. Here its first
 half-second is transparent. The rectangle stays editable in its own file.
-[Graphic source](../examples/graphic.n0a)
+[Graphic source](../examples/graphic.nothing)
 
 ```xml
 <scene frame-rate="24">
@@ -178,7 +178,7 @@ Resolving that single shot instant exercises both levels of time mapping.
 
 Changing the graphic placement's `begin` moves it in the shot. Changing
 its `source-start` slips the content inside the same placement. A change
-to the rectangle is visible wherever `graphic.n0a` is referenced.
+to the rectangle is visible wherever `graphic.nothing` is referenced.
 A patch to `begin` alone keeps any keys authored directly on the placement
 at their original addresses in parent time. A fade authored on a shape
 inside the graphic travels with the graphic's local timeline.

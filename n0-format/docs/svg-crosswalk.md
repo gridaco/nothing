@@ -1,8 +1,8 @@
-# SVG ↔ .n0a crosswalk
+# SVG ↔ .nothing crosswalk
 
-Use this document to look up an SVG construct, its closest authored `.n0a` representation, and what each conversion would have to preserve. The baseline is the **6 October 2026 SVG 2 Candidate Recommendation Snapshot**. The element inventory follows its Appendix F, including elements defined by companion specifications. Attribute and property entries below are grouped by meaning and owner. SVG 1.1-only vocabulary, DOM API methods, and the full grammars of imported CSS modules are outside this inventory. [Dated SVG 2 specification](https://www.w3.org/TR/2026/CR-SVG2-20261006/) · [Element index](https://www.w3.org/TR/2026/CR-SVG2-20261006/eltindex.html) · [Attribute index](https://www.w3.org/TR/2026/CR-SVG2-20261006/attindex.html) · [Property index](https://www.w3.org/TR/2026/CR-SVG2-20261006/propidx.html)
+Use this document to look up an SVG construct, its closest authored `.nothing` representation, and what each conversion would have to preserve. The baseline is the **6 October 2026 SVG 2 Candidate Recommendation Snapshot**. The element inventory follows its Appendix F, including elements defined by companion specifications. Attribute and property entries below are grouped by meaning and owner. SVG 1.1-only vocabulary, DOM API methods, and the full grammars of imported CSS modules are outside this inventory. [Dated SVG 2 specification](https://www.w3.org/TR/2026/CR-SVG2-20261006/) · [Element index](https://www.w3.org/TR/2026/CR-SVG2-20261006/eltindex.html) · [Attribute index](https://www.w3.org/TR/2026/CR-SVG2-20261006/attindex.html) · [Property index](https://www.w3.org/TR/2026/CR-SVG2-20261006/propidx.html)
 
-The status describes the **format contract**. **Direct** means the named value has the same meaning within the stated domain. **Structural** means conversion can express a stated slice by changing ownership or syntax. **Proposal** means the design or milestone is open. **Gap** means no native representation is specified. Rows describe semantic conversion. Preserving SVG source bytes, shared identity, CSS rules, or behavior after a later edit can require additional information. Engine support is tracked separately. [Canonical draft](../spec/n0a.md) · [Property animation](../spec/animation.md) · [Sequences](../spec/sequences.md) · [Engine admission](../../crates/n0_cli/README.md)
+The status describes the **format contract**. **Direct** means the named value has the same meaning within the stated domain. **Structural** means conversion can express a stated slice by changing ownership or syntax. **Proposal** means the design or milestone is open. **Gap** means no native representation is specified. Rows describe semantic conversion. Preserving SVG source bytes, shared identity, CSS rules, or behavior after a later edit can require additional information. Engine support is tracked separately. [Canonical draft](../spec/graphics.md) · [Property animation](../spec/animation.md) · [Sequences](../spec/sequences.md) · [Engine admission](../../crates/n0_cli/README.md)
 
 ## Where the draft stands
 
@@ -19,7 +19,7 @@ Given a known viewport and matching user coordinates, the explicit SVG fragment
 <rect x="0" y="0" width="64" height="48" fill="#3366FF"/>
 ```
 
-maps to the following `.n0a` fragment:
+maps to the following `.nothing` fragment:
 
 ```xml
 <shape>
@@ -28,7 +28,7 @@ maps to the following `.n0a` fragment:
 </shape>
 ```
 
-The four numeric geometry values map directly. Fill ownership changes and the implicit opaque alpha becomes explicit. Export can reconstruct an equivalent SVG rectangle. An SVG rectangle with omitted `fill` instead needs its cascaded value (initially black), and `width="50%"` needs a viewport. Substituting a single measured width loses responsiveness. The fixed-viewport rectangle has a complete pair of source files and an expected native edit. [Rectangle exchange case](../conformance/rectangle.md) [SVG geometry](https://www.w3.org/TR/SVG2/geometry.html) · [SVG painting](https://www.w3.org/TR/SVG2/painting.html) · [Canonical specimen](../examples/canonical-draft.n0a)
+The four numeric geometry values map directly. Fill ownership changes and the implicit opaque alpha becomes explicit. Export can reconstruct an equivalent SVG rectangle. An SVG rectangle with omitted `fill` instead needs its cascaded value (initially black), and `width="50%"` needs a viewport. Substituting a single measured width loses responsiveness. The fixed-viewport rectangle has a complete pair of source files and an expected native edit. [Rectangle exchange case](../conformance/rectangle.md) [SVG geometry](https://www.w3.org/TR/SVG2/geometry.html) · [SVG painting](https://www.w3.org/TR/SVG2/painting.html) · [Canonical specimen](../examples/canonical-draft.nothing)
 
 ## Element lookup
 
@@ -38,7 +38,7 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 
 [Structure](https://www.w3.org/TR/SVG2/struct.html) · [Coordinates](https://www.w3.org/TR/SVG2/coords.html) · [Embedded content](https://www.w3.org/TR/SVG2/embedded.html) · [Linking](https://www.w3.org/TR/SVG2/linking.html)
 
-| SVG | Status | `.n0a` counterpart and conversion boundary |
+| SVG | Status | `.nothing` counterpart and conversion boundary |
 | --- | --- | --- |
 | `svg` | Structural | A fixed-size root with matching user coordinates maps to paired `scene.width` and `scene.height`. The native scene also permits an implicit caller-supplied viewport. Responsive sizing, nested viewports and `viewBox` transforms remain open. |
 | `g` | Structural | Use `group` for ordered children, local transforms, opacity, and a local mask. Resolve inherited SVG presentation properties into the affected owners. Check backdrop-dependent blending because native groups isolate their children. |
@@ -60,7 +60,7 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 
 [Shapes](https://www.w3.org/TR/SVG2/shapes.html) · [Paths](https://www.w3.org/TR/SVG2/paths.html) · [Paint servers](https://www.w3.org/TR/SVG2/pservers.html)
 
-| SVG | Status | `.n0a` counterpart and conversion boundary |
+| SVG | Status | `.nothing` counterpart and conversion boundary |
 | --- | --- | --- |
 | `rect` | Structural | `shape/rect`. Explicit `x y width height` map directly. A uniform circular used radius maps to `corner-radius`. Match clamping on resize before claiming the authored values round-trip. Asymmetric circular corners export as a closed SVG path with quarter-arcs. Unequal horizontal and vertical radii within one corner remain open. |
 | `circle` | Structural | `shape/circle`. Explicit `cx cy r` map directly. |
@@ -68,7 +68,7 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 | `line` | Structural | `shape/line`. Explicit `x1 y1 x2 y2` map directly. Preserve the stroke separately. |
 | `polyline` | Structural | `shape/polyline`. Ordered `points` form an open contour. |
 | `polygon` | Structural | `shape/polygon`. Ordered `points` close back to the first vertex. |
-| `path` | Structural | `shape/path@d`. Valid SVG 2 XML path data maps directly in matching local coordinates, preserving command spelling, including arcs, shorthand, relative commands and implicit repetitions. The shape owns paint separately. Malformed values require a diagnostic. [Path data](../spec/n0a.md#path-data) |
+| `path` | Structural | `shape/path@d`. Valid SVG 2 XML path data maps directly in matching local coordinates, preserving command spelling, including arcs, shorthand, relative commands and implicit repetitions. The shape owns paint separately. Malformed values require a diagnostic. [Path data](../spec/graphics.md#path-data) |
 | `linearGradient` | Structural | `paint/gradient type="linear"` with `x1 y1 x2 y2` and local stops. Export requires a paint server and URL reference. |
 | `radialGradient` | Structural | `paint/gradient type="radial"` with `cx cy r`. Off-center focal circles and `fr` have no specified equivalent. |
 | `stop` | Structural | `gradient/stop`. Explicit unit-interval `offset` maps directly. Static color plus opacity can be combined into RGBA within precision limits. Native stops retain their order when sampled offsets cross. Compare the separate SVG color and opacity tracks against the single native RGBA trajectory. |
@@ -81,7 +81,7 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 
 [SVG text](https://www.w3.org/TR/SVG2/text.html) · [SVG animation elements and timing](https://svgwg.org/specs/animations/) · [Native text and layout](../spec/text.md) · [Animation contract](../spec/animation.md)
 
-| SVG | Status | `.n0a` counterpart and conversion boundary |
+| SVG | Status | `.nothing` counterpart and conversion boundary |
 | --- | --- | --- |
 | `text` | Structural | A horizontal text chunk with one anchor and baseline can use `shape/text`. Match processed whitespace, resolved fonts, direction and wrapping to preserve glyphs and advances. General SVG chunk positioning and vertical layout remain open. |
 | `tspan` | Structural | A style-only range can become a nested `span` with local font fields and optional fill. Preserve literal copy and shape compatible runs across range boundaries. Absolute/relative position lists, per-character rotations and independently stroked ranges lack equivalents. |
@@ -94,7 +94,7 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 
 ### Filters
 
-The N0A [source-filter list](../spec/filters.md) directly expresses isotropic Gaussian blur and an offset, colored alpha shadow on the preceding result. An SVG graph using other inputs, regions or edge policies needs separate treatment. Remaining graph operations below are gaps. SVG connects filter primitives into an ordered image-processing graph using named inputs/results, filter regions, units and color spaces. A planned host-defined effect would need a documented equivalent for each operation and its inputs before claiming interchange. [Filter Effects](https://www.w3.org/TR/filter-effects-1/) · [Format milestones](../TODO.md)
+The NCF [source-filter list](../spec/filters.md) directly expresses isotropic Gaussian blur and an offset, colored alpha shadow on the preceding result. An SVG graph using other inputs, regions or edge policies needs separate treatment. Remaining graph operations below are gaps. SVG connects filter primitives into an ordered image-processing graph using named inputs/results, filter regions, units and color spaces. A planned host-defined effect would need a documented equivalent for each operation and its inputs before claiming interchange. [Filter Effects](https://www.w3.org/TR/filter-effects-1/) · [Format milestones](../TODO.md)
 
 | SVG | Operation or role |
 | --- | --- |
@@ -131,7 +131,7 @@ Look up the **owner and role** as well as the spelling. For example, `fill` on a
 
 | Owner or role | SVG names | Mapping and open semantics |
 | --- | --- | --- |
-| Geometry | `x`, `y`, `width`, `height`, `cx`, `cy`, `r`, `rx`, `ry`, `x1`, `y1`, `x2`, `y2`, `points`, `d` | Direct on the supported geometry and numeric domain listed above. The same names on viewport, filter, text, pattern or marker owners have different semantics. General length units, percentages, omitted values and CSS geometry resolution need conversion rules. For a valid XML `d` value, use the [path-data contract](../spec/n0a.md#path-data). |
+| Geometry | `x`, `y`, `width`, `height`, `cx`, `cy`, `r`, `rx`, `ry`, `x1`, `y1`, `x2`, `y2`, `points`, `d` | Direct on the supported geometry and numeric domain listed above. The same names on viewport, filter, text, pattern or marker owners have different semantics. General length units, percentages, omitted values and CSS geometry resolution need conversion rules. For a valid XML `d` value, use the [path-data contract](../spec/graphics.md#path-data). |
 | Distance calibration | `pathLength`, `path-length` | Gap for SVG path-distance calibration. Native stroke trim measures a selected interval as fractions of one contour's current arc length. Dashes and text placement may also consume SVG's calibrated distances. |
 | Viewports and fitting | `viewBox`, `preserveAspectRatio`, `overflow` | Image paint supports `xMidYMid slice`. A resolved fixed viewport can often be drawn with a child transform and a stationary geometry mask on its group. Export or reimport must account for alignment on resize, nested SVG viewport units, and overflow. |
 | Transforms | `transform`, `transform-origin` | Native components apply scale, horizontal shear and rotation about the local pivot, then translate in parent coordinates. SVG `skewX` maps directly at the matching point in that order. Other nonsingular affine lists can be decomposed for a static pose. This can change independently editable controls such as a vertical shear. Raw matrix attributes and bounds-relative origins remain open. |
@@ -178,7 +178,7 @@ All of the following depend on the missing filter graph. Several spellings recur
 
 ## Reverse lookup: native constructs with additional semantics
 
-| `.n0a` | SVG export and information to account for |
+| `.nothing` | SVG export and information to account for |
 | --- | --- |
 | `scene`, `shape`, `fill/paint`, `stroke/paint`, `solid` | Emit an SVG viewport with known dimensions and coordinate mapping. Combine geometry with its paint properties. A wrapper may be necessary to preserve transform or opacity scope. |
 | Consumer-owned gradient | Synthesize a uniquely addressable paint server and reference it from its consumer. Two independently editable identical gradients may need distinct definitions. In the reverse direction, copying one shared SVG definition into two fills loses the original edit relationship. |

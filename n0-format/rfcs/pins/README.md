@@ -2,7 +2,7 @@
 
 **Status — Deferred, 2026-12-01.** [Attached drawables](../attached-drawables/README.md) was chosen as the layout primitive instead. Pins are kept as the study of relations between siblings and of sizes taken from a parent, both outside that chapter. Discussion: [gridaco/nothing#147](https://github.com/gridaco/nothing/issues/147).
 
-A design study for the layout model of N0A, the scene format whose first consumer is N4. It builds on the [N0A Level 1 review draft](../../spec/README.md). The deliverables were a specification and the cases that prove it. The resolver here exists to run them and is meant to be thrown away.
+A design study for the layout model of NCF, the scene format whose first consumer is N4. It builds on the [NCF Level 1 review draft](../../spec/README.md). The deliverables were a specification and the cases that prove it. The resolver here exists to run them and is meant to be thrown away.
 
 | Read | For |
 | --- | --- |
@@ -44,7 +44,7 @@ python3 n0-format/rfcs/pins/engine/flex.py 5000
 python3 n0-format/rfcs/pins/engine/check.py --render --out=n0-format/rfcs/pins/pictures plate numeral component lower-third
 ```
 
-These need Python 3.9, Pillow and fontTools. The real-font run and the pictures read PT Serif from the repository's shared font corpus, or from `N0A_FONTS`. Without it the arithmetic run still passes.
+These need Python 3.9, Pillow and fontTools. The real-font run and the pictures read PT Serif from the repository's shared font corpus, or from `NCF_FONTS`. Without it the arithmetic run still passes.
 
 A picture draws each box over the scene. A blue box is pinned on at least one axis, a gray box is free and a dashed box is a group. An orange quad is a box after its transform, and a red segment runs from a pin's reference line to the line it pins. The pictures land in `out/`, which is not committed. Four cases are kept in [pictures/](pictures/), written by the last command above.
 
@@ -64,22 +64,22 @@ The eight properties: nothing raises and every box is finite; resolving twice gi
 
 | The brief asked for | Case |
 | --- | --- |
-| Text on the right, aligned right | [02](cases/02-right-aligned-text.n0a) |
-| Connect one thing to the next | [06](cases/06-chain-baseline.n0a), [09](cases/09-plate.n0a), [19](cases/19-n4-numeral.n0a) |
-| Gaps from anchors on x, a free and staggered y | [07](cases/07-stagger.n0a) |
-| Working with the transform model | [14](cases/14-transform-after-layout.n0a), [26](cases/26-follow-or-stay.n0a) |
-| A model that does not break | [17](cases/17-totality.n0a), [28](cases/28-pinned-group-and-parent-pins.n0a), [32](cases/32-totality-values.n0a), [fuzz.py](engine/fuzz.py) |
-| Animability | [08](cases/08-reflow.n0a), [10](cases/10-frame.n0a), [23](cases/23-keyed-line.n0a), [24](cases/24-lower-third.n0a), [29](cases/29-key-between-references.n0a) |
-| Figma's authoring experience without its duplication | [25](cases/25-figma-constraints.n0a) |
-| One source at several sizes | [11](cases/11-responsive-column.n0a), [16](cases/16-percent-lines.n0a), [22](cases/22-component.n0a) |
+| Text on the right, aligned right | [02](cases/02-right-aligned-text.nothing) |
+| Connect one thing to the next | [06](cases/06-chain-baseline.nothing), [09](cases/09-plate.nothing), [19](cases/19-n4-numeral.nothing) |
+| Gaps from anchors on x, a free and staggered y | [07](cases/07-stagger.nothing) |
+| Working with the transform model | [14](cases/14-transform-after-layout.nothing), [26](cases/26-follow-or-stay.nothing) |
+| A model that does not break | [17](cases/17-totality.nothing), [28](cases/28-pinned-group-and-parent-pins.nothing), [32](cases/32-totality-values.nothing), [fuzz.py](engine/fuzz.py) |
+| Animability | [08](cases/08-reflow.nothing), [10](cases/10-frame.nothing), [23](cases/23-keyed-line.nothing), [24](cases/24-lower-third.nothing), [29](cases/29-key-between-references.nothing) |
+| Figma's authoring experience without its duplication | [25](cases/25-figma-constraints.nothing) |
+| One source at several sizes | [11](cases/11-responsive-column.nothing), [16](cases/16-percent-lines.nothing), [22](cases/22-component.nothing) |
 | Flex later, or one model | [flex.py](engine/flex.py), [spec](spec.md#flex-and-grid) |
-| Building on the Level 1 draft | [27](cases/27-moving-card-restated.n0a) |
+| Building on the Level 1 draft | [27](cases/27-moving-card-restated.nothing) |
 
-Case 27 is the draft's own [moving card](../../examples/composition-card.n0a), restated with pins. It reproduces the numbers the draft publishes for that scene: the stripes at x = 100 and 272, the aperture from 176 to 304, the caption centered at 160 on the baseline at 128, and the window's corner at (30.4, 24.4) when the card scales about its middle. The draft's walkthrough ends by widening the canvas to 400 and noting that "the authored windows, caption anchor and pivot keep their coordinates" and that fitting "would require an additional layout rule". The restated file is checked at 400 as well: the right window keeps its margin, and the caption and the pivot follow the middle.
+Case 27 is the draft's own [moving card](../../examples/composition-card.nothing), restated with pins. It reproduces the numbers the draft publishes for that scene: the stripes at x = 100 and 272, the aperture from 176 to 304, the caption centered at 160 on the baseline at 128, and the window's corner at (30.4, 24.4) when the card scales about its middle. The draft's walkthrough ends by widening the canvas to 400 and noting that "the authored windows, caption anchor and pivot keep their coordinates" and that fitting "would require an additional layout rule". The restated file is checked at 400 as well: the right window keeps its margin, and the caption and the pivot follow the middle.
 
 ## Learnability
 
-The N0A doctrine asks that a format be tested with an example the guide has never shown. Ten fresh agents, on a small and a mid-sized model, read the Level 1 `llms.txt` and the guide entry, and no other file. Writers worked from a brief without computing any text width. Readers answered six questions about boxes at frame 12, and their answers were compared with the resolver's.
+The NCF doctrine asks that a format be tested with an example the guide has never shown. Ten fresh agents, on a small and a mid-sized model, read the Level 1 `llms.txt` and the guide entry, and no other file. Writers worked from a brief without computing any text width. Readers answered six questions about boxes at frame 12, and their answers were compared with the resolver's.
 
 | Guide | Author | Task | Result |
 | --- | --- | --- | --- |
@@ -98,7 +98,7 @@ The N0A doctrine asks that a format be tested with an example the guide has neve
 | Final rules, with that sentence added | I, small | The same reading as F | 6 of 6 |
 | | J, mid-sized | The same reading | 6 of 6 |
 
-Seven of eight scenes were valid as written, and the readers were right on 30 of 36 answers. Both shortfalls traced to one missing sentence each, and each was confirmed fixed by authors who had not seen the earlier wording. Author C's mistake is the one finding about the design and not the wording. In N0A a position lives on the geometry today (`rect x`, `text y`), so a pin beside it is a natural guess. The spec keeps pins on the drawable because a shape keeps its place when its geometry is replaced, and a reader reports the misplaced attribute at its source. C's scene with its pins moved to the shapes was valid under the first rules. Under the final rules its first word is pinned to the canvas by `left="0"`, which that author had been taught meant the group's origin, and the resolver reports that the row's pin moves nothing.
+Seven of eight scenes were valid as written, and the readers were right on 30 of 36 answers. Both shortfalls traced to one missing sentence each, and each was confirmed fixed by authors who had not seen the earlier wording. Author C's mistake is the one finding about the design and not the wording. In NCF a position lives on the geometry today (`rect x`, `text y`), so a pin beside it is a natural guess. The spec keeps pins on the drawable because a shape keeps its place when its geometry is replaced, and a reader reports the misplaced attribute at its source. C's scene with its pins moved to the shapes was valid under the first rules. Under the final rules its first word is pinned to the canvas by `left="0"`, which that author had been taught meant the group's origin, and the resolver reports that the row's pin moves nothing.
 
 ## Review
 
@@ -130,9 +130,9 @@ These are the calls the proposal makes that a reviewer could reasonably make the
 
 ## N4 as a consumer
 
-- `<text-anchor target="Major" point="last-line-right-baseline"/>` becomes `left="major.right 34" baseline="major"`, and the target may animate. [Case 19](cases/19-n4-numeral.n0a) restates the kinetic headline. A multi-line target needs the last line's end as a line, which is an [open question](spec.md#open-questions).
+- `<text-anchor target="Major" point="last-line-right-baseline"/>` becomes `left="major.right 34" baseline="major"`, and the target may animate. [Case 19](cases/19-n4-numeral.nothing) restates the kinetic headline. A multi-line target needs the last line's end as a line, which is an [open question](spec.md#open-questions).
 - RFC 0012's pivot as a share of the box is the percentage pivot here, and its note that "centring a text needs an alignment property of its own" is a center pin.
-- A composition with no size takes the slot of each placement. [Case 22](cases/22-component.n0a) places one scene at three sizes.
+- A composition with no size takes the slot of each placement. [Case 22](cases/22-component.nothing) places one scene at three sizes.
 - The integration surface is small. After sampling and before transforms, the resolver returns one offset per drawable and the sizes it derived. The engine adds the offset to the translation and uses the sizes where the source omitted them.
 - Layout runs per sample. Text measurement is the cost, and it caches on copy, face, size and wrap width.
 - A drag on a pinned axis edits one gap. The host can move the picture at once, since the gap changes by the pointer's distance, but it needs to know which other drawables follow. The resolver should return that set.
@@ -140,13 +140,13 @@ These are the calls the proposal makes that a reviewer could reasonably make the
 
 ## Next
 
-The proposal is deferred in favour of [attached drawables](../attached-drawables/README.md), which places a drawable on its host and never on a sibling. If sibling relations are taken up again, the next step is this resolver in Rust inside `n0a-preview`, run against these files.
+The proposal is deferred in favour of [attached drawables](../attached-drawables/README.md), which places a drawable on its host and never on a sibling. If sibling relations are taken up again, the next step is this resolver in Rust inside `ncf-preview`, run against these files.
 
 ## Files
 
 | Path | What it holds |
 | --- | --- |
-| [engine/n0a_layout.py](engine/n0a_layout.py) | Sampling, the pin grammar, the resolver and the transform |
+| [engine/ncf_layout.py](engine/ncf_layout.py) | Sampling, the pin grammar, the resolver and the transform |
 | [engine/measure.py](engine/measure.py) | An arithmetic text measurer for exact expectations, and a real face |
 | [engine/check.py](engine/check.py) | The case runner and the expectation format |
 | [engine/render.py](engine/render.py) | Review pictures with boxes, pins and painted bounds drawn over the scene |

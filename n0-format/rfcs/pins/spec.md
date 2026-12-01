@@ -1,6 +1,6 @@
 # Pins
 
-**Deferred proposal for N0A Level 1, written against the [review draft](../../spec/README.md).** [Attached drawables](../attached-drawables/README.md) was chosen instead. A drawable can state where one of its lines sits relative to its parent or a sibling. The statement is called a pin. This chapter defines boxes, pins, the order in which they resolve, and how the result meets the transform. Its rules have run in the [reference resolver](engine/n0a_layout.py) against the [cases](cases/), and it says so where one has not. A document with no pins evaluates exactly as it does today.
+**Deferred proposal for NCF Level 1, written against the [review draft](../../spec/README.md).** [Attached drawables](../attached-drawables/README.md) was chosen instead. A drawable can state where one of its lines sits relative to its parent or a sibling. The statement is called a pin. This chapter defines boxes, pins, the order in which they resolve, and how the result meets the transform. Its rules have run in the [reference resolver](engine/ncf_layout.py) against the [cases](cases/), and it says so where one has not. A document with no pins evaluates exactly as it does today.
 
 ## The model
 

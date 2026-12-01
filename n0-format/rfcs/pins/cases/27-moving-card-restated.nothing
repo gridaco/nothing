@@ -1,5 +1,5 @@
 
-<!-- The Level 1 draft's moving card (n0-format/examples/composition-card.n0a), restated with pins.
+<!-- The Level 1 draft's moving card (n0-format/examples/composition-card.nothing), restated with pins.
      The original places its windows with translate and its mask, caption and pivot with canvas
      coordinates. Its own walkthrough ends: "Automatic fitting ... would require an additional
      layout rule." Here the canvas is the caller's, and the same file is checked at 320 and at 400 wide. -->
@@ -11,7 +11,7 @@
           <rect corner-radius="8"/>
         </shape>
       </mask>
-      <sequence id="pic" href="parts/card-picture.n0a" begin="0s" dur="3s" source-start="0s"/>
+      <sequence id="pic" href="parts/card-picture.nothing" begin="0s" dur="3s" source-start="0s"/>
     </group>
     <group id="second" right="16" top="16" width="128" height="72">
       <mask type="geometry">
@@ -19,7 +19,7 @@
           <rect/>
         </shape>
       </mask>
-      <sequence id="pic" href="parts/card-picture.n0a" begin="0s" dur="3s" source-start="1s">
+      <sequence id="pic" href="parts/card-picture.nothing" begin="0s" dur="3s" source-start="1s">
         <animate attributeName="translate-x" fill="freeze">
           <key frame="0" value="0" ease="linear"/>
           <key frame="24" value="-12"/>

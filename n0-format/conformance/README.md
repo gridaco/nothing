@@ -5,7 +5,7 @@ They cover document structure, sampled values, rendering, and source patches.
 Use a transparent destination for shape samples unless a case supplies a
 backdrop. Sample interiors away from antialiased edges. A diagnostic should
 identify the source owner and the violated rule.
-[Specifications](../spec/README.md) · [SVG rectangle exchange](rectangle.md) · [Canonical specimen](../examples/canonical-draft.n0a)
+[Specifications](../spec/README.md) · [SVG rectangle exchange](rectangle.md) · [Canonical specimen](../examples/canonical-draft.nothing)
 
 Start with the [moving-card edit walkthrough](composition-card.md) to exercise
 framing, source time, editable text, independent strokes and group opacity in one shot.
@@ -17,8 +17,8 @@ drawable. `0/mask` denotes its mask source. A case can change the frame,
 caller viewport, or one source value before its next observation.
 
 ```sh
-cargo build --locked -p n0a-preview
-python3 n0-format/conformance/check_attached_drawables.py target/debug/n0a-preview
+cargo build --locked -p ncf-preview
+python3 n0-format/conformance/check_attached_drawables.py target/debug/ncf-preview
 ```
 
 The runner reads transforms and paint order from the emitted SVG and checks
@@ -32,12 +32,12 @@ ordinary shaping and layout. The [font generator](attached-drawables/make_font.p
 reproduces the committed face with fontTools.
 
 The [SVG preview probes](check_preview.py) render temporary edits to the
-moving card, [rectangle](rectangle.n0a) and [subtraction](cutout.n0a) through
-the Rust CLI. [Run the checks](../tools/n0a-preview/README.md#checks)
+moving card, [rectangle](rectangle.nothing) and [subtraction](cutout.nothing) through
+the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
 ### SVG path data
 
-Render the [path syntax example](../examples/path-syntax.n0a) through the preview
+Render the [path syntax example](../examples/path-syntax.nothing) through the preview
 CLI at frames 0, 12, and 24. Replacing the mask's compact commands with
 equivalent absolute commands preserves its pixels. The same replacement
 preserves a trimmed stroke along that contour. The separate elliptical arc
@@ -45,11 +45,11 @@ starts hidden, reaches its crest at frame 12, and reaches its far end at
 frame 24. Changing just the last trim key to 0.25 ends the stroke before the
 crest. An empty path contributes no paint. A bad arc flag, an incomplete
 group after valid commands, or a stray comma requires a diagnostic at the
-path. For an unrelated paint edit, the original `d` bytes survive. [Path contract](../spec/n0a.md#path-data)
+path. For an unrelated paint edit, the original `d` bytes survive. [Path contract](../spec/graphics.md#path-data)
 
 ### Rounded rectangle edits
 
-In the [four-corner rectangle](../examples/rectangle-corners.n0a), clockwise radii
+In the [four-corner rectangle](../examples/rectangle-corners.nothing), clockwise radii
 are 0, 20, 40, and 10. At frame 0 the right edge limits their common factor
 to 48/60. At frame 24 the bottom edge limits it to 30/50. Frame 48 restores
 both the width and the opening pixels. The [moving card](composition-card.md)
@@ -76,18 +76,18 @@ and checks a misspelling against the host's list.
 
 ### Reorder or reparent
 
-- **Boolean operands.** In the [canonical specimen](../examples/canonical-draft.n0a)
+- **Boolean operands.** In the [canonical specimen](../examples/canonical-draft.nothing)
   at frame 0, the rectangle minus the circle paints (16, 160) blue and leaves
   (48, 160) transparent. Swap the two operand shapes and the result is empty
   because the circle lies entirely inside the rectangle. With `union`,
   `intersection`, or `exclusion`, each operation produces the same region
   in either order.
-- **Text operand.** In the [cutout scene](cutout.n0a), the card stays blue inside the enclosed centers of both O glyphs in `BOOK` and the glyph ink is transparent. Change only the text to `INK`. The holes follow the new glyphs, the blue card stays fixed, and the later white line crosses the entire word. Changing operand paint or opacity leaves the holes intact.
+- **Text operand.** In the [cutout scene](cutout.nothing), the card stays blue inside the enclosed centers of both O glyphs in `BOOK` and the glyph ink is transparent. Change only the text to `INK`. The holes follow the new glyphs, the blue card stays fixed, and the later white line crosses the entire word. Changing operand paint or opacity leaves the holes intact.
 - **Order among cutters.** Restore the rectangle as the first operand of
   `subtraction` and append a third operand, a circle at (80, 160) with
   radius 8. Exchange the two circle shapes. In both orders (48, 160) and
   (80, 160) are clear, and (16, 160) is blue.
-- **Mask membership.** In the [moving card](../examples/composition-card.n0a)
+- **Mask membership.** In the [moving card](../examples/composition-card.nothing)
   at frame 24, move the left group's `mask` from before its `sequence`
   to after it. The picture is identical. The stripe at (102, 32) is still
   visible and the progress line outside the group still paints (64, 174)
@@ -108,7 +108,7 @@ checks that removing the skew changes the picture.
 ## Property animation cases
 
 These are expected outcomes for an implementation of the working spec.
-[Property animation](../spec/animation.md) · [Canonical specimen](../examples/canonical-draft.n0a)
+[Property animation](../spec/animation.md) · [Canonical specimen](../examples/canonical-draft.nothing)
 
 | Input                                                                                                                                                                              | Expected outcome                                                                                                  |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -125,7 +125,7 @@ an offset track from frame 0 to frame 12. Use that track for the offset case.
 For each other case, start from the same circle with its base values and
 apply only the indicated track over frames 0 to 24 with `fill="freeze"`.
 The cases also apply to a gradient used in a stroke.
-[Paint vocabulary](../spec/n0a.md#paint) · [Property types and exceptions](../spec/animation.md#property-types-and-exceptions)
+[Paint vocabulary](../spec/graphics.md#paint) · [Property types and exceptions](../spec/animation.md#property-types-and-exceptions)
 
 | Owner                | Property     | Keys (frames 0–24 unless specified)  | Expected outcome                                                                                                                                               |
 | -------------------- | ------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -143,7 +143,7 @@ contain only the changed key value. The base offset stays 0.4.
 ## Spatial gradient sampling
 
 Use the unquantized paint value before compositing for these checks.
-[Gradient rules](../spec/n0a.md#paint)
+[Gradient rules](../spec/graphics.md#paint)
 
 | Input and sample                                                                                                     | Expected observation                                                                                              |
 | -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -155,7 +155,7 @@ Use the unquantized paint value before compositing for these checks.
 
 ## Paint stacks, strokes and mask coverage
 
-Use the last rectangle in the canonical specimen. Check interior samples away from antialiased edges. [Working contract](../spec/n0a.md#paint) · [Specimen](../examples/canonical-draft.n0a)
+Use the last rectangle in the canonical specimen. Check interior samples away from antialiased edges. [Working contract](../spec/graphics.md#paint) · [Specimen](../examples/canonical-draft.nothing)
 
 | Edit or sample                                                                               | Expected result                                                                                           |
 | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -223,4 +223,4 @@ to check aspect ratio, cropping, partial alpha and replacement.
 
 ## Layer effects
 
-Render [layer filters](../examples/layer-filters.n0a) with the preview CLI. The [raster probes](check_preview.py) exercise rounded geometry shadows, transparent image pixels, repeated and reordered shadow steps, animated blur, and filtering before masking and opacity. The [inner shadows example](../examples/inner-shadows.n0a) checks the geometry inset and the alpha-preserving image operation.
+Render [layer filters](../examples/layer-filters.nothing) with the preview CLI. The [raster probes](check_preview.py) exercise rounded geometry shadows, transparent image pixels, repeated and reordered shadow steps, animated blur, and filtering before masking and opacity. The [inner shadows example](../examples/inner-shadows.nothing) checks the geometry inset and the alpha-preserving image operation.

@@ -35,7 +35,7 @@ All Gaussian blurs, including box shadows, take the same nonnegative `sigma` in 
 A shape with rectangle geometry may own any number of `box-shadow` children. Each uses the same sampled, untransformed rectangle, including its used corner radii. The caster is opaque geometry even where the rectangle's fill is transparent. The default `inset="false"` draws the outer shadows behind the fill. Paint shadows of the same kind in document order, later over earlier.
 
 1. Expand the rectangle outwards on each side by `spread`, a signed local length with default zero. A negative value contracts the caster. A zero-area original or collapsed caster casts no shadow.
-2. Keep square corners square. Add the spread to each other used radius, floor it at zero, and apply the rectangle's proportional fit rule to the resulting radii. [Rectangle corners](n0a.md#rectangle-corners)
+2. Keep square corners square. Add the spread to each other used radius, floor it at zero, and apply the rectangle's proportional fit rule to the resulting radii. [Rectangle corners](graphics.md#rectangle-corners)
 3. Blur the caster coverage with `sigma`, offset by `dx` and `dy`, and tint as for a drop shadow. Exclude the original rounded rectangle's interior from the result, including when the shape has no fill. Each box shadow samples its own caster independently.
 
 ## Inset box shadows
@@ -44,8 +44,8 @@ With `inset="true"`, the same rounded rectangle defines an opening in an opaque 
 
 Paint inset shadows above the fill and below every stroke. An unfilled rectangle can therefore show an inset shadow. Its opacity comes from geometry and shadow color. In contrast, an image `inner-shadow` preserves the alpha of its input. The `inset` boolean accepts the discrete hold tracks used by other enumerated properties.
 
-A geometry mask or boolean operand reads geometry alone. An alpha or luminance mask reads the rendered shape, including its shadows and filter. [Mask coverage](n0a.md#mask-on-a-shape)
+A geometry mask or boolean operand reads geometry alone. An alpha or luminance mask reads the rendered shape, including its shadows and filter. [Mask coverage](graphics.md#mask-on-a-shape)
 
 For interchange, copy an isotropic SVG Gaussian standard deviation or CSS filter blur length to `sigma`. A CSS box shadow with blur radius 16 uses a reference Gaussian with sigma 8. CSS lists the foremost box shadow first, so reverse its list when mapping overlapping shadows. Verify spread and corner geometry on import. [CSS shadow blurring](https://www.w3.org/TR/css-backgrounds-3/#shadow-blur) · [CSS filters](https://www.w3.org/TR/filter-effects-1/#FilterFunctions)
 
-[Layer filters](../examples/layer-filters.n0a) · [Inner shadows on geometry and image alpha](../examples/inner-shadows.n0a)
+[Layer filters](../examples/layer-filters.nothing) · [Inner shadows on geometry and image alpha](../examples/inner-shadows.nothing)

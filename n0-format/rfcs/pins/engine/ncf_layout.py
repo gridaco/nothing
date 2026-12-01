@@ -1,4 +1,4 @@
-"""Reference resolver for the N0A anchored-layout study.
+"""Reference resolver for the NCF anchored-layout study.
 
 Disposable. It exists so that the rules in ../spec.md have run against the
 cases in ../cases. The resolver is a pure function of a sampled scene, a
@@ -411,7 +411,7 @@ def build(el: ET.Element, t: Optional[Fraction] = None, rate: Optional[Fraction]
         except (ValueError, ZeroDivisionError):
             _report(diags, f"{who}: the placement's clock values are malformed")
         href = el.get("href")
-        if href and href.endswith(".n0a"):
+        if href and href.endswith(".nothing"):
             path = os.path.normpath(os.path.join(base, href))
             if path in placing:
                 _report(diags, f"{who}: {href!r} places itself; it has no content")

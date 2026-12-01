@@ -24,7 +24,7 @@ A title sits against the right edge of the canvas. A badge follows it. Then four
 
 ## What each one teaches
 
-**SVG `text-anchor`.** The author picks which point of the text meets the coordinate. Extent comes from glyph advances and anchoring is a shift applied per line after layout. N0A already adopts this for the lines of a text block. It is the smallest model of "which line of mine is placed", and it has no way to name another object. *Read:* [MDN text-anchor](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/text-anchor), [SVG 2 text layout](https://svgwg.org/svg2-draft/text.html).
+**SVG `text-anchor`.** The author picks which point of the text meets the coordinate. Extent comes from glyph advances and anchoring is a shift applied per line after layout. NCF already adopts this for the lines of a text block. It is the smallest model of "which line of mine is placed", and it has no way to name another object. *Read:* [MDN text-anchor](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/text-anchor), [SVG 2 text layout](https://svgwg.org/svg2-draft/text.html).
 
 **CSS anchor positioning.** The geometric core is small: name an anchor, then use `anchor(name side)` inside `left`, `right`, `top` or `bottom`, and the function resolves to the inset that aligns the two edges. A `right` inset built from an anchor's `left` side plus 12 pixels leaves a 12-pixel gap, so adjacency reads as a positive number on either side. A side may be a percentage. Cycles cannot be written, because an anchor must be "laid out strictly before" the box that uses it. The cost of that rule is that paint order and layout order are tied together for positioned siblings. Most of the specification is something else: fallback positions that are tried on overflow, visibility rules, remembered scroll offsets, and implicit anchors for popovers. Those respond to a viewer scrolling and resizing a page. A scene sampled at a time has none of them. On transforms the draft disagrees with itself: section 2 says the anchor's box includes transforms as a bounding rectangle, and an open issue in section 3.3 says anchor positioning "doesn't pay attention to them normally". *Read:* [MDN anchor()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/anchor), [CSS Anchor Positioning 1](https://drafts.csswg.org/css-anchor-position-1/). *Memory:* what shipped browsers do with a transformed anchor.
 
@@ -73,7 +73,7 @@ An importer needs these. Each row is one statement elsewhere and the pin that sa
 | Android: opposing constraints on a view with its own size | `left="a.right" right="b.left"` |
 | N4: `<text-anchor target="t" point="last-line-right-baseline"/>` with `position="34 0"` | `left="t.right 34" baseline="t"`, for a one-line target |
 
-[Case 25](cases/25-figma-constraints.n0a) runs the five Figma rows against a frame whose width is keyed. [Case 19](cases/19-n4-numeral.n0a) runs the N4 row.
+[Case 25](cases/25-figma-constraints.nothing) runs the five Figma rows against a frame whose width is keyed. [Case 19](cases/19-n4-numeral.nothing) runs the N4 row.
 
 ## Where they disagree, and what this proposal takes
 

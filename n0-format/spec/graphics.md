@@ -4,7 +4,7 @@
 operations that give it an appearance. At a sample time each stroke uses the
 same evaluated geometry. A stroke can select an interval along a contour.
 Paints are local to the fill or stroke that consumes them.
-[Level 1 specification](README.md) · [Canonical specimen](../examples/canonical-draft.n0a)
+[Level 1 specification](README.md) · [Canonical specimen](../examples/canonical-draft.nothing)
 
 ## Non-destructive authoring
 
@@ -180,7 +180,7 @@ shadows, filter, mask and opacity have no effect on this geometry. Preserve
 the editable text, spans and font properties when saving the boolean.
 [Glyph geometry](text.md#glyph-geometry)
 
-The [cutout example](../conformance/cutout.n0a) subtracts `BOOK` from a blue
+The [cutout example](../conformance/cutout.nothing) subtracts `BOOK` from a blue
 card. Each O’s ink cuts through the card, leaving its enclosed center blue.
 Changing the word to `INK` recomputes the holes. The white line drawn later
 crosses them continuously. With the text as the first operand instead,

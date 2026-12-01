@@ -4,7 +4,7 @@
 
 ## Proposal under study
 
-The first child below proposes a new drawable. The second child uses current N0A image paint. Replacing a 100 × 50 asset with a 200 × 100 asset doubles the first picture's extent and leaves the second crop at 64 × 64.
+The first child below proposes a new drawable. The second child uses current NCF image paint. Replacing a 100 × 50 asset with a 200 × 100 asset doubles the first picture's extent and leaves the second crop at 64 × 64.
 
 ```xml
 <scene width="320" height="144">

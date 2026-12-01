@@ -1,7 +1,7 @@
 use crate::{
     graphics,
     graphics::attachment::Host,
-    positive,
+    is_scene_path, positive,
     sample::{self, Sample, Time},
     schema,
     text::Fonts,
@@ -98,7 +98,7 @@ impl Context<'_> {
             return String::new();
         }
         format!(
-            r#" data-n0a-address="{}{}" data-n0a-point="{} {}" data-n0a-active="{active}""#,
+            r#" data-ncf-address="{}{}" data-ncf-point="{} {}" data-ncf-active="{active}""#,
             self.output.inspection_prefix,
             attachments::address(node),
             point.x,
@@ -312,7 +312,7 @@ impl Context<'_> {
                 let own = graphics::shape(self, node)?;
                 if self.output.options.inspect_attachments {
                     picture.push_str(&format!(
-                        r#"<g data-n0a-paint="{}{}">{own}</g>"#,
+                        r#"<g data-ncf-paint="{}{}">{own}</g>"#,
                         self.output.inspection_prefix,
                         attachments::address(node)
                     ));
@@ -351,11 +351,11 @@ impl Context<'_> {
         let source_time = start + (t - begin);
         if let Some(href) = node.attribute("href") {
             let relative = Path::new(href);
-            if relative.is_absolute()
-                || href.contains(':')
-                || relative.extension().and_then(|s| s.to_str()) != Some("n0a")
-            {
-                return Err(self.error(node, "preview accepts local relative .n0a references only"));
+            if relative.is_absolute() || href.contains(':') || !is_scene_path(relative) {
+                return Err(self.error(
+                    node,
+                    "preview accepts local relative .nothing references only",
+                ));
             }
             let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
             let prefix_len = self.output.inspection_prefix.len();
@@ -397,6 +397,9 @@ fn render_file(
     fonts: &Fonts,
     output: &mut Output,
 ) -> Result<String, String> {
+    if !is_scene_path(path) {
+        return Err(format!("{}: expected a .nothing source", path.display()));
+    }
     let canonical = path
         .canonicalize()
         .map_err(|e| format!("{}: {e}", path.display()))?;

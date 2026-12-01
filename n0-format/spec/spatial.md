@@ -74,7 +74,7 @@ its visual children in source order. A placement obtains an image from its
 active source. Each drawable's internal paint blending therefore starts
 within that drawable's own result. A paint's bottom blend mode can see
 earlier operations in the same shape. External siblings do not supply a
-backdrop to its paints. [Paint stacks](n0a.md#paint)
+backdrop to its paints. [Paint stacks](graphics.md#paint)
 
 1. Assemble the contents in the owner's local coordinates. Run its [source filter](filters.md) on that picture.
 2. If a `mask` is present, evaluate its single source shape in those same
@@ -92,7 +92,7 @@ throughout their union on a transparent destination. At a point admitted
 at half coverage by an alpha mask on that group, the resulting alpha is
 0.25, including in the overlap. Moving the group moves both children and
 the mask. Moving one child leaves the group's mask in place.
-[Mask sources](n0a.md#mask-on-a-shape)
+[Mask sources](graphics.md#mask-on-a-shape)
 
 To mask several drawables together, place them in a group and attach the
 mask directly to that group. Moving a drawable across the mask declaration
@@ -140,7 +140,7 @@ source in-point and pan. No fit to the new bounds occurs on resize.
 An ordinary still can use image paint on a rectangular shape. To position
 the still at native size inside the same window, use a rectangle matching
 the image's dimensions, then transform its shape. The image-paint fitting
-rule continues to apply inside the painted rectangle. [Image paint](n0a.md#paint)
+rule continues to apply inside the painted rectangle. [Image paint](graphics.md#paint)
 
 ## Design evidence
 

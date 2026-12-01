@@ -1,16 +1,17 @@
-# n0 format
+# .nothing
 
 **[Read the Level 1 specification](spec/README.md)** for the first review draft, or start with the [compact authoring guide](llms.txt).
 
-To see an authored frame, run the [Rust SVG preview CLI](tools/n0a-preview/README.md).
+To see an authored frame, run the [Rust SVG preview CLI](tools/ncf-preview/README.md).
 It samples a scene at an explicit time and emits a standalone SVG. The
-[moving card](examples/composition-card.n0a) exercises editable text,
-mask ownership, source timing and group opacity in one preview. In the [animated route](conformance/attached-drawables/02-markers.n0a), each marker stays on its authored vertex as the line changes shape. [Attached drawables](spec/attached-drawables.md)
+[moving card](examples/composition-card.nothing) exercises editable text,
+mask ownership, source timing and group opacity in one preview. In the [animated route](conformance/attached-drawables/02-markers.nothing), each marker stays on its authored vertex as the line changes shape. [Attached drawables](spec/attached-drawables.md)
 
-`.n0a` is the proposed canonical text format for Grida documents. Its goal is
-to serve 2D animation and video production in the way OpenUSD serves 3D scene
-description. Authors should be able to animate a scene and apply the same
-shader to any primitive.
+`.nothing` (dot-nothing) is the canonical text scene format for the Nothing
+graphics engine. Internally, NCF stands for Nothing Canonical Format.
+The format aims to serve 2D animation and video production in the way
+OpenUSD serves 3D scene description. Authors should be able to animate a
+scene and apply the same shader to any primitive.
 
 Level 1 represents visual instructions with styles and component instances
 already flattened into editable elements. Agents can patch those elements
@@ -33,7 +34,7 @@ locate an authored value or that force a local edit to rewrite unrelated text.
 
 The text exposes the visual intermediate representation directly. A shape owns
 one geometry, an optional fill, and any number of strokes. Each fill or stroke can contain multiple paints
-in drawing order. [Paint and mask semantics](spec/n0a.md#paint)
+in drawing order. [Paint and mask semantics](spec/graphics.md#paint)
 
 **Authoring is non-destructive.** A shape owns its geometry
 and paint. An artist can turn a rectangle into an ellipse by changing the
@@ -42,7 +43,7 @@ inside the fill or stroke that uses it. Its stops stay editable on that shape.
 Boolean geometry also retains its operands. An artist can move a circular
 cutout by editing the circle inside the subtraction. Nesting also identifies
 what a mask affects. A group owns its mask, so an editor can reorder the
-group's layers and keep the same mask on the group. [Boolean geometry](spec/n0a.md#boolean-geometry) · [Mask ownership](spec/spatial.md#compositing-and-coverage)
+group's layers and keep the same mask on the group. [Boolean geometry](spec/graphics.md#boolean-geometry) · [Mask ownership](spec/spatial.md#compositing-and-coverage)
 
 This ownership matters in animation and video production. A shot can keep
 following the same shape as its geometry changes, and a color edit can stay
@@ -66,7 +67,7 @@ owns each property, what a key can store, and what value a sample between
 keys should produce. Test an edit to the primitive itself as well as a
 change to its enclosing shape. [Gradient animation cases](conformance/README.md#gradient-animation)
 
-**Common image effects have editable owners.** A drawable can run blur, drop shadows and inner shadows in sequence. A rectangle can draw independent outer and inset shadows from its geometry. [Effects contract](spec/filters.md) · [Runnable example](examples/layer-filters.n0a)
+**Common image effects have editable owners.** A drawable can run blur, drop shadows and inner shadows in sequence. A rectangle can draw independent outer and inset shadows from its geometry. [Effects contract](spec/filters.md) · [Runnable example](examples/layer-filters.nothing)
 
 Other production techniques
 give us cases to test. An editor might offer a typewriter preset, while the
@@ -74,7 +75,7 @@ document records the editable text, the affected units, and how their
 properties change over time. A new core operation should have a meaning
 that can be specified independently of any particular effect.
 
-The first milestone is conversion in both directions between SVG and `.n0a`,
+The first milestone is conversion in both directions between SVG and `.nothing`,
 starting with a [fixed-viewport rectangle and its expected edit](conformance/rectangle.md). Variants share an element when their
 structure, meaning, and rules agree and the shared form is practical to edit.
 For example, every gradient uses `<gradient>`, with its geometry selected by
@@ -82,9 +83,9 @@ For example, every gradient uses `<gradient>`, with its geometry selected by
 semantics match. In the long term, the format aims to represent any SVG
 document and to support 3D scenes. [Working draft](spec/README.md)
 
-Paths use the same `d` command strings as SVG 2, including compact syntax, relative commands, and elliptical arcs. [Path contract](spec/n0a.md#path-data) · [Runnable example](examples/path-syntax.n0a)
+Paths use the same `d` command strings as SVG 2, including compact syntax, relative commands, and elliptical arcs. [Path contract](spec/graphics.md#path-data) · [Runnable example](examples/path-syntax.nothing)
 
-The [SVG ↔ .n0a crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
+The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.
 
 **The format describes the shot an editor consumes.** An editor can derive
@@ -93,9 +94,9 @@ the copy, span keys, source timing, transforms, and coverage needed to
 reproduce the authored shot at any requested instant. Prepared footage is
 a valid source when the artist's edit concerns its placement.
 
-The [linked artwork example](examples/linked-artwork/scene.n0a) uses one external SVG for a moving picture and an alpha mask. Both placements use ordinary image paint.
+The [linked artwork example](examples/linked-artwork/scene.nothing) uses one external SVG for a moving picture and an alpha mask. Both placements use ordinary image paint.
 
-The [moving card](examples/composition-card.n0a) is the review example. Its shared picture source has an animated scene background that follows its viewport. Its left aperture rounds one corner while three others retain their shared radius.
+The [moving card](examples/composition-card.nothing) is the review example. Its shared picture source has an animated scene background that follows its viewport. Its left aperture rounds one corner while three others retain their shared radius.
 Slip one panel by six frames, replace a word in the caption, or reveal one
 of two strokes. Then scale and fade them together. Each edit has a distinct
 source owner and an [expected result](conformance/composition-card.md).
@@ -104,9 +105,9 @@ portable host-defined effects. [Milestone checklist](TODO.md#planned-milestones)
 
 ## File names
 
-`.n0c` and `.n0z` are the working names for binary and packaged forms.
-The proposed `.grida` alias follows stabilization of `.n0a` and retirement of
-the legacy `.grida` format.
+`.nothing` names the Level 1 text form. Naming for binary and packaged forms
+is deferred. The earlier `.n0.xml` dialect has its own tools and fixtures.
+[Migration and fixture provenance](docs/n0-xml-migration.md)
 
 ## Layout
 

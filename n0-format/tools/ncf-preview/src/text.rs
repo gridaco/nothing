@@ -553,7 +553,7 @@ mod tests {
 
     fn title(copy: &str, width: u32) -> Result<String, String> {
         let dir = tempfile::tempdir().unwrap();
-        let source = dir.path().join("title.n0a");
+        let source = dir.path().join("title.nothing");
         std::fs::write(&source, format!(r##"<scene width="320" height="200"><shape>
 <text x="160" y="128" text-anchor="middle" font-family="PT Serif" font-size="24" inline-size="{width}" line-height="30">{copy}</text>
 <fill><paint><solid color="#000000FF"/></paint></fill></shape></scene>"##)).unwrap();

@@ -17,7 +17,7 @@ def code_list(words):
 
 def render(rows):
     lines = [
-        "# .n0a Level 1 draft vocabulary",
+        "# .nothing Level 1 draft vocabulary",
         "",
         "Generated from the [keyword inventory](../spec/vocabulary.tsv). "
         "Each row gives the owning element and its local spellings. "
@@ -40,21 +40,22 @@ def render(rows):
 
 
 def authoring_documents():
-    documents = []
-    for name in ("canonical-draft.n0a", "graphic.n0a", "composition-card.n0a", "card-picture.n0a",
-                 "rectangle-corners.n0a", "linked-artwork/scene.n0a", "path-syntax.n0a", "layer-filters.n0a",
-                 "inner-shadows.n0a"):
-        path = ROOT / "examples" / name
-        documents.append((path, path.read_text()))
-    for path in sorted((ROOT / "conformance").glob("*.n0a")):
-        documents.append((path, path.read_text()))
+    for path in sorted((ROOT / "examples").rglob("*.nothing")):
+        host_file = path.with_name("attributes.txt")
+        yield path, path.read_bytes(), host_spellings(host_file) if host_file.is_file() else set()
+    for path in sorted((ROOT / "conformance").glob("*.nothing")):
+        yield path, path.read_bytes(), set()
     for path in [ROOT / "llms.txt", *sorted((ROOT / "spec").glob("*.md"))]:
-        documents.extend((path, block) for block in
-                         re.findall(r"^```xml\n(.*?)^```", path.read_text(), re.M | re.S))
-    return documents
+        for block in re.findall(r"^```xml\n(.*?)^```", path.read_text(), re.M | re.S):
+            yield path, block, set()
 
 
-def check_spellings(rows, documents, host_names):
+def host_spellings(path):
+    return {line.strip() for line in path.read_text().splitlines()
+            if line.strip() and not line.lstrip().startswith("#")}
+
+
+def check_spellings(rows, documents, extra_host_names):
     parents = {r["name"]: r["owner"].split() for r in rows if r["kind"] == "element"}
     attributes = {
         (owner, name): row["values"].split()
@@ -66,8 +67,12 @@ def check_spellings(rows, documents, host_names):
         for owner in row["owner"].split() for name in row["name"].split()
     }
     core_names = {name for _, name in attributes}
-    for path, xml in documents:
-        for node in ET.fromstring(xml).iter():
+    for path, xml, host_names in documents:
+        host_names = host_names | extra_host_names
+        root = ET.fromstring(xml)
+        if path.suffix == ".nothing" and root.tag != "scene":
+            raise SystemExit(f"{path}: expected a scene root")
+        for node in root.iter():
             if node.tag not in parents:
                 raise SystemExit(f"{path}: unlisted element {node.tag}")
             for name, value in node.attrib.items():
@@ -95,12 +100,9 @@ def main():
     args = parser.parse_args()
     with SOURCE.open() as source:
         rows = list(csv.DictReader(source, delimiter="\t"))
-    host_names = set()
-    if args.host_attributes:
-        host_names = {line.strip() for line in args.host_attributes.read_text().splitlines()
-                      if line.strip() and not line.lstrip().startswith("#")}
+    host_names = host_spellings(args.host_attributes) if args.host_attributes else set()
     if args.scenes:
-        check_spellings(rows, ((p, p.read_bytes()) for p in args.scenes), host_names)
+        check_spellings(rows, ((p, p.read_bytes(), set()) for p in args.scenes), host_names)
         return
     check_spellings(rows, authoring_documents(), host_names)
     table = render(rows)

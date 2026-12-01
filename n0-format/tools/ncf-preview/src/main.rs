@@ -1,4 +1,4 @@
-//! Render one visual sample of the N0A review profile to a standalone SVG.
+//! Render one visual sample of the NCF review profile to a standalone SVG.
 mod graphics;
 mod render;
 mod sample;
@@ -10,12 +10,17 @@ use render::{Address, Context, location, tag};
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+
+fn is_scene_path(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("nothing"))
+}
 use text::Fonts;
 
 #[derive(Parser)]
 #[command(version, about)]
 struct Args {
-    /// Source scene (.n0a).
+    /// Source scene (.nothing).
     input: PathBuf,
     /// Write a standalone SVG here (default: stdout).
     #[arg(short, long)]
@@ -101,14 +106,8 @@ fn font_environment(args: &[String], destination: Option<&Path>) -> Result<Fonts
 
 fn run(args: Args) -> Result<(), String> {
     let destination = args.output.as_ref().and_then(|p| p.canonicalize().ok());
-    if destination.is_some()
-        && args
-            .output
-            .as_deref()
-            .and_then(Path::extension)
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("n0a"))
-    {
-        return Err("refusing to replace an existing .n0a source with SVG".into());
+    if destination.is_some() && args.output.as_deref().is_some_and(is_scene_path) {
+        return Err("refusing to replace an existing .nothing source with SVG".into());
     }
     let fonts = font_environment(&args.fonts, destination.as_deref())?;
     let address = if let Some(f) = &args.frame {

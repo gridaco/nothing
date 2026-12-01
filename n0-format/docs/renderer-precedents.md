@@ -27,4 +27,4 @@ directly. Its element names and nesting express what the artist edits.
 - **Host-defined behavior.** Identify a shader or effect, its typed and animatable inputs, its coordinate and color spaces, and the diagnostic when the host lacks it.
 - **Interchange loss.** Track shared SVG resources localized to consumers, ordered paint stacks exported to SVG, and color/coverage behavior where inputs use different spaces.
 
-The format chapters own these decisions and examples. [Working contract](../spec/n0a.md) · [Animation](../spec/animation.md) · [SVG crosswalk](svg-crosswalk.md)
+The format chapters own these decisions and examples. [Working contract](../spec/graphics.md) · [Animation](../spec/animation.md) · [SVG crosswalk](svg-crosswalk.md)

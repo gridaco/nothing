@@ -5,7 +5,7 @@
       <fill><paint><solid color="#16130FFF"/></paint></fill>
     </shape>
     <shape id="brand" left="24" center-y="0">
-      <text font-family="PT Serif" font-size="24" font-weight="700">n0a</text>
+      <text font-family="PT Serif" font-size="24" font-weight="700">ncf</text>
       <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
     </shape>
     <shape id="count" center-x="0" center-y="0">

@@ -57,7 +57,7 @@ This profile supports one contour with the directions above. Diagnose a
 trim on a path with several subpaths, a boolean result, or text geometry.
 Those inputs would require a rule for choosing, ordering, and orienting
 their contours. Stroke trimming leaves the geometry used by fills, masks,
-boolean operands, and sibling strokes intact. [Shape and stroke contract](n0a.md#paint)
+boolean operands, and sibling strokes intact. [Shape and stroke contract](graphics.md#paint)
 
 ## Coverage
 
@@ -100,14 +100,14 @@ controls the tail independently.
 
 Rive calls the per-stroke operation Trim. GSAP’s `sliceRawPath` uses
 unwrapped positions for a path interval, allowing either end to cross
-the origin continuously. N0A applies that convention to stroke coverage.
+the origin continuously. NCF applies that convention to stroke coverage.
 [Rive Trim](https://rive.app/docs/editor/manipulating-shapes/trim-path#trim) · [GSAP path slicing](https://gsap.com/docs/v3/Plugins/MotionPathPlugin/static.sliceRawPath%28%29/)
 
 Lottie Trim Path defines selection by fractional distance and includes
 rules for applying one operation to multiple paths. Skia's path measurement
 API extracts a segment along one contour. SVG defines the direction and
 equivalent path for basic shapes, the length of a path, and the effect of
-caps on stroke ends. A stroke-local owner in N0A lets the artist key one
+caps on stroke ends. A stroke-local owner in NCF lets the artist key one
 stripe while the other stroke still follows the complete road.
 [Lottie shape modifiers](https://lottie.github.io/lottie-spec/latest/specs/shapes/) · [Skia path measurement](https://api.skia.org/classSkPathMeasure.html) · [SVG basic shapes](https://www.w3.org/TR/SVG2/shapes.html) · [SVG path distance](https://www.w3.org/TR/SVG2/paths.html#DistanceAlongAPath) · [SVG stroke caps](https://www.w3.org/TR/SVG2/painting.html#LineCaps)
 

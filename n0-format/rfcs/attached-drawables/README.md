@@ -24,7 +24,7 @@ A host's geometry never depends on what is attached to it, so a scene resolves i
 
 ## What ran
 
-Run these from the repository root. They need Python 3.9, Pillow and fontTools. Text in the pictures uses PT Serif from the [shared font fixtures](../../../fixtures/fonts), or from `N0A_FONTS`. The checks use arithmetic text metrics and need no font.
+Run these from the repository root. They need Python 3.9, Pillow and fontTools. Text in the pictures uses PT Serif from the [shared font fixtures](../../../fixtures/fonts), or from `NCF_FONTS`. The checks use arithmetic text metrics and need no font.
 
 ```sh
 python3 n0-format/rfcs/attached-drawables/engine/run.py            # 21 cases, 235 checks
@@ -50,27 +50,27 @@ The properties are: every document resolves and stays finite; seeking gives the 
 
 | Case | What it shows |
 | --- | --- |
-| [01 road arrow](../../conformance/attached-drawables/01-road-arrow.n0a) | An arrowhead rides the end of a trimmed stripe on the draft's own road, with the same two keys |
-| [02 markers](../../conformance/attached-drawables/02-markers.n0a) | A drawable on each vertex of a polyline whose points are keyed |
-| [03 travel](../../conformance/attached-drawables/03-travel.n0a) | Travel along a curve, facing it, with followers |
-| [04 card](../../conformance/attached-drawables/04-card.n0a) | A badge, footer and handle on a card whose size is keyed |
-| [05 counter](../../conformance/attached-drawables/05-counter.n0a) | A unit follows a number whose copy and size change |
-| [06 orbit](../../conformance/attached-drawables/06-orbit.n0a) | Six discs lap an ellipse whose radius is keyed |
-| [07 stagger chain](../../conformance/attached-drawables/07-stagger-chain.n0a) | A run of words, each attached to the one before |
-| [08 reported](../../conformance/attached-drawables/08-reported.n0a) | Every diagnostic and its result |
-| [09 groups](../../conformance/attached-drawables/09-groups.n0a) | Groups pass through; grouping moves nothing |
-| [10 paint order](../../conformance/attached-drawables/10-paint-order.n0a) | A glow beneath its host, a badge above, one fade |
-| [11 contours](../../conformance/attached-drawables/11-contours.n0a) | Start and direction of every geometry's contour, and facing at corners |
-| [12 vertices](../../conformance/attached-drawables/12-vertices.n0a) | Vertices of lines, polylines, polygons and paths; fractions; wrapping |
-| [13 bounds](../../conformance/attached-drawables/13-bounds.n0a) | Bounds of every geometry, text included, and a geometry with no points |
-| [14 transforms](../../conformance/attached-drawables/14-transforms.n0a) | The composition order, with the draft's worked numbers |
-| [15 keyed locators](../../conformance/attached-drawables/15-keyed-locators.n0a) | Hold, linear, spline, repeat, release, and a track with no base |
-| [16 mask source](../../conformance/attached-drawables/16-mask-source.n0a) | An iris that opens from the middle of a word |
-| [17 sequence](../../conformance/attached-drawables/17-sequence.n0a) | An attached placement, parent time and source time |
-| [18 viewport](../../conformance/attached-drawables/18-viewport.n0a) | A scene with no dimensions places itself in any viewport |
-| [19 nested hosts](../../conformance/attached-drawables/19-nested-hosts.n0a) | Three levels of attachment |
-| [20 caret](../../conformance/attached-drawables/20-caret.n0a) | A caret at the end of a line being typed |
-| [21 limits](../../conformance/attached-drawables/21-limits.n0a) | A report that appears at a key, hosts of one point, values that cannot be placed, rejected geometry |
+| [01 road arrow](../../conformance/attached-drawables/01-road-arrow.nothing) | An arrowhead rides the end of a trimmed stripe on the draft's own road, with the same two keys |
+| [02 markers](../../conformance/attached-drawables/02-markers.nothing) | A drawable on each vertex of a polyline whose points are keyed |
+| [03 travel](../../conformance/attached-drawables/03-travel.nothing) | Travel along a curve, facing it, with followers |
+| [04 card](../../conformance/attached-drawables/04-card.nothing) | A badge, footer and handle on a card whose size is keyed |
+| [05 counter](../../conformance/attached-drawables/05-counter.nothing) | A unit follows a number whose copy and size change |
+| [06 orbit](../../conformance/attached-drawables/06-orbit.nothing) | Six discs lap an ellipse whose radius is keyed |
+| [07 stagger chain](../../conformance/attached-drawables/07-stagger-chain.nothing) | A run of words, each attached to the one before |
+| [08 reported](../../conformance/attached-drawables/08-reported.nothing) | Every diagnostic and its result |
+| [09 groups](../../conformance/attached-drawables/09-groups.nothing) | Groups pass through; grouping moves nothing |
+| [10 paint order](../../conformance/attached-drawables/10-paint-order.nothing) | A glow beneath its host, a badge above, one fade |
+| [11 contours](../../conformance/attached-drawables/11-contours.nothing) | Start and direction of every geometry's contour, and facing at corners |
+| [12 vertices](../../conformance/attached-drawables/12-vertices.nothing) | Vertices of lines, polylines, polygons and paths; fractions; wrapping |
+| [13 bounds](../../conformance/attached-drawables/13-bounds.nothing) | Bounds of every geometry, text included, and a geometry with no points |
+| [14 transforms](../../conformance/attached-drawables/14-transforms.nothing) | The composition order, with the draft's worked numbers |
+| [15 keyed locators](../../conformance/attached-drawables/15-keyed-locators.nothing) | Hold, linear, spline, repeat, release, and a track with no base |
+| [16 mask source](../../conformance/attached-drawables/16-mask-source.nothing) | An iris that opens from the middle of a word |
+| [17 sequence](../../conformance/attached-drawables/17-sequence.nothing) | An attached placement, parent time and source time |
+| [18 viewport](../../conformance/attached-drawables/18-viewport.nothing) | A scene with no dimensions places itself in any viewport |
+| [19 nested hosts](../../conformance/attached-drawables/19-nested-hosts.nothing) | Three levels of attachment |
+| [20 caret](../../conformance/attached-drawables/20-caret.nothing) | A caret at the end of a line being typed |
+| [21 limits](../../conformance/attached-drawables/21-limits.nothing) | A report that appears at a key, hosts of one point, values that cannot be placed, rejected geometry |
 
 `--render` draws each case as an inspector would show it: the host's contour and bounds, its vertices, the point each locator names, the offset and the facing. The pictures land in `out/`, which is not committed. The five below are kept in [pictures/](pictures/), written by the last command above.
 

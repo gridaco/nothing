@@ -19,7 +19,7 @@ from typing import List, Optional, Tuple
 
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
-import n0a_layout as L
+import ncf_layout as L
 from measure import Faces
 
 PINNED, FREE, MOVED, PIN = (47, 107, 255, 255), (150, 150, 150, 255), (255, 138, 0, 255), (230, 50, 60, 255)

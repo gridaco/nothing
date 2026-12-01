@@ -4,29 +4,31 @@ Records changes to the format and its public tooling.
 
 ## [Unreleased]
 
+- Adopted `.nothing` as the canonical text extension. The preview tool is now `ncf-preview`. The [legacy XML corpus](docs/n0-xml-migration.md#fixture-provenance) retains the originals of the duplicate migration examples.
+
 - Promoted [attached drawables](spec/attached-drawables.md) to the Level 1 draft. `u`, `v`, `along`, `vertex` and `orient` now have core meanings on `shape`, `group` and `sequence`. Hosts that used these unqualified spellings for render-neutral metadata can move their fields into their own XML namespace. Rectangles, circles, ellipses and text can omit their origin coordinates, which default to zero per axis. The chapter binds text bounds to horizontal font metrics and resolves point-list and path-data animation before locating children. [Animation](spec/animation.md#property-types-and-exceptions)
 
-- Clarified text as an editable geometry operand in all four boolean operations. The preview uses the bound font outlines and preserves glyph counters. [Boolean cutouts](conformance/cutout.n0a)
+- Clarified text as an editable geometry operand in all four boolean operations. The preview uses the bound font outlines and preserves glyph counters. [Boolean cutouts](conformance/cutout.nothing)
 
-- Added `inner-shadow` to source filters and `inset="true"` to rectangle box shadows. Previously unqualified `inset` metadata was render-neutral. It is now a core boolean on `box-shadow`; hosts can namespace unrelated metadata. [Inner shadows example](examples/inner-shadows.n0a)
+- Added `inner-shadow` to source filters and `inset="true"` to rectangle box shadows. Previously unqualified `inset` metadata was render-neutral. It is now a core boolean on `box-shadow`; hosts can namespace unrelated metadata. [Inner shadows example](examples/inner-shadows.nothing)
 
 - Shapes, groups and placements accept ordered source filters. Rectangles can cast independent outer box shadows. All Gaussian blur amounts use `sigma` in local units. The new core attribute names `sigma`, `dx`, `dy` and `spread` are reserved on their defined owners. Existing host metadata using these spellings elsewhere can be namespaced. [Effects](spec/filters.md)
 
-- Paths accept SVG 2 XML path data, including relative commands, shorthand curves, implicit repeats and elliptical arcs. Invalid data produces a diagnostic for the entire value. [Path contract](spec/n0a.md#path-data) · [Runnable example](examples/path-syntax.n0a)
+- Paths accept SVG 2 XML path data, including relative commands, shorthand curves, implicit repeats and elliptical arcs. Invalid data produces a diagnostic for the entire value. [Path contract](spec/graphics.md#path-data) · [Runnable example](examples/path-syntax.nothing)
 
-- Image paint now accepts a linked still SVG with the same centered crop and painted alpha as a PNG. Existing image references keep their spelling and fit. [Linked artwork](examples/linked-artwork/scene.n0a)
+- Image paint now accepts a linked still SVG with the same centered crop and painted alpha as a PNG. Existing image references keep their spelling and fit. [Linked artwork](examples/linked-artwork/scene.nothing)
 
 - Adopted the optional, animatable `scene.background` color. Scenes that omit it retain transparency. This spelling is now a core attribute. Hosts that previously used an unqualified `background` for metadata can move it into their own XML namespace.
 
 - Allowed render-neutral host attributes. The vocabulary checker accepts an optional host spelling list. [Runnable example](examples/host-labels/README.md)
 
-- Rectangles accept a shared circular radius and independently keyable corner radii. The [moving-card aperture](examples/composition-card.n0a) animates one corner of a mask.
+- Rectangles accept a shared circular radius and independently keyable corner radii. The [moving-card aperture](examples/composition-card.nothing) animates one corner of a mask.
 
 - Added optional [horizontal skew](spec/spatial.md#local-to-parent) to shapes, groups, and sequence placements. Existing scenes default to zero skew.
 
 - Closed [stroke trims](spec/contour-trim.md#coverage) accept unwrapped
   endpoints. A single stroke can now travel across the seam.
-- Added the [Rust SVG preview CLI](tools/n0a-preview/README.md) and
+- Added the [Rust SVG preview CLI](tools/ncf-preview/README.md) and
   [rendered edit checks](conformance/check_preview.py) for the Level 1 draft.
 
 - Added editable text and span keys, spatial groups, masks on composed

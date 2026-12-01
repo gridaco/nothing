@@ -5,7 +5,9 @@ Design rationale, worked explanations, and migration notes belong here.
 
 - [Keyword table](vocabulary.md) lists element and attribute spellings by owner.
 
-- [SVG ↔ .n0a crosswalk](svg-crosswalk.md) maps SVG elements and property families in both conversion directions.
+- [From .n0.xml to .nothing](n0-xml-migration.md) identifies the legacy readers and the source and layout behavior a migration needs to account for.
+
+- [SVG ↔ .nothing crosswalk](svg-crosswalk.md) maps SVG elements and property families in both conversion directions.
 
 - [Editable text and choreography](text.md) records the design studies behind the [text contract](../spec/text.md), including deferred selectors for words and lines.
 - [Text animation in production](text-animation-precedents.md) compares sequenced titles, weighted selection, editable runs and speech-timed highlights.

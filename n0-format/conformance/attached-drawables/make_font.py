@@ -23,7 +23,7 @@ def main():
     # may consult USE_TYPO_METRICS instead of selecting the required table.
     font.setupOS2(version=4, fsSelection=0xC0, sTypoAscender=680, sTypoDescender=-320,
                   usWinAscent=1040, usWinDescent=360)
-    font.setupNameTable({"familyName": "N0A Arithmetic", "styleName": "Regular"})
+    font.setupNameTable({"familyName": "NCF Arithmetic", "styleName": "Regular"})
     font.setupPost()
     font.font.recalcTimestamp = False
     font.font["head"].created = font.font["head"].modified = 3700000000

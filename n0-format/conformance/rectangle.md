@@ -1,7 +1,7 @@
 # Fixed-viewport rectangle exchange
 
 Pair the existing [64 × 64 SVG input](../../fixtures/web-first/svg-group-blend-root-normal.svg)
-with the [editable N0A counterpart](rectangle.n0a). The source SVG has one
+with the [editable NCF counterpart](rectangle.nothing). The source SVG has one
 rectangle and an explicit opaque fill. This case covers both directions of
 conversion at the same viewport. [Document contract](../spec/README.md) ·
 [SVG crosswalk](../docs/svg-crosswalk.md#first-milestone-a-filled-rectangle)
@@ -15,6 +15,6 @@ conversion at the same viewport. [Document contract](../spec/README.md) ·
 | Drag only the right edge four units to the right | Replace the two digits inside `width='40'` with `44`. Keep the scene dimensions, the nearby `height="40"`, the identical digits in the comment, and every other byte. After reopening, (50, 20) is copper. After export it is also copper in SVG. |
 | Omit the scene's width alone                     | Diagnose the unpaired scene dimensions at the root. With both omitted, rendering the same picture requires a 64 × 64 viewport from the caller.                                                                                                    |
 
-The SVG and N0A describe the same authored geometry. Across formats this
+The SVG and NCF describe the same authored geometry. Across formats this
 case checks semantics. Byte preservation applies to opening, editing, and
-saving the N0A file in its own format.
+saving the NCF file in its own format.

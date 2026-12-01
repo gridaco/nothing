@@ -5,7 +5,7 @@
 drawn over it. `--plain` writes the picture alone. `--out=DIR` writes the
 pictures to another folder. `--dir=authors` runs another folder.
 
-A case is `cases/<name>.n0a` beside `cases/<name>.expect`. The expectation
+A case is `cases/<name>.nothing` beside `cases/<name>.expect`. The expectation
 file is line based so another implementation can read it:
 
     viewport 1920x1080          optional, for a scene without dimensions
@@ -33,7 +33,7 @@ from typing import List, Optional, Tuple
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import n0a_layout as L          # noqa: E402
+import ncf_layout as L          # noqa: E402
 from measure import Faces, Mono  # noqa: E402
 
 CASES = os.path.normpath(os.path.join(HERE, "../cases"))
@@ -78,10 +78,10 @@ def holds(scene: L.Node, expression: str, tolerance: float) -> Tuple[bool, str]:
     return ok, f"{lhs:g} {parts[1]} {rhs:g}"
 
 
-def run_case(n0a: str, measure, render: bool) -> List[str]:
+def run_case(scene_path: str, measure, render: bool) -> List[str]:
     """Return the failures of one case under one measurer."""
-    root = ET.parse(n0a).getroot()
-    name = os.path.splitext(os.path.basename(n0a))[0]
+    root = ET.parse(scene_path).getroot()
+    name = os.path.splitext(os.path.basename(scene_path))[0]
     failures: List[str] = []
     viewport: Optional[Tuple[float, float]] = None
     scene: Optional[L.Node] = None
@@ -98,7 +98,7 @@ def run_case(n0a: str, measure, render: bool) -> List[str]:
         if len(found) != len(expected_diags):
             failures.append(f"{name} [{label}]: expected {len(expected_diags)} diagnostics, got {found}")
 
-    with open(os.path.splitext(n0a)[0] + ".expect") as handle:
+    with open(os.path.splitext(scene_path)[0] + ".expect") as handle:
         for raw in handle:
             line = raw.split("#")[0].strip()
             if not line:
@@ -110,7 +110,7 @@ def run_case(n0a: str, measure, render: bool) -> List[str]:
                 words = line.split()
                 label = line + (f" @{int(viewport[0])}x{int(viewport[1])}" if viewport else "")
                 scene = L.at(root, frame=int(words[2]) if words[1] == "frame" else None,
-                             time=words[2] if words[1] == "time" else None, base=os.path.dirname(n0a))
+                             time=words[2] if words[1] == "time" else None, base=os.path.dirname(scene_path))
                 L.resolve(scene, measure, viewport)
                 expected_diags = []
                 if render:
@@ -158,7 +158,7 @@ def main(argv: List[str]) -> int:
         measurers.append(faces)
     except Exception as error:
         print(f"note: real-font run skipped ({error})")
-    paths = sorted(p for folder in folders for p in glob.glob(os.path.join(folder, "*.n0a")))
+    paths = sorted(p for folder in folders for p in glob.glob(os.path.join(folder, "*.nothing")))
     if wanted:
         paths = [p for p in paths if any(w in os.path.basename(p) for w in wanted)]
     failed = 0

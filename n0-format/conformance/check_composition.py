@@ -50,7 +50,7 @@ def stripe_positions(scene, picture, frame):
     positions = []
     for window in board.findall("group"):
         clip = window.find("sequence")
-        assert (EXAMPLES / clip.attrib["href"]).resolve() == EXAMPLES / "card-picture.n0a"
+        assert (EXAMPLES / clip.attrib["href"]).resolve() == EXAMPLES / "card-picture.nothing"
         begin = seconds(clip.attrib["begin"])
         assert begin <= time < begin + seconds(clip.attrib["dur"])
         source_frame = source_rate * (seconds(clip.attrib["source-start"]) + time - begin)
@@ -102,9 +102,9 @@ def patch_once(source, old, new):
 
 
 def main():
-    source = (EXAMPLES / "composition-card.n0a").read_bytes()
+    source = (EXAMPLES / "composition-card.nothing").read_bytes()
     scene = ET.fromstring(source)
-    picture = ET.parse(EXAMPLES / "card-picture.n0a").getroot()
+    picture = ET.parse(EXAMPLES / "card-picture.nothing").getroot()
     assert scene.attrib["frame-rate"] == picture.attrib["frame-rate"] == "24"
     board = scene.find("group")
     text = board.find("shape/text")

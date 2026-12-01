@@ -29,8 +29,8 @@ class Mono:
 
 
 def default_bindings() -> Dict[Tuple[str, int], str]:
-    """PT Serif from the repository's shared font corpus, the family the N0A preview binds by default."""
-    root = os.environ.get("N0A_FONTS") or os.path.normpath(
+    """PT Serif from the repository's shared font corpus, the family the NCF preview binds by default."""
+    root = os.environ.get("NCF_FONTS") or os.path.normpath(
         os.path.join(HERE, "../../../../fixtures/fonts/PT_Serif"))
     return {
         ("PT Serif", 400): os.path.join(root, "PTSerif-Regular.ttf"),

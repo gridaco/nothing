@@ -8,7 +8,7 @@ use std::process::Command;
 const SVG_NS: &str = "http://www.w3.org/2000/svg";
 
 fn cli(input: &Path) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_n0a-preview"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_ncf-preview"));
     command.arg(input);
     command
 }
@@ -27,6 +27,46 @@ fn svg_output(input: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout).unwrap()
+}
+
+#[test]
+fn preview_requires_nothing_sources_and_protects_existing_scene_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().join("parent.nothing");
+    let child = dir.path().join("child.nothing");
+    let wrong_suffix = dir.path().join("child.xml");
+    let still = r#"<scene width="16" height="16"/>"#;
+    fs::write(&child, still).unwrap();
+    fs::write(&wrong_suffix, still).unwrap();
+
+    let output = cli(&wrong_suffix).output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("expected a .nothing source"));
+
+    let sequence = r#"<scene width="16" height="16" frame-rate="24">
+      <sequence href="child.nothing" begin="0s" dur="1s" source-start="0s"/>
+    </scene>"#;
+    fs::write(&parent, sequence.replace("child.nothing", "child.xml")).unwrap();
+    let output = cli(&parent).args(["--frame", "0"]).output().unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("local relative .nothing references"));
+
+    fs::write(&parent, sequence).unwrap();
+    assert!(svg_output(&parent, &["--frame", "0"]).contains("<svg"));
+
+    let destination = dir.path().join("unrelated.nothing");
+    fs::write(&destination, still).unwrap();
+    let output = cli(&parent)
+        .args(["--frame", "0", "-o"])
+        .arg(&destination)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("refusing to replace an existing .nothing source")
+    );
+    assert_eq!(fs::read_to_string(destination).unwrap(), still);
 }
 
 const SQUARE: &str = "M16 16 L48 16 L48 48 L16 48 Z";
@@ -58,7 +98,7 @@ fn stroke_paths(file: &Path, args: &[&str]) -> Vec<BezPath> {
 #[test]
 fn horizontal_skew_rejects_singular_angles_and_transforms_boolean_operands() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("skew.n0a");
+    let file = dir.path().join("skew.nothing");
     for angle in ["-90", "90", "180"] {
         let scene = format!(r#"<scene width="16" height="16"><group skew-x="{angle}"/></scene>"#);
         fs::write(&file, scene).unwrap();
@@ -67,7 +107,7 @@ fn horizontal_skew_rejects_singular_angles_and_transforms_boolean_operands() {
         assert!(String::from_utf8_lossy(&output.stderr).contains("invalid skew-x"));
     }
 
-    let cutout = fs::read_to_string(specimen("conformance/cutout.n0a")).unwrap();
+    let cutout = fs::read_to_string(specimen("conformance/cutout.nothing")).unwrap();
     let skewed = cutout.replacen("<shape><rect", "<shape skew-x=\"20\"><rect", 1);
     assert_ne!(skewed, cutout);
     fs::write(&file, skewed).unwrap();
@@ -79,7 +119,7 @@ fn horizontal_skew_rejects_singular_angles_and_transforms_boolean_operands() {
 #[test]
 fn closed_trim_keeps_a_crossed_seam_in_one_subpath_and_paints_full_laps_once() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("trim.n0a");
+    let file = dir.path().join("trim.nothing");
     for (start, end, expected) in [
         ("0.875", "1.125", Some("M16 32 L16 16 L32 16")),
         ("1.875", "2.125", Some("M16 32 L16 16 L32 16")),
@@ -114,7 +154,7 @@ fn closed_trim_keeps_a_crossed_seam_in_one_subpath_and_paints_full_laps_once() {
 #[test]
 fn closed_trim_samples_the_head_before_wrapping() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("trim.n0a");
+    let file = dir.path().join("trim.nothing");
     write_trim_scene(
         &file,
         SQUARE,
@@ -137,7 +177,7 @@ fn closed_trim_samples_the_head_before_wrapping() {
 #[test]
 fn an_open_trim_diagnoses_unbounded_base_values_and_future_keys() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("trim.n0a");
+    let file = dir.path().join("trim.nothing");
     // Returning to the first point geometrically does not close this contour.
     let open = "M16 16 L48 16 L48 48 L16 48 L16 16";
     for (trim, owner) in [
@@ -163,7 +203,7 @@ fn an_open_trim_diagnoses_unbounded_base_values_and_future_keys() {
 #[test]
 fn scene_diagnoses_invalid_background_colors_and_rejects_viewport_tracks() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("scene.n0a");
+    let file = dir.path().join("scene.nothing");
     for (base, property, end, message) in [
         ("green", "background", "#FFFFFFFF", "#RRGGBBAA"),
         ("#00000000", "background", "#fff", "#RRGGBBAA"),
@@ -193,7 +233,7 @@ fn scene_diagnoses_invalid_background_colors_and_rejects_viewport_tracks() {
 fn rectangle_writes_standalone_svg() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("output.svg");
-    let output = cli(&specimen("conformance/rectangle.n0a"))
+    let output = cli(&specimen("conformance/rectangle.nothing"))
         .arg("-o")
         .arg(&path)
         .output()
@@ -219,7 +259,7 @@ fn rectangle_writes_standalone_svg() {
 #[test]
 fn rectangle_rejects_invalid_corner_bases_and_future_keys() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("corner.n0a");
+    let file = dir.path().join("corner.nothing");
     for name in [
         "corner-radius",
         "corner-top-left-radius",
@@ -266,7 +306,7 @@ fn rectangle_rejects_invalid_corner_bases_and_future_keys() {
 #[test]
 fn mask_declaration_can_move_past_its_content() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("mask.n0a");
+    let path = dir.path().join("mask.nothing");
     let mask = r#"<mask type="geometry"><shape><circle cx="10" cy="10" r="8"/></shape></mask>"#;
     let shape = r##"<shape><rect x="0" y="0" width="20" height="20"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>"##;
     let wrap = |first, last| {
@@ -287,7 +327,7 @@ fn mask_declaration_can_move_past_its_content() {
 #[test]
 fn locator_errors_follow_the_sampled_value() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("locator.n0a");
+    let file = dir.path().join("locator.nothing");
     let scene = r#"<scene width="80" height="32" frame-rate="24">
       <shape u="0.5"><rect width="4" height="4"/>
         <animate attributeName="u" fill="freeze">
@@ -301,7 +341,7 @@ fn locator_errors_follow_the_sampled_value() {
             .unwrap();
         assert!(sample.status.success());
         let svg = String::from_utf8(sample.stdout).unwrap();
-        assert!(svg.contains(&format!(r#"data-n0a-point="{x} 0""#)));
+        assert!(svg.contains(&format!(r#"data-ncf-point="{x} 0""#)));
         let report = String::from_utf8(sample.stderr).unwrap();
         assert_eq!(
             invalid,
@@ -320,11 +360,11 @@ fn locator_errors_follow_the_sampled_value() {
 
 #[test]
 fn card_frame_matches_exact_time_and_resolves_source_files() {
-    let card = specimen("examples/composition-card.n0a");
+    let card = specimen("examples/composition-card.nothing");
     let svg = svg_output(&card, &["--frame", "24"]);
     assert_eq!(svg, svg_output(&card, &["--time", "1s"]));
     assert_ne!(svg, svg_output(&card, &["--frame", "12"]));
-    assert!(!svg.contains("card-picture.n0a"));
+    assert!(!svg.contains("card-picture.nothing"));
     let doc = Document::parse(&svg).unwrap();
     assert_eq!(doc.root_element().attribute("viewBox"), Some("0 0 320 200"));
 }
@@ -332,7 +372,7 @@ fn card_frame_matches_exact_time_and_resolves_source_files() {
 #[test]
 fn host_attributes_do_not_supply_core_values_or_animation_targets() {
     let dir = tempfile::tempdir().unwrap();
-    let input = dir.path().join("owner.n0a");
+    let input = dir.path().join("owner.nothing");
     for (node, message) in [
         (
             r#"<rect x="0" y="0" h:width="16" height="16"/>"#,
@@ -360,7 +400,7 @@ fn host_attributes_do_not_supply_core_values_or_animation_targets() {
 #[test]
 fn error_locates_bad_owner_and_preserves_requested_output() {
     let dir = tempfile::tempdir().unwrap();
-    let input = dir.path().join("unknown.n0a");
+    let input = dir.path().join("unknown.nothing");
     let output = dir.path().join("existing.svg");
     fs::write(
         &input,
@@ -372,7 +412,7 @@ fn error_locates_bad_owner_and_preserves_requested_output() {
     assert!(!failure.status.success());
     assert!(failure.stdout.is_empty());
     let stderr = String::from_utf8(failure.stderr).unwrap();
-    assert!(stderr.contains("unknown.n0a:2:3"), "{stderr}");
+    assert!(stderr.contains("unknown.nothing:2:3"), "{stderr}");
     assert!(stderr.contains("<crop>"), "{stderr}");
     assert_eq!(fs::read(&output).unwrap(), b"previous review");
 }
@@ -380,8 +420,8 @@ fn error_locates_bad_owner_and_preserves_requested_output() {
 #[test]
 fn cyclic_placement_reports_referencing_owner() {
     let dir = tempfile::tempdir().unwrap();
-    let a = dir.path().join("a.n0a");
-    let b = dir.path().join("b.n0a");
+    let a = dir.path().join("a.nothing");
+    let b = dir.path().join("b.nothing");
     let scene = |href| {
         format!(
             r#"<scene width="4" height="4" frame-rate="24">
@@ -389,13 +429,13 @@ fn cyclic_placement_reports_referencing_owner() {
 </scene>"#
         )
     };
-    fs::write(&a, scene("./b.n0a")).unwrap();
-    fs::write(&b, scene("./a.n0a")).unwrap();
+    fs::write(&a, scene("./b.nothing")).unwrap();
+    fs::write(&b, scene("./a.nothing")).unwrap();
     let failure = cli(&a).args(["--time", "1/2s"]).output().unwrap();
     assert!(!failure.status.success());
     let stderr = String::from_utf8(failure.stderr).unwrap();
     assert!(
-        stderr.contains("b.n0a:2:5") && stderr.contains("<sequence>"),
+        stderr.contains("b.nothing:2:5") && stderr.contains("<sequence>"),
         "{stderr}"
     );
     assert!(stderr.contains("cyclic"), "{stderr}");
@@ -405,7 +445,7 @@ fn cyclic_placement_reports_referencing_owner() {
 #[test]
 fn inactive_placement_can_be_sampled_without_its_picture_or_mask() {
     let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("shot.n0a");
+    let path = dir.path().join("shot.nothing");
     fs::write(
         &path,
         r#"<scene width="8" height="8" frame-rate="24">
@@ -446,12 +486,12 @@ fn embeds_the_png_relative_to_its_declaring_scene() {
     fs::create_dir(&scenes).unwrap();
     let bytes = fs::read(specimen("../fixtures/images/checker.png")).unwrap();
     fs::write(scenes.join("plate.png"), &bytes).unwrap();
-    fs::write(scenes.join("picture.n0a"), PNG_SCENE).unwrap();
-    let shot = dir.path().join("main.n0a");
+    fs::write(scenes.join("picture.nothing"), PNG_SCENE).unwrap();
+    let shot = dir.path().join("main.nothing");
     fs::write(
         &shot,
         r#"<scene width="64" height="48" frame-rate="30">
-          <sequence href="scenes/picture.n0a" begin="0s" dur="1s" source-start="0s"/>
+          <sequence href="scenes/picture.nothing" begin="0s" dur="1s" source-start="0s"/>
         </scene>"#,
     )
     .unwrap();
@@ -481,7 +521,7 @@ fn embeds_the_png_relative_to_its_declaring_scene() {
 #[test]
 fn image_errors_identify_the_paint_and_preserve_files() {
     let dir = tempfile::tempdir().unwrap();
-    let shot = dir.path().join("main.n0a");
+    let shot = dir.path().join("main.nothing");
     let plate = dir.path().join("plate.png");
     let output = dir.path().join("output.svg");
     fs::write(&shot, PNG_SCENE).unwrap();
@@ -491,7 +531,7 @@ fn image_errors_identify_the_paint_and_preserve_files() {
         assert!(!result.status.success());
         let stderr = String::from_utf8(result.stderr).unwrap();
         assert!(
-            stderr.contains("main.n0a:3:") && stderr.contains("<image>"),
+            stderr.contains("main.nothing:3:") && stderr.contains("<image>"),
             "{stderr}"
         );
         stderr
@@ -509,12 +549,12 @@ fn image_errors_identify_the_paint_and_preserve_files() {
 #[test]
 fn linked_svg_is_an_isolated_image_and_errors_preserve_the_destination() {
     let dir = tempfile::tempdir().unwrap();
-    let scene = dir.path().join("scene.n0a");
+    let scene = dir.path().join("scene.nothing");
     let artwork = dir.path().join("mark.svg");
     let output = dir.path().join("frame.svg");
     let bytes = fs::read(specimen("examples/linked-artwork/mark.svg")).unwrap();
     fs::write(&artwork, &bytes).unwrap();
-    fs::copy(specimen("examples/linked-artwork/scene.n0a"), &scene).unwrap();
+    fs::copy(specimen("examples/linked-artwork/scene.nothing"), &scene).unwrap();
     let svg = svg_output(&scene, &["--frame", "6"]);
     let doc = Document::parse(&svg).unwrap();
     let images: Vec<_> = doc
@@ -557,7 +597,7 @@ fn linked_svg_is_an_isolated_image_and_errors_preserve_the_destination() {
 #[test]
 fn svg_path_keeps_its_source_spelling_and_accepts_an_empty_contour() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("path.n0a");
+    let file = dir.path().join("path.nothing");
     let d = "m1e1,10  3-2h.5v3s2,2 4,0t4 0a5 3 -30 0110 5z";
     write_trim_scene(&file, d, "");
     let before = fs::read_to_string(&file).unwrap();
@@ -581,7 +621,7 @@ fn svg_path_keeps_its_source_spelling_and_accepts_an_empty_contour() {
 #[test]
 fn malformed_paths_reject_the_whole_sample_including_bad_future_keys() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("bad-path.n0a");
+    let file = dir.path().join("bad-path.nothing");
     let destination = dir.path().join("review.svg");
     fs::write(&destination, "previous review").unwrap();
     for d in [
@@ -619,7 +659,7 @@ fn malformed_paths_reject_the_whole_sample_including_bad_future_keys() {
 #[test]
 fn relative_compound_paths_draw_but_still_require_single_subpath_trim() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("compound.n0a");
+    let file = dir.path().join("compound.nothing");
     let data = "m2 2h4z m8 0h4z";
     write_trim_scene(&file, data, "");
     assert!(svg_output(&file, &[]).contains(data));
@@ -632,7 +672,7 @@ fn relative_compound_paths_draw_but_still_require_single_subpath_trim() {
 #[test]
 fn source_filter_errors_identify_the_owner_and_preserve_the_destination() {
     let dir = tempfile::tempdir().unwrap();
-    let input = dir.path().join("effects.n0a");
+    let input = dir.path().join("effects.nothing");
     let output = dir.path().join("existing.svg");
     fs::write(&output, b"previous preview").unwrap();
     for (body, diagnostic) in [
@@ -687,7 +727,7 @@ fn source_filter_errors_identify_the_owner_and_preserve_the_destination() {
 #[test]
 fn inset_shadow_switches_paint_phase_on_a_held_key() {
     let dir = tempfile::tempdir().unwrap();
-    let input = dir.path().join("held-inset.n0a");
+    let input = dir.path().join("held-inset.nothing");
     let scene = |inset: &str, track: &str| {
         format!(
             r##"
@@ -716,7 +756,7 @@ fn inset_shadow_switches_paint_phase_on_a_held_key() {
 #[test]
 fn boolean_refuses_an_authored_path_with_ambiguous_winding() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("winding.n0a");
+    let file = dir.path().join("winding.nothing");
     fs::write(
         &file,
         r#"<scene width="20" height="20"><shape><boolean type="union">
@@ -736,7 +776,7 @@ fn boolean_refuses_an_authored_path_with_ambiguous_winding() {
 #[test]
 fn path_morph_places_its_marker_on_the_same_sampled_endpoint() {
     let dir = tempfile::tempdir().unwrap();
-    let file = dir.path().join("morph.n0a");
+    let file = dir.path().join("morph.nothing");
     let xml = r##"<scene width="80" height="80" frame-rate="24">
       <shape><path d="M0 0L10 10"><animate attributeName="d" fill="freeze">
         <key frame="0" value="M0 0 10 10" ease="linear"/>
@@ -755,7 +795,7 @@ fn path_morph_places_its_marker_on_the_same_sampled_endpoint() {
     assert_eq!(data.iter().last(), Some(PathEl::LineTo((20., 30.).into())));
     let marker = svg
         .descendants()
-        .find(|n| n.attribute("data-n0a-address") == Some("0/0"))
+        .find(|n| n.attribute("data-ncf-address") == Some("0/0"))
         .unwrap();
     assert!(
         marker

@@ -168,6 +168,9 @@ and read-only. `.n0.xml` (the authored source language) builds and is tested,
 and is deliberately not being expanded. Both are waiting on the same thing: a
 foundation proven against an oracle that can grade it.
 
+[`.nothing`](./n0-format/README.md) is the canonical text scene format under
+review. Its Level 1 specification has a standalone SVG previewer.
+
 ## Workspace
 
 The Web path — `csscascade` → `websem` → `rframe` → `n0`:

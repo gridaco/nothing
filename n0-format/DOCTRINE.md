@@ -1,4 +1,4 @@
-# .n0a Level 1 design doctrine
+# .nothing Level 1 design doctrine
 
 **Basis for the [first Level 1 review draft](spec/README.md).** The gradient
 stop and road casing cases establish local animation ownership and independent
@@ -7,7 +7,7 @@ geometry branches, to review the principles as the draft evolves.
 
 ## What a document represents
 
-`.n0a` is the ASCII (textual) representation of instructions for the n0
+`.nothing` is the ASCII (textual) representation of instructions for the n0
 (“nothing”) graphics engine. It describes the geometry, paint, layout,
 composition, sound, and timing of an editable scene. A still illustration
 uses the same model as a video shot, with no inputs changing over time.

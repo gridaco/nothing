@@ -1,6 +1,6 @@
-# N0A Level 1 specification
+# NCF Level 1 specification
 
-**First review draft.** A `.n0a` file describes an editable 2D scene. The same
+**First review draft.** A `.nothing` file describes an editable 2D scene. The same
 source can be opened as artwork, sampled at a time, or placed in another
 composition. Level 1 defines the meaning of the source independently of any
 renderer, editor, or conversion tool. “Level 1” names this specification. It
@@ -11,7 +11,7 @@ contents evaluate. A rule marked open identifies a limit of this draft.
 
 | Chapter                           | What it defines                                                                                                   |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| [Graphics](n0a.md)                | Shape geometry, editable boolean operands, multiple paints and strokes, gradients, images, masks, and compositing |
+| [Graphics](graphics.md)                | Shape geometry, editable boolean operands, multiple paints and strokes, gradients, images, masks, and compositing |
 | [Image effects](filters.md) | Ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
@@ -52,7 +52,7 @@ whitespace is permitted. See [text content](text.md) before indenting mixed
 content. A DTD, processing instruction, or unknown element requires a diagnostic. [XML 1.0](https://www.w3.org/TR/xml/)
 
 Attributes outside the Level 1 vocabulary are permitted on any element.
-Their values are opaque to N0A evaluation and have no effect on the sampled
+Their values are opaque to NCF evaluation and have no effect on the sampled
 picture, audio mix, or animation. Source-preserving editors retain them on
 unrelated edits. An unqualified core attribute still requires its specified
 owner and value. A namespaced attribute has a distinct expanded name even
@@ -113,7 +113,7 @@ and opacity to its assembled picture, then place that result in the parent.
 Spatial operations preserve the audio mix. A composition
 contributes its composited picture and audio mix to its parent. The same
 document, resources, viewport, and sampling environment must give the same
-result when seeking back to an instant. [Shape evaluation](n0a.md) ·
+result when seeking back to an instant. [Shape evaluation](graphics.md) ·
 [Sampling sequences](sequences.md#resolving-a-composition-at-time-t)
 
 ### Source-preserving editing
