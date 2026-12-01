@@ -109,7 +109,7 @@ A practical approach treats benchmarking as three separate layers:
 Measures the implementation ceiling and isolates core algorithmic cost.
 
 Tools: `cargo run -p grida_dev --release -- load-bench`, Criterion benches
-in `crates/grida/benches/`.
+in `n2/crates/grida/benches/`.
 
 Best for: Algorithmic comparisons, regression detection, profiling with
 native tools (perf, Instruments, samply).
@@ -330,7 +330,7 @@ breakdowns without any additional instrumentation.
 
 ### Location
 
-- WASM-on-Node bench: `crates/grida-canvas-wasm/lib/__test__/bench-load-scene.test.ts`
-- Run: `cd crates/grida-canvas-wasm && npx vitest run __test__/bench-load-scene.test.ts`
-- Reuses build artifacts from `crates/grida-canvas-wasm/lib/bin/`
+- WASM-on-Node bench: `n2/crates/grida-canvas-wasm/lib/__test__/bench-load-scene.test.ts`
+- Run: `cd n2/crates/grida-canvas-wasm && npx vitest run __test__/bench-load-scene.test.ts`
+- Reuses build artifacts from `n2/crates/grida-canvas-wasm/lib/bin/`
 - Requires a local `.grida` fixture with a large node count (e.g. 136k nodes) placed in `fixtures/local/perf/local/`

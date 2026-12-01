@@ -17,8 +17,8 @@ drawable. `0/mask` denotes its mask source. A case can change the frame,
 caller viewport, or one source value before its next observation.
 
 ```sh
-cargo build --locked -p ncf-preview
-python3 ncf/conformance/check_attached_drawables.py target/debug/ncf-preview
+cargo build --locked --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
 ```
 
 The runner reads transforms and paint order from the emitted SVG and checks

@@ -25,7 +25,7 @@ remain static.
 - `cases.json` closes the admitted sample set per fixture, records the shuffled
   retained seek order, and declares the resolved frame each fixture must
   compile to (`frame.node_count`, `frame.animated_node_index` — read by
-  `crates/websem/tests/svg_animation_x.rs`, not by the baker).
+  `n2/crates/websem/tests/svg_animation_x.rs`, not by the baker).
 - `chromium/<id>/*.png` are independent Chromium oracle pixels.
 - `bake_chromium.ts` verifies the DOM animation value and bounding box before
   each capture. It double-captures every case on fresh pages, then seeks a
@@ -94,19 +94,19 @@ whole scene gates at zero differing pixels, in every frame.
 Run from the repository root:
 
 ```sh
-pnpm -C packages/grida-reftest exec tsx \
+pnpm -C n2/packages/grida-reftest exec tsx \
   "$(pwd)/fixtures/web-first/animation/bake_chromium.ts"
 ```
 
 See it, statically and at an exact time:
 
 ```sh
-cargo run -p n0_cli --bin n0 -- \
+cargo run --manifest-path n2/Cargo.toml -p n0_cli --bin n0 -- \
   fixtures/web-first/animation/svg-scene-cub-animation.svg /tmp/cub.png 96x96 --strict
 ```
 
 ```sh
-cargo run -p n0_cli --bin n0 -- \
+cargo run --manifest-path n2/Cargo.toml -p n0_cli --bin n0 -- \
   fixtures/web-first/animation/svg-scene-cub-animation.svg /tmp/cub-1s.png 96x96 \
   --strict --time-ns 1000000000
 ```

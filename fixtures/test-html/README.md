@@ -156,7 +156,7 @@ and block flow. The suite defaults already pull it in; see
    fixtures skill for the full authoring checklist.
 4. **Register it** — add an entry to `suites/L0.coverage.json`:
    - Paint fixtures: `{ "path": "../L0/<your-file>.html" }` (inherits `defaults.viewport`).
-   - Layout fixtures: run `cargo run -p grida_wpt -- render --suite …`, read the reported `WxH`, then
+   - Layout fixtures: run `cargo run --manifest-path n2/Cargo.toml -p grida_wpt -- render --suite …`, read the reported `WxH`, then
      ```json
      { "path": "../L0/<your-file>.html",
        "viewport": { "width": 600, "height": <natural cull height> } }

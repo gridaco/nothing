@@ -9,4 +9,4 @@ and nothing builds from it.
 
 | program | record |
 | ------- | ------ |
-| [`model-v2/`](./model-v2/) — the v2 node-model redesign ("anchor"), promoted to the `crates/n0` family at [gridaco/nothing#5](https://github.com/gridaco/nothing/pull/5) | phase papers, experiment ledger E1–E10 with verdicts, DEC-0 decision record, demo pages, `anchor.fbs` drafts |
+| [`model-v2/`](./model-v2/) — the v2 node-model redesign ("anchor"), promoted to the [n0 family](../n2/crates/n0/README.md) at [gridaco/nothing#5](https://github.com/gridaco/nothing/pull/5) | phase papers, experiment ledger E1–E10 with verdicts, DEC-0 decision record, demo pages, `anchor.fbs` drafts |

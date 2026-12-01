@@ -17,14 +17,14 @@ drift.
 
 ## The program
 
-- **the chassis** — the v2 engine family (`crates/n0`,
-  `crates/n0-model`, `crates/n0_dev`): the adopted topology. The end
+- **the chassis** — the v2 engine family (`n2/crates/n0`,
+  `n2/crates/n0-model`, `n2/crates/n0_dev`): the adopted topology. The end
   state is built *on* it. The charter names it concretely: "n0".
 - **the know-how** — the legacy family's accumulated substance
   (per-node paint specs, optimizations, import/export stacks,
   paragraph depth, editor vocabulary): adopted *through contracts*,
   never copied wholesale.
-- **the legacy engine** — the shipping v1 engine (`crates/grida` and
+- **the legacy engine** — the shipping v1 engine (`n2/crates/grida` and
   satellites). Not a pejorative: it is the executable conformance
   reference until each suite's bar flips. The charter names it
   concretely: "v1".
@@ -37,7 +37,7 @@ drift.
   caveats with provenance, re-home destinations, and deliberate drops
   with reasons.
 - **frozen surface** — a contract the program must not touch until
-  Phase 6: the v1 schema (`format/grida.fbs`) and the published wasm
+  Phase 6: the v1 schema (`gfbs/grida.fbs`) and the published wasm
   package's freeze contract.
 - **the freeze contract** — the standing obligation that the published
   v1 wasm artifact is never unpublished or deprecated; emergency

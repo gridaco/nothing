@@ -28,7 +28,7 @@ Neither implementation is the oracle.
 ## Evidence boundary
 
 The executable evidence is the test-local `PaintVocabulary` trait in
-[`paint_rfd_conformance.rs`](../../../crates/n0-model/tests/paint_rfd_conformance.rs).
+[`paint_rfd_conformance.rs`](../../../n2/crates/n0-model/tests/paint_rfd_conformance.rs).
 Each binding is checked independently against RFD observations. Native enum
 matches and struct destructures are exhaustive, so a variant or field-set
 change is compile-visible. Default and non-default sentinels exercise value

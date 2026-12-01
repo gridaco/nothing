@@ -267,7 +267,7 @@ For a radial gradient, divide distance from the center by `r`. For a sweep,
 a quarter-turn clockwise from the positive x axis gives 0.25. For a diamond
 with positive radii, the ramp coordinate is `abs(x - cx) / rx + abs(y - cy) / ry`.
 These coordinates locate a point on the ramp before evaluating its stops.
-[SVG gradient geometry](https://www.w3.org/TR/SVG2/pservers.html) · [Sweep and diamond renderer precedent](../../crates/grida/src/painter/gradient.rs)
+[SVG gradient geometry](https://www.w3.org/TR/SVG2/pservers.html) · [Sweep and diamond renderer precedent](../../n2/crates/grida/src/painter/gradient.rs)
 
 The linear and radial gradients explicitly select local coordinates with
 `gradientUnits="userSpaceOnUse"`. The sweep origin uses ramp position zero.

@@ -23,7 +23,7 @@ Grida Canvas Rust engine.
 
 Before touching any code, build context by reading these sources in order:
 
-1. **Read `crates/grida/AGENTS.md`** — crate conventions, test/check
+1. **Read `n2/crates/grida/AGENTS.md`** — crate conventions, test/check
    commands, benchmarking instructions.
 2. **Read `docs/wg/feat-2d/optimization.md`** — the master optimization
    document. It describes every optimization strategy, measured costs, and
@@ -31,9 +31,9 @@ Before touching any code, build context by reading these sources in order:
 3. **Browse `docs/wg/research/chromium/`** — research notes on how Chromium
    solves equivalent problems. Start with `index.md` for the map, then
    read whichever documents match the problem at hand.
-4. **Read existing benchmarks** — look in `crates/grida/benches/`
+4. **Read existing benchmarks** — look in `n2/crates/grida/benches/`
    to understand what is already measured and how.
-5. **Read `crates/grida_dev/src/main.rs`** — the `bench` and `bench-report`
+5. **Read `n2/crates/grida_dev/src/main.rs`** — the `bench` and `bench-report`
    subcommands show how GPU benchmarks work with real `.grida` scene files.
    `bench-report` is the bulk mode that outputs JSON across all fixtures.
 
@@ -44,7 +44,7 @@ relying on hardcoded paths. File locations shift as the engine evolves.
 
 | What you need                             | How to find it                                                                                      |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| The renderer entry point                  | `grep "struct Renderer" --include="*.rs"` in `crates/grida/src/`                                    |
+| The renderer entry point                  | `grep "struct Renderer" --include="*.rs"` in `n2/crates/grida/src/`                                    |
 | Camera change classification              | `grep "enum CameraChangeKind" --include="*.rs"`                                                     |
 | How compositor cache works                | `grep "struct LayerImage" --include="*.rs"` and read the containing module                          |
 | Promotion heuristics                      | `grep "fn should_promote" --include="*.rs"`                                                         |
@@ -57,7 +57,7 @@ relying on hardcoded paths. File locations shift as the engine evolves.
 | Layout engine entry point                 | `grep "fn compute\b" --include="*.rs"` in `src/layout/engine.rs`                                    |
 | Text measurement stats                    | `grep "ParagraphMeasureStats" --include="*.rs"`                                                     |
 | Skip-layout config                        | `grep "skip_layout" --include="*.rs"` in `src/runtime/`                                             |
-| Load-bench CLI tool                       | Read `crates/grida_dev/src/bench/load_bench.rs`                                                     |
+| Load-bench CLI tool                       | Read `n2/crates/grida_dev/src/bench/load_bench.rs`                                                     |
 
 ---
 
@@ -83,13 +83,13 @@ the full fixture set, and identify which scenes/stages are slowest.
 
 ```sh
 # All fixtures — recommended first step
-cargo run -p grida_dev --release -- bench-report ./fixtures/ --frames 100 --output baseline.json
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench-report ./fixtures/ --frames 100 --output baseline.json
 
 # Single file
-cargo run -p grida_dev --release -- bench-report ./fixtures/test-grida/bench.grida --frames 200
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench-report ./fixtures/test-grida/bench.grida --frames 200
 
 # Local fixtures for broader coverage
-cargo run -p grida_dev --release -- bench-report ./fixtures/local/ --frames 100 --output baseline-local.json
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench-report ./fixtures/local/ --frames 100 --output baseline-local.json
 ```
 
 The JSON report contains per-scene results with:
@@ -116,10 +116,10 @@ ground truth for "does the user experience improve?"
 
 ```sh
 # List scenes to pick the right one
-cargo run -p grida_dev --release -- bench ./fixtures/test-grida/bench.grida --list-scenes
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench ./fixtures/test-grida/bench.grida --list-scenes
 
 # Run a specific scene
-cargo run -p grida_dev --release -- bench ./fixtures/test-grida/bench.grida --scene <N> --frames 200
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench ./fixtures/test-grida/bench.grida --scene <N> --frames 200
 ```
 
 **Always use `--release`.** Debug builds are 20-30x slower and produce
@@ -155,11 +155,11 @@ matching the real `Application::frame()` pipeline where
 
 ```sh
 # A/B test: content only vs content + overlay (MUST be sequential, never parallel)
-cargo run -p grida_dev --release -- bench ./fixtures/test-grida/L0.grida --scene 22 --frames 200 && \
-cargo run -p grida_dev --release -- bench ./fixtures/test-grida/L0.grida --scene 22 --frames 200 --overlay
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench ./fixtures/test-grida/L0.grida --scene 22 --frames 200 && \
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench ./fixtures/test-grida/L0.grida --scene 22 --frames 200 --overlay
 
 # Bulk report with overlay
-cargo run -p grida_dev --release -- bench-report ./fixtures/ --frames 100 --overlay --output overlay.json
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench-report ./fixtures/ --frames 100 --overlay --output overlay.json
 ```
 
 The overlay cost is opt-in because it is a devtools feature, not user
@@ -206,13 +206,13 @@ the demo.
 
 ```sh
 # List scenes, pick a target
-cargo run -p grida_dev --release -- bench <path.grida> --list-scenes
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench <path.grida> --list-scenes
 
 # Translate the first suitable root node for 200 frames
-cargo run -p grida_dev --release -- bench <path.grida> --translate first --frames 200
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench <path.grida> --translate first --frames 200
 
 # Translate a specific node by id
-cargo run -p grida_dev --release -- bench <path.grida> --translate 42 --frames 200
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench <path.grida> --translate 42 --frames 200
 ```
 
 Output includes a separate line for **`apply_changes` timing** — this
@@ -231,7 +231,7 @@ stderr log showing which flush branch fires each frame, with phase
 timings:
 
 ```sh
-GRIDA_INVALIDATION_LOG=1 cargo run -p grida_dev --release -- \
+GRIDA_INVALIDATION_LOG=1 cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- \
     bench <path.grida> --translate first --frames 20
 ```
 
@@ -314,7 +314,7 @@ Run the bulk benchmark report BEFORE any changes. Save the JSON output
 so you can compare against it after the change.
 
 ```sh
-cargo run -p grida_dev --release -- bench-report ./fixtures/ --frames 100 --output baseline.json
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench-report ./fixtures/ --frames 100 --output baseline.json
 ```
 
 For algorithmic changes, also run Criterion to get statistical baselines.
@@ -324,9 +324,9 @@ For algorithmic changes, also run Criterion to get statistical baselines.
 Make the change. After each logical step, verify:
 
 ```sh
-cargo check -p grida --all-targets
-cargo clippy -p grida --no-deps --all-targets --all-features
-cargo test -p grida
+cargo check --manifest-path n2/Cargo.toml -p grida --all-targets
+cargo clippy --manifest-path n2/Cargo.toml -p grida --no-deps --all-targets --all-features
+cargo test --manifest-path n2/Cargo.toml -p grida
 ```
 
 ### Step 3: Measure
@@ -338,7 +338,7 @@ Run the same benchmarks AFTER the change. Compare the numbers.
 Re-run the bulk benchmark report and compare against `baseline.json`.
 
 ```sh
-cargo run -p grida_dev --release -- bench-report ./fixtures/ --frames 100 --output after.json
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench-report ./fixtures/ --frames 100 --output after.json
 ```
 
 A zoom optimization must not regress pan. An effects optimization must
@@ -351,7 +351,7 @@ automatically — compare the full set, not just the target.
 | ------------------------------------------- | --------- |
 | Target operation meets the fps goal         | Yes       |
 | Non-target operations within 5% of baseline | Yes       |
-| All `cargo test -p grida` tests pass        | Yes       |
+| All `cargo test --manifest-path n2/Cargo.toml -p grida` tests pass        | Yes       |
 | No new clippy warnings from changed files   | Yes       |
 
 ---
@@ -491,21 +491,21 @@ scene switch, not per frame.
 
 | File                                               | Role                                       |
 | -------------------------------------------------- | ------------------------------------------ |
-| `crates/grida/src/runtime/scene.rs` (`load_scene`) | Orchestrates the load pipeline             |
-| `crates/grida/src/layout/engine.rs`                | Layout engine (Taffy tree build + compute) |
-| `crates/grida/src/runtime/config.rs`               | `skip_layout` flag                         |
-| `crates/grida_dev/src/bench/load_bench.rs`         | `load-bench` CLI for per-stage timing      |
-| `crates/grida/benches/bench_load_scene.rs`         | Criterion benchmarks for layout at scale   |
+| `n2/crates/grida/src/runtime/scene.rs` (`load_scene`) | Orchestrates the load pipeline             |
+| `n2/crates/grida/src/layout/engine.rs`                | Layout engine (Taffy tree build + compute) |
+| `n2/crates/grida/src/runtime/config.rs`               | `skip_layout` flag                         |
+| `n2/crates/grida_dev/src/bench/load_bench.rs`         | `load-bench` CLI for per-stage timing      |
+| `n2/crates/grida/benches/bench_load_scene.rs`         | Criterion benchmarks for layout at scale   |
 
 ### The load-bench tool
 
 Primary diagnostic for scene loading. Reports per-stage timings.
 
 ```sh
-cargo run -p grida_dev --release -- load-bench file.grida --iterations 5
-cargo run -p grida_dev --release -- load-bench file.grida --list-scenes
-cargo run -p grida_dev --release -- load-bench file.grida --skip-text    # isolate tree + flexbox cost
-cargo run -p grida_dev --release -- load-bench file.grida --skip-layout  # schema-only fast path
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- load-bench file.grida --iterations 5
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- load-bench file.grida --list-scenes
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- load-bench file.grida --skip-text    # isolate tree + flexbox cost
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- load-bench file.grida --skip-layout  # schema-only fast path
 ```
 
 ### Cost breakdown
@@ -543,8 +543,8 @@ the runs with `&&`:
 
 ```sh
 # CORRECT — sequential
-cargo run -p grida_dev --release -- bench file.grida --scene 0 --frames 100 && \
-cargo run -p grida_dev --release -- bench file.grida --scene 0 --frames 100 --overlay
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench file.grida --scene 0 --frames 100 && \
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- bench file.grida --scene 0 --frames 100 --overlay
 
 # WRONG — parallel (results are unreliable)
 cargo run ... --frames 100 &
@@ -700,10 +700,10 @@ WASM-on-Node benchmark:
 
 ```sh
 # Build WASM first
-just --justfile crates/grida-canvas-wasm/justfile build
+just --justfile n2/crates/grida-canvas-wasm/justfile build
 
 # Run benchmark (requires a large .grida fixture in fixtures/local/perf/local/)
-cd crates/grida-canvas-wasm && npx vitest run __test__/bench-load-scene.test.ts
+cd n2/crates/grida-canvas-wasm && npx vitest run __test__/bench-load-scene.test.ts
 ```
 
 WASM-on-Node results closely match browser WASM timings, confirming it as

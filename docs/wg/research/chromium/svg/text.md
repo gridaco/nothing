@@ -167,7 +167,7 @@ shapes — `<text fill="url(#grad)">` resolves through
 For standalone SVG text renderers (like usvg), the text layout is
 typically **baked into outline paths at parse time**, erasing the
 distinction between text and shape geometry — see
-[comparison.md](./comparison.md#text-handling-strategies).
+[the cross-engine comparison](./comparison.md#text-two-strategies).
 
 ## Source files
 

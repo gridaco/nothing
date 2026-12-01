@@ -4,7 +4,7 @@ Purpose-built inputs that must fail explicitly rather than render an
 approximation. They are not part of `primitives.json` because they have no
 pixel output.
 
-**`crates/websem/tests/unsupported_corpus.rs` is the gate.** It reads this
+**`n2/crates/websem/tests/unsupported_corpus.rs` is the gate.** It reads this
 directory with `read_dir` and holds it against a declared table, so a file added
 here without a row fails, and a row without a file fails too. For each entry it
 asserts the departure names its construct in **both** admissions: the
@@ -19,7 +19,7 @@ the refusal gate and generated status share that dispatch.
 
 The scannable, generated view of this register (beside the baked cells) is
 [../STATUS.md](../STATUS.md), freshness-gated by
-`crates/websem/tests/capability_status.rs`.
+`n2/crates/websem/tests/capability_status.rs`.
 
 The inventory contains 368 named refusal sources, including twenty-two
 sibling-review witnesses. The

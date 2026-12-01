@@ -8,8 +8,8 @@ in the original NCF and run the command again.
 From the repository root:
 
 ```sh
-cargo run -p ncf-preview -- ncf/examples/composition-card.nothing --frame 24 -o target/card.svg
-cargo run -p ncf-preview -- ncf/conformance/cutout.nothing -o target/cutout.svg
+cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/composition-card.nothing --frame 24 -o ncf/target/card.svg
+cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/conformance/cutout.nothing -o ncf/target/cutout.svg
 ```
 
 Use `--time 1/3s` for an exact instant in seconds. `--frame` counts from
@@ -78,17 +78,17 @@ defines the editable source.
 ## Checks
 
 ```sh
-cargo test -p ncf-preview
-cargo build -p ncf-preview
-python3 ncf/conformance/check_attached_drawables.py target/debug/ncf-preview
+cargo test --manifest-path ncf/Cargo.toml -p ncf-preview
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
 ```
 
 For pixel probes, build the binary, then run the following with the
 `resvg` CLI on PATH and Pillow available to Python:
 
 ```sh
-cargo build -p ncf-preview
-python3 ncf/conformance/check_preview.py target/debug/ncf-preview
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_preview.py ncf/target/debug/ncf-preview
 ```
 
 The probe edits temporary copies of the scenes and checks the rendered

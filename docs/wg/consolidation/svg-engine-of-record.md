@@ -19,7 +19,7 @@ resulting routing decision.
 [charter's registry](./charter.md), owner-directed in session. The n0 path
 (`websem → rframe → n0`) is the engine of record for SVG — static and
 animated — in this repository's product host. The mature static Web renderer
-(`crates/htmlcss/src/svg/`) is demoted to a frozen in-repo semantics donor:
+(`n2/crates/htmlcss/src/svg/`) is demoted to a frozen in-repo semantics donor:
 no new behavior lands there; evolution rungs port its semantics onto the
 engine of record. This settles routing and succession, not capability: no
 conformance claim is made or implied.
@@ -118,7 +118,7 @@ from the dated addenda below:
   `<animate attributeName="x">` on a top-level `<rect>`, including a client
   carrying admitted repeating-pattern paint and admitted source/target filter
   composition.
-  `crates/n0_cli/README.md` is the statement of record.
+  `n2/crates/n0_cli/README.md` is the statement of record.
 - **The corpus** is 1,575 Chromium-baked primitive cells plus 16 sampled frames,
   with a separate sixteen-cell exact text suite whose current cells select
   hash-pinned Ahem and Ahem-derived bytes from explicit family/face
@@ -176,10 +176,10 @@ explicit render loop. The owner's direction, quoted for provenance:
   committed `oracle-bake.json` manifests and re-verified by law tests.
 - **E2.** Exact-time sampling on the n0 path is deterministic and
   seek-order independent: the retained-session laws
-  (`crates/websem/tests/svg_animation_x.rs`) pin shuffled seeks, pre-roll,
+  (`n2/crates/websem/tests/svg_animation_x.rs`) pin shuffled seeks, pre-roll,
   the freeze boundary at exact nanosecond granularity, and that sampling
   never mutates retained state. Kernel-side identity and damage laws live in
-  `crates/n0` and `crates/n0-model`.
+  `n2/crates/n0` and `n2/crates/n0-model`.
 - **E3.** Beyond-slice constructs refuse loudly with the construct named
   (compile errors and sample-time animation refusals), never wrong pixels —
   the refusal discipline is itself law-tested (`typed_fill.rs`,
@@ -189,7 +189,7 @@ explicit render loop. The owner's direction, quoted for provenance:
   and the surrounding page (layout, text, later SVGs) contributes nothing.
   That first-SVG-only contract is pinned by a host law, not left silent.
 - **E4.** The mature renderer's own documentation marks it transitional:
-  `crates/htmlcss/src/svg/README.md` scopes it static-only (SMIL out of
+  `n2/crates/htmlcss/src/svg/README.md` scopes it static-only (SMIL out of
   scope), records the in-tree matcher as temporary ("Replacing the in-tree
   matcher with Stylo remains future work"), and reserves the animVal seam as
   unbuilt. Its pipeline is single-shot with no retained session.
@@ -239,7 +239,7 @@ Scope and consequences, pinned:
   port onto the engine of record — onto the cascade of record (Stylo), not
   the in-tree matcher. No new behavior lands in the donor.
 - **Legacy `grida` may break.** This decision does not touch it; future
-  rungs that extract donor modules may leave `crates/grida` (and its
+  rungs that extract donor modules may leave `n2/crates/grida` (and its
   htmlcss integration) broken or drop its render capability outright. The
   engine-of-record gates exclude legacy crates.
 - **Evolution program.** Per-feature and per-attribute rungs, each
@@ -307,7 +307,7 @@ What this amends and what it preserves:
   first beyond-slice construct exactly as the original decision text
   states. The refusal pins live on under strict; the degradation
   declarations are the same capability edge worn product-side. Both
-  admissions are law-tested (`crates/websem/tests/best_effort.rs`, the host
+  admissions are law-tested (`n2/crates/websem/tests/best_effort.rs`, the host
   pins), and where nothing degrades the two admissions are identical —
   gated frame-for-frame across the full oracle corpus and byte-for-byte at
   the host's spot checks.
@@ -339,7 +339,7 @@ refused outright in both admissions. What landed:
 - **The full `preserveAspectRatio` grammar** — nine case-sensitive
   alignments plus `none`, `meet`/`slice` — applied through a near-literal
   transplant of the frozen donor's `compute_viewbox_matrix`
-  (`crates/htmlcss/src/svg/layout/viewport.rs`, Blink lineage
+  (`n2/crates/htmlcss/src/svg/layout/viewport.rs`, Blink lineage
   `svg_svg_element.cc` ViewBoxToViewTransform). Unequal-aspect viewBoxes
   letterbox under the default instead of refusing. The transplant was the
   rung's method test and it passed at first contact: all seven new
@@ -943,8 +943,8 @@ silent one for every other.
 Three refusal-corpus rows gate the closure (`svg-smil-set-load-active`,
 `svg-smil-animate-transform`, `svg-smil-retarget-href`), and the laws that
 pinned the defective behavior moved with it
-(`crates/websem/tests/best_effort.rs`,
-`crates/websem/tests/svg_animation_x.rs`, the groups and shapes contracts).
+(`n2/crates/websem/tests/best_effort.rs`,
+`n2/crates/websem/tests/svg_animation_x.rs`, the groups and shapes contracts).
 
 ## Addendum — the points rung (2026-07-30)
 
@@ -2118,7 +2118,7 @@ stop colour's alpha byte and `stop-opacity`, and `stop-opacity="0.5"` is
 distinguishable from *both* 127/255 (992 pixels) and 128/255 (2,424). The
 resolved leaf now carries that product unquantized — `cg::GradientStop` and
 the model tier's `GradientStop` hold checked unit-sRGB float components,
-which is the width `format/grida.fbs` already declared and the decoder was
+which is the width `gfbs/grida.fbs` already declared and the decoder was
 narrowing. Byte RGB is enough: every path that could have carried sub-byte
 RGB is either quantized by Chromium itself (measured — a solid, a degenerate
 substitution, `rgb()`, and a colour's own alpha all land on bytes) or is a
@@ -5589,7 +5589,7 @@ or baseline changed.
 ## Radial-circle split — 2026-09-07
 
 This rung replaces the broad focal-radial refusal with the bounded admission
-recorded in [the command's statement of record](../../../crates/n0_cli/README.md).
+recorded in [the command's statement of record](../../../n2/crates/n0_cli/README.md).
 It closes no checklist row. The complete listed length grammar includes
 Chromium-honored source aliases and CSS comments still refused here, with no
 independent row to carry those gaps: the gridaco/nothing#81/#89/#90 split
@@ -5692,7 +5692,7 @@ second matcher, presentation hint or cascade-pin change is involved.
 `background-blend-mode` is untouched. All three CSS checklist rows remain open
 under gridaco/nothing#81/#89/#90: the remaining honored operations and source
 profiles do not acquire a tick merely because this slice is useful. The
-[command README](../../../crates/n0_cli/README.md) remains the admitted-slice
+[command README](../../../n2/crates/n0_cli/README.md) remains the admitted-slice
 statement of record.
 
 ### Resolved meaning and the existing tree
@@ -6121,7 +6121,7 @@ B1 records that cost and leaves the optimization unshipped.
 
 B2a repairs a silent pixel defect found while preparing B1's bounds work.
 It is correctness work, not general layer-bounds optimization or a completed
-blending grammar. The [admitted-slice record](../../../crates/n0_cli/README.md)
+blending grammar. The [admitted-slice record](../../../n2/crates/n0_cli/README.md)
 owns the resulting profile; all three CSS compositing rows remain unchecked.
 The audience for this evidence is a maintainer extending that profile.
 
@@ -6266,7 +6266,7 @@ improvement is claimed.
 This rung preserves the missing source fact before relaxing a B2a refusal.
 It does not add a blend mode, widen transformed/nested source composition,
 or tick `mix-blend-mode`, `isolation` or `background-blend-mode`.
-The [command's admitted slice](../../../crates/n0_cli/README.md) remains the
+The [command's admitted slice](../../../n2/crates/n0_cli/README.md) remains the
 statement of record.
 
 The necessity test holds the **entire prior Frame** equal, not merely its
@@ -6284,7 +6284,7 @@ guard bypass is restored before implementation. Thus private reconstruction
 from that complete old Frame cannot recover the distinction.
 
 An independent contract maintainer supplied the smaller representation:
-[`BlendSourceDomain`](../../../crates/rframe/src/scope.rs), an optional checked
+[`BlendSourceDomain`](../../../n2/crates/rframe/src/scope.rs), an optional checked
 fact on an existing `ScopeBlend`. It states one complete, already-enclosed
 source-local rectangle and its exact map into the containing stream, before
 the boundary's final blend/opacity operation. It is not a tight geometry box,
@@ -6407,7 +6407,7 @@ Post-root full Web compiler/CLI tests, trace pixels and strict Clippy pass.
 The same complete-domain contract now distinguishes non-painted rectangle
 siblings that select a paint from those that have no paint. This is a bounded
 source-membership extension, not a new blend mode or a checklist closure.
-The [admitted-slice record](../../../crates/n0_cli/README.md) owns its boundaries.
+The [admitted-slice record](../../../n2/crates/n0_cli/README.md) owns its boundaries.
 
 Pinned Chromium distinguishes a live fractional linear ramp alone from the
 same ramp with a transparent-fill sibling at `(3.2,5.7)`, size `(13.4,17.2)`:
@@ -6528,7 +6528,7 @@ formatting, strict Clippy and link/OSS checks pass.
 
 The owner-approved [assertion proposal](https://github.com/gridaco/nothing/issues/140)
 adds an observation and regression instrument, not a rendering capability or a
-new support inventory. Its [contract and setup](../../../packages/grida-reftest/svg-assertions/README.md)
+new support inventory. Its [contract and setup](../../../n2/packages/grida-reftest/svg-assertions/README.md)
 separate input identity, a described claim, renderer observations, the chosen
 reference, and a discrete verdict. A named-refusal assertion cannot be read as
 rendering support; a required unresolved/missing case cannot become a passing
@@ -6628,7 +6628,7 @@ encloses its local visual rect; its
 maps and accumulates drawable bounds into effect space. Controlled enclosure
 experiments made the pattern and radial defects disappear without changing
 their paint or geometry (**measured, not celled**).
-The [resolved contract](../../../crates/rframe/README.md) now carries an
+The [resolved contract](../../../n2/crates/rframe/README.md) now carries an
 optional complete source-local rectangle and map on ordinary opacity groups.
 The numeric opacity factor remains separate, and the prior blend-domain
 compatibility names remain available. An independent contract maintainer
@@ -6648,7 +6648,7 @@ an enclosing geometric clip, a same-document instance, transparent root
 opacity and HTML-ancestor opacity, plus disabled-box source membership.
 Root and host opacity use the same source helper.
 The [corpus table](../../../fixtures/web-first/README.md) names each cell's role;
-the [CLI record](../../../crates/n0_cli/README.md) alone defines admission.
+the [CLI record](../../../n2/crates/n0_cli/README.md) alone defines admission.
 
 **Remaining combinations refuse, and both opacity rows reopen.** Seventeen
 new registered witnesses guard incomplete/omitted or nested contributors,
@@ -6745,7 +6745,7 @@ reproduction: all engine hosts compare against the same immutable pixels;
 fresh browser captures certify reproduction only with the complete declared
 runtime identity. Both obligations are independently required by CI. A runner
 label is provisioning, not a reference pin. The
-[assertion harness contract](../../../packages/grida-reftest/svg-assertions/README.md#ordinary-opacity-regression-suite)
+[assertion harness contract](../../../n2/packages/grida-reftest/svg-assertions/README.md#ordinary-opacity-regression-suite)
 owns the binding and attestation evidence. Original bake provenance remains
 untouched; this is not a new oracle or a tolerance.
 

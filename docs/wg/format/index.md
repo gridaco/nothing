@@ -40,12 +40,12 @@ The CSS, HTML, and SVG trackers use this status key: ✅ mapped | ⚠️ partial
 sections identify schema changes that would unblock further progress.
 
 For the on-disk `.grida` file format, see the [FlatBuffers
-schema](../../../format/grida.fbs).
+schema](../../../gfbs/grida.fbs).
 
 ## Related
 
-- **FlatBuffers schema:** [`format/grida.fbs`](../../../format/grida.fbs) — the canonical on-disk file format
-- **Rust runtime model:** [`crates/grida/src/node/schema.rs`](../../../crates/grida/src/node/schema.rs)
+- **FlatBuffers schema:** [`gfbs/grida.fbs`](../../../gfbs/grida.fbs) — the canonical on-disk file format
+- **Rust runtime model:** [`n2/crates/grida/src/node/schema.rs`](../../../n2/crates/grida/src/node/schema.rs)
 - **TypeScript model:** [`packages/grida-canvas-schema/grida.ts`](https://github.com/gridaco/grida/blob/main/packages/grida-canvas-schema/grida.ts)
-- **HTML import pipeline:** [`crates/grida/src/import/html/`](../../../crates/grida/src/import/html)
-- **SVG import pipeline:** [`crates/grida/src/import/svg/`](../../../crates/grida/src/import/svg)
+- **HTML import pipeline:** [`n2/crates/grida/src/import/html/`](../../../n2/crates/grida/src/import/html)
+- **SVG import pipeline:** [`n2/crates/grida/src/import/svg/`](../../../n2/crates/grida/src/import/svg)

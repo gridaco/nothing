@@ -10,8 +10,8 @@ format: md
 
 # The Consolidation Program
 
-One engine. The v2 family (`crates/n0`, `crates/n0-model`,
-`crates/n0_dev`) is the **chassis**; the legacy family (`crates/grida`
+One engine. The v2 family (`n2/crates/n0`, `n2/crates/n0-model`,
+`n2/crates/n0_dev`) is the **chassis**; the legacy family (`n2/crates/grida`
 and its satellites) is the **know-how**. The program ends when the
 chassis carries all the know-how, the conformance bar has flipped, and
 the legacy engine has contracted to nothing.
@@ -105,7 +105,7 @@ Stated once, owned by the [charter's doctrine section](./charter.md):
   unmeasured.
 - **Oracle discipline.** The conformance bar is the Chromium/consensus
   oracle — never the legacy engine itself.
-- **Frozen surfaces.** The v1 schema (`format/grida.fbs`) and the
+- **Frozen surfaces.** The v1 schema (`gfbs/grida.fbs`) and the
   published wasm freeze contract stay untouched until Phase 6 says
   otherwise.
 - **Owner gates.** Merges to main and every registry decision need the

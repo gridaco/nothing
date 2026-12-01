@@ -19,7 +19,7 @@ description: >
 > donor study — not for new feature work.
 
 **What this is.** A heavy, manually-invoked loop for driving a single
-SVG feature forward in `crates/htmlcss/src/svg/`. Do not
+SVG feature forward in `n2/crates/htmlcss/src/svg/`. Do not
 auto-trigger; load only when the user explicitly runs it.
 
 **Sister skill.** [`dev-render-htmlcss-feature`](../dev-render-htmlcss-feature/SKILL.md)
@@ -29,11 +29,11 @@ shape, but different corpus and different scoring policy.
 
 | Aspect          | HTML/CSS sister skill                        | This (SVG) skill                                                    |
 | --------------- | -------------------------------------------- | ------------------------------------------------------------------- |
-| Renderer module | `crates/htmlcss/src/` (excl. `svg/`)         | `crates/htmlcss/src/svg/`                                           |
+| Renderer module | `n2/crates/htmlcss/src/` (excl. `svg/`)         | `n2/crates/htmlcss/src/svg/`                                           |
 | Corpus          | `fixtures/test-html/L0/` (we author)         | `fixtures/local/resvg-test-suite/` (vendored, 1679 fixtures)        |
 | Oracle          | Playwright Chromium (refbrowser, on-the-fly) | `expected.png` (suite author) **+** baked Chrome PNG                |
 | Scoring         | Single oracle, gate=`L0.exact` floor 1.0     | Multi-oracle: consensus / disputed / UB; gate = consensus pass-rate |
-| Tooling         | `cargo run -p grida_wpt -- render --suite …` | `cargo run -p grida_dev -- reftest <run\|bake\|inspect\|summary>`   |
+| Tooling         | `cargo run --manifest-path n2/Cargo.toml -p grida_wpt -- render --suite …` | `cargo run --manifest-path n2/Cargo.toml -p grida_dev -- reftest <run\|bake\|inspect\|summary>`   |
 
 ---
 
@@ -80,31 +80,31 @@ oracle buckets?
 
 **Actions.**
 
-- Scan `crates/htmlcss/src/svg/` for the property/element name
+- Scan `n2/crates/htmlcss/src/svg/` for the property/element name
   in dom/parse, style/cascade, layout, paint. SVG features can be
   parsed-but-dropped, computed-but-misrouted, or just unhandled —
   each has a different fix shape.
 - Get the suite-wide picture and the worst-fail shortlist:
   ```sh
-  cargo run --release -p grida_dev -- reftest summary
+  cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest summary
   ```
   Headline = consensus pass-rate. The `worst consensus failures` block
   is the real-bug shortlist.
 - For each fixture relevant to your feature, run `inspect`:
   ```sh
-  cargo run --release -p grida_dev -- reftest inspect <fixture>
+  cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest inspect <fixture>
   ```
   This prints oracle status, all 9 renderer flags, last-run scores
   vs both oracles, and the four PNG paths. **This is the agent's
   primary diagnostic tool.** Use `--json` for machine consumption.
 - Filter the run to just the feature's category:
   ```sh
-  cargo run --release -p grida_dev -- reftest run \
+  cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest run \
     --suite-dir fixtures/local/resvg-test-suite \
     --renderer htmlcss --threshold 0.1 \
     --filter 'filters_feSpecularLighting'
   ```
-- Cross-reference [`crates/htmlcss/src/svg/README.md`](../../../crates/htmlcss/src/svg/README.md)
+- Cross-reference [`n2/crates/htmlcss/src/svg/README.md`](../../../n2/crates/htmlcss/src/svg/README.md)
   for the Blink module map and any prior decision.
 
 **Deliverable.** A short audit note (PR draft / task prompt):
@@ -175,7 +175,7 @@ genuine gaps in the upstream coverage.
   may need a **disputed** fixture as your target. That is fine, but
   the bake oracle (Chrome PNG) must be present. Run:
   ```sh
-  cargo run --release -p grida_dev -- reftest bake --filter <category>
+  cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest bake --filter <category>
   ```
   Verify with `inspect` that `chrome.png` is now resolved.
 - If genuinely no upstream fixture covers the case, consider whether
@@ -196,7 +196,7 @@ known starting score against the chosen oracle.
 ### 4. Implement — "what code change realizes the behavior?"
 
 **Question.** What is the minimum diff in
-`crates/htmlcss/src/svg/` to make the targets pass?
+`n2/crates/htmlcss/src/svg/` to make the targets pass?
 
 **Actions.**
 
@@ -223,7 +223,7 @@ known starting score against the chosen oracle.
   spec terms (e.g. "feSpecularLighting now treats specularExponent=0
   as the default 1, matching Chrome / SVG 1.1 §15.21.4").
 
-**Exit when.** `cargo check -p grida -p grida_dev` is clean,
+**Exit when.** `cargo check --manifest-path n2/Cargo.toml -p grida -p grida_dev` is clean,
 existing unit tests pass, and the targeted fixtures render via
 `reftest run` without panic.
 
@@ -233,13 +233,13 @@ existing unit tests pass, and the targeted fixtures render via
 
 1. Run the targeted slice:
    ```sh
-   cargo run --release -p grida_dev -- reftest run \
+   cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest run \
      --suite-dir fixtures/local/resvg-test-suite --renderer htmlcss \
      --threshold 0.1 --filter <category>
    ```
 2. Read the consensus pass-rate and worst-N:
    ```sh
-   cargo run --release -p grida_dev -- reftest summary --report \
+   cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest summary --report \
      target/reftests/resvg-test-suite.htmlcss/report.json
    ```
 3. For every target fixture, `reftest inspect <name>`. Read both
@@ -253,10 +253,10 @@ existing unit tests pass, and the targeted fixtures render via
    features routinely regress neighbors via shared codepaths
    (cascade ordering, paint server resolution, etc.):
    ```sh
-   cargo run --release -p grida_dev -- reftest run \
+   cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest run \
      --suite-dir fixtures/local/resvg-test-suite --renderer htmlcss \
      --threshold 0.1
-   cargo run --release -p grida_dev -- reftest summary
+   cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest summary
    ```
    Compare the headline consensus pass-rate to the pre-change number.
    It must not drop. If it dropped, something regressed — diff the
@@ -292,7 +292,7 @@ moved against, and whether anything regressed.
 | Audit     | Current-state note, oracle-partitioned fixture list       | PR description / task prompt                                    |
 | Ground    | Research note (spec + Blink/resvg cross-ref)              | PR description or `docs/wg/feat-2d/`                            |
 | Fixture   | Target fixture list with oracle status; baked chrome.png  | `fixtures/local/resvg-test-suite/chrome-baseline/` (gitignored) |
-| Implement | Code change, data tests, spec-language behavior summary   | `crates/htmlcss/src/svg/`                                       |
+| Implement | Code change, data tests, spec-language behavior summary   | `n2/crates/htmlcss/src/svg/`                                       |
 | Verify    | Before/after summary, per-fixture scores, diff PNG review | PR description                                                  |
 
 ---
@@ -405,7 +405,7 @@ Targets the loop has tried but should not retry sit in
 ### Auto-pick
 
 ```sh
-cargo run --release -p grida_dev -- reftest summary --json \
+cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest summary --json \
   | jq -r '.worst_consensus[].test_name'
 ```
 
@@ -473,7 +473,7 @@ Produce, in order:
    different — explain which oracle the implementation targets).
 3. Fixture list: 1-3 target fixtures with rel paths, oracle status,
    baked chrome.png present (yes/no).
-4. Implementation: minimal diff in crates/htmlcss/src/svg/.
+4. Implementation: minimal diff in n2/crates/htmlcss/src/svg/.
    Data tests where assertable.
 5. Verify report:
    - before/after consensus pass-rate (from `reftest summary`)
@@ -486,10 +486,10 @@ Do not relax the gate. If a target doesn't reach pass_floor, leave a
 specific divergence-surface note.
 
 Tools:
-- `cargo run --release -p grida_dev -- reftest summary [--json]`
-- `cargo run --release -p grida_dev -- reftest inspect <fixture> [--json]`
-- `cargo run --release -p grida_dev -- reftest run [--filter <pat>]`
-- `cargo run --release -p grida_dev -- reftest bake [--filter <pat>]`
+- `cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest summary [--json]`
+- `cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest inspect <fixture> [--json]`
+- `cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest run [--filter <pat>]`
+- `cargo run --manifest-path n2/Cargo.toml --release -p grida_dev -- reftest bake [--filter <pat>]`
 
 Use /research for phase 2.
 ```
@@ -506,6 +506,6 @@ Use /research for phase 2.
 | `reftest bake [--filter pat] [--retry-failed] [--force]` | Bake Chrome PNGs into `<suite>/chrome-baseline/`. Idempotent; `--retry-failed` batches prior errors into one node invocation. |
 | `reftest view <result-dir>`                              | Serve the dashboard.                                                                                                          |
 
-See [`crates/grida_dev/AGENTS.md`](../../../crates/grida_dev/AGENTS.md) and
-[`crates/htmlcss/src/svg/README.md`](../../../crates/htmlcss/src/svg/README.md)
+See [`n2/crates/grida_dev/AGENTS.md`](../../../n2/crates/grida_dev/AGENTS.md) and
+[`n2/crates/htmlcss/src/svg/README.md`](../../../n2/crates/htmlcss/src/svg/README.md)
 for the underlying contracts.

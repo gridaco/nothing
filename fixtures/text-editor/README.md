@@ -1,7 +1,7 @@
 # text-editor fixtures
 
 Shared behavioral fixtures for the text-editor engine. Consumed by **both**
-[`crates/grida/src/text_edit/`](../../crates/grida/src/text_edit/) (Rust) and
+[`n2/crates/grida/src/text_edit/`](../../n2/crates/grida/src/text_edit/) (Rust) and
 [`packages/grida-text-editor/`](https://github.com/gridaco/grida/tree/main/packages/grida-text-editor) (TS) so the
 two implementations cannot drift apart silently.
 
@@ -147,14 +147,14 @@ Out of scope for the current schema, tracked elsewhere:
       `description` field (or patch the docs in the same change per rule 2).
    2. Run the fixture against **both** harnesses before opening the PR:
       `pnpm --filter @grida/text-editor test` in a `gridaco/grida` checkout,
-      and `cargo test -p grida text_edit::shared_fixtures` here. If either
+      and `cargo test --manifest-path n2/Cargo.toml -p grida text_edit::shared_fixtures` here. If either
       fails, the fix lives in code or in the doc, not in the fixture.
 
 ## Harnesses
 
 - TS: [`packages/grida-text-editor/__tests__/shared-fixtures.test.ts`](https://github.com/gridaco/grida/blob/main/packages/grida-text-editor/__tests__/shared-fixtures.test.ts)
   uses `it.each` so each case is a named row.
-- Rust: [`crates/grida/src/text_edit/shared_fixtures_tests.rs`](../../crates/grida/src/text_edit/shared_fixtures_tests.rs)
+- Rust: [`n2/crates/grida/src/text_edit/shared_fixtures_tests.rs`](../../n2/crates/grida/src/text_edit/shared_fixtures_tests.rs)
   loops in a single `#[test]` with the failing case id in the `assert_eq!`
   message.
 

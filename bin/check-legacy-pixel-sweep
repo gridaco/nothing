@@ -105,6 +105,12 @@ def identity_digest(identity: dict[str, object]) -> str:
     return digest(encoded)
 
 
+def engine_workspace(tree: Path) -> Path:
+    # The base revision may precede the move into n2/.
+    candidate = tree / "n2"
+    return candidate if (candidate / "Cargo.toml").exists() else tree
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description="A/B the legacy renderer over the checked-in L0.exact subset."
@@ -121,7 +127,8 @@ def main() -> int:
         ).stdout.strip()
     )
     suite = repo / SUITE
-    target = repo / "target" / "consolidation-pixel-sweep"
+    head_workspace = engine_workspace(repo)
+    target = head_workspace / "target" / "consolidation-pixel-sweep"
     env = os.environ.copy()
     env["CARGO_TARGET_DIR"] = str(target)
 
@@ -166,8 +173,12 @@ def main() -> int:
                 "--suite",
                 str(suite),
             ]
-            run(common + ["--out-dir", str(base_output)], cwd=base_tree, env=env)
-            run(common + ["--out-dir", str(head_output)], cwd=repo, env=env)
+            run(
+                common + ["--out-dir", str(base_output)],
+                cwd=engine_workspace(base_tree),
+                env=env,
+            )
+            run(common + ["--out-dir", str(head_output)], cwd=head_workspace, env=env)
 
             before = pngs(base_output)
             after = pngs(head_output)

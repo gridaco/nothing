@@ -14,7 +14,7 @@ CSS → Grida IR property mapping table and TODO tracker.
 
 **Status key:** ✅ mapped | ⚠️ partial | 🔧 IR exists, not wired | ❌ IR missing | 🚫 out of scope
 
-**Import pipelines:** HTML import (`crates/grida/src/import/html/`), SVG import (via usvg, `crates/grida/src/import/svg/`).
+**Import pipelines:** HTML import (`n2/crates/grida/src/import/html/`), SVG import (via usvg, `n2/crates/grida/src/import/svg/`).
 
 ---
 
@@ -243,7 +243,7 @@ CSS allows negative margins to pull elements closer or create overlapping layout
 
 ## Tree Surgery Reference
 
-CSS properties that lack direct IR representation are converted via structural tree transforms during HTML import (`crates/grida/src/import/html/mod.rs`).
+CSS properties that lack direct IR representation are converted via structural tree transforms during HTML import (`n2/crates/grida/src/import/html/mod.rs`).
 
 ### Margin → wrapper + padding
 
@@ -276,7 +276,7 @@ IR:   [SpacerNode(1)] [A] [SpacerNode(1)]
 
 ### Future: first-class margin on LayoutChildStyle
 
-If the wrapper approach proves insufficient (tree bloat, round-trip fidelity), margin can be added as `Option<MarginEdgeInsets>` on `LayoutChildStyle` with per-edge `Fixed(f32)` / `Auto` variants, wired directly to Taffy's `Style.margin: Rect<LengthPercentageAuto>`. See `format/grida.fbs` `LayoutChildStyle` table for the schema extension point.
+If the wrapper approach proves insufficient (tree bloat, round-trip fidelity), margin can be added as `Option<MarginEdgeInsets>` on `LayoutChildStyle` with per-edge `Fixed(f32)` / `Auto` variants, wired directly to Taffy's `Style.margin: Rect<LengthPercentageAuto>`. See `gfbs/grida.fbs` `LayoutChildStyle` table for the schema extension point.
 
 ### Fixture
 

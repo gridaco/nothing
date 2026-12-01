@@ -14,7 +14,7 @@ How to design, name, and review visual rendering tests in this repo.
 
 ## When to Use This Skill
 
-- Adding a new pixel-comparison test to `crates/grida/`
+- Adding a new pixel-comparison test to `n2/crates/grida/`
 - Reviewing a PR that adds or updates golden images
 - Deciding whether a test should be a reftest, golden test, or probe test
 - Designing a fixture that can be verified without vision input
@@ -37,11 +37,11 @@ Use these terms precisely. Misusing them erodes trust in test results.
 | **Render regression test**         | Any test whose purpose is to detect _unintended changes_ in rendering output. Golden tests are regression tests. Reftests are correctness tests.                                                                                                                                 |
 | **Pixel diff**                     | Byte-level comparison of two raster images. A single differing channel value is a failure (at zero tolerance).                                                                                                                                                                   |
 | **Perceptual diff**                | Comparison in a perceptual color space (e.g. YIQ via the `dify` crate). Weights differences by human visual sensitivity. More forgiving than raw pixel diff but still quantifiable.                                                                                              |
-| **rendiff**                        | Rust crate (`rendiff` v0.2) for histogram-based pixel diffing. Computes a per-channel difference histogram; thresholds are expressed as `[(max_diff, max_count), ...]` pairs. Used in `flatten_rendiff.rs` for equivalence tests. Dep in `crates/grida/`.                        |
+| **rendiff**                        | Rust crate (`rendiff` v0.2) for histogram-based pixel diffing. Computes a per-channel difference histogram; thresholds are expressed as `[(max_diff, max_count), ...]` pairs. Used in `flatten_rendiff.rs` for equivalence tests. Dep in `n2/crates/grida/`.                        |
 | **dify**                           | Rust crate for perceptual image comparison in YIQ color space. Used by `grida_dev reftest` for SVG reftests. Supports `--threshold` and `--aa` (anti-aliasing detection) flags.                                                                                                  |
 | **pixelmatch**                     | Pure-JS perceptual image comparison library. YIQ-based, AA-aware. Used by `@grida/reftest`. Zero native deps; same conceptual model as dify, slightly different threshold semantics — see parity notes below.                                                                    |
-| **`@grida/reftest`**               | General-purpose, language-agnostic TS reftest CLI + library at `packages/grida-reftest/`. Takes two directories of PNGs, diffs, scores, writes the same bucket layout and JSON report as the Rust `grida_dev reftest`. Does NOT render anything — producers upstream.            |
-| **`grida_dev reftest`**            | Rust reftest runner at `crates/grida_dev/src/reftest/`. SVG-specific: renders SVG via our own grida pipeline, then diffs against a reference PNG. Canonical for SVG. For non-SVG formats, use `@grida/reftest` with an upstream renderer.                                        |
+| **`@grida/reftest`**               | General-purpose, language-agnostic TS reftest CLI + library at `n2/packages/grida-reftest/`. Takes two directories of PNGs, diffs, scores, writes the same bucket layout and JSON report as the Rust `grida_dev reftest`. Does NOT render anything — producers upstream.            |
+| **`grida_dev reftest`**            | Rust reftest runner at `n2/crates/grida_dev/src/reftest/`. SVG-specific: renders SVG via our own grida pipeline, then diffs against a reference PNG. Canonical for SVG. For non-SVG formats, use `@grida/reftest` with an upstream renderer.                                        |
 | **refig**                          | Short for "Figma reftest." Fixture suites under `fixtures/local/refig/` containing `.fig` + `document.json` + `images/` + `exports/` (oracle PNGs from Figma's Images API). Consumed by a TS render step + `@grida/reftest`. See `fixtures/local/refig/README.md`.               |
 | **refbrowser**                     | Short for "headless-browser reftest." HTML/CSS fixtures under `fixtures/test-html/L0/` rendered by Playwright Chromium as the oracle vs. our `grida` htmlcss renderer. Producer script: `.agents/skills/render-reftest/scripts/refbrowser_render.ts`; diff via `@grida/reftest`. |
 | **Tolerance / fuzz**               | A configured threshold below which pixel differences are ignored. Expressed as a histogram threshold (rendiff) or a YIQ distance (dify / pixelmatch). Required when rasterization is non-deterministic across platforms.                                                         |
@@ -92,7 +92,7 @@ Use when a **trusted external reference** exists:
 
 - **SVG rendering** — W3C SVG 1.1 Test Suite provides reference PNGs.
   Our `grida_dev reftest` runner compares against these.
-  See `docs/wg/feat-svg/testing.md` and `crates/grida_dev/TESTING.md`.
+  See `docs/wg/feat-svg/testing.md` and `n2/crates/grida_dev/TESTING.md`.
 - **resvg test suite** — feature-focused SVG tests with author-provided
   reference PNGs.
 - **Figma files (refig)** — Figma's own Images API renders every node
@@ -116,7 +116,7 @@ producer:
 
 Both write the **same bucket layout** (`S99/S95/S90/S75/err`) and the
 **same `report.json` schema**. A parity test at
-`packages/grida-reftest/__tests__/parity.test.ts` asserts the two
+`n2/packages/grida-reftest/__tests__/parity.test.ts` asserts the two
 tools grade a fixture pair to within ±0.005 similarity and the same
 bucket. Do not let them drift — update this table and both tools if
 the contract ever changes.
@@ -140,7 +140,7 @@ Use if the SVG comes from a test suite that ships reference PNGs alongside it
 
 ```sh
 # W3C suite — reference PNGs are in png/ next to svg/
-cargo run -p grida_dev --release -- reftest run \
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- reftest run \
   --suite-dir fixtures/local/W3C_SVG_11_TestSuite --bg white
 ```
 
@@ -156,12 +156,12 @@ the consensus pass-rate (excludes disputed and UB).
 
 ```sh
 # One-time: bake Chrome PNGs (puppeteer; deterministic per Chrome version)
-cargo run -p grida_dev --release -- reftest bake
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- reftest bake
 
 # Run + summarize
-cargo run -p grida_dev --release -- reftest run \
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- reftest run \
   --suite-dir fixtures/local/resvg-test-suite --renderer htmlcss
-cargo run -p grida_dev --release -- reftest summary
+cargo run --manifest-path n2/Cargo.toml -p grida_dev --release -- reftest summary
 ```
 
 For the full driver loop (audit → ground → fixture → impl → verify
@@ -307,7 +307,7 @@ fixtures/test-html/
     └── L0.coverage.json           ── aspirational scope; tracks progress
 
         │
-        ├── cargo run -p grida_wpt -- render --suite <suite>
+        ├── cargo run --manifest-path n2/Cargo.toml -p grida_wpt -- render --suite <suite>
         │       └─► $TMPDIR/grida-htmlcss-goldens/<name>.png   (grida actual)
         │
         └── refbrowser_render.ts --suite <suite>
@@ -382,10 +382,10 @@ per-fixture `.reftest.json` sidecars.
 
 ```sh
 # one-time: install Chromium for Playwright
-pnpm -C packages/grida-reftest exec playwright install chromium
+pnpm -C n2/packages/grida-reftest exec playwright install chromium
 
 # render the whole suite
-pnpm -C packages/grida-reftest exec tsx \
+pnpm -C n2/packages/grida-reftest exec tsx \
   .agents/skills/render-reftest/scripts/refbrowser_render.ts \
   --suite   fixtures/test-html/suites/L0.exact.json \
   --out-dir target/refbrowser/L0.exact/expected
@@ -394,7 +394,7 @@ pnpm -C packages/grida-reftest exec tsx \
 Ad-hoc single-file render (no suite, defaults only) — useful while authoring a fixture:
 
 ```sh
-pnpm -C packages/grida-reftest exec tsx \
+pnpm -C n2/packages/grida-reftest exec tsx \
   .agents/skills/render-reftest/scripts/refbrowser_render.ts \
   --fixture fixtures/test-html/L0/paint-background-solid.html \
   --out-dir /tmp/refbrowser-verify
@@ -407,7 +407,7 @@ suite file, and applies each stylesheet via
 symmetric with Chromium.
 
 ```sh
-cargo run -p grida_wpt -- render \
+cargo run --manifest-path n2/Cargo.toml -p grida_wpt -- render \
   --suite   fixtures/test-html/suites/L0.exact.json \
   --out-dir target/refbrowser/L0.exact/actual
 ```
@@ -424,7 +424,7 @@ fixture's similarity against the suite's `gate.floor` — for
 `L0.exact`, that's `1.0` (100.00% similarity with AA detection active).
 
 ```sh
-pnpm -C packages/grida-reftest exec reftest \
+pnpm -C n2/packages/grida-reftest exec reftest \
   --actual-dir   target/refbrowser/L0.exact/actual \
   --expected-dir target/refbrowser/L0.exact/expected \
   --output-dir   target/reftests/L0.exact \
@@ -454,7 +454,7 @@ coupled defaults wire this up:
   `refbrowser_render.ts`). Root canvas default bg is dropped; PNG
   alpha encodes "did the CSS cascade draw here?"
 - **grida** clears its Skia surface with `Color::TRANSPARENT` and
-  renders at viewport dims (in `crates/grida_wpt/src/render.rs`).
+  renders at viewport dims (in `n2/crates/grida_wpt/src/render.rs`).
 - **Both sides** apply `_reftest/transparent-body.css` via
   `extra_css`. `!important` forces `html, body { background:
 transparent }`, so fixtures with `body { background: #fff }`
@@ -745,12 +745,12 @@ it might be a correct improvement. A human must decide.
 
 The current golden infrastructure:
 
-- **Generators**: `crates/grida/examples/golden_*.rs` — ~85 example
-  binaries that render scenes and write PNGs to `crates/grida/goldens/`.
-- **Storage**: `crates/grida/goldens/` — ~100 checked-in PNG files.
+- **Generators**: `n2/crates/grida/examples/golden_*.rs` — ~85 example
+  binaries that render scenes and write PNGs to `n2/crates/grida/goldens/`.
+- **Storage**: `n2/crates/grida/goldens/` — ~100 checked-in PNG files.
 - **Comparison**: Currently manual. There is no automated golden comparison
   in `cargo test`. The only automated pixel-comparison test is
-  `crates/grida/tests/flatten_rendiff.rs`, which is a self-referential
+  `n2/crates/grida/tests/flatten_rendiff.rs`, which is a self-referential
   test (shape path vs. its VN equivalent), not a golden comparison.
 
 ### Probe tests — vision-free verification
@@ -991,7 +991,7 @@ chore: regenerate snapshots    ← (why? what changed?)
 
 ```bash
 # Run SVG reftests against W3C suite
-cargo run -p grida_dev -- reftest \
+cargo run --manifest-path n2/Cargo.toml -p grida_dev -- reftest \
   --suite-dir fixtures/local/W3C_SVG_11_TestSuite \
   --bg white
 
@@ -1023,7 +1023,7 @@ npx tsx https://github.com/gridaco/grida/blob/main/packages/grida-canvas-io-figm
   -o target/refig/<name>/renders
 
 # 3. Diff actuals against Figma oracle, write bucketed report
-pnpm -C packages/grida-reftest exec reftest \
+pnpm -C n2/packages/grida-reftest exec reftest \
   --actual-dir   target/refig/<name>/renders \
   --expected-dir fixtures/local/refig/<name>.<KEY>/exports \
   --output-dir   target/reftests/<name> \
@@ -1041,20 +1041,20 @@ similarity 0.81 → 0.94, 612 tests S75→S95."_
 
 ```bash
 # Pre-requisite: Chromium installed for Playwright
-pnpm -C packages/grida-reftest exec playwright install chromium
+pnpm -C n2/packages/grida-reftest exec playwright install chromium
 
 # 1. Render expecteds via Playwright Chromium
-pnpm -C packages/grida-reftest exec tsx .agents/skills/render-reftest/scripts/refbrowser_render.ts \
+pnpm -C n2/packages/grida-reftest exec tsx .agents/skills/render-reftest/scripts/refbrowser_render.ts \
   --suite   fixtures/test-html/suites/L0.exact.json \
   --out-dir target/refbrowser/expected
 
 # 2. Render actuals via our grida pipeline
-cargo run -p grida_wpt -- render \
+cargo run --manifest-path n2/Cargo.toml -p grida_wpt -- render \
   --suite   fixtures/test-html/suites/L0.exact.json \
   --out-dir target/refbrowser/actual
 
 # 3. Diff actuals against Chromium oracle, write bucketed report
-pnpm -C packages/grida-reftest exec reftest \
+pnpm -C n2/packages/grida-reftest exec reftest \
   --actual-dir   target/refbrowser/actual \
   --expected-dir target/refbrowser/expected \
   --output-dir   target/reftests/htmlcss \
@@ -1072,7 +1072,7 @@ average similarity 0.72 → 0.91 across 6 repeat fixtures."_
 
 ```bash
 # Regenerate the golden for progressive_blur after a shader change
-cargo run -p grida --example golden_progressive_blur
+cargo run --manifest-path n2/Cargo.toml -p grida --example golden_progressive_blur
 
 # Visually inspect the diff
 # (manually compare goldens/progressive_blur.png before and after)
@@ -1105,7 +1105,7 @@ assert_eq!(img.pixel_at(50, 50), Color::WHITE);    // origin now empty
 ### Self-consistency test — flatten pipeline equivalence
 
 ```rust
-// From crates/grida/tests/flatten_rendiff.rs
+// From n2/crates/grida/tests/flatten_rendiff.rs
 // This is NOT a reftest. Neither side is an external oracle.
 // It verifies that shape→path and shape→VN→path produce equivalent pixels.
 #[test]

@@ -20,7 +20,7 @@ you meant?
 | Surface                | Lives in                                    | Audience         |
 | ---------------------- | ------------------------------------------- | ---------------- |
 | GitHub (repo browse)   | everything — incl. `docs/wg/**` (also published by this repo's `www/` docs app, which resolves the same `.md`-suffixed relative links; GitHub remains the canonical host) | engine developers |
-| npm (`npmjs.com`)      | `crates/grida-canvas-wasm` package README   | package users    |
+| npm (`npmjs.com`)      | `n2/crates/grida-canvas-wasm` package README   | package users    |
 | Raw / no host          | IDE, stack traces, compiled output          | whoever has it   |
 
 ## First-party hosts
@@ -35,7 +35,7 @@ you meant?
 
 | Rendered in                       | Target                                   | Use                                                       |
 | --------------------------------- | ---------------------------------------- | --------------------------------------------------------- |
-| anywhere in this repo             | anything in this repo (crates, docs/wg, fixtures, format) | **relative repo path** — same host (GitHub) everywhere |
+| anywhere in this repo             | anything in this repo (crates, docs/wg, fixtures, gfbs)   | **relative repo path** — same host (GitHub) everywhere |
 | anywhere in this repo             | a grida-repo file/dir                    | **absolute** `https://github.com/gridaco/grida/blob|tree/main/<path>` |
 | anywhere in this repo             | a published grida docs page (staying clusters: platform, ai, …) | hosted URL `https://grida.co/docs/<path>` |
 | npm package README                | anything in-repo                         | **absolute** `https://github.com/gridaco/nothing/blob/main/<path>` — relative dies on npmjs.com |

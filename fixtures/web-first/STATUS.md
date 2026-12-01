@@ -1,15 +1,15 @@
 # Web-first capability status
 
 <!-- GENERATED FILE - do not edit. Regenerate:
-UPDATE_CAPABILITY_STATUS=1 cargo test -p websem --test capability_status -->
+UPDATE_CAPABILITY_STATUS=1 cargo test --manifest-path n2/Cargo.toml -p websem --test capability_status -->
 
 A generated, freshness-gated view of the two corpora that track the
 SVG engine of record's capability: what renders (the Chromium-baked
 cells) and what departs by name (the refusal register). Every refusal
 line is the compiler's actual departure, recompiled by the gate
-(`crates/websem/tests/capability_status.rs`), so this file cannot
+(`n2/crates/websem/tests/capability_status.rs`), so this file cannot
 drift from behavior. The prose statement of record is
-[crates/n0_cli/README.md](../../crates/n0_cli/README.md); the rung
+[n2/crates/n0_cli/README.md](../../n2/crates/n0_cli/README.md); the rung
 history is the
 [D-N register](../../docs/wg/consolidation/svg-engine-of-record.md);
 the per-fixture rationale is

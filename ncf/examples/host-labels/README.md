@@ -9,7 +9,7 @@ Run from the repository root.
 
 ```sh
 python3 ncf/tools/vocabulary.py --host-attributes ncf/examples/host-labels/attributes.txt ncf/examples/host-labels/card.nothing
-cargo run --locked -p ncf-preview -- ncf/examples/host-labels/card.nothing --frame 24 -o target/host-card.svg
+cargo run --locked --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/host-labels/card.nothing --frame 24 -o ncf/target/host-card.svg
 ```
 
 The spelling checker accepts one attribute name per line, including

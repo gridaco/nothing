@@ -6,17 +6,17 @@ mappings, the short-name charter, or the unresolved questions.
 ## Crate directory vs. Cargo `name`
 
 The Rust crates currently align directory and `name` — the project's
-core Rust surface ships as `grida` from `crates/grida`, and the
+core Rust surface ships as `grida` from `n2/crates/grida`, and the
 supporting crates use the same name on both sides.
 
 | Directory                  | `name`              | Rationale                                                |
 | -------------------------- | ------------------- | -------------------------------------------------------- |
-| `crates/grida`             | `grida`             | Core engine; aligns with the project's public namespace. |
-| `crates/grida-canvas-wasm` | `grida-canvas-wasm` | Published artifact; full name is its API.                |
-| `crates/grida_dev`         | `grida_dev`         | Internal binary; underscore matches Rust ident.          |
-| `crates/fonts`             | `fonts`             | Standalone; agnostic of canvas.                          |
-| `crates/math2`             | `math2`             | No browse-breadcrumb to leverage — align.                |
-| `crates/csscascade`        | `csscascade`        | Same.                                                    |
+| `n2/crates/grida`             | `grida`             | Core engine; aligns with the project's public namespace. |
+| `n2/crates/grida-canvas-wasm` | `grida-canvas-wasm` | Published artifact; full name is its API.                |
+| `n2/crates/grida_dev`         | `grida_dev`         | Internal binary; underscore matches Rust ident.          |
+| `n2/crates/fonts`             | `fonts`             | Standalone; agnostic of canvas.                          |
+| `n2/crates/math2`             | `math2`             | No browse-breadcrumb to leverage — align.                |
+| `n2/crates/csscascade`        | `csscascade`        | Same.                                                    |
 
 The TS-package side keeps the long-directory / short-published-name
 pattern — see the next table.
@@ -31,7 +31,7 @@ pattern — see the next table.
 | `packages/grida-canvas-io-figma` | `@grida/io-figma`    |
 | `packages/grida-canvas-tailwind` | `@grida/tailwindcss` |
 | `packages/grida-cmath`           | `@grida/cmath`       |
-| `packages/grida-reftest`         | `@grida/reftest`     |
+| `n2/packages/grida-reftest`         | `@grida/reftest`     |
 | `packages/react-p-queue`         | `react-p-queue`      |
 
 ## Route group charter (`editor/app/(*)/`)

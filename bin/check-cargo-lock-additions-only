@@ -51,13 +51,22 @@ def git_text(ref: str, path: str) -> str:
         ["git", "show", f"{ref}:{path}"],
         check=True,
         stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         text=True,
     )
     return result.stdout
 
 
-def workspace_members(ref: str) -> set[str]:
-    cargo_toml = tomllib.loads(git_text(ref, "Cargo.toml"))
+def workspace_manifest(ref: str) -> tuple[str, dict]:
+    try:
+        manifest = git_text(ref, "n2/Cargo.toml")
+    except subprocess.CalledProcessError:
+        # A comparison may start at a revision before the workspace moved.
+        return "", tomllib.loads(git_text(ref, "Cargo.toml"))
+    return "n2/", tomllib.loads(manifest)
+
+
+def workspace_members(ref: str, cargo_toml: dict) -> set[str]:
     members = cargo_toml.get("workspace", {}).get("members")
     if not isinstance(members, list) or not all(
         isinstance(item, str) for item in members
@@ -69,7 +78,7 @@ def workspace_members(ref: str) -> set[str]:
 WORKSPACE = "<workspace>"
 
 
-def locked_coordinates(ref: str) -> dict[str, set[tuple[str, str, str]]]:
+def locked_coordinates(ref: str, prefix: str) -> dict[str, set[tuple[str, str, str]]]:
     """Every package in a lockfile, mapped to the coordinates locked for it.
 
     A coordinate is `(version, source, checksum)` — the whole of what cargo
@@ -83,7 +92,7 @@ def locked_coordinates(ref: str) -> dict[str, set[tuple[str, str, str]]]:
     which is why the value is a set and why a "bump" is one coordinate leaving
     it and another joining.
     """
-    lock = tomllib.loads(git_text(ref, "Cargo.lock"))
+    lock = tomllib.loads(git_text(ref, f"{prefix}Cargo.lock"))
     packages: dict[str, set[tuple[str, str, str]]] = {}
     for package in lock.get("package", []):
         name, version = package.get("name"), package.get("version")
@@ -143,16 +152,23 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
+        base_prefix, base_manifest = workspace_manifest(args.base)
+        head_prefix, head_manifest = workspace_manifest(args.head)
+        # Each manifest's paths are already relative to its workspace root.
         added_members = sorted(
-            workspace_members(args.head) - workspace_members(args.base)
+            workspace_members(args.head, head_manifest)
+            - workspace_members(args.base, base_manifest)
         )
-        base, head = locked_coordinates(args.base), locked_coordinates(args.head)
+        base = locked_coordinates(args.base, base_prefix)
+        head = locked_coordinates(args.head, head_prefix)
         ledger = authorised_moves(args.head)
     except (subprocess.CalledProcessError, tomllib.TOMLDecodeError, ValueError) as error:
         print(
             f"Cargo.lock additions-only gate could not inspect the revisions: {error}",
             file=sys.stderr,
         )
+        if isinstance(error, subprocess.CalledProcessError) and error.stderr:
+            print(error.stderr.rstrip(), file=sys.stderr)
         return 2
 
     if not added_members:

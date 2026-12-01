@@ -137,6 +137,6 @@ lists and text-on-path would still require dedicated support.
 ## References
 
 - usvg text model: `third_party/usvg/src/tree/text.rs`
-- Text import code: `crates/grida/src/import/svg/packed_scene.rs` (`convert_text`)
-- Text pack code: `crates/grida/src/import/svg/pack.rs` (`append_text`)
+- Text import code: `n2/crates/grida/src/import/svg/packed_scene.rs` (`convert_text`)
+- Text pack code: `n2/crates/grida/src/import/svg/pack.rs` (`append_text`)
 - SVG text spec: https://www.w3.org/TR/SVG11/text.html

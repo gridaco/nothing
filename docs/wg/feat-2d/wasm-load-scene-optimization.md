@@ -128,10 +128,10 @@ enum GeoNodeKind {
 
 ## Benchmark Infrastructure
 
-WASM-on-Node benchmarks are in `crates/grida-canvas-wasm/lib/__test__/bench-load-scene.test.ts`. Run with:
+WASM-on-Node benchmarks are in `n2/crates/grida-canvas-wasm/lib/__test__/bench-load-scene.test.ts`. Run with:
 
 ```sh
-cd crates/grida-canvas-wasm
+cd n2/crates/grida-canvas-wasm
 npx vitest run __test__/bench-load-scene.test.ts
 ```
 
@@ -144,17 +144,17 @@ cargo run -p grida_dev --release -- load-bench fixtures/local/perf/local/<your-f
 Build WASM (from repo root):
 
 ```sh
-just --justfile crates/grida-canvas-wasm/justfile build
+just --justfile n2/crates/grida-canvas-wasm/justfile build
 ```
 
 ## Files to Modify
 
 | File                                  | Change                                                 |
 | ------------------------------------- | ------------------------------------------------------ |
-| `crates/grida/src/cache/geometry.rs`  | Add `GeoInput`, extraction pass, rewrite DFS           |
-| `crates/grida/src/cache/paragraph.rs` | No change (already optimized with measurement caching) |
-| `crates/grida/src/cache/scene.rs`     | No change                                              |
-| `crates/grida/src/layout/tree.rs`     | No change                                              |
+| `n2/crates/grida/src/cache/geometry.rs`  | Add `GeoInput`, extraction pass, rewrite DFS           |
+| `n2/crates/grida/src/cache/paragraph.rs` | No change (already optimized with measurement caching) |
+| `n2/crates/grida/src/cache/scene.rs`     | No change                                              |
+| `n2/crates/grida/src/layout/tree.rs`     | No change                                              |
 
 ## Validation
 

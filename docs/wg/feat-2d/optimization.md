@@ -16,11 +16,11 @@ rendering (target: 60+ fps with large design documents including effects).
 
 Related:
 
-- Skia GPU Primitives Benchmark — see `crates/grida/examples/skia_bench/BENCHMARK.md`
+- Skia GPU Primitives Benchmark — see `n2/crates/grida/examples/skia_bench/BENCHMARK.md`
 - [Chromium Compositor Research](../research/chromium/index.md) — reference architecture
-- Benchmark source: `crates/grida/examples/skia_bench/skia_bench_effects.rs` — effect cost ranking
-- Benchmark source: `crates/grida/examples/skia_bench/skia_bench_opacity.rs` — opacity proof
-- Benchmark source: `crates/grida/examples/skia_bench/skia_bench_atlas.rs` — texture atlas compositor
+- Benchmark source: `n2/crates/grida/examples/skia_bench/skia_bench_effects.rs` — effect cost ranking
+- Benchmark source: `n2/crates/grida/examples/skia_bench/skia_bench_opacity.rs` — opacity proof
+- Benchmark source: `n2/crates/grida/examples/skia_bench/skia_bench_atlas.rs` — texture atlas compositor
 
 ---
 
@@ -125,7 +125,7 @@ Related:
     pressure (~57 µs at 100 nodes → ~135 µs at 5000 nodes), while
     per-paint stays flat.
 
-    Benchmark source: `crates/grida/examples/skia_bench/skia_bench_opacity.rs`
+    Benchmark source: `n2/crates/grida/examples/skia_bench/skia_bench_opacity.rs`
 
     ### Correctness caveats
 
@@ -263,7 +263,7 @@ Related:
     Falls back to individual texture capture when atlas allocation fails
     (node too large for a page).
 
-    Benchmark source: `crates/grida/examples/skia_bench/skia_bench_atlas.rs`
+    Benchmark source: `n2/crates/grida/examples/skia_bench/skia_bench_atlas.rs`
 
 7c. **Compositor Early-Exit for Non-Promotable Nodes**
 

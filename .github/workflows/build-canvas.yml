@@ -3,9 +3,42 @@ name: canvas build
 on:
   workflow_dispatch:
   push:
-    branches:
-      - main
+    branches: [main]
+    paths:
+      - ".github/workflows/build-canvas.yml"
+      - ".gitmodules"
+      - "n2/Cargo.toml"
+      - "n2/Cargo.lock"
+      - "n2/rust-toolchain.toml"
+      - "n2/crates/**"
+      - "n2/.nvmrc"
+      - "n2/package.json"
+      - "n2/pnpm-lock.yaml"
+      - "n2/pnpm-workspace.yaml"
+      - "fixtures/fonts"
+      - "third_party/externals/fixtures"
+      - "third_party/externals/emsdk"
+      - "third_party/usvg/**"
+      - "bin/activate-emsdk"
+      - "bin/check-fixtures"
   pull_request:
+    paths:
+      - ".github/workflows/build-canvas.yml"
+      - ".gitmodules"
+      - "n2/Cargo.toml"
+      - "n2/Cargo.lock"
+      - "n2/rust-toolchain.toml"
+      - "n2/crates/**"
+      - "n2/.nvmrc"
+      - "n2/package.json"
+      - "n2/pnpm-lock.yaml"
+      - "n2/pnpm-workspace.yaml"
+      - "fixtures/fonts"
+      - "third_party/externals/fixtures"
+      - "third_party/externals/emsdk"
+      - "third_party/usvg/**"
+      - "bin/activate-emsdk"
+      - "bin/check-fixtures"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -26,12 +59,15 @@ jobs:
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
+        with:
+          package_json_file: n2/package.json
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version-file: .nvmrc
+          node-version-file: n2/.nvmrc
           cache: pnpm
+          cache-dependency-path: n2/pnpm-lock.yaml
 
       - name: Install system dependencies
         run: |
@@ -49,17 +85,19 @@ jobs:
 
       - name: Add wasm32-unknown-emscripten target
         run: rustup target add wasm32-unknown-emscripten
+        working-directory: n2
 
       - name: Cache cargo build outputs
         uses: Swatinem/rust-cache@v2
         with:
+          workspaces: n2 -> target
           key: wasm32-unknown-emscripten
 
-      # The canvas package consumes build tooling from the root Node workspace.
+      # The canvas package consumes build tooling from the N2 Node workspace.
       # (The cross-repo TS suites were retired at the engine split; the
       # remaining smoke test is self-contained.)
       - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm -C n2 install --frozen-lockfile
 
       - name: Install Emscripten SDK
         run: python3 bin/activate-emsdk
@@ -69,11 +107,11 @@ jobs:
           sudo ln -s /usr/include/locale.h /usr/include/xlocale.h
 
       - name: Type-check canvas wasm package
-        run: pnpm --filter @grida/canvas-wasm typecheck
+        run: pnpm -C n2 --filter @grida/canvas-wasm typecheck
 
       - name: Build canvas wasm artifacts
         run: just build
-        working-directory: crates/grida-canvas-wasm
+        working-directory: n2/crates/grida-canvas-wasm
 
       - name: Run canvas wasm smoke test
-        run: pnpm --filter @grida/canvas-wasm test
+        run: pnpm -C n2 --filter @grida/canvas-wasm test

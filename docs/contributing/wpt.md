@@ -37,7 +37,7 @@ Apps/…/
 Do not use a random upstream WPT checkout — it lacks the `grida`
 product registration.
 
-That's it — the `wpt` invocation below handles pair-matching against the built binary. Build first: `cargo build -p grida_wpt --release`, then run from the sibling wpt checkout: `./wpt run --binary=<this-repo>/target/release/grida_wpt --log-wptreport=<this-repo>/target/wpt-report.json --log-mach=- --log-mach-level=info grida <target>`.
+That's it — the `wpt` invocation below handles pair-matching against the built binary. Build first: `cargo build --manifest-path n2/Cargo.toml -p grida_wpt --release`, then run from the sibling wpt checkout: `./wpt run --binary=<this-repo>/n2/target/release/grida_wpt --log-wptreport=<this-repo>/n2/target/wpt-report.json --log-mach=- --log-mach-level=info grida <target>`.
 
 ## Run
 
@@ -58,12 +58,12 @@ for what feature gaps cause most of the fails.
 
 [inventory]: https://github.com/gridaco/grida/issues <!-- TODO: link once checked in -->
 
-Wide runs write a structured report to `target/wpt-report.json`. Mine
+Wide runs write a structured report to `n2/target/wpt-report.json`. Mine
 it with `jq`:
 
 ```sh
 jq '.results | group_by(.status) | map({status: .[0].status, count: length})' \
-   target/wpt-report.json
+   n2/target/wpt-report.json
 ```
 
 The plugin is reftest-only; `testharness`, `crashtest`, `wdspec`, and
@@ -74,10 +74,10 @@ The plugin is reftest-only; `testharness`, `crashtest`, `wdspec`, and
 the invocation runs:
 
 ```sh
-cargo build -p grida_wpt --release
+cargo build --manifest-path n2/Cargo.toml -p grida_wpt --release
 cd ../wpt && ./wpt run \
-    --binary=<repo>/target/release/grida_wpt \
-    --log-wptreport=<repo>/target/wpt-report.json \
+    --binary=<repo>/n2/target/release/grida_wpt \
+    --log-wptreport=<repo>/n2/target/wpt-report.json \
     --log-mach-level=info \
     grida <target>
 ```
@@ -95,7 +95,7 @@ name="fuzzy">` tolerances.
 
 Source:
 
-- **Rust side:** [`crates/grida_wpt/`](../../crates/grida_wpt/) in
+- **Rust side:** [`n2/crates/grida_wpt/`](../../n2/crates/grida_wpt/) in
   this repo. The `render` subcommand handles `--url` mode.
 - **Python side:** `tools/wptrunner/wptrunner/browsers/grida.py` and
   `executors/executorgrida.py` in the fork. See `README-GRIDA.md` at
@@ -149,7 +149,7 @@ Three patches to carry: `tools/wpt/run.py`, `tools/wpt/browser.py`,
 
 ## See also
 
-- [grida_wpt crate README](../../crates/grida_wpt/README.md) — Rust
+- [grida_wpt crate README](../../n2/crates/grida_wpt/README.md) — Rust
   side usage (including the refbrowser-pipeline use of `grida_wpt
 render --suite`).
 - [adoption plan](https://github.com/gridaco/grida/issues) <!-- TODO -->

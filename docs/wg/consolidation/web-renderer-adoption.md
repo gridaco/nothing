@@ -46,20 +46,20 @@ charter records both taken stages — vector high, text low.
 Capability claims must name the path they describe.
 
 1. The mature direct renderer is
-   [`crates/htmlcss`](../../../crates/htmlcss/src/lib.rs), extracted from the
+   [`n2/crates/htmlcss`](../../../n2/crates/htmlcss/src/lib.rs), extracted from the
    legacy crate behind a compatibility re-export. Its
    HTML path is parse and cascade → Web-private styled tree → layout → direct
    backend paint. Its SVG path is a broad direct DOM/resource/paint walk. The
    renderer itself does not consume the legacy node model; that coupling begins
    in the separate
-   [HTML importer](../../../crates/grida/src/import/html/mod.rs).
+   [HTML importer](../../../n2/crates/grida/src/import/html/mod.rs).
 2. The chassis is the n0 document/effective-values → resolve → private
    drawlist → paint path, with an immutable
-   [frame product](../../../crates/n0/src/frame.rs). It is a real engine, but
+   [frame product](../../../n2/crates/n0/src/frame.rs). It is a real engine, but
    it is not an HTML/CSS semantic model or a general SVG renderer.
 3. The Web-first proving shell is
-   [`websem`](../../../crates/websem/src/lib.rs) →
-   [`rframe`](../../../crates/rframe/src/lib.rs). It proves that one
+   [`websem`](../../../n2/crates/websem/src/lib.rs) →
+   [`rframe`](../../../n2/crates/rframe/src/lib.rs). It proves that one
    namespace-aware document can reach a source-neutral result and a direct
    painter for a solid rectangle. It did not adopt the mature renderer's
    feature estate.

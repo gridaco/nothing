@@ -2,9 +2,9 @@
 
 Chromium-baked evidence for the `<text>` slice on the SVG engine of record
 (`websem → rframe → n0`). Sixteen exact text cells are gated byte-exact by
-[`crates/websem/tests/svg_text.rs`](../../../crates/websem/tests/svg_text.rs);
+[`n2/crates/websem/tests/svg_text.rs`](../../../n2/crates/websem/tests/svg_text.rs);
 eight real-font artifact witnesses are gated numerically, before rasterization, by
-[`crates/websem/tests/svg_text_geometry.rs`](../../../crates/websem/tests/svg_text_geometry.rs).
+[`n2/crates/websem/tests/svg_text_geometry.rs`](../../../n2/crates/websem/tests/svg_text_geometry.rs).
 The method these cells enforce is the ratified
 [text-oracle brief](../../../docs/wg/consolidation/text-oracle.md); this file
 states only how the suite is shaped.
