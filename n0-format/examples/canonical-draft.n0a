@@ -96,6 +96,10 @@
     <stroke stroke-width="8">
       <paint><solid color="#F4F4F5FF"/></paint>
     </stroke>
+    <shape vertex="1" orient="auto">
+      <polygon points="-5,-4 6,0 -5,4"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
   </shape>
   <shape>
     <boolean type="subtraction">
@@ -129,8 +133,8 @@
       <paint><solid color="#FFFFFFFF"/></paint>
     </stroke>
     <mask type="alpha">
-      <shape>
-        <circle cx="232" cy="152" r="32"/>
+      <shape u="0.5" v="0.5">
+        <circle r="32"/>
         <fill><paint><solid color="#000000FF"/></paint></fill>
       </shape>
     </mask>

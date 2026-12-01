@@ -162,6 +162,7 @@ Use the last rectangle in the canonical specimen. Check interior samples away fr
 | Sample the center, then reverse the two fill paints.                                         | Initially translucent orange covers opaque blue. After reversal the center is opaque blue.                |
 | Sample the top edge two units inside, at x = 232.                                            | The white inside stroke covers the fill. Both pass the circle mask at this point.                         |
 | Sample (194, 130), inside the rectangle and outside the circle.                              | The mask removes both fill and stroke.                                                                    |
+| Set the rectangle's width to 96.                                                           | The mask's center moves from (232, 152) to (240, 152) with a single width edit.                            |
 | Change the opaque black mask from alpha to luminance, then change its paint to opaque white. | Black hides the shape. White reveals it inside the circle.                                                |
 | Use geometry coverage and change the mask source paint to transparent.                       | Coverage still follows the circle.                                                                        |
 | Set the masked rectangle's opacity to 0.5 and sample it in isolation at (232, 130).          | The overlap of its opaque fill stack and opaque stroke has alpha 0.5. The mask admits both at this point. |
@@ -190,8 +191,10 @@ the affected image paint in the diagnostic.
 Sample the road polyline in the canonical specimen. At frames 0, 6, and
 12, the dark casing is 12, 14, and 16 units wide. The light center is
 8 units wide throughout and covers the casing along the centerline.
-At frame 12 the second vertex moves from (240, 76) to (240, 88) for both
-strokes. Seeking back to frame 6 restores the earlier bend and width.
+At frame 12 the second vertex moves from (240, 76) to (240, 88). Both
+strokes and the amber marker follow it. The marker faces halfway between
+the arriving and leaving segments. Seeking back to frame 6 restores the
+earlier bend, stroke width, and marker pose. [Attached drawables](../spec/attached-drawables.md)
 
 Change the casing's frame-12 width key from 16 to 20. The editor patches
 that key value alone. At frame 6 the casing is now 16 units wide. As a
