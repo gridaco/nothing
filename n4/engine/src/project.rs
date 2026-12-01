@@ -1,5 +1,6 @@
 //! Resolve authored NCF scenes and editorial timelines into a native render project.
 use crate::graphics::{Content, Graphic, VideoClip};
+use crate::project_watch::InputOwner;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -20,8 +21,6 @@ pub(crate) mod storage;
 #[cfg(feature = "host-audio")]
 pub(crate) use markers::MarkerDocument;
 mod rows;
-#[cfg(feature = "host-audio")]
-use crate::project_watch::InputOwner;
 pub(crate) use composition::{INDEX, normalize, relative};
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
 pub use init::init_project;

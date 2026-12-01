@@ -1826,10 +1826,28 @@ mod tests {
 
     #[test]
     fn font_preflight_reports_its_authored_site() -> Result<()> {
-        let scene = source(
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        std::fs::write(
+            root.join("arithmetic.ttf"),
+            include_bytes!("../../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
+        )?;
+        std::fs::write(
+            root.join("ncf-fonts.json"),
+            r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#,
+        )?;
+        let document = NcfDocument::parse(
+            PathBuf::from("test.nothing"),
             r#"<scene width="20" height="20">
             <shape><text font-family="Missing Typeface" font-size="12">A</text></shape>
-            </scene>"#,
+            </scene>"#
+                .to_owned(),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(document),
+            Arc::new(FontBindings::load(root, &mut |_| {})?),
+            &mut |_| unreachable!(),
+            &mut |_| {},
         )?;
         scene.validate_fonts()?;
         let warnings = scene.fonts.warnings();
