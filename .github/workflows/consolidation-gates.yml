@@ -538,6 +538,8 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Require every applicable consolidation gate
+        # This job reads only job results and does not check out the repository.
+        working-directory: ${{ runner.temp }}
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           ENGINE_SCOPE: ${{ needs.scope.outputs.engine }}
