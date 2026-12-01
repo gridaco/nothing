@@ -93,7 +93,7 @@ The middle stop is at 0.525 at frame 6. Drag it to 70% at the existing frame-12 
 </shape>
 ```
 
-This fragment belongs in a timed scene. Supply the exact regular and bold faces in the sampling environment. The font size and family on the text apply through its spans, with local overrides. Each line centers its shaped advance on x = 160. Add `inline-size` to wrap, and `line-height` to choose the baseline step. To color one phrase independently, add a `fill` directly inside its span. Spaces beside declarations inside mixed copy are significant. Indent inside the declaration itself. Only a text or span with no child spans may key its string `value`. Its base comes from literal copy. The span still owns the same key and paint after reflow. [Text and fonts](spec/text.md)
+This fragment belongs in a timed scene. Request a family by name. The host supplies available faces and fallback. Pin regular, bold and any fallback faces in the host when reproducing a layout. The font size and family on the text apply through its spans, with local overrides. Each line centers its shaped advance on x = 160. Add `inline-size` to wrap, and `line-height` to choose the baseline step. To color one phrase independently, add a `fill` directly inside its span. Spaces beside declarations inside mixed copy are significant. Indent inside the declaration itself. Only a text or span with no child spans may key its string `value`. Its base comes from literal copy. The span still owns the same key and paint after reflow. [Editable text](spec/text.md) · [Fonts](spec/fonts.md)
 
 ## Paint a contour or its interior
 

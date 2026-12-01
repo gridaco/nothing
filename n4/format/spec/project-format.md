@@ -143,11 +143,19 @@ The same mapped cut contributes to playback and export. Place movies with
 soundtracks directly on timeline picture and sound rows while NCF soundtrack
 sampling is pending. [Canonical audio and video timing](../../../ncf/spec/sequences.md)
 
-For NCF text, place `ncf-fonts.json` beside the opened `composition.timeline`
-or standalone master. Each entry binds one exact family and weight to a font
-file inside the project and an optional zero-based `face-index` (default `0`).
-All NCF references in the project use these bindings. Ship the font files
-with the project. Unresolved requests diagnose the text owner. [NCF typeface contract](../../../ncf/spec/text.md#typeface-and-paragraph)
+NCF text requests a family and weight. With no font manifest, N4 uses the host’s
+installed fonts. For reproducible output, place `ncf-fonts.json` beside the
+opened `composition.timeline` or standalone master. Its array is the complete
+font collection for that project, including referenced scenes. Ship each file
+under the project directory. Each entry gives a family, weight, relative path
+and optional zero-based `face-index` (default `0`).
+
+N4 selects the nearest available weight within the requested family. If the
+family is missing in a pinned project, the first face supplies the substitute
+and N4 reports the authored request. For missing glyphs N4 tries the supplied
+faces in manifest order. Include both the primary and the fallback faces when
+moving the project. Font resolution preserves the family and weight in the
+authored scene. [NCF fonts](../../../ncf/spec/fonts.md)
 
 ```json
 [{"family":"Caption Sans","weight":400,"path":"assets/caption.ttf","face-index":0}]

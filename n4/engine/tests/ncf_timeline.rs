@@ -131,15 +131,15 @@ fn wrapped_caption_uses_project_font_bytes_after_relocation() -> Result<()> {
     }
     drop(reopened);
 
-    fs::remove_file(relocated.join("ncf-fonts.json"))?;
+    fs::write(relocated.join("ncf-fonts.json"), "[]")?;
     let failure = Project::load(&relocated)
         .and_then(Engine::new)
         .and_then(|mut engine| engine.render(2))
         .err()
-        .expect("NCF text requires the exact project binding");
+        .expect("an empty pinned collection cannot lay out NCF text");
     let diagnostic = format!("{failure:#}");
     assert!(diagnostic.contains("caption.nothing") && diagnostic.contains("<text>"));
-    assert!(diagnostic.contains("missing font binding for \"NCF Arithmetic\" at weight 400"));
+    assert!(diagnostic.contains("empty font environment for \"NCF Arithmetic\" at weight 400"));
     Ok(())
 }
 

@@ -13,6 +13,7 @@ on:
       - "ncf/conformance/backdrop/**"
       - "ncf/conformance/blending/**"
       - "ncf/conformance/cameras/**"
+      - "ncf/conformance/fonts/**"
       - "ncf/conformance/cutout.nothing"
       - "ncf/conformance/rectangle.nothing"
       - "ncf/examples/path-syntax.nothing"
@@ -30,6 +31,7 @@ on:
       - "ncf/conformance/backdrop/**"
       - "ncf/conformance/blending/**"
       - "ncf/conformance/cameras/**"
+      - "ncf/conformance/fonts/**"
       - "ncf/conformance/cutout.nothing"
       - "ncf/conformance/rectangle.nothing"
       - "ncf/examples/path-syntax.nothing"
@@ -85,6 +87,12 @@ jobs:
           printf 'retry = 3\n' > "$RUNNER_TEMP/n4-curl/.curlrc"
           CURL_HOME="$RUNNER_TEMP/n4-curl" LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
             cargo build --locked --features device-probe,native-decode --bin n4 --bin n4-host --bin n4-player
+      - name: Prepare pinned fonts for native editor tests
+        if: runner.os == 'macOS'
+        working-directory: .
+        run: |
+          git submodule update --init --checkout third_party/externals/fixtures
+          bin/check-fixtures
       - name: Smoke-test the macOS CLI and headless timeline
         if: runner.os == 'macOS'
         run: |

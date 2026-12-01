@@ -4,6 +4,8 @@ Records changes to the format and its public tooling.
 
 ## [Unreleased]
 
+- 2026-12-02. Promoted host font resolution and cluster fallback for Level 1. Existing family and weight requests retain their spelling. [Fonts](spec/fonts.md)
+
 - 2026-12-02. Promoted drawable multiply, screen and pass-through scopes with stable isolation during source-filter animation. [Compositing](spec/spatial.md#compositing-and-coverage)
 
 - 2026-12-02. A shape, group, or sequence can own a [backdrop blur](spec/filters.md#backdrop-blur) alongside its source filter.

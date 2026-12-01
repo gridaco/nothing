@@ -1,37 +1,40 @@
+use super::fonts::ResolvedFace;
 use super::{Element, PictureContext, child, finite_scalar};
 use anyhow::{Context, Result, ensure};
 use icu_segmenter::LineSegmenter;
-use n4_format::fonts::FontBinding;
 use rustybuzz::{
-    Direction, Face, UnicodeBuffer,
+    BufferFlags, Direction, GlyphBuffer, UnicodeBuffer,
     ttf_parser::{GlyphId, OutlineBuilder},
 };
 use skia_safe::{Path, PathBuilder, PathOp, Rect};
-use std::ops::Range;
+use std::{ops::Range, sync::Arc};
+use unicode_bidi::{Level, ParagraphBidiInfo};
+use unicode_script::{Script, UnicodeScript};
 use unicode_segmentation::UnicodeSegmentation;
 
 #[cfg(feature = "host-audio")]
 use crate::render::text::edit::{EditGrapheme, EditLayout, EditLine};
 
 #[derive(Clone)]
-struct Style<'fonts> {
-    binding: &'fonts FontBinding,
+struct Style {
+    face: Arc<ResolvedFace>,
     family: String,
     size: f64,
     weight: u16,
     ink: usize,
 }
 
-struct Run<'fonts, 'a, 'input> {
+struct Run<'a, 'input> {
     end: usize,
-    style: Style<'fonts>,
+    style: Style,
     owner: Element<'a, 'input>,
 }
 
 #[derive(Default)]
-struct Paragraph<'fonts, 'a, 'input> {
+struct Paragraph<'a, 'input> {
     copy: String,
-    runs: Vec<Run<'fonts, 'a, 'input>>,
+    tabs: Vec<usize>,
+    runs: Vec<Run<'a, 'input>>,
     fills: Vec<Option<Element<'a, 'input>>>,
 }
 
@@ -40,15 +43,15 @@ pub(super) fn validate_base_fonts(ctx: &PictureContext<'_>, node: Element<'_, '_
     Ok(())
 }
 
-impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
+impl<'a, 'input> Paragraph<'a, 'input> {
     fn collect(
         &mut self,
-        ctx: &PictureContext<'fonts>,
+        ctx: &PictureContext<'_>,
         node: Element<'a, 'input>,
-        parent: Option<&Style<'fonts>>,
+        parent: Option<&Style>,
         appearance: bool,
         replacement: Option<&str>,
-    ) -> Result<Style<'fonts>> {
+    ) -> Result<Style> {
         let family = ctx.string(
             node,
             "font-family",
@@ -64,12 +67,16 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
             .ok()
             .filter(|n| (1..=1000).contains(n))
             .with_context(|| ctx.error(node, "font-weight must be an integer from 1 to 1000"))?;
-        let binding = ctx.fonts.get(&family, weight).with_context(|| {
-            ctx.error(
-                node,
-                format!("missing font binding for {family:?} at weight {weight}"),
-            )
-        })?;
+        let inherited = parent.filter(|style| {
+            style.family == family
+                && style.weight == weight
+                && node.attribute("font-family").is_none()
+                && node.attribute("font-weight").is_none()
+        });
+        let face = match inherited {
+            Some(style) => Arc::clone(&style.face),
+            None => ctx.fonts.primary(ctx, node, &family, weight)?,
+        };
         let size = ctx
             .sample
             .scalar(node, "font-size", parent.map(|s| s.size))?;
@@ -79,13 +86,12 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
             self.fills.push(Some(fill));
         }
         let style = Style {
-            binding,
+            face,
             family,
             size,
             weight,
             ink,
         };
-        face(ctx, node, binding)?;
         if child(node, "span").is_some() {
             for content in node.children() {
                 if content.is_text() {
@@ -108,10 +114,11 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
         Ok(style)
     }
 
-    fn append(&mut self, copy: &str, owner: Element<'a, 'input>, style: &Style<'fonts>) {
+    fn append(&mut self, copy: &str, owner: Element<'a, 'input>, style: &Style) {
         if !copy.is_empty() {
             for ch in copy.chars() {
                 if ch == '\t' {
+                    self.tabs.push(self.copy.len());
                     self.copy.push_str("    ");
                 } else {
                     self.copy.push(ch);
@@ -129,67 +136,197 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
         self.runs.partition_point(|r| r.end <= pos)
     }
 
-    fn shape(&self, ctx: &PictureContext<'_>, range: Range<usize>) -> Result<Line> {
+    fn shape(
+        &self,
+        ctx: &PictureContext<'_>,
+        range: Range<usize>,
+        base: usize,
+        scripts: &[Script],
+        bidi: &ParagraphBidiInfo<'_>,
+    ) -> Line {
         let mut line = Line {
             next: range.end,
-            shaped: range,
             ..Line::default()
         };
-        let mut start = line.shaped.start;
-        while start < line.shaped.end {
-            let run = self.run_at(start);
-            let first = &self.runs[run];
-            let style = &first.style;
-            let mut last = run;
-            while self.runs[last].end < line.shaped.end {
-                let next = &self.runs[last + 1].style;
-                if !std::ptr::eq(next.binding, style.binding) || next.size != style.size {
-                    break;
-                }
-                last += 1;
-            }
-            let end = self.runs[last].end.min(line.shaped.end);
-            let face = face(ctx, first.owner, style.binding)?;
-            let scale = style.size / f64::from(face.units_per_em());
-            let mut buffer = UnicodeBuffer::new();
-            buffer.push_str(&self.copy[start..end]);
-            buffer.set_direction(Direction::LeftToRight);
-            buffer.set_script(rustybuzz::script::LATIN);
-            buffer.set_language("und".parse().expect("OpenType language"));
-            let glyphs = rustybuzz::shape(&face, &[], buffer);
-            let infos = glyphs.glyph_infos();
-            for (i, (info, pos)) in infos.iter().zip(glyphs.glyph_positions()).enumerate() {
-                let cluster_start = start + info.cluster as usize;
-                let cluster_end = infos[i + 1..]
-                    .iter()
-                    .find(|g| g.cluster != info.cluster)
-                    .map_or(end, |g| start + g.cluster as usize);
-                let end = line.width + f64::from(pos.x_advance) * scale;
-                line.glyphs.push(Glyph {
-                    id: GlyphId(info.glyph_id as u16),
-                    cluster: cluster_start..cluster_end,
-                    safe_break: !info.unsafe_to_break(),
-                    scale,
-                    x: line.width + f64::from(pos.x_offset) * scale,
-                    y: f64::from(pos.y_offset) * scale,
-                    #[cfg(feature = "host-audio")]
-                    advance_end: end,
-                });
-                line.has_negative_advance |= pos.x_advance < 0;
-                line.width = end;
-            }
-            start = end;
+        if range.is_empty() {
+            return line;
         }
-        Ok(line)
+        let adjusted;
+        let levels = if bidi.has_rtl() {
+            adjusted = bidi.reordered_levels(range.start - base..range.end - base);
+            &adjusted
+        } else {
+            &bidi.levels
+        };
+        let mut groups: Vec<(Range<usize>, Script, Level)> = Vec::new();
+        for (offset, cluster) in self.copy[range.clone()].grapheme_indices(true) {
+            let start = range.start + offset;
+            let end = start + cluster.len();
+            let script = scripts[start - base];
+            let level = levels[start - base];
+            if let Some((range, previous_script, previous_level)) = groups.last_mut()
+                && *previous_script == script
+                && *previous_level == level
+                && compatible(
+                    &self.runs[self.run_at(range.start)].style,
+                    &self.runs[self.run_at(start)].style,
+                )
+            {
+                range.end = end;
+            } else {
+                groups.push((start..end, script, level));
+            }
+        }
+        let group_levels: Vec<_> = groups.iter().map(|(_, _, level)| *level).collect();
+        for index in ParagraphBidiInfo::reorder_visual(&group_levels) {
+            let (group, script, level) = &groups[index];
+            let pre = &self.copy[range.start..group.start];
+            let post = &self.copy[group.end..range.end];
+            self.shape_group(
+                ctx,
+                &mut line,
+                group.clone(),
+                *script,
+                level.is_rtl(),
+                pre,
+                post,
+            );
+        }
+        line
     }
 
-    fn lines(&self, ctx: &PictureContext<'_>, max_width: Option<f64>) -> Result<Vec<Line>> {
+    fn shape_group(
+        &self,
+        ctx: &PictureContext<'_>,
+        line: &mut Line,
+        range: Range<usize>,
+        script: Script,
+        rtl: bool,
+        pre: &str,
+        post: &str,
+    ) {
+        let style = &self.runs[self.run_at(range.start)].style;
+        let copy = &self.copy[range.clone()];
+        let shaper = Shaper { script, rtl };
+        let primary = shaper.shape(&style.face, copy, pre, post);
+        let mut missing: Vec<_> = glyph_ranges(&primary, copy.len())
+            .into_iter()
+            .filter_map(|(range, indices)| {
+                primary.glyph_infos()[indices]
+                    .iter()
+                    .any(|glyph| glyph.glyph_id == 0)
+                    .then_some(range)
+            })
+            .collect();
+        if missing.is_empty() {
+            line.append(
+                &style.face,
+                style.size,
+                range.start,
+                copy.len(),
+                &primary,
+                rtl,
+            );
+            return;
+        }
+
+        line.requires_wrap_search = true;
+        missing.sort_unstable_by_key(|range| range.start);
+        let mut pieces: Vec<(Range<usize>, Option<Arc<ResolvedFace>>)> = Vec::new();
+        for (start, cluster) in copy.grapheme_indices(true) {
+            let end = start + cluster.len();
+            let affected = missing
+                .get(missing.partition_point(|range| range.end <= start))
+                .is_some_and(|range| range.start < end);
+            let face = if affected {
+                let owner = &self.runs[self.run_at(range.start + start)];
+                let request = &owner.style;
+                let before = &self.copy[range.start - pre.len()..range.start + start];
+                let after = &self.copy[range.start + end..range.end + post.len()];
+                ctx.fonts
+                    .fallback(&request.family, request.weight, cluster, |candidate| {
+                        shaper
+                            .shape(candidate, cluster, before, after)
+                            .glyph_infos()
+                            .iter()
+                            .all(|glyph| glyph.glyph_id != 0)
+                    })
+            } else {
+                Some(Arc::clone(&style.face))
+            };
+            if let Some((prev, previous_face)) = pieces.last_mut()
+                && let (Some(face), Some(previous_face)) = (&face, previous_face)
+                && Arc::ptr_eq(face, previous_face)
+            {
+                prev.end = end;
+            } else {
+                pieces.push((start..end, face));
+            }
+        }
+
+        if rtl {
+            pieces.reverse();
+        }
+        for (part, face) in pieces {
+            let absolute = range.start + part.start..range.start + part.end;
+            if let Some(face) = face {
+                let before = &self.copy[range.start - pre.len()..absolute.start];
+                let after = &self.copy[absolute.end..range.end + post.len()];
+                let shaped = shaper.shape(&face, &copy[part.clone()], before, after);
+                let ranges = glyph_ranges(&shaped, part.len());
+                if !ranges.iter().any(|(_, indices)| {
+                    shaped.glyph_infos()[indices.clone()]
+                        .iter()
+                        .any(|glyph| glyph.glyph_id == 0)
+                }) {
+                    line.append(&face, style.size, absolute.start, part.len(), &shaped, rtl);
+                } else {
+                    // A fallback face may change contextual substitutions at a run boundary.
+                    // Resolve that piece at the grapheme boundaries already tested above.
+                    let mut clusters: Vec<_> = copy[part.clone()].grapheme_indices(true).collect();
+                    if rtl {
+                        clusters.reverse();
+                    }
+                    for (start, cluster) in clusters {
+                        let start = absolute.start + start;
+                        let end = start + cluster.len();
+                        let before = &self.copy[range.start - pre.len()..start];
+                        let after = &self.copy[end..range.end + post.len()];
+                        let shaped = shaper.shape(&face, cluster, before, after);
+                        if shaped.glyph_infos().iter().any(|glyph| glyph.glyph_id == 0) {
+                            line.missing(&style.face, style.size, start..end, rtl);
+                        } else {
+                            line.append(&face, style.size, start, cluster.len(), &shaped, rtl);
+                        }
+                    }
+                }
+            } else {
+                line.missing(&style.face, style.size, absolute, rtl);
+            }
+        }
+    }
+
+    fn source_offset(&self, offset: usize) -> usize {
+        offset - 3 * self.tabs.partition_point(|&tab| tab + 4 <= offset)
+    }
+
+    fn lines(&self, ctx: &PictureContext<'_>, max_width: Option<f64>, level: Level) -> Vec<Line> {
         let mut lines = Vec::new();
         let segmenter = LineSegmenter::new_dictionary(Default::default());
         let mut base = 0;
-        for hard in self.copy.split('\n') {
-            let paragraph_end = base + hard.len();
-            let whole = self.shape(ctx, base..paragraph_end)?;
+        let breaks = self
+            .copy
+            .grapheme_indices(true)
+            .filter(|&(_, cluster)| cluster.chars().all(is_hard_break));
+        let paragraphs = breaks
+            .map(|(byte, cluster)| (byte, cluster.len()))
+            .chain(std::iter::once((self.copy.len(), 0)));
+        for (paragraph_end, separator_len) in paragraphs {
+            let paragraph_base = base;
+            let hard = &self.copy[base..paragraph_end];
+            let bidi = ParagraphBidiInfo::new(hard, Some(level));
+            let scripts = paragraph_scripts(hard);
+            let whole = self.shape(ctx, base..paragraph_end, paragraph_base, &scripts, &bidi);
             if let Some(limit) = max_width.filter(|&w| whole.width > w) {
                 let breaks: Vec<_> = segmenter
                     .segment_str(hard)
@@ -205,17 +342,30 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
                     .collect();
                 // The unbroken measurement only licenses early-out where every
                 // candidate boundary preserves shaping and advances are nonnegative.
-                let monotone = !whole.has_negative_advance
+                let monotone = !bidi.has_rtl()
+                    && !whole.requires_wrap_search
                     && breaks.iter().all(|&(end, next)| {
                         whole.safe_cut(end, paragraph_end) && whole.safe_cut(next, paragraph_end)
                     });
                 let mut first = 0;
                 while first < breaks.len() {
                     let mut last = first;
-                    let mut line = self.shape(ctx, base..breaks[first].0.max(base))?;
+                    let mut line = self.shape(
+                        ctx,
+                        base..breaks[first].0.max(base),
+                        paragraph_base,
+                        &scripts,
+                        &bidi,
+                    );
                     if line.width <= limit || !monotone {
                         for (candidate, &(end, _)) in breaks.iter().enumerate().skip(first + 1) {
-                            let measured = self.shape(ctx, base..end.max(base))?;
+                            let measured = self.shape(
+                                ctx,
+                                base..end.max(base),
+                                paragraph_base,
+                                &scripts,
+                                &bidi,
+                            );
                             if measured.width <= limit {
                                 last = candidate;
                                 line = measured;
@@ -235,15 +385,17 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
             let line = lines
                 .last_mut()
                 .expect("a paragraph occupies at least one line");
-            line.next = paragraph_end + usize::from(paragraph_end < self.copy.len());
+            line.next = paragraph_end + separator_len;
             base = line.next;
         }
-        Ok(lines)
+        lines
     }
 }
 
 struct Glyph {
+    face: Arc<ResolvedFace>,
     id: GlyphId,
+    missing: bool,
     cluster: Range<usize>,
     safe_break: bool,
     x: f64,
@@ -251,18 +403,79 @@ struct Glyph {
     scale: f64,
     #[cfg(feature = "host-audio")]
     advance_end: f64,
+    #[cfg(feature = "host-audio")]
+    rtl: bool,
 }
 
 #[derive(Default)]
 struct Line {
-    shaped: Range<usize>,
     next: usize,
     width: f64,
     glyphs: Vec<Glyph>,
-    has_negative_advance: bool,
+    requires_wrap_search: bool,
 }
 
 impl Line {
+    fn append(
+        &mut self,
+        face: &Arc<ResolvedFace>,
+        size: f64,
+        start: usize,
+        len: usize,
+        glyphs: &GlyphBuffer,
+        _rtl: bool,
+    ) {
+        let scale = size / f64::from(face.face().units_per_em());
+        for (cluster, indices) in glyph_ranges(glyphs, len) {
+            let cluster = start + cluster.start..start + cluster.end;
+            for i in indices {
+                let info = glyphs.glyph_infos()[i];
+                let pos = glyphs.glyph_positions()[i];
+                let end = self.width + f64::from(pos.x_advance) * scale;
+                self.glyphs.push(Glyph {
+                    face: Arc::clone(face),
+                    id: GlyphId(info.glyph_id as u16),
+                    missing: false,
+                    cluster: cluster.clone(),
+                    safe_break: !info.unsafe_to_break(),
+                    scale,
+                    x: self.width + f64::from(pos.x_offset) * scale,
+                    y: f64::from(pos.y_offset) * scale,
+                    #[cfg(feature = "host-audio")]
+                    advance_end: end,
+                    #[cfg(feature = "host-audio")]
+                    rtl: _rtl,
+                });
+                self.requires_wrap_search |= pos.x_advance < 0;
+                self.width = end;
+            }
+        }
+    }
+
+    fn missing(&mut self, face: &Arc<ResolvedFace>, size: f64, cluster: Range<usize>, _rtl: bool) {
+        let parsed = face.face();
+        let scale = size / f64::from(parsed.units_per_em());
+        let advance = parsed
+            .glyph_hor_advance(GlyphId(0))
+            .map_or(0., |n| f64::from(n) * scale);
+        let end = self.width + if advance > 0. { advance } else { size * 0.6 };
+        self.glyphs.push(Glyph {
+            face: Arc::clone(face),
+            id: GlyphId(0),
+            missing: true,
+            cluster,
+            safe_break: false,
+            scale,
+            x: self.width,
+            y: 0.,
+            #[cfg(feature = "host-audio")]
+            advance_end: end,
+            #[cfg(feature = "host-audio")]
+            rtl: _rtl,
+        });
+        self.width = end;
+    }
+
     fn safe_cut(&self, at: usize, end: usize) -> bool {
         at == end
             || self
@@ -272,30 +485,83 @@ impl Line {
     }
 }
 
-fn face<'a>(
-    ctx: &PictureContext<'_>,
-    owner: Element<'_, '_>,
-    binding: &'a FontBinding,
-) -> Result<Face<'a>> {
-    let face = Face::from_slice(&binding.bytes, binding.face_index).with_context(|| {
-        ctx.error(
-            owner,
-            format!(
-                "invalid font face {} in {}",
-                binding.face_index,
-                binding.path.display()
-            ),
-        )
-    })?;
-    ensure!(
-        !face.is_variable(),
-        "{}",
-        ctx.error(
-            owner,
-            "variable font instances are outside the first N4 NCF profile"
-        )
-    );
-    Ok(face)
+fn is_hard_break(ch: char) -> bool {
+    matches!(
+        ch,
+        '\n' | '\r' | '\u{000b}' | '\u{000c}' | '\u{0085}' | '\u{2028}' | '\u{2029}'
+    )
+}
+
+fn compatible(a: &Style, b: &Style) -> bool {
+    a.size == b.size && (Arc::ptr_eq(&a.face, &b.face) || a.face.same_font(&b.face))
+}
+
+fn paragraph_scripts(copy: &str) -> Vec<Script> {
+    let mut scripts = vec![Script::Common; copy.len()];
+    let mut last = Script::Common;
+    for (offset, grapheme) in copy.grapheme_indices(true) {
+        if let Some(script) = grapheme
+            .chars()
+            .map(|c| c.script())
+            .find(|s| !matches!(s, Script::Common | Script::Inherited | Script::Unknown))
+        {
+            last = script;
+        }
+        scripts[offset..offset + grapheme.len()].fill(last);
+    }
+    if let Some(first) = scripts.iter().find(|&&s| s != Script::Common).copied() {
+        let leading = scripts.partition_point(|&s| s == Script::Common);
+        scripts[..leading].fill(first);
+    }
+    scripts
+}
+
+struct Shaper {
+    script: Script,
+    rtl: bool,
+}
+
+impl Shaper {
+    fn shape(&self, face: &ResolvedFace, copy: &str, before: &str, after: &str) -> GlyphBuffer {
+        let mut buffer = UnicodeBuffer::new();
+        buffer.push_str(copy);
+        buffer.set_pre_context(before);
+        buffer.set_post_context(after);
+        buffer.set_direction(if self.rtl {
+            Direction::RightToLeft
+        } else {
+            Direction::LeftToRight
+        });
+        buffer.set_script(self.script.short_name().parse().expect("ISO 15924 script"));
+        buffer.set_language("und".parse().expect("OpenType language"));
+        buffer.set_flags(BufferFlags::REMOVE_DEFAULT_IGNORABLES);
+        rustybuzz::shape(&face.face(), &[], buffer)
+    }
+}
+
+/// Rustybuzz returns monotone clusters in visual order, reversed for RTL.
+fn glyph_ranges(glyphs: &GlyphBuffer, len: usize) -> Vec<(Range<usize>, Range<usize>)> {
+    let infos = glyphs.glyph_infos();
+    let rtl = infos
+        .first()
+        .zip(infos.last())
+        .is_some_and(|(a, b)| a.cluster > b.cluster);
+    let mut ranges = Vec::new();
+    let mut i = 0;
+    let mut previous = len;
+    while let Some(info) = infos.get(i) {
+        let next = i + infos[i..].partition_point(|glyph| glyph.cluster == info.cluster);
+        let start = info.cluster as usize;
+        let end = if rtl {
+            previous
+        } else {
+            infos.get(next).map_or(len, |g| g.cluster as usize)
+        };
+        ranges.push((start..end, i..next));
+        previous = start;
+        i = next;
+    }
+    ranges
 }
 
 struct Outline {
@@ -339,8 +605,8 @@ pub(super) struct TextGeometry<'a, 'input> {
     pub(super) bounds: Rect,
 }
 
-struct PositionedText<'fonts, 'a, 'input> {
-    paragraph: Paragraph<'fonts, 'a, 'input>,
+struct PositionedText<'a, 'input> {
+    paragraph: Paragraph<'a, 'input>,
     lines: Vec<Line>,
     origin: [f64; 2],
     anchor: f64,
@@ -354,7 +620,7 @@ struct PositionedText<'fonts, 'a, 'input> {
     size: f64,
 }
 
-impl PositionedText<'_, '_, '_> {
+impl PositionedText<'_, '_> {
     fn line_origin(&self, index: usize, width: f64) -> [f64; 2] {
         [
             self.origin[0] - width * self.anchor,
@@ -363,32 +629,38 @@ impl PositionedText<'_, '_, '_> {
     }
 }
 
-fn positioned<'fonts, 'a, 'input>(
-    ctx: &PictureContext<'fonts>,
+fn positioned<'a, 'input>(
+    ctx: &PictureContext<'_>,
     node: Element<'a, 'input>,
     appearance: bool,
     replacement: Option<&str>,
-) -> Result<PositionedText<'fonts, 'a, 'input>> {
+) -> Result<PositionedText<'a, 'input>> {
     let mut paragraph = Paragraph::default();
     let shape = node.parent_element().context("text needs a shape owner")?;
     paragraph.fills.push(child(shape, "fill"));
     let style = paragraph.collect(ctx, node, None, appearance, replacement)?;
 
-    ensure!(
-        ctx.string(node, "direction", "ltr")? == "ltr"
-            && (replacement.is_some()
-                || paragraph.copy.chars().all(|c| c.is_ascii()
-                    || matches!(c, '\u{00a0}'..='\u{024f}' | '\u{0300}'..='\u{036f}'))),
-        "{}",
-        ctx.error(
-            node,
-            "the first N4 NCF profile supports horizontal LTR Latin text"
-        )
-    );
+    let direction = match ctx.string(node, "direction", "ltr")?.as_str() {
+        "ltr" => Level::ltr(),
+        "rtl" => Level::rtl(),
+        name => anyhow::bail!("{}", ctx.error(node, format!("unknown direction {name}"))),
+    };
     let anchor = match ctx.string(node, "text-anchor", "start")?.as_str() {
-        "start" => 0.,
+        "start" => {
+            if direction.is_rtl() {
+                1.
+            } else {
+                0.
+            }
+        }
         "middle" => 0.5,
-        "end" => 1.,
+        "end" => {
+            if direction.is_ltr() {
+                1.
+            } else {
+                0.
+            }
+        }
         name => anyhow::bail!("{}", ctx.error(node, format!("unknown text anchor {name}"))),
     };
     let x = ctx.sample.scalar(node, "x", Some(0.))?;
@@ -407,18 +679,36 @@ fn positioned<'fonts, 'a, 'input>(
             &paragraph.runs[paragraph.run_at(begin)..=paragraph.run_at(begin + grapheme.len() - 1)]
         {
             ensure!(
-                std::ptr::eq(first.style.binding, run.style.binding)
-                    && first.style.size == run.style.size,
+                compatible(&first.style, &run.style),
                 "{}",
                 ctx.error(run.owner, "a font or size change splits a grapheme cluster")
             );
         }
     }
 
-    let lines = paragraph.lines(ctx, width)?;
+    let lines = paragraph.lines(ctx, width, direction);
+    for glyph in lines
+        .iter()
+        .flat_map(|line| &line.glyphs)
+        .filter(|g| g.missing)
+    {
+        let owner = &paragraph.runs[paragraph.run_at(glyph.cluster.start)];
+        let copy = &paragraph.copy[glyph.cluster.clone()];
+        let start = paragraph.source_offset(glyph.cluster.start);
+        let end = paragraph.source_offset(glyph.cluster.end);
+        ctx.fonts.warn(
+            ctx,
+            owner.owner,
+            format!(
+                "missing glyph for {copy:?} at text bytes {start}..{end} for {:?} at weight {}",
+                owner.style.family, owner.style.weight
+            ),
+        );
+    }
+
     let box_width = width.unwrap_or_else(|| lines.iter().map(|line| line.width).fold(0., f64::max));
     let left = x - box_width * anchor;
-    let root_face = face(ctx, node, style.binding)?;
+    let root_face = style.face.face();
     let metrics = root_face.tables().hhea;
     let units = style.size / f64::from(root_face.units_per_em());
     let ascent = f64::from(metrics.ascender) * units;
@@ -476,27 +766,49 @@ pub(super) fn geometry<'a, 'input>(
                 }
             }
             let source = &paragraph.copy[glyph.cluster.clone()];
-            ensure!(
-                replacement.is_some() || glyph.id != GlyphId(0),
-                "{}",
-                ctx.error(first.owner, format!("missing glyph for {source:?}"))
-            );
-            let face = face(ctx, first.owner, first.style.binding)?;
+            let face = glyph.face.face();
             let mut outline = Outline {
                 path: PathBuilder::new(),
                 x: left + glyph.x,
                 y: baseline - glyph.y,
                 scale: glyph.scale,
             };
-            if face.outline_glyph(glyph.id, &mut outline).is_none() {
+            let glyph_path = if face.outline_glyph(glyph.id, &mut outline).is_some() {
+                outline.path.detach()
+            } else if glyph.missing {
+                let em = glyph.scale * f64::from(face.units_per_em());
+                let x = outline.x;
+                let y = outline.y;
+                let mut mark = PathBuilder::new();
+                mark.add_rect(
+                    Rect::new(
+                        finite_scalar(x + em * 0.1)?,
+                        finite_scalar(y - em * 0.7)?,
+                        finite_scalar(x + em * 0.5)?,
+                        finite_scalar(y)?,
+                    ),
+                    None,
+                    None,
+                );
+                mark.detach()
+            } else {
                 ensure!(
-                    replacement.is_some() || source.chars().all(char::is_whitespace),
+                    source
+                        .chars()
+                        .all(|ch| ch.is_whitespace() || ch.is_control())
+                        || replacement.is_some(),
                     "{}",
-                    ctx.error(first.owner, "glyph has no usable monochrome outline")
+                    ctx.error(
+                        first.owner,
+                        format!(
+                            "glyph has no usable monochrome outline at text bytes {}..{}",
+                            paragraph.source_offset(glyph.cluster.start),
+                            paragraph.source_offset(glyph.cluster.end),
+                        )
+                    )
                 );
                 continue;
-            }
-            let glyph_path = outline.path.detach();
+            };
             ensure!(
                 glyph_path.is_finite(),
                 "{}",
@@ -555,7 +867,11 @@ pub(super) fn editor_layout(
             let width = grapheme.len() + 3 * grapheme.bytes().filter(|&c| c == b'\t').count();
             let range = offset..offset + width;
             offset += width;
-            (start..start + grapheme.len(), range, grapheme == "\n")
+            (
+                start..start + grapheme.len(),
+                range,
+                grapheme.chars().all(is_hard_break),
+            )
         })
         .collect();
     let mut remaining = expanded.as_slice();
@@ -568,12 +884,7 @@ pub(super) fn editor_layout(
             let count = remaining.partition_point(|(_, expanded, _)| expanded.start < line.next);
             let (graphemes, rest) = remaining.split_at(count);
             remaining = rest;
-            let boundaries: Vec<_> = graphemes
-                .iter()
-                .map(|(_, expanded, _)| expanded.start)
-                .chain(graphemes.last().map(|(_, expanded, _)| expanded.end))
-                .collect();
-            let edges = line.edit_edges(&boundaries);
+            let edges = line.edit_edges(graphemes.iter().map(|(_, expanded, _)| expanded));
             EditLine {
                 start: graphemes
                     .first()
@@ -583,7 +894,7 @@ pub(super) fn editor_layout(
                 bottom: baseline + layout.descent,
                 graphemes: graphemes
                     .iter()
-                    .zip(edges.windows(2))
+                    .zip(edges)
                     .map(|((bytes, _, newline), x)| EditGrapheme {
                         bytes: bytes.clone(),
                         edges: [left + x[0], left + x[1]],
@@ -608,32 +919,43 @@ pub(super) fn editor_layout(
 
 #[cfg(feature = "host-audio")]
 impl Line {
-    fn edit_edges(&self, boundaries: &[usize]) -> Vec<f64> {
-        // A soft-wrap separator or hard break has no painted advance.
-        let mut edges = vec![self.width; boundaries.len()];
+    fn edit_edges<'a>(&self, ranges: impl Iterator<Item = &'a Range<usize>>) -> Vec<[f64; 2]> {
+        let ranges: Vec<_> = ranges.collect();
+        let mut edges = vec![[self.width; 2]; ranges.len()];
+        let mut extents = vec![false; ranges.len()];
         let mut leading = 0.;
-        let mut glyph = 0;
-        while let Some(first) = self.glyphs.get(glyph) {
-            let next = glyph
-                + self.glyphs[glyph..].partition_point(|g| g.cluster.start == first.cluster.start);
+        let mut index = 0;
+        while let Some(first) = self.glyphs.get(index) {
+            let next = index
+                + self.glyphs[index..].partition_point(|g| g.cluster.start == first.cluster.start);
             let trailing = self.glyphs[next - 1].advance_end;
-            let start = boundaries.partition_point(|&at| at < first.cluster.start);
-            let end = boundaries.partition_point(|&at| at <= first.cluster.end);
-            if start < end {
-                let left_boundary = boundaries[start] == first.cluster.start;
-                let right_boundary = boundaries[end - 1] == first.cluster.end;
-                // A ligature can cover several editable graphemes. Interpolate
-                // its internal boundaries while retaining the cluster's real
-                // width. Combining marks inside one grapheme add no stops.
-                let intervals =
-                    end - start + 1 - usize::from(left_boundary) - usize::from(right_boundary);
-                for (index, edge) in edges[start..end].iter_mut().enumerate() {
-                    let progress = (index + usize::from(!left_boundary)) as f64 / intervals as f64;
-                    *edge = leading + (trailing - leading) * progress;
+            let begin = ranges.partition_point(|range| range.end <= first.cluster.start);
+            let end = ranges.partition_point(|range| range.start < first.cluster.end);
+            let [from, to] = if first.rtl {
+                [trailing, leading]
+            } else {
+                [leading, trailing]
+            };
+            for (offset, r) in ranges[begin..end].iter().enumerate() {
+                let at = begin + offset;
+                let interpolate = |n| from + (to - from) * (n as f64 / (end - begin) as f64);
+                if !extents[at] || r.start >= first.cluster.start {
+                    edges[at][0] = interpolate(offset);
                 }
+                if !extents[at] || r.end <= first.cluster.end {
+                    edges[at][1] = interpolate(offset + 1);
+                }
+                extents[at] = true;
             }
             leading = trailing;
-            glyph = next;
+            index = next;
+        }
+        let mut end = 0.;
+        for (edge, has_extent) in edges.iter_mut().zip(extents) {
+            if !has_extent {
+                *edge = [end; 2];
+            }
+            end = edge[1];
         }
         edges
     }

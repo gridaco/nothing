@@ -18,6 +18,8 @@ already flattened into editable elements. Agents can patch those elements
 directly in text, and designers can reach the same properties through a
 visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides this review draft.
 
+Level 1 text requests a family and weight. The host resolves those requests and supplies fallback faces. [Fonts](spec/fonts.md) · [Editable text](spec/text.md)
+
 **Source-preserving round-trip editing** is a primary design goal. Authors
 can work directly in the text or through a visual editor. The editor should
 trace a selected property back to its original source and patch it in place.

@@ -1,126 +1,115 @@
-use crate::{Context, graphics};
-use icu_segmenter::LineSegmenter;
+use crate::{Context, fonts::Faces, graphics};
+use icu_segmenter::{GraphemeClusterSegmenter, LineSegmenter};
 use kurbo::{Affine, BezPath, Rect};
 use roxmltree::Node;
 use rustybuzz::{
-    Direction, Face, UnicodeBuffer,
+    BufferFlags, Direction, Face, UnicodeBuffer,
     ttf_parser::{GlyphId, OutlineBuilder},
 };
 use std::{fmt::Write, ops::Range};
-
-#[derive(Default)]
-pub(crate) struct Fonts {
-    entries: Vec<(String, u16, Vec<u8>)>,
-}
-
-impl Fonts {
-    pub(crate) fn insert(
-        &mut self,
-        family: String,
-        weight: u16,
-        bytes: Vec<u8>,
-    ) -> Result<(), String> {
-        if family.is_empty() || !(1..=1000).contains(&weight) {
-            return Err("a font binding needs a family and a weight from 1 to 1000".into());
-        }
-        if self.lookup(&family, weight).is_some() {
-            return Err(format!("duplicate binding for {family} at weight {weight}"));
-        }
-        let face = Face::from_slice(&bytes, 0)
-            .ok_or_else(|| format!("invalid font for {family} at weight {weight}"))?;
-        if face.is_variable() || bytes.starts_with(b"ttcf") {
-            return Err(format!(
-                "{family} at weight {weight}: preview requires a single static font face"
-            ));
-        }
-        self.entries.push((family, weight, bytes));
-        Ok(())
-    }
-
-    fn lookup(&self, family: &str, weight: u16) -> Option<usize> {
-        self.entries
-            .iter()
-            .position(|(f, w, _)| f == family && *w == weight)
-    }
-}
+use unicode_script::{Script, UnicodeScript};
 
 #[derive(Clone, Copy)]
 struct Style {
     face: usize,
+    request: usize,
     size: f64,
     ink: usize,
+}
+
+struct Request<'a, 'input> {
+    family: String,
+    weight: u16,
+    owner: Node<'a, 'input>,
 }
 
 struct Run<'a, 'input> {
     end: usize,
     style: Style,
     owner: Node<'a, 'input>,
+    source: Range<usize>,
+    source_is_literal: bool,
 }
 
 #[derive(Default)]
 struct Paragraph<'a, 'input> {
     copy: String,
+    requests: Vec<Request<'a, 'input>>,
     runs: Vec<Run<'a, 'input>>,
     // Shape fill first, then overrides in preorder of their span owners.
     paints: Vec<String>,
 }
 
 impl<'a, 'input> Paragraph<'a, 'input> {
-    fn append(
-        &mut self,
-        ctx: &Context,
-        node: Node<'a, 'input>,
-        text: &str,
-        style: Style,
-    ) -> Result<(), String> {
+    fn append(&mut self, node: Node<'a, 'input>, text: &str, style: Style, source: Range<usize>) {
         if text.is_empty() {
-            return Ok(());
+            return;
         }
-        for ch in text.chars() {
-            match ch {
-                '\t' => self.copy.push_str("    "),
-                '\n' | ' '..='~' => self.copy.push(ch),
-                _ => {
-                    return Err(ctx.error(
-                        node,
-                        "preview supports printable ASCII, tab and LF for horizontal text",
-                    ));
-                }
-            }
-        }
+        self.copy.push_str(text);
+        let source_is_literal = node.document().input_text().get(source.clone()) == Some(text);
         self.runs.push(Run {
             end: self.copy.len(),
             style,
             owner: node,
+            source,
+            source_is_literal,
         });
-        Ok(())
     }
 
     fn collect(
         &mut self,
         ctx: &mut Context,
         node: Node<'a, 'input>,
+        faces: &Faces,
         parent: Option<Style>,
         paint: bool,
     ) -> Result<Style, String> {
-        let inherited = parent.map(|s| &ctx.fonts.entries[s.face]);
-        let family = ctx.string(node, "font-family", inherited.map_or("", |e| e.0.as_str()))?;
+        let inherited = parent.map(|style| &self.requests[style.request]);
+        let family = ctx.string(
+            node,
+            "font-family",
+            inherited.map_or("", |r| r.family.as_str()),
+        )?;
+        if family.is_empty() {
+            return Err(ctx.error(node, "font-family must be nonempty"));
+        }
         let weight = ctx.string(
             node,
             "font-weight",
-            &inherited.map_or(400, |e| e.1).to_string(),
+            &inherited.map_or(400, |r| r.weight).to_string(),
         )?;
         let weight: u16 = weight
             .parse()
             .ok()
             .filter(|w| (1..=1000).contains(w))
             .ok_or_else(|| ctx.error(node, "font-weight must be an integer from 1 to 1000"))?;
-        let face = ctx.fonts.lookup(&family, weight).ok_or_else(|| {
-            ctx.error(
-                node,
-                &format!("missing font binding for {family} at weight {weight}"),
-            )
-        })?;
+        let (request, face) = if let Some(parent) = parent
+            && inherited.is_some_and(|r| r.family == family && r.weight == weight)
+        {
+            (parent.request, parent.face)
+        } else {
+            let face = if let Some(face) = faces.matching(&family, weight) {
+                face
+            } else {
+                let Some(face) = faces.fallback(None, |_| true) else {
+                    return Err(ctx.error(node, &format!(
+                        "empty font environment for requested family {family:?} at weight {weight}"
+                    )));
+                };
+                ctx.warn(
+                    node,
+                    &format!("missing font family {family:?} at weight {weight}"),
+                );
+                face
+            };
+            let request = self.requests.len();
+            self.requests.push(Request {
+                family,
+                weight,
+                owner: node,
+            });
+            (request, face)
+        };
         let size = ctx.scalar(node, "font-size", parent.map_or(0., |s| s.size))?;
         if size <= 0. {
             return Err(ctx.error(node, "font-size must be positive"));
@@ -130,22 +119,31 @@ impl<'a, 'input> Paragraph<'a, 'input> {
             ink = self.paints.len();
             self.paints.push(graphics::fill(ctx, fill)?);
         }
-        let style = Style { face, size, ink };
-        if !node.children().any(|n| n.has_tag_name("span")) {
-            let base: String = node
-                .children()
-                .filter(Node::is_text)
-                .filter_map(|n| n.text())
-                .collect();
-            let sampled = ctx.string(node, "value", &base)?;
-            self.append(ctx, node, &sampled, style)?;
+        let style = Style {
+            face,
+            request,
+            size,
+            ink,
+        };
+        if !node.children().any(|n| n.has_tag_name("span"))
+            && let Some((copy, source)) = ctx
+                .sample
+                .sampled_copy(node)
+                .map_err(|e| ctx.error(node, &e))?
+        {
+            self.append(
+                source,
+                copy,
+                style,
+                source.attribute_node("value").unwrap().range_value(),
+            );
             return Ok(style);
         }
         for child in node.children() {
             if child.is_text() {
-                self.append(ctx, node, child.text().unwrap(), style)?;
+                self.append(node, child.text().unwrap(), style, child.range());
             } else if child.has_tag_name("span") {
-                self.collect(ctx, child, Some(style), paint)?;
+                self.collect(ctx, child, faces, Some(style), paint)?;
             }
         }
         Ok(style)
@@ -155,58 +153,259 @@ impl<'a, 'input> Paragraph<'a, 'input> {
         self.runs.partition_point(|r| r.end <= pos)
     }
 
-    fn shape(&self, faces: &[Face], range: Range<usize>) -> Line {
-        let mut line = Line::default();
+    fn source_ranges(&self, cluster: Range<usize>) -> String {
+        let first = self.run_at(cluster.start);
+        let last = self.run_at(cluster.end - 1);
+        let mut start = self
+            .runs
+            .get(first.wrapping_sub(1))
+            .map_or(0, |run| run.end);
+        self.runs[first..=last]
+            .iter()
+            .map(|run| {
+                let source = if run.source_is_literal {
+                    let overlap = start.max(cluster.start)..run.end.min(cluster.end);
+                    (run.source.start + overlap.start - start)
+                        ..(run.source.start + overlap.end - start)
+                } else {
+                    run.source.clone()
+                };
+                start = run.end;
+                format!("{}..{}", source.start, source.end)
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
+    }
+
+    fn clusters(&self, range: Range<usize>) -> Vec<Range<usize>> {
         let mut start = range.start;
-        while start < range.end {
-            let run = self.run_at(start);
-            let style = self.runs[run].style;
-            // A paint boundary (including an unpainted run) cannot break shaping.
-            let mut last = run;
-            while self.runs[last].end < range.end {
-                let next = self.runs[last + 1].style;
-                if next.face != style.face || next.size != style.size {
-                    break;
+        GraphemeClusterSegmenter::new()
+            .segment_str(&self.copy[range.clone()])
+            .skip(1)
+            .map(|offset| {
+                let end = range.start + offset;
+                let cluster = start..end;
+                start = end;
+                cluster
+            })
+            .collect()
+    }
+
+    fn validate_clusters(&self, ctx: &Context) -> Result<(), String> {
+        for cluster in self.clusters(0..self.copy.len()) {
+            let first = self.run_at(cluster.start);
+            let text = &self.copy[cluster.clone()];
+            if self.script(cluster.clone()).is_some_and(|script| {
+                let mut properties = UnicodeBuffer::new();
+                properties.set_script(shaping_script(script));
+                properties.guess_segment_properties();
+                properties.direction() == Direction::RightToLeft
+            }) || text.chars().any(|ch| {
+                matches!(
+                    ch,
+                    '\u{061c}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+                )
+            }) {
+                return Err(ctx.error(
+                    self.runs[first].owner,
+                    "preview supports horizontal LTR text",
+                ));
+            }
+            let style = self.runs[first].style;
+            for run in &self.runs[first + 1..=self.run_at(cluster.end - 1)] {
+                if run.style.face != style.face || run.style.size != style.size {
+                    return Err(ctx.error(run.owner, &format!(
+                        "a font or size change crosses grapheme cluster at sampled text bytes {}..{}",
+                        cluster.start, cluster.end
+                    )));
                 }
-                last += 1;
             }
-            let end = self.runs[last].end.min(range.end);
-            let face = &faces[style.face];
-            let scale = style.size / f64::from(face.units_per_em());
-            let mut buffer = UnicodeBuffer::new();
-            buffer.push_str(&self.copy[start..end]);
-            buffer.set_direction(Direction::LeftToRight);
-            buffer.set_script(rustybuzz::script::LATIN);
-            buffer.set_language("und".parse().unwrap());
-            let glyphs = rustybuzz::shape(face, &[], buffer);
-            let infos = glyphs.glyph_infos();
-            for (i, (info, pos)) in infos.iter().zip(glyphs.glyph_positions()).enumerate() {
-                let cluster_start = start + info.cluster as usize;
-                let cluster_end = infos[i + 1..]
+        }
+        Ok(())
+    }
+
+    fn script(&self, cluster: Range<usize>) -> Option<Script> {
+        self.copy[cluster]
+            .chars()
+            .map(|ch| ch.script())
+            .find(|script| !matches!(script, Script::Common | Script::Inherited | Script::Unknown))
+    }
+
+    fn shape_run(
+        &self,
+        face: &Face,
+        script: Script,
+        clusters: &[Range<usize>],
+        context: &Range<usize>,
+    ) -> rustybuzz::GlyphBuffer {
+        let mut buffer = UnicodeBuffer::new();
+        for cluster in clusters {
+            let offset = cluster.start as u32;
+            for ch in self.copy[cluster.clone()].chars() {
+                if ch == '\t' {
+                    for _ in 0..4 {
+                        buffer.add(' ', offset);
+                    }
+                } else {
+                    buffer.add(ch, offset);
+                }
+            }
+        }
+        buffer.set_pre_context(&self.copy[context.start..clusters[0].start]);
+        buffer.set_post_context(&self.copy[clusters.last().unwrap().end..context.end]);
+        buffer.set_direction(Direction::LeftToRight);
+        buffer.set_script(shaping_script(script));
+        buffer.set_flags(BufferFlags::REMOVE_DEFAULT_IGNORABLES);
+        buffer.set_language("und".parse().unwrap());
+        rustybuzz::shape(face, &[], buffer)
+    }
+
+    fn shape(&self, faces: &Faces, range: Range<usize>) -> Line {
+        let mut line = Line::default();
+        let clusters = self.clusters(range);
+        let mut current = clusters
+            .iter()
+            .find_map(|r| self.script(r.clone()))
+            .unwrap_or(Script::Common);
+        let scripts: Vec<_> = clusters
+            .iter()
+            .map(|r| {
+                if let Some(script) = self.script(r.clone()) {
+                    current = script;
+                }
+                current
+            })
+            .collect();
+        let mut offset = 0;
+        while offset < clusters.len() {
+            let script = scripts[offset];
+            let script_end = offset
+                + scripts[offset..]
                     .iter()
-                    .find(|g| g.cluster != info.cluster)
-                    .map_or(end, |g| start + g.cluster as usize);
-                line.glyphs.push(Glyph {
-                    id: GlyphId(info.glyph_id as u16),
-                    cluster: cluster_start..cluster_end,
-                    safe_break: !info.unsafe_to_break(),
-                    scale,
-                    x: line.width + f64::from(pos.x_offset) * scale,
-                    y: f64::from(pos.y_offset) * scale,
-                });
-                line.has_negative_advance |= pos.x_advance < 0;
-                line.width += f64::from(pos.x_advance) * scale;
+                    .take_while(|&&s| s == script)
+                    .count();
+            let context = clusters[offset].start..clusters[script_end - 1].end;
+            while offset < script_end {
+                let primary = self.runs[self.run_at(clusters[offset].start)].style;
+                let end = offset
+                    + clusters[offset..script_end]
+                        .iter()
+                        .take_while(|r| {
+                            let style = self.runs[self.run_at(r.start)].style;
+                            style.face == primary.face && style.size == primary.size
+                        })
+                        .count();
+                self.shape_item(
+                    faces,
+                    primary,
+                    script,
+                    context.clone(),
+                    &clusters[offset..end],
+                    &mut line,
+                );
+                offset = end;
             }
-            start = end;
         }
         line
     }
 
-    fn lines(&self, faces: &[Face], max_width: Option<f64>) -> Vec<Line> {
+    fn has_coverage(&self, face: &Face, shaped: &rustybuzz::GlyphBuffer, end: usize) -> bool {
+        shaped_clusters(shaped, end).all(|(info, _, range)| {
+            let id = GlyphId(info.glyph_id as u16);
+            id.0 != 0
+                && (self.copy[range].chars().all(char::is_whitespace)
+                    || face.glyph_bounding_box(id).is_some()
+                    || face.is_color_glyph(id)
+                    || face.glyph_raster_image(id, u16::MAX).is_some()
+                    || face.glyph_svg_image(id).is_some())
+        })
+    }
+
+    fn shape_item(
+        &self,
+        faces: &Faces,
+        primary: Style,
+        script: Script,
+        context: Range<usize>,
+        clusters: &[Range<usize>],
+        line: &mut Line,
+    ) {
+        let end = clusters.last().unwrap().end;
+        let face = faces.get(primary.face).unwrap();
+        let shaped = self.shape_run(face, script, clusters, &context);
+        let missing: Vec<_> = shaped_clusters(&shaped, end)
+            .filter(|(info, _, _)| info.glyph_id == 0)
+            .map(|(_, _, range)| range)
+            .collect();
+        if missing.is_empty() {
+            line.extend(&shaped, primary.face, face, primary.size, end);
+            return;
+        }
+        line.used_fallback = true;
+        let mut missing = missing.iter().peekable();
+        let chosen: Vec<_> = clusters
+            .iter()
+            .map(|cluster| {
+                while missing.peek().is_some_and(|r| r.end <= cluster.start) {
+                    missing.next();
+                }
+                if missing.peek().is_none_or(|r| r.start >= cluster.end) {
+                    return Some(primary.face);
+                }
+                faces.fallback(Some(primary.face), |face| {
+                    let shaped =
+                        self.shape_run(face, script, std::slice::from_ref(cluster), &context);
+                    self.has_coverage(face, &shaped, cluster.end)
+                })
+            })
+            .collect();
+        let mut i = 0;
+        for same_face in chosen.chunk_by(|a, b| a == b) {
+            let group = &clusters[i..i + same_face.len()];
+            if let Some(id) = same_face[0] {
+                let end = group.last().unwrap().end;
+                let face = faces.get(id).unwrap();
+                let shaped = self.shape_run(face, script, group, &context);
+                if (id == primary.face && shaped.glyph_infos().iter().all(|g| g.glyph_id != 0))
+                    || self.has_coverage(face, &shaped, end)
+                {
+                    line.extend(&shaped, id, face, primary.size, end);
+                } else {
+                    // A face can cover each grapheme in isolation while substitutions in
+                    // the combined run produce a missing glyph. Keep the isolated result.
+                    for cluster in group {
+                        let single =
+                            self.shape_run(face, script, std::slice::from_ref(cluster), &context);
+                        if (id == primary.face
+                            && single.glyph_infos().iter().all(|g| g.glyph_id != 0))
+                            || self.has_coverage(face, &single, cluster.end)
+                        {
+                            line.extend(&single, id, face, primary.size, cluster.end);
+                        } else {
+                            line.missing(cluster.clone(), primary.size);
+                        }
+                    }
+                }
+            } else {
+                for cluster in group {
+                    line.missing(cluster.clone(), primary.size);
+                }
+            }
+            i += same_face.len();
+        }
+    }
+
+    fn lines(&self, faces: &Faces, max_width: Option<f64>) -> Vec<Line> {
         let mut lines = Vec::new();
         let mut base = 0;
-        for hard in self.copy.split('\n') {
-            let paragraph_end = base + hard.len();
+        let separators = self.copy.match_indices([
+            '\n', '\r', '\u{b}', '\u{c}', '\u{85}', '\u{2028}', '\u{2029}',
+        ]);
+        for (paragraph_end, separator) in separators.chain(std::iter::once((self.copy.len(), ""))) {
+            if paragraph_end < base {
+                continue; // The LF in a CRLF pair was already consumed.
+            }
+            let hard = &self.copy[base..paragraph_end];
             let whole = self.shape(faces, base..paragraph_end);
             if let Some(limit) = max_width.filter(|&w| whole.width > w) {
                 let breaks: Vec<_> = LineSegmenter::new_dictionary(Default::default())
@@ -216,7 +415,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
                         let trimmed = if n == hard.len() {
                             n
                         } else {
-                            hard[..n].trim_end_matches(' ').len()
+                            hard[..n].trim_end_matches([' ', '\t']).len()
                         };
                         (base + trimmed, base + n)
                     })
@@ -224,7 +423,8 @@ impl<'a, 'input> Paragraph<'a, 'input> {
                 // Rustybuzz marks cluster boundaries where cutting can change the
                 // shaping on either side. Otherwise widths with nonnegative advances
                 // grow monotonically, so stop measuring once a candidate overflows.
-                let monotone = !whole.has_negative_advance
+                let monotone = !whole.used_fallback
+                    && !whole.has_negative_advance
                     && breaks.iter().all(|&(end, next)| {
                         whole.safe_cut(end, paragraph_end) && whole.safe_cut(next, paragraph_end)
                     });
@@ -248,14 +448,51 @@ impl<'a, 'input> Paragraph<'a, 'input> {
             } else {
                 lines.push(whole);
             }
-            base = paragraph_end + 1;
+            base = paragraph_end + separator.len();
+            if separator == "\r" && self.copy[base..].starts_with('\n') {
+                base += 1;
+            }
         }
         lines
     }
 }
 
+fn shaping_script(script: Script) -> rustybuzz::Script {
+    script
+        .short_name()
+        .parse()
+        .unwrap_or(rustybuzz::script::UNKNOWN)
+}
+
+fn shaped_clusters(
+    shaped: &rustybuzz::GlyphBuffer,
+    end: usize,
+) -> impl Iterator<
+    Item = (
+        &rustybuzz::GlyphInfo,
+        &rustybuzz::GlyphPosition,
+        Range<usize>,
+    ),
+> {
+    let mut start = 0;
+    let infos = shaped.glyph_infos();
+    shaped
+        .glyph_infos()
+        .chunk_by(|a, b| a.cluster == b.cluster)
+        .flat_map(move |group| {
+            let positions = &shaped.glyph_positions()[start..start + group.len()];
+            start += group.len();
+            let begin = group[0].cluster as usize;
+            let end = infos.get(start).map_or(end, |next| next.cluster as usize);
+            group
+                .iter()
+                .zip(positions)
+                .map(move |(info, pos)| (info, pos, begin..end))
+        })
+}
+
 struct Glyph {
-    id: GlyphId,
+    resolved: Option<(usize, GlyphId)>,
     cluster: Range<usize>,
     safe_break: bool,
     x: f64,
@@ -267,8 +504,44 @@ struct Line {
     width: f64,
     glyphs: Vec<Glyph>,
     has_negative_advance: bool,
+    used_fallback: bool,
 }
 impl Line {
+    fn extend(
+        &mut self,
+        shaped: &rustybuzz::GlyphBuffer,
+        face: usize,
+        font: &Face,
+        size: f64,
+        end: usize,
+    ) {
+        let scale = size / f64::from(font.units_per_em());
+        for (info, pos, cluster) in shaped_clusters(shaped, end) {
+            self.glyphs.push(Glyph {
+                resolved: Some((face, GlyphId(info.glyph_id as u16))),
+                cluster,
+                safe_break: !info.unsafe_to_break(),
+                scale,
+                x: self.width + f64::from(pos.x_offset) * scale,
+                y: f64::from(pos.y_offset) * scale,
+            });
+            self.has_negative_advance |= pos.x_advance < 0;
+            self.width += f64::from(pos.x_advance) * scale;
+        }
+    }
+
+    fn missing(&mut self, cluster: Range<usize>, size: f64) {
+        self.glyphs.push(Glyph {
+            resolved: None,
+            cluster,
+            safe_break: false,
+            scale: size / 1000.,
+            x: self.width,
+            y: 0.,
+        });
+        self.width += 0.6 * size;
+    }
+
     fn safe_cut(&self, at: usize, paragraph_end: usize) -> bool {
         if at == paragraph_end {
             return true;
@@ -380,17 +653,13 @@ fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> 
             None => "fill=\"none\"".to_string(),
         });
     }
-    let root_style = paragraph.collect(ctx, text, None, paint)?;
-    let faces: Vec<_> = ctx
-        .fonts
-        .entries
-        .iter()
-        .map(|e| Face::from_slice(&e.2, 0).unwrap())
-        .collect();
+    let faces = Faces::new(ctx.fonts);
+    let root_style = paragraph.collect(ctx, text, &faces, None, paint)?;
+    paragraph.validate_clusters(ctx)?;
     let mut positioned = Vec::new();
     let lines = paragraph.lines(&faces, width);
     let box_width = width.unwrap_or_else(|| lines.iter().map(|line| line.width).fold(0., f64::max));
-    let face = &faces[root_style.face];
+    let face = faces.get(root_style.face).unwrap();
     let units = size / f64::from(face.units_per_em());
     let metrics = face.tables().hhea;
     let left = x - box_width * alignment;
@@ -424,19 +693,63 @@ fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> 
                     }
                 }
             }
-            let face = &faces[style.face];
-            if glyph.id.0 == 0 {
-                return Err(ctx.error(
-                    first.owner,
-                    &format!("missing glyph for {:?}", &paragraph.copy[glyph.cluster]),
-                ));
-            }
             let mut path = Path::default();
-            let Some(bounds) = face.outline_glyph(glyph.id, &mut path) else {
-                if paragraph.copy[glyph.cluster].bytes().all(|b| b == b' ') {
-                    continue;
+            let range = glyph.cluster.clone();
+            let source = || {
+                format!(
+                    "sampled text bytes {}..{}, XML bytes {}",
+                    range.start,
+                    range.end,
+                    paragraph.source_ranges(range.clone())
+                )
+            };
+            let bounds = if let Some((id, glyph_id)) = glyph.resolved {
+                let face = faces.get(id).unwrap();
+                match face.outline_glyph(glyph_id, &mut path) {
+                    Some(bounds) => bounds,
+                    None if paragraph.copy[range.clone()]
+                        .chars()
+                        .all(char::is_whitespace) =>
+                    {
+                        continue;
+                    }
+                    None => {
+                        return Err(ctx.error(
+                            first.owner,
+                            &format!("glyph has no usable monochrome outline at {}", source()),
+                        ));
+                    }
                 }
-                return Err(ctx.error(first.owner, "glyph has no usable monochrome outline"));
+            } else {
+                let request = &paragraph.requests[style.request];
+                ctx.warn(
+                    first.owner,
+                    &format!(
+                        "missing glyph for {:?} at {}, requested family {:?} at weight {} ({})",
+                        &paragraph.copy[glyph.cluster],
+                        source(),
+                        request.family,
+                        request.weight,
+                        ctx.error(request.owner, "font request")
+                    ),
+                );
+                // A hollow mark has the same metrics in every font environment.
+                path.move_to(50., 0.);
+                path.line_to(550., 0.);
+                path.line_to(550., 700.);
+                path.line_to(50., 700.);
+                path.close();
+                path.move_to(100., 50.);
+                path.line_to(100., 650.);
+                path.line_to(500., 650.);
+                path.line_to(500., 50.);
+                path.close();
+                rustybuzz::ttf_parser::Rect {
+                    x_min: 50,
+                    y_min: 0,
+                    x_max: 550,
+                    y_max: 700,
+                }
             };
             positioned.push(PositionedGlyph {
                 path: path.0,
@@ -549,19 +862,42 @@ pub(crate) fn render(ctx: &mut Context, text: Node) -> Result<String, String> {
 
 #[cfg(test)]
 mod tests {
-    use crate::render::{Address, preview};
+    use crate::{
+        fonts::Fonts,
+        render::{Address, preview},
+    };
+
+    const ARITHMETIC: &[u8] =
+        include_bytes!("../../../conformance/attached-drawables/arithmetic.ttf");
+    const REGULAR: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../fixtures/fonts/PT_Serif/PTSerif-Regular.ttf"
+    );
+    const BOLD: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../fixtures/fonts/PT_Serif/PTSerif-Bold.ttf"
+    );
 
     fn title(copy: &str, width: u32) -> Result<String, String> {
+        render_title(
+            "PT Serif",
+            copy,
+            width,
+            &crate::font_environment(&[], None, false)?,
+        )
+    }
+
+    fn render_title(family: &str, copy: &str, width: u32, fonts: &Fonts) -> Result<String, String> {
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("title.nothing");
         std::fs::write(&source, format!(r##"<scene width="320" height="200"><shape>
-<text x="160" y="128" text-anchor="middle" font-family="PT Serif" font-size="24" inline-size="{width}" line-height="30">{copy}</text>
+<text x="160" y="128" text-anchor="middle" font-family="{family}" font-size="24" inline-size="{width}" line-height="30">{copy}</text>
 <fill><paint><solid color="#000000FF"/></paint></fill></shape></scene>"##)).unwrap();
         preview(
             &source,
             Address::Base,
             None,
-            &crate::font_environment(&[], None)?,
+            fonts,
             None,
             Default::default(),
         )
@@ -613,9 +949,82 @@ mod tests {
     }
 
     #[test]
+    fn mandatory_breaks_match_an_authored_newline() {
+        let reference = title("A\nB", 170).unwrap();
+        for separator in ["&#xD;&#xA;", "&#xD;", "&#x85;", "&#x2028;", "&#x2029;"] {
+            assert_eq!(title(&format!("A{separator}B"), 170).unwrap(), reference);
+        }
+    }
+
+    #[test]
     fn painting_only_the_i_of_a_ligature_is_diagnosed_at_the_span() {
         let copy = r##"f<span>i<fill><paint><solid color="#FF0000FF"/></paint></fill></span>"##;
         let err = title(copy, 100).unwrap_err();
         assert!(err.contains("<span>") && err.contains("cluster"), "{err}");
+    }
+    #[test]
+    fn fallback_keeps_the_combining_sequence_in_one_face() {
+        let mut fonts =
+            crate::font_environment(&[format!("PT Serif@400={REGULAR}")], None, true).unwrap();
+        fonts
+            .insert("Arithmetic".into(), 400, ARITHMETIC.to_vec())
+            .unwrap();
+        let fallback = render_title("Arithmetic", "AA<span>\u{301}</span>A", 100, &fonts).unwrap();
+        let explicit = render_title(
+            "Arithmetic",
+            "A<span font-family=\"PT Serif\">A\u{301}</span>A",
+            100,
+            &fonts,
+        )
+        .unwrap();
+        assert_eq!(fallback, explicit);
+
+        let split = render_title(
+            "Arithmetic",
+            "AA<span font-family=\"PT Serif\">\u{301}</span>A",
+            100,
+            &fonts,
+        )
+        .unwrap_err();
+        assert!(
+            split.contains("<span>") && split.contains("crosses grapheme cluster"),
+            "{split}"
+        );
+    }
+
+    #[test]
+    fn substitute_family_does_not_replace_the_inherited_request() {
+        let fonts = crate::font_environment(
+            &[
+                format!("PT Serif@400={REGULAR}"),
+                format!("PT Serif@700={BOLD}"),
+            ],
+            None,
+            true,
+        )
+        .unwrap();
+        let substituted = render_title(
+            "Missing",
+            "AA<span font-weight=\"700\">AA</span>",
+            170,
+            &fonts,
+        )
+        .unwrap();
+        let regular = render_title("PT Serif", "AAAA", 170, &fonts).unwrap();
+        let bold = render_title(
+            "PT Serif",
+            "AA<span font-weight=\"700\">AA</span>",
+            170,
+            &fonts,
+        )
+        .unwrap();
+        assert_eq!(substituted, regular);
+        assert_ne!(substituted, bold);
+    }
+
+    #[test]
+    fn mixed_rtl_text_has_an_explicit_preview_diagnostic() {
+        let err = title("Latin עברית", 170).unwrap_err();
+        assert!(err.contains("horizontal LTR"), "{err}");
     }
 }

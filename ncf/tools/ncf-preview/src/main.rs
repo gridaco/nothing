@@ -1,4 +1,5 @@
 //! Render one visual sample of the NCF review profile to a standalone SVG.
+mod fonts;
 mod graphics;
 mod render;
 mod sample;
@@ -15,7 +16,7 @@ fn is_scene_path(path: &Path) -> bool {
     path.extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("nothing"))
 }
-use text::Fonts;
+use fonts::Fonts;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -37,6 +38,9 @@ struct Args {
     /// Bind an exact static face: 'Family@400=path.ttf'. Repeat per face.
     #[arg(long = "font", value_name = "FAMILY@WEIGHT=FILE")]
     fonts: Vec<String>,
+    /// Use only explicitly bound faces, in the order supplied.
+    #[arg(long)]
+    fonts_only: bool,
     /// Report attachment errors on stderr and use their specified fallback.
     #[arg(long)]
     best_effort: bool,
@@ -57,9 +61,12 @@ fn parse_viewport(s: &str) -> Result<(f64, f64), String> {
     Ok((positive(w)?, positive(h)?))
 }
 
-fn font_environment(args: &[String], destination: Option<&Path>) -> Result<Fonts, String> {
-    use std::collections::BTreeMap;
-    let mut bindings = BTreeMap::new();
+fn font_environment(
+    args: &[String],
+    destination: Option<&Path>,
+    fonts_only: bool,
+) -> Result<Fonts, String> {
+    let mut fonts = Fonts::default();
     for arg in args {
         let (face, path) = arg
             .split_once('=')
@@ -69,37 +76,32 @@ fn font_environment(args: &[String], destination: Option<&Path>) -> Result<Fonts
             .ok_or("expected @WEIGHT in font binding")?;
         let weight = weight
             .parse::<u16>()
-            .ok()
-            .filter(|n| (1..=1000).contains(n))
-            .ok_or("expected font weight from 1 to 1000")?;
-        if family.is_empty() || bindings.insert((family.to_owned(), weight), path).is_some() {
-            return Err(format!("empty or duplicate font binding: {face}"));
-        }
-    }
-    let mut fonts = Fonts::default();
-    for (weight, bytes) in [
-        (
-            400,
-            &include_bytes!("../../../../fixtures/fonts/PT_Serif/PTSerif-Regular.ttf")[..],
-        ),
-        (
-            700,
-            &include_bytes!("../../../../fixtures/fonts/PT_Serif/PTSerif-Bold.ttf")[..],
-        ),
-    ] {
-        if !bindings.contains_key(&("PT Serif".to_owned(), weight)) {
-            fonts.insert("PT Serif".to_owned(), weight, bytes.to_vec())?;
-        }
-    }
-    for ((family, weight), path) in bindings {
+            .map_err(|_| "expected font weight from 1 to 1000")?;
         if destination.is_some_and(|d| Path::new(path).canonicalize().is_ok_and(|p| p == d)) {
             return Err(format!("output would overwrite font {path}"));
         }
         fonts.insert(
-            family,
+            family.to_owned(),
             weight,
             fs::read(path).map_err(|e| format!("{path}: {e}"))?,
         )?;
+    }
+    if !fonts_only {
+        for (weight, bytes) in [
+            (
+                400,
+                &include_bytes!("../../../../fixtures/fonts/PT_Serif/PTSerif-Regular.ttf")[..],
+            ),
+            (
+                700,
+                &include_bytes!("../../../../fixtures/fonts/PT_Serif/PTSerif-Bold.ttf")[..],
+            ),
+        ] {
+            if !fonts.has_binding("PT Serif", weight) {
+                fonts.insert("PT Serif".to_owned(), weight, bytes.to_vec())?;
+            }
+        }
+        fonts.use_installed();
     }
     Ok(fonts)
 }
@@ -109,7 +111,7 @@ fn run(args: Args) -> Result<(), String> {
     if destination.is_some() && args.output.as_deref().is_some_and(is_scene_path) {
         return Err("refusing to replace an existing .nothing source with SVG".into());
     }
-    let fonts = font_environment(&args.fonts, destination.as_deref())?;
+    let fonts = font_environment(&args.fonts, destination.as_deref(), args.fonts_only)?;
     let address = if let Some(f) = &args.frame {
         Address::Frame(f)
     } else if let Some(t) = &args.time {

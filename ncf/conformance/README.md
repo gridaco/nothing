@@ -1,5 +1,7 @@
 # Level 1 conformance cases
 
+[Font resolution cases](fonts/README.md) exercise missing families, glyph fallback, source preservation and relocated font environments.
+
 These cases give expected observations for implementers of the review draft.
 They cover document structure, sampled values, rendering, and source patches.
 Use a transparent destination for shape samples unless a case supplies a

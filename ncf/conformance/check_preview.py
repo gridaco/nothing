@@ -731,6 +731,35 @@ def check_cameras(render, binary, directory):
     rejects(zero, "invalid zoom")
 
 
+def check_font_resolution(render):
+    scene = ET.parse(HERE / "fonts" / "caption.nothing").getroot()
+    arithmetic = HERE / "attached-drawables" / "arithmetic.ttf"
+    serif = HERE.parents[1] / "fixtures" / "fonts" / "PT_Serif" / "PTSerif-Regular.ttf"
+    primary = f"NCF Arithmetic@400={arithmetic}"
+    fallback = f"PT Serif@400={serif}"
+    both = ("--fonts-only", "--font", primary, "--font", fallback)
+
+    mixed = render(scene, *both)
+    control = deepcopy(scene)
+    caption = control.find("shape/text")
+    caption.text = "AA "
+    ET.SubElement(caption, "span", {"font-family": "PT Serif"}).text = "ЖЖ"
+    assert mixed.tobytes() == render(control, *both).tobytes()
+    # At 20 units the arithmetic face draws each A as a solid 12×13 rectangle.
+    assert mixed.crop((0, 0, 120, 30)).getbbox() == (4, 12, 28, 25)
+    assert mixed.crop((0, 30, 120, 80)).getbbox()
+
+    substituted = render(scene, "--fonts-only", "--font", fallback)
+    control = deepcopy(scene)
+    control.find("shape/text").set("font-family", "PT Serif")
+    assert substituted.tobytes() == render(control, *both).tobytes()
+    assert substituted.tobytes() != mixed.tobytes()
+    exhausted = render(scene, "--fonts-only", "--font", primary)
+    assert exhausted.crop((0, 0, 120, 30)).tobytes() == mixed.crop((0, 0, 120, 30)).tobytes()
+    marks = exhausted.crop((0, 30, 120, 80))
+    assert marks.getbbox() and marks.tobytes() != mixed.crop((0, 30, 120, 80)).tobytes()
+
+
 def check(binary, directory):
     def render(scene, *clock):
         source = directory / "case.nothing"
@@ -742,6 +771,7 @@ def check(binary, directory):
         with Image.open(png) as image:
             return image.convert("RGBA")
 
+    check_font_resolution(render)
     check_placement_units(render)
     check_cameras(render, binary, directory)
     check_layer_filters(render, directory)
@@ -1167,4 +1197,4 @@ if __name__ == "__main__":
         sys.exit("usage: python3 check_preview.py PATH_TO_NCF_PREVIEW")
     with TemporaryDirectory() as tmp:
         check(Path(sys.argv[1]).resolve(), Path(tmp))
-    print("Named cameras, attached drawable order, isolation, masks and referenced scenes, inner shadows, source and backdrop filters, drawable blending, canvas background, rectangle corners, skewed ungroup, animated skew, linked SVG picture and mask, PNG fill, text and circle cutouts, mask membership, source slip, caption reflow, SVG path syntax, straight, cubic, elliptic arc and seam-crossing trim, cap and fade probes passed.")
+    print("Mixed-script font fallback, named cameras, attached drawable order, isolation, masks and referenced scenes, inner shadows, source and backdrop filters, drawable blending, canvas background, rectangle corners, skewed ungroup, animated skew, linked SVG picture and mask, PNG fill, text and circle cutouts, mask membership, source slip, caption reflow, SVG path syntax, straight, cubic, elliptic arc and seam-crossing trim, cap and fade probes passed.")

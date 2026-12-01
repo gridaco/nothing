@@ -2,6 +2,7 @@
 mod attach;
 mod backdrop;
 mod filter;
+mod fonts;
 mod geometry;
 mod media;
 mod paint;
@@ -37,7 +38,7 @@ use std::{
 
 pub struct Scene {
     file: Arc<SceneFile>,
-    fonts: Arc<FontBindings>,
+    fonts: Arc<fonts::FontEnvironment>,
     media: Vec<Arc<media::Picture>>,
 }
 
@@ -213,7 +214,7 @@ impl Scene {
         let file = preparation.file(document)?;
         Ok(Self {
             file,
-            fonts,
+            fonts: Arc::new(fonts::FontEnvironment::new(fonts)?),
             media: preparation.media.into_values().collect(),
         })
     }
@@ -799,7 +800,7 @@ type Element<'a, 'input> = Node<'a, 'input>;
 
 struct PictureContext<'a> {
     file: &'a SceneFile,
-    fonts: &'a FontBindings,
+    fonts: &'a fonts::FontEnvironment,
     sample: Sample<'a>,
     viewport: [f64; 2],
     host: &'a attach::Host,
@@ -936,7 +937,7 @@ fn output_scale(output: [u32; 2], viewport: [f64; 2], standalone: bool) -> Resul
 fn draw_scene(
     canvas: &Canvas,
     file: &SceneFile,
-    fonts: &FontBindings,
+    fonts: &fonts::FontEnvironment,
     time: &ExactTime,
     viewport: [f64; 2],
     reader: &RefCell<VideoReader>,
@@ -1382,7 +1383,7 @@ impl Picker {
     fn scene(
         &mut self,
         file: &SceneFile,
-        fonts: &FontBindings,
+        fonts: &fonts::FontEnvironment,
         time: &ExactTime,
         viewport: [f64; 2],
         area: PickArea,
@@ -1830,11 +1831,14 @@ mod tests {
             <shape><text font-family="Missing Typeface" font-size="12">A</text></shape>
             </scene>"#,
         )?;
-        let error = format!("{:#}", scene.validate_fonts().unwrap_err());
-        assert!(error.contains("test.nothing:2:"), "{error}");
+        scene.validate_fonts()?;
+        let warnings = scene.fonts.warnings();
+        assert_eq!(warnings.len(), 1, "{warnings:?}");
+        let warning = &warnings[0];
+        assert!(warning.contains("test.nothing:2:"), "{warning}");
         assert!(
-            error.contains("<text>: missing font binding for \"Missing Typeface\" at weight 400"),
-            "{error}"
+            warning.contains("<text>: missing font family \"Missing Typeface\" at weight 400"),
+            "{warning}"
         );
         Ok(())
     }

@@ -106,6 +106,163 @@ fn read_png(path: &Path) -> Result<Vec<u8>> {
     read_png_at_size(path, [48, 40])
 }
 
+fn render_caption(project: &Path, output: &Path) -> Result<(Vec<u8>, String)> {
+    let result = Command::new(env!("CARGO_BIN_EXE_n4"))
+        .env("N4_SKIA_GPU", "0")
+        .arg("render")
+        .arg(project)
+        .args(["--frames", "0", "--out"])
+        .arg(output)
+        .output()?;
+    let stderr = String::from_utf8(result.stderr)?;
+    ensure!(
+        result.status.success(),
+        "render {}: {stderr}",
+        project.display()
+    );
+    Ok((
+        read_png_at_size(&output.join("000-f0000.png"), [120, 80])?,
+        stderr,
+    ))
+}
+
+#[test]
+fn pinned_caption_fallback_survives_save_reopen_and_project_move() -> Result<()> {
+    const CAPTION: &str = include_str!("../../../ncf/conformance/fonts/caption.nothing");
+    const TIMELINE: &str = "composition fps 24/1 size 120x80\n[0,1) V1 artwork/caption.nothing\n";
+    const ARITHMETIC: &str =
+        r#"{"family":"NCF Arithmetic","weight":400,"path":"fonts/arithmetic.ttf"}"#;
+    const SERIF: &str = r#"{"family":"PT Serif","weight":400,"path":"fonts/serif.ttf"}"#;
+
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let project = root.join("original");
+    fs::create_dir_all(project.join("artwork"))?;
+    fs::create_dir_all(project.join("fonts"))?;
+    let index = project.join("composition.timeline");
+    let scene = project.join("artwork/caption.nothing");
+    let manifest = project.join("ncf-fonts.json");
+    let both = format!("[{ARITHMETIC},{SERIF}]");
+    fs::write(&index, TIMELINE)?;
+    fs::write(&scene, CAPTION)?;
+    fs::write(&manifest, &both)?;
+    fs::write(project.join("fonts/arithmetic.ttf"), FONT)?;
+    fs::copy(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/fonts/PT_Serif/PTSerif-Regular.ttf"),
+        project.join("fonts/serif.ttf"),
+    )?;
+
+    let (original, stderr) = render_caption(&project, &root.join("original-frames"))?;
+    assert!(!stderr.contains("missing font family"), "{stderr}");
+    assert!(!stderr.contains("missing glyph"), "{stderr}");
+    let ink_in_rows = |rgba: &[u8], first: usize, end: usize| {
+        rgba[first * 120 * 4..end * 120 * 4]
+            .chunks_exact(4)
+            .any(|pixel| pixel[0] > 0)
+    };
+    assert!(ink_in_rows(&original, 4, 25));
+    assert!(ink_in_rows(&original, 30, 52));
+    let control = CAPTION.replace("ЖЖ", r#"<span font-family="PT Serif">ЖЖ</span>"#);
+    fs::write(&scene, control)?;
+    let (explicit, _) = render_caption(&project, &root.join("explicit-frames"))?;
+    assert_eq!(
+        original, explicit,
+        "coverage fallback should match the authored span"
+    );
+    let cluster = "A\u{301}";
+    fs::write(&scene, CAPTION.replace("ЖЖ", cluster))?;
+    let (combining, stderr) = render_caption(&project, &root.join("combining-frames"))?;
+    assert!(!stderr.contains("missing glyph"), "{stderr}");
+    let span = format!(r#"<span font-family="PT Serif">{cluster}</span>"#);
+    fs::write(&scene, CAPTION.replace("ЖЖ", &span))?;
+    let (explicit_cluster, _) = render_caption(&project, &root.join("explicit-cluster-frames"))?;
+    assert_eq!(
+        combining, explicit_cluster,
+        "use one face for the whole grapheme"
+    );
+    fs::write(&scene, CAPTION)?;
+
+    fs::write(&manifest, format!("[{ARITHMETIC}]"))?;
+    let (exhausted, stderr) = render_caption(&project, &root.join("exhausted-frames"))?;
+    assert!(
+        stderr.contains("missing glyph") && stderr.contains("Ж"),
+        "{stderr}"
+    );
+    assert!(
+        stderr.contains("3..5") && stderr.contains("5..7"),
+        "{stderr}"
+    );
+    assert_eq!(&exhausted[..30 * 120 * 4], &original[..30 * 120 * 4]);
+    assert!(
+        ink_in_rows(&exhausted, 30, 52),
+        "missing-glyph marks should be visible"
+    );
+    assert_ne!(
+        exhausted, original,
+        "uncovered Cyrillic should produce missing-glyph marks"
+    );
+
+    let serif_only = format!("[{SERIF}]");
+    fs::write(&manifest, &serif_only)?;
+    let (substitute, stderr) = render_caption(&project, &root.join("substitute-frames"))?;
+    assert!(
+        stderr.contains("missing font family") && stderr.contains("NCF Arithmetic"),
+        "{stderr}"
+    );
+    assert!(stderr.contains("caption.nothing"), "{stderr}");
+    assert!(!stderr.contains("missing glyph"), "{stderr}");
+    assert!(ink_in_rows(&substitute, 4, 25));
+    assert_ne!(substitute, original);
+    fs::write(&scene, CAPTION.replace("NCF Arithmetic", "PT Serif"))?;
+    let (explicit_serif, _) = render_caption(&project, &root.join("explicit-serif-frames"))?;
+    assert_eq!(substitute, explicit_serif);
+    fs::write(&scene, CAPTION)?;
+
+    editor(&index, &[json!({"op":"save","revision":0})])?;
+    assert_eq!(fs::read(&scene)?, CAPTION.as_bytes());
+    assert_eq!(fs::read(&index)?, TIMELINE.as_bytes());
+    assert_eq!(fs::read(&manifest)?, serif_only.as_bytes());
+    let (reopened, _) = render_caption(&project, &root.join("reopened-frames"))?;
+    assert_eq!(reopened, substitute);
+
+    fs::write(&manifest, both)?;
+    let (recovered, _) = render_caption(&project, &root.join("recovered-frames"))?;
+    assert_eq!(recovered, original);
+    let relocated = root.join("relocated");
+    fs::rename(project, &relocated)?;
+    let (moved, _) = render_caption(&relocated, &root.join("relocated-frames"))?;
+    assert_eq!(moved, original);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn unbound_caption_resolves_an_installed_font() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let scene = dir.path().join("caption.nothing");
+    let source = include_str!("../../../ncf/conformance/fonts/caption.nothing")
+        .replace("NCF Arithmetic", "Helvetica")
+        .replace("AA ЖЖ", "Hello");
+    fs::write(&scene, &source)?;
+    let (pixels, stderr) = render_caption(&scene, &dir.path().join("frames"))?;
+    assert!(!stderr.contains("missing font family"), "{stderr}");
+    assert!(!stderr.contains("missing glyph"), "{stderr}");
+    assert!(pixels.chunks_exact(4).any(|pixel| pixel == [255; 4]));
+
+    fs::write(
+        &scene,
+        source.replace("Helvetica", "Absent NCF Test Family"),
+    )?;
+    let (substitute, stderr) = render_caption(&scene, &dir.path().join("substitute-frames"))?;
+    assert!(
+        stderr.contains("missing font family \"Absent NCF Test Family\""),
+        "{stderr}"
+    );
+    assert!(substitute.chunks_exact(4).any(|pixel| pixel == [255; 4]));
+    Ok(())
+}
+
 fn pixel(rgba: &[u8], [x, y]: [usize; 2]) -> [u8; 4] {
     pixel_at_width(rgba, 48, [x, y])
 }

@@ -29,7 +29,7 @@ pub struct FontBinding {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
-pub struct FontBindings(BTreeMap<String, BTreeMap<u16, FontBinding>>);
+pub struct FontBindings(Option<Vec<(String, u16, FontBinding)>>);
 
 impl FontBindings {
     /// Load the opened project's optional manifest and snapshot each bound font file.
@@ -45,7 +45,7 @@ impl FontBindings {
         };
         let bindings: Vec<AuthoredBinding> = serde_json::from_slice(&bytes)
             .with_context(|| format!("read {}", manifest.display()))?;
-        let mut families = BTreeMap::<_, BTreeMap<_, _>>::new();
+        let mut faces = Vec::new();
         let mut files = BTreeMap::<_, Arc<[u8]>>::new();
         for (index, binding) in bindings.into_iter().enumerate() {
             let location = || format!("{} binding {}", manifest.display(), index + 1);
@@ -64,9 +64,11 @@ impl FontBindings {
                 location(),
                 binding.path
             );
-            let faces = families.entry(binding.family.clone()).or_default();
             ensure!(
-                !faces.contains_key(&binding.weight),
+                !faces
+                    .iter()
+                    .any(|(family, weight, _)| family == &binding.family
+                        && *weight == binding.weight),
                 "{}: duplicate font binding for {:?} at weight {}",
                 location(),
                 binding.family,
@@ -82,19 +84,27 @@ impl FontBindings {
                     file.insert(Arc::from(bytes)).clone()
                 }
             };
-            faces.insert(
+            faces.push((
+                binding.family,
                 binding.weight,
                 FontBinding {
                     path,
                     bytes,
                     face_index: binding.face_index,
                 },
-            );
+            ));
         }
-        Ok(Self(families))
+        Ok(Self(Some(faces)))
+    }
+
+    /// Entries are ordered by the project manifest. An absent manifest uses host fonts.
+    pub fn pinned(&self) -> Option<&[(String, u16, FontBinding)]> {
+        self.0.as_deref()
     }
 
     pub fn get(&self, family: &str, weight: u16) -> Option<&FontBinding> {
-        self.0.get(family)?.get(&weight)
+        self.pinned()?
+            .iter()
+            .find_map(|(name, value, face)| (name == family && *value == weight).then_some(face))
     }
 }

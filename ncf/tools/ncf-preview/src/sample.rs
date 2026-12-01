@@ -231,12 +231,12 @@ impl Sample {
         }
     }
 
-    fn property<T: Clone>(
+    fn property<'a, 'input, T: Clone>(
         &self,
-        owner: Node,
+        owner: Node<'a, 'input>,
         name: &str,
         base: T,
-        parse: impl Fn(&str) -> Result<T>,
+        parse: impl Fn(&str, Node<'a, 'input>) -> Result<T>,
         interpolate: Option<Interpolate<T>>,
         compatible: fn(&T, &T) -> bool,
     ) -> Result<T> {
@@ -280,7 +280,7 @@ impl Sample {
                 let raw = key
                     .attribute("value")
                     .ok_or_else(|| at(key, "missing value"))?;
-                let value = parse(raw).map_err(|e| at(key, format!("{name}: {e}")))?;
+                let value = parse(raw, key).map_err(|e| at(key, format!("{name}: {e}")))?;
                 if let Some(previous) = keys.last()
                     && !matches!(previous.ease, Ease::Hold)
                     && !compatible(&previous.value, &value)
@@ -359,7 +359,7 @@ impl Sample {
             owner,
             name,
             number(base),
-            |key| Ok(number(key)),
+            |key, _| Ok(number(key)),
             Some(|a, b, u| {
                 Ok(lerp(
                     *a.as_ref().map_err(Clone::clone)?,
@@ -395,7 +395,7 @@ impl Sample {
             owner,
             name,
             base,
-            parse,
+            |s, _| parse(s),
             Some(|a, b, u| lerp(*a, *b, u)),
             |_, _| true,
         )
@@ -411,7 +411,7 @@ impl Sample {
             owner,
             name,
             base,
-            parse_color,
+            |s, _| parse_color(s),
             Some(|a, b, u| std::array::from_fn(|i| lerp(a[i], b[i], u))),
             |_, _| true,
         )
@@ -419,6 +419,20 @@ impl Sample {
 
     pub fn string(&self, owner: Node, name: &str, base: &str) -> Result<String> {
         self.discrete(owner, name, base, |s| Ok(s.to_owned()))
+    }
+
+    pub fn sampled_copy<'a, 'input>(
+        &self,
+        owner: Node<'a, 'input>,
+    ) -> Result<Option<(&'a str, Node<'a, 'input>)>> {
+        self.property(
+            owner,
+            "value",
+            owner.attribute("value").map(|value| (value, owner)),
+            |_, key| Ok(key.attribute("value").map(|value| (value, key))),
+            None,
+            |_, _| true,
+        )
     }
 
     pub fn discrete<T: Clone>(
@@ -429,7 +443,7 @@ impl Sample {
         parse: impl Fn(&str) -> Result<T>,
     ) -> Result<T> {
         let base = parse(owner.attribute(name).unwrap_or(default))?;
-        self.property(owner, name, base, parse, None, |_, _| true)
+        self.property(owner, name, base, |s, _| parse(s), None, |_, _| true)
     }
 }
 

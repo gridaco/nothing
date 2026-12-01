@@ -1,10 +1,10 @@
 use crate::{
+    fonts::Fonts,
     graphics,
     graphics::attachment::Host,
     is_scene_path, positive,
     sample::{self, Sample, Time},
     schema,
-    text::Fonts,
 };
 use kurbo::Affine;
 use num_traits::Zero;
@@ -75,6 +75,13 @@ impl Context<'_> {
             eprintln!("{message}");
         }
         Ok(())
+    }
+
+    pub(crate) fn warn(&mut self, node: Node, message: &str) {
+        let message = self.error(node, message);
+        if self.output.reported.insert(message.clone()) {
+            eprintln!("{message}");
+        }
     }
 
     pub(crate) fn report_invalid_geometry(

@@ -51,7 +51,7 @@ attribute	shape group sequence	scale-x scale-y		Local-axis scale factor, default
 attribute	shape group sequence	skew-x		Horizontal shear in degrees after local scale, strictly between -90 and 90. Defaults to zero.
 attribute	shape group sequence	rotate		Rotation in degrees, clockwise in default scene coordinates.
 attribute	text	x y		Horizontal anchor and alphabetic baseline of the first line, default zero per axis.
-attribute	text span	font-family		Family name in the supplied font environment.
+attribute	text span	font-family		One requested family name resolved by the host.
 attribute	text span	font-size		Positive font size in local units.
 attribute	text span	font-weight		Exact integer weight from 1 to 1000.
 attribute	text	text-anchor	start middle end	Align each line relative to x and the base direction.

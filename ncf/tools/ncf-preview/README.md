@@ -20,11 +20,20 @@ Omitting `-o` writes the complete SVG to standard output.
 
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
-The default font environment binds PT Serif weights 400 and 700 to the
-repository's [fixture faces](../../../fixtures/fonts/PT_Serif/).
-To add or override a binding, pass `--font 'Family@400=path/to/font.ttf'`
-for each static face. Glyph outlines in the SVG carry the sampled layout
-to machines with different installed fonts.
+The preview resolves font families from explicit bindings, bundled PT Serif
+400 and 700 faces, and installed fonts. It chooses the nearest available
+weight from bindings for the requested family before looking for that family
+among installed fonts. Coverage fallback tries explicit faces in command-line
+order, then the other bundled faces, then installed faces. An unavailable family
+or unresolved grapheme cluster produces a source diagnostic on stderr and
+rendering continues with an available substitute or a hollow missing-glyph mark.
+
+Pass `--font 'Family@400=path/to/font.ttf'` for each static face. Add
+`--fonts-only` to use exactly the faces supplied on the command line. This
+gives a fixed environment for repeatable rendering or a controlled test.
+With `--fonts-only` and zero bindings, text reports an empty environment.
+Glyph outlines in the SVG carry the sampled layout to machines with different
+installed fonts. [Font contract](../../spec/fonts.md) · [Font cases](../../conformance/fonts/README.md)
 
 ## What to review
 
@@ -72,10 +81,10 @@ with its built-in resvg rasterizer and embeds the composited pixels in the
 standalone SVG. Output detail depends on the sampled viewport dimensions.
 [Backdrop panel](../../conformance/backdrop/panel.nothing) · [Backdrop scopes](../../conformance/backdrop/scopes.nothing)
 
-The text profile shapes horizontal left-to-right printable ASCII with
-tab and LF, using the bound static fonts. It supports held copy, nested
-span styles and solid fills, line wrapping and anchoring. Broader script
-coverage, strokes on text, decoded audio or video, other image paint formats or
+The text profile shapes horizontal left-to-right Unicode text in script runs.
+It supports extended grapheme clusters, held copy, nested span styles and solid
+fills, line wrapping and anchoring. Right-to-left and bidirectional layout,
+explicit variable-font instances, strokes on text, decoded audio or video, other image paint formats or
 geometries, sweep and diamond gradients, and crossing boolean contours are outside the
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.nothing)
 currently reports its sweep gradient.

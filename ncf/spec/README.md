@@ -17,6 +17,7 @@ contents evaluate. A rule marked open identifies a limit of this draft.
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
 | [Attached drawables](attached-drawables.md) | Placement on bounds, a contour or a vertex, host ownership, facing and paint order |
 | [Spatial composition](spatial.md) | Groups, local coordinates, pivots, cameras, mask ownership, and composited opacity                                |
+| [Fonts](fonts.md) | Family and weight requests, host font sources, coverage fallback and reproducible layout |
 | [Text](text.md)                   | Editable copy, styled spans, font input, line layout, and replacement keys                                        |
 | [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
 

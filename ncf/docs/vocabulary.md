@@ -63,7 +63,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `shape`, `group`, `sequence` | `skew-x` |  | Horizontal shear in degrees after local scale, strictly between -90 and 90. Defaults to zero. |
 | `shape`, `group`, `sequence` | `rotate` |  | Rotation in degrees, clockwise in default scene coordinates. |
 | `text` | `x`, `y` |  | Horizontal anchor and alphabetic baseline of the first line, default zero per axis. |
-| `text`, `span` | `font-family` |  | Family name in the supplied font environment. |
+| `text`, `span` | `font-family` |  | One requested family name resolved by the host. |
 | `text`, `span` | `font-size` |  | Positive font size in local units. |
 | `text`, `span` | `font-weight` |  | Exact integer weight from 1 to 1000. |
 | `text` | `text-anchor` | `start`, `middle`, `end` | Align each line relative to x and the base direction. |

@@ -152,7 +152,7 @@ impl Sample {
             owner,
             "points",
             base,
-            points,
+            |s, _| points(s),
             Some(|a, b, u| {
                 a.iter()
                     .zip(b)
@@ -169,7 +169,7 @@ impl Sample {
             owner,
             "d",
             base,
-            PathData::parse,
+            |s, _| PathData::parse(s),
             Some(PathData::interpolate),
             PathData::compatible,
         )

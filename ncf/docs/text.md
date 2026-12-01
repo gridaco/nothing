@@ -4,7 +4,7 @@ Level 1 admits a title with a literal prefix and an editable animated span.
 The designer can change its copy, font metrics or fill while keeping its
 identity across a line break. This study records how production tools
 approach the further case of staggering generated letters, words or lines.
-[Editable text specification](../spec/text.md) · [Property animation](../spec/animation.md)
+[Editable text specification](../spec/text.md) · [Font resolution](../spec/fonts.md) · [Property animation](../spec/animation.md)
 
 ## What the existing tools let an artist do
 
