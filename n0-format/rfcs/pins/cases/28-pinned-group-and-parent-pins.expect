@@ -1,0 +1,17 @@
+at base
+  hud/clock.right == 616
+  hud/clock.top == 24
+  hud/safe.left == 24
+  hud/safe.right == 616
+  hud/safe.bottom == 336
+  tag.left == 24
+  tag.top == 80
+  tag/badge.left == 24
+  tag/badge.top == 80
+  tag/word.center-x == tag/badge.center-x
+  tag.width == 96
+  # the rule is pinned to the canvas: it is not carried, and it is not part of the tag's box
+  tag/rule.left == 24
+  tag/rule.right == 616
+  tag/rule.top == 180
+  diag: hud: every child is pinned to the parent, so its vertical pins move nothing

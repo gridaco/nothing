@@ -1,0 +1,27 @@
+diag: 0/0: vertex and u and v are different locators
+diag: 0/1: along is outside the open contour
+diag: 0/2: vertex is outside the open contour
+diag: 0/3: u="wide" is not a finite number
+diag: 0/4: along="1e999" is not a finite number
+diag: 0/5: orient="reverse" is not a value
+diag: 1/0: the host has no vertices
+diag: 1/1: orient needs along or vertex
+diag: 1/2: orient needs along or vertex
+diag: 2/0: along needs a host with one contour
+diag: 3/0: along needs a host with one contour
+diag: 4/operand1: an operand of a boolean takes no locator
+frame 0: 0/0 origin 40 60             # two locators: neither is used
+frame 0: 0/1 origin 140 140           # the nearest end
+frame 0: 0/2 origin 140 140           # the last vertex
+frame 0: 0/3 origin 40 140            # u is dropped; v still applies
+frame 0: 0/4 origin 40 60
+frame 0: 0/5 origin 130 60            # the bad orient is dropped; along still applies
+frame 0: 0/5 angle 0
+frame 0: 1/0 origin 240 60
+frame 0: 1/1 origin 340 140           # the bounds still place it; nothing turns it
+frame 0: 1/1 angle 0
+frame 0: 1/2 origin 240 60
+frame 0: 2/0 origin 440 100
+frame 0: 3/0 origin 40 220
+frame 0: 3/1 origin 200 260           # bounds cover both subpaths
+frame 0: 4/0 origin 390 310           # bounds of the union: the operand's locator moved nothing

@@ -1,0 +1,15 @@
+at base
+  track.left == 48
+  track.right == 592
+  track.width == 544
+  track.bottom == 320
+  track.top == 312
+  panel.left == 48
+  panel.right == 312
+  panel.top == 40
+  panel.bottom == 288
+  dot.left == 328
+  dot.right == 592
+  dot.height == 248
+  none.width == 0
+  none.left == 400

@@ -1,0 +1,11 @@
+at base
+  big.left == 40
+  big.baseline == 120
+  small.baseline == 120
+  small.left == big.right + 16
+  icon.bottom == 120
+  para.top == big.top
+  para.last-baseline == para.baseline + 28
+  after.top == para.last-baseline + 6
+  after.left == para.left
+  foot.baseline == 180

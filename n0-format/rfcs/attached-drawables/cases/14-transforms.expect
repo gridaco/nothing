@@ -1,0 +1,9 @@
+frame 0: 0/0 origin 14 28
+frame 0: 0/1 origin 14 30             # one more local unit along x: scaled by 2, turned 90
+frame 0: 0/2 angle 111.896            # its own 15 degrees, inside a host scaled (2, 3) and turned 90
+frame 0: 1/0 origin 44 20             # the offset is in the tangent's frame: 4 to the left of travel
+frame 0: 1/0 angle 105                # orient adds to rotate
+frame 0: 1/1 origin 42 22             # the pivot is the drawable's own
+frame 0: 1/1 angle 180
+edit: scale-y="3" rotate="90" -> scale-y="3" rotate="0"
+frame 0: 0/0 origin 16 26

@@ -1,0 +1,8 @@
+viewport 800 450
+frame 0: 0 origin 776 426
+frame 0: 1 origin 400 225
+frame 0: 2 origin 800 450             # halfway round the canvas edge
+viewport 400 400
+frame 0: 0 origin 376 376
+frame 0: 1 origin 200 200
+frame 0: 2 origin 400 400

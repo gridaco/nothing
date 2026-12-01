@@ -1,0 +1,16 @@
+<!-- An empty group and a placement of sound have nothing to measure. They take no part in the box
+     of the group around them, so the lockup is still exactly as wide as its mark. -->
+<scene width="640" height="200" background="#F4F1EAFF" frame-rate="24">
+  <group id="lockup" right="24" top="24">
+    <shape id="mark">
+      <rect width="64" height="64" corner-radius="16"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <group id="later"/>
+    <sequence id="voice" href="./voice.wav" begin="2s" dur="3s" source-start="10s"/>
+  </group>
+  <shape id="note" right="lockup.left 8" top="24">
+    <rect width="10" height="10"/>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+</scene>

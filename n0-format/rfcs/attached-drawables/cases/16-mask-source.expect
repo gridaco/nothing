@@ -1,0 +1,5 @@
+# Arithmetic metrics at 80 units: REVEAL is 288 wide, 64 above the baseline to 16 below.
+frame 0: 0/mask origin 204 206        # the middle of the word's box
+frame 0: 1/0/mask origin 600 140      # the card's bottom-right corner, through the group
+edit: >REVEAL< -> >GO<
+frame 0: 0/mask origin 108 206        # shorter copy: the iris re-centers

@@ -1,0 +1,13 @@
+<!-- A group without a size hugs its children. Pin the group and the cluster moves as one. -->
+<scene width="640" height="360" background="#F4F1EAFF">
+  <group id="lockup" center-x="0" center-y="0">
+    <shape id="mark">
+      <rect width="64" height="64" corner-radius="16"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape id="name" left="mark.right 16" center-y="mark">
+      <text font-family="PT Serif" font-size="48">n0a</text>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

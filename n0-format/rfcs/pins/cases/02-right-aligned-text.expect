@@ -1,0 +1,11 @@
+at base
+  title.right == 592
+  title.top == 40
+  title.last-baseline == title.baseline + 48
+  tag.right == 592
+  tag.bottom == 320
+  tag.left == 496
+  mono: title.width == 288
+  mono: title.left == 304
+  mono: title.baseline == 72
+  mono: title.bottom == 128

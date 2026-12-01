@@ -1,0 +1,25 @@
+<!-- An attached shape is a host too. The bar faces the line it ends; the disc is on the bar's end;
+     the dot is on the disc's contour. Each inherits everything above it. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape>
+    <polyline points="100,300 100,100">
+      <animate attributeName="points" fill="freeze">
+        <key frame="12" value="100,300 100,100" ease="spline" keySplines="0.4 0 0.2 1"/>
+        <key frame="48" value="100,300 420,180"/>
+      </animate>
+    </polyline>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="1" orient="auto">
+      <rect x="0" y="-10" width="80" height="20" corner-radius="6"/>
+      <fill><paint><solid color="#4F8BFFFF"/></paint></fill>
+      <shape u="1" v="0.5">
+        <circle r="26"/>
+        <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+        <shape along="0.25">
+          <circle r="7"/>
+          <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+        </shape>
+      </shape>
+    </shape>
+  </shape>
+</scene>

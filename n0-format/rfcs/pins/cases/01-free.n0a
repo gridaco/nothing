@@ -1,0 +1,15 @@
+<!-- No pins: every box sits where its own coordinates put it. This is Level 1 unchanged. -->
+<scene width="320" height="180" background="#F4F1EAFF">
+  <shape id="a">
+    <rect x="8" y="8" width="48" height="32"/>
+    <fill><paint><solid color="#3366FFFF"/></paint></fill>
+  </shape>
+  <shape id="b" translate-x="100" translate-y="20">
+    <rect x="8" y="8" width="48" height="32"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+  <shape id="t">
+    <text x="160" y="120" text-anchor="middle" font-family="PT Serif" font-size="20">Hello</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+</scene>

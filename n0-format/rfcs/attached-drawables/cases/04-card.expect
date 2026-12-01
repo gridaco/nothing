@@ -1,0 +1,7 @@
+frame 0: 0/1 origin 340 70            # the badge on the top-right corner
+frame 44: 0/1 origin 520 70
+frame 44: 0/1/0 origin 520 70         # its numeral, attached to the badge
+frame 0: 0/2 origin 318 180           # 22 and 20 inside the bottom-right corner
+frame 44: 0/2 origin 498 270
+frame 44: 0/3 origin 320 290          # the middle of the bottom edge
+frame 44: 0/0 origin 142 116          # the title has no locator: it stays at the card's origin

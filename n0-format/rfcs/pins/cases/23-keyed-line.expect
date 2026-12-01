@@ -1,0 +1,21 @@
+viewport 640x160
+at frame 0
+  track.left == 40
+  track.right == 600
+  played.width == 0
+  knob.center-x == 40
+  label.center-x == 40
+at frame 12
+  played.left == 40
+  played.right == 180
+  knob.center-x == 180
+  label.center-x == knob.center-x
+at frame 48
+  played.right == 600
+  knob.center-x == 600
+viewport 320x160
+at frame 12
+  played.right == 100
+  knob.center-x == 100
+at frame 24
+  knob.center-x == scene.width / 2

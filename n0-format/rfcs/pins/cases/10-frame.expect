@@ -1,0 +1,19 @@
+at frame 0
+  card.left == 40
+  card.top == 40
+  card.right == 280
+  card/bg.width == 240
+  card/bg.height == 160
+  card/title.left == 60
+  card/title.top == 56
+  card/close.right == 264
+  card/rule.width == 200
+  card/rule.bottom == 180
+at frame 12
+  card.width == 360
+  card/close.right == 384
+  card/rule.width == 320
+  card/title.left == 60
+at frame 24
+  card.width == 480
+  card/close.right == 504

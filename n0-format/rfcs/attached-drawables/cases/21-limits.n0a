@@ -1,0 +1,104 @@
+<!-- Hosts at their limits. A report is about a sample: the first polyline loses two points at frame 10,
+     and only then is vertex 3 outside it. A host of one point gives that point. A value that cannot be
+     placed, a point list or path the draft rejects, and what is written inside an operand are reported. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="40" translate-y="40">
+    <polyline points="0,0 100,0 100,60 200,60">
+      <animate attributeName="points" fill="freeze">
+        <key frame="0" value="0,0 100,0 100,60 200,60" ease="hold"/>
+        <key frame="10" value="0,0 100,0"/>
+      </animate>
+    </polyline>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="3">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape>
+    <polyline points="320,60"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0.5">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape vertex="0" orient="auto">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape u="1" v="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape>
+    <polyline points="400,60 400,60"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0.5" orient="auto">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="40" translate-y="160">
+    <rect width="100" height="40"/>
+    <fill><paint><solid color="#1E2430FF"/></paint></fill>
+    <shape u="1e308" v="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="200" translate-y="160">
+    <polyline points="0,0 1e999,5"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="300" translate-y="160">
+    <path d="M 0"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0.5">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="400" translate-y="160">
+    <path d="M 0 0 L 40 0 L 40 40 Z L 80 80"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0.5">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape u="1" v="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="40" translate-y="260">
+    <boolean type="union">
+      <shape>
+        <rect width="40" height="40"/>
+        <shape u="1"><circle r="30"/></shape>
+      </shape>
+      <shape translate-x="20"><rect width="40" height="40"/></shape>
+    </boolean>
+    <fill><paint><solid color="#1E2430FF"/></paint></fill>
+    <shape u="1" v="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="200" translate-y="260">
+    <rect width="0" height="50"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape u="1" v="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape along="0.25">
+      <circle r="5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

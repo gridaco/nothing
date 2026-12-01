@@ -1,0 +1,11 @@
+frame 0: 0/0 origin 600 330           # the canvas corner, moved by the group
+frame 0: 0/1/0 origin 280 150         # through two groups to the canvas
+frame 0: 1/0 origin 300 100
+frame 0: 1/1/0 origin 300 100         # the same place inside a group
+frame 0: 1/2/0 origin 100 300         # the group turns its content about its own origin
+frame 0: 1/3 origin 110 200           # a group can itself be attached: the card's bottom-left, 10 in
+frame 0: 1/3/0 origin 110 220
+frame 0: 1/3/1 origin 310 200         # u from the card, on the group's row: the row's own place adds
+frame 0: 1/3/2 origin 310 300         # both axes from the card, and the group's place still adds
+edit: <group rotate="90"> -> <group>
+frame 0: 1/2/0 origin 300 100

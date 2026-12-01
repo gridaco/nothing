@@ -1,0 +1,6 @@
+at base
+  lockup.right == 616
+  lockup.width == 64
+  lockup/mark.left == 552
+  note.right == 544
+  diag: voice: './voice.wav' has no intrinsic size in this prototype

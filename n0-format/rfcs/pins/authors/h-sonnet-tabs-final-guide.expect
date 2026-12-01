@@ -1,0 +1,42 @@
+at frame 0
+  tab1.left == 48
+  tab1.baseline == 96
+  tab2.left == tab1.right + 32
+  tab3.left == tab2.right + 32
+  tab2.baseline == 96
+  tab3.baseline == 96
+  mark.left == tab1.left
+  mark.right == tab1.right
+  mark.top == tab1.bottom + 6
+  mark.height == 4
+  card.left == 48
+  card.right == 912
+  card.top == 140
+  card.bottom == 492
+  card/bg.left == card.left
+  card/bg.right == card.right
+  card/bg.top == card.top
+  card/bg.bottom == card.bottom
+  card/status.left == 72
+  card/status.top == 164
+  card/chip.left == card/status.right + 16
+  card/chip/word.baseline == card/status.baseline
+  card/chip/plate.left == card/chip/word.left - 12
+  card/chip/plate.right == card/chip/word.right + 12
+  card/chip/plate.top == card/chip/word.top - 4
+  card/chip/plate.bottom == card/chip/word.bottom + 4
+  card/version.right == 888
+  card/version.bottom == 468
+at frame 6
+  mark.left == (tab1.left + tab2.left) / 2
+  mark.right == (tab1.right + tab2.right) / 2
+at frame 18
+  mark.left == tab2.left
+  mark.right == tab2.right
+at frame 30
+  mark.left == (tab2.left + tab3.left) / 2
+  mark.right == (tab2.right + tab3.right) / 2
+at frame 36
+  mark.left == tab3.left
+  mark.right == tab3.right
+  mark.top == tab1.bottom + 6

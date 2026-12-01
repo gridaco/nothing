@@ -1,0 +1,88 @@
+# Precedents for pins
+
+This study supports the [pin proposal](spec.md). It compares thirteen systems on one authoring task and records what each stores, what it can refer to, how it resolves, and what happens when layout and animation meet. Each claim is marked **read** when it was checked at the linked source on December 1, 2026, and **memory** when it was not.
+
+## The task
+
+A title sits against the right edge of the canvas. A badge follows it. Then four things happen: the title's copy changes, the title spins in, the badge slides up on its own, and the canvas is delivered at another size. What does the author write once? What does the file store? Who moves?
+
+| System | What the source stores | What a thing can be attached to | How it resolves | Does layout read a transform? | Layout and animation on one property |
+| --- | --- | --- | --- | --- | --- |
+| SVG `text-anchor` | A point and `start`, `middle` or `end`. Size is never authored. | Nothing. The point is in the text's own coordinates. | A shift of each line by its advance, after layout. | No concept. | `x` animates. The anchor value is discrete. |
+| CSS anchor positioning | `anchor-name` on the target. `anchor()` inside inset properties, `anchor-size()`, `position-area`. | Any element laid out strictly before, in the same containing block chain. | At computed-value time, anchors first. | The draft says yes in one section and no in an open issue. | `anchor()` computes to a length, so transitions work. |
+| Rive | Layout style (Yoga) and a separate transform. The solved box is derived. | Layout: the parent only. Constraints: any object. | Yoga. Constraints run after transforms. | No. `world = parent · T(layout) · T(x, y) · pivot · R · S`. | No conflict. The transform is an offset on the solved slot. |
+| Unity uGUI | `anchorMin`, `anchorMax`, `anchoredPosition`, `sizeDelta`, `pivot`. | The parent rect only. | Direct arithmetic. Layout groups overwrite. | No. Rotation and scale act about the pivot afterwards. | A layout group resets driven fields at the end of the frame. |
+| Godot Control | Four anchors as fractions and four offsets. `position` and `size` are derived and not serialized. | The parent Control or the viewport. | `edge = offset + anchor × parent size`, then a minimum-size clamp. | No. | A container overwrites position and size and resets rotation and scale. Godot 4.7 adds a separate offset transform that survives. |
+| Figma constraints | `x`, `y`, `width`, `height` and a constraint enum, side by side. | The containing frame only. Groups are skipped. | One pass, top down, when the frame is resized. | Not documented. | No animation. |
+| Qt Quick anchors | Anchor lines and margins. Mixing them with `x` or `width` is undefined. | The parent or a sibling. | Direct propagation. | No, by the one documented example. | `AnchorChanges` inside a state, tweened by `AnchorAnimation`. |
+| Android ConstraintLayout | Constraints only, one per side, plus bias, chains, guidelines and barriers. | The parent or any sibling in the layout. | A numeric solver with fast paths. | No. `translationX` is "added post-layout". | `MotionLayout` interpolates between two solved constraint sets. |
+| Apple Auto Layout | Constraints only: `a = m × b + c` with priorities and inequalities. | Any view in the hierarchy. | A simultaneous linear solve. | No, since iOS 8. | Change a constant, then animate the layout pass. |
+| Blender | Object origin, parent with a hidden inverse matrix, and an ordered constraint stack with influence. | Any object. | A dependency graph. | Constraints are transforms. | Influence and targets are keyable. |
+| After Effects | Anchor point, position, scale, rotation, and a parent link. | One parent layer. | Matrix composition. | The same thing. | Every transform property keys. |
+| Grida layout draft | Proposed: anchors with flex and grid, in four levels. | Level 1 the parent. Level 4 any node. | Not specified. | Not specified. | Not specified. |
+| N4 `<text-anchor>` | A sibling's name and one of two measured points. The attached layer's `position` becomes an offset. | A sibling text with a fixed local layout. | Once per accepted revision. | The target may not have one. | The target may not animate. |
+
+## What each one teaches
+
+**SVG `text-anchor`.** The author picks which point of the text meets the coordinate. Extent comes from glyph advances and anchoring is a shift applied per line after layout. N0A already adopts this for the lines of a text block. It is the smallest model of "which line of mine is placed", and it has no way to name another object. *Read:* [MDN text-anchor](https://developer.mozilla.org/en-US/docs/Web/SVG/Reference/Attribute/text-anchor), [SVG 2 text layout](https://svgwg.org/svg2-draft/text.html).
+
+**CSS anchor positioning.** The geometric core is small: name an anchor, then use `anchor(name side)` inside `left`, `right`, `top` or `bottom`, and the function resolves to the inset that aligns the two edges. A `right` inset built from an anchor's `left` side plus 12 pixels leaves a 12-pixel gap, so adjacency reads as a positive number on either side. A side may be a percentage. Cycles cannot be written, because an anchor must be "laid out strictly before" the box that uses it. The cost of that rule is that paint order and layout order are tied together for positioned siblings. Most of the specification is something else: fallback positions that are tried on overflow, visibility rules, remembered scroll offsets, and implicit anchors for popovers. Those respond to a viewer scrolling and resizing a page. A scene sampled at a time has none of them. On transforms the draft disagrees with itself: section 2 says the anchor's box includes transforms as a bounding rectangle, and an open issue in section 3.3 says anchor positioning "doesn't pay attention to them normally". *Read:* [MDN anchor()](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Values/anchor), [CSS Anchor Positioning 1](https://drafts.csswg.org/css-anchor-position-1/). *Memory:* what shipped browsers do with a transformed anchor.
+
+**Rive.** Rive keeps the two things apart. Yoga solves a box from style. The node's x, y, rotation and scale are then applied on top of that box about a pivot stated as a share of it, and Yoga never sees them. The documentation calls keying a transform on a layout child "breaking out of a Layout". The same split lets an entrance animation run on one item without the row reflowing. Rive also has a history-dependent layout tween (from the current box to the newly solved one), which a seekable scene cannot have. Its constraints can target any object, and they run after transforms as modifiers of the result. *Read:* [Rive layout](https://rive.app/docs/runtimes/layout), [layouts overview](https://rive.app/docs/editor/layouts/layouts-overview), [constraints](https://rive.app/docs/editor/constraints/constraints-overview), and `src/layout_component.cpp` in rive-runtime.
+
+**Unity uGUI.** A rectangle is stored without duplication, as fractions of the parent plus offsets. The price is that the meaning of two fields depends on the others: "If the anchors are together, sizeDelta is the same as size", and with separated anchors it is a difference from the parent. The inspector relabels the same fields as Pos X and Width or as Left and Right. A layout group "drives" child fields, which are then read-only and reset each frame. Only the parent can be referenced. *Read:* [Basic layout](https://docs.unity3d.com/Packages/com.unity.ugui@2.0/manual/UIBasicLayout.html), `RectTransform.bindings.cs`. *Derived:* the rectangle formula, from the documented offset formulas.
+
+**Godot Control.** Both edges of every axis are always pinned to a fraction of the parent, so size is always derived and nothing is stored twice. Intrinsic size enters through a minimum-size clamp, and a grow direction says which way the box extends when the minimum is larger. That is the same question a single pin answers here. Containers take over position and size and reset rotation and scale. Godot 4.7 adds `offset_transform_*`, a visual transform that containers leave alone, which is Rive's split arrived at later. *Read:* [Size and anchors](https://docs.godotengine.org/en/stable/tutorials/ui/size_and_anchors.html), `scene/gui/control.cpp`.
+
+**Figma constraints.** The file holds the result (`x`, `y`, `width`, `height`) and a rule for updating the result when the frame resizes. The constraint is not the authority for position. It is applied by `resize()` and skipped by `resizeWithoutConstraints()`. This is the duplication the brief for this study names: two facts about one position, kept consistent by the editor. Two details are worth keeping. Constraints refer to the nearest frame and skip groups, and a group's bounds come from its children. The five horizontal values (left, right, center, left and right, scale) are exactly five combinations of edge pins, a center pin and percentage lines. *Read:* [Constraints](https://developers.figma.com/docs/plugins/api/Constraints/), [node properties](https://developers.figma.com/docs/rest-api/file-node-types/), [help article](https://help.figma.com/hc/en-us/articles/360039957734). *Not documented:* how constraints treat a rotated layer.
+
+**Qt Quick anchors.** Seven lines per item (`left`, `horizontalCenter`, `right`, `top`, `verticalCenter`, `baseline`, `bottom`), each attachable to a line of the parent or a sibling, with a margin on the same side. "For performance reasons, you can only anchor an item to its siblings and direct parent." This is the smallest useful graph: every reference stays in one coordinate space. Two gaps in it matter for a file format. Mixing anchors with explicit coordinates is undefined, and a loop is a runtime warning. *Read:* [Positioning with anchors](https://doc.qt.io/qt-6/qtquick-positioning-anchors.html). *Memory:* the loop warning and the propagation mechanism.
+
+**Android ConstraintLayout.** One constraint per side makes over-constraint unrepresentable. Opposing constraints on a view with its own size centre it, with a bias. A size of `0dp` takes the space between them. A barrier is the furthest edge of several views. `translationX` is "added post-layout". The documentation says "you cannot have a circular dependency in constraints" and does not say what happens if you do. *Read:* [ConstraintLayout guide](https://developer.android.com/develop/ui/views/layout/constraint-layout), [reference](https://developer.android.com/reference/androidx/constraintlayout/widget/ConstraintLayout), [MotionLayout](https://developer.android.com/develop/ui/views/animations/motionlayout).
+
+**Apple Auto Layout.** General linear equations with priorities and inequalities buy expressiveness and two silent failure classes. An unsatisfiable set is broken by the engine at run time. An ambiguous set makes the engine choose "one of the possible solutions" without a warning. A format that must give one answer for every file should not adopt relations it cannot always satisfy. *Read:* [Auto Layout Guide](https://developer.apple.com/library/archive/documentation/UserExperience/Conceptual/AutolayoutPG/), [UIView transform](https://developer.apple.com/documentation/uikit/uiview/transform).
+
+**Blender and After Effects.** Both attach objects through the transform graph. Blender adds an ordered constraint stack with an influence factor, and hides a compensating matrix when you parent. After Effects ties a text layer's origin to its paragraph alignment, so changing alignment moves the text. In 3D the analogue of a pin is a Copy Location constraint on one axis with an offset. A box becomes three intervals and the rest of this model is unchanged, because it never reasons about more than one axis at a time. *Read:* [Blender constraints](https://docs.blender.org/manual/en/latest/animation/constraints/introduction.html), [parenting](https://docs.blender.org/manual/en/latest/scene_layout/object/editing/parent.html). *Memory:* After Effects, whose help pages refuse automated reading.
+
+**The earlier Grida layout draft.** It argues for anchors as the base of a combined anchor, flex and grid model, names the Figma duplication ("the schema does not contain 'right is 10' but rather the current state x"), and stages sibling anchors as the last of four levels. It specifies no syntax, no resolution order and no rule for transforms. This proposal is a concrete answer to its levels 1, 2 and 4, and argues below that level 3 can wait. *Read:* [`docs/wg/feat-layout/index.md`](../../../docs/wg/feat-layout/index.md).
+
+**N4 today.** N4 already needed this once. `<text-anchor target="Major" point="last-line-right-baseline"/>` attaches a group to a measured point of a sibling text, and the group's `position` becomes an offset from it. The engine requires the target to have "a fixed local layout" and says to "place shared motion on its parent". Positions resolve once per revision and round to whole pixels. RFC 0012 separately records that "centring a text needs an alignment property of its own" and allows a pivot as a share of the box. *Read:* in the N4 repository (gridaco/n4), `engine/src/graphics/text_layout.rs`, `wg/rfcs/0012-authoring-model.md` and `examples/kinetic-headline/version.xml`.
+
+## What they agree on
+
+1. **Layout works on boxes that have not been transformed.** Rive, Unity, Godot, Android and Apple resolve layout first and apply rotation and scale afterwards about a pivot. Qt's one documented example agrees. Only CSS anchor positioning attempts to read a transform, and its own draft is undecided. Godot's 4.7 offset transform and Rive's design show where systems end up when animation matters.
+2. **The systems that never fail restrict what can be referenced and evaluate directly.** Parent only (Figma, Unity, Godot), parent or sibling (Qt), or laid out before (CSS). The systems that accept general relations need a solver and document cases with no answer or several.
+3. **Storing a result beside its cause creates an authority problem.** Figma stores both. Unity avoids it and pays with fields that change meaning. Godot derives position and size and then has to define what writing them means.
+4. **A text's extent is its advance, and which point is placed is a separate choice.** SVG and After Effects both show that the choice has to be explicit.
+
+## The same relation, written in each
+
+An importer needs these. Each row is one statement elsewhere and the pin that says the same thing.
+
+| Elsewhere | As a pin |
+| --- | --- |
+| Figma `LEFT`, `RIGHT`, `CENTER` | `left="g"`, `right="g"`, `center-x="g"`, with g read from the resolved geometry |
+| Figma `LEFT_RIGHT` | `left="g" right="h"` and no width |
+| Figma `SCALE` | `left="parent.a%" right="parent.b%"` and no width |
+| Unity: anchors together at fraction a, pivot 0, `anchoredPosition.x = d` | `left="parent.A% d"`. A pivot of 0.5 or 1 is a `center-x` or `right` pin. Other pivots have no spelling. |
+| Godot: `anchor_left = a`, `offset_left = d`, `anchor_right = b`, `offset_right = e` | `left="parent.A% d" right="parent.B% −e"` |
+| CSS: `left: calc(anchor(--t right) + 12px)` | `left="t.right 12"` |
+| CSS: `justify-self: anchor-center` | `center-x="t"` |
+| Qt: `anchors.left: t.right; anchors.leftMargin: 12` | `left="t.right 12"` |
+| Android: `layout_constraintStart_toEndOf="@id/t"` with `layout_marginStart="12dp"` | `left="t.right 12"` |
+| Android: opposing constraints on a view with its own size | `left="a.right" right="b.left"` |
+| N4: `<text-anchor target="t" point="last-line-right-baseline"/>` with `position="34 0"` | `left="t.right 34" baseline="t"`, for a one-line target |
+
+[Case 25](cases/25-figma-constraints.n0a) runs the five Figma rows against a frame whose width is keyed. [Case 19](cases/19-n4-numeral.n0a) runs the N4 row.
+
+## Where they disagree, and what this proposal takes
+
+| Question | The precedents | Taken here |
+| --- | --- | --- |
+| Two opposing edges on something with its own size | CSS keeps the start edge. Android centers it. Qt, Figma, Unity and Godot resize it. | Resize when the size is omitted. Otherwise center. Both are stated in the source, so neither is a conflict. |
+| A reference that does not resolve | CSS treats the declaration as invalid. Qt warns. Android draws at the origin. N4 rejects the revision. | The pin is ignored and reported. Everything else resolves. |
+| A cycle | CSS cannot express one. Qt warns at run time. Android and Blender forbid or lag. | Every pin on the cycle is ignored, so the answer does not depend on which was read first. |
+| Paint order and layout order | CSS ties them for positioned siblings. The others do not. | Independent. A plate can precede the label it fits. |
+| A group that only groups | Figma constraints skip it. CSS skips ancestors that are not positioned, and makes a positioned one the containing block whatever its size. Rive groups "do not participate". | A group without a size is never the parent, pinned or not. The first design followed CSS here, and a pinned group with no size collapsed the children that were pinned to it. |
+| What moves when a group is pinned | CSS moves every descendant with its containing block. Figma has no pin on a group. | The children the group carries. A child pinned to the parent stays with the parent. |
+| Layout change over time | Rive tweens from the previous box. MotionLayout blends two solved states by a progress value. | No history. Layout is a function of the sampled values, and an author keys those values. A key on a pin is itself a pin, so one pin can blend between two references, which is MotionLayout's idea applied to a single line. |

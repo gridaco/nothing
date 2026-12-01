@@ -1,0 +1,33 @@
+<!-- The locator comes first, then the drawable's own transform, then its ancestors'.
+     The first host uses the numbers of the draft's spatial chapter: pivot (4, 6), scale (2, 3),
+     rotation 90, translation (10, 20) maps local (5, 6) to (14, 28). -->
+<scene frame-rate="24" width="64" height="48" background="#101216FF">
+  <shape pivot-x="4" pivot-y="6" scale-x="2" scale-y="3" rotate="90" translate-x="10" translate-y="20">
+    <rect width="10" height="12"/>
+    <fill><paint><solid color="#1E2430FF"/></paint></fill>
+    <shape u="0.5" v="0.5">
+      <circle r="0.5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape u="0.5" v="0.5" translate-x="1">
+      <circle r="0.5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+    <shape u="0.5" v="0.5" rotate="15" scale-x="0.1" scale-y="0.1">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="40" translate-y="10">
+    <line x1="0" y1="0" x2="0" y2="20"/>
+    <stroke stroke-width="0.5"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0.5" orient="auto" translate-y="-4" rotate="15">
+      <circle r="0.5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape along="0.5" orient="auto" pivot-x="2" rotate="90">
+      <circle r="0.5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

@@ -1,0 +1,20 @@
+<scene width="1280" height="720" background="#101820FF">
+  <shape id="headline" center-x="0" top="200">
+    <text font-family="PT Serif" font-size="72" font-weight="700">Launch day</text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+  <group id="tag" left="headline.right 24" center-y="headline">
+    <shape id="plate" left="label.left -16" right="label.right -16" top="label.top -8" bottom="label.bottom -8">
+      <rect corner-radius="999"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape id="label">
+      <text font-family="PT Serif" font-size="24" font-weight="700">NEW</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+  </group>
+  <shape id="rule" left="headline" right="headline" top="headline.bottom 12">
+    <rect height="2"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+</scene>

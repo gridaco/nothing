@@ -24,7 +24,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/n0a.md)
 - [ ] Multi-contour alignment, per-side widths and variable-width profiles.
 - [ ] Fill rules for compound and self-intersecting paths (nonzero and even-odd).
 - [ ] Alternate ordering of fill and stroke beyond fill-first compositing.
-- [ ] Path markers at the start, intermediate vertices, and end of a path.
+- [ ] Path markers at the start, intermediate vertices, and end of a path. [Attached drawables](rfcs/attached-drawables/README.md) proposes them as drawables written inside the path's shape.
 - [ ] Tiled pattern paint.
 - [ ] User-authored shader paint across primitives.
 
@@ -35,6 +35,16 @@ Open topics for the canonical draft. [Current vocabulary](spec/n0a.md)
 - [ ] Layer blend modes and pass-through groups. The draft defines isolated groups and blending within a paint stack.
 - [x] Ordered source filters with editable Gaussian blur, alpha drop and inner shadows, and independent outer and inset box shadows. [Effects](spec/filters.md)
 - [ ] RGB grading and backdrop effects. Define backdrop inputs and their interaction with group isolation.
+
+## Layout
+
+- [ ] **Review attached drawables.** A drawable written inside a shape sits on a point of its host's geometry. Eleven calls were made while writing the chapter, among them that groups pass through and that position against the geometry element sets paint order. [RFC](rfcs/attached-drawables/README.md) · [Decisions for review](rfcs/attached-drawables/README.md#decisions-for-review) · [gridaco/nothing#146](https://github.com/gridaco/nothing/issues/146)
+- [ ] **Size from a host.** A plate behind a word and an underline as wide as it need two points of the host, and a locator gives one. [Outside the chapter](rfcs/attached-drawables/spec.md#outside-this-chapter) · [Pins, deferred](rfcs/pins/README.md) · [gridaco/nothing#147](https://github.com/gridaco/nothing/issues/147)
+- [ ] **Words that run without nesting.** Chained attachments carry a transform or an opacity down the chain.
+- [ ] **Upright attachment.** Following a point without taking the host's rotation would let one key on a host spin an orbit.
+- [ ] **The end of a text's last line.** A unit after a wrapped number needs it. Only the first baseline is reachable, as the shape's origin.
+- [ ] **The font table for ascent and descent.** A text's box uses them, and the draft does not say which table gives them.
+- [ ] **The resolver in `n0a-preview`.** Run it against the RFC's [cases](rfcs/attached-drawables/cases/) and expectation files unchanged, with the arithmetic text measurer for the exact numbers.
 
 ## Animation
 

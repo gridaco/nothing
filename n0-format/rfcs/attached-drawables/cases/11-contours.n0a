@@ -1,0 +1,108 @@
+<!-- Where each geometry's contour starts and which way it runs: the directions a stroke's trim uses.
+     Every arrow faces the way the contour leaves its point. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="40" translate-y="40">
+    <rect width="100" height="60"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape along="0.15625" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape along="0.3125" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape along="0.5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape along="1.25" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+    <shape along="-0.5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="200" translate-y="40">
+    <rect width="100" height="60" corner-radius="20"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape along="0.105" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="400" translate-y="80">
+    <circle r="40"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape along="0.25" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape along="0.5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="540" translate-y="80">
+    <ellipse rx="60" ry="30"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape along="0.5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="40" translate-y="160">
+    <line x1="0" y1="0" x2="60" y2="80"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0.5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="160" translate-y="160">
+    <polygon points="0,0 80,0 0,60"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0.75" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape along="0.875" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="300" translate-y="160">
+    <path d="M 0 0 L 80 0 L 80 60 Z"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0.6666667" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="440" translate-y="160">
+    <path d="M 0 0 L 80 0 L 80 60 L 0 0"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="1.25" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

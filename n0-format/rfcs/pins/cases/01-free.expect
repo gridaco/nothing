@@ -1,0 +1,14 @@
+at base
+  a.left == 8
+  a.top == 8
+  a.width == 48
+  # translate moves the picture and leaves the box in place
+  b.left == 8
+  b.top == 8
+  b.painted-left == 108
+  b.painted-top == 28
+  t.center-x == 160
+  t.baseline == 120
+  mono: t.width == 60
+  mono: t.top == 104
+  mono: t.bottom == 124

@@ -1,0 +1,5 @@
+frame 0: 0/0 origin 550 180           # the rightmost point, where a trim starts
+frame 36: 0/0 origin 90 180           # half a lap, whatever the radius is
+frame 0: 0/3 origin 90 180
+frame 36: 0/3 origin 550 180          # 1.0 wraps to the start
+frame 36: 0/0/0 origin 90 180         # the letter rides its disc

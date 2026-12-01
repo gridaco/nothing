@@ -1,0 +1,15 @@
+<!-- Connect one drawable to the next. Each word follows the one before it and shares its baseline. -->
+<scene width="960" height="240" background="#16130FFF">
+  <shape id="w1">
+    <text x="48" y="150" font-family="PT Serif" font-weight="700" font-size="96">MAKE</text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+  <shape id="w2" left="w1.right 24" baseline="w1">
+    <text font-family="PT Serif" font-size="40">it</text>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+  <shape id="w3" left="w2.right 24" baseline="w1">
+    <text font-family="PT Serif" font-weight="700" font-size="96">MOVE</text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+</scene>

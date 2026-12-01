@@ -1,0 +1,19 @@
+<!-- Text with no inline-size takes its slot's width and wraps to it. text-anchor still aligns the lines. -->
+<scene width="640" height="360" background="#F4F1EAFF">
+  <shape id="l" left="40" right="40" top="32">
+    <text text-anchor="start" font-family="PT Serif" font-size="20">start: lines begin at the slot's left edge</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="m" left="40" right="40" top="l.bottom 16">
+    <text text-anchor="middle" font-family="PT Serif" font-size="20">middle: lines are centered in the slot</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="r" left="40" right="40" top="m.bottom 16">
+    <text text-anchor="end" font-family="PT Serif" font-size="20">end: lines finish at the slot's right edge</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="narrow" left="parent.50% 20" right="40" top="r.bottom 24">
+    <text text-anchor="middle" font-family="PT Serif" font-size="20" line-height="26">a narrower slot wraps the same copy onto more lines</text>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+</scene>

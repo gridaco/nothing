@@ -1,0 +1,20 @@
+<!-- Layout is sampled like any other value. A held copy change and a keyed gap both move
+     everything pinned downstream, at any frame you seek to. -->
+<scene width="960" height="240" background="#F4F1EAFF" frame-rate="24">
+  <shape id="count" right="48">
+    <text y="150" text-anchor="end" font-family="PT Serif" font-weight="700" font-size="96">9<animate attributeName="value" fill="freeze"><key frame="0" value="9" ease="hold"/><key frame="12" value="10"/></animate></text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="unit" right="count.left 16" baseline="count">
+    <text font-family="PT Serif" font-size="40">items</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+    <animate attributeName="right" fill="freeze">
+      <key frame="12" value="16" ease="linear"/>
+      <key frame="24" value="40"/>
+    </animate>
+  </shape>
+  <shape id="bar" left="48" right="unit.left 24" center-y="unit">
+    <rect height="6" corner-radius="3"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+</scene>

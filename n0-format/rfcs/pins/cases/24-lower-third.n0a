@@ -1,0 +1,83 @@
+<!-- Everything here is placed by a relation. The plate fits the two lines of copy, the accent bar
+     fits the plate, and the whole lower third hangs from the bottom-left corner. At frame 60 the
+     copy changes and the plate follows. The entrances are transforms, which layout never reads. -->
+<scene width="1280" height="720" background="#101820FF" frame-rate="24">
+  <shape id="show" left="64" center-y="live">
+    <text font-family="PT Serif" font-weight="700" font-size="20">N0A WEEKLY</text>
+    <fill><paint><solid color="#9FB3C8FF"/></paint></fill>
+  </shape>
+
+  <group id="live" right="64" top="56">
+    <shape id="chip" left="dot -14" right="word -16" top="word -6" bottom="word -6">
+      <rect corner-radius="18"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape id="dot" right="word.left 10" center-y="word">
+      <circle r="5"/>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      <animate attributeName="opacity" repeatCount="5">
+        <key frame="0" value="1" ease="linear"/>
+        <key frame="12" value="0.2" ease="linear"/>
+        <key frame="24" value="1"/>
+      </animate>
+    </shape>
+    <shape id="word">
+      <text font-family="PT Serif" font-weight="700" font-size="20">LIVE</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+  </group>
+
+  <group id="third" left="64" bottom="112">
+    <shape id="plate" left="bar" right="copy -32" top="copy -20" bottom="copy -20" pivot-x="0%" scale-x="0">
+      <rect/>
+      <fill><paint><solid color="#1C2A36FF"/></paint></fill>
+      <animate attributeName="scale-x" fill="freeze">
+        <key frame="0" value="0" ease="spline" keySplines="0.2 0.8 0.3 1"/>
+        <key frame="12" value="1"/>
+      </animate>
+    </shape>
+    <shape id="bar" right="copy.left 24" top="copy -20" bottom="copy -20">
+      <rect width="8"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <group id="copy">
+      <shape id="name" translate-y="24" opacity="0">
+        <text font-family="PT Serif" font-weight="700" font-size="48">Ada Lovelace<animate attributeName="value" fill="freeze"><key frame="0" value="Ada Lovelace" ease="hold"/><key frame="60" value="Grace Hopper"/></animate></text>
+        <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+        <animate attributeName="translate-y" fill="freeze">
+          <key frame="6" value="24" ease="spline" keySplines="0.2 0.8 0.3 1"/>
+          <key frame="20" value="0"/>
+        </animate>
+        <animate attributeName="opacity" fill="freeze">
+          <key frame="6" value="0" ease="linear"/>
+          <key frame="14" value="1"/>
+        </animate>
+      </shape>
+      <shape id="role" left="name" top="name.bottom 4" translate-y="24" opacity="0">
+        <text font-family="PT Serif" font-size="24">Analytical Engine, 1843<animate attributeName="value" fill="freeze"><key frame="0" value="Analytical Engine, 1843" ease="hold"/><key frame="60" value="Compilers, 1952"/></animate></text>
+        <fill><paint><solid color="#9FB3C8FF"/></paint></fill>
+        <animate attributeName="translate-y" fill="freeze">
+          <key frame="10" value="24" ease="spline" keySplines="0.2 0.8 0.3 1"/>
+          <key frame="24" value="0"/>
+        </animate>
+        <animate attributeName="opacity" fill="freeze">
+          <key frame="10" value="0" ease="linear"/>
+          <key frame="18" value="1"/>
+        </animate>
+      </shape>
+    </group>
+  </group>
+
+  <shape id="track" left="64" right="64" bottom="56">
+    <rect height="4" corner-radius="2"/>
+    <fill><paint><solid color="#2B3B4AFF"/></paint></fill>
+  </shape>
+  <shape id="played" left="track" right="track.0%" center-y="track">
+    <rect height="4" corner-radius="2"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    <animate attributeName="right" fill="freeze">
+      <key frame="0" value="track.0%" ease="linear"/>
+      <key frame="120" value="track.100%"/>
+    </animate>
+  </shape>
+</scene>

@@ -1,0 +1,28 @@
+<!-- A sequence is a drawable, so it can be attached. Its locator keys use the parent's time,
+     and what it holds uses source time. An inline sequence has no geometry and passes through like a group. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape>
+    <polyline points="80,260 320,100 560,260"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <sequence begin="0.5s" dur="1.5s" source-start="0s" vertex="1">
+      <shape>
+        <circle r="20"/>
+        <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+        <animate attributeName="translate-y" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="12" value="-60"/>
+        </animate>
+      </shape>
+      <animate attributeName="vertex" fill="freeze">
+        <key frame="24" value="1" ease="linear"/>
+        <key frame="36" value="2"/>
+      </animate>
+    </sequence>
+    <sequence begin="0s" dur="2s" source-start="0s">
+      <shape u="1" v="1">
+        <circle r="8"/>
+        <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+      </shape>
+    </sequence>
+  </shape>
+</scene>

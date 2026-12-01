@@ -1,0 +1,24 @@
+<!-- A caret at the end of a line being typed. The copy is replaced with held keys;
+     the caret names u="1" and follows whatever the line measures. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="80" translate-y="200">
+    <text x="0" y="0" font-family="PT Serif" font-size="60" font-weight="700"><animate attributeName="value" fill="freeze">
+        <key frame="4" value="T" ease="hold"/>
+        <key frame="8" value="Ty" ease="hold"/>
+        <key frame="12" value="Typ" ease="hold"/>
+        <key frame="16" value="Type" ease="hold"/>
+        <key frame="20" value="Typed" ease="hold"/>
+        <key frame="24" value="Typed."/>
+      </animate></text>
+    <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+    <shape u="1" translate-x="4">
+      <rect x="0" y="-46" width="5" height="56"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+      <animate attributeName="opacity" repeatCount="4">
+        <key frame="0" value="1" ease="hold"/>
+        <key frame="6" value="0" ease="hold"/>
+        <key frame="12" value="1"/>
+      </animate>
+    </shape>
+  </shape>
+</scene>

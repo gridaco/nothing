@@ -1,0 +1,11 @@
+at base
+  lockup.center-x == 320
+  lockup.center-y == 180
+  lockup/name.left == lockup/mark.right + 16
+  lockup/name.center-y == lockup/mark.center-y
+  lockup.left == lockup/mark.left
+  lockup.right == lockup/name.right
+  mono: lockup.width == 166.4
+  mono: lockup.left == 236.8
+  mono: lockup/mark.top == 148
+  mono: lockup/name.top == 156

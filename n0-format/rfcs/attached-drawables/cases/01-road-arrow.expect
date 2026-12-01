@@ -1,0 +1,7 @@
+# The draft publishes these positions for the stripe's end: (50, 0) at frame 12 and (60, 15) at frame 18, plus the shape's (16, 16).
+frame 0: 0/0 origin 16 16
+frame 12: 0/0 origin 66 16
+frame 12: 0/0 angle 0
+frame 18: 0/0 origin 76 31
+frame 18: 0/0 angle 90
+frame 24: 0/0 origin 76 56

@@ -1,0 +1,15 @@
+<!-- The example at the top of the proposal. -->
+<scene width="1280" height="720" background="#101820FF" frame-rate="24">
+  <shape id="title" right="96" top="80" pivot-x="50%" pivot-y="50%">
+    <text text-anchor="end" font-family="PT Serif" font-size="64">Right aligned&#xA;on the right</text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    <animate attributeName="scale-x" fill="freeze">
+      <key frame="0" value="0.8" ease="linear"/>
+      <key frame="12" value="1"/>
+    </animate>
+  </shape>
+  <shape id="rule" left="title" right="title" top="title.bottom 16">
+    <rect height="4"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+</scene>

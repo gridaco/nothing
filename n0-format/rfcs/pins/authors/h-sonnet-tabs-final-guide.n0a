@@ -1,0 +1,58 @@
+<scene width="960" height="540" frame-rate="24" background="#F4F1EAFF">
+  <shape id="tab1" left="48" baseline="96">
+    <text font-family="PT Serif" font-size="24">Overview</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="tab2" left="tab1.right 32" baseline="tab1">
+    <text font-family="PT Serif" font-size="24">Activity</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="tab3" left="tab2.right 32" baseline="tab1">
+    <text font-family="PT Serif" font-size="24">Settings</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="mark" left="tab1" right="tab1" top="tab1.bottom 6">
+    <rect height="4"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    <animate attributeName="left" fill="freeze">
+      <key frame="0" value="tab1" ease="linear"/>
+      <key frame="12" value="tab2"/>
+    </animate>
+    <animate attributeName="right" fill="freeze">
+      <key frame="0" value="tab1" ease="linear"/>
+      <key frame="12" value="tab2"/>
+    </animate>
+    <animate attributeName="left" fill="freeze">
+      <key frame="24" value="tab2" ease="linear"/>
+      <key frame="36" value="tab3"/>
+    </animate>
+    <animate attributeName="right" fill="freeze">
+      <key frame="24" value="tab2" ease="linear"/>
+      <key frame="36" value="tab3"/>
+    </animate>
+  </shape>
+  <group id="card" left="48" right="48" top="140" bottom="48">
+    <shape id="bg" left="0" right="0" top="0" bottom="0">
+      <rect corner-radius="16"/>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+    <shape id="status" left="24" top="24">
+      <text font-family="PT Serif" font-size="32">Status</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <group id="chip" left="status.right 16" baseline="status">
+      <shape id="plate" left="word -12" right="word -12" top="word -4" bottom="word -4">
+        <rect/>
+        <fill><paint><solid color="#29B765FF"/></paint></fill>
+      </shape>
+      <shape id="word">
+        <text font-family="PT Serif" font-size="20" font-weight="700">READY</text>
+        <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      </shape>
+    </group>
+    <shape id="version" right="24" bottom="24">
+      <text font-family="PT Serif" font-size="16">v1.0</text>
+      <fill><paint><solid color="#9FB3C8FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

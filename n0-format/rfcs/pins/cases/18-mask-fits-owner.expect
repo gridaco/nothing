@@ -1,0 +1,14 @@
+at frame 0
+  card.center-x == 320
+  card.width == 320
+  card/mask.left == card.left
+  card/mask.right == card.right
+  card/mask.top == card.top
+  card/mask.bottom == card.bottom
+  card/blob.center-x == card.right
+  card/blob.center-y == card.bottom
+at frame 24
+  card.width == 480
+  card.center-x == 320
+  card/mask.width == 480
+  card/blob.center-x == card.right

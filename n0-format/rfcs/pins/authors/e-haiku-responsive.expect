@@ -1,0 +1,116 @@
+viewport 1280x720
+at frame 0
+  hud/clock.right == scene.width - 24
+  hud/clock.top == 24
+  hud/rec.right == hud/clock.left - 12
+  hud/rec.center-y == hud/clock.center-y
+  track.left == 40
+  track.right == scene.width - 40
+  track.center-y == scene.height / 2
+  track.height == 6
+  played.left == track.left
+  played.width == 0
+  knob.center-x == track.left
+  knob.center-y == track.center-y
+  caption.left == 40
+  caption.right == scene.width - 40
+  caption.top == track.bottom + 32
+  rule.top == caption.bottom + 12
+  rule.left == caption.left
+  rule.right == caption.right
+  rule.height == 2
+  card.left == scene.width / 2
+  card.right == scene.width - 40
+  card.top == 40
+  card.bottom == track.top - 40
+  card/bg.left == card.left
+  card/bg.right == card.right
+  card/bg.top == card.top
+  card/bg.bottom == card.bottom
+  card/label.left == card.left + 24
+  card/label.top == card.top + 20
+  mono: caption.lines == 2
+at frame 12
+  played.right == track.left + track.width * 0.25
+  knob.center-x == played.right
+at frame 48
+  played.right == track.right
+  knob.center-x == track.right
+
+viewport 720x1280
+at frame 0
+  hud/clock.right == scene.width - 24
+  hud/clock.top == 24
+  hud/rec.right == hud/clock.left - 12
+  hud/rec.center-y == hud/clock.center-y
+  track.left == 40
+  track.right == scene.width - 40
+  track.center-y == scene.height / 2
+  track.height == 6
+  played.left == track.left
+  played.width == 0
+  knob.center-x == track.left
+  knob.center-y == track.center-y
+  caption.left == 40
+  caption.right == scene.width - 40
+  caption.top == track.bottom + 32
+  rule.top == caption.bottom + 12
+  rule.left == caption.left
+  rule.right == caption.right
+  rule.height == 2
+  card.left == scene.width / 2
+  card.right == scene.width - 40
+  card.top == 40
+  card.bottom == track.top - 40
+  card/bg.left == card.left
+  card/bg.right == card.right
+  card/bg.top == card.top
+  card/bg.bottom == card.bottom
+  card/label.left == card.left + 24
+  card/label.top == card.top + 20
+  mono: caption.lines == 2
+at frame 12
+  played.right == track.left + track.width * 0.25
+  knob.center-x == played.right
+at frame 48
+  played.right == track.right
+  knob.center-x == track.right
+
+viewport 480x800
+at frame 0
+  hud/clock.right == scene.width - 24
+  hud/clock.top == 24
+  hud/rec.right == hud/clock.left - 12
+  hud/rec.center-y == hud/clock.center-y
+  track.left == 40
+  track.right == scene.width - 40
+  track.center-y == scene.height / 2
+  track.height == 6
+  played.left == track.left
+  played.width == 0
+  knob.center-x == track.left
+  knob.center-y == track.center-y
+  caption.left == 40
+  caption.right == scene.width - 40
+  caption.top == track.bottom + 32
+  rule.top == caption.bottom + 12
+  rule.left == caption.left
+  rule.right == caption.right
+  rule.height == 2
+  card.left == scene.width / 2
+  card.right == scene.width - 40
+  card.top == 40
+  card.bottom == track.top - 40
+  card/bg.left == card.left
+  card/bg.right == card.right
+  card/bg.top == card.top
+  card/bg.bottom == card.bottom
+  card/label.left == card.left + 24
+  card/label.top == card.top + 20
+  mono: caption.lines == 4
+at frame 12
+  played.right == track.left + track.width * 0.25
+  knob.center-x == played.right
+at frame 48
+  played.right == track.right
+  knob.center-x == track.right

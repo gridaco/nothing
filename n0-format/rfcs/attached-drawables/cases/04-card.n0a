@@ -1,0 +1,41 @@
+<!-- A card is a shape. What sits on it is written inside it and names a point of its bounds:
+     u and v are shares of the width and height, and the translation is the offset from that point.
+     Keying the card's size moves all four. Nothing stores a second copy of a position. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="120" translate-y="70">
+    <rect width="220" height="130" corner-radius="18">
+      <animate attributeName="width" fill="freeze">
+        <key frame="8" value="220" ease="spline" keySplines="0.4 0 0.2 1"/>
+        <key frame="32" value="400"/>
+      </animate>
+      <animate attributeName="height" fill="freeze">
+        <key frame="20" value="130" ease="spline" keySplines="0.4 0 0.2 1"/>
+        <key frame="44" value="220"/>
+      </animate>
+    </rect>
+    <fill><paint><solid color="#1E2430FF"/></paint></fill>
+    <stroke stroke-width="1.5">
+      <paint><solid color="#3A4254FF"/></paint>
+    </stroke>
+    <shape translate-x="22" translate-y="46">
+      <text font-family="PT Serif" font-size="28" font-weight="700">Northline</text>
+      <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+    </shape>
+    <shape u="1" v="0">
+      <circle r="16"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+      <shape>
+        <text y="6" text-anchor="middle" font-family="PT Serif" font-size="18" font-weight="700">3</text>
+        <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      </shape>
+    </shape>
+    <shape u="1" v="1" translate-x="-22" translate-y="-20">
+      <text text-anchor="end" font-family="PT Serif" font-size="16">updated 09:41</text>
+      <fill><paint><solid color="#8A93A6FF"/></paint></fill>
+    </shape>
+    <shape u="0.5" v="1">
+      <rect x="-24" y="-3" width="48" height="6" corner-radius="3"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

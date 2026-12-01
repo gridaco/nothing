@@ -1,0 +1,15 @@
+at frame 12
+  a.left == 240
+  a_label.left == a.right + 12
+  a_label.painted-left == a.painted-right + 12
+  c.left == 240
+  c_label.left == c.right + 12
+  b.left == 80
+  b.painted-left == 240
+  b_label.left == b.right + 12
+  b_label.painted-left == 124
+at frame 24
+  a.left == 400
+  a_label.left == 444
+  b.painted-left == 400
+  b_label.painted-left == 124

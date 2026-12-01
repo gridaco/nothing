@@ -1,0 +1,7 @@
+# Arithmetic metrics: a character advances 0.6 em, the ascent is 0.8 em.
+frame 0: 0/0 origin 198 230           # 120 + 66 + 12
+frame 10: 0/0 origin 264 230
+frame 30: 0/0 origin 396 230          # 120 + 264 + 12
+frame 56: 0/0 origin 300 230          # at 70 units: 120 + 168 + 12
+frame 0: 0/1 origin 120 132           # 230 - 88 - 10
+frame 56: 0/1 origin 120 164

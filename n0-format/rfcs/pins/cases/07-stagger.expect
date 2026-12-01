@@ -1,0 +1,25 @@
+at frame 0
+  line.center-x == 480
+  line/w2.left == line/w1.right + 24
+  line/w3.left == line/w2.right + 24
+  line/w2.baseline == line/w1.baseline
+  line/w1.painted-top == line/w1.top + 60
+  line/w3.painted-top == line/w3.top + 60
+  mono: line/w1.left == 201.6
+at frame 6
+  line.center-x == 480
+  line/w2.left == line/w1.right + 24
+  line/w3.left == line/w2.right + 24
+  line/w2.baseline == line/w1.baseline
+  # three words, three different displacements, one unchanged layout
+  line/w1.painted-top > line/w1.top
+  line/w2.painted-top - line/w2.top > line/w1.painted-top - line/w1.top
+  line/w3.painted-top == line/w3.top + 60
+  mono: line/w1.left == 201.6
+at frame 24
+  line.center-x == 480
+  line/w1.painted-top == line/w1.top
+  line/w2.painted-top == line/w2.top
+  line/w3.painted-top == line/w3.top
+  line/w3.painted-left == line/w3.left
+  mono: line/w1.left == 201.6

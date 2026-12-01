@@ -1,0 +1,23 @@
+frame 0: 0/0 origin 40 40
+frame 0: 0/0 angle 0                  # the first vertex of an open contour faces the way it leaves
+frame 0: 0/1 origin 140 40
+frame 0: 0/1 angle 45
+frame 0: 0/2 origin 40 90
+frame 0: 0/2 angle 180                # the last faces the way it arrived
+frame 0: 0/3 origin 140 65
+frame 0: 0/3 angle 90
+frame 0: 0/4 origin 115 90
+frame 0: 1/0 origin 240 40            # vertex 3 of a triangle is vertex 0
+frame 0: 1/0 angle -45
+frame 0: 1/1 origin 240 70            # halfway along the return to the first point
+frame 0: 1/2 origin 240 100           # -1 is the last vertex
+frame 0: 2/0 origin 460 40            # H, V and C each end on a vertex
+frame 0: 2/0 angle 45
+frame 0: 2/1 origin 520 80
+frame 0: 2/2 origin 490 125           # halfway along the curve by length
+frame 0: 3/0 origin 40 160
+frame 0: 3/1 origin 40 190
+frame 0: 3/2 origin 100 160
+frame 0: 4/0 origin 240 160
+frame 0: 4/1 origin 180 160
+frame 0: 5/0 origin 300 160           # a closing stretch with no length

@@ -1,0 +1,16 @@
+<!-- N4's kinetic headline, restated with pins: a dot and a minor version sit after the numeral's
+     last line. In N4 today this needs a text-anchor element and a target that never animates. -->
+<scene width="1920" height="1080" background="#F7F4EEFF" frame-rate="24">
+  <shape id="major" left="560">
+    <text y="700" font-family="PT Serif" font-weight="700" font-size="420">2<animate attributeName="value" fill="freeze"><key frame="0" value="2" ease="hold"/><key frame="24" value="12"/></animate></text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="dot" left="major.right 34" bottom="major.baseline 1">
+    <circle r="150"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+  <shape id="minor" left="dot.right 24" baseline="major">
+    <text font-family="PT Serif" font-weight="700" font-size="200">.0</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+</scene>

@@ -1,0 +1,24 @@
+<scene width="640" height="360" frame-rate="24" background="#0B1220FF">
+  <shape>
+    <circle cx="320" cy="180" r="120"/>
+    <stroke stroke-width="1"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <group>
+      <shape along="0.75">
+        <circle r="10"/>
+        <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+        <animate attributeName="along" fill="freeze">
+          <key frame="0" value="0.75" ease="linear"/>
+          <key frame="96" value="2.75"/>
+        </animate>
+      </shape>
+      <shape along="0.75" translate-y="-14">
+        <text x="0" y="0" text-anchor="middle" font-family="PT Serif" font-size="22">N</text>
+        <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      </shape>
+    </group>
+  </shape>
+  <shape u="1" v="1" translate-x="-24" translate-y="-24">
+    <rect x="-4" y="-4" width="8" height="8"/>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+</scene>

@@ -1,0 +1,14 @@
+# The same scene with every pin moved from the geometry to its shape, and nothing else changed.
+# The author read the first guide wording, which let a child of a pinned group pin to that group's
+# origin, and wrote left="0" on the first word. Under the final rule `parent` is the nearest box
+# with a size, so that word, and the two chained to it, are pinned to the canvas. The row's
+# center pin has nothing to move, and the resolver says so. Deleting left="0" centers the row.
+at frame 6
+  row/w1.left == 0
+  row/w2.left == row/w1.right + 20
+  row/w3.left == row/w2.right + 20
+  row/w1.baseline == 380
+  row/w2.baseline == 380
+  rule.width == 0
+  rule.top == row.bottom + 16
+  diag: row: every child is pinned to the parent, so its horizontal pins move nothing

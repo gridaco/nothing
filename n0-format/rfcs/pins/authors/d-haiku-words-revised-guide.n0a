@@ -1,0 +1,51 @@
+<scene width="1280" height="720" frame-rate="24" background="#101820FF">
+  <group id="row" center-x="0">
+    <shape id="one" baseline="380">
+      <text font-family="PT Serif" font-size="96" font-weight="700">one<animate attributeName="value" fill="freeze">
+        <key frame="0" value="one" ease="hold"/>
+        <key frame="48" value="ONE HUNDRED"/>
+      </animate></text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="0" value="40" ease="linear"/>
+        <key frame="12" value="0"/>
+      </animate>
+      <animate attributeName="opacity" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="12" value="1"/>
+      </animate>
+    </shape>
+    <shape id="two" left="one.right 20" baseline="one">
+      <text font-family="PT Serif" font-size="48">two</text>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="0" value="40" ease="hold"/>
+        <key frame="4" value="40" ease="linear"/>
+        <key frame="16" value="0"/>
+      </animate>
+      <animate attributeName="opacity" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="4" value="0" ease="linear"/>
+        <key frame="16" value="1"/>
+      </animate>
+    </shape>
+    <shape id="three" left="two.right 20" baseline="one">
+      <text font-family="PT Serif" font-size="96" font-weight="700">three</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="0" value="40" ease="hold"/>
+        <key frame="8" value="40" ease="linear"/>
+        <key frame="20" value="0"/>
+      </animate>
+      <animate attributeName="opacity" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="8" value="0" ease="linear"/>
+        <key frame="20" value="1"/>
+      </animate>
+    </shape>
+  </group>
+  <shape id="rule" left="row.left" right="row.right" top="row.bottom 16">
+    <rect height="4"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+</scene>

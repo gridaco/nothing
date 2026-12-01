@@ -1,0 +1,13 @@
+at base
+  headline.center-x == 640
+  headline.top == 200
+  tag.left == headline.right + 24
+  tag.center-y == headline.center-y
+  tag/plate.left == tag/label.left - 16
+  tag/plate.right == tag/label.right + 16
+  tag/plate.top == tag/label.top - 8
+  tag/plate.bottom == tag/label.bottom + 8
+  rule.left == headline.left
+  rule.right == headline.right
+  rule.top == headline.bottom + 12
+  rule.height == 2

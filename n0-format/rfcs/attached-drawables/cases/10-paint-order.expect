@@ -1,0 +1,4 @@
+# Arithmetic metrics at 72 units: the box is 172.8 wide, from 57.6 above the baseline to 14.4 below.
+frame 0: paint 0/0 0 0/1
+frame 0: 0/0 origin 286.4 188.4       # the middle of the box
+frame 0: 0/1 origin 372.8 152.4       # its top-right corner

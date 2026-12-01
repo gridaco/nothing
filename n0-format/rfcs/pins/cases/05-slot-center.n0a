@@ -1,0 +1,20 @@
+<!-- A drawable that keeps its own size sits in the middle of a slot. -->
+<scene width="640" height="360" background="#F4F1EAFF">
+  <shape id="a">
+    <rect x="40" y="140" width="120" height="80" corner-radius="8"/>
+    <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+  </shape>
+  <shape id="b">
+    <rect x="440" y="140" width="160" height="80" corner-radius="8"/>
+    <fill><paint><solid color="#29B765FF"/></paint></fill>
+  </shape>
+  <shape id="arrow" left="a.right" right="b.left" center-y="a">
+    <path d="M0 0 L40 12 L0 24 Z"/>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <!-- A stated width with two pins is the same rule: centered between them. -->
+  <shape id="badge" left="0" right="0" top="24">
+    <rect width="200" height="40" corner-radius="20"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+</scene>

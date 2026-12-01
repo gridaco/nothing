@@ -1,0 +1,15 @@
+at frame 0
+  chip/plate.left == chip/label.left - 20
+  chip/plate.right == chip/label.right + 20
+  chip/plate.top == chip/label.top - 10
+  chip/plate.bottom == chip/label.bottom + 10
+  chip.center-x == 320
+  chip.center-y == 100
+  chip.width == chip/label.width + 40
+  mono: chip.width == 116.8
+  mono: chip/plate.height == 52
+at frame 12
+  chip/plate.left == chip/label.left - 20
+  chip/plate.right == chip/label.right + 20
+  chip.center-x == 320
+  mono: chip.width == 193.6

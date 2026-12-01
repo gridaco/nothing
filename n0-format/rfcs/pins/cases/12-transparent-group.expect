@@ -1,0 +1,14 @@
+at base
+  hud/clock.right == 616
+  hud/clock.top == 24
+  hud/rec.right == hud/clock.left - 12
+  hud/safe.left == 24
+  hud/safe.right == 616
+  hud/safe.bottom == 336
+  hud.left == 24
+  hud.right == 616
+  hud.top == 24
+  hud.bottom == 336
+  hud/clock.painted-top == 34
+  note.left == 24
+  note.top == 64

@@ -1,0 +1,22 @@
+<!-- A plain group is not a layout scope. Its children still pin to the scene, and the group's own
+     box is whatever they cover. Its transform and opacity apply afterwards. -->
+<scene width="640" height="360" background="#14202BFF">
+  <group id="hud" opacity="0.6" translate-y="10">
+    <shape id="clock" right="24" top="24">
+      <text text-anchor="end" font-family="PT Serif" font-size="20">00:12</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <shape id="rec" right="clock.left 12" center-y="clock">
+      <circle r="6"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape id="safe" left="24" right="24" bottom="24">
+      <rect height="2"/>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+  </group>
+  <shape id="note" left="hud" top="hud.top 40">
+    <text font-family="PT Serif" font-size="16">pinned to the group's box</text>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+</scene>

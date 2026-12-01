@@ -1,0 +1,24 @@
+at frame 6
+  row.center-x == 640
+  row/one.baseline == 380
+  row/two.left == row/one.right + 20
+  row/three.left == row/two.right + 20
+  row/two.baseline == 380
+  row/three.baseline == 380
+  rule.left == row.left
+  rule.right == row.right
+  rule.top == row.bottom + 16
+  rule.height == 4
+  row/one.painted-top == row/one.top + 20
+  row/two.painted-top > row/two.top
+  row/three.painted-top == row/three.top + 40
+at frame 30
+  row/three.painted-top == row/three.top
+at frame 48
+  row.center-x == 640
+  row/two.left == row/one.right + 20
+  row/three.left == row/two.right + 20
+  rule.left == row.left
+  rule.right == row.right
+  row.width == row/three.right - row/one.left
+  mono: row/one.width == 633.6

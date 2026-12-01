@@ -1,0 +1,25 @@
+<!-- A group that states its size is a frame. Its children pin to its edges, and follow when the size is keyed. -->
+<scene width="640" height="360" background="#F4F1EAFF" frame-rate="24">
+  <group id="card" width="240" height="160" left="40" top="40">
+    <animate attributeName="width" fill="freeze">
+      <key frame="0" value="240" ease="linear"/>
+      <key frame="24" value="480"/>
+    </animate>
+    <shape id="bg" left="0" right="0" top="0" bottom="0">
+      <rect corner-radius="16"/>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+    <shape id="title" left="20" top="16">
+      <text font-family="PT Serif" font-size="24">Card</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <shape id="close" right="16" top="16">
+      <rect width="24" height="24" corner-radius="12"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape id="rule" left="20" right="20" bottom="20">
+      <rect height="2"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

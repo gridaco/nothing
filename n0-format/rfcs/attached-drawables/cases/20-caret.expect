@@ -1,0 +1,5 @@
+# Arithmetic metrics at 60 units: a character advances 36.
+frame 0: 0/0 origin 84 200            # nothing typed: the line is empty and the caret is at its start
+frame 8: 0/0 origin 156 200
+frame 16: 0/0 origin 228 200
+frame 24: 0/0 origin 300 200

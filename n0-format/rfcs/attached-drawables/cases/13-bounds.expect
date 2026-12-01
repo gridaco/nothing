@@ -1,0 +1,23 @@
+# Arithmetic metrics at 20 units: a character advances 12, the ascent is 16, the descent 4, a line 24.
+frame 0: 0/0 origin 140 100           # the rectangle's corner; the 10-unit stroke is not counted
+frame 0: 0/1 origin 90 30             # u alone: v stays at the origin, not at the rectangle's y
+frame 0: 0/2 origin 30 50
+frame 0: 0/3 origin 190 25            # shares can lie outside the bounds
+frame 0: 1/0 origin 220 50
+frame 0: 1/1 origin 280 80
+frame 0: 2/0 origin 410 60            # bounds with no height
+frame 0: 3/0 origin 490 105           # the curve reaches 75, not its control points at 100
+frame 0: 4/0 origin 88 228            # two lines: 48 wide, 16 above the first baseline to 4 below the second
+frame 0: 4/1 origin 40 184
+frame 0: 5/0 origin 176 200           # centered text: the box starts 24 left of x
+frame 0: 5/1 origin 224 204
+frame 0: 6/0 origin 300 228           # with inline-size the box is that wide, and it wraps to two lines
+frame 0: 6/1 origin 350 200
+frame 0: 7/0 origin 480 184           # empty copy still has one line
+frame 0: 8/0 origin 560 200           # a geometry with no points: every locator gives the origin
+frame 0: 8/1 origin 560 200
+frame 0: 8/2 origin 560 200
+frame 0: 9/0 origin 590 340
+edit: width="100" height="50" -> width="160" height="50"
+frame 0: 0/0 origin 200 100           # widen the rectangle: one value changes, the corner dot follows
+frame 0: 0/2 origin 30 50

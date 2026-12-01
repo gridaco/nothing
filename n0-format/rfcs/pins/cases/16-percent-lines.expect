@@ -1,0 +1,16 @@
+viewport 600x200
+at base
+  a.center-x == 150
+  b.center-x == 300
+  c.center-x == 450
+  a.center-y == 100
+  quarter.left == 0
+  quarter.width == 150
+  quarter.bottom == 200
+  stem.left == a.center-x
+viewport 300x200
+at base
+  a.center-x == 75
+  b.center-x == 150
+  c.center-x == 225
+  quarter.width == 75

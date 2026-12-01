@@ -1,0 +1,28 @@
+<!-- Text offers its first and last baselines. A box with no text sits on a baseline by its bottom.
+     A baseline pin to the parent measures from the parent's top, as a text's y does. -->
+<scene width="640" height="200" background="#F4F1EAFF">
+  <shape id="big" left="40" baseline="120">
+    <text font-family="PT Serif" font-weight="700" font-size="72">Ag</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="small" left="big.right 16" baseline="big">
+    <text font-family="PT Serif" font-size="24">small</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="icon" left="small.right 12" baseline="big">
+    <rect width="20" height="20" corner-radius="4"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+  <shape id="para" left="icon.right 24" top="big">
+    <text font-family="PT Serif" font-size="20" line-height="28">two&#xA;lines</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="after" left="para" top="para.last-baseline 6">
+    <rect width="40" height="2"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+  <shape id="foot" left="40" baseline="parent.bottom -20">
+    <text font-family="PT Serif" font-size="14">20 above the bottom edge</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+</scene>

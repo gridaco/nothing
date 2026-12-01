@@ -1,0 +1,42 @@
+<!-- Every one of these is wrong, and every one still has exactly one answer. -->
+<scene width="400" height="200" background="#F4F1EAFF">
+  <!-- a and b pin to each other. Both pins are ignored, whichever comes first in the file. -->
+  <shape id="a" left="b.right 10">
+    <rect y="20" width="40" height="40"/>
+    <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+  </shape>
+  <shape id="b" left="a.right 10">
+    <rect x="60" y="20" width="40" height="40"/>
+    <fill><paint><solid color="#29B765FF"/></paint></fill>
+  </shape>
+  <!-- No sibling is called ghost. -->
+  <shape id="c" left="ghost.right 10" top="100">
+    <rect width="40" height="40"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+  <!-- A horizontal pin cannot read a vertical line. -->
+  <shape id="d" left="a.top" top="100">
+    <rect x="100" width="40" height="40"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+  <!-- An edge pin and a center pin on one axis: the edge pin places it. -->
+  <shape id="e" left="200" center-x="0" top="100">
+    <rect width="40" height="40"/>
+    <fill><paint><solid color="#B7A3FFFF"/></paint></fill>
+  </shape>
+  <!-- A width is omitted and there is no slot to take it from. -->
+  <shape id="f" left="300" top="100">
+    <rect height="40"/>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <!-- A pin written on the geometry. The shape owns its place. -->
+  <shape id="h" top="150">
+    <rect left="340" width="40" height="40"/>
+    <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+  </shape>
+  <!-- Not a pin. -->
+  <shape id="g" left="300 12 4" top="20">
+    <rect x="320" width="40" height="40"/>
+    <fill><paint><solid color="#FF9EC7FF"/></paint></fill>
+  </shape>
+</scene>

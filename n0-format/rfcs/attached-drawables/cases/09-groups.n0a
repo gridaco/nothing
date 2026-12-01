@@ -1,0 +1,51 @@
+<!-- A group has no geometry. What is written inside it is attached to the host outside it,
+     and the group's own transform then moves it like any other content.
+     So wrapping drawables in a group moves nothing. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <group translate-x="-40" translate-y="-30">
+    <shape u="1" v="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <group>
+      <shape u="0.5" v="0.5">
+        <circle r="5"/>
+        <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+  <shape translate-x="100" translate-y="100">
+    <rect width="200" height="100"/>
+    <fill><paint><solid color="#1E2430FF"/></paint></fill>
+    <shape u="1" v="0">
+      <circle r="9"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <group>
+      <shape u="1" v="0">
+        <circle r="5"/>
+        <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+      </shape>
+    </group>
+    <group rotate="90">
+      <shape u="1" v="0">
+        <circle r="5"/>
+        <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+      </shape>
+    </group>
+    <group u="0" v="1" translate-x="10">
+      <shape translate-y="20">
+        <circle r="5"/>
+        <fill><paint><solid color="#4F8BFFFF"/></paint></fill>
+      </shape>
+      <shape u="1">
+        <circle r="5"/>
+        <fill><paint><solid color="#4F8BFFFF"/></paint></fill>
+      </shape>
+      <shape u="1" v="1">
+        <circle r="5"/>
+        <fill><paint><solid color="#B57BFFFF"/></paint></fill>
+      </shape>
+    </group>
+  </shape>
+</scene>

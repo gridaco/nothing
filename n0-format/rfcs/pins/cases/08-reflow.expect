@@ -1,0 +1,22 @@
+at frame 0
+  count.right == 912
+  count.baseline == 150
+  unit.right == count.left - 16
+  unit.baseline == 150
+  bar.left == 48
+  bar.right == unit.left - 24
+  mono: count.width == 57.6
+  mono: unit.left == 718.4
+  mono: bar.width == 646.4
+at frame 12
+  count.right == 912
+  unit.right == count.left - 16
+  bar.right == unit.left - 24
+  mono: count.width == 115.2
+  mono: unit.left == 660.8
+  mono: bar.width == 588.8
+at frame 18
+  unit.right == count.left - 28
+  bar.right == unit.left - 24
+at frame 24
+  unit.right == count.left - 40

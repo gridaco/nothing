@@ -1,0 +1,14 @@
+at frame 0
+  title.right == 1184
+  title.top == 80
+  rule.left == title.left
+  rule.right == title.right
+  rule.top == title.bottom + 16
+  rule.height == 4
+  # the title is drawn at 80% of its width about the middle of its box, and the rule has not moved
+  title.painted-width == title.width * 0.8
+  title.painted-center-x == title.center-x
+  rule.painted-left == title.left
+at frame 12
+  title.painted-width == title.width
+  rule.left == title.left

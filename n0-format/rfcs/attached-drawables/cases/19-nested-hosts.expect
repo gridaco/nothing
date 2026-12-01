@@ -1,0 +1,5 @@
+frame 0: 0/0 origin 100 100
+frame 0: 0/0 angle -90
+frame 0: 0/0/0 origin 100 20          # 80 along the bar, which points up the screen
+frame 0: 0/0/0/0 origin 126 20        # a quarter round the disc is its lowest point; in a frame turned -90 that is to the right
+frame 0: 0/0/0/0 angle -90
