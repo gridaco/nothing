@@ -34,6 +34,7 @@ fn primary_with_coverage_composites_once_over_black() -> Result<()> {
             None,
             None,
             &mut cache,
+            None,
         )?;
         assert_pixel(&picture, 0, [0, 0, 0, 255]);
         assert_pixel(&picture, 1, [188, 0, 0, 255]);
@@ -69,6 +70,7 @@ fn straight_alpha_is_associated_before_transform_and_blur() -> Result<()> {
                 None,
                 None,
                 &mut cache,
+                None,
             )?
             .0)
     };

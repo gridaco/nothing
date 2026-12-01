@@ -246,6 +246,7 @@ mod tests {
                 None,
                 None,
                 cache,
+                None,
             )
         };
         let red = |pixels: &[u8]| pixels.chunks_exact(4).map(|p| p[0]).collect::<Vec<_>>();

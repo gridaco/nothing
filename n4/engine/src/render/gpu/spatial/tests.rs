@@ -75,6 +75,7 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
             None,
             Some(view),
             &mut cache,
+            None,
         )
     };
     let (reference, _) = draw(&text_only, 0, &camera)?;

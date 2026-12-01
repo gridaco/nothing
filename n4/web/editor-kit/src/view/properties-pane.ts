@@ -4,7 +4,7 @@
 // engine adds to its table shows here without a change.
 import { sameEditorTarget, type KeyEasing, type LayerProperty, type LayerRef, type PropertyList, type PropertyValue, type TransformPropertyValues } from '../client/types.ts';
 import {
-  easingName, keyAt, keyLeft, labelOf, layoutKey, rgbOf, scrubbed, settable, shownNumber, typedNumber, withAxis, withRgb,
+  easingName, keyAt, labelOf, layoutKey, outgoingKey, rgbOf, scrubbed, settable, shownNumber, typedNumber, withAxis, withRgb,
 } from './property-fields.ts';
 
 /** A run of changes to one value that leaves one step of history: a number dragged, a colour picked through. */
@@ -125,7 +125,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     easing.className = 'n4-property-easing';
     easing.dataset.role = 'easing';
     easing.setAttribute('aria-label', 'Easing of ' + labelOf(property));
-    easing.title = 'How the value goes from the key before the playhead to the next';
+    easing.title = 'How the value changes in the segment at the playhead';
     easing.hidden = true;
     name.append(button);
     let now: LayerProperty | undefined;
@@ -143,7 +143,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
       void done.catch(failed);
     }, { signal });
     easing.addEventListener('change', () => {
-      const from = now && keyLeft(now, frame);
+      const from = now && outgoingKey(now);
       const next = easing.value;
       // Leave the keyboard with the film, so Space still plays.
       easing.blur();
@@ -163,7 +163,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
           : 'Add a key of ' + what + ' at the playhead';
         button.setAttribute('aria-label', label);
         button.title = keyed ? label + '. Option-click removes every key.' : label;
-        const from = keyed ? keyLeft(next, frame) : undefined;
+        const from = keyed ? outgoingKey(next) : undefined;
         easing.hidden = !from;
         if (!from) return;
         if (!easing.isConnected) field.append(easing);

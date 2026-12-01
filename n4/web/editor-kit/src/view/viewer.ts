@@ -369,8 +369,8 @@ function mountDocument(
     else hud.draw({
       sessionId: doc.sessionId, revision: displayedRevision, frame: displayedFrame,
       hudVersion: editor.hudVersion, view: viewport.view,
-      subject: hudSubject.key, selected: hudSubject.selected, base: lead.grab && lead.base,
-      stationaryGuides: editor.transform?.hasSnapGuides,
+      subject: hudSubject.key, selected: hudSubject.selected,
+      transform: editor.frame === displayedFrame ? editor.transform ?? undefined : undefined,
     });
   }
 
@@ -737,8 +737,14 @@ function mountDocument(
         }
         const state = 'state' in reply.result ? reply.result.state : reply.result;
         const finalValues = 'transformValues' in reply.result ? reply.result.transformValues : undefined;
-        if (reply.transition) installDocument(reply.transition, state, request.op !== 'reload', finalValues);
-        else if (reply.metadata) {
+        if (reply.transition) {
+          const { parked } = reply.transition;
+          if (request.op === 'viewportInput' && request.phase === 'up' && finalValues?.length &&
+              editor.transform && editor.viewportGesture?.pointer === request.pointer) {
+            hud?.commitTransform(editor.transform.gesture, parked.revision, parked.frame);
+          }
+          installDocument(reply.transition, state, request.op !== 'reload', finalValues);
+        } else if (reply.metadata) {
           const { change, ...accepted } = reply.metadata;
           doc = accepted;
           preview.advanceMetadata(doc.revision);
@@ -937,7 +943,7 @@ function mountDocument(
         const guess = gestureMatrix(lead.grab, held.last.point, held.last.shift, held.last.alt);
         const back = lead.estimate && inverse(lead.estimate);
         const preview = lead.base ? (back ? after(after(guess, back), lead.base) : lead.base) : guess;
-        hud?.lead(preview);
+        hud?.lead({ gesture: lead.grab.gesture, matrix: preview });
         const cursorPose = editor?.transform?.hasSnapGuides ? lead.base ?? preview : preview;
         showCursor(handleCursor(editor?.handle, after(cursorPose, fromRows(lead.grab.matrix))));
       }

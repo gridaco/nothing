@@ -608,3 +608,254 @@ fn nested_ncf_audio_composes_exact_sample_windows_and_per_use_source_time() -> R
     }
     Ok(())
 }
+
+#[test]
+fn ncf_canvas_gesture_is_tentative_then_writes_shared_artwork_once() -> Result<()> {
+    use n4_engine::editor::{EditorCommand, EditorSession, Saving};
+
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let index = root.join("composition.timeline");
+    let art = root.join("badge.nothing");
+    let timeline =
+        "composition fps 16/1 size 128x96\n[0,4) V1 badge.nothing\n[4,8) V1 badge.nothing in 2\n";
+    let source = r##"<scene width='128' height='96' frame-rate='16' camera='detail' xmlns:host='urn:n4:fixture'>
+  <camera id='detail' zoom='2'/>
+  <!-- This group has another origin and the selected shape has a mask. -->
+  <group translate-x='3'>
+    <shape host:label='Badge' translate-x='0.00'>
+      <rect x='35' y='30' width='16' height='14'/>
+      <fill><paint><solid color='#FF0000FF'/></paint></fill>
+      <mask type='geometry'><shape><rect x='35' y='31' width='12' height='12'/></shape></mask>
+    </shape>
+  </group>
+</scene>
+"##;
+    fs::write(&index, timeline)?;
+    fs::write(&art, source)?;
+    let mut session = EditorSession::open_saving(&index, Saving::Manual)?;
+    let mut command = |request: Value| -> Result<Value> {
+        let command: EditorCommand = serde_json::from_value(request)?;
+        session
+            .dispatch(command)
+            .map_err(|error| anyhow::anyhow!("{}: {}", error.code, error.message))
+    };
+    let run = |phase, x, travel, deep| {
+        json!({
+            "op":"viewportInput", "revision":0, "frame":0,
+            "phase":phase, "pointer":3, "point":[x,21], "pixel":0.1,
+            "travel":travel, "time":500, "deep":deep
+        })
+    };
+    let layer = json!({"occurrence":"V1:badge.nothing@0", "layers":[1,0]});
+    let target = json!({"kind":"layer","occurrence":"V1:badge.nothing@0","layers":[1,0]});
+    let sample = |revision, frame| {
+        json!({
+            "op":"render", "revision":revision, "frame":frame, "points":[[25,21],[55,21]]
+        })
+    };
+    let original = json!([RED, BLACK]);
+    let moved = json!([BLACK, RED]);
+    assert_eq!(command(sample(0, 0))?["pixels"], original);
+    command(run("down", 25, 0, true))?;
+    assert_eq!(
+        command(run("up", 25, 0, false))?["state"]["selection"],
+        target
+    );
+    let pose = command(json!({"op":"layerGeometry","revision":0,"frame":0,"layer":layer}))?;
+    assert_eq!(
+        pose["localToComposition"],
+        json!([[2., 0., -58.], [0., 2., -48.]])
+    );
+    command(run("down", 25, 0, false))?;
+    let first_drag = command(run("move", 43, 18, false))?;
+    let in_drag = command(run("move", 55, 30, false))?;
+    let state = &in_drag["state"];
+    let held = &state["transform"];
+    assert_eq!(state["viewportGesture"]["kind"], "transform");
+    assert_eq!(state["revision"], 0);
+    assert_eq!(state["dirty"], false);
+    assert_eq!(held["previewMatrix"], json!([[1., 0., 30.], [0., 1., 0.]]));
+    assert!(state["hudVersion"].as_u64() > first_drag["state"]["hudVersion"].as_u64());
+    assert!(held["sequence"].as_u64() > first_drag["state"]["transform"]["sequence"].as_u64());
+    assert_eq!(state["hud"]["compositionQuad"][0], json!([42., 12.]));
+
+    let preview = command(json!({
+        "op":"editorPreview","revision":0,"frame":0,"gesture":held["gesture"],
+        "sequence":held["sequence"],"points":[[25,21],[55,21]]
+    }))?;
+    assert_eq!(preview["pixels"], moved);
+    assert_eq!(command(sample(0, 0))?["pixels"], original);
+    assert_eq!(fs::read_to_string(&art)?, source);
+
+    command(json!({"op":"viewportInput","revision":0,"frame":0,"phase":"cancel","pointer":3}))?;
+    assert_eq!(command(sample(0, 0))?["pixels"], original);
+    command(run("down", 25, 0, false))?;
+    let finished = command(run("up", 55, 30, false))?;
+    assert_eq!(finished["state"]["revision"], 1);
+    assert_eq!(finished["state"]["selection"], target);
+    for frame in [0, 4] {
+        assert_eq!(command(sample(1, frame))?["pixels"], moved);
+    }
+    command(json!({"op":"undo","revision":1}))?;
+    assert_eq!(command(sample(2, 4))?["pixels"], original);
+    command(json!({"op":"redo","revision":2}))?;
+    assert_eq!(command(sample(3, 4))?["pixels"], moved);
+    command(json!({"op":"save","revision":3}))?;
+    assert_eq!(fs::read_to_string(&index)?, timeline);
+    assert_eq!(
+        fs::read_to_string(&art)?,
+        source.replacen("translate-x='0.00'", "translate-x='15'", 1)
+    );
+    assert_eq!(editor(&index, &[sample(0, 4)])?[0]["pixels"], moved);
+    Ok(())
+}
+
+#[test]
+fn ncf_overlap_marquee_and_transform_controls_use_sampled_geometry() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let scene = dir.path().join("controls.nothing");
+    fs::write(
+        &scene,
+        r##"<scene width='128' height='112' frame-rate='24'>
+  <shape><rect x='30' y='24' width='58' height='52'/><fill><paint><solid color='#008000FF'/></paint></fill></shape>
+  <shape><rect x='40' y='32' width='40' height='30'/><fill><paint><solid color='#FF0000FF'/></paint></fill>
+    <mask type='geometry'><shape><rect x='40' y='32' width='20' height='30'/></shape></mask>
+  </shape>
+</scene>"##,
+    )?;
+    let layer = json!({"occurrence":"V1:scene@0","layers":[1]});
+    let target = json!({"kind":"layer","occurrence":"V1:scene@0","layers":[1]});
+    let back = json!({"occurrence":"V1:scene@0","layers":[0]});
+    let view = |revision| json!({"op":"layerGeometry","revision":revision,"frame":0,"layer":layer});
+    let replies = editor(
+        &scene,
+        &[
+            json!({"op":"hitTest","revision":0,"frame":0,"point":[52,42]}),
+            json!({"op":"hitTest","revision":0,"frame":0,"point":[71,42]}),
+            json!({"op":"beginMarquee","revision":0,"frame":0,"point":[68,38]}),
+            json!({"op":"finishMarquee","revision":0,"point":[77,51]}),
+            json!({"op":"beginMarquee","revision":0,"frame":0,"point":[44,38]}),
+            json!({"op":"finishMarquee","revision":0,"point":[54,51]}),
+            json!({"op":"select","revision":0,"target":target}),
+            json!({"op":"handleAt","revision":0,"frame":0,"point":[80,62],"pixel":0.5}),
+            json!({"op":"beginTransform","revision":0,"frame":0,"point":[80,62],"pixel":0.5}),
+            json!({"op":"updateTransform","revision":0,"point":[100,92]}),
+            json!({"op":"finishTransform","revision":0}),
+            view(1),
+            json!({"op":"transformLayer","revision":1,"frame":0,"layer":layer,"matrix":[[0,-1,132],[1,0,-8]]}),
+            view(2),
+            json!({"op":"nudgeSelection","revision":2,"frame":0,"delta":[2,-1]}),
+            view(3),
+        ],
+    )?;
+    assert_eq!(replies[0]["hits"], json!([layer, back]));
+    assert_eq!(replies[1]["hits"], json!([back]));
+    assert_eq!(replies[3]["selections"].as_array().unwrap().len(), 1);
+    assert_eq!(replies[3]["selection"]["layers"], json!([0]));
+    assert_eq!(replies[5]["selections"].as_array().unwrap().len(), 2);
+    assert_eq!(replies[7]["handle"]["kind"], "scale");
+    let expected = |reply: usize, quad: [[f64; 2]; 4]| {
+        for (actual, expected) in replies[reply]["compositionQuad"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .zip(quad)
+        {
+            for axis in 0..2 {
+                assert!((actual[axis].as_f64().unwrap() - expected[axis]).abs() < 0.001);
+            }
+        }
+    };
+    expected(11, [[40., 32.], [100., 32.], [100., 92.], [40., 92.]]);
+    expected(13, [[100., 32.], [100., 92.], [40., 92.], [40., 32.]]);
+    expected(15, [[102., 31.], [102., 91.], [42., 91.], [42., 31.]]);
+    Ok(())
+}
+
+#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
+#[test]
+fn live_ncf_resize_reuses_untouched_prefix_and_matches_commit() -> Result<()> {
+    use n4_engine::editor::{EditorCommand, EditorSession, Saving};
+    let dir = tempfile::tempdir()?;
+    let art = dir.path().join("resize.nothing");
+    let source = r##"<scene width="160" height="120" frame-rate="24" xmlns:host="urn:n4:test">
+  <shape><rect width="160" height="120"/><fill><paint><solid color="#00FF00FF"/></paint></fill>
+    <animate attributeName="opacity" fill="freeze"><key frame="0" value="0.5" ease="hold"/><key frame="1" value="1"/></animate>
+  </shape>
+  <shape host:label="resize"><rect x="40" y="28" width="50" height="38"/>
+    <fill><paint><solid color="#FF0000FF"/></paint></fill>
+  </shape>
+</scene>"##;
+    fs::write(&art, source)?;
+    let mut session = EditorSession::open_saving(&art, Saving::Manual)?;
+    let dispatch = |session: &mut EditorSession, request: Value| -> Result<Value> {
+        let command: EditorCommand = serde_json::from_value(request)?;
+        session
+            .dispatch(command)
+            .map_err(|error| anyhow::anyhow!("{}: {}", error.code, error.message))
+    };
+    let layer = json!({"kind":"layer","occurrence":"V1:scene@0","layers":[1]});
+    dispatch(
+        &mut session,
+        json!({"op":"select","revision":0,"target":layer}),
+    )?;
+    let held = dispatch(
+        &mut session,
+        json!({"op":"beginTransform","revision":0,"frame":1,"point":[90,66]}),
+    )?;
+    let gesture = &held["transform"]["gesture"];
+    let mut version = held["hudVersion"].as_u64().unwrap();
+    let mut previous_edge = 90.;
+    let points = [[99, 70], [117, 81]];
+    let final_pixels = json!([RED, RED]);
+    for (sequence, [x, y], pixels) in [
+        (1, [105., 76.], json!([RED, GREEN])),
+        (2, [125., 91.], final_pixels.clone()),
+    ] {
+        let held = dispatch(
+            &mut session,
+            json!({"op":"updateTransform","revision":0,"point":[x,y]}),
+        )?;
+        let state = &held["state"];
+        let transform = session.hud_transform(1).unwrap();
+        assert_eq!(transform.sequence, sequence);
+        assert_eq!(transform.gesture, gesture.as_u64().unwrap());
+        let edge = state["hud"]["compositionQuad"][2][0].as_f64().unwrap();
+        assert!(edge > previous_edge && (edge - x).abs() < 0.001);
+        previous_edge = edge;
+        let next = state["hudVersion"].as_u64().unwrap();
+        assert!(next > version);
+        version = next;
+        let sampled = dispatch(
+            &mut session,
+            json!({
+                "op":"editorPreview","revision":0,"frame":1,"gesture":gesture,
+                "sequence":sequence,"points":points
+            }),
+        )?;
+        assert_eq!(sampled["pixels"], pixels);
+        if sequence == 2 {
+            assert!(
+                sampled["trace"]["graphics"]["raster_hits"]
+                    .as_u64()
+                    .unwrap()
+                    > 0
+            );
+        }
+    }
+    assert_eq!(fs::read_to_string(&art)?, source);
+    let accepted = dispatch(
+        &mut session,
+        json!({"op":"render","revision":0,"frame":1,"points":points}),
+    )?;
+    assert_eq!(accepted["pixels"], json!([GREEN, GREEN]));
+    dispatch(&mut session, json!({"op":"finishTransform","revision":0}))?;
+    assert!(session.hud_transform(1).is_none());
+    let new = dispatch(
+        &mut session,
+        json!({"op":"render","revision":1,"frame":1,"points":points}),
+    )?;
+    assert_eq!(new["pixels"], final_pixels);
+    Ok(())
+}

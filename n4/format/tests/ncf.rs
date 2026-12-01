@@ -288,3 +288,131 @@ fn animation_uses_exact_repeat_boundaries_and_releases_to_an_earlier_track() -> 
     assert_eq!(doc.animation_end()?, Some(seconds(".75s")?));
     Ok(())
 }
+
+#[test]
+fn scalar_animation_edits_keep_other_source_and_each_authored_time_unit() -> anyhow::Result<()> {
+    use n4_format::{model::Easing, ncf::ScalarAnimationEdit};
+    let source = concat!(
+        "<scene frame-rate='24' xmlns:meta='urn:example'>\r\n",
+        "  <shape opacity='0.20' meta:label='keep &amp; safe'>\r\n",
+        "    <rect width='30' height='10'/>\r\n",
+        "    <animate attributeName='opacity' fill='freeze' meta:label='curve'>\r\n",
+        "      <key frame='0' value='0.20' ease='linear'/>\r\n",
+        "      <!-- Kept between the authored keys. -->\r\n",
+        "      <key time='0.25s' value='0.5' ease='hold' meta:label='moving'/>\r\n",
+        "      <key frame='24' value='0.8'/>\r\n",
+        "    </animate>\r\n",
+        "  </shape>\r\n",
+        "</scene>\r\n",
+    );
+    let doc = NcfDocument::parse("shape.nothing", source.into())?;
+    let rate = doc.frame_rate()?.unwrap();
+    let edit = |doc: &NcfDocument, edit| doc.edit_scalar_animation(&[0], "opacity", &rate, edit);
+    let set = edit(
+        &doc,
+        ScalarAnimationEdit::Set {
+            at: seconds("0.25s")?,
+            value: 0.7,
+        },
+    )?;
+    assert_eq!(set.source(), source.replace("value='0.5'", "value='0.7'"));
+    let eased = edit(
+        &set,
+        ScalarAnimationEdit::Ease {
+            at: seconds("0.25s")?,
+            easing: Easing::Linear,
+        },
+    )?;
+    assert_eq!(
+        eased.source(),
+        set.source().replace("ease='hold'", "ease='linear'")
+    );
+    let moved = edit(
+        &eased,
+        ScalarAnimationEdit::Move {
+            from: seconds("0.25s")?,
+            to: seconds("1.25s")?,
+        },
+    )?;
+    let text = moved.source();
+    let terminal = text
+        .find("<key time='5/4s' value='0.7' meta:label='moving'/>")
+        .unwrap();
+    let former_terminal = text
+        .find("<key frame='24' value='0.8' ease=\"linear\"/>")
+        .unwrap();
+    assert!(former_terminal < terminal);
+    assert!(text.contains("<!-- Kept between the authored keys. -->\r\n"));
+    assert!(text.contains("meta:label='keep &amp; safe'>\r\n    <rect width='30' height='10'/>"));
+    assert!(
+        edit(
+            &moved,
+            ScalarAnimationEdit::Move {
+                from: seconds("1s")?,
+                to: seconds("1/7s")?
+            }
+        )
+        .is_err()
+    );
+    let sampled = edit(
+        &moved,
+        ScalarAnimationEdit::Set {
+            at: seconds("1/7s")?,
+            value: 0.3,
+        },
+    )?;
+    assert!(
+        sampled
+            .source()
+            .contains("<key time=\"1/7s\" value=\"0.3\" ease=\"linear\"/>")
+    );
+    Ok(())
+}
+
+#[test]
+fn a_new_scalar_track_gives_untimed_art_its_project_frame_rate() -> anyhow::Result<()> {
+    use n4_format::ncf::ScalarAnimationEdit;
+    let doc = NcfDocument::parse(
+        "shape.nothing",
+        "<scene><shape><rect width='20' height='8'/></shape></scene>".into(),
+    )?;
+    let rate = frame_time(1, 1001, 30000);
+    let enabled = doc.edit_scalar_animation(
+        &[0, 0],
+        "width",
+        &rate,
+        ScalarAnimationEdit::Enable {
+            at: frame_time(3, 30000, 1001),
+            companion: frame_time(4, 30000, 1001),
+            value: 20.,
+        },
+    )?;
+    assert!(
+        enabled
+            .source()
+            .contains("<scene frame-rate=\"30000/1001\">")
+    );
+    assert!(
+        enabled
+            .source()
+            .contains("<rect width='20' height='8'><animate")
+    );
+    assert!(
+        enabled
+            .source()
+            .contains("<key frame=\"3\" value=\"20\" ease=\"linear\"/>")
+    );
+    assert!(enabled.source().contains("<key frame=\"4\" value=\"20\"/>"));
+    let flattened = enabled.edit_scalar_animation(
+        &[0, 0],
+        "width",
+        &rate,
+        ScalarAnimationEdit::Remove(frame_time(4, 30000, 1001)),
+    )?;
+    assert!(
+        flattened
+            .source()
+            .contains("<rect width='20' height='8'></rect>")
+    );
+    Ok(())
+}

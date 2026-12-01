@@ -144,9 +144,9 @@ impl Controller {
     pub(super) fn request_artwork_preview(
         &self,
         revision: u64,
-        patch: crate::transport::ArtworkPreview,
+        patch: std::sync::Arc<crate::render::ncf::ArtworkPatch>,
         frame: u32,
-    ) -> Result<mpsc::Receiver<Result<Frame>>> {
+    ) -> Result<Option<mpsc::Receiver<Result<Frame>>>> {
         self.transport
             .as_ref()
             .context("transport is not open")?

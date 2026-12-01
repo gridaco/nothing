@@ -126,10 +126,6 @@ impl PreparedTextLayouts {
         })
     }
 
-    pub(crate) fn face(&self, path: &std::path::Path) -> Option<Typeface> {
-        self.faces.get(path).cloned()
-    }
-
     pub(crate) fn geometry(
         &self,
         content: &Content,
@@ -221,14 +217,6 @@ impl TextAnchor {
             point,
             position: None,
         }
-    }
-
-    pub(crate) fn resolved_position(&self) -> Option<[i32; 2]> {
-        self.position
-    }
-
-    pub(crate) fn resolved_position_mut(&mut self) -> Option<&mut [i32; 2]> {
-        self.position.as_mut()
     }
 }
 

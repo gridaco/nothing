@@ -1,27 +1,7 @@
 use super::{RenderWorker, Transport};
-use crate::{
-    Frame,
-    project::{text_patch::TextPreview, transform_patch::TransformPatch},
-};
+use crate::{Frame, render::ncf::ArtworkPatch};
 use anyhow::{Result, ensure};
-use std::sync::mpsc;
-
-pub(crate) enum ArtworkPreview {
-    Transform(TransformPatch),
-    Text(TextPreview),
-}
-
-impl From<TransformPatch> for ArtworkPreview {
-    fn from(patch: TransformPatch) -> Self {
-        Self::Transform(patch)
-    }
-}
-
-impl From<TextPreview> for ArtworkPreview {
-    fn from(preview: TextPreview) -> Self {
-        Self::Text(preview)
-    }
-}
+use std::sync::{Arc, mpsc};
 
 pub(super) enum Work {
     #[cfg(test)]
@@ -33,7 +13,7 @@ pub(super) enum Work {
     Preview {
         revision: u64,
         render_revision: u64,
-        patch: ArtworkPreview,
+        patch: Arc<ArtworkPatch>,
         frame: u32,
         result: mpsc::SyncSender<Result<Frame>>,
     },
@@ -59,19 +39,12 @@ impl Work {
                 frame,
                 result,
             } => {
-                let preview = || {
+                let mut preview = || {
                     ensure!(
                         worker.engine.revision() == render_revision,
                         "preview revision changed"
                     );
-                    let mut picture = match patch {
-                        ArtworkPreview::Transform(patch) => {
-                            worker.engine.render_artwork_preview(frame, patch)
-                        }
-                        ArtworkPreview::Text(preview) => {
-                            worker.engine.render_text_preview(frame, preview)
-                        }
-                    }?;
+                    let mut picture = worker.engine.render_artwork_preview(frame, &patch)?;
                     picture.trace.revision = revision;
                     Ok(picture)
                 };
@@ -104,34 +77,32 @@ impl Transport {
         Ok((release, done))
     }
 
-    fn artwork_available(&self) -> bool {
-        self.thread
-            .as_ref()
-            .is_some_and(|worker| !worker.is_finished())
-            && self.queue.state.lock().unwrap().export_progress.is_none()
-    }
-
     pub(crate) fn request_artwork_preview(
         &self,
         revision: u64,
-        patch: ArtworkPreview,
+        patch: Arc<ArtworkPatch>,
         frame: u32,
-    ) -> Result<mpsc::Receiver<Result<Frame>>> {
+    ) -> Result<Option<mpsc::Receiver<Result<Frame>>>> {
         self.check_frame(frame)?;
         ensure!(
             revision == self.presentation_revision,
             "preview revision changed"
         );
         ensure!(
-            self.artwork_available(),
+            self.thread
+                .as_ref()
+                .is_some_and(|worker| !worker.is_finished()),
             "transport unavailable for artwork preview"
         );
         let (result, receive) = mpsc::sync_channel(1);
         let mut state = self.queue.state.lock().unwrap();
         ensure!(
-            state.export_progress.is_none() && state.artwork.is_none(),
-            "transport already has an artwork request or export"
+            state.export_progress.is_none(),
+            "export already in progress"
         );
+        if state.artwork.is_some() {
+            return Ok(None);
+        }
         state.artwork = Some(Work::Preview {
             revision,
             render_revision: self.cache.revision(),
@@ -143,6 +114,6 @@ impl Transport {
             self.queue.interrupt(true);
         }
         self.queue.changed.notify_one();
-        Ok(receive)
+        Ok(Some(receive))
     }
 }

@@ -1,10 +1,8 @@
 # Native editor session
 
 The current NCF editor opens a composition or standalone scene and supports
-timeline edits, point selection, the rectangle and opacity inspector, source
-attribute edits and drawable removal. The canvas transform, text caret and
-key-curve descriptions below record the interaction design awaiting NCF
-writeback and source mapping. [NCF capabilities and editor work](../wg/ncf-authoring.md)
+timeline edits, point and marquee selection, canvas transforms and literal
+text editing, inspector scalar keys, source attribute edits and drawable removal. [NCF capabilities and editor work](../wg/ncf-authoring.md)
 
 One session owns the working project, playhead, scope, selection, HUD and history. A client submits input or a typed edit and presents the result. The CLI and native sidecar share the same Rust commands.
 
@@ -54,9 +52,9 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `setProperty` | Supply `revision`, a `layer`, a `property` by name and a `value`. Set it as one history entry. A keyed property takes the value as a key at `frame`, or at the playhead. With `continues`, the edit joins the run of changes to the same property before it, and the run is one entry. Return state and damage. |
 | `setNcfAttribute` | Supply `revision`, an NCF `occurrence`, the owner's `elements` path, an `attribute` and a string `value`. Child indexes count element siblings from zero. An empty path addresses the `<scene>`. Editing `begin`, `dur` or `source-start` keeps its authored unit. The edited definition is shared by its uses. Return state and damage. |
 | `endRun` | Supply `revision`. End the run of changes that `setProperty` with `continues` began, so the session writes what the run left. Return state. |
-| `setKeyed` | Supply `revision`, a `layer`, a `property` and `keyed`. With `true` the property takes one key at `frame`, or at the playhead, with the value it has. With `false` it keeps the value it has there for every frame and its keys go. Return state and damage. [Keying a value](#keying-a-value) |
+| `setKeyed` | Supply `revision`, a `layer`, a `property` and `keyed`. With `true` the property takes a key at `frame`, or at the playhead, and an adjacent key with the same value. With `false` it keeps the sampled value there and removes its track. Return state and damage. [Keying a value](#keying-a-value) |
 | `moveKey` | Supply `revision`, a `layer`, a `property`, the `frame` of a key and the frame `to` move it to, both in frames of the film. A key that stands there is replaced. Return state and damage. |
-| `removeKey` | Supply `revision`, a `layer`, a `property` and the `frame` of a key. The last key leaves its value for every frame. Return state and damage. |
+| `removeKey` | Supply `revision`, a `layer`, a `property` and the `frame` of a key. If removal leaves one key, its value becomes the static base. Return state and damage. |
 | `setEasing` | Supply `revision`, a `layer`, a `property`, the `frame` of a key and an `easing`: how the value goes from that key to the next. Return state and damage. |
 | `listMedia` | Return `items`: the compositions, the artwork and the media under the opened folder. Each has a `source`, which is its path from that folder as a row names it, a `name`, a `kind` of `composition`, `artwork`, `movie`, `image` or `sound`, and where known its `frames`, its `size` and whether a movie has `sound`. [Bringing media in](#bringing-media-in) |
 | `importMedia` | Supply `files` by their full paths. Copy each beside the film, or with `link` name it where it is. Return the `sources` they are listed at. Nothing in the film changes. |
@@ -66,7 +64,7 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `undo`, `redo` | Supply `revision`. Replay one selection or document step. Return state and any document change. [Undo and redo](#undo-and-redo) |
 | `save`, `reload` | Supply `revision`. A session writes each finished edit as it is made, so `save` has something to write only after a write that failed, or in a session opened to keep a draft. `reload` reads in a change from outside. It accepts `discardChanges: true` to discard a dirty draft explicitly. [Writing as it goes](#writing-as-it-goes-beside-another-writer) |
 | `render` | Sample the accepted working document at `revision` and `frame`. Optional `points` request up to 64 in-bounds RGBA pixels for headless checks. Return the frame size, pixels and render trace. |
-| `editorPreview` | Sample a tentative picture. Supply the `revision` and `frame`, plus the transform `gesture` or text `session` as `gesture` and a positive `sequence`. Return the requested or a newer completed sequence with the same picture fields as `render`. Optional `points` use the same coordinates and limit. `transformPreview` remains an alias. |
+| `editorPreview` | Sample a tentative picture. Supply the `revision` and `frame`, plus the transform `gesture` or text `session` as `gesture` and a positive `sequence`. Return the requested or a newer completed sequence with the same picture fields as `render`. Optional `points` use the same coordinates and limit. |
 
 The CLI can emit `stateChanged` after an external save or conflict. The Electron harness runs `n4-host --editor PROJECT`. It sends the same commands as the `command` field of a sidecar `editor` request. A picture-producing transition returns the new inspection and parked picture together. A marker-only transition returns the new inspection and keeps the current presentation. [Native host protocol](host-protocol.md)
 
@@ -75,25 +73,24 @@ The CLI can emit `stateChanged` after an external save or conflict. The Electron
 
 ## Geometry and HUD
 
-Sample the same placement clock, content, motion, transforms and camera as the painter. `layerGeometry` returns the nominal layer pose, authored bounds, and the sampled clips from its ancestors through the layer itself. Each clip supplies its coordinate map, its mask's raster extent when present, and the active wipe edge when present. An outline can use known authored bounds when painted coverage is uncertain.
+Sample the same placement clock, content, transforms and camera as the painter. For NCF, `layerGeometry` returns the sampled layer pose, local bounds, and the box in picture coordinates.
 
-Point queries traverse the active scopes front to back. Rectangles, paths and imported SVGs use alpha coverage. An SVG is one selectable asset. Native text uses the occupied part of each visible line, including spaces within it. The region follows sampled reveal and glyph displacement. An isolated group's mask can rule out its subtree. Inside the mask, a point query reaches the frontmost eligible child. The group remains addressable from the hierarchy. Unsupported artwork or compositing can return uncertain coverage. A known clip that excludes the point permits traversal to continue below it.
+Point queries traverse the active scopes front to back. NCF shapes use their fill and stroke geometry, and text uses shaped glyph outlines. A geometry, alpha or luminance mask can exclude a point from its owner's subtree. Marquee queries intersect geometry masks. Alpha and luminance coverage for a marquee remains open.
 
-Image and video hit areas use rectangular display bounds with the authored transforms, wipes and masks. Image dimensions come from the accepted asset. Independent video uses its declared size and the owning paint scope's active source interval. An explicit `<footage>` layer uses the project size. Clicking exposed implicit shot footage selects the shot placement after a clear point miss. Hover and marquee target authored layers.
+An image paint uses its host shape's hit area. A linked movie uses its prepared display bounds during the active sequence interval, with the authored transforms and applicable masks. A referenced NCF sequence hits as a single target in its parent. Clicking exposed timeline footage selects its placement after a clear point miss. Hover and marquee target authored layers.
 
-The accepted revision owns image dimensions, prepared SVG rasters, shaped labels, pinned font faces and resolved text anchor offsets. The editor reads these on demand and stores sampled native coverage in a bounded editor cache. Render workers use the same accepted artwork with private GPU caches. Playback and export do not execute editor queries. A candidate replacement is prepared and validated before adoption. SVG regression (`b95c2ded:n4/engine/tests/editor_svg.rs`) · Media, text and isolated-group regressions (`b95c2ded:n4/engine/tests/editor_geometry.rs`)
+The editor and render workers read the same accepted artwork, prepared media and bound font faces. A candidate replacement is prepared and validated before adoption. [NCF picking tests](../engine/tests/ncf_cutover.rs) · [Native renderer tests](../engine/src/render/ncf.rs)
 
 ### What the outline shows
 
 The engine decides what is drawn for a layer, and a host presents the tile it rasterizes. `layerGeometry` returns the same description as `outline`, so a headless client can check it.
 
-- **The box.** `showing` is the layer's box cut by the masks and wipes from its ancestors through the layer itself. It is the corners of a convex polygon in picture pixels, and it is empty where none of the layer shows. A child of a masked group is outlined only where the mask lets it show. The cut uses the bounds of a mask, so a rounded mask cuts square.
-- **The marks.** `marks` say what kind of layer it is. Text has a `baseline` for each line that shows glyphs, from its `from` to its `to`. A path or a rounded rectangle has a `contour`, with its edge as SVG path data in `d`. An unfilled stroke drawn part of the way traces the part that is drawn. A plain rectangle, an image, a video, an imported SVG and a group have no marks: the box describes them.
-- **Selected and hovered.** A selected layer shows its box and its marks. A hovered layer shows its marks in a lighter line, or its box where it has none. Marks are drawn inside the part of the picture the same masks leave.
+- **The box.** `showing` is the transformed layer box clipped to the picture viewport and expressed as a polygon in picture pixels. Mask extents for the NCF outline are tracked with contour and text baseline marks. [HUD follow-ups](../wg/todos/editor.md#ncf-baseline-parity)
+- **Selected and hovered.** A selected layer shows its box and available transform handles. A hovered layer shows a lighter outline.
 - **Size meter.** The selection shows one width × height label, in picture pixels, rounded to one decimal where needed. For one visible layer it measures the transformed lengths of the layer's own axes. Several visible selected layers use their combined picture-space bounds. During an active shared transform the meter follows the transformed shared box. The label sits just outside the edge that faces most directly down in the view. It follows that edge's angle with upright text and keeps its screen size as the host zooms. [Measurement](../engine/hud/src/size_meter.rs) · Size meter regression (`b95c2ded:n4/engine/tests/editor_size_meter.rs`)
 - **Precision cues.** An active alignment draws a red guide in picture space. Holding Option while hovering a different layer or open space in the frame shows the distances from the visible selection bounds to the hovered layer or picture frame, in picture pixels. These cues add no pointer targets. [Alignment](../engine/hud/src/snap.rs) · [Spacing](../engine/hud/src/measurement.rs)
 
-Each kind has a rule and the rules are tried in order. A layer no rule knows, or whose shape a rule cannot work out, keeps the box. A new kind is one more rule. [Rules](../engine/src/editor/geometry/outline.rs) · [Drawing](../engine/src/editor/hud.rs) · Regression (`b95c2ded:n4/engine/tests/editor_outline.rs`)
+[Outline drawing](../engine/src/editor/hud.rs) · [Window regression](../hosts/electron/test/electron-ncf.cjs)
 
 ### The view an outline is drawn for
 
@@ -114,11 +111,13 @@ The presenter can reproject the last accepted tile on the same picture while a r
 
 ### How near a pointer has to come
 
-A point that a program sends is exact. A point that carries `pixel` comes from a pointer on a screen. The engine then lets a miss by up to three screen pixels pick a slender layer: something is painted that near, and nothing is painted six screen pixels further in the same direction. A hairline, a thin rule and a small dot pass. The edge of a large shape fails the second test and stays exact, so a click beside a card does not select the card. A slender layer in front is picked over what lies behind it under the pointer. An ancestor's mask still decides: a near point must be inside it. What cannot be known is reported for the point itself only. A host reports the size of its screen pixel and has no say in the distance. A click beside the picture hits nothing and clears the selection.
+NCF artwork uses exact point coverage. The hit list follows front-to-back
+paint order and respects ancestor masks. `pixel` supplies the scale for HUD
+controls. A click beside the picture clears selection.
 
 The selected occurrence and its geometry produce the HUD at the current playhead. This also gives the live refresh viewer a way to draw a future layer cue in composition space. The existing occurrence damage report locates affected time ranges. Exact external layer attribution supplies a more specific target once the authoring diff can identify it.
 
-`hoverAt` samples the frontmost supported hit and draws a lighter outline. With the direct marquee commands, release replaces selection with the eligible layers whose transformed regions intersect it. The region is clipped through ancestor mask bounds and wipes in their own coordinate spaces. Mask alpha, including transparent holes inside those bounds, is sampled by point queries. Front-to-back order determines the primary selection. A release below the drag threshold performs a click. Cancel preserves the selection. The engine reports marquee bounds. The host draws the rectangle under the pointer across the whole preview.
+`hoverAt` samples the frontmost supported hit and draws a lighter outline. With the direct marquee commands, release replaces selection with the eligible layers whose transformed regions intersect it. NCF marquee intersects the vector coverage of fills, strokes and glyphs, clipped through ancestor geometry masks. Layers under alpha or luminance masks are selectable by point. A point or marquee can select a referenced NCF sequence as one layer in its parent. Front-to-back order determines the primary selection. A release below the drag threshold performs a click. Cancel preserves the selection. The engine reports marquee bounds. The host draws the rectangle under the pointer across the whole preview.
 
 ### Viewport pointer input
 
@@ -133,7 +132,7 @@ The preview sends `viewportInput` events for the displayed revision and frame. H
 | `up` | `pointer`, `point`, `travel`, `time`, optional `shift`, `alt` and `samples` |
 | `cancel` | `pointer` |
 
-Set `skipTextEdit: true` on a surface that cannot present tentative text pictures. A double tap can still select or drill into a layer or group on that surface.
+A double tap drills into a group or enters a selected plain text layer. A host without a text surface sends `skipTextEdit: true` to keep the selection behavior.
 
 `pointer` identifies one press through its terminal event. `time` is a monotonic timestamp in milliseconds within the presenter. `shift` is Shift, `deep` is Command or Control, and `alt` is Option or Alt. The presenter can resend the last point when a modifier changes. `samples` contains up to 128 earlier `{point, shift?, alt?}` values in pointer order. The session evaluates them before the top-level point so rotation can cross a half-turn between replies. An active `viewportGesture` reports `pointer`, `kind` (`pending`, `marquee` or `transform`), `marqueeOnDrag` and `dragThreshold` for immediate rectangle feedback. The frame and revision stay pinned to the press. A changed release reports its new accepted revision.
 
@@ -145,9 +144,19 @@ Set `skipTextEdit: true` on a surface that cannot present tentative text picture
 
 ### Moving, turning and scaling a selection
 
-A layer is drawn through an affine matrix and written as five values: `position`, `pivot`, `rotation`, `skew` and `scale`. A gesture changes the matrix and the engine writes the values. [The transform](../wg/rfcs/0012-authoring-model.md#decision-1--the-transform) · [Values and reading back](../engine/src/editor/transform.rs) · [Gestures](../engine/src/editor/handles.rs)
+The editor samples the same NCF local transform, ancestor transforms, camera
+and attachment frame that place the drawable in the picture. It writes the
+changed `translate-x`, `translate-y`, `rotate`, `skew-x`, `scale-x` and
+`scale-y` attributes. The authored pivot stays fixed.
+[NCF transform](../../ncf/spec/spatial.md#local-to-parent) · [Gestures](../engine/src/editor/handles.rs)
 
-**What can be held.** Each effective member needs visible geometry at the requested frame, invertible local and parent transforms, and editable transform values. Supported keyed position and rotation retain handles. A `held` value disallows handles, for example a text anchor, grouped motion, keyed scale or position tracks the editor cannot rewrite. A selected ancestor already carries its selected descendants within the same occurrence. A selection containing mixed targets, unavailable members, or distinct occurrences that would write overlapping branches of the same artwork stays available for inspection. `handleAt` returns null for such a selection. `transformLayer` and `nudgeSelection` return `notTransformable` if their targets cannot be edited. [Property states](#reading-and-setting-a-value) · Shared transform regression (`b95c2ded:n4/engine/tests/editor_shared_transform.rs`)
+Each effective member needs an active drawable with bounds and an invertible
+pose at the requested frame. Move controls require editable translation.
+Rotate and resize controls require editable translation, rotation, skew and
+scale. An edit that would change an animated field returns
+`animatedTransform`. Group selections include their descendants. A selection
+addressing overlapping branches of one definition through different placements
+is ambiguous and has no shared controls.
 
 **What the pointer holds.** Hit regions are measured in logical screen pixels, independently of the visible marks. A comfortable selection uses this priority:
 
@@ -168,35 +177,47 @@ On a small selection, the body wins over overlapping corner regions and the side
 - A single layer turns about its authored pivot and scales along its own axes. Several layers start from one picture-aligned envelope with a rotation pivot at its center. The members' outlines remain visible as they move with the envelope. The picture-aligned envelope is fitted again when the gesture ends.
 - Resize keeps the opposite side or corner anchored. With Option on a viewport drag, the box center stays anchored. Pulling through the anchor can mirror an axis. The editor holds the last representable shared pose near singular scales.
 - With Shift or `constrain`, a move keeps to its longer axis, a turn ends on a multiple of fifteen degrees, and a side or corner scales both axes alike.
-- Viewport moves align the selection's edges or centers with the picture frame or neighboring bounds within six logical pixels. Resize aligns the held point along its permitted motion. The frame and eligible neighbors are sampled at gesture start and guides show the alignment used. Nudges apply the requested delta exactly up to the editor's existing authored precision. In a focused Electron preview, arrows nudge by one picture pixel and Shift-arrows by ten.
-
-Small red crosses mark the participating corners, edge midpoints, or centers on each guide. During resize they mark the held point and the anchors it aligns to. The crosses keep the same screen size as the preview zooms.
+- Viewport drags use press-time frame and neighbor bounds for snap alignment.
+  Guides stay in picture coordinates. Direct transform commands use exact
+  pointer deltas.
+- Nudges apply a picture-space delta. In a focused Electron preview, arrows
+  nudge by one picture pixel and Shift-arrows by ten.
 
 Every member receives the same change in picture pixels under its own parent. The new local matrix is `M′ = P⁻¹ · G · P · M`. The adapter reads values back from `M′` using the values from before the gesture. An uneven parent scale can require writing a `skew`.
 
-**What is written.** A gesture writes only changed values, rounded to a hundredth of a pixel or degree or four decimal places for scale. For a constant value, it replaces the value between its quotes or adds a missing attribute after the last attribute. For a supported keyed value, it sets a key at the playhead. The rest of the file stays as written. `scale` uses one number for equal axes and two for different axes.
+The source patch changes only the affected scalar attributes. Existing
+attributes keep their quote style. All occurrences sample the updated
+definition on their own clocks, and their timeline rows keep their authored
+values.
 
-**State for the host.** `transform` carries a session-scoped `gesture` and a `sequence` that starts at zero and advances on changed poses. It also carries `layer` (the first effective member), optional `layers` for a shared transform, and the `kind`, `edge` and `from` of the press. Its `matrix` projects the press-time box into picture pixels. The box's `anchor`, `held` and `scaleCenter` are in local box units. The turn `center` and the tentative `previewMatrix` are in picture coordinates. For a turn, `rotationStart` gives the starting angle in degrees for Shift increments. A presenter can lead with the outline and the held cursor while the compositor catches up. When `hasSnapGuides` is true, keep the guide-bearing tile fixed in the picture. Guide-only changes advance `hudVersion`.
+**State for the host.** `transform` carries a session-scoped `gesture` and a `sequence` that starts at zero and advances on changed poses. It also carries `layer` (the first effective member), optional `layers` for a shared transform, and the `kind`, `edge` and `from` of the press. Its `matrix` projects the press-time box into picture pixels. The box's `anchor`, `held` and `scaleCenter` are in local box units. The turn `center` and the tentative `previewMatrix` are in picture coordinates. For a turn, `rotationStart` gives the starting angle in degrees for Shift increments. A presenter can lead move and rotation with the retained outline and cursor while
+the compositor catches up. A resize keeps its last sharp tile until the native
+HUD for an updated pose arrives. Grip sizes, line width and labels use the
+current view density.
 
 `transform.previewValues` is the complete set of values the current pose changes at the held frame. Each member carries a `layer` reference and a `values` map keyed by property name. Omitting it restores the display to accepted values. The inspector can overlay these values immediately on the accepted `properties` list. The list's property metadata and keys stay on the accepted revision. A changed `up` or `finishTransform` reply carries `transformValues` in the same shape for the exact terminal sample. Cancel ends the overlay and reveals the accepted values.
 
-While held, the pose can change the HUD and the tentative picture. The draft, artwork files, history and revision stay fixed. `up` applies its terminal sample before committing. `finishTransform` commits the last direct update. A successful, changed commit publishes the exact parked picture and records all members as one undo step. Cancel drops the tentative pose and reveals the accepted picture. While a transform is active, changing the selection or playhead, other edits, undo, redo and save answer `gestureActive`. An accepted external reload ends the gesture and replays the value changes together when the affected targets can still be resolved. [Implementation notes](../engine/src/editor/README.md)
+While held, Rust samples the typed tentative pose for the HUD and picture.
+The held transform publishes a new HUD version when the pose or guides change,
+and increments its picture sequence when the pose changes. Coalesced input
+submits the latest picture once per batch. The draft, artwork files, history,
+and accepted revision stay fixed. `up` applies its terminal sample before committing. `finishTransform` commits the last direct update. A successful, changed commit publishes the exact parked picture and records all members as one undo step. Cancel drops the tentative pose and reveals the accepted picture. A new selection, playhead change or accepted external reload can end the gesture. Release checks the disk inputs before accepting the draft. If the input changed, release reports the conflict. [NCF editor regression](../engine/tests/ncf_cutover.rs)
 
 ### Editing plain text
 
-Select a single native 2D text layer with writable plain copy. A second viewport tap on that focused layer enters text mode below the drag threshold. A host can also send `beginTextEdit` for the current selection or an explicit layer. Entry selects the entire copy. An existing text layer can keep empty copy.
+Select a single NCF text layer with writable literal copy. Press Enter in the Electron preview or double-click the selected layer to edit. A host can send `beginTextEdit` for the current selection or an explicit layer. Entry selects the entire copy. The edit can leave an existing text layer empty.
 
-When focused copy contains spans, the second tap or `beginTextEdit` returns rejection code `unsupportedCanvasText`. The attempted entry leaves the selection and authored text intact. The engine supplies the message “Text with named spans can’t be edited on the canvas yet.”
+Spans, animated copy, and text with separated literal ranges return `unsupportedCanvasText`. The attempted entry leaves the selection and source intact.
 
 Inside text mode, consecutive completed taps within 500 ms and five CSS pixels cycle through the caret, word, visual line and entire copy. The next tap returns to the caret. Shift-click extends the range and starts a new sequence. A drag extends from its press point and clears the click sequence, including when it returns to the press point. `textEditPoint` takes the normalized click count from one to four, with one as the default.
 
 An input `action` is an object with a `kind`. It can insert or paste `text`, delete by grapheme or word, move or extend a selection, select all, or undo and redo locally. IME actions are `compositionStart`, `compositionUpdate` with `text`, `compositionCommit` with `text`, and `compositionCancel`. Start captures the range the composition replaces. Updates change the displayed preedit. A terminal action either replaces the range once or restores the original selection.
 
-`state.textEdit` carries the `session`, `sequence`, `layer`, draft `text`, `selectedText`, and `composing`. The `caret` and `preedit` are picture-space segments, and `selection` and `bounds` are picture-space quads. Selection-only changes advance `hudVersion` and reuse the picture sequence. A pointer sample stamped with an older text sequence leaves the selection alone. While held, the engine renders the draft copy and its dependent anchors in a private picture and shows the full authored text for type-on or range-animated labels. Ordinary renders and document history use the accepted revision.
+`state.textEdit` carries the `session`, `sequence`, `layer`, draft `text`, `selectedText`, and `composing`. The `caret` and `preedit` are picture-space segments, and `selection` and `bounds` are picture-space quads. Selection-only changes advance `hudVersion` and reuse the picture sequence. A pointer sample stamped with an older text sequence leaves the selection alone. While held, the engine renders the draft using the bound project font and the same NCF shaping, wrapping and transforms as the accepted picture. Text attachments follow the draft layout. Ordinary renders and history use the accepted revision.
 
 The viewer uses `bounds` to outline the text box on the matching draft picture. Transform knobs stay hidden during the edit.
 
-In Electron, Escape, Command/Control-Enter and clicking outside finish the edit and commit after composition settles. While IME owns the keyboard, Escape goes to the input method. Other hosts finish with `commit: true`. A changed string uses the validated `setProperty` writeback and history for `copy`. An unchanged string and `commit: false` leave the accepted bytes and document history alone. Validation errors keep the draft. A compatible outside reload can rebind it. When the target or its starting copy changes, the state marks it `detached` with an error and keeps the buffer available for copying. Escape then closes the detached draft with `commit: false`.
+In Electron, Escape, Command/Control-Enter and clicking outside finish the edit and commit after composition settles. While IME owns the keyboard, Escape goes to the input method. Other hosts finish with `commit: true`. A changed string writes one source-preserving copy edit and one undo step. An unchanged string or `commit: false` leaves the accepted bytes and document history alone. Validation errors keep the draft. After reload the draft can rebind when the same occurrence still resolves to byte-identical source at its parked frame. Otherwise the state marks it `detached` and keeps the buffer available for copying. Escape then closes the detached draft with `commit: false`.
 
 ### Bringing media in
 
@@ -266,18 +287,18 @@ One command takes clips and layers out as one edit. What it does to the film aro
 
 ### Reading and setting a value
 
-A layer has properties. The engine keeps one table of them, and says of a layer what its file states for each. A host lists them and sets one by its name. [Table and value types](../format/src/model.rs) · [Command](../engine/src/editor/properties.rs) · Headless tests (`b95c2ded:n4/engine/tests/editor_properties.rs`) · Electron test (`b95c2ded:n4/hosts/electron/test/electron-properties.cjs`)
+The engine describes the properties of each NCF drawable or its geometry. A
+host lists them and sends a typed value by name.
+[Commands](../engine/src/editor/properties.rs) · [Native regression](../engine/tests/ncf_properties.rs)
 
-| Property | Type | On | Where a file states none |
+| Property | Type | Owner | Default |
 | --- | --- | --- | --- |
-| `name` | text, one line | every layer | empty |
-| `position`, `pivot` | pair, in pixels | every layer | `0 0` |
-| `rotation` | number, in degrees | every layer | `0` |
-| `skew` | number, in degrees, within a quarter turn either way | every layer | `0` |
-| `scale` | pair of factors, neither zero | every layer | `1 1` |
-| `blend` | choice of `source-over`, `multiply` and `destination-out` | every layer | `source-over` |
-| `fill` | colour | a rectangle and a text | white |
-| `copy` | text, which may run over lines | a text | — |
+| `translate-x`, `translate-y`, `pivot-x`, `pivot-y` | pixels | drawable | 0 |
+| `rotate`, `skew-x` | degrees | drawable | 0 |
+| `scale-x`, `scale-y` | factor | drawable | 1 |
+| `opacity` | number from 0 to 1 | drawable | 1 |
+| `x`, `y`, `width`, `height` | pixels | rectangle | 0 for position, required size |
+| `copy` | multiline text | literal text | empty |
 
 **What `properties` returns.** Each property has its `name`, the `group` a pane lists it under (`layer`, `transform`, `compositing`, `fill` or `text`, each listed together), its `type` of `number`, `pair`, `colour`, `text` or `choice`, its `default`, and where they apply a `range`, a `unit` of `px` or `deg`, the `choices`, `lines` for a text that may break, and whether it is `keyable`. A value is a number, two numbers, a colour as `#rrggbb` or `#rrggbbaa`, or a string. Its `state` says what the file holds:
 
@@ -288,7 +309,9 @@ A layer has properties. The engine keeps one table of them, and says of a layer 
 | `keyed` | changes it over time, through `keys` | the value at the frame asked for | yes, as a key at that frame |
 | `held` | cannot be read or set here, and `reason` says why | none | no |
 
-A `held` value is one the reader cannot make out, a copy with named spans, a shape with no fill, the place of a layer that follows a point of a text, or a value keyed in a way this editor does not edit yet. The handles of a layer use the same states: a layer is moved, turned and scaled while none of its five transform values is `held`, and a handle sets a key on a value that is `keyed`.
+The inspector sets scalar keys on a single NCF track. A property with
+overlapping tracks or structured copy explains why it is held. Canvas
+transforms write static pose fields.
 
 **What `setProperty` refuses.** The revision stays in each case.
 
@@ -299,7 +322,7 @@ A `held` value is one the reader cannot make out, a copy with named spans, a sha
 | `notEditable` | The value is `held`, the layer is not written in an artwork file, or the value is `keyed` and the layer does not show at the frame |
 | `invalidTarget` | The layer is not in the working revision |
 
-A value equal to the one the layer has changes nothing and returns no damage.
+Writing the same static value or the same value on an existing key leaves the source unchanged. Writing an interpolated value between keys adds a key at that instant.
 
 **A run.** A number that is dragged and a colour that is picked through pass many values. Each is sent with `continues`. The first starts a run and the next ones join it while they name the same layer and property and no other edit has come between. The run is one history entry. A step that returns to the value the run began with restores the text as it was then and leaves no entry, which is how a host cancels a drag. A host ends the run with `endRun` when the pointer is let go. Until then the run is in the hand and is not written.
 
@@ -309,29 +332,36 @@ A value equal to the one the layer has changes nothing and returns no damage.
 
 ### Keying a value
 
-A value that can be keyed has one value for every frame, or keys. This is a first slice: `position` and `rotation` take keys, written in the `<animate>` tracks a file has today. [Keys and easing in the model](../format/src/model.rs) · [Requests](../engine/src/editor/properties.rs) · Headless tests (`b95c2ded:n4/engine/tests/editor_keys.rs`) · Electron test (`b95c2ded:n4/hosts/electron/test/electron-keys.cjs`) · [What is next](../wg/todos/editor.md#e4--animate-a-value-and-shape-its-easing--a-first-slice-is-built)
+The inspector shows a keyframe diamond for supported scalar properties. The
+first click creates a frozen NCF track with equal keys on the playhead and an
+adjacent frame. An NCF track requires two distinct instants. N4 prefers the
+next visible frame and uses the previous visible frame at the end of a cut
+when available. A one-frame standalone scene gains a second sample. Untimed
+scenes adopt the project rate when their first track is written.
+[NCF animation](../../ncf/spec/animation.md) · [Electron regression](../hosts/electron/test/electron-keys.cjs)
 
-**A key** is a frame, a value and an easing: how the value goes from this key to the next. The value holds before the first key and after the last. A keyed property lists its `keys` in the order of their frames.
+Clicking a hollow diamond adds a key at the sampled value. Clicking a filled
+diamond removes that key. When removal leaves one key, its value becomes the
+static base. Option-click removes the track and keeps the value at the
+playhead. Edits participate in undo and save through the normal project boundary.
 
-**Frames are frames of the film.** A layer keeps its keys on its own clock, which a use starts at its in-point and each `span` on the way down to the layer starts again. A host does not need that clock. `properties` gives each key the frame of the film at which this use of the layer shows it, and `moveKey`, `removeKey` and `setEasing` name a key by that frame. A key may lie outside the film, where its use is cut short of it. A key is set only at a frame where the layer shows.
+The kernel maps the chosen placement's project frame through its in-point
+and internal sequence offsets to the exact local instant. A sequence's own
+properties use its parent clock within its cut. Existing frame or seconds
+addresses keep their units. The current inspector exposes keys that
+land on the project's frame grid. It samples and preserves keys between
+frames. Moving an authored frame key requires an integer destination in its
+own clock. Properties with overlapping tracks stay held in the inspector.
+The native sampler supplies `outgoingKeyFrame` for easing edits when the
+active segment begins at an editable frame. A repeated segment points to
+its original key. The easing control is hidden when the segment's start
+falls between project frames.
 
-**An easing** is a name from `easings`, or `{"cubic": [x1, y1, x2, y2]}` for a curve of one's own, with the control points of `cubic-bezier` in CSS and each from 0 to 1. The names are `linear`, `hold`, `ease-in`, `ease-out` and `ease-in-out`. The three eases are curves with the control points CSS gives those names. The painter draws by the same curve the editor samples.
-
-**Setting a value where it is keyed** sets a key at the frame. A key that stands there takes the value and keeps its easing. A new key takes the easing of the key before it, so a held stretch stays held. A handle in the picture does the same: a move of a layer whose position is keyed sets a position key at the playhead, and leaves its other values as they are. A run of changes at one frame is one history entry, and a run that returns to the value it began with leaves no key and no entry.
-
-**What these requests refuse.** The revision stays in each case.
-
-| Code | When |
-| --- | --- |
-| `notEditable` | The property takes no keys, the value is `held`, or `setKeyed` or `setProperty` names a frame at which the layer does not show |
-| `notKeyed` | `moveKey`, `removeKey` or `setEasing` names a property that is not keyed |
-| `unknownKey` | No key of the property is at `frame` |
-| `invalidFrame` | `to` is before the layer's clock starts |
-| `invalidValue` | The easing is no name of the list and no curve, or a control point is outside 0 to 1 |
-
-Switching on what is keyed, or off what is not, changes nothing.
-
-**What a host draws.** The kit's pane puts a key button beside a value that can be keyed, as Final Cut Pro, Premiere and Resolve do. It is filled where the playhead is on a key and hollow where it is not. A click adds a key at the playhead or takes away the one that stands there, and with Option takes every key away. Between two keys the pane lists the easing of that stretch. The value shown is the one at the playhead: the viewer asks for the list again when the playhead moves under a keyed value, one question at a time while the film plays. The timeline draws a row for each keyed property under the clip of the selected layer, with a mark for each key. A press on a mark parks the playhead on it and holds the key. A drag moves the mark with the pointer at once and tells the engine where it was let go. Delete takes a held key away. [Pane](../web/editor-kit/src/view/properties-pane.ts) · [Timeline](../web/editor-kit/src/timeline/index.ts)
+Numeric edits on a keyed field write at the playhead. An existing key keeps
+its easing. A new key inherits the preceding segment's easing when
+available. A key's outgoing segment supports hold, linear, and the supported
+spline easings. The last key has no outgoing segment. NCF's base, repeat,
+freeze and release rules govern sampling.
 
 ## History and writeback
 
@@ -381,17 +411,17 @@ After an external reload, replay restores only selection targets the session can
 
 ### Writing as it goes, beside another writer
 
-By default, the session writes completed edits and accepts external writes. The last writer of a value wins. [Session](../engine/src/editor/mod.rs) · Headless tests (`b95c2ded:n4/engine/tests/editor_autosave.rs`) · Electron test (`b95c2ded:n4/hosts/electron/test/electron-autosave.cjs`)
+By default, the session writes completed edits and accepts external writes. The last writer of a value wins. [Session](../engine/src/editor/mod.rs) · [Inspector writeback](../engine/tests/ncf_properties.rs) · [Text reload](../engine/tests/ncf_text_edit.rs)
 
 **When an edit is written.** A typed value, drop, delete, or replayed document edit is written at once. A drag on the timeline, a handle in the picture and a run of `setProperty` defer writeback until finish. A held picture transform leaves the working draft unchanged. The reply to a successful finish comes after the write, with `dirty` false. `dirty` reports a working draft that differs from disk. If a write fails, `unsaved` says why, and the next write or `save` tries again.
 
 **A change from outside.** The session reads it in whenever it arrives, as `reload` does, and nothing stays in conflict. A film that does not open, such as one half written, is refused, and the session keeps the film it had until a later write mends it.
 
-**An edit in the hand when it arrives.** The session makes the edit again on the new text. An edit to a value names a layer and a value, so it changes those bytes and leaves what came from outside in the same file. A run of `setProperty` then goes on from the film as it now is, and is still one history entry. A handle gesture ends with what it had done kept: the state has no `transform`, and the kit lets go of the layer. A drag on the timeline is dropped. The reply carries a `notice` where an edit was dropped, with the reason, for a host to show.
+**An edit in the hand when it arrives.** An accepted external reload cancels a held canvas transform or timeline drag. If there is an unsaved inspector run, the session accepts the outside revision and reports the dropped edit in `notice`. A canvas text edit can rebind when its occurrence and source still match. Otherwise its draft detaches and remains available to copy.
 
-**Finding the layer again.** An edit names a layer by its place among its siblings. An edit from outside can give that place to another layer. So an edit made again, and a history entry made on a changed film, is refused unless a layer of the same kind and name is still at that place. A selection is kept on the same rule, so a selected layer whose own values an agent changed stays selected. An id will replace this when the format writes one.
+**Finding the layer again.** A layer address belongs to a scene occurrence. After a reload, selection can stay at that address when it still points to the same source and either the source bytes are unchanged or the drawable branch at each level is unchanged and unique among its siblings. If a changed document makes the address ambiguous, the selection clears.
 
-**Document history.** An entry for a change to layer values holds the edits for every affected layer, beside the film as it was. While nothing has changed outside, an undo puts those files back, byte for byte. After an external change, undo writes the earlier values into the current files and preserves other changes. It writes the earlier value whoever wrote the one it replaces, as Figma's undo does. An entry whose edited layer is gone returns `stepLost` and leaves history. Every layer edited by a shared entry must resolve before it is installed. An external reload drops document steps stored solely as file copies, including row moves, trims and switches, deletions and media drops.
+**Document history.** An undo restores the previous bytes of the edited files. An external reload drops steps stored as file snapshots, including artwork edits and changes to timeline placements. Marker steps can replay on the current files when their targets still resolve. A marker step whose target no longer resolves returns `stepLost` and leaves history.
 
 **The order is the order of arrival.** No clock is compared. What is on disk is what the last writer left, and the next edit is made on it.
 

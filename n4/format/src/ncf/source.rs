@@ -86,7 +86,6 @@ pub(crate) fn spliced(bytes: &[u8], mut splices: Vec<Splice>) -> Vec<u8> {
 }
 
 /// The white space that stands before an element, back to what precedes it.
-#[cfg(test)]
 pub(super) fn lead<'b>(bytes: &'b [u8], node: Node) -> &'b str {
     let start = node.range().start;
     let from = bytes[..start]
@@ -98,7 +97,6 @@ pub(super) fn lead<'b>(bytes: &'b [u8], node: Node) -> &'b str {
 
 /// One element cut out, with everything inside it. Where it stands alone on
 /// its lines, the lines go too.
-#[cfg(test)]
 pub(super) fn cut(bytes: &[u8], node: Node) -> Splice {
     let range = node.range();
     let (mut start, mut end) = (range.start, range.end);

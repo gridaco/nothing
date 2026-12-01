@@ -1,14 +1,20 @@
 //! Immutable paragraph-local geometry for the editor's displayed text.
-use std::{ops::Range, path::Path};
+use std::ops::Range;
+#[cfg(test)]
+use std::path::Path;
 
+#[cfg(test)]
 use anyhow::{Context, Result, ensure};
+#[cfg(test)]
 use skia_safe::{
     Typeface,
     textlayout::{Paragraph, RectHeightStyle, RectWidthStyle, TextDirection},
 };
 use unicode_segmentation::UnicodeSegmentation;
 
+#[cfg(test)]
 use super::{ShapedLabel, layout};
+#[cfg(test)]
 use crate::MAX_SURFACE_DIMENSION;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -40,10 +46,25 @@ struct Grapheme {
     newline: bool,
 }
 
-/// Derive editing and paint data together while Skia's paragraph is live.
-/// Keep only geometry and glyph runs, so both can leave the shaping thread.
+/// One grapheme in a shaped text line, addressed in its unexpanded source.
+pub(crate) struct EditGrapheme {
+    pub bytes: Range<usize>,
+    pub edges: [f64; 2],
+    pub newline: bool,
+}
+
+/// Editable coordinates sampled by the same layout rules as the painted text.
+pub(crate) struct EditLine {
+    pub start: usize,
+    pub left: f64,
+    pub top: f64,
+    pub bottom: f64,
+    pub graphemes: Vec<EditGrapheme>,
+}
+
+/// Paragraph-local navigation and selection over shaped geometry.
 pub(crate) struct EditLayout {
-    size: [f64; 2],
+    bounds: [f64; 4],
     bytes: usize,
     empty_selection_width: f64,
     lines: Vec<Line>,
@@ -52,6 +73,47 @@ pub(crate) struct EditLayout {
 }
 
 impl EditLayout {
+    pub(crate) fn from_visual_lines(
+        text: &str,
+        bounds: [f64; 4],
+        empty_selection_width: f64,
+        visual: impl IntoIterator<Item = EditLine>,
+    ) -> Self {
+        let mut graphemes = Vec::new();
+        let lines: Vec<_> = visual
+            .into_iter()
+            .enumerate()
+            .map(|(line, visual)| {
+                let first = graphemes.len();
+                graphemes.extend(visual.graphemes.into_iter().map(|grapheme| Grapheme {
+                    bytes: grapheme.bytes,
+                    line,
+                    edges: grapheme.edges,
+                    newline: grapheme.newline,
+                }));
+                Line {
+                    start: visual.start,
+                    left: visual.left,
+                    top: visual.top,
+                    bottom: visual.bottom,
+                    first,
+                    end: graphemes.len(),
+                }
+            })
+            .collect();
+        assert!(!lines.is_empty(), "text layout has at least one line");
+        let word_breaks = Self::word_breaks(text, &graphemes);
+        Self {
+            bounds,
+            bytes: text.len(),
+            empty_selection_width,
+            lines,
+            graphemes,
+            word_breaks,
+        }
+    }
+
+    #[cfg(test)]
     pub(crate) fn prepare(
         text: &str,
         font_path: &Path,
@@ -73,6 +135,7 @@ impl EditLayout {
         Ok((geometry, shaped))
     }
 
+    #[cfg(test)]
     fn from_paragraph(text: &str, size: u32, width: u32, paragraph: &Paragraph) -> Self {
         let mut chars = text.chars();
         let (mut utf16_offset, mut byte_offset) = (0, 0);
@@ -162,10 +225,20 @@ impl EditLayout {
             line.first = graphemes.len();
             line.end = graphemes.len();
         }
+        Self {
+            bounds: [0., 0., f64::from(width), height],
+            bytes: text.len(),
+            empty_selection_width: f64::from(size) * 0.3,
+            lines,
+            word_breaks: Self::word_breaks(text, &graphemes),
+            graphemes,
+        }
+    }
+
+    fn word_breaks(text: &str, graphemes: &[Grapheme]) -> Vec<usize> {
         // A word can only start at an editable grapheme boundary.
         let mut clusters = graphemes.iter().peekable();
-        let word_breaks = text
-            .split_word_bound_indices()
+        text.split_word_bound_indices()
             .filter_map(|(start, _)| {
                 while clusters
                     .peek()
@@ -179,19 +252,11 @@ impl EditLayout {
                     .map(|_| start)
             })
             .chain(std::iter::once(text.len()))
-            .collect();
-        Self {
-            size: [f64::from(width), height],
-            bytes: text.len(),
-            empty_selection_width: f64::from(size) * 0.3,
-            lines,
-            graphemes,
-            word_breaks,
-        }
+            .collect()
     }
 
-    pub(crate) fn bounds(&self) -> [f64; 2] {
-        self.size
+    pub(crate) fn bounds(&self) -> [f64; 4] {
+        self.bounds
     }
 
     pub(crate) fn position_at(&self, [x, y]: [f64; 2]) -> TextPosition {

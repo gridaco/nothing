@@ -1,7 +1,7 @@
 //! Bind normalized viewport gestures to the sampled editor scene and its edit transactions.
 
 use super::{
-    EditResult, EditorError, EditorSession, Target, geometry, screen_pixel,
+    EditResult, EditorError, EditorSession, Handle, HandleKind, Target, geometry, screen_pixel,
     selection::{self, Bookmark, TargetMode},
 };
 use n4_editor_hud::intent::{self, ControlHit, Drag, SceneHit, Select};
@@ -81,21 +81,24 @@ pub(super) struct Gesture {
 enum Mode {
     Pending(Pending),
     Marquee { additive: bool },
+    Transform { last: Sample },
     HeldSelection,
 }
 
 struct Pending {
-    start: [f64; 2],
-    shift: bool,
+    start: Sample,
+    pixel: f64,
     raw: Option<Target>,
     target: Option<Target>,
     select_on_tap: bool,
     double: bool,
+    skip_text_edit: bool,
     deep: bool,
     drag: PendingDrag,
 }
 
 enum PendingDrag {
+    Move,
     Marquee,
     KeepSelection,
 }
@@ -128,6 +131,7 @@ impl Gesture {
         let kind = match self.mode {
             Mode::Pending(_) | Mode::HeldSelection => "pending",
             Mode::Marquee { .. } => "marquee",
+            Mode::Transform { .. } => "transform",
         };
         State {
             pointer: self.pointer,
@@ -229,6 +233,8 @@ impl EditorSession {
                         .viewport_gesture
                         .take()
                         .expect("matched viewport gesture");
+                    self.discard_transform();
+                    self.cancel_marquee();
                     self.hud_version += 1;
                     self.restore_selection(&gesture.selection_before);
                 }
@@ -248,6 +254,7 @@ impl EditorSession {
             Input::Leave => {
                 if self.viewport_gesture.is_none() {
                     self.change_hover(None);
+                    self.set_handle(None);
                     self.change_measurement(None);
                 }
             }
@@ -257,6 +264,8 @@ impl EditorSession {
 
     pub(super) fn reset_viewport_input(&mut self) {
         self.change_measurement(None);
+        self.discard_transform();
+        self.set_handle(None);
         if let Some(gesture) = self.viewport_gesture.take() {
             self.hud_version += 1;
             self.restore_selection(&gesture.selection_before);
@@ -314,6 +323,10 @@ impl EditorSession {
         deep: bool,
         alt: bool,
     ) -> Result<(), EditorError> {
+        let handle = self
+            .handle_at(frame, point, Some(pixel))?
+            .filter(|handle| !deep || handle.kind != HandleKind::Move);
+        self.set_handle(handle);
         let (raw, blocked) = self.viewport_pick(frame, point, pixel)?;
         let mode = if deep {
             TargetMode::Deepest
@@ -357,17 +370,82 @@ impl EditorSession {
         time: f64,
         shift: bool,
         deep: bool,
-        _alt: bool,
-        _skip_text_edit: bool,
+        alt: bool,
+        skip_text_edit: bool,
     ) -> Result<(), EditorError> {
         if self.viewport_gesture.is_some() {
             return Ok(());
         }
         self.no_placement_move()?;
+        self.set_playhead(frame)?;
+        self.discard_transform();
         self.cancel_marquee();
         self.change_measurement(None);
         let selection_before = self.selection_bookmark();
         let previous_tap = self.viewport_tap.take();
+        let start = Sample { point, shift, alt };
+        let handle = self.handle_at(frame, point, Some(pixel))?;
+        let mode = match handle {
+            Some(handle) if handle.kind != HandleKind::Move => {
+                // A resolved resize or rotate control owns the press immediately.
+                // Artwork picking and the drag threshold apply to the body instead.
+                if self.begin_held_transform(
+                    frame,
+                    point,
+                    handle,
+                    selection_before.clone(),
+                    Some(pixel),
+                ) {
+                    Mode::Transform { last: start }
+                } else {
+                    Mode::HeldSelection
+                }
+            }
+            handle => {
+                let control = if handle.is_some() {
+                    ControlHit::Body
+                } else {
+                    ControlHit::None
+                };
+                self.viewport_pending(
+                    frame,
+                    revision,
+                    pixel,
+                    time,
+                    deep,
+                    skip_text_edit,
+                    start,
+                    previous_tap,
+                    control,
+                )?
+            }
+        };
+        self.change_hover(None);
+        self.viewport_gesture = Some(Gesture {
+            pointer,
+            frame,
+            revision,
+            selection_before,
+            mode,
+        });
+        self.hud_version += 1;
+        Ok(())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn viewport_pending(
+        &mut self,
+        frame: u32,
+        revision: u64,
+        pixel: f64,
+        time: f64,
+        deep: bool,
+        skip_text_edit: bool,
+        start: Sample,
+        previous_tap: Option<Tap>,
+        control: ControlHit,
+    ) -> Result<Mode, EditorError> {
+        let Sample { point, shift, .. } = start;
         let (raw, blocked) = self.viewport_pick(frame, point, pixel)?;
         let target_mode = if deep {
             TargetMode::Deepest
@@ -393,7 +471,7 @@ impl EditorSession {
             None if blocked => SceneHit::Blocked,
             None => SceneHit::Empty,
         };
-        let decision = intent::press(ControlHit::None, scene, shift, deep, double);
+        let decision = intent::press(control, scene, shift, deep, double);
         if decision.select == Select::OnPress {
             self.change_selection(selection::tap_selection(
                 &self.selections,
@@ -402,30 +480,22 @@ impl EditorSession {
             ));
         }
         let drag = match decision.drag {
+            Drag::Move | Drag::MoveOrMarquee if self.can_move_selection(frame) => PendingDrag::Move,
             Drag::Move => PendingDrag::KeepSelection,
             Drag::Marquee | Drag::MoveOrMarquee => PendingDrag::Marquee,
-            Drag::Handle => unreachable!("no transform handles"),
+            Drag::Handle => unreachable!("transform handles claim the press before picking"),
         };
-        let mode = Mode::Pending(Pending {
-            start: point,
-            shift,
+        Ok(Mode::Pending(Pending {
+            start,
+            pixel,
             raw,
             target,
             select_on_tap: decision.select == Select::OnTap,
             double,
+            skip_text_edit,
             deep,
             drag,
-        });
-        self.change_hover(None);
-        self.viewport_gesture = Some(Gesture {
-            pointer,
-            frame,
-            revision,
-            selection_before,
-            mode,
-        });
-        self.hud_version += 1;
-        Ok(())
+        }))
     }
 
     fn viewport_step(
@@ -434,7 +504,7 @@ impl EditorSession {
         frame: u32,
         pointer: u32,
         sample: Sample,
-        _samples: &[Sample],
+        samples: &[Sample],
         travel: f64,
         released: Option<f64>,
     ) -> Result<EditResult, EditorError> {
@@ -450,7 +520,9 @@ impl EditorSession {
             if travel < intent::DRAG_THRESHOLD {
                 let feedback = if let Some(time) = released {
                     let feedback = self.viewport_click(pending, revision, frame, time);
-                    self.remember_selection(gesture.selection_before);
+                    if self.text_edit.is_none() {
+                        self.remember_selection(gesture.selection_before);
+                    }
                     self.hud_version += 1;
                     feedback
                 } else {
@@ -464,13 +536,58 @@ impl EditorSession {
             }
             gesture.mode = match pending.drag {
                 PendingDrag::Marquee => {
-                    self.begin_marquee(frame, pending.start, Some(0.), None)?;
+                    self.begin_marquee(frame, pending.start.point, Some(0.), None)?;
                     Mode::Marquee {
-                        additive: pending.shift,
+                        additive: pending.start.shift,
+                    }
+                }
+                PendingDrag::Move => {
+                    let handle = Handle {
+                        kind: HandleKind::Move,
+                        edge: [0; 2],
+                        angle: 0.,
+                    };
+                    if self.begin_held_transform(
+                        frame,
+                        pending.start.point,
+                        handle,
+                        gesture.selection_before.clone(),
+                        Some(pending.pixel),
+                    ) {
+                        Mode::Transform {
+                            last: pending.start,
+                        }
+                    } else {
+                        Mode::HeldSelection
                     }
                 }
                 PendingDrag::KeepSelection => Mode::HeldSelection,
             };
+        }
+        if let Mode::Transform { last } = &mut gesture.mode {
+            let mut apply = |sample: Sample| {
+                if *last != sample {
+                    self.apply_transform_step(sample.point, sample.shift, sample.alt)?;
+                    *last = sample;
+                }
+                Ok(())
+            };
+            for &sample in samples {
+                // Preserve an ordered turn through a transiently invalid pose.
+                let _ = apply(sample);
+            }
+            let step = apply(sample);
+            if released.is_some() {
+                if let Err(error) = step {
+                    self.discard_transform();
+                    return Err(error);
+                }
+                return self.finish_transform();
+            }
+            self.viewport_gesture = Some(gesture);
+            step?;
+            self.poll_transform_preview();
+            return Ok(self.result(None));
         }
         let step = match &mut gesture.mode {
             Mode::Marquee { additive } => {
@@ -509,6 +626,17 @@ impl EditorSession {
         frame: u32,
         time: f64,
     ) -> Option<super::EditorFeedback> {
+        if pending.double
+            && !pending.skip_text_edit
+            && let Some(Target::Layer { layer }) = &pending.raw
+            && self.selections.as_slice()
+                == [Target::Layer {
+                    layer: layer.clone(),
+                }]
+            && let Ok(result) = self.begin_text_edit(frame, Some(layer.clone()))
+        {
+            return result.feedback;
+        }
         if pending.select_on_tap {
             let target = if pending.double {
                 self.viewport_target(&pending.raw, TargetMode::Drill)
@@ -518,15 +646,15 @@ impl EditorSession {
             self.change_selection(selection::tap_selection(
                 &self.selections,
                 target,
-                pending.shift,
+                pending.start.shift,
             ));
         }
-        if !pending.shift && !pending.deep && !pending.double {
+        if !pending.start.shift && !pending.deep && !pending.double {
             self.viewport_tap = pending.raw.map(|target| Tap {
                 target,
                 revision,
                 frame,
-                point: pending.start,
+                point: pending.start.point,
                 time,
             });
         }

@@ -7,7 +7,7 @@ use super::{LayerGeometry, Outline};
 use anyhow::{Context, Result, ensure};
 use n4_editor_hud::primitives::{Emphasis, Outline as HudOutline, Stroke, StrokeRole};
 use n4_editor_hud::{Measurements, SnapGuide};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use skia_safe::{
     AlphaType, Canvas, Color, ColorType, ImageInfo, Matrix, Paint, Path, PathBuilder, PathEffect,
     paint, surfaces,
@@ -27,6 +27,14 @@ pub struct HudImage {
     pub size: [u32; 2],
     /// Straight RGBA8 for a host's transparent presentation surface.
     pub rgba: Arc<Vec<u8>>,
+}
+
+/// The exact held pose sampled into this HUD response.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Transform {
+    pub gesture: u64,
+    pub sequence: u64,
+    pub matrix: [[f64; 3]; 2],
 }
 
 /// Where a host shows the picture on its own surface. The host owns zoom and

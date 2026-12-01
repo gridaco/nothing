@@ -98,12 +98,16 @@ The build copies the pinned Codex ACP entry point and bundles the pinned Claude 
 
 `just host-test` runs TypeScript checks, Node interaction tests, sidecar-to-CLI pixel comparisons, edit commands and live reload. Use `just test-invalidation` for placement and marker cache retention.
 
-For window behavior, run `just host-build` first. From `n4/`, run the matching script with Electron, for example `pnpm exec electron hosts/electron/test/electron-ncf.cjs`.
+Run `just electron-editor-test` from a macOS desktop session to build the host and run the editing and HUD window checks. After a build, run an individual check with Electron, for example `pnpm exec electron hosts/electron/test/electron-ncf.cjs`.
 
 | Area | Electron checks |
 | --- | --- |
 | Project startup | [Create and reopen](test/electron-project-init.cjs) covers welcome-screen actions, recent projects across launches, and direct-path startup. |
-| Picture and timeline editing | [NCF editing](test/electron-ncf.cjs) drives canvas selection, property editing and save, placement trimming, and undo. |
+| Picture and timeline editing | [NCF editing](test/electron-ncf.cjs) drives selection, property editing, move, live resize, autosave, undo, and placement trimming. It holds a picture response to verify the HUD can repaint without it. |
+| HUD continuity | [HUD continuity](test/electron-hud-continuity.cjs) delays native HUD responses during window resize, seek, and deselection. |
+| Inspector keys | [NCF key controls](test/electron-keys.cjs) toggle a scalar track from the inspector, update the active key, and check the parked frame and saved source through undo. |
+| Canvas text | [NCF text editing](test/electron-text-edit.cjs) edits wrapped copy through the keyboard and IME relay, checks that draft pictures and text chrome agree, and verifies exact save and undo bytes. |
+| Interaction performance | [Signal Atlas replay](test/electron-transform-latency.cjs) measures pointer-to-picture and pointer-to-HUD latency during 60 Hz move or resize input. Run it using the build profile and fixture commands in the [performance guide](../../docs/performance.md#measure-a-transform). |
 
 The [test inventory](../../engine/tests/README.md) lists the current suites.
 

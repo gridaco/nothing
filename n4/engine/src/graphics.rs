@@ -50,11 +50,11 @@ pub use source_blur::{FocusBand, SourceBlur};
 pub use text_animation::{LabelText, TextAnimator, TextSpan};
 use text_animation::{PreparedText, SampledRange, TextIndex};
 pub(crate) use text_layout::PreparedTextLayouts;
+#[cfg(feature = "host-audio")]
+pub(crate) use text_layout::TextGeometry;
 pub use text_layout::{
     TextAnchor, TextAnchorPoint, TextLine, TextMetrics, Underline, text_metrics,
 };
-#[cfg(feature = "host-audio")]
-pub(crate) use text_layout::{TextGeometry, text_anchor_position};
 
 /// Exposure for the authored graphics, beginning at the output picture's timestamp.
 /// Decoded picture and discrete edit decisions remain held for this output frame.
@@ -1574,33 +1574,6 @@ impl PaintCache {
                 Ok(&**entry.insert(Arc::new(raster)))
             }
         }
-    }
-
-    /// Install a shaped draft only for the private render. Reused accepted
-    /// content already has the same shape and stays on its normal cache path.
-    #[cfg(feature = "host-audio")]
-    pub(crate) fn prepare_draft_text(
-        &mut self,
-        content: &Content,
-        shape: Arc<text::ShapedLabel>,
-    ) -> Result<bool> {
-        let Content::Label { text, .. } = content else {
-            bail!("draft text requires a label");
-        };
-        if self.text.contains_key(content) {
-            return Ok(false);
-        }
-        let index = TextIndex::new(text)?;
-        self.text
-            .insert(content.clone(), Arc::new(PreparedText { index, shape }));
-        Ok(true)
-    }
-
-    #[cfg(feature = "host-audio")]
-    pub(crate) fn remove_draft_text(&mut self, content: &Content) {
-        self.text.remove(content);
-        self.rasters.remove(content);
-        self.textures.remove(content);
     }
 
     fn prepare_text(

@@ -8,6 +8,7 @@ Check the rendered picture as well as the timing. Compare the same project, fram
 | --- | --- |
 | Does a small edit preserve the warm frame and independent thumbnails? | `just test-invalidation` runs the NCF placement and marker cases. |
 | Does the picture follow the playhead in SDL and Electron? | [Paired scrub runner](../tools/compare-scrub.py) on Route Card. |
+| Do the HUD and picture follow a held resize in Electron? | [60 Hz transform replay](../hosts/electron/test/electron-transform-latency.cjs) on Signal Atlas. |
 | Does a reverse seek land on the correct timestamp around a keyframe? | [VFR recording and proxy](../fixtures/video/screen-capture/README.md) with an independent source-frame barcode. |
 | Does playback keep up under thumbnail, waveform, and proxy load? | [Generated long-GOP workload](../engine/fixtures/playback/README.md). |
 
@@ -20,6 +21,21 @@ Record the project revision, build profile, OS, device, render size, source code
 - During **playback**, record missed deadlines, audio starvation, drift, and longest picture hold. Exercise a cut after a slow frame.
 - For **seeks**, measure first visits and revisits separately. Include distant jumps, a reverse step around a keyframe, and requests beyond cache capacity. Compare frame IDs with an independent decode.
 - For **memory**, record peak and settled use across repeated play, scrub, and reopen. Include in-flight surfaces, decoder caches, thumbnails, and GPU allocations where measurable.
+
+### Measure a transform
+
+Run from `n4/` on a macOS desktop with FFmpeg and the shared fonts available. The replay generates a temporary copy of Signal Atlas and sends real pointer input at 60 Hz. It resizes the masked survey plate or moves the Edition caption. It reports input-to-HUD and input-to-picture submission separately, then compares the released frame with a fresh CLI render of the saved project. The commands below use an optimized sidecar and a 1920×1080 composition. [Fixture setup](../fixtures/README.md#prepare-fixtures)
+
+```sh
+pnpm run build
+LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
+  cargo build --locked --release -p n4-engine --features host-audio,native-decode --bin n4 --bin n4-host
+N4_HOST_BIN="$PWD/target/release/n4-host" N4_CLI="$PWD/target/release/n4" \
+  N4_BUILD_PROFILE=release N4_TRANSFORM_SIZE=1920x1080 N4_TRANSFORM_MODE=resize \
+  pnpm exec electron hosts/electron/test/electron-transform-latency.cjs
+```
+
+Set `N4_TRANSFORM_MODE=move` for a move or `N4_TRANSFORM_SIZE=960x540` for the authored composition size. Set `N4_ELECTRON_REPORT` to save the JSON trace.
 
 ## Diagnose the expensive stage
 

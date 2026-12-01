@@ -91,7 +91,7 @@ impl<'a> Track<'a> {
     }
 }
 
-fn parse_easing(key: Node, last: bool) -> Result<Easing> {
+pub(super) fn parse_easing(key: Node, last: bool) -> Result<Easing> {
     let ease = key.attribute("ease");
     let controls = key.attribute("keySplines");
     if last {
@@ -174,6 +174,28 @@ impl Sample<'_> {
         self.scalar_checked(owner, name, default, |value| {
             valid_scalar(owner.tag_name().name(), name, value)
         })
+    }
+
+    /// The authored key starting the sampled segment of a single track.
+    /// A repeated segment resolves to its original key. Base and frozen
+    /// values have no outgoing key.
+    pub fn outgoing_key(&self, owner: Node, name: &str) -> Result<Option<ExactTime>> {
+        let Some(time) = self.time else {
+            return Ok(None);
+        };
+        let mut tracks = owner.children().filter(|node| {
+            node.has_tag_name("animate") && node.attribute("attributeName") == Some(name)
+        });
+        let Some(node) = tracks.next() else {
+            return Ok(None);
+        };
+        ensure!(tracks.next().is_none(), "multiple tracks own {name}");
+        let track = located(node, || {
+            Track::from_node(node, self.rate.context("a timed scene needs a frame-rate")?)
+        })?;
+        Ok(track.select(time).and_then(|(index, _)| {
+            (index + 1 < track.keys.len()).then(|| track.keys[index].time.clone())
+        }))
     }
 
     pub fn scalar_checked(

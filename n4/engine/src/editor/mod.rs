@@ -6,6 +6,7 @@ pub mod hud;
 mod markers;
 mod media;
 mod ncf;
+mod preview;
 mod properties;
 mod remove;
 mod selection;
@@ -408,8 +409,7 @@ pub enum EditorCommand {
         #[serde(default)]
         points: Vec<[u32; 2]>,
     },
-    #[serde(alias = "editorPreview")]
-    TransformPreview {
+    EditorPreview {
         revision: u64,
         frame: u32,
         gesture: u64,
@@ -852,9 +852,13 @@ pub struct EditorSession {
     marquee: Option<Marquee>,
     viewport_gesture: Option<viewport::Gesture>,
     viewport_tap: Option<viewport::Tap>,
+    transform: Option<handles::Gesture>,
+    text_edit: Option<text_edit::TextEdit>,
+    handle: Option<Handle>,
     hover: Option<(u32, LayerRef)>,
     measurement: Option<viewport::MeasureTo>,
     placement_move: Option<PlacementMove>,
+    property_run: Option<properties::PropertyRun>,
     media_cache: media::MediaCache,
     media_preview: Option<media::MediaPreview>,
     conflict: bool,
@@ -901,9 +905,13 @@ impl EditorSession {
             marquee: None,
             viewport_gesture: None,
             viewport_tap: None,
+            transform: None,
+            text_edit: None,
+            handle: None,
             hover: None,
             measurement: None,
             placement_move: None,
+            property_run: None,
             media_cache: Default::default(),
             media_preview: None,
             conflict: false,
@@ -918,7 +926,9 @@ impl EditorSession {
     pub fn state(&self) -> EditorState {
         let selection = self.selections.first();
         let hud = match selection {
-            Some(Target::Layer { layer }) => self.geometry(self.frame, layer).ok(),
+            Some(Target::Layer { layer }) if self.text_edit.is_none() => {
+                self.geometry(self.frame, layer).ok()
+            }
             _ => None,
         };
         let undo = self.history.peek(Direction::Undo);
@@ -938,9 +948,9 @@ impl EditorSession {
             hover: self.hover.as_ref().map(|(_, layer)| layer.clone()),
             hud,
             placement_move: self.placement_move.as_ref().map(|m| m.state.clone()),
-            transform: None,
-            text_edit: None,
-            handle: None,
+            transform: self.transform.as_ref().map(handles::Gesture::state),
+            text_edit: self.text_edit.as_ref().map(text_edit::TextEdit::state),
+            handle: self.handle.clone(),
             tracks: self.tracks(&self.scope),
             markers: self.inspection().markers(&self.scope),
             dirty: self.dirty(),
@@ -986,22 +996,28 @@ impl EditorSession {
     /// Validate a playhead change before a host moves the frame transport.
     pub fn check_playhead(&self, frame: u32) -> Result<(), EditorError> {
         self.frame_in_project(frame)?;
-        if self.frame != frame {}
+        if self.frame != frame {
+            self.no_text_edit()?;
+        }
         Ok(())
     }
 
     pub fn check_playback(&self) -> Result<(), EditorError> {
-        Ok(())
+        self.no_text_edit()
     }
 
     pub fn set_playhead(&mut self, frame: u32) -> Result<(), EditorError> {
         self.check_playhead(frame)?;
         if self.frame != frame {
+            let ended_run = self.property_run.take().is_some();
             self.reset_viewport_input();
             self.frame = frame;
             self.marquee = None;
             self.hover = None;
             self.hud_version += 1;
+            if ended_run {
+                self.settle();
+            }
         }
         Ok(())
     }
@@ -1021,6 +1037,9 @@ impl EditorSession {
             .unwrap_or_else(|| hud::View::picture(self.project().size));
         view.check()
             .map_err(|error| EditorError::new("invalidRequest", format!("{error:#}")))?;
+        if self.text_edit.is_some() {
+            return Ok(None);
+        }
         let geometry = self
             .selections
             .iter()
@@ -1054,18 +1073,30 @@ impl EditorSession {
             )?;
             n4_editor_hud::Measurements::between(selected, target)
         });
+        let pixel = view.density / view.scale;
+        let controls = self.transform_chrome(frame, pixel);
         hud::render_selection(
             &geometry,
             hover.as_ref(),
-            None,
+            controls.as_ref().and_then(|chrome| chrome.corners.as_ref()),
             hud::Extras {
-                envelope: None,
-                alignment: &[],
+                envelope: controls
+                    .as_ref()
+                    .and_then(|chrome| chrome.envelope.as_ref()),
+                alignment: self
+                    .transform
+                    .as_ref()
+                    .map_or(&[][..], |held| held.guides(frame)),
                 measurement,
             },
             &view,
         )
         .map_err(EditorError::operation)
+    }
+
+    /// Identify the tentative pose independently of the picture transport.
+    pub fn hud_transform(&self, frame: u32) -> Option<hud::Transform> {
+        self.transform.as_ref()?.hud_transform(frame)
     }
 
     fn project(&self) -> &Project {
@@ -1192,7 +1223,7 @@ impl EditorSession {
             self.geometry_assets(),
             frame,
             layer,
-            None,
+            self.transform.as_ref().and_then(|held| held.pose(frame)),
         )
         .map_err(EditorError::operation)
     }
@@ -1321,6 +1352,7 @@ impl EditorSession {
             screen_pixel(pixel)?,
         )
         .map_err(EditorError::operation)?;
+        self.set_handle(self.handle_at(frame, point, pixel)?);
         self.change_hover(
             hit.filter(|layer| !self.layer_selected(layer))
                 .map(|layer| (frame, layer)),
@@ -1568,6 +1600,9 @@ impl EditorSession {
 
     fn in_hand(&self) -> bool {
         self.placement_move.is_some()
+            || self.transform.is_some()
+            || self.text_edit.is_some()
+            || self.property_run.is_some()
     }
 
     /// Write what is finished, where the session writes as it goes.
@@ -1616,23 +1651,11 @@ impl EditorSession {
             .filter(|target| {
                 !external
                     || match target {
-                        Target::Layer { layer } => {
-                            let old =
-                                geometry::unique_branch(self.project(), self.inspection(), layer);
-                            let new = geometry::unique_branch(
-                                &next.snapshot.document.project,
-                                &next.inspection,
-                                layer,
-                            );
-                            // An outside edit to the layer's own values changes
-                            // its branch and leaves it the layer it was.
-                            old.is_some() && old == new
-                                || geometry::same_named_layer(
-                                    (self.project(), self.inspection()),
-                                    (&next.snapshot.document.project, &next.inspection),
-                                    layer,
-                                )
-                        }
+                        Target::Layer { layer } => geometry::retains_layer(
+                            (self.project(), self.inspection()),
+                            (&next.snapshot.document.project, &next.inspection),
+                            layer,
+                        ),
                         _ => true,
                     }
             })
@@ -1641,6 +1664,9 @@ impl EditorSession {
         let (parked, change) = self
             .viewer
             .accept_candidate(next, change, Some(self.frame))?;
+        if external {
+            self.property_run = None;
+        }
         self.after_activation(retained, &parked);
         Ok((parked, change))
     }
@@ -1656,6 +1682,8 @@ impl EditorSession {
             .collect();
         self.viewport_gesture = None;
         self.viewport_tap = None;
+        self.transform = None;
+        self.handle = None;
         self.marquee = None;
         self.hover = None;
         self.measurement = None;
@@ -2372,6 +2400,7 @@ impl EditorSession {
             self.restore_selection(before);
         }
         self.conflict = false;
+        self.rebind_text_edit();
         let mut result = self.result(Some(transition));
         result.notice = notice;
         Ok(result)
@@ -2408,6 +2437,7 @@ impl EditorSession {
         self.history = History::default();
         self.placement_move = None;
         self.conflict = false;
+        self.rebind_text_edit();
         Ok(self.result(Some(transition)))
     }
 
@@ -2455,10 +2485,46 @@ impl EditorSession {
             command,
             EditorCommand::Undo { .. } | EditorCommand::Redo { .. }
         );
+        // Inspection and presentation can run between two number-drag samples.
+        // A different accepted action makes the current run its own undo step.
+        let closes_property_run = !matches!(
+            command,
+            EditorCommand::SetProperty { .. }
+                | EditorCommand::GetState
+                | EditorCommand::Inspect
+                | EditorCommand::Properties { .. }
+                | EditorCommand::LayerGeometry { .. }
+                | EditorCommand::HitTest { .. }
+                | EditorCommand::HandleAt { .. }
+                | EditorCommand::HoverAt { .. }
+                | EditorCommand::ClearHover { .. }
+                | EditorCommand::ViewportInput {
+                    input: viewport::Input::Hover { .. } | viewport::Input::Leave,
+                    ..
+                }
+                | EditorCommand::ListMedia
+                | EditorCommand::LandMedia { .. }
+                | EditorCommand::Render { .. }
+                | EditorCommand::EditorPreview { .. }
+        );
+        if (closes_property_run || matches!(command, EditorCommand::SetProperty { .. }))
+            && !matches!(
+                command,
+                EditorCommand::BeginTextEdit { .. }
+                    | EditorCommand::TextEditInput { .. }
+                    | EditorCommand::TextEditPoint { .. }
+                    | EditorCommand::FinishTextEdit { .. }
+                    | EditorCommand::Reload { .. }
+                    | EditorCommand::Seek { .. }
+            )
+        {
+            self.no_text_edit()?;
+        }
         let mut result = self.dispatch_command(command, &mut transition)?;
+        let ended_run = closes_property_run && self.property_run.take().is_some();
         // What the command finished is written before its reply says what is unwritten.
         let unwritten = (self.dirty(), self.unsaved.clone());
-        if !history_replay || transition.is_some() {
+        if !history_replay || transition.is_some() || ended_run {
             self.settle();
         }
         if unwritten != (self.dirty(), self.unsaved.clone()) {
@@ -2496,11 +2562,32 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 finish_edit(self.begin_text_edit(frame, layer)?)
             }
-            EditorCommand::TextEditInput { revision, .. }
-            | EditorCommand::TextEditPoint { revision, .. }
-            | EditorCommand::FinishTextEdit { revision, .. } => {
+            EditorCommand::TextEditInput {
+                revision,
+                session,
+                action,
+            } => {
                 self.check_revision(revision)?;
-                Err(EditorError::new("noGesture", "no text edit is active"))
+                finish_edit(self.text_edit_input(session, action)?)
+            }
+            EditorCommand::TextEditPoint {
+                revision,
+                session,
+                point,
+                sequence,
+                click_count,
+                extend,
+            } => {
+                self.check_revision(revision)?;
+                finish_edit(self.text_edit_point(session, point, sequence, click_count, extend)?)
+            }
+            EditorCommand::FinishTextEdit {
+                revision,
+                session,
+                commit,
+            } => {
+                self.check_revision(revision)?;
+                finish_edit(self.finish_text_edit(session, commit)?)
             }
             EditorCommand::Seek { frame } => {
                 self.set_playhead(frame)?;
@@ -2558,6 +2645,7 @@ impl EditorSession {
             EditorCommand::ClearHover { revision } => {
                 self.check_revision(revision)?;
                 self.change_hover(None);
+                self.set_handle(None);
                 self.change_measurement(None);
                 encode(self.state())
             }
@@ -2736,11 +2824,13 @@ impl EditorSession {
                 finish_edit(self.cancel_placement_move()?)
             }
             EditorCommand::HandleAt {
-                revision, frame, ..
+                revision,
+                frame,
+                point,
+                pixel,
             } => {
                 self.check_revision(revision)?;
-                self.frame_in_project(frame)?;
-                encode(json!({ "handle": null }))
+                encode(json!({ "handle": self.handle_at(frame, point, pixel)? }))
             }
             EditorCommand::BeginTransform {
                 revision,
@@ -2751,25 +2841,45 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 encode(self.begin_transform(frame, point, pixel)?)
             }
-            EditorCommand::UpdateTransform { revision, .. }
-            | EditorCommand::FinishTransform { revision }
-            | EditorCommand::CancelTransform { revision } => {
+            EditorCommand::UpdateTransform {
+                revision,
+                point,
+                constrain,
+            } => {
                 self.check_revision(revision)?;
-                Err(EditorError::new("noGesture", "no transform is active"))
+                self.update_transform(point, constrain)?;
+                finish_edit(self.result(None))
+            }
+            EditorCommand::FinishTransform { revision } => {
+                self.check_revision(revision)?;
+                finish_edit(self.finish_transform()?)
+            }
+            EditorCommand::CancelTransform { revision } => {
+                self.check_revision(revision)?;
+                finish_edit(self.cancel_transform()?)
             }
             EditorCommand::TransformLayer {
-                revision, frame, ..
-            }
-            | EditorCommand::NudgeSelection {
-                revision, frame, ..
+                revision,
+                frame,
+                layer,
+                matrix,
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
-                self.frame_in_project(frame)?;
-                Err(EditorError::new(
-                    "notEditable",
-                    "edit NCF transforms in the source",
-                ))
+                finish_edit(self.transform_layer(
+                    frame,
+                    &layer,
+                    transform::Affine::from_rows(matrix),
+                )?)
+            }
+            EditorCommand::NudgeSelection {
+                revision,
+                frame,
+                delta,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.nudge_selection(frame, delta)?)
             }
             EditorCommand::Properties {
                 revision,
@@ -2784,13 +2894,13 @@ impl EditorSession {
                 layer,
                 property,
                 value,
-                continues: _,
+                continues,
                 frame,
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
                 let frame = frame.unwrap_or(self.frame);
-                finish_edit(self.set_property(layer, &property, &value, frame)?)
+                finish_edit(self.set_property(layer, &property, &value, continues, frame)?)
             }
             EditorCommand::SetNcfAttribute {
                 revision,
@@ -2807,16 +2917,48 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 encode(self.state())
             }
-            EditorCommand::SetKeyed { revision, .. }
-            | EditorCommand::MoveKey { revision, .. }
-            | EditorCommand::RemoveKey { revision, .. }
-            | EditorCommand::SetEasing { revision, .. } => {
+            EditorCommand::SetKeyed {
+                revision,
+                layer,
+                property,
+                keyed,
+                frame,
+            } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
-                Err(EditorError::new(
-                    "notEditable",
-                    "edit NCF animation keys in the source",
-                ))
+                finish_edit(self.set_keyed(layer, &property, keyed, frame.unwrap_or(self.frame))?)
+            }
+            EditorCommand::MoveKey {
+                revision,
+                layer,
+                property,
+                frame,
+                to,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.move_key(layer, &property, frame, to)?)
+            }
+            EditorCommand::RemoveKey {
+                revision,
+                layer,
+                property,
+                frame,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.remove_key(layer, &property, frame)?)
+            }
+            EditorCommand::SetEasing {
+                revision,
+                layer,
+                property,
+                frame,
+                easing,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.set_easing(layer, &property, frame, &easing)?)
             }
             EditorCommand::ListMedia => encode(json!({ "items": self.list_media()? })),
             EditorCommand::ImportMedia { files, link } => {
@@ -2872,15 +3014,20 @@ impl EditorSession {
                 let picture = self.render(revision, frame)?;
                 Ok(picture_sample(&picture, &points))
             }
-            EditorCommand::TransformPreview {
-                revision, points, ..
+            EditorCommand::EditorPreview {
+                revision,
+                frame,
+                gesture,
+                sequence,
+                points,
             } => {
                 self.check_picture_points(&points)?;
                 self.check_revision(revision)?;
-                Err(EditorError::new(
-                    "noPreview",
-                    "the requested editor preview is not active",
-                ))
+                let (sequence, picture) =
+                    self.wait_artwork_preview(revision, frame, gesture, sequence)?;
+                let mut sample = picture_sample(&picture, &points);
+                sample["sequence"] = json!(sequence);
+                Ok(sample)
             }
         }
     }

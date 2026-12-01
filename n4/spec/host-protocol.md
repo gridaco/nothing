@@ -14,15 +14,23 @@ An `editor` interaction can return `result.feedback` with the resulting state an
 
 `export` starts from the accepted document and validates the requested revision when supplied. `exportstatus` and `cancelexport` address the session's export job independently of the document revision, including when a marker commit advances it. Native export regression (`b95c2ded:n4/web/editor-kit/test/native-watch.mjs`)
 
-### Transform previews
+### Artwork previews
 
 In protocol 6, `updateTransform` and viewport transform moves acknowledge the tentative state on the starting revision. A changed `finishTransform` or viewport release returns the normal accepted transition. Hosts can request `editorpreview` with `revision`, `frame`, `gesture`, and `after`, the last tentative sequence already shown (zero to start). Keep one pull outstanding. The sidecar responds with a newer completed picture and its `sessionId`, `revision`, `frame`, `gesture`, and `sequence`. Consume the RGBA bytes even if the visible gesture has since ended. A superseded or inactive pull returns `empty: true` without picture bytes.
 
 Present only a newer completion for the active session, revision, frame, and gesture. A completed picture can be shown while a newer input awaits rendering. Keep the last tentative picture until the commit transition arrives. Cancel or a failed commit restores the cached accepted picture. Tentative picture replies leave inspection, playback generation, export and thumbnail caches on the accepted revision. [Transform preview tests](../web/editor-kit/test/transform-preview.test.ts)
 
-A text edit uses the same `editorpreview` request with `textEdit.session` as `gesture`. The first text sequence is 1. Match the text chrome to the pictured sequence. Changes to the caret or selection can reuse the current sequence without a new picture. A failed text commit leaves the draft active for correction. [Plain text commands](editor-session.md#editing-plain-text)
+The `hud` operation renders independently of the picture pull. During a
+held transform, its reply includes `transform` with the `gesture`,
+`sequence` and picture-space affine `matrix` that the tile actually samples.
+The HUD version advances for new poses and guides. A client may retain the
+last crisp tile while a native resize raster is pending. Tile pixels, stroke
+widths, grips, guides and labels come from the HUD painter at its requested
+view scale. Reject a tile from an older gesture after cancel or release.
 
-For profiling, `measure: true` adds setup, composition, and GPU submission and readback durations to the preview reply. These are elapsed times on the native process clock. Composition includes GPU submission and readback. Replay harness (`b95c2ded:n4/hosts/electron/test/electron-transform-latency.cjs`)
+NCF canvas text editing uses the same `editorpreview` request with `textEdit.session` as `gesture`. The first text sequence is 1. Match the text chrome to the pictured sequence. Changes to the caret or selection can reuse the current sequence without a new picture. A failed text commit leaves the draft active for correction. [Plain text commands](editor-session.md#editing-plain-text)
+
+For profiling, `measure: true` adds setup, composition, and GPU submission and readback durations to the preview reply. These are elapsed times on the native process clock. Composition includes GPU submission and readback. [Electron replay](../hosts/electron/test/electron-transform-latency.cjs) · [Headless replay](../engine/tests/measure_transform_drag.py)
 
 ## Live project reload
 

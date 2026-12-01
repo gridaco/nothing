@@ -357,7 +357,7 @@ impl Service {
         ensure!(
             !matches!(
                 command,
-                EditorCommand::Render { .. } | EditorCommand::TransformPreview { .. }
+                EditorCommand::Render { .. } | EditorCommand::EditorPreview { .. }
             ),
             "use seek for accepted pictures or editorpreview for tentative pictures"
         );
@@ -449,8 +449,13 @@ impl Service {
             bail!("the native session is read-only");
         };
         let hud_version = editor.hud_version();
+        let transform = editor.hud_transform(frame);
         let Some(image) = editor.render_hud(frame, view.as_ref())? else {
-            return reply(id, json!({"empty":true,"hudVersion":hud_version}));
+            let mut fields = json!({"empty":true,"hudVersion":hud_version});
+            if let Some(transform) = transform {
+                fields["transform"] = json!(transform);
+            }
+            return reply(id, fields);
         };
         let target = Target {
             id,
@@ -461,6 +466,9 @@ impl Service {
         fields["x"] = json!(image.origin[0]);
         fields["y"] = json!(image.origin[1]);
         fields["hudVersion"] = json!(hud_version);
+        if let Some(transform) = transform {
+            fields["transform"] = json!(transform);
+        }
         reply(id, fields)
     }
 

@@ -6,8 +6,6 @@ use crate::{
 };
 #[cfg(feature = "host-audio")]
 mod artwork;
-#[cfg(feature = "host-audio")]
-pub(crate) use artwork::ArtworkPreview;
 mod frame_cache;
 use anyhow::{Context, Result, ensure};
 pub use frame_cache::{ComposedFrameCache, FrameCacheStats};

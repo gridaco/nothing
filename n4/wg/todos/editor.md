@@ -4,9 +4,42 @@ The [NCF editor inventory](../ncf-authoring.md) describes current authoring. Ear
 
 Track planned editor work and open decisions here. For supported behavior and current verification, see the [editor session contract](../../spec/editor-session.md) and [regression guide](../../docs/tests.md). Milestone notes retain the implementation context and evidence from when each slice landed.
 
+## NCF baseline parity
+
+Use `b95c2ded` as the comparison for existing interaction behavior. Restore
+each interaction through the NCF kernel and qualify it through its normal
+host. Keep new authoring affordances in the [NCF inventory](../ncf-authoring.md).
+
+- [x] **Canvas transform gesture.** Cover continuous move and resize,
+  rotating and flipping the selection, immediate HUD handles, snap alignment,
+  exact release, and one undo step. The Electron regression holds a picture
+  while the HUD advances. The native case verifies that the live resize
+  reuses the untouched prefix and matches the committed render.
+  [Native regression](../../engine/tests/ncf_cutover.rs) · [Window regression](../../hosts/electron/test/electron-ncf.cjs)
+- [x] **Geometry, opacity, static transform, and literal copy fields.** Read,
+  write, undo, and reopen through the existing property commands.
+  [Native regression](../../engine/tests/ncf_properties.rs)
+- [x] **Continuous inspector edits.** A scrub has one history step and saves
+  when it ends. Returning to the initial value restores the original bytes.
+  [Native regression](../../engine/tests/ncf_properties.rs)
+- [x] **Inspector scalar keys.** Restore the diamond, scalar key commands, and
+  unit-preserving edits on the occurrence's clock.
+  [Session contract](../../spec/editor-session.md#keying-a-value)
+- [ ] **Keyframes beyond the inspector.** Expose fractional key addresses and
+  overlapping tracks. Restore displaying and moving keys in the timeline and
+  writing supported pose keys from the canvas.
+- [ ] **Shape and text HUD details.** Restore contour and baseline marks,
+  mask-clipped selection outlines, and near-hit selection for slender
+  artwork. Qualify coverage with geometry, alpha and luminance masks and
+  image paint.
+- [ ] **Warm release and outside saves.** Retain the accepted render worker
+  through eligible pose-only commits. Restore semantic undo and compatible
+  reload around a held edit once target identity is reliable.
+  [Headless replay](../../engine/tests/measure_transform_drag.py)
+
 ## Text editing
 
-Plain multiline copy is edited on the canvas when available there. The inspector can replace plain copy when the canvas is unavailable. It holds copy containing spans read-only because the current edit replaces the whole string and animations can target span IDs. [Current property contract](../../spec/editor-session.md#reading-and-setting-a-value) · Animated headline (`b95c2ded:n4/examples/kinetic-headline/call.xml`)
+The NCF editor supports plain multiline copy through the canvas and the inspector fallback. It holds copy containing spans read-only because the current edit replaces the whole string and animations can target span IDs. [Current property contract](../../spec/editor-session.md#reading-and-setting-a-value) · Animated headline (`b95c2ded:n4/examples/kinetic-headline/call.xml`)
 
 - [ ] **Edit copy that contains spans.** Let an author edit an existing span on the canvas or in the inspector while preserving its ID, other spans, and the animations and attachments that refer to the text. Define how edits across span boundaries and deletion of a referenced span affect those references. Prove it by changing `2.0` to `2.10` in Kinetic Headline and checking that the colour passes still target the version at the same times. Kinetic Headline edit case (`b95c2ded:n4/examples/kinetic-headline/README.md`)
 - [ ] **Author rich text.** Let an author select a character range and apply formatting, such as a different font or fill, within the same paragraph. Expose paragraph controls for font, size, and wrap width. Preserve range formatting and animation bindings through editing, undo, and reopening saved files. Define the range model in terms of authored text, with serialization owned by the format adapter. [Format boundary](../rfcs/0012-authoring-model.md#layers-that-outlast-a-format) · [NCF text vocabulary](../../../ncf/spec/text.md)

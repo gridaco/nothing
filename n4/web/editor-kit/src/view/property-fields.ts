@@ -71,15 +71,9 @@ export function keyAt(property: Pick<LayerProperty, 'keys'>, frame: number): Pro
   return property.keys?.find(key => key.frame === frame);
 }
 
-/**
- * The key a value is leaving at `frame`: the last one at or before it that
- * has a key after it. Its easing is how the value goes from there. Before
- * the first key and from the last one on, the value stays and leaves none.
- */
-export function keyLeft(property: Pick<LayerProperty, 'keys'>, frame: number): PropertyKey | undefined {
-  const keys = property.keys ?? [];
-  const at = keys.findLastIndex(key => key.frame <= frame);
-  return at >= 0 && at < keys.length - 1 ? keys[at] : undefined;
+/** The editable key whose easing the native sampler uses for this value. */
+export function outgoingKey(property: Pick<LayerProperty, 'keys' | 'outgoingKeyFrame'>): PropertyKey | undefined {
+  return property.outgoingKeyFrame === undefined ? undefined : keyAt(property, property.outgoingKeyFrame);
 }
 
 /** What a list of easings shows for one: its name, or `custom` for a curve of one's own. */

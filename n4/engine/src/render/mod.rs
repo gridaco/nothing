@@ -13,20 +13,12 @@ pub(crate) mod text;
 
 use crate::graphics::{Content, Graphic, Mask, NativeRect};
 use crate::zeroed_bytes as transparent_pixels;
-use affine::{LayerSpace, SampledTransform, Transform};
-use channels::PropertyChannels;
+use affine::{LayerSpace, SampledTransform};
 
 pub(crate) struct LayerSample {
     pub frame: u32,
     pub opacity: f32,
     pub space: LayerSpace,
-}
-
-/// Placement and channels to sample in place of a layer's accepted pose.
-pub(crate) struct LayerTransform<'a> {
-    pub position: [i32; 2],
-    pub transform: Option<Transform>,
-    pub channels: Option<&'a PropertyChannels>,
 }
 
 /// Evaluate the same local clock and spatial pose for drawing and picking.
@@ -36,30 +28,12 @@ pub(crate) fn sample_layer(
     parent_frame: u32,
     fraction: f64,
 ) -> Option<LayerSample> {
-    sample_layer_with_transform(layer, parent, parent_frame, fraction, None)
-}
-
-pub(crate) fn sample_layer_with_transform(
-    layer: &Graphic,
-    parent: LayerSpace,
-    parent_frame: u32,
-    fraction: f64,
-    transform: Option<LayerTransform<'_>>,
-) -> Option<LayerSample> {
     let frame = layer.local_frame(parent_frame)?;
-    let (position, transform, motion) = match transform {
-        Some(pose) => (
-            pose.position,
-            pose.transform,
-            layer.motion_with_channels(pose.channels, frame, fraction),
-        ),
-        None => (
-            layer.placed_position(),
-            layer.transform,
-            layer.motion_at(frame, fraction),
-        ),
-    };
-    let space = parent.child(position, SampledTransform::new(transform, motion));
+    let motion = layer.motion_at(frame, fraction);
+    let space = parent.child(
+        layer.placed_position(),
+        SampledTransform::new(layer.transform, motion),
+    );
     Some(LayerSample {
         frame,
         opacity: motion.opacity,

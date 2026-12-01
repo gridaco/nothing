@@ -72,7 +72,7 @@ impl ClipThumbnails {
                 };
                 let (view, source_frame) =
                     scope.project_view(engine.project(), &overlays, frame)?;
-                let picture = engine.render_view(frame, Some(&view))?;
+                let picture = engine.render_view(frame, Some(&view), None)?;
                 Ok(Thumbnail {
                     size,
                     rgba: Arc::new(resample(picture, size)?),

@@ -23,7 +23,7 @@ use skia_safe::{
     Rect, canvas::SaveLayerRec, luma_color_filter,
 };
 #[cfg(feature = "host-audio")]
-use skia_safe::{Contains, Point};
+use skia_safe::{PathOp, Point};
 use std::{
     cell::RefCell,
     collections::{BTreeMap, BTreeSet},
@@ -38,6 +38,102 @@ pub struct Scene {
     file: Arc<SceneFile>,
     fonts: Arc<FontBindings>,
     media: Vec<Arc<media::Picture>>,
+}
+
+#[cfg(feature = "host-audio")]
+pub(crate) struct EditorPose {
+    pub bounds: Rect,
+    /// The sampled map from the layer's local coordinates to the picture.
+    pub matrix: Matrix,
+    /// The ordinary transform's parent, including the attachment and camera.
+    pub parent: Matrix,
+    pub values: [f64; 8],
+}
+
+#[cfg(feature = "host-audio")]
+pub(crate) use super::text::edit::{EditLayout as NcfEditLayout, TextAffinity, TextPosition};
+
+#[cfg(feature = "host-audio")]
+pub(crate) struct EditorText {
+    pub text: String,
+    pub matrix: Matrix,
+    pub layout: NcfEditLayout,
+}
+
+pub(crate) const POSE_ATTRIBUTES: [(&str, f64); 8] = [
+    ("translate-x", 0.),
+    ("translate-y", 0.),
+    ("pivot-x", 0.),
+    ("pivot-y", 0.),
+    ("rotate", 0.),
+    ("skew-x", 0.),
+    ("scale-x", 1.),
+    ("scale-y", 1.),
+];
+
+/// Tentative artwork values addressed by node offsets in the accepted document.
+/// These offsets stay valid for the lifetime of a held revision.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct ArtworkPatch {
+    files: BTreeMap<PathBuf, FilePatch>,
+}
+
+#[derive(Clone, Debug)]
+struct FilePatch {
+    first: usize,
+    fields: BTreeMap<usize, [Option<f64>; POSE_ATTRIBUTES.len()]>,
+    copies: BTreeMap<usize, String>,
+}
+
+impl ArtworkPatch {
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn add(
+        &mut self,
+        file: &std::path::Path,
+        byte: usize,
+        top_drawable: usize,
+        values: [Option<f64>; POSE_ATTRIBUTES.len()],
+    ) {
+        self.file_mut(file, top_drawable)
+            .fields
+            .insert(byte, values);
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn add_copy(&mut self, file: &Path, byte: usize, top_drawable: usize, copy: String) {
+        self.file_mut(file, top_drawable).copies.insert(byte, copy);
+    }
+
+    #[cfg(feature = "host-audio")]
+    fn file_mut(&mut self, file: &Path, top_drawable: usize) -> &mut FilePatch {
+        let file = self
+            .files
+            .entry(file.to_owned())
+            .or_insert_with(|| FilePatch {
+                first: top_drawable,
+                fields: BTreeMap::new(),
+                copies: BTreeMap::new(),
+            });
+        file.first = file.first.min(top_drawable);
+        file
+    }
+
+    fn copy(&self, path: &Path, byte: usize) -> Option<&str> {
+        self.files.get(path)?.copies.get(&byte).map(String::as_str)
+    }
+
+    fn affects(&self, file: &SceneFile) -> bool {
+        !self.files.is_empty()
+            && (self.files.contains_key(file.doc.path())
+                || file
+                    .references
+                    .values()
+                    .any(|reference| self.affects(reference)))
+    }
+
+    fn fields(&self, path: &Path, byte: usize) -> Option<&[Option<f64>; POSE_ATTRIBUTES.len()]> {
+        self.files.get(path)?.fields.get(&byte)
+    }
 }
 
 impl fmt::Debug for Scene {
@@ -124,6 +220,44 @@ impl Scene {
         &self.file.doc
     }
 
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn retains_layer(&self, next: &Self, path: &[usize]) -> bool {
+        let before = self.document();
+        let after = next.document();
+        if before.path() != after.path() || path.is_empty() {
+            return false;
+        }
+        let before_xml = before.xml();
+        if before.source() == after.source() {
+            return ncf::node_at(&before_xml, path).is_ok_and(is_drawable);
+        }
+        let after_xml = after.xml();
+        let (mut before, mut after) = (before_xml.root_element(), after_xml.root_element());
+        for &index in path {
+            let (Some(old), Some(new)) = (
+                elements(before)
+                    .nth(index)
+                    .filter(|&node| is_drawable(node)),
+                elements(after).nth(index).filter(|&node| is_drawable(node)),
+            ) else {
+                return false;
+            };
+            let authored = picture_tokens(old);
+            let unique = |parent| {
+                elements(parent)
+                    .filter(|&node| is_drawable(node) && picture_tokens(node) == authored)
+                    .take(2)
+                    .count()
+                    == 1
+            };
+            if picture_tokens(new) != authored || !unique(before) || !unique(after) {
+                return false;
+            }
+            (before, after) = (old, new);
+        }
+        true
+    }
+
     /// Check the authored font cascade without constructing a picture or using a GPU.
     pub(crate) fn validate_fonts(&self) -> Result<()> {
         let mut pending = vec![self.file.as_ref()];
@@ -145,6 +279,7 @@ impl Scene {
                 viewport,
                 host: &host,
                 reader: None,
+                pose: None,
             };
             for node in xml.descendants().filter(|node| node.has_tag_name("text")) {
                 text::validate_base_fonts(&ctx, node)?;
@@ -195,8 +330,35 @@ impl Scene {
         self.file.still
     }
 
-    pub(super) fn has_static_prefix(&self) -> bool {
-        !self.is_still() && self.file.static_prefix != 0
+    pub(super) fn affected_by(&self, patch: &ArtworkPatch) -> bool {
+        patch.affects(&self.file)
+    }
+
+    pub(super) fn static_prefix(&self) -> usize {
+        self.file.static_prefix
+    }
+
+    /// At a held sample time, animation in an earlier sibling can be cached
+    /// too. A patched referenced scene may be reached from an earlier sibling.
+    /// The ordinary static prefix already stops before any such sequence.
+    pub(super) fn held_prefix(&self, patch: &ArtworkPatch) -> usize {
+        if self
+            .file
+            .references
+            .values()
+            .any(|file| patch.affects(file))
+        {
+            return self.file.static_prefix.min(
+                patch
+                    .files
+                    .get(self.file.doc.path())
+                    .map_or(usize::MAX, |file| file.first),
+            );
+        }
+        patch
+            .files
+            .get(self.file.doc.path())
+            .map_or(0, |file| file.first)
     }
 
     pub(super) fn paint_frame(
@@ -206,9 +368,17 @@ impl Scene {
         fps: FrameRate,
         scale_to_output: bool,
         reader: &RefCell<VideoReader>,
+        pose: Option<&ArtworkPatch>,
     ) -> Result<Raster> {
-        let (size, draw) =
-            self.frame_drawing(viewport, time, fps, scale_to_output, reader, 0..usize::MAX)?;
+        let (size, draw) = self.frame_drawing(
+            viewport,
+            time,
+            fps,
+            scale_to_output,
+            reader,
+            0..usize::MAX,
+            pose,
+        )?;
         super::path::rasterize_in(size, [0; 2], Some(ColorSpace::new_srgb()), draw)
     }
 
@@ -220,9 +390,10 @@ impl Scene {
         fps: FrameRate,
         scale_to_output: bool,
         reader: &RefCell<VideoReader>,
-        prefix: Option<&Image>,
+        prefix: Option<(usize, &Image)>,
+        pose: Option<&ArtworkPatch>,
     ) -> Result<super::skia_gpu::Texture> {
-        let start = prefix.map_or(0, |_| self.file.static_prefix);
+        let start = prefix.map_or(0, |(count, _)| count);
         let (size, draw) = self.frame_drawing(
             viewport,
             time,
@@ -230,9 +401,10 @@ impl Scene {
             scale_to_output,
             reader,
             start..usize::MAX,
+            pose,
         )?;
         skia.paint_srgb(size, [0; 2], |canvas| {
-            if let Some(prefix) = prefix {
+            if let Some((_, prefix)) = prefix {
                 canvas.draw_image(prefix, (0., 0.), None);
             }
             draw(canvas)
@@ -245,19 +417,13 @@ impl Scene {
         viewport: [u32; 2],
         scale_to_output: bool,
         reader: &RefCell<VideoReader>,
-    ) -> Result<Option<Image>> {
-        if !self.has_static_prefix() {
-            return Ok(None);
-        }
-        let (size, draw) = self.frame_drawing(
-            viewport,
-            SampleTime::at(0, None, 0),
-            FrameRate(1, 1),
-            scale_to_output,
-            reader,
-            0..self.file.static_prefix,
-        )?;
-        skia.paint_image_srgb(size, draw).map(Some)
+        count: usize,
+        held: Option<(SampleTime, FrameRate)>,
+    ) -> Result<Image> {
+        let (time, fps) = held.unwrap_or((SampleTime::at(0, None, 0), FrameRate(1, 1)));
+        let (size, draw) =
+            self.frame_drawing(viewport, time, fps, scale_to_output, reader, 0..count, None)?;
+        skia.paint_image_srgb(size, draw)
     }
 
     fn frame_drawing<'a>(
@@ -268,6 +434,7 @@ impl Scene {
         scale_to_output: bool,
         reader: &'a RefCell<VideoReader>,
         drawables: Range<usize>,
+        pose: Option<&'a ArtworkPatch>,
     ) -> Result<([u32; 2], impl FnOnce(&Canvas) -> Result<()> + 'a)> {
         let time = time.exact_seconds(fps);
         let inherited = viewport.map(f64::from);
@@ -299,6 +466,7 @@ impl Scene {
                 authored,
                 reader,
                 drawables,
+                pose,
             )
         }))
     }
@@ -308,51 +476,105 @@ impl Scene {
     }
 
     #[cfg(feature = "host-audio")]
-    pub(crate) fn hit(
+    pub(crate) fn pick(
         &self,
         viewport: [u32; 2],
         time: &ExactTime,
-        point: [f32; 2],
-    ) -> Result<Option<Vec<usize>>> {
-        let xml = self.file.doc.xml();
-        let root = xml.root_element();
-        let viewport = self
-            .file
-            .viewport
-            .unwrap_or_else(|| viewport.map(f64::from));
-        let bounds = view_rect(viewport)?;
-        let host = attach::Host::scene(bounds);
-        let ctx = PictureContext {
-            file: &self.file,
-            fonts: &self.fonts,
-            sample: Sample {
-                time: Some(time),
-                rate: self.file.rate.as_ref(),
-            },
-            viewport,
-            host: &host,
-            reader: None,
+        standalone: bool,
+        area: PickArea,
+        front_only: bool,
+    ) -> Result<Vec<Vec<usize>>> {
+        let output = viewport;
+        let viewport = self.file.viewport.unwrap_or_else(|| output.map(f64::from));
+        let mut picker = Picker {
+            hits: vec![],
+            path: vec![],
+            front_only,
         };
-        if !bounds.contains(Point::new(point[0], point[1])) {
-            return Ok(None);
-        }
-        let inverse = ctx
-            .camera_view(root)?
+        let inverse = output_scale(output, viewport, standalone)?
             .invert()
-            .with_context(|| ctx.error(root, "camera view cannot be inverted"))?;
-        let world = inverse.map_point(Point::new(point[0], point[1]));
-        pick_children(&ctx, root, [world.x, world.y])
+            .context("NCF output scale cannot be inverted")?;
+        let area = area.mapped(&inverse)?;
+        picker.scene(&self.file, &self.fonts, time, viewport, area)?;
+        Ok(picker.hits)
     }
 
     #[cfg(feature = "host-audio")]
-    pub(crate) fn bounds(
+    pub(crate) fn editor_pose(
         &self,
         viewport: [u32; 2],
         time: &ExactTime,
         elements: &[usize],
-    ) -> Result<Option<[f32; 4]>> {
+        standalone: bool,
+        pose: Option<&ArtworkPatch>,
+    ) -> Result<Option<EditorPose>> {
+        self.editor_scene(viewport, time, standalone, pose, |ctx, root, view| {
+            selected(
+                ctx,
+                root,
+                elements,
+                view,
+                |ctx, owner, world, matrix, source| {
+                    let mapped = source.map(|time| ctx.mapped(time));
+                    let inner = mapped.as_ref().unwrap_or(ctx);
+                    let Some(bounds) = drawable_bounds(inner, owner)? else {
+                        return Ok(None);
+                    };
+                    let attachment = attach::transform(ctx, owner, Matrix::new_identity())?;
+                    Ok(Some(EditorPose {
+                        bounds,
+                        matrix,
+                        parent: Matrix::concat(world, &attachment),
+                        values: pose_values(ctx, owner)?,
+                    }))
+                },
+            )
+        })
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn editor_text(
+        &self,
+        viewport: [u32; 2],
+        time: &ExactTime,
+        elements: &[usize],
+        standalone: bool,
+        replacement: Option<&str>,
+    ) -> Result<Option<EditorText>> {
+        self.editor_scene(viewport, time, standalone, None, |ctx, root, view| {
+            selected(ctx, root, elements, view, |ctx, owner, _, matrix, _| {
+                if !owner.has_tag_name("shape") {
+                    return Ok(None);
+                }
+                let geometry = geometry::element(owner)?;
+                if !geometry.has_tag_name("text") {
+                    return Ok(None);
+                }
+                Ok(
+                    text::editor_layout(ctx, geometry, replacement)?.map(|(text, layout)| {
+                        EditorText {
+                            text,
+                            matrix,
+                            layout,
+                        }
+                    }),
+                )
+            })
+        })
+    }
+
+    #[cfg(feature = "host-audio")]
+    fn editor_scene<T>(
+        &self,
+        viewport: [u32; 2],
+        time: &ExactTime,
+        standalone: bool,
+        patch: Option<&ArtworkPatch>,
+        visit: impl FnOnce(&PictureContext<'_>, Element<'_, '_>, &Matrix) -> Result<T>,
+    ) -> Result<T> {
         let xml = self.file.doc.xml();
         let root = xml.root_element();
+        let output = viewport;
         let viewport = self
             .file
             .viewport
@@ -368,9 +590,13 @@ impl Scene {
             viewport,
             host: &host,
             reader: None,
+            pose: patch,
         };
-        let bounds = selected_bounds(&ctx, root, elements, &ctx.camera_view(root)?)?;
-        Ok(bounds.map(|r| [r.left, r.top, r.right, r.bottom]))
+        let view = Matrix::concat(
+            &output_scale(output, viewport, standalone)?,
+            &ctx.camera_view(root)?,
+        );
+        visit(&ctx, root, &view)
     }
 }
 
@@ -571,6 +797,7 @@ struct PictureContext<'a> {
     viewport: [f64; 2],
     host: &'a attach::Host,
     reader: Option<&'a RefCell<VideoReader>>,
+    pose: Option<&'a ArtworkPatch>,
 }
 
 impl PictureContext<'_> {
@@ -585,6 +812,10 @@ impl PictureContext<'_> {
         let value = self.sample.scalar(node, name, Some(default))?;
         finite_scalar(value)
             .with_context(|| self.error(node, format!("{name} exceeds native coordinates")))
+    }
+
+    fn copy(&self, node: Element<'_, '_>) -> Option<&str> {
+        self.pose?.copy(self.file.doc.path(), node.range().start)
     }
 
     fn required(&self, node: Element<'_, '_>, name: &str) -> Result<f32> {
@@ -664,6 +895,7 @@ impl PictureContext<'_> {
             viewport: self.viewport,
             host: self.host,
             reader: self.reader,
+            pose: self.pose,
         }
     }
 
@@ -682,6 +914,18 @@ fn view_rect([w, h]: [f64; 2]) -> Result<Rect> {
     Ok(Rect::from_wh(finite_scalar(w)?, finite_scalar(h)?))
 }
 
+#[cfg(feature = "host-audio")]
+fn output_scale(output: [u32; 2], viewport: [f64; 2], standalone: bool) -> Result<Matrix> {
+    if standalone && output != viewport.map(|n| n.ceil() as u32) {
+        Ok(Matrix::scale((
+            finite_scalar(f64::from(output[0]) / viewport[0])?,
+            finite_scalar(f64::from(output[1]) / viewport[1])?,
+        )))
+    } else {
+        Ok(Matrix::new_identity())
+    }
+}
+
 fn draw_scene(
     canvas: &Canvas,
     file: &SceneFile,
@@ -690,6 +934,7 @@ fn draw_scene(
     viewport: [f64; 2],
     reader: &RefCell<VideoReader>,
     drawables: Range<usize>,
+    pose: Option<&ArtworkPatch>,
 ) -> Result<()> {
     let xml = file.doc.xml();
     let root = xml.root_element();
@@ -705,6 +950,7 @@ fn draw_scene(
         viewport,
         host: &host,
         reader: Some(reader),
+        pose,
     };
     let state = canvas.save();
     let result = (|| {
@@ -757,30 +1003,35 @@ fn draw_children(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_
     Ok(())
 }
 
+fn pose_values(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64; 8]> {
+    let mut values = [0.; 8];
+    let fields = ctx
+        .pose
+        .and_then(|pose| pose.fields(ctx.file.doc.path(), node.range().start));
+    for (index, (value, (name, default))) in values.iter_mut().zip(POSE_ATTRIBUTES).enumerate() {
+        *value = if let Some(held) = fields.and_then(|fields| fields[index]) {
+            held
+        } else {
+            ctx.sample.scalar(node, name, Some(default))?
+        };
+        finite_scalar(*value)
+            .with_context(|| ctx.error(node, format!("{name} exceeds native coordinates")))?;
+    }
+    Ok(values)
+}
+
 fn transform(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<Matrix>> {
-    let [sx, sy] = [
-        ctx.scalar(node, "scale-x", 1.)?,
-        ctx.scalar(node, "scale-y", 1.)?,
-    ];
+    let [tx, ty, px, py, rotate, skew, sx, sy] = pose_values(ctx, node)?.map(|v| v as f32);
     if sx == 0. || sy == 0. {
         return Ok(None);
     }
-    let [px, py] = [
-        ctx.scalar(node, "pivot-x", 0.)?,
-        ctx.scalar(node, "pivot-y", 0.)?,
-    ];
-    let [tx, ty] = [
-        ctx.scalar(node, "translate-x", 0.)?,
-        ctx.scalar(node, "translate-y", 0.)?,
-    ];
-    let skew = ctx.scalar(node, "skew-x", 0.)?;
     ensure!(
         (-90. ..90.).contains(&skew) && skew != -90.,
         "{}",
         ctx.error(node, "skew-x must be between -90 and 90 degrees")
     );
     let k = skew.to_radians().tan();
-    let (s, c) = ctx.scalar(node, "rotate", 0.)?.to_radians().sin_cos();
+    let (s, c) = rotate.to_radians().sin_cos();
     let (a, b, d, e) = (c * sx, (c * k - s) * sy, s * sx, (s * k + c) * sy);
     let matrix = Matrix::new_all(
         a,
@@ -867,6 +1118,7 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
                             viewport,
                             reader,
                             0..usize::MAX,
+                            ctx.pose,
                         )?;
                     } else {
                         let picture =
@@ -972,78 +1224,216 @@ fn geometry_path(ctx: &PictureContext<'_>, shape: Element<'_, '_>) -> Result<SkP
 }
 
 #[cfg(feature = "host-audio")]
-fn pick_children(
-    ctx: &PictureContext<'_>,
-    parent: Element<'_, '_>,
-    point: [f32; 2],
-) -> Result<Option<Vec<usize>>> {
-    pick_children_where(ctx, parent, point, |_| true)
+#[derive(Clone)]
+pub(crate) enum PickArea {
+    Point(Point),
+    Region(SkPath),
 }
 
 #[cfg(feature = "host-audio")]
-fn pick_children_where(
-    ctx: &PictureContext<'_>,
-    parent: Element<'_, '_>,
-    point: [f32; 2],
-    include: impl Fn(Element<'_, '_>) -> bool,
-) -> Result<Option<Vec<usize>>> {
-    let nodes = elements(parent);
-    let indexes = (0..elements(parent).count()).rev();
-    for (node, index) in nodes
-        .rev()
-        .zip(indexes)
-        .filter(|&(n, _)| is_drawable(n) && include(n))
-    {
+impl PickArea {
+    fn mapped(self, matrix: &Matrix) -> Result<Self> {
+        Ok(match self {
+            Self::Point(point) => Self::Point(matrix.map_point(point)),
+            Self::Region(region) => Self::Region(
+                region
+                    .try_make_transform(matrix)
+                    .context("pick region exceeds native coordinates")?,
+            ),
+        })
+    }
+
+    fn clipped(&self, clip: &SkPath) -> Option<Self> {
+        match self {
+            Self::Point(point) => clip.contains(*point).then_some(Self::Point(*point)),
+            Self::Region(region) => region
+                .op(clip, PathOp::Intersect)
+                .filter(|intersection| !intersection.is_empty())
+                .map(Self::Region),
+        }
+    }
+}
+
+#[cfg(feature = "host-audio")]
+struct Picker {
+    hits: Vec<Vec<usize>>,
+    path: Vec<usize>,
+    front_only: bool,
+}
+
+#[cfg(feature = "host-audio")]
+impl Picker {
+    fn finished(&self) -> bool {
+        self.front_only && !self.hits.is_empty()
+    }
+
+    /// Return whether the scene background covers the query, independently of
+    /// its drawable hits. A referenced scene can be picked as one occurrence.
+    fn scene(
+        &mut self,
+        file: &SceneFile,
+        fonts: &FontBindings,
+        time: &ExactTime,
+        viewport: [f64; 2],
+        area: PickArea,
+    ) -> Result<bool> {
+        let bounds = view_rect(viewport)?;
+        let Some(area) = area.clipped(&SkPath::rect(bounds, None)) else {
+            return Ok(false);
+        };
+        let host = attach::Host::scene(bounds);
+        let ctx = PictureContext {
+            file,
+            fonts,
+            viewport,
+            host: &host,
+            reader: None,
+            pose: None,
+            sample: Sample {
+                time: Some(time),
+                rate: file.rate.as_ref(),
+            },
+        };
+        let xml = file.doc.xml();
+        let root = xml.root_element();
+        let inverse = ctx
+            .camera_view(root)?
+            .invert()
+            .context("camera view cannot be inverted")?;
+        self.children(&ctx, root, &area.mapped(&inverse)?, |_| true)?;
+        Ok(ctx.color(root, "background")?.a > 0.)
+    }
+
+    fn children(
+        &mut self,
+        ctx: &PictureContext<'_>,
+        parent: Element<'_, '_>,
+        area: &PickArea,
+        include: impl Fn(Element<'_, '_>) -> bool,
+    ) -> Result<()> {
+        let nodes: Vec<_> = elements(parent).enumerate().collect();
+        for (index, node) in nodes
+            .into_iter()
+            .rev()
+            .filter(|&(_, n)| is_drawable(n) && include(n))
+        {
+            self.path.push(index);
+            self.owner(ctx, node, area)?;
+            self.path.pop();
+            if self.finished() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn owner(
+        &mut self,
+        ctx: &PictureContext<'_>,
+        node: Element<'_, '_>,
+        area: &PickArea,
+    ) -> Result<()> {
         let source = if node.has_tag_name("sequence") {
             let Some(source) = ctx.placement_time(node)? else {
-                continue;
+                return Ok(());
             };
             Some(source)
         } else {
             None
         };
-        let Some(matrix) = transform(ctx, node)?.and_then(|m| m.invert()) else {
-            continue;
+        let Some(inverse) = transform(ctx, node)?.and_then(|m| m.invert()) else {
+            return Ok(());
         };
-        let local = matrix.map_point(Point::new(point[0], point[1]));
         if ctx.scalar(node, "opacity", 1.)? == 0. {
-            continue;
+            return Ok(());
         }
-        let shape_geometry = if node.has_tag_name("shape") {
-            let geometry = geometry::element(node)?;
-            Some((geometry, geometry::resolve(ctx, geometry, true)?))
-        } else {
-            None
-        };
-        let host = shape_geometry.as_ref().map(|(_, g)| attach::Host::shape(g));
+        let mut area = area.clone().mapped(&inverse)?;
+        let shape = node
+            .has_tag_name("shape")
+            .then(|| {
+                let element = geometry::element(node)?;
+                Ok::<_, anyhow::Error>((element, geometry::resolve(ctx, element, true)?))
+            })
+            .transpose()?;
+        let host = shape
+            .as_ref()
+            .map(|(_, geometry)| attach::Host::shape(geometry));
         let inner = host.as_ref().map(|host| ctx.with_host(host));
         let ctx = inner.as_ref().unwrap_or(ctx);
-        if let Some(mask) = child(node, "mask")
-            && !mask_covers(ctx, mask, local)?
-        {
-            continue;
-        }
-        let mut hit = match node.tag_name().name() {
-            "shape" => {
-                let (geometry_node, geometry) =
-                    shape_geometry.as_ref().expect("sampled shape geometry");
-                pick_shape(ctx, node, *geometry_node, geometry, local)?
+        if let Some(mask) = child(node, "mask") {
+            match &area {
+                PickArea::Point(point) if !mask_covers(ctx, mask, *point)? => return Ok(()),
+                PickArea::Point(_) => {}
+                PickArea::Region(_) => {
+                    if ctx.string(mask, "type", "")? != "geometry" {
+                        return Ok(());
+                    }
+                    let source = child(mask, "shape").context("geometry mask needs a shape")?;
+                    let Some(clipped) = area.clipped(&geometry_path(ctx, source)?) else {
+                        return Ok(());
+                    };
+                    area = clipped;
+                }
             }
-            "group" => pick_children(ctx, node, [local.x, local.y])?,
-            "sequence" if node.attribute("href").is_none() => pick_children(
-                &ctx.mapped(source.as_ref().expect("sampled placement")),
-                node,
-                [local.x, local.y],
-            )?,
-            "sequence" => None,
-            _ => unreachable!(),
-        };
-        if let Some(hit) = &mut hit {
-            hit.insert(0, index);
-            return Ok(Some(std::mem::take(hit)));
         }
+        if let Some((element, geometry)) = shape {
+            let above = |drawable: Element<'_, '_>| drawable.range().start > element.range().start;
+            self.children(ctx, node, &area, above)?;
+            if self.finished() {
+                return Ok(());
+            }
+            let mut covered = if element.has_tag_name("text") {
+                geometry
+                    .fills
+                    .iter()
+                    .any(|(path, _)| area.clipped(path).is_some())
+            } else {
+                child(node, "fill").is_some() && area.clipped(&geometry.path).is_some()
+            };
+            for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
+                if covered {
+                    break;
+                }
+                covered = area
+                    .clipped(&geometry::stroke(ctx, stroke, &geometry)?)
+                    .is_some();
+            }
+            if covered {
+                self.hits.push(self.path.clone());
+            }
+            if !self.finished() {
+                self.children(ctx, node, &area, |n| !above(n))?;
+            }
+        } else if node.has_tag_name("group") {
+            self.children(ctx, node, &area, |_| true)?;
+        } else if let Some(source) = source {
+            if let Some(href) = node.attribute("href") {
+                let covered = if let Some(file) = ctx.file.references.get(href) {
+                    let mut referenced = Picker {
+                        hits: vec![],
+                        path: vec![],
+                        front_only: true,
+                    };
+                    let viewport = file.viewport.unwrap_or(ctx.viewport);
+                    let background = referenced.scene(file, ctx.fonts, &source, viewport, area)?;
+                    background || !referenced.hits.is_empty()
+                } else if let Some(index) =
+                    ctx.file.media.get(href).and_then(|picture| picture.index())
+                {
+                    let bounds = view_rect(index.size().map(f64::from))?;
+                    area.clipped(&SkPath::rect(bounds, None)).is_some()
+                } else {
+                    false
+                };
+                if covered {
+                    self.hits.push(self.path.clone());
+                }
+            } else {
+                self.children(&ctx.mapped(&source), node, &area, |_| true)?;
+            }
+        }
+        Ok(())
     }
-    Ok(None)
 }
 
 #[cfg(feature = "host-audio")]
@@ -1068,43 +1458,19 @@ fn mask_covers(ctx: &PictureContext<'_>, mask: Element<'_, '_>, point: Point) ->
 }
 
 #[cfg(feature = "host-audio")]
-fn pick_shape(
-    ctx: &PictureContext<'_>,
-    shape: Element<'_, '_>,
-    geometry_node: Element<'_, '_>,
-    geometry: &geometry::Geometry<'_, '_>,
-    point: Point,
-) -> Result<Option<Vec<usize>>> {
-    let local = [point.x, point.y];
-    let later = |n: Element<'_, '_>| n.range().start > geometry_node.range().start;
-    if let Some(hit) = pick_children_where(ctx, shape, local, later)? {
-        return Ok(Some(hit));
-    }
-    let mut covered = if geometry_node.has_tag_name("text") {
-        geometry
-            .fills
-            .iter()
-            .any(|(coverage, _)| coverage.contains(point))
-    } else {
-        child(shape, "fill").is_some() && geometry.path.contains(point)
-    };
-    for stroke in elements(shape).filter(|n| n.has_tag_name("stroke")) {
-        covered |= geometry::stroke(ctx, stroke, geometry)?.contains(point);
-    }
-    if covered {
-        Ok(Some(Vec::new()))
-    } else {
-        pick_children_where(ctx, shape, local, |node| !later(node))
-    }
-}
-
-#[cfg(feature = "host-audio")]
-fn selected_bounds(
+fn selected<T>(
     ctx: &PictureContext<'_>,
     parent: Element<'_, '_>,
     path: &[usize],
     world: &Matrix,
-) -> Result<Option<Rect>> {
+    visit: impl FnOnce(
+        &PictureContext<'_>,
+        Element<'_, '_>,
+        &Matrix,
+        Matrix,
+        Option<&ExactTime>,
+    ) -> Result<Option<T>>,
+) -> Result<Option<T>> {
     let Some((&index, rest)) = path.split_first() else {
         return Ok(None);
     };
@@ -1122,35 +1488,72 @@ fn selected_bounds(
     let Some(local) = transform(ctx, node)? else {
         return Ok(None);
     };
-    let world = Matrix::concat(world, &local);
-    match node.tag_name().name() {
-        "shape" => {
-            let geometry = geometry::resolve(ctx, geometry::element(node)?, false)?;
-            if !rest.is_empty() {
-                let host = attach::Host::shape(&geometry);
-                return selected_bounds(&ctx.with_host(&host), node, rest, &world);
-            }
-            let tight = |path: &SkPath| -> Result<Rect> {
-                Ok(path
-                    .try_make_transform(&world)
-                    .context("selection exceeds native coordinates")?
-                    .compute_tight_bounds())
-            };
-            let mut bounds = tight(&geometry.path)?;
-            for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
-                bounds.join(tight(&geometry::stroke(ctx, stroke, &geometry)?)?);
-            }
-            Ok((!bounds.is_empty()).then_some(bounds))
-        }
-        "group" => selected_bounds(ctx, node, rest, &world),
-        "sequence" if node.attribute("href").is_none() => selected_bounds(
-            &ctx.mapped(source.as_ref().expect("sampled placement")),
-            node,
-            rest,
-            &world,
-        ),
-        _ => Ok(None),
+    if ctx.scalar(node, "opacity", 1.)? == 0. {
+        return Ok(None);
     }
+    let matrix = Matrix::concat(world, &local);
+    let mapped = source.as_ref().map(|time| ctx.mapped(time));
+    let inner = mapped.as_ref().unwrap_or(ctx);
+    if !rest.is_empty() {
+        if node.has_tag_name("shape") {
+            let geometry = geometry::resolve(ctx, geometry::element(node)?, false)?;
+            let host = attach::Host::shape(&geometry);
+            return selected(&ctx.with_host(&host), node, rest, &matrix, visit);
+        }
+        return selected(inner, node, rest, &matrix, visit);
+    }
+    visit(ctx, node, world, matrix, source.as_ref())
+}
+
+#[cfg(feature = "host-audio")]
+fn drawable_bounds(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<Rect>> {
+    let mut bounds = Rect::default();
+    let geometry = node
+        .has_tag_name("shape")
+        .then(|| geometry::resolve(ctx, geometry::element(node)?, false))
+        .transpose()?;
+    if let Some(geometry) = &geometry {
+        bounds = geometry
+            .host_bounds
+            .unwrap_or_else(|| geometry.path.compute_tight_bounds());
+        for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
+            bounds.join(geometry::stroke(ctx, stroke, geometry)?.compute_tight_bounds());
+        }
+    }
+    if let Some(href) = node.attribute("href") {
+        if let Some(file) = ctx.file.references.get(href) {
+            bounds.join(view_rect(file.viewport.unwrap_or(ctx.viewport))?);
+        } else if let Some(picture) = ctx.file.media.get(href) {
+            if let Some(index) = picture.index() {
+                bounds.join(view_rect(index.size().map(f64::from))?);
+            }
+        }
+    }
+    let host = geometry.as_ref().map(attach::Host::shape);
+    let with_host = host.as_ref().map(|host| ctx.with_host(host));
+    let ctx = with_host.as_ref().unwrap_or(ctx);
+    for child in elements(node).filter(|&child| is_drawable(child)) {
+        let source = if child.has_tag_name("sequence") {
+            let Some(source) = ctx.placement_time(child)? else {
+                continue;
+            };
+            Some(source)
+        } else {
+            None
+        };
+        let Some(pose) = transform(ctx, child)? else {
+            continue;
+        };
+        if ctx.scalar(child, "opacity", 1.)? == 0. {
+            continue;
+        }
+        let sampled = source.as_ref().map(|time| ctx.mapped(time));
+        let child_bounds = drawable_bounds(sampled.as_ref().unwrap_or(ctx), child)?;
+        if let Some(child_bounds) = child_bounds {
+            bounds.join(pose.map_rect(child_bounds).0);
+        }
+    }
+    Ok((!bounds.is_empty()).then_some(bounds))
 }
 
 #[cfg(test)]
@@ -1196,6 +1599,110 @@ mod tests {
             &mut |_| unreachable!(),
             &mut |_| {},
         )
+    }
+
+    #[cfg(feature = "host-audio")]
+    #[test]
+    fn plain_edit_uses_painted_wraps_exact_timing_and_draft_glyphs() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let font = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/fonts/PT_Serif/PTSerif-Regular.ttf");
+        std::fs::copy(font, folder.path().join("bound.ttf"))?;
+        std::fs::write(
+            folder.path().join("ncf-fonts.json"),
+            r#"[{"family":"Bound","weight":400,"path":"bound.ttf"}]"#,
+        )?;
+        let fonts = Arc::new(FontBindings::load(folder.path(), &mut |_| {})?);
+        let doc = Arc::new(NcfDocument::parse(
+            folder.path().join("main.nothing"),
+            r##"<scene width="160" height="150" frame-rate="24">
+              <group translate-x="12" translate-y="6">
+                <sequence begin="2f" dur="4f" source-start="0s" translate-x="4">
+                  <shape>
+                    <text x="70" y="42" font-family="Bound" font-size="22"
+                      text-anchor="middle" inline-size="45" line-height="30">AB&#9;CD&#10;</text>
+                    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                  </shape>
+                </sequence>
+              </group>
+            </scene>"##
+                .into(),
+        )?);
+        let prepare = |doc: Arc<NcfDocument>| {
+            Scene::prepare(
+                doc,
+                Arc::clone(&fonts),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )
+        };
+        let scene = prepare(Arc::clone(&doc))?;
+        let viewport = [160, 150];
+        let layer = [0, 0, 0];
+        let inactive = ncf::frame_time(1, 24, 1);
+        assert!(
+            scene
+                .editor_text(viewport, &inactive, &layer, true, None)?
+                .is_none()
+        );
+        let active = ncf::frame_time(2, 24, 1);
+        let editor = scene
+            .editor_text(viewport, &active, &layer, true, None)?
+            .unwrap();
+        assert_eq!(editor.text, "AB\tCD\n");
+        assert_eq!(
+            editor.matrix.map_point(Point::new(0., 0.)),
+            Point::new(16., 6.)
+        );
+        assert_eq!(editor.layout.bounds()[0], 47.5);
+        let first = editor.layout.caret(TextPosition::default());
+        let second = editor.layout.caret(TextPosition {
+            offset: 3,
+            affinity: TextAffinity::Downstream,
+        });
+        let upstream = editor.layout.caret(TextPosition {
+            offset: 3,
+            affinity: TextAffinity::Upstream,
+        });
+        let blank = editor.layout.caret(TextPosition {
+            offset: 6,
+            affinity: TextAffinity::Downstream,
+        });
+        assert!((second[0][1] - first[0][1] - 30.).abs() < 0.01);
+        assert_eq!(upstream[0][1], first[0][1]);
+        assert!((blank[0][1] - second[0][1] - 30.).abs() < 0.01);
+        assert_eq!(editor.layout.line_at(first[0]), 0..3);
+        assert_eq!(editor.layout.line_at(second[0]), 3..6);
+        let tab = editor.layout.selection(2..3);
+        assert!(tab.len() == 1 && tab[0][0] < tab[0][2]);
+        let replacement = "XY";
+        let mut patch = ArtworkPatch::default();
+        let text_path = [0, 0, 0, 0];
+        let xml = doc.xml();
+        let owner = ncf::node_at(&xml, &text_path)?;
+        patch.add_copy(doc.path(), owner.range().start, 0, replacement.into());
+        let render = |scene: &Scene, patch: Option<&ArtworkPatch>| {
+            scene.paint_frame(
+                viewport,
+                SampleTime::at(2, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                patch,
+            )
+        };
+        let accepted = render(&scene, None)?;
+        let draft = render(&scene, Some(&patch))?;
+        let committed = prepare(Arc::new(doc.edit_copy(&text_path, replacement)?))?;
+        assert_ne!(accepted.rgba, draft.rgba);
+        assert_eq!(draft.rgba, render(&committed, None)?.rgba);
+        assert_eq!(accepted.rgba, render(&scene, None)?.rgba);
+        assert!(
+            scene
+                .editor_text(viewport, &active, &layer, true, Some("界"))?
+                .is_some()
+        );
+        Ok(())
     }
 
     #[test]
@@ -1280,6 +1787,7 @@ mod tests {
                 fps,
                 true,
                 &RefCell::default(),
+                None,
             )
         };
         let blue = [0, 0, 255, 255];
@@ -1298,11 +1806,35 @@ mod tests {
         #[cfg(feature = "host-audio")]
         {
             let time = ncf::frame_time(8, fps.0, fps.1);
-            assert_eq!(scene.hit(viewport, &time, [10.5, 3.5])?, Some(vec![3]));
-            assert_eq!(scene.hit(viewport, &time, [7.5, 4.5])?, None);
             assert_eq!(
-                scene.bounds(viewport, &time, &[3])?,
-                Some([8., 2., 12., 6.])
+                scene.pick(
+                    viewport,
+                    &time,
+                    true,
+                    PickArea::Point(Point::new(10.5, 3.5)),
+                    true
+                )?,
+                vec![vec![3]]
+            );
+            assert!(
+                scene
+                    .pick(
+                        viewport,
+                        &time,
+                        true,
+                        PickArea::Point(Point::new(7.5, 4.5)),
+                        true
+                    )?
+                    .is_empty()
+            );
+            assert_eq!(
+                {
+                    let pose = scene
+                        .editor_pose(viewport, &time, &[3], true, None)?
+                        .unwrap();
+                    pose.matrix.map_rect(pose.bounds).0
+                },
+                Rect::new(8., 2., 12., 6.)
             );
         }
         Ok(())
@@ -1335,6 +1867,7 @@ mod tests {
             FrameRate(24, 1),
             true,
             &RefCell::default(),
+            None,
         )?;
         assert_eq!(pixel(&picture, 5, 2), [0, 0, 255, 255]);
         assert_eq!(pixel(&picture, 6, 2), [0, 255, 0, 255]);
@@ -1379,6 +1912,7 @@ mod tests {
             FrameRate(24, 1),
             true,
             &RefCell::default(),
+            None,
         )?;
         assert_eq!(pixel(&raster, 0, 0), [255, 0, 0, 255]);
         assert_eq!(pixel(&raster, 1, 0), [0, 255, 0, 255]);
@@ -1406,6 +1940,7 @@ mod tests {
             FrameRate(24, 1),
             true,
             &RefCell::default(),
+            None,
         )?;
         for (x, color) in [(46, [1, 0, 0]), (54, [0, 0, 1])] {
             let [r, g, b, a] = pixel(&raster, x, 20);
@@ -1433,6 +1968,7 @@ mod tests {
             FrameRate(24, 1),
             true,
             &RefCell::default(),
+            None,
         )?;
         assert_eq!(pixel(&raster, 6, 12), [0, 0, 0, 128]);
         let [r, g, b, a] = pixel(&raster, 20, 12);
@@ -1458,6 +1994,7 @@ mod tests {
             FrameRate(24, 1),
             true,
             &RefCell::default(),
+            None,
         )?;
         for (x, expected) in [
             (21, [0, 255, 0, 255]),
@@ -1494,6 +2031,7 @@ mod tests {
             FrameRate(24, 1),
             true,
             &RefCell::default(),
+            None,
         )?;
         assert_eq!(pixel(&raster, 12, 15), [0, 255, 0, 255]);
         assert_eq!(pixel(&raster, 22, 15), [255; 4]);
@@ -1519,6 +2057,7 @@ mod tests {
             FrameRate(24, 1),
             true,
             &RefCell::default(),
+            None,
         )?;
         let [r, g, b, a] = pixel(&raster, 8, 8);
         assert!(a.abs_diff(92) <= 1, "{a}");
@@ -1569,8 +2108,14 @@ mod tests {
             (5, [red, clear]),
             (9, [clear, green]),
         ] {
-            let raster =
-                scene.paint_frame([2, 1], SampleTime::at(frame, None, 0), fps, true, &reader)?;
+            let raster = scene.paint_frame(
+                [2, 1],
+                SampleTime::at(frame, None, 0),
+                fps,
+                true,
+                &reader,
+                None,
+            )?;
             assert_eq!(
                 [pixel(&raster, 0, 0), pixel(&raster, 1, 0)],
                 expected,
@@ -1603,6 +2148,7 @@ mod tests {
                 FrameRate(50, 1),
                 true,
                 &reader,
+                None,
             )?;
             assert_eq!(
                 [pixel(&raster, 2, 1), pixel(&raster, 5, 1)],
@@ -1644,6 +2190,7 @@ mod tests {
                 FrameRate(60, 1),
                 true,
                 &reader,
+                None,
             )?;
             let observed = (pixel(&raster, 16, 344)[3] != 0).then(|| {
                 (0..7).fold(0, |number, bit| {
@@ -1652,6 +2199,60 @@ mod tests {
             });
             assert_eq!(observed, expected, "frame {frame}");
         }
+        Ok(())
+    }
+
+    #[cfg(feature = "host-audio")]
+    #[test]
+    fn linked_movie_picking_follows_placement_time_transform_and_mask() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/video/numbered-vfr.generated.mp4");
+        std::fs::copy(fixture, dir.path().join("clip.mp4"))?;
+        let document = Arc::new(NcfDocument::parse(
+            dir.path().join("cut.nothing"),
+            r##"<scene width="48" height="40" frame-rate="24">
+          <shape><rect width="48" height="40"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+          <sequence href="clip.mp4" begin="1f" dur="2f" source-start="0s" translate-x="4" translate-y="3">
+            <mask type="geometry"><shape><rect x="3" y="4" width="10" height="8"/></shape></mask>
+          </sequence>
+        </scene>"##
+                .to_owned(),
+        )?);
+        let scene = Scene::prepare(
+            document,
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        let seek = |frame, area, front_only| {
+            scene.pick(
+                [48, 40],
+                &ncf::frame_time(frame, 24, 1),
+                true,
+                area,
+                front_only,
+            )
+        };
+        let covered = Point::new(10., 10.);
+        for (frame, point, front) in [
+            (0, covered, 0),
+            (1, covered, 1),
+            (2, covered, 1),
+            (3, covered, 0),
+            (1, Point::new(5., 10.), 0),
+        ] {
+            assert_eq!(
+                seek(frame, PickArea::Point(point), true)?,
+                vec![vec![front]],
+                "frame {frame}, {point:?}",
+            );
+        }
+        let region = SkPath::rect(Rect::new(8., 7., 11., 11.), None);
+        assert_eq!(
+            seek(1, PickArea::Region(region), false)?,
+            [vec![1], vec![0]]
+        );
         Ok(())
     }
 
@@ -1703,6 +2304,7 @@ mod tests {
             FrameRate(24, 1),
             true,
             &RefCell::default(),
+            None,
         )?;
         assert_eq!(pixel(&raster, 0, 0)[3], 255);
         for second in [
@@ -1720,7 +2322,7 @@ mod tests {
         let fps = FrameRate(24, 1);
         let time = SampleTime::at(0, None, 0);
         let rectangle = fixture("conformance/rectangle.nothing", &[])?;
-        let raster = rectangle.paint_frame([64, 64], time, fps, true, &RefCell::default())?;
+        let raster = rectangle.paint_frame([64, 64], time, fps, true, &RefCell::default(), None)?;
         assert_eq!(pixel(&raster, 12, 12), [0xCD, 0x68, 0x43, 0xFF]);
         assert_eq!(pixel(&raster, 4, 4), [0; 4]);
         assert_eq!(pixel(&raster, 50, 20), [0; 4]);
@@ -1728,7 +2330,7 @@ mod tests {
         let font = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../fixtures/fonts/PT_Serif/PTSerif-Bold.ttf");
         let cutout = fixture("conformance/cutout.nothing", &[("PT Serif", 700, &font)])?;
-        let raster = cutout.paint_frame([304, 64], time, fps, true, &RefCell::default())?;
+        let raster = cutout.paint_frame([304, 64], time, fps, true, &RefCell::default(), None)?;
         assert_eq!(pixel(&raster, 16, 32), [51, 102, 255, 255]);
         assert_eq!(pixel(&raster, 48, 32), [0; 4]);
         for x in [148, 175, 209, 229, 243] {
@@ -1756,6 +2358,7 @@ mod tests {
                 FrameRate(24, 1),
                 true,
                 &RefCell::default(),
+                None,
             )?;
             let observed = [(31, 64), (51, 56), (88, 64)].map(|(x, y)| pixel(&raster, x, y)[3]);
             assert_eq!(observed, expected, "frame {frame}");
@@ -1774,6 +2377,7 @@ mod tests {
                 FrameRate(24, 1),
                 true,
                 &RefCell::default(),
+                None,
             )?;
             assert_eq!(pixel(&raster, x, y), yellow, "frame {frame}");
         }
@@ -1789,6 +2393,7 @@ mod tests {
             FrameRate(24, 1),
             true,
             &RefCell::default(),
+            None,
         )?;
         assert_eq!(pixel(&raster, 140, 40), [255, 194, 61, 255]);
         assert_eq!(pixel(&raster, 140, 65), [90, 209, 166, 255]);

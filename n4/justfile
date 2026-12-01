@@ -55,6 +55,13 @@ host-test: host-native host-deps
     @node --test web/editor-kit/test/timeline-native.ts
     @node web/editor-kit/test/native-contract.mjs
 
+# Exercise editing and HUD rendering in a visible Electron window.
+electron-editor-test: host-build
+    @pnpm exec electron hosts/electron/test/electron-ncf.cjs
+    @pnpm exec electron hosts/electron/test/electron-hud-continuity.cjs
+    @pnpm exec electron hosts/electron/test/electron-keys.cjs
+    @pnpm exec electron hosts/electron/test/electron-text-edit.cjs
+
 # Check frame retention outside a trimmed placement edge and marker-only edits.
 test-invalidation:
     @LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked -p n4-engine --features host-audio,native-decode --test editor_placements a_tail_trim
@@ -71,4 +78,4 @@ fixtures-ready:
 # Exercise authored scenes, editing, and row changes without a window.
 editor-test:
     @cargo test --locked -p n4-editor-hud
-    @LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked -p n4-engine --features host-audio,native-decode --test editor_placements --test editor_tracks --test index --test marker_projection --test ncf_cutover --test ncf_timeline --test project_init
+    @LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked -p n4-engine --features host-audio,native-decode --test editor_placements --test editor_tracks --test index --test marker_projection --test ncf_cutover --test ncf_properties --test ncf_text_edit --test ncf_timeline --test project_init

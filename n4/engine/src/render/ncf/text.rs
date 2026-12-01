@@ -8,6 +8,10 @@ use rustybuzz::{
 };
 use skia_safe::{Path, PathBuilder, PathOp, Rect};
 use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation;
+
+#[cfg(feature = "host-audio")]
+use crate::render::text::edit::{EditGrapheme, EditLayout, EditLine};
 
 #[derive(Clone)]
 struct Style<'fonts> {
@@ -32,7 +36,7 @@ struct Paragraph<'fonts, 'a, 'input> {
 }
 
 pub(super) fn validate_base_fonts(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
-    Paragraph::default().collect(ctx, node, None, false)?;
+    Paragraph::default().collect(ctx, node, None, false, None)?;
     Ok(())
 }
 
@@ -43,6 +47,7 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
         node: Element<'a, 'input>,
         parent: Option<&Style<'fonts>>,
         appearance: bool,
+        replacement: Option<&str>,
     ) -> Result<Style<'fonts>> {
         let family = ctx.string(
             node,
@@ -86,9 +91,11 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
                 if content.is_text() {
                     self.append(content.text().expect("character data"), node, &style);
                 } else if content.has_tag_name("span") {
-                    self.collect(ctx, content, Some(&style), appearance)?;
+                    self.collect(ctx, content, Some(&style), appearance, None)?;
                 }
             }
+        } else if let Some(copy) = replacement {
+            self.append(copy, node, &style);
         } else {
             let base: String = node
                 .children()
@@ -123,21 +130,25 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
     }
 
     fn shape(&self, ctx: &PictureContext<'_>, range: Range<usize>) -> Result<Line> {
-        let mut line = Line::default();
-        let mut start = range.start;
-        while start < range.end {
+        let mut line = Line {
+            next: range.end,
+            shaped: range,
+            ..Line::default()
+        };
+        let mut start = line.shaped.start;
+        while start < line.shaped.end {
             let run = self.run_at(start);
             let first = &self.runs[run];
             let style = &first.style;
             let mut last = run;
-            while self.runs[last].end < range.end {
+            while self.runs[last].end < line.shaped.end {
                 let next = &self.runs[last + 1].style;
                 if !std::ptr::eq(next.binding, style.binding) || next.size != style.size {
                     break;
                 }
                 last += 1;
             }
-            let end = self.runs[last].end.min(range.end);
+            let end = self.runs[last].end.min(line.shaped.end);
             let face = face(ctx, first.owner, style.binding)?;
             let scale = style.size / f64::from(face.units_per_em());
             let mut buffer = UnicodeBuffer::new();
@@ -153,6 +164,7 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
                     .iter()
                     .find(|g| g.cluster != info.cluster)
                     .map_or(end, |g| start + g.cluster as usize);
+                let end = line.width + f64::from(pos.x_advance) * scale;
                 line.glyphs.push(Glyph {
                     id: GlyphId(info.glyph_id as u16),
                     cluster: cluster_start..cluster_end,
@@ -160,9 +172,11 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
                     scale,
                     x: line.width + f64::from(pos.x_offset) * scale,
                     y: f64::from(pos.y_offset) * scale,
+                    #[cfg(feature = "host-audio")]
+                    advance_end: end,
                 });
                 line.has_negative_advance |= pos.x_advance < 0;
-                line.width += f64::from(pos.x_advance) * scale;
+                line.width = end;
             }
             start = end;
         }
@@ -210,14 +224,19 @@ impl<'fonts, 'a, 'input> Paragraph<'fonts, 'a, 'input> {
                             }
                         }
                     }
+                    line.next = breaks[last].1;
+                    base = line.next;
                     lines.push(line);
-                    base = breaks[last].1;
                     first = last + 1;
                 }
             } else {
                 lines.push(whole);
             }
-            base = paragraph_end + 1;
+            let line = lines
+                .last_mut()
+                .expect("a paragraph occupies at least one line");
+            line.next = paragraph_end + usize::from(paragraph_end < self.copy.len());
+            base = line.next;
         }
         Ok(lines)
     }
@@ -230,10 +249,14 @@ struct Glyph {
     x: f64,
     y: f64,
     scale: f64,
+    #[cfg(feature = "host-audio")]
+    advance_end: f64,
 }
 
 #[derive(Default)]
 struct Line {
+    shaped: Range<usize>,
+    next: usize,
     width: f64,
     glyphs: Vec<Glyph>,
     has_negative_advance: bool,
@@ -316,23 +339,46 @@ pub(super) struct TextGeometry<'a, 'input> {
     pub(super) bounds: Rect,
 }
 
-pub(super) fn geometry<'a, 'input>(
-    ctx: &PictureContext<'_>,
+struct PositionedText<'fonts, 'a, 'input> {
+    paragraph: Paragraph<'fonts, 'a, 'input>,
+    lines: Vec<Line>,
+    origin: [f64; 2],
+    anchor: f64,
+    step: f64,
+    bounds: Rect,
+    #[cfg(feature = "host-audio")]
+    ascent: f64,
+    #[cfg(feature = "host-audio")]
+    descent: f64,
+    #[cfg(feature = "host-audio")]
+    size: f64,
+}
+
+impl PositionedText<'_, '_, '_> {
+    fn line_origin(&self, index: usize, width: f64) -> [f64; 2] {
+        [
+            self.origin[0] - width * self.anchor,
+            self.origin[1] + index as f64 * self.step,
+        ]
+    }
+}
+
+fn positioned<'fonts, 'a, 'input>(
+    ctx: &PictureContext<'fonts>,
     node: Element<'a, 'input>,
     appearance: bool,
-) -> Result<TextGeometry<'a, 'input>> {
+    replacement: Option<&str>,
+) -> Result<PositionedText<'fonts, 'a, 'input>> {
     let mut paragraph = Paragraph::default();
     let shape = node.parent_element().context("text needs a shape owner")?;
     paragraph.fills.push(child(shape, "fill"));
-    let style = paragraph.collect(ctx, node, None, appearance)?;
+    let style = paragraph.collect(ctx, node, None, appearance, replacement)?;
 
     ensure!(
         ctx.string(node, "direction", "ltr")? == "ltr"
-            && paragraph
-                .copy
-                .chars()
-                .all(|c| c.is_ascii()
-                    || matches!(c, '\u{00a0}'..='\u{024f}' | '\u{0300}'..='\u{036f}')),
+            && (replacement.is_some()
+                || paragraph.copy.chars().all(|c| c.is_ascii()
+                    || matches!(c, '\u{00a0}'..='\u{024f}' | '\u{0300}'..='\u{036f}'))),
         "{}",
         ctx.error(
             node,
@@ -355,7 +401,6 @@ pub(super) fn geometry<'a, 'input>(
         .map(|_| ctx.sample.scalar(node, "inline-size", None))
         .transpose()?;
 
-    use unicode_segmentation::UnicodeSegmentation;
     for (begin, grapheme) in paragraph.copy.grapheme_indices(true) {
         let first = &paragraph.runs[paragraph.run_at(begin)];
         for run in
@@ -376,21 +421,46 @@ pub(super) fn geometry<'a, 'input>(
     let root_face = face(ctx, node, style.binding)?;
     let metrics = root_face.tables().hhea;
     let units = style.size / f64::from(root_face.units_per_em());
+    let ascent = f64::from(metrics.ascender) * units;
+    let descent = -f64::from(metrics.descender) * units;
     let last_baseline = y + (lines.len() - 1) as f64 * step;
     let bounds = Rect::new(
         finite_scalar(left)?,
-        finite_scalar(y - f64::from(metrics.ascender) * units)?,
+        finite_scalar(y - ascent)?,
         finite_scalar(left + box_width)?,
-        finite_scalar(last_baseline - f64::from(metrics.descender) * units)?,
+        finite_scalar(last_baseline + descent)?,
     );
+    Ok(PositionedText {
+        paragraph,
+        lines,
+        origin: [x, y],
+        anchor,
+        step,
+        bounds,
+        #[cfg(feature = "host-audio")]
+        ascent,
+        #[cfg(feature = "host-audio")]
+        descent,
+        #[cfg(feature = "host-audio")]
+        size: style.size,
+    })
+}
+
+pub(super) fn geometry<'a, 'input>(
+    ctx: &PictureContext<'_>,
+    node: Element<'a, 'input>,
+    appearance: bool,
+) -> Result<TextGeometry<'a, 'input>> {
+    let replacement = ctx.copy(node);
+    let layout = positioned(ctx, node, appearance, replacement)?;
+    let paragraph = &layout.paragraph;
     let mut path = Path::new();
     let mut ink = vec![Path::new(); paragraph.fills.len()];
-    for (i, line) in lines.into_iter().enumerate() {
-        let left = x - line.width * anchor;
-        let baseline = y + i as f64 * step;
+    for (i, line) in layout.lines.iter().enumerate() {
+        let [left, baseline] = layout.line_origin(i, line.width);
         finite_scalar(left)?;
         finite_scalar(baseline)?;
-        for glyph in line.glyphs {
+        for glyph in &line.glyphs {
             let run = paragraph.run_at(glyph.cluster.start);
             let first = &paragraph.runs[run];
             if appearance {
@@ -407,7 +477,7 @@ pub(super) fn geometry<'a, 'input>(
             }
             let source = &paragraph.copy[glyph.cluster.clone()];
             ensure!(
-                glyph.id != GlyphId(0),
+                replacement.is_some() || glyph.id != GlyphId(0),
                 "{}",
                 ctx.error(first.owner, format!("missing glyph for {source:?}"))
             );
@@ -420,7 +490,7 @@ pub(super) fn geometry<'a, 'input>(
             };
             if face.outline_glyph(glyph.id, &mut outline).is_none() {
                 ensure!(
-                    source.chars().all(char::is_whitespace),
+                    replacement.is_some() || source.chars().all(char::is_whitespace),
                     "{}",
                     ctx.error(first.owner, "glyph has no usable monochrome outline")
                 );
@@ -441,14 +511,132 @@ pub(super) fn geometry<'a, 'input>(
     }
     let fills = ink
         .into_iter()
-        .zip(paragraph.fills)
+        .zip(paragraph.fills.iter().copied())
         .filter_map(|(region, node)| node.map(|node| (region, node)))
         .collect();
     Ok(TextGeometry {
         path,
         fills,
-        bounds,
+        bounds: layout.bounds,
     })
+}
+
+/// Use the painter's positioned glyph clusters to return source-byte editing
+/// geometry. Tabs contribute four layout spaces and remain one editable unit.
+#[cfg(feature = "host-audio")]
+pub(super) fn editor_layout(
+    ctx: &PictureContext<'_>,
+    node: Element<'_, '_>,
+    replacement: Option<&str>,
+) -> Result<Option<(String, EditLayout)>> {
+    use super::elements;
+    if child(node, "span").is_some()
+        || elements(node).any(|child| {
+            child.has_tag_name("animate") && child.attribute("attributeName") == Some("value")
+        })
+        || node
+            .children()
+            .filter(|child| child.is_text())
+            .nth(1)
+            .is_some()
+    {
+        return Ok(None);
+    }
+    let source = replacement.unwrap_or_else(|| {
+        node.children()
+            .find_map(|child| if child.is_text() { child.text() } else { None })
+            .unwrap_or("")
+    });
+    let layout = positioned(ctx, node, false, replacement)?;
+    let mut offset = 0;
+    let expanded: Vec<_> = source
+        .grapheme_indices(true)
+        .map(|(start, grapheme)| {
+            let width = grapheme.len() + 3 * grapheme.bytes().filter(|&c| c == b'\t').count();
+            let range = offset..offset + width;
+            offset += width;
+            (start..start + grapheme.len(), range, grapheme == "\n")
+        })
+        .collect();
+    let mut remaining = expanded.as_slice();
+    let lines: Vec<_> = layout
+        .lines
+        .iter()
+        .enumerate()
+        .map(|(index, line)| {
+            let [left, baseline] = layout.line_origin(index, line.width);
+            let count = remaining.partition_point(|(_, expanded, _)| expanded.start < line.next);
+            let (graphemes, rest) = remaining.split_at(count);
+            remaining = rest;
+            let boundaries: Vec<_> = graphemes
+                .iter()
+                .map(|(_, expanded, _)| expanded.start)
+                .chain(graphemes.last().map(|(_, expanded, _)| expanded.end))
+                .collect();
+            let edges = line.edit_edges(&boundaries);
+            EditLine {
+                start: graphemes
+                    .first()
+                    .map_or(source.len(), |(bytes, _, _)| bytes.start),
+                left,
+                top: baseline - layout.ascent,
+                bottom: baseline + layout.descent,
+                graphemes: graphemes
+                    .iter()
+                    .zip(edges.windows(2))
+                    .map(|((bytes, _, newline), x)| EditGrapheme {
+                        bytes: bytes.clone(),
+                        edges: [left + x[0], left + x[1]],
+                        newline: *newline,
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    let bounds = [
+        layout.bounds.left,
+        layout.bounds.top,
+        layout.bounds.right,
+        layout.bounds.bottom,
+    ]
+    .map(f64::from);
+    Ok(Some((
+        source.to_owned(),
+        EditLayout::from_visual_lines(source, bounds, layout.size * 0.3, lines),
+    )))
+}
+
+#[cfg(feature = "host-audio")]
+impl Line {
+    fn edit_edges(&self, boundaries: &[usize]) -> Vec<f64> {
+        // A soft-wrap separator or hard break has no painted advance.
+        let mut edges = vec![self.width; boundaries.len()];
+        let mut leading = 0.;
+        let mut glyph = 0;
+        while let Some(first) = self.glyphs.get(glyph) {
+            let next = glyph
+                + self.glyphs[glyph..].partition_point(|g| g.cluster.start == first.cluster.start);
+            let trailing = self.glyphs[next - 1].advance_end;
+            let start = boundaries.partition_point(|&at| at < first.cluster.start);
+            let end = boundaries.partition_point(|&at| at <= first.cluster.end);
+            if start < end {
+                let left_boundary = boundaries[start] == first.cluster.start;
+                let right_boundary = boundaries[end - 1] == first.cluster.end;
+                // A ligature can cover several editable graphemes. Interpolate
+                // its internal boundaries while retaining the cluster's real
+                // width. Combining marks inside one grapheme add no stops.
+                let intervals =
+                    end - start + 1 - usize::from(left_boundary) - usize::from(right_boundary);
+                for (index, edge) in edges[start..end].iter_mut().enumerate() {
+                    let progress = (index + usize::from(!left_boundary)) as f64 / intervals as f64;
+                    *edge = leading + (trailing - leading) * progress;
+                }
+            }
+            leading = trailing;
+            glyph = next;
+        }
+        edges
+    }
 }
 
 fn union(a: &Path, b: &Path) -> Result<Path> {

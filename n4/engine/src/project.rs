@@ -21,15 +21,12 @@ pub(crate) mod storage;
 pub(crate) use markers::MarkerDocument;
 mod rows;
 #[cfg(feature = "host-audio")]
-pub(crate) use rows::MarkerOwner;
-#[cfg(feature = "host-audio")]
-pub(crate) mod text_patch;
-pub(crate) mod transform_patch;
-
 use crate::project_watch::InputOwner;
 pub(crate) use composition::{INDEX, normalize, relative};
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
 pub use init::init_project;
+#[cfg(feature = "host-audio")]
+pub(crate) use rows::MarkerOwner;
 pub use rows::{
     Lane, MovedPlacement, NewRow, PictureEdit, Side, index_extent, is_media, landing_track, lane,
     leaf_name, move_placement, move_to_track, place_rows, remove_rows, reorder_placement,
@@ -228,41 +225,6 @@ impl AuthoringDocument {
         crate::export::AudioSourceLengths::default().validate(&self.project.audio)?;
         preflight_title(&self.project, None)?;
         crate::graphics::validate_document_artwork(&self.project)
-    }
-}
-
-impl AuthoringDocument {
-    /// A single frame visits the active picture placements. A committed
-    /// transform visits every occurrence of each authored file.
-    pub(crate) fn visit_artwork_uses<'a>(
-        &'a self,
-        frame: Option<u32>,
-        mut visit: impl FnMut(&'a Path, InputOwner),
-    ) {
-        let placements = &self.layout.placements;
-        let mut pending = vec![placements.as_slice()];
-        while let Some(placements) = pending.pop() {
-            for placement in placements {
-                if frame.is_some_and(|frame| {
-                    !placement.enabled
-                        || !(placement.project[0]..placement.project[1]).contains(&frame)
-                }) {
-                    continue;
-                }
-                if !placement.children.is_empty() {
-                    pending.push(&placement.children);
-                }
-                if let Some(owner @ (InputOwner::Shot(_) | InputOwner::Overlay(_))) =
-                    placement.owner
-                    && let Some(file) = placement
-                        .definition
-                        .as_deref()
-                        .and_then(|key| self.detail_source(key))
-                {
-                    visit(file, owner);
-                }
-            }
-        }
     }
 }
 

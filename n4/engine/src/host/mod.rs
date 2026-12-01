@@ -377,11 +377,11 @@ impl Viewer {
 
     pub(crate) fn request_artwork_preview(
         &self,
-        patch: impl Into<crate::transport::ArtworkPreview>,
+        pose: Arc<crate::render::ncf::ArtworkPatch>,
         frame: u32,
-    ) -> Result<mpsc::Receiver<Result<Frame>>> {
+    ) -> Result<Option<mpsc::Receiver<Result<Frame>>>> {
         self.controller
-            .request_artwork_preview(self.snapshot.revision, patch.into(), frame)
+            .request_artwork_preview(self.snapshot.revision, pose, frame)
     }
 
     /// A device is needed only when the user plays. Headless inspection and

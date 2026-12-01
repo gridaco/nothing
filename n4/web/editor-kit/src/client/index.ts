@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
-  EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudView, MediaPicture, Picture,
+  AffineRows, EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudTransform, HudView, MediaPicture, Picture,
   MetadataDocument, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
@@ -23,6 +23,21 @@ function integer(value: unknown, name: string, max = Number.MAX_SAFE_INTEGER): n
 
 function object(value: unknown): value is Json {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function affine(value: unknown): value is AffineRows {
+  return Array.isArray(value) && value.length === 2 && value.every(row =>
+    Array.isArray(row) && row.length === 3 && row.every(item => typeof item === 'number' && Number.isFinite(item)));
+}
+
+function hudTransform(value: unknown): HudTransform | undefined {
+  if (value === undefined) return undefined;
+  if (!object(value) || !affine(value.matrix)) throw new Error('Invalid host HUD transform');
+  return {
+    gesture: integer(value.gesture, 'HUD gesture'),
+    sequence: integer(value.sequence, 'HUD transform sequence'),
+    matrix: value.matrix,
+  };
 }
 
 function indexPath(value: unknown): boolean {
@@ -208,8 +223,6 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
   const pair = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(finite);
   const segment = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(pair);
   const quad = (item: unknown) => Array.isArray(item) && item.length === 4 && item.every(pair);
-  const affine = (item: unknown) => Array.isArray(item) && item.length === 2 &&
-    item.every(row => Array.isArray(row) && row.length === 3 && row.every(finite));
   const held = (item: unknown) => object(item) && ['move', 'rotate', 'scale'].includes(String(item.kind)) && pair(item.edge);
   const { transform, textEdit, handle, viewportGesture } = value;
   if (textEdit !== undefined && !(object(textEdit) && Number.isSafeInteger(textEdit.session) &&
@@ -604,12 +617,14 @@ export class NativeSession implements ViewerBridge {
     const surface = view?.size ?? doc.size;
     const reply = await this.request('hud', { revision, frame, ...(view && { view }) });
     const hudVersion = integer(reply.fields.hudVersion, 'HUD version');
-    if (reply.fields.empty === true && !reply.rgba) return { hudVersion, tile: null };
+    const transform = hudTransform(reply.fields.transform);
+    const sample = { hudVersion, ...(transform && { transform }) };
+    if (reply.fields.empty === true && !reply.rgba) return { ...sample, tile: null };
     const tile = picture(reply, integer(reply.fields.generation, 'generation'), frame);
     const x = integer(reply.fields.x, 'HUD x'), y = integer(reply.fields.y, 'HUD y');
     if (tile.revision !== revision || tile.width + x > surface[0] || tile.height + y > surface[1])
       throw new Error('Host returned a mismatched HUD tile');
-    return { hudVersion, tile: { ...tile, x, y } };
+    return { ...sample, tile: { ...tile, x, y } };
   }
 
   /** A picture of an item of the media list. The film is not changed. Null for a sound. */

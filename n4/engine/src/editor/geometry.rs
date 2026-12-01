@@ -6,9 +6,8 @@ use crate::{
     Project,
     graphics::{Content, Graphic, SampleTime, uses_footage},
     inspect::{Inspection, Placement},
-    project::transform_patch::TransformPatch,
     project_watch::InputOwner,
-    render::{LayerSample, affine::LayerSpace, sample_layer, sample_layer_with_transform},
+    render::{LayerSample, affine::LayerSpace, sample_layer},
 };
 use anyhow::{Context, Result, ensure};
 use coverage::{
@@ -140,18 +139,26 @@ pub(super) fn layer_source<'a>(
 fn ncf_scene<'a>(
     project: &'a Project,
     placement: &Placement,
-) -> Option<(&'a crate::render::ncf::Scene, crate::FrameRate)> {
+) -> Option<(
+    &'a std::sync::Arc<crate::render::ncf::Scene>,
+    crate::FrameRate,
+    bool,
+)> {
     let [layer] = layers_at(project, placement)? else {
         return None;
     };
     match &layer.content {
-        Content::Ncf { scene, fps, .. } => Some((scene, *fps)),
+        Content::Ncf {
+            scene,
+            fps,
+            standalone,
+        } => Some((scene, *fps, *standalone)),
         _ => None,
     }
 }
 
 pub fn layer_exists(project: &Project, inspection: &Inspection, layer: &LayerRef) -> bool {
-    if let Some((scene, _)) = inspection
+    if let Some((scene, _, _)) = inspection
         .placement(&layer.occurrence)
         .and_then(|placement| ncf_scene(project, placement))
     {
@@ -164,9 +171,60 @@ pub fn layer_exists(project: &Project, inspection: &Inspection, layer: &LayerRef
     layer_source(project, inspection, layer).is_some()
 }
 
+pub(super) struct NcfSample<'a> {
+    pub scene: &'a std::sync::Arc<crate::render::ncf::Scene>,
+    pub time: n4_format::ncf::ExactTime,
+    pub standalone: bool,
+}
+
+pub(super) fn ncf_sample<'a>(
+    project: &'a Project,
+    inspection: &Inspection,
+    frame: u32,
+    layer: &LayerRef,
+) -> Option<NcfSample<'a>> {
+    let placement = inspection.placement(&layer.occurrence)?;
+    let [start, end] = placement.project;
+    if !placement.enabled || !(start..end).contains(&frame) {
+        return None;
+    }
+    let (scene, fps, standalone) = ncf_scene(project, placement)?;
+    Some(NcfSample {
+        scene,
+        time: n4_format::ncf::frame_time(frame - start + placement.inpoint, fps.0, fps.1),
+        standalone,
+    })
+}
+
+pub(super) fn ncf_pose(
+    project: &Project,
+    inspection: &Inspection,
+    frame: u32,
+    layer: &LayerRef,
+    pose: Option<&crate::render::ncf::ArtworkPatch>,
+) -> Result<Option<crate::render::ncf::EditorPose>> {
+    let Some(sample) = ncf_sample(project, inspection, frame, layer) else {
+        return Ok(None);
+    };
+    sample.scene.editor_pose(
+        project.size,
+        &sample.time,
+        &layer.layers,
+        sample.standalone,
+        pose,
+    )
+}
+
+pub(super) fn affine(matrix: &skia_safe::Matrix) -> super::transform::Affine {
+    let mut values = [0.; 9];
+    matrix.get_9(&mut values);
+    let [a, c, e, b, d, f, ..] = values.map(f64::from);
+    super::transform::Affine { a, b, c, d, e, f }
+}
+
 /// An ordinal can be rebound to an unchanged branch when each selected child
 /// is distinguishable from its siblings.
-pub(super) fn unique_branch<'a>(
+fn unique_branch<'a>(
     project: &'a Project,
     inspection: &Inspection,
     layer: &LayerRef,
@@ -220,13 +278,35 @@ fn named_branch<'a>(
 /// parents that are. A layer whose own values an outside edit changed is
 /// still that layer.
 // TODO(editor): Find a layer by its id once the format writes one.
-pub(super) fn same_named_layer(
+fn same_named_layer(
     before: (&Project, &Inspection),
     after: (&Project, &Inspection),
     layer: &LayerRef,
 ) -> bool {
     let old = named_branch(before.0, before.1, layer);
     old.is_some() && old == named_branch(after.0, after.1, layer)
+}
+
+pub(super) fn retains_layer(
+    before: (&Project, &Inspection),
+    after: (&Project, &Inspection),
+    layer: &LayerRef,
+) -> bool {
+    let scene = |(project, inspection): (&Project, &Inspection)| {
+        inspection
+            .placement(&layer.occurrence)
+            .and_then(|placement| ncf_scene(project, placement))
+            .map(|(scene, _, _)| std::sync::Arc::clone(scene))
+    };
+    match (scene(before), scene(after)) {
+        (Some(old), Some(new)) => old.retains_layer(&new, &layer.layers),
+        (None, None) => {
+            let old = unique_branch(before.0, before.1, layer);
+            old.is_some() && old == unique_branch(after.0, after.1, layer)
+                || same_named_layer(before, after, layer)
+        }
+        _ => false,
+    }
 }
 
 fn root_space(project: &Project, owner: Option<InputOwner>, clock: u32) -> LayerSpace {
@@ -261,7 +341,7 @@ pub(super) fn resolve(
     assets: GeometryAssets<'_>,
     frame: u32,
     target: &LayerRef,
-    pose: Option<&TransformPatch>,
+    pose: Option<&crate::render::ncf::ArtworkPatch>,
 ) -> Result<LayerGeometry> {
     ensure!(frame < inspection.duration, "frame outside project");
     ensure!(
@@ -290,27 +370,27 @@ pub(super) fn resolve(
     let mut siblings = layers_at(project, placement).unwrap();
     // The painter reads a placement from its in-point on, and so must its outline.
     let scope_clock = frame - start + placement.inpoint;
-    if let Some((scene, fps)) = ncf_scene(project, placement) {
-        let time = n4_format::ncf::frame_time(scope_clock, fps.0, fps.1);
+    if ncf_scene(project, placement).is_some() {
         view.local_frame = Some(scope_clock);
-        view.visibility = Visibility::Indeterminate;
-        if let Some(bounds) = scene.bounds(project.size, &time, &target.layers)? {
-            let bounds = bounds.map(f64::from);
-            let quad = corners(bounds);
-            let window = corners([
+        if let Some(pose) = ncf_pose(project, inspection, frame, target, pose)? {
+            let r = pose.bounds;
+            let bounds = [r.left, r.top, r.right, r.bottom].map(f64::from);
+            let matrix = affine(&pose.matrix);
+            let quad = corners(bounds).map(|point| matrix.apply(point));
+            let window = [
                 0.,
                 0.,
                 f64::from(project.size[0]),
                 f64::from(project.size[1]),
-            ]);
+            ];
             view.visibility = Visibility::Visible;
             view.local_bounds = Some(bounds);
-            view.local_to_composition = Some([[1., 0., 0.], [0., 1., 0.]]);
+            view.local_to_composition = Some(matrix.rows());
             view.composition_quad = Some(quad);
             view.outline = Some(Outline {
-                showing: quad.to_vec(),
+                showing: intersect_polygon(quad.to_vec(), LayerSpace::default(), window),
                 marks: vec![],
-                window: window.to_vec(),
+                window: corners(window).to_vec(),
             });
         }
         return Ok(view);
@@ -320,12 +400,9 @@ pub(super) fn resolve(
     let mut clips = Vec::new();
     let mut uncertain = false;
     let (last, parents) = target.layers.split_last().unwrap();
-    let pose = pose.zip(placement.owner);
-    for (depth, &index) in parents.iter().enumerate() {
+    for &index in parents {
         let layer = &siblings[index];
-        let Some(sample) =
-            sample_geometry_layer(layer, space, clock, pose, &target.layers[..=depth])
-        else {
+        let Some(sample) = sample_layer(layer, space, clock, 0.) else {
             return Ok(view);
         };
         if sample.opacity == 0. {
@@ -350,7 +427,7 @@ pub(super) fn resolve(
         space = sample.space;
     }
     let layer = &siblings[*last];
-    let Some(sample) = sample_geometry_layer(layer, space, clock, pose, &target.layers) else {
+    let Some(sample) = sample_layer(layer, space, clock, 0.) else {
         return Ok(view);
     };
     let Some(content) = content_in_scope(layer, sample.frame, scope_clock) else {
@@ -384,7 +461,6 @@ pub(super) fn resolve(
         ) =>
         {
             let mut extents = None;
-            let mut address = pose.map(|_| target.layers.clone()).unwrap_or_default();
             if !collect_group_bounds(
                 children(layer),
                 &sample,
@@ -392,8 +468,6 @@ pub(super) fn resolve(
                 scope_clock,
                 assets,
                 &mut extents,
-                pose,
-                &mut address,
             )? {
                 view.visibility = Visibility::Indeterminate;
                 return Ok(view);
@@ -446,17 +520,6 @@ pub(super) fn resolve(
     Ok(view)
 }
 
-fn sample_geometry_layer(
-    layer: &Graphic,
-    parent: LayerSpace,
-    parent_frame: u32,
-    pose: Option<(&TransformPatch, InputOwner)>,
-    address: &[usize],
-) -> Option<LayerSample> {
-    let transform = pose.and_then(|(pose, owner)| pose.layer_transform(layer, owner, address));
-    sample_layer_with_transform(layer, parent, parent_frame, 0., transform)
-}
-
 fn collect_group_bounds(
     layers: &[Graphic],
     group: &LayerSample,
@@ -464,20 +527,9 @@ fn collect_group_bounds(
     scope_clock: u32,
     assets: GeometryAssets<'_>,
     extents: &mut Option<Bounds>,
-    pose: Option<(&TransformPatch, InputOwner)>,
-    address: &mut Vec<usize>,
 ) -> Result<bool> {
-    if pose.is_some() {
-        address.push(0);
-    }
-    for (index, layer) in layers.iter().enumerate() {
-        if pose.is_some() {
-            *address
-                .last_mut()
-                .expect("address includes the current layer") = index;
-        }
-        let Some(sample) = sample_geometry_layer(layer, group.space, group.frame, pose, address)
-        else {
+    for layer in layers {
+        let Some(sample) = sample_layer(layer, group.space, group.frame, 0.) else {
             continue;
         };
         if sample.opacity == 0. {
@@ -495,8 +547,6 @@ fn collect_group_bounds(
                     scope_clock,
                     assets,
                     extents,
-                    pose,
-                    address,
                 )? {
                     return Ok(false);
                 }
@@ -512,9 +562,6 @@ fn collect_group_bounds(
                 }
             }
         }
-    }
-    if pose.is_some() {
-        address.pop();
     }
     Ok(true)
 }
@@ -623,11 +670,36 @@ impl Picker<'_> {
 
             path.push(index);
             match content.as_ref() {
-                Content::Ncf { scene, fps, .. } => {
-                    if let PickArea::Point { at, live: true, .. } = area {
+                Content::Ncf {
+                    scene,
+                    fps,
+                    standalone,
+                } => {
+                    use crate::render::ncf::PickArea as NcfArea;
+                    use skia_safe::{Path, Point};
+                    let local = |point| {
+                        let [x, y] = sample.space.to_local(point).map(|value| value as f32);
+                        Point::new(x, y)
+                    };
+                    let query = match area {
+                        PickArea::Point { at, live: true, .. } => Some(NcfArea::Point(local(*at))),
+                        PickArea::Point { .. } => None,
+                        PickArea::Marquee(points) => Some(NcfArea::Region(Path::polygon(
+                            &points.iter().copied().map(local).collect::<Vec<_>>(),
+                            true,
+                            None,
+                            false,
+                        ))),
+                    };
+                    if let Some(query) = query {
                         let time = n4_format::ncf::frame_time(scope_clock, fps.0, fps.1);
-                        let point = sample.space.to_local(*at).map(|value| value as f32);
-                        if let Some(elements) = scene.hit(self.assets.canvas, &time, point)? {
+                        for elements in scene.pick(
+                            self.assets.canvas,
+                            &time,
+                            *standalone,
+                            query,
+                            self.front_only,
+                        )? {
                             self.report(Coverage::Inside, occurrence, &elements);
                         }
                     }
@@ -1017,6 +1089,39 @@ mod tests {
     use std::fs;
 
     #[test]
+    fn editor_rebinds_only_unchanged_ncf_branches_after_external_reload() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        let scene = fixture.path().join("card.nothing");
+        let source = r##"<scene width="32" height="24">
+  <group><shape><rect width="8" height="6"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape></group>
+  <shape><rect width="4" height="4"/><fill><paint><solid color="#0000FFFF"/></paint></fill></shape>
+</scene>"##;
+        fs::write(&scene, source)?;
+        let mut session = crate::editor::EditorSession::open(&scene)?;
+        let target = |layers| super::super::Target::Layer {
+            layer: LayerRef {
+                occurrence: "V1:scene@0".into(),
+                layers,
+            },
+        };
+        let nested = target(vec![0, 0]);
+        let group = target(vec![0]);
+        session.change_selection(vec![nested.clone(), group.clone()]);
+
+        let formatted = source.replace("<group>", "<!-- Outside edit -->\n  <group>\n    ");
+        fs::write(&scene, &formatted)?;
+        assert_eq!(session.reload(false)?.state.selections, [nested, group]);
+
+        let inserted = formatted.replace(
+            "<group>",
+            "<shape><rect width=\"1\" height=\"1\"/></shape><group>",
+        );
+        fs::write(&scene, inserted)?;
+        assert!(session.reload(false)?.state.selections.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn marquee_does_not_pick_empty_corners_of_a_rotated_bounds() {
         let diamond = [[10., 0.], [20., 10.], [10., 20.], [0., 10.]];
         let overlap = |bounds| {
@@ -1073,11 +1178,11 @@ mod tests {
             let hits = hit_test(&project, &inspection, assets, 3, point, None)?;
             assert!(!hits.indeterminate);
             assert_eq!(
-                hits.hits,
-                vec![LayerRef {
+                hits.hits.first(),
+                Some(&LayerRef {
                     occurrence: "V1:shot.nothing@0".into(),
                     layers: vec![expected],
-                }],
+                }),
             );
         }
         Ok(())
@@ -1150,7 +1255,7 @@ mod tests {
                 ([11.5 + move_x, 28.5], back, [255, 0, 0]),
             ] {
                 let hits = hit_test(&project, &inspection, assets, frame, point, None)?;
-                assert_eq!(hits.hits, vec![expected]);
+                assert_eq!(hits.hits.first(), Some(&expected));
                 assert!(!hits.indeterminate);
                 let i = 4 * (point[1] as usize * 64 + point[0] as usize);
                 assert_eq!(picture.rgba[i..i + 3], color);

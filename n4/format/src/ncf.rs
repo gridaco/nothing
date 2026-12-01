@@ -1,4 +1,5 @@
 //! Authored NCF source and its byte-local edit boundary.
+mod animation;
 mod author;
 mod sample;
 mod time;
@@ -13,6 +14,7 @@ use roxmltree::{Document, Node};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
+pub use animation::{ScalarAnimationEdit, ScalarKeyframe, scalar_keyframes};
 pub use author::{checkerboard, image_scene, movie_scene};
 pub use sample::{CameraView, Sample};
 pub use time::{

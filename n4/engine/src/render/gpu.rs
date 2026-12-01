@@ -17,7 +17,7 @@ use effect_layout::EffectLayout;
 use source_effects::{PreparedSource, SourceFeatures};
 
 use super::affine::{LayerSpace, SampledTransform, Transform};
-use super::ncf::Scene as NcfScene;
+use super::ncf::{ArtworkPatch, Scene as NcfScene};
 use super::skia_gpu::{SkiaGpu, Texture as ArtworkTexture};
 use super::{LayerSample, sample_layer, sample_mask};
 use crate::FrameRate;
@@ -100,6 +100,8 @@ struct NcfPictures {
     bytes: usize,
 }
 
+type NcfSample = (SampleTime, FrameRate);
+
 struct CachedNcfPicture {
     scene: Weak<NcfScene>,
     viewport: [u32; 2],
@@ -111,27 +113,32 @@ struct CachedNcfPicture {
 #[derive(Clone)]
 enum NcfPicture {
     Still(ArtworkTexture),
-    Prefix(skia_safe::Image),
+    Held(NcfSample, ArtworkTexture),
+    Prefix(usize, Option<NcfSample>, skia_safe::Image),
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum NcfPictureKind {
     Still,
-    Prefix,
+    Held(NcfSample),
+    Prefix(usize, Option<NcfSample>),
 }
 
 impl NcfPicture {
     fn kind(&self) -> NcfPictureKind {
         match self {
             Self::Still(_) => NcfPictureKind::Still,
-            Self::Prefix(_) => NcfPictureKind::Prefix,
+            Self::Held(time, _) => NcfPictureKind::Held(*time),
+            Self::Prefix(count, held, _) => NcfPictureKind::Prefix(*count, *held),
         }
     }
 
     fn bytes(&self) -> usize {
         match self {
-            Self::Still((texture, _)) => texture.width() as usize * texture.height() as usize * 4,
-            Self::Prefix(image) => image.image_info().compute_min_byte_size(),
+            Self::Still((texture, _)) | Self::Held(_, (texture, _)) => {
+                texture.width() as usize * texture.height() as usize * 4
+            }
+            Self::Prefix(_, _, image) => image.image_info().compute_min_byte_size(),
         }
     }
 }
@@ -714,7 +721,7 @@ impl Gpu {
         exposure: Option<Exposure>,
         cache: &mut PaintCache,
     ) -> Result<(Vec<u8>, PaintStats)> {
-        self.compose_view(inputs, exposure, None, cache)
+        self.compose_view(inputs, exposure, None, cache, None)
     }
 
     pub(crate) fn compose_view(
@@ -723,8 +730,9 @@ impl Gpu {
         exposure: Option<Exposure>,
         camera: Option<&crate::camera::Camera>,
         cache: &mut PaintCache,
+        ncf_patch: Option<&ArtworkPatch>,
     ) -> Result<(Vec<u8>, PaintStats)> {
-        let frame = self.encode_composition(inputs, exposure, camera, cache);
+        let frame = self.encode_composition(inputs, exposure, camera, cache, ncf_patch);
         if frame.is_err() {
             // A later drawable can fail before recorded convolution commands
             // are submitted. Never reuse those provisional textures on retry.
@@ -740,6 +748,7 @@ impl Gpu {
         exposure: Option<Exposure>,
         camera: Option<&crate::camera::Camera>,
         cache: &mut PaintCache,
+        ncf_patch: Option<&ArtworkPatch>,
     ) -> Result<(Vec<u8>, PaintStats)> {
         let FrameInputs {
             size: [width, height],
@@ -964,6 +973,7 @@ impl Gpu {
                     video_frame,
                     time: SampleTime::at(clock, exposure, index),
                     cache,
+                    ncf_patch,
                     stats: &mut stats,
                 };
                 painter.layers(
@@ -1780,6 +1790,7 @@ struct ScenePainter<'a> {
     video_layers: &'a HashMap<VideoLayerKey<'a>, UploadedFrame<'a>>,
     time: SampleTime,
     cache: &'a mut PaintCache,
+    ncf_patch: Option<&'a ArtworkPatch>,
     stats: &'a mut PaintStats,
 }
 
@@ -1790,28 +1801,32 @@ impl ScenePainter<'_> {
         scene: &Arc<NcfScene>,
         viewport: [u32; 2],
         standalone: bool,
-    ) -> Result<Option<skia_safe::Image>> {
-        if !scene.has_static_prefix() {
-            return Ok(None);
-        }
-        if let Some(NcfPicture::Prefix(image)) = self.gpu.ncf_pictures.borrow_mut().get(
+        count: usize,
+        held: Option<NcfSample>,
+    ) -> Result<skia_safe::Image> {
+        if let Some(NcfPicture::Prefix(_, _, image)) = self.gpu.ncf_pictures.borrow_mut().get(
             scene,
             viewport,
             standalone,
-            NcfPictureKind::Prefix,
+            NcfPictureKind::Prefix(count, held),
         ) {
             self.stats.raster_hits += 1;
-            return Ok(Some(image));
+            return Ok(image);
         }
-        let image = scene.paint_prefix_on(skia, viewport, standalone, &self.gpu.ncf_reader)?;
-        if let Some(image) = &image {
-            self.gpu.ncf_pictures.borrow_mut().insert(
-                scene,
-                viewport,
-                standalone,
-                NcfPicture::Prefix(image.clone()),
-            );
-        }
+        let image = scene.paint_prefix_on(
+            skia,
+            viewport,
+            standalone,
+            &self.gpu.ncf_reader,
+            count,
+            held,
+        )?;
+        self.gpu.ncf_pictures.borrow_mut().insert(
+            scene,
+            viewport,
+            standalone,
+            NcfPicture::Prefix(count, held, image.clone()),
+        );
         Ok(image)
     }
 
@@ -1823,28 +1838,36 @@ impl ScenePainter<'_> {
         fps: FrameRate,
         standalone: bool,
     ) -> Result<ArtworkTexture> {
-        let still = scene.is_still();
-        if still
-            && let Some(NcfPicture::Still(art)) = self.gpu.ncf_pictures.borrow_mut().get(
-                scene,
-                viewport,
-                standalone,
-                NcfPictureKind::Still,
-            )
+        let time = self.time.with_frame(frame);
+        let sample = (time, fps);
+        let pose = self.ncf_patch.filter(|patch| scene.affected_by(patch));
+        let cached = if pose.is_some() {
+            None
+        } else if scene.is_still() {
+            Some(NcfPictureKind::Still)
+        } else {
+            self.ncf_patch.map(|_| NcfPictureKind::Held(sample))
+        };
+        if let Some(kind) = cached
+            && let Some(NcfPicture::Still(art) | NcfPicture::Held(_, art)) = self
+                .gpu
+                .ncf_pictures
+                .borrow_mut()
+                .get(scene, viewport, standalone, kind)
         {
             self.stats.raster_hits += 1;
             return Ok(art);
         }
-        let time = self.time.with_frame(frame);
         let gpu = self.gpu;
         let reader = &gpu.ncf_reader;
         let art = if let Some(skia) = &gpu.skia {
             let mut skia = skia.borrow_mut();
-            let prefix = if still {
-                None
-            } else {
-                self.ncf_prefix(&mut skia, scene, viewport, standalone)?
-            };
+            let static_count = scene.static_prefix();
+            let count = pose.map_or(static_count, |pose| scene.held_prefix(pose));
+            let held = (count > static_count).then_some(sample);
+            let prefix = (cached != Some(NcfPictureKind::Still) && count > 0)
+                .then(|| self.ncf_prefix(&mut skia, scene, viewport, standalone, count, held))
+                .transpose()?;
             let art = scene.paint_frame_on(
                 &mut skia,
                 viewport,
@@ -1852,12 +1875,13 @@ impl ScenePainter<'_> {
                 fps,
                 standalone,
                 reader,
-                prefix.as_ref(),
+                prefix.as_ref().map(|image| (count, image)),
+                pose,
             )?;
             self.stats.ncf_gpu_paints += 1;
             art
         } else {
-            let raster = scene.paint_frame(viewport, time, fps, standalone, reader)?;
+            let raster = scene.paint_frame(viewport, time, fps, standalone, reader, pose)?;
             let texture = self.gpu.upload(
                 raster.size[0],
                 raster.size[1],
@@ -1869,13 +1893,16 @@ impl ScenePainter<'_> {
         };
         self.stats.raster_paints += 1;
         self.stats.graphic_uploads += 1;
-        if still {
-            self.gpu.ncf_pictures.borrow_mut().insert(
-                scene,
-                viewport,
-                standalone,
-                NcfPicture::Still(art.clone()),
-            );
+        let picture = match cached {
+            Some(NcfPictureKind::Still) => Some(NcfPicture::Still(art.clone())),
+            Some(NcfPictureKind::Held(time)) => Some(NcfPicture::Held(time, art.clone())),
+            _ => None,
+        };
+        if let Some(picture) = picture {
+            self.gpu
+                .ncf_pictures
+                .borrow_mut()
+                .insert(scene, viewport, standalone, picture);
         }
         Ok(art)
     }

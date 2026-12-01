@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { LayerProperties, LayerProperty } from '../src/client/types.ts';
 import {
-  easingName, keyAt, keyLeft, labelOf, layoutKey, rgbOf, scrubbed, settable, shownNumber, stepOf, typedNumber, withAxis, withRgb,
+  easingName, keyAt, labelOf, layoutKey, outgoingKey, rgbOf, scrubbed, settable, shownNumber, stepOf, typedNumber, withAxis, withRgb,
 } from '../src/view/property-fields.ts';
 
 const rotation: LayerProperty = { name: 'rotation', group: 'transform', type: 'number', state: 'default', value: 0, default: 0, unit: 'deg', keyable: true };
@@ -58,7 +58,7 @@ test('a pane names a property and knows which it can set', () => {
   assert.ok(!settable({ state: 'held', value: undefined }));
 });
 
-test('the playhead is on a key or in a stretch that leaves one', () => {
+test('a segment uses the authored address reported by the sampler', () => {
   const keyed: LayerProperty = {
     ...rotation, state: 'keyed', value: 0,
     keys: [
@@ -70,13 +70,10 @@ test('the playhead is on a key or in a stretch that leaves one', () => {
   assert.equal(keyAt(keyed, 22)?.value, 30);
   assert.equal(keyAt(keyed, 23), undefined);
   assert.equal(keyAt(rotation, 0), undefined);
-  // Before the first key and from the last one on, the value stays.
-  assert.equal(keyLeft(keyed, 10), undefined);
-  assert.equal(keyLeft(keyed, 16)?.frame, 16);
-  assert.equal(keyLeft(keyed, 21)?.frame, 16);
-  assert.equal(keyLeft(keyed, 22)?.frame, 22);
-  assert.equal(keyLeft(keyed, 34), undefined);
-  assert.equal(keyLeft(rotation, 0), undefined);
+  assert.equal(outgoingKey(keyed), undefined);
+  assert.equal(outgoingKey({ ...keyed, outgoingKeyFrame: 16 })?.frame, 16);
+  assert.equal(outgoingKey({ ...keyed, outgoingKeyFrame: 22 })?.frame, 22);
+  assert.equal(outgoingKey({ ...keyed, outgoingKeyFrame: 23 }), undefined);
   assert.equal(easingName('hold'), 'hold');
   assert.equal(easingName({ cubic: [0.2, 0, 0.3, 1] }), 'custom');
 });

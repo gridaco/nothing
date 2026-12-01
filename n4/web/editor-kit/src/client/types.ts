@@ -416,6 +416,8 @@ export interface LayerProperty {
   value?: PropertyValue;
   /** The keys of a keyed value, in the order of their frames. */
   keys?: PropertyKey[];
+  /** Address of the key whose easing the requested frame samples, when editable. */
+  outgoingKeyFrame?: number;
   /** Why a held value is held. */
   reason?: string;
   default: PropertyValue;
@@ -557,8 +559,14 @@ export interface HudView {
 
 /** An already rasterized, transparent region of the view it was asked for, or of the picture without one. */
 export type HudTile = Picture & { x: number; y: number };
+/** The gesture pose sampled into a HUD tile, at the requested picture time. */
+export interface HudTransform {
+  gesture: number;
+  sequence: number;
+  matrix: AffineRows;
+}
 /** A `hudVersion` below zero answers a request for a picture that an edit has since replaced. */
-export interface HudSample { hudVersion: number; tile: HudTile | null }
+export interface HudSample { hudVersion: number; transform?: HudTransform; tile: HudTile | null }
 
 /** A picture of one item of the media list at one of its frames. */
 export interface MediaPicture {

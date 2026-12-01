@@ -54,6 +54,14 @@ impl<D, S> History<D, S> {
         self.redo.clear();
     }
 
+    pub fn remove_last_document_if(&mut self, matches: impl FnOnce(&D) -> bool) {
+        if let Some(Step::Document(document, _)) = self.undo.last()
+            && matches(document)
+        {
+            self.undo.pop();
+        }
+    }
+
     pub fn record_selection(&mut self, selection: SelectionChange<S>) {
         self.undo.push(Step::Selection(selection));
         self.redo.retain(|step| matches!(step, Step::Document(..)));

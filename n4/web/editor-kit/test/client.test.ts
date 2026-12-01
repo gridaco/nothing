@@ -90,6 +90,24 @@ test('tentative pictures carry their own identity without advancing the accepted
   });
 });
 
+test('HUD replies preserve the pose sampled by the raster', async t => {
+  await fake(`
+    if (op === 'inspect') send({...doc,editable:true});
+    if (op === 'hud') send({empty:true,hudVersion:7,transform:{
+      gesture:3,sequence:2,matrix:frame===0 ? [[1,0,10],[0,1,20]] : [[1,0,10]]
+    }});
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await openEditor(t, path);
+    try {
+      assert.deepEqual(await session.hud(0, 0), {
+        hudVersion: 7, transform: { gesture: 3, sequence: 2, matrix: [[1, 0, 10], [0, 1, 20]] }, tile: null,
+      });
+      await assert.rejects(session.hud(0, 1), /Invalid host HUD transform/);
+    } finally { await session.close(); }
+  });
+});
+
 test('native change notices survive late subscription and interleave with ordinary replies', async () => {
   await fake(`
     if (op === 'inspect') {
