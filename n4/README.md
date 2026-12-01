@@ -2,8 +2,6 @@
 
 N4 is a native video editing engine incubating in [Grida’s nothing project](https://github.com/gridaco/nothing). A film is a folder of editable text and assets. The CLI, SDL player, and Electron reference app open the same project. The contributor alpha targets Apple Silicon Macs with Metal.
 
-![Signal Atlas at frame 42](examples/signal-atlas/poster.jpg)
-
 ## Run the first film
 
 Install the Xcode Command Line Tools, Rust through [rustup](https://rustup.rs/), and Homebrew.
