@@ -26,7 +26,8 @@ Two public entry points, both returning a `skia_safe::Picture`:
 | `render_any` | HTML or SVG (sniffed from `<?xml` / `<svg` prefix) | Dispatches to the right path                                  |
 
 Inline `<svg>` inside HTML is also supported via the same Skia `svg::Dom`
-path — see [Inline SVG](#inline-svg) below.
+path. The SVG design study covers how the SVG renderer plugs into HTML.
+[Integration with htmlcss core](./htmlcss-svg.md#integration-with-htmlcss-core)
 
 ### Why accept raw SVG
 

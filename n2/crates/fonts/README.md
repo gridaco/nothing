@@ -74,13 +74,13 @@ if let Some(closest) = italic_matches.first() {
 - [Implementation Status](#implementation-status)
 - [Examples](#examples)
 - [Installation](#installation)
-- [Testing](#testing)
+- [Testing](./AGENTS.md#testing)
 - [Performance](#performance)
-- [Dependencies](#dependencies)
-- [Related Documentation](#related-documentation)
+- [Dependencies](./AGENTS.md#dependencies)
+- [Related Documentation](./AGENTS.md#related-documentation)
 - [Contributing](#contributing)
 - [License](#license)
-- [Changelog](#changelog)
+- [Changelog](./AGENTS.md#changelog)
 
 ## Features
 
