@@ -4,7 +4,7 @@ The [Rust session](src/lib.rs) sends geometry, materials, lights and incremental
 
 ## Provision
 
-The crate builds without the SDK and reports `available() == false`. To provision the macOS arm64 bundle, install Xcode, Git, Git LFS, Ninja, CMake and Python 3. Run from the repository root. The script downloads about 2.6 GB, checks the pinned commits and can resume after a failure.
+The crate builds without the SDK and reports `available() == false`. To provision the macOS arm64 bundle, install Xcode, Git, Git LFS, Ninja, CMake and Python 3. Run from `n4/`. The script downloads about 2.6 GB, checks the pinned commits and can resume after a failure.
 
 ```sh
 adapters/cycles/tools/provision.sh

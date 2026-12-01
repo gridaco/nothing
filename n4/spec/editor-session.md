@@ -12,7 +12,7 @@ The session returns the active scope, playhead, selection, track states, HUD geo
 
 ## Control API
 
-Run `just host-native` from the repository root, then open a control pipe with `target/debug/n4 editor PROJECT`. Send one JSON line with an integer `id` and an `op` per request. Replies echo the ID and carry `result` or an `error` with `code` and `message`. The pipe owns one session until EOF.
+Run `just host-native` from `n4/`, then open a control pipe with `target/debug/n4 editor PROJECT`. Send one JSON line with an integer `id` and an `op` per request. Replies echo the ID and carry `result` or an `error` with `code` and `message`. The pipe owns one session until EOF.
 
 An edit result can carry `feedback` for a recognized interaction the session declines. A rejection carries `kind: "rejection"`, a stable `code`, and a user-facing `message`. The reply includes the current state and has no document change for a rejected edit. Feedback belongs to that reply and is absent from later state queries. Hosts decide where and for how long to show it. Request failures continue to use the structured `error` reply.
 

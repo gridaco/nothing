@@ -89,5 +89,5 @@ The crate is statically linked into the engine. Use direct calls, small values o
 
 - [HUD architecture, render and hit separation, and UX test doctrine](https://github.com/gridaco/grida/blob/ebef91948c302f8d5b7687e7fbce05a9f6bdfabd/packages/grida-canvas-hud/README.md)
 - [Small-content control priority and reachable move body](https://github.com/gridaco/grida/blob/ebef91948c302f8d5b7687e7fbce05a9f6bdfabd/test/canvas-hud-priority-small-content.md)
-- [Selection intent decision tree](https://github.com/gridaco/nothing/blob/589defb8ec67e8df1c25775e0ae213663e3e0231/docs/wg/canvas/ux-surface/selection-intent.md) and [selection scenarios](https://github.com/gridaco/nothing/blob/589defb8ec67e8df1c25775e0ae213663e3e0231/docs/wg/canvas/ux-surface/selection.md)
+- [Selection intent decision tree](../../../docs/wg/canvas/ux-surface/selection-intent.md) and [selection scenarios](../../../docs/wg/canvas/ux-surface/selection.md)
 - [SVG group targeting](https://github.com/gridaco/grida/blob/ebef91948c302f8d5b7687e7fbce05a9f6bdfabd/packages/grida-svg-editor/docs/group-first-targeting.md) and [marquee policy](https://github.com/gridaco/grida/blob/ebef91948c302f8d5b7687e7fbce05a9f6bdfabd/packages/grida-svg-editor/docs/marquee-selection.md)

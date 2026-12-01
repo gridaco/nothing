@@ -4,7 +4,7 @@ Keep test inputs small and stable. Reuse one sample for each behavior. Record wh
 
 ## Prepare fixtures
 
-Install Python 3.12 or later and FFmpeg with libx264 and ffprobe. Set up the Python dependencies once from the repository root.
+Install Python 3.12 or later and FFmpeg with libx264 and ffprobe. Set up the Python dependencies once from `n4/`.
 
 ```sh
 python3 -m venv .venv

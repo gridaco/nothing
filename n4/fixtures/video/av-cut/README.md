@@ -4,7 +4,7 @@ This original CC0 control checks picture selection and sample-accurate sound acr
 
 The [edit](edit.json) uses source frames 12–161 and 180–329. The right-channel chirps line up with one-frame flashes at timeline frames 24, 150 and 267. The left-channel tone begins before the cut and continues across it. The [export check](check.py) decodes every delivered frame, checks the barcode, timestamps and neutral patch, and correlates the soundtrack against the source stems.
 
-From the repository root, with the CLI built and FFmpeg, NumPy and Pillow available, prepare the sources and verify the export.
+From `n4/`, with the CLI built and FFmpeg, NumPy and Pillow available, prepare the sources and verify the export.
 
 ```sh
 work=$(mktemp -d)

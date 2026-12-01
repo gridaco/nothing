@@ -4,7 +4,7 @@ The desktop demo assembles the [editor kit](../../web/editor-kit/README.md) and 
 
 ## Run the harness
 
-Install the [native prerequisites](../../engine/README.md#build-and-run) and Node 24. From the repository root, install the workspace's pinned pnpm and launch the viewer.
+Install the [native prerequisites](../../engine/README.md#build-and-run) and Node 24. From `n4/`, install the workspace's pinned pnpm and launch the viewer.
 
 ```sh
 npm install --global "$(node -p 'require("./package.json").packageManager')"
@@ -92,7 +92,7 @@ The comment composer shares a host overlay with the point marker or dashed regio
 
 ## Develop the host
 
-From the repository root, `just host-build` builds the native sidecar and bundles main, preload and renderer. For UI edits, run `pnpm run watch` and, in another terminal, `pnpm start examples/signal-atlas`. Reload the window after renderer changes and relaunch Electron after main or preload changes.
+From `n4/`, `just host-build` builds the native sidecar and bundles main, preload and renderer. For UI edits, run `pnpm run watch` and, in another terminal, `pnpm start examples/signal-atlas`. Reload the window after renderer changes and relaunch Electron after main or preload changes.
 
 The viewer and Export windows share the [Mira theme](src/renderer/mira.css) from shadcn preset `b1D0dv73`. Use its `ui-button` and `ui-native-select` classes with native HTML controls. The Electron build bundles Inter Variable and its license with the window assets. The editor kit receives its palette through the host stylesheet.
 
@@ -102,7 +102,7 @@ The build copies the pinned Codex ACP entry point and bundles the pinned Claude 
 
 `just host-test` runs TypeScript checks, Node interaction tests, sidecar-to-CLI pixel comparisons, edit commands and live reload. Use `just test-invalidation` for shared graphics, audio and camera damage. With the OpenUSD SDK installed, `N4_TEST_OPENUSD=1 just host-test` also checks Field Unit.
 
-For window behavior, run `just host-build` first. From the repository root, run the matching script with Electron, for example `pnpm exec electron hosts/electron/test/electron-media.cjs`.
+For window behavior, run `just host-build` first. From `n4/`, run the matching script with Electron, for example `pnpm exec electron hosts/electron/test/electron-media.cjs`.
 
 | Area | Electron checks |
 | --- | --- |

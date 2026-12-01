@@ -1,6 +1,6 @@
 set positional-arguments
 
-# List canonical example projects from the repository root.
+# List canonical example projects.
 projects:
     @for project in examples/*/composition.timeline; do dirname "$project"; done
 

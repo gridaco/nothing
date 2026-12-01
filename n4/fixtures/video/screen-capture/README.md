@@ -2,7 +2,7 @@
 
 `recording.mp4` preserves an actual Chromium compositor capture. The timestamps and picture changes depend on the browser run. Keep it together with `capture.json` and `witnesses.webp`. The lossless WebP stacks twelve original 640 × 360 browser pictures vertically. The optional third field in a capture record is its zero-based row in the sheet.
 
-Run `just fixtures` from the repository root to build the half-size `draft.generated.mp4` from this recording with its [proxy recipe](draft.mp4.py). Preparation checks every presentation onset and the final hold. For the native seek regressions, use an ffprobe build that reports the original H.264 stream's final frame duration. FFprobe 8.1.3 reports it. FFprobe 7.1.1 omits it.
+Run `just fixtures` from `n4/` to build the half-size `draft.generated.mp4` from this recording with its [proxy recipe](draft.mp4.py). Preparation checks every presentation onset and the final hold. For the native seek regressions, use an ffprobe build that reports the original H.264 stream's final frame duration. FFprobe 8.1.3 reports it. FFprobe 7.1.1 omits it.
 
 ## Capture a new source
 

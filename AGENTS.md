@@ -6,6 +6,7 @@ and use its build, test, and contributor instructions.
 | Area | Instructions |
 | --- | --- |
 | `n2/` | The existing Rust engine workspace, Grida WASM, and reftest tooling. [Engine rules and commands](./n2/AGENTS.md) |
+| `n4/` | The native video editing engine and its CLI and desktop hosts. [N4 rules and commands](./n4/AGENTS.md) |
 | `ncf/` | The `.nothing` specification, examples, and standalone previewer. [Format instructions](./ncf/AGENTS.md) |
 | `gfbs/` | The `.grida` FlatBuffers schema and bindings contract. [Schema instructions](./gfbs/AGENTS.md) |
 | `www/` | The public site and working-group documentation build. [Website instructions](./www/AGENTS.md) |

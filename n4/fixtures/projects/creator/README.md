@@ -20,7 +20,7 @@ The [material project](material.json) combines an [SVG illustration](stereo-fiel
 - The [frosted caption](frost.json) blurs the video under an animated card. Scrub frames 45–120 to see the trace cross the caption.
 - The [exposure edit](exposure.json) samples moving graphics four times over a 360° shutter and holds the source picture across each interval. Frame 8 checks the moving reveal. Frames 10–13 check the hard cut and source holds.
 
-Run from the repository root on a Metal-capable Mac with FFmpeg and Python with Pillow and NumPy. Use fresh output directories.
+Run from `n4/` on a Metal-capable Mac with FFmpeg and Python with Pillow and NumPy. Use fresh output directories.
 
 ```sh
 just fixtures

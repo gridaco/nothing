@@ -4,7 +4,7 @@
 
 ## Build and run
 
-The alpha target is Apple Silicon macOS with Metal. Install the Xcode Command Line Tools, rustup and Homebrew. From the repository root, build the CLI and sidecar, render two frames and export a movie to a fresh destination.
+The alpha target is Apple Silicon macOS with Metal. Install the Xcode Command Line Tools, rustup and Homebrew. From `n4/`, build the CLI and sidecar, render two frames and export a movie to a fresh destination.
 
 ```sh
 brew install ffmpeg sdl2 webp just

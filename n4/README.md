@@ -1,21 +1,21 @@
 # N4
 
-N4 is a native video editing engine incubating in [Grida’s nothing project](https://github.com/gridaco/nothing). A film is a folder of editable text and assets. The CLI, SDL player, and Electron reference app open the same project. The contributor alpha targets Apple Silicon Macs with Metal.
+N4 is the native video editing engine in [Nothing](../README.md). A film is a folder of editable text and assets. The CLI, SDL player, and Electron reference app open the same project. The contributor alpha targets Apple Silicon Macs with Metal.
 
 ## Run the first film
 
 Install the Xcode Command Line Tools, Rust through [rustup](https://rustup.rs/), and Homebrew.
 
 ```sh
-git clone --branch spikes https://github.com/gridaco/n4.git
-cd n4
-brew install just ffmpeg sdl2 webp
+git clone https://github.com/gridaco/nothing.git
+cd nothing/n4
+brew install just ffmpeg sdl2 webp ninja
 just demo
 ```
 
 This opens **Signal Atlas**. Scrub by dragging the timeline, or press Space to play. See the [engine build guide](engine/README.md#build-and-run) for troubleshooting.
 
-For headless validation and export, run these commands from the checkout:
+For headless validation and export, run these commands from `n4/`:
 
 ```sh
 just host-native

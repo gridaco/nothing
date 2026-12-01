@@ -4,7 +4,7 @@
 
 A six-second product spot for a fictional field recorder. The first camera sees the lid open. The second moves close enough to read the live oscilloscope. The final cut returns to the whole instrument. The model, signal, lettering and sound are editable independently. [Watch the exported film](preview.mp4).
 
-From the repository root on a Mac with Metal, FFmpeg and the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests) installed, run the inspector.
+From `n4/` on a Mac with Metal, FFmpeg and the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests) installed, run the inspector.
 
 ```sh
 just inspect examples/field-unit

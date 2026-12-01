@@ -1,0 +1,105 @@
+name: N4 contributor checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "n4/**"
+      - ".github/workflows/n4-ci.yml"
+  pull_request:
+    paths:
+      - "n4/**"
+      - ".github/workflows/n4-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+    working-directory: n4
+
+jobs:
+  platform:
+    name: Platform smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Build portable Rust crates and smoke-test the format index
+        run: |
+          cargo build --locked --no-default-features -p n4-format -p n4-editor-hud -p nothing-openusd
+          cargo test --locked -p n4-format --test index
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+      - name: Build the Electron harness and smoke-test host transport
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          node --test web/editor-kit/test/client.test.ts
+      - name: Install macOS native tools
+        if: runner.os == 'macOS'
+        run: brew install ffmpeg sdl2 webp just ninja
+      - name: Build the macOS CLI, sidecar, and SDL player
+        if: runner.os == 'macOS'
+        run: |
+          # The Graphite/wgpu feature set builds Skia from source when no matching binary is published.
+          mkdir -p "$RUNNER_TEMP/n4-curl"
+          printf 'retry = 3\n' > "$RUNNER_TEMP/n4-curl/.curlrc"
+          CURL_HOME="$RUNNER_TEMP/n4-curl" LIBRARY_PATH="$(sdl2-config --prefix)/lib" \
+            cargo build --locked --features device-probe,native-decode --bin n4 --bin n4-host --bin n4-player
+      - name: Smoke-test the macOS CLI and headless timeline
+        if: runner.os == 'macOS'
+        run: |
+          just examples-check sdk-free
+          node --test web/editor-kit/test/timeline-native.ts
+
+  behavior:
+    name: Behavior tests (Ubuntu)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Check formatting, tracked assets, and links
+        run: |
+          cargo fmt --all --check
+          python3 tools/check-assets.py
+      - name: Test the format, HUD, and SDK-free USD adapter
+        run: cargo test --locked --no-default-features -p n4-format -p n4-editor-hud -p nothing-openusd
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        run: npm install --global "$(node -p 'require("./package.json").packageManager')"
+      - name: Test the editor kit
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+      - name: Install CPU engine and fixture dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg libfontconfig-dev libfreetype-dev libwebp-dev pkg-config python3.12-venv
+      - name: Generate shared fixtures
+        run: |
+          python3.12 -m venv .venv
+          .venv/bin/python -m pip install -r fixtures/requirements.txt
+          .venv/bin/python -B fixtures/prepare.py
+      - name: Test engine project, image, and media behavior
+        run: |
+          cargo test --locked -p n4-engine --no-default-features --lib project::
+          cargo test --locked -p n4-engine --no-default-features --lib render::image::tests
+          cargo test --locked -p n4-engine --no-default-features --lib media::

@@ -10,7 +10,7 @@ The shared reader suite works offline with the small N4-authored controls below 
 | [Enamel swatch](enamels.usda) | Three triangular faces share smooth normals across material subset boundaries. The center face has a cobalt clearcoat. |
 | [Field Unit](../../examples/field-unit/README.md) | A product-scale, original DCC export. The integration suite checks its assembly, child pivot and addressable material slots. |
 
-Run `python3 fixtures/usd/seam.usdz.py` from the repository root before SDK-backed tests or packaging the standalone reader. The [generator](seam.usdz.py) uses Python’s standard library to build `seam.generated.usdz` from `seam.usda` and `quadrants.png`. The package retains their bytes, member paths and USDZ alignment.
+Run `python3 fixtures/usd/seam.usdz.py` from `n4/` before SDK-backed tests or packaging the standalone reader. The [generator](seam.usdz.py) uses Python’s standard library to build `seam.generated.usdz` from `seam.usda` and `quadrants.png`. The package retains their bytes, member paths and USDZ alignment.
 
 The CPU suite edits a temporary copy of the indexed card to exercise a texture with an authored fallback and no file, and a binding whose image has gone missing. It also writes temporary stages to exercise references, rebinding after a file edit and an unsupported skeletal binding. [Regression tests](../../adapters/openusd/tests/rigid.rs)
 

@@ -13,4 +13,4 @@ The three figures in the upper right display the zero-based source frame number.
 | 60 | 2000 | 060 | 0011110 |
 | 89 | 2967 | 089 | 1001101 |
 
-`numbered-vfr.generated.mp4` derives a 640 × 360 H.264 control from the same frames, with B-frames, a 0.7-second start offset and a longer interval every seventh frame. Use its barcode for interframe and variable-timestamp seek checks. Run `just fixtures` from the repository root to produce both movies. [Numbered plate recipe](numbered.mkv.py) · [Variable-rate recipe](numbered-vfr.mp4.py) · [CC0 dedication](../../LICENSES/CC0-1.0.txt)
+`numbered-vfr.generated.mp4` derives a 640 × 360 H.264 control from the same frames, with B-frames, a 0.7-second start offset and a longer interval every seventh frame. Use its barcode for interframe and variable-timestamp seek checks. Run `just fixtures` from `n4/` to produce both movies. [Numbered plate recipe](numbered.mkv.py) · [Variable-rate recipe](numbered-vfr.mp4.py) · [CC0 dedication](../../LICENSES/CC0-1.0.txt)

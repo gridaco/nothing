@@ -6,7 +6,7 @@ N4 draws rigid objects with native artwork on their surfaces. [Field Unit](../..
 
 The [scene crate](scene/src/lib.rs) owns CPU geometry, materials and decoded images. The [OpenUSD adapter](../../adapters/openusd/PROFILE.md) produces this representation from a composed USD stage. The [wgpu renderer](wgpu/src/lib.rs) draws it on a device supplied by its caller. The engine owns the [spatial render pass](../src/render/gpu/spatial.rs), timeline clocks and native artwork. A shot may request a path-traced Final from the [Cycles adapter](../../adapters/cycles/README.md).
 
-Run these from the repository root. The CPU reader suite needs the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests). The studio tests and headless example use a GPU and generate their own geometry.
+Run these from `n4/`. The CPU reader suite needs the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests). The studio tests and headless example use a GPU and generate their own geometry.
 
 ```sh
 python3 fixtures/usd/seam.usdz.py

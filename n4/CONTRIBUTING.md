@@ -1,6 +1,6 @@
 # Contributing to N4
 
-Work from the `spikes` branch. Build from the repository root on Apple Silicon macOS. Rustup uses the pinned toolchain in this checkout. Follow the [first-film setup](README.md#run-the-first-film) for native dependencies.
+Start from Nothing's `main` branch. Build from `n4/` on Apple Silicon macOS. Rustup uses the toolchain pinned in `n4/`. Follow the [first-film setup](README.md#run-the-first-film) for native dependencies.
 
 Find planned work and record follow-ups in the [working-group backlog](wg/todos/README.md).
 

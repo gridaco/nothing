@@ -1,8 +1,8 @@
 # Regression tests
 
-Test behavior at the boundary that owns it. Use Rust or the CLI for engine behavior, the host kit for protocol and interaction logic, and a real window for input and presentation. Run commands from the repository root unless a guide says otherwise. [Build prerequisites](../engine/README.md#build-and-run) · [Public contracts](../spec/README.md)
+Test behavior at the boundary that owns it. Use Rust or the CLI for engine behavior, the host kit for protocol and interaction logic, and a real window for input and presentation. Run commands from `n4/` unless a guide says otherwise. [Build prerequisites](../engine/README.md#build-and-run) · [Public contracts](../spec/README.md)
 
-Contributor CI builds the portable Rust crates and Electron harness and smoke-tests the format index and host transport on Linux x64, Windows x64, and macOS arm64. The macOS runner also builds the CLI, sidecar, and SDL player and checks the examples and CLI-backed timeline. Ubuntu runs the broader format, HUD, SDK-free USD, editor-kit, and CPU engine suites. Issue #4 tracks Direct3D 12 and Vulkan rendering, the Windows sidecar, and packaged desktop smoke tests. [Workflow](../.github/workflows/ci.yml) · [Native port issue](https://github.com/gridaco/n4/issues/4)
+Contributor CI builds the portable Rust crates and Electron harness and smoke-tests the format index and host transport on Linux x64, Windows x64, and macOS arm64. The macOS runner also builds the CLI, sidecar, and SDL player and checks the examples and CLI-backed timeline. Ubuntu runs the broader format, HUD, SDK-free USD, editor-kit, and CPU engine suites. Issue #4 tracks Direct3D 12 and Vulkan rendering, the Windows sidecar, and packaged desktop smoke tests. [Workflow](../../.github/workflows/n4-ci.yml) · [Native port issue](https://github.com/gridaco/n4/issues/4)
 
 ## Running the current suites
 

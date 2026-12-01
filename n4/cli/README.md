@@ -1,6 +1,6 @@
 # N4 command line
 
-The `n4` executable initializes and validates projects, inspects artwork, renders frames, exports movies and serves headless edit requests. From the repository root, run `just host-native` to build it with editor support, then try
+The `n4` executable initializes and validates projects, inspects artwork, renders frames, exports movies and serves headless edit requests. From `n4/`, run `just host-native` to build it with editor support, then try
 
 ```sh
 target/debug/n4 init /path/to/new-film

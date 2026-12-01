@@ -15,7 +15,7 @@ Sampled textures require authored `repeat` wrapping on both axes and explicit `r
 
 ## Local SDK and tests
 
-From the repository root, provision the macOS arm64 development SDK used in CI.
+From `n4/`, provision the macOS arm64 development SDK used in CI.
 
 ```sh
 micromamba create --yes --prefix "$PWD/target/openusd-sdk" --channel conda-forge openusd=26.05 python=3.12
@@ -46,4 +46,4 @@ COPYFILE_DISABLE=1 tar -czf /tmp/nothing-usd-reader-macos-arm64.tar.gz -C /tmp n
 
 The verifier relocates the reader, checks links and signatures, denies access to development paths, file writes and network, and verifies import counts for composed USDA, USDC and textured USDZ. The [local receipt](verification/macos-arm64.json) records a same-machine run.
 
-On another Apple Silicon Mac, unpack the archive and run `./nothing-usd-reader/check-reader.sh` with the system shell and utilities. The [two-runner workflow](../../.github/workflows/usd-reader-macos.yml) automates a fresh-host check and compares the Field Unit import with the producing runner.
+On another Apple Silicon Mac, unpack the archive and run `./nothing-usd-reader/check-reader.sh` with the system shell and utilities. The [two-runner workflow](../../../.github/workflows/n4-usd-reader-macos.yml) automates a fresh-host check and compares the Field Unit import with the producing runner.

@@ -1,6 +1,6 @@
 # Repository topology
 
-N4 builds from the repository root. This layout defines the ownership of each layer.
+N4 builds from `n4/`. This layout defines the ownership of each layer.
 
 | Path | Responsibility |
 | --- | --- |

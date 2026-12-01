@@ -17,7 +17,7 @@ FORMATS = set("""
 .woff .woff2 .zip
 """.split())
 
-def check_local_links(path, tracked, directories):
+def check_local_links(path, repository, tracked, directories):
     """Resolve the Markdown file links used by the guides against the public tree."""
     errors = []
     for href in re.findall(r"\[[^\]\n]*\]\(([^()\s]+)\)", path.read_text()):
@@ -28,17 +28,28 @@ def check_local_links(path, tracked, directories):
         # The project initializer installs this skill beside the copied guides.
         if path.is_relative_to(STARTER) and resolved == STARTER_SKILL:
             resolved = ROOT / "skills/n4-film/SKILL.md"
-        if resolved.is_relative_to(ROOT):
-            name = resolved.relative_to(ROOT).as_posix()
+        if resolved.is_relative_to(repository):
+            name = resolved.relative_to(repository).as_posix()
             if name in tracked or name in directories:
                 continue
         errors.append(f"{path.relative_to(ROOT)} links outside the public tree: {href}")
     return errors
 
 def main():
-    names = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT).decode().split("\0")
-    tracked = set(filter(None, names))
-    directories = {parent.as_posix() for name in tracked for parent in Path(name).parents}
+    repository = Path(subprocess.check_output(
+        ["git", "rev-parse", "--show-toplevel"], cwd=ROOT, text=True
+    ).rstrip("\n")).resolve()
+    all_names = subprocess.check_output(
+        ["git", "ls-files", "-z"], cwd=repository
+    ).decode().split("\0")
+    public_paths = set(filter(None, all_names))
+    public_directories = {p.as_posix() for name in public_paths for p in Path(name).parents}
+    project = ROOT.relative_to(repository)
+    tracked = {
+        path.relative_to(project).as_posix()
+        for name in public_paths
+        if (path := Path(name)).is_relative_to(project)
+    }
     expected = {}
     errors = []
     for line in INVENTORY.read_text().splitlines():
@@ -67,7 +78,7 @@ def main():
             # The target is checked under its real path.
             continue
         if path.suffix == ".md" or path.name == "llms.txt":
-            errors.extend(check_local_links(path, tracked, directories))
+            errors.extend(check_local_links(path, repository, public_paths, public_directories))
         with path.open("rb") as stream:
             binary = b"\0" in stream.read(8192)
         if binary or path.suffix.lower() in FORMATS or name in expected:

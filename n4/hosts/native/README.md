@@ -1,6 +1,6 @@
 # Native development host
 
-The SDL2 player exercises the engine in process with a real window, audio device and input loop. From the repository root, `just demo` opens Signal Atlas. Use `just play PROJECT` for another film or `just inspect PROJECT` to browse its timeline, properties and keyframes in the read-only inspector. [Native build prerequisites](../../engine/README.md#build-and-run)
+The SDL2 player exercises the engine in process with a real window, audio device and input loop. From `n4/`, `just demo` opens Signal Atlas. Use `just play PROJECT` for another film or `just inspect PROJECT` to browse its timeline, properties and keyframes in the read-only inspector. [Native build prerequisites](../../engine/README.md#build-and-run)
 
 Running `n4-player` without a project opens the A/V cut test scene. Prepare its inputs with `just fixtures`. [Fixture setup](../../fixtures/README.md#prepare-fixtures)
 

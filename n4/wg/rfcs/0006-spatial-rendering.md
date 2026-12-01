@@ -113,7 +113,7 @@ A path tracer remains an option. Preserve geometry, material meaning, transforms
 | B. Studio asset and surface edits | The public Field Unit model imports 29,928 triangles, 229 rigid parts and ten material slots. Its lid is independently keyed and its display and nameplate carry live artwork. A separate textured card exercises relighting and a reverse seek. [Field Unit source](../../examples/field-unit/author/device.py) · [Hinge and slot tests](../../engine/tests/usd_asset.rs) · [Relight test](../../engine/tests/studio_relight.rs) |
 | C. Studio look | Review the transition from opening product shot to moving screen close-up and the final wide. Exercise bevel highlights, shadow stability, display legibility and pinned titles. Engineering controls cover light and shadow behavior. Target art direction and creative approval require a separate review. [Field Unit](../../examples/field-unit/README.md) · [GPU controls](../../engine/spatial/wgpu/tests/studio.rs) |
 | D. Playback and revision | Measure first picture after open, source preparation, active scrub preview and exact parked frame after release. Move the source following preparation, reject an invalid part edit and verify the last accepted picture and mesh uploads. [Snapshot regression](../../engine/tests/usd_asset.rs) · [Performance guide](../../docs/performance.md) |
-| D. Reader distribution | Repackage the standalone arm64 reader, hide the development SDK and import composed USDA, product USDC and textured USDZ. The local receipt checks all three. An independent installation requires the manual build/consume workflow. [Local receipt](../../adapters/openusd/verification/macos-arm64.json) · [Packaging](../../adapters/openusd/PROFILE.md#standalone-macos-qualification) · [Independent-host workflow](../../.github/workflows/usd-reader-macos.yml) |
+| D. Reader distribution | Repackage the standalone arm64 reader, hide the development SDK and import composed USDA, product USDC and textured USDZ. The local receipt checks all three. An independent installation requires the manual build/consume workflow. [Local receipt](../../adapters/openusd/verification/macos-arm64.json) · [Packaging](../../adapters/openusd/PROFILE.md#standalone-macos-qualification) · [Independent-host workflow](../../../.github/workflows/n4-usd-reader-macos.yml) |
 
 ### Studio film and qualification
 
@@ -123,7 +123,7 @@ For look approval, compare an independent offline beauty frame and a short move 
 
 ### Milestone A verification
 
-The pinned importer requires the SDK and can run on the CPU alone. The GPU example uses programmatically generated geometry and runs independently of the SDK. Run these from the repository root. [SDK setup](../../adapters/openusd/PROFILE.md#local-sdk-and-tests)
+The pinned importer requires the SDK and can run on the CPU alone. The GPU example uses programmatically generated geometry and runs independently of the SDK. Run these from `n4/`. [SDK setup](../../adapters/openusd/PROFILE.md#local-sdk-and-tests)
 
 ```sh
 python3 fixtures/usd/seam.usdz.py

@@ -1,6 +1,6 @@
 # Native device workload
 
-From the repository root, create this 120-second workload in a fresh directory with at least 300 MiB available. It needs Python 3.8+, FFmpeg with libx264, ffprobe and the [generated fixture font](../../../fixtures/fonts/README.md). The generator uses N4 Grid Sans, synthetic tones and ten seconds of original test patterns repeated over 3,600 distinct 4K timestamps, with closed 75-frame GOPs and B-frames. It writes probe metadata and source hashes beside the project.
+From `n4/`, create this 120-second workload in a fresh directory with at least 300 MiB available. It needs Python 3.8+, FFmpeg with libx264, ffprobe and the [generated fixture font](../../../fixtures/fonts/README.md). The generator uses N4 Grid Sans, synthetic tones and ten seconds of original test patterns repeated over 3,600 distinct 4K timestamps, with closed 75-frame GOPs and B-frames. It writes probe metadata and source hashes beside the project.
 
 ```sh
 python3 engine/fixtures/playback/prepare.py /tmp/n4-play-load
