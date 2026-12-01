@@ -1,0 +1,72 @@
+[package]
+name = "n4-engine"
+version = "0.0.0"
+edition = "2024"
+publish = false
+default-run = "n4"
+
+[features]
+default = ["openusd", "skia-gpu"]
+openusd = ["nothing-openusd/sdk"]
+# Path-traced Final through a provisioned Cycles bundle. See adapters/cycles/README.md.
+cycles = ["dep:nothing-spatial-cycles"]
+# Rectangles, paths and text are drawn by Skia on the compositor's wgpu device. Without this
+# feature, or with `N4_SKIA_GPU=0` at run time, Skia paints them on the CPU and the engine uploads
+# the pixels. The two differ slightly on antialiased edges.
+skia-gpu = ["skia-safe/wgpu-30"]
+native-decode = []
+host-audio = ["dep:sdl2", "dep:getrandom", "dep:n4-editor-hud"]
+device-probe = ["host-audio", "dep:egui"]
+
+[[bin]]
+name = "n4"
+path = "../cli/src/main.rs"
+
+[[bin]]
+name = "n4-host"
+path = "../hosts/sidecar/src/main.rs"
+required-features = ["host-audio"]
+
+[[bin]]
+name = "n4-device"
+path = "../hosts/native/src/device.rs"
+required-features = ["device-probe"]
+
+[[bin]]
+name = "n4-player"
+path = "../hosts/native/src/player/main.rs"
+required-features = ["device-probe"]
+
+[dependencies]
+n4-editor-hud = { path = "hud", optional = true }
+n4-format = { path = "../format" }
+nothing-spatial = { path = "spatial/scene" }
+nothing-openusd = { path = "../adapters/openusd", default-features = false }
+nothing-spatial-wgpu = { path = "spatial/wgpu" }
+nothing-spatial-cycles = { path = "../adapters/cycles", optional = true }
+anyhow = "1"
+getrandom = { version = "0.4", optional = true }
+clap = { version = "4", features = ["derive"] }
+png = "0.18"
+gif = { version = "0.14.2", default-features = false, features = ["std"] }
+image-webp = "0.2.4"
+moxcms = "0.8.1"
+tempfile = "3"
+pollster = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+roxmltree = "0.20"
+unicode-segmentation = "1.13"
+sdl2 = { version = "0.38", optional = true }
+egui = { version = "=0.33.3", optional = true }
+skia-safe = { version = "=0.158.0", features = ["textlayout"] }
+wgpu.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-metal = { version = "=0.3.2", default-features = false, features = ["MTLDevice"] }
+
+[build-dependencies]
+cc = "1"

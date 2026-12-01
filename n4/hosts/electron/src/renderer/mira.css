@@ -1,0 +1,146 @@
+/* Core tokens from shadcn preset b1D0dv73 (Mira, Neutral). */
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+}
+
+@layer base {
+  :root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: var(--primary);
+    --secondary-hover: color-mix(in oklch, var(--secondary), var(--foreground) 5%);
+    --muted: var(--secondary);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: var(--secondary);
+    --accent-foreground: var(--primary);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: var(--border);
+    --ring: oklch(0.708 0 0);
+    --radius: 0.625rem;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: oklch(0.145 0 0);
+      --foreground: oklch(0.985 0 0);
+      --card: oklch(0.205 0 0);
+      --primary: oklch(0.922 0 0);
+      --primary-foreground: var(--card);
+      --secondary: oklch(0.269 0 0);
+      --secondary-foreground: var(--foreground);
+      --muted-foreground: oklch(0.708 0 0);
+      --accent-foreground: var(--foreground);
+      --destructive: oklch(0.704 0.191 22.216);
+      --border: oklch(1 0 0 / 10%);
+      --input: oklch(1 0 0 / 15%);
+      --ring: oklch(0.556 0 0);
+    }
+  }
+}
+
+@layer components {
+  .ui-button,
+  .ui-native-select {
+    height: 1.75rem;
+    border: 1px solid transparent;
+    border-radius: calc(var(--radius) * 0.8);
+    color: var(--foreground);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  .ui-button:disabled,
+  .ui-native-select:disabled { opacity: 0.5; }
+
+  .ui-button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+    white-space: nowrap;
+    user-select: none;
+  }
+
+  .ui-button svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+    pointer-events: none;
+  }
+
+  .ui-button[data-size="icon"] {
+    width: 1.75rem;
+    padding: 0;
+  }
+
+  .ui-button:hover:enabled,
+  .ui-native-select:hover:enabled {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  .ui-button[data-variant="default"] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .ui-button[data-variant="default"]:hover:enabled {
+    background: color-mix(in oklch, var(--primary) 80%, transparent);
+  }
+
+  .ui-button[data-variant="secondary"] {
+    background: var(--secondary);
+    color: var(--secondary-foreground);
+  }
+
+  .ui-button[data-variant="secondary"]:hover:enabled {
+    background: var(--secondary-hover);
+  }
+
+  .ui-button[data-variant="outline"] { border-color: var(--border); }
+
+  .ui-native-select {
+    height: 1.5rem;
+    padding-inline: 0.375rem;
+    border-color: var(--input);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ui-button:focus-visible,
+  .ui-native-select:focus-visible {
+    border-color: var(--ring);
+    outline: 2px solid color-mix(in oklch, var(--ring) 65%, transparent);
+    outline-offset: 0;
+  }
+}

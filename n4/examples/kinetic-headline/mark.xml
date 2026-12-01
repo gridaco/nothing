@@ -1,0 +1,12 @@
+<sequence name="Mark" background="#f7f4ee">
+  <transform-group name="Sorrel leaf" position="848 415" pivot="112 125">
+    <animate attributeName="scale">
+      <key frame="0" value="0.37" ease="cubic(0.08 0.72 0.2 1)"/>
+      <key frame="26" value="1"/>
+    </animate>
+    <path name="Blade" fill="#29b765"
+          d="M112 6 C170 40 206 100 200 160 C198 178 206 196 220 214 C190 218 160 210 140 196 C122 204 102 204 84 196 C64 210 34 218 4 214 C18 196 26 178 24 160 C18 100 54 40 112 6 Z"/>
+    <path name="Midrib" d="M112 78 V200" fill="none" stroke="#f7f4ee" stroke-width="9" stroke-linecap="round"/>
+    <path name="Stem" d="M112 200 V252" fill="none" stroke="#16130f" stroke-width="12" stroke-linecap="round"/>
+  </transform-group>
+</sequence>

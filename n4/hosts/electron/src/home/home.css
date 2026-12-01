@@ -1,0 +1,132 @@
+@import "tailwindcss" source(none);
+@import "../renderer/mira.css";
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  body {
+    min-height: 100dvh;
+    background: var(--background);
+    color: var(--foreground);
+    font: 14px/1.45 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer components {
+  .home {
+    width: min(100%, 46rem);
+    margin-inline: auto;
+    padding: clamp(32px, 8vw, 60px) clamp(24px, 8vw, 64px) 36px;
+  }
+
+  .home-header h1 {
+    font-size: clamp(34px, 7vw, 48px);
+    font-weight: 680;
+    letter-spacing: -0.055em;
+    line-height: 1.08;
+  }
+
+  .home-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-block-start: 20px;
+  }
+
+  .home-actions .ui-button {
+    gap: 7px;
+    height: 36px;
+    padding-inline: 12px;
+    font-size: 13px;
+  }
+
+  .home-recent {
+    margin-block-start: 40px;
+  }
+
+  .home-recent h2 {
+    margin-block-end: 10px;
+    font-size: 14px;
+    font-weight: 620;
+  }
+
+  .home-empty,
+  .home-list {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+
+  .home-empty {
+    display: grid;
+    min-height: 96px;
+    place-content: center;
+    color: var(--muted-foreground);
+    font-size: 13px;
+  }
+
+  .home-list li + li {
+    border-block-start: 1px solid var(--border);
+  }
+
+  .home-project {
+    display: grid;
+    width: 100%;
+    grid-template-columns: 48px minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+    text-align: start;
+  }
+
+  .home-project:hover:enabled {
+    background: var(--accent);
+  }
+
+  .home-project:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  .home-project:disabled {
+    cursor: default;
+    opacity: 0.5;
+  }
+
+  .home-thumbnail {
+    aspect-ratio: 3 / 2;
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) * 0.55);
+    background: var(--muted);
+  }
+
+  .home-project-name,
+  .home-project-path {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .home-project-name {
+    font-size: 13px;
+    font-weight: 590;
+  }
+
+  .home-project-path {
+    margin-block-start: 2px;
+    color: var(--muted-foreground);
+    font-size: 11px;
+  }
+
+  .home-error {
+    margin-block-start: 14px;
+    color: var(--destructive);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+}

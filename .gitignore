@@ -6,6 +6,7 @@ target/
 debug/
 **/Cargo.lock
 !/n2/Cargo.lock
+!/n4/Cargo.lock
 !/ncf/Cargo.lock
 **/*.rs.bk
 *.pdb

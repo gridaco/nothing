@@ -1,0 +1,14 @@
+[workspace]
+members = [
+    "format",
+    "engine",
+    "engine/hud",
+    "engine/spatial/scene",
+    "engine/spatial/wgpu",
+    "adapters/openusd",
+    "adapters/cycles",
+]
+resolver = "3"
+
+[workspace.dependencies]
+wgpu = { version = "=30.0.1", default-features = false, features = ["std", "metal", "wgsl"] }

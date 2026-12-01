@@ -1,0 +1,91 @@
+use super::{Line, Pen, View, intersects_view, pill::Pill};
+use n4_editor_hud::{Measurements, SnapGuide, primitives::Point};
+use skia_safe::{Canvas, Color, PathBuilder};
+
+const SPACING_COLOR: Color = Color::from_rgb(239, 68, 68);
+const GUIDE: Line = Line {
+    width: 1.,
+    color: SPACING_COLOR,
+};
+
+pub(super) fn draw_alignment(raster: &Canvas, view: &View, guides: &[Option<SnapGuide>]) {
+    let pen = Pen::new(GUIDE, view);
+    for guide in guides.iter().flatten() {
+        pen.polygon(raster, &[guide.from, guide.to], false);
+    }
+}
+
+pub(super) fn draw_anchors(raster: &Canvas, view: &View, guides: &[Option<SnapGuide>]) {
+    if guides.iter().all(Option::is_none) {
+        return;
+    }
+    let pen = Pen::new(GUIDE, view);
+    // The diagonal cross spans four logical screen pixels at any zoom.
+    let half = (2. * view.density) as f32;
+    let mut path = PathBuilder::new();
+    for anchor in guides.iter().flatten().flat_map(SnapGuide::anchors) {
+        let [x, y] = pen.place(anchor).map(|value| value as f32);
+        path.move_to((x - half, y - half))
+            .line_to((x + half, y + half));
+        path.move_to((x + half, y - half))
+            .line_to((x - half, y + half));
+    }
+    pen.stroke(raster, &path.detach(), true);
+}
+
+pub(super) struct Spacing {
+    geometry: Measurements,
+    labels: [Option<Pill>; 4],
+}
+
+impl Spacing {
+    /// Move the pill off its line by this many logical screen pixels.
+    const LABEL_OFFSET: f64 = 16.;
+
+    pub(super) fn new(geometry: Measurements, view: &View) -> Self {
+        let mut sides = geometry.sides();
+        let labels = std::array::from_fn(|_| {
+            let side = sides.next()?;
+            let [from, to] = side.segment;
+            let mut center = view.place([from[0].midpoint(to[0]), from[1].midpoint(to[1])]);
+            let perpendicular_axis = usize::from(from[1] == to[1]);
+            center[perpendicular_axis] += Self::LABEL_OFFSET * view.density;
+            let mut distance = format!("{:.1}", side.distance);
+            if distance.ends_with(".0") {
+                distance.truncate(distance.len() - 2);
+            }
+            Pill::new(distance, center, SPACING_COLOR, view)
+                .filter(|pill| intersects_view(pill.corners(), view))
+        });
+        Self { geometry, labels }
+    }
+
+    pub(super) fn picture_points(&self) -> impl Iterator<Item = Point> + '_ {
+        self.geometry
+            .target()
+            .into_iter()
+            .chain(self.geometry.sides().flat_map(|side| {
+                side.segment
+                    .into_iter()
+                    .chain(side.extension.into_iter().flatten())
+            }))
+    }
+
+    pub(super) fn label_points(&self) -> impl Iterator<Item = Point> + '_ {
+        self.labels.iter().flatten().flat_map(Pill::corners)
+    }
+
+    pub(super) fn draw(&self, raster: &Canvas, view: &View) {
+        let pen = Pen::new(GUIDE, view);
+        pen.polygon(raster, &self.geometry.target(), true);
+        for side in self.geometry.sides() {
+            pen.polygon(raster, &side.segment, false);
+            if let Some(extension) = side.extension {
+                pen.dashed(raster, extension);
+            }
+        }
+        for pill in self.labels.iter().flatten() {
+            pill.draw(raster);
+        }
+    }
+}
