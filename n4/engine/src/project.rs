@@ -11,13 +11,20 @@ use std::{
 mod composition;
 mod damage;
 mod init;
+#[cfg(feature = "host-audio")]
+mod markers;
+#[cfg(feature = "host-audio")]
+pub(crate) use markers::MarkerDocument;
 mod rows;
+#[cfg(feature = "host-audio")]
+pub(crate) use rows::MarkerOwner;
 #[cfg(feature = "host-audio")]
 pub(crate) mod text_patch;
 pub(crate) mod transform_patch;
 
 use crate::project_watch::InputOwner;
 pub(crate) use composition::{INDEX, normalize, relative};
+const LEGACY_INDEX: &str = "composition.n4";
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
 pub use init::init_project;
 pub(crate) use n4_format::xml::authored as artwork;
@@ -63,6 +70,7 @@ struct CompositionFile {
     off: BTreeSet<String>,
     duration: u32,
     rows: Vec<crate::inspect::Placement>,
+    markers: Vec<n4_format::index::Marker>,
 }
 
 #[derive(Clone)]
@@ -98,6 +106,13 @@ impl AuthoringDocument {
     ) -> Result<Self> {
         let path = Project::entry_path(path);
         observe(&path, InputOwner::Authoring);
+        let legacy_index = path.with_file_name(LEGACY_INDEX);
+        ensure!(
+            path != legacy_index
+                && (!Project::is_composition(&path) || path.is_file() || !legacy_index.is_file()),
+            "{} uses the retired {LEGACY_INDEX} filename; run python3 format/migrations/rename-timelines.py FILM_FOLDER",
+            legacy_index.display()
+        );
         // A film made before composition folders has a master beside its details.
         let master = path.with_file_name("project.proj");
         ensure!(
@@ -213,10 +228,13 @@ impl AuthoringDocument {
     /// The CLI and the player inspect the same accepted edit without opening a render device.
     pub fn inspection(&self) -> Result<crate::inspect::Inspection> {
         use crate::inspect::{Definition, Inspection, Layout};
-        let (name, placements) = match &self.layout {
+        let (name, placements, markers) = match &self.layout {
             Layout::Film {
-                name, placements, ..
-            } => (name, placements),
+                name,
+                placements,
+                markers,
+                ..
+            } => (name, placements, markers),
             Layout::Single(file) => return Inspection::single(&self.project, file),
         };
         let mut definitions = BTreeMap::new();
@@ -247,16 +265,21 @@ impl AuthoringDocument {
             definitions.insert(key.clone(), definition);
         }
         for (id, file) in &self.compositions {
-            let definition = Definition::composition(&file.path, file.duration, &file.rows);
+            let definition =
+                Definition::composition(&file.path, file.duration, &file.rows, &file.markers);
             definitions.insert(id.clone(), definition);
         }
-        Ok(Inspection {
+        let mut inspection = Inspection {
             name: name.clone(),
             fps: self.project.fps,
             duration: self.project.duration()?,
             placements: placements.clone(),
             definitions,
-        })
+            marker_occurrences: vec![],
+            ruler_markers: markers.clone(),
+        };
+        inspection.marker_occurrences = inspection.resolve_markers("");
+        Ok(inspection)
     }
 
     /// Paths of the placed leaf definitions, from the opened folder.

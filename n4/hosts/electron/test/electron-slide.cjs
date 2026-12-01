@@ -9,7 +9,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 
 const temp = mkdtempSync(join(tmpdir(), 'n4-electron-slide-'));
 const project = join(temp, 'film');
-const master = join(project, 'composition.n4');
+const master = join(project, 'composition.timeline');
 cpSync(resolve(__dirname, '../../../examples/signal-atlas'), project, { recursive: true });
 app.setPath('userData', join(temp, 'profile'));
 // The probes below tell a clip from the empty lane by its red channel, which holds for the dark lane.

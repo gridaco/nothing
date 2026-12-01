@@ -12,7 +12,7 @@ from xml.parsers.expat import ParserCreate
 from .xml import encode_sequence
 
 
-INDEX = "composition.n4"
+INDEX = "composition.timeline"
 
 
 class NativeError(ValueError):
@@ -44,6 +44,8 @@ class Project:
         entry = Path(path).resolve()
         if entry.is_dir():
             entry = entry / INDEX
+        if entry.name == "composition.n4":
+            raise ValueError(f"Rename this development film's indexes to {INDEX}: {entry}")
         if entry.name != INDEX:
             raise ValueError(f"Expected a composition folder or its {INDEX}: {entry}")
         return cls(entry, n4 or os.environ.get("N4_BIN", "n4"))

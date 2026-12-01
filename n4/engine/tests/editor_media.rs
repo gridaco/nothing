@@ -68,7 +68,7 @@ const TAGGED: [&str; 12] = [
 fn folder() -> Result<tempfile::TempDir> {
     let folder = tempfile::tempdir()?;
     let at = folder.path();
-    fs::write(at.join("composition.n4"), INDEX)?;
+    fs::write(at.join("composition.timeline"), INDEX)?;
     fs::write(at.join("card.xml"), CARD)?;
     fs::write(at.join("badge.xml"), BADGE)?;
     fs::create_dir(at.join("assets"))?;
@@ -140,7 +140,7 @@ impl Film {
     fn index(&mut self) -> Result<String> {
         self.send(json!({"op": "save"}))?;
         Ok(fs::read_to_string(
-            self.folder.path().join("composition.n4"),
+            self.folder.path().join("composition.timeline"),
         )?)
     }
 
@@ -164,7 +164,7 @@ fn a_row_names_a_movie_and_a_sound_as_they_are_on_disk() -> Result<()> {
     let folder = folder()?;
     let at = folder.path();
     fs::write(
-        at.join("composition.n4"),
+        at.join("composition.timeline"),
         concat!(
             "composition fps 24/1 size 320x180\n",
             "[0,12) V1 assets/clip.mp4 in 6\n",
@@ -204,7 +204,7 @@ fn a_row_names_a_movie_and_a_sound_as_they_are_on_disk() -> Result<()> {
         r#"{"source":"assets/tone one.wav","source_in_sample":24000}"#,
     )?;
     fs::write(
-        at.join("composition.n4"),
+        at.join("composition.timeline"),
         concat!(
             "composition fps 24/1 size 320x180\n",
             "[0,12) V1 movie in 6\n",
@@ -223,7 +223,7 @@ fn a_row_names_a_movie_and_a_sound_as_they_are_on_disk() -> Result<()> {
         ("[12,24) V1 card.xml", "named without an extension"),
     ] {
         fs::write(
-            at.join("composition.n4"),
+            at.join("composition.timeline"),
             format!("composition fps 24/1 size 320x180\n[0,12) V1 card\n{row}\n"),
         )?;
         let error = AuthoringDocument::load(at, None)
@@ -240,13 +240,13 @@ fn the_list_shows_what_a_film_can_place() -> Result<()> {
     let at = film.folder.path().to_owned();
     fs::create_dir(at.join("reprise"))?;
     fs::write(
-        at.join("reprise/composition.n4"),
+        at.join("reprise/composition.timeline"),
         "composition fps 24/1 size 320x180\n[0,36) V1 ../card\n",
     )?;
     // Another film in a folder beside it is not something this one can place.
     fs::create_dir(at.join("other"))?;
     fs::write(
-        at.join("other/composition.n4"),
+        at.join("other/composition.timeline"),
         "composition fps 30/1 size 320x180\n[0,36) V1 ../card\n",
     )?;
     let listed = film.send(json!({"op": "listMedia"}))?;
@@ -449,7 +449,7 @@ fn a_picture_let_go_over_the_preview_becomes_a_layer_at_that_point() -> Result<(
         json!({"kind": "layer", "occurrence": "V2:tall@30", "layers": [0]})
     );
     // The drop is written as it is made: its row, and the artwork it created.
-    assert_ne!(film.read("composition.n4")?, INDEX);
+    assert_ne!(film.read("composition.timeline")?, INDEX);
     assert!(film.folder.path().join("tall.xml").exists());
     // It is in the picture, over the card.
     let seen =
@@ -547,11 +547,11 @@ fn a_drop_inside_a_composition_writes_its_index() -> Result<()> {
     let at = folder.path();
     fs::create_dir(at.join("reprise"))?;
     fs::write(
-        at.join("reprise/composition.n4"),
+        at.join("reprise/composition.timeline"),
         "composition fps 24/1 size 320x180\n[0,36) V1 ../card\n",
     )?;
     fs::write(
-        at.join("composition.n4"),
+        at.join("composition.timeline"),
         "composition fps 24/1 size 320x180\n[0,24) V1 card\n[24,60) V1 reprise\n",
     )?;
     let session = EditorSession::open(at)?;
@@ -566,11 +566,11 @@ fn a_drop_inside_a_composition_writes_its_index() -> Result<()> {
     );
     film.send(json!({"op": "save"}))?;
     assert_eq!(
-        film.read("reprise/composition.n4")?,
+        film.read("reprise/composition.timeline")?,
         "composition fps 24/1 size 320x180\n[0,36) V1 ../card\n[6,30) A1 \"../assets/tone one.wav\"\n"
     );
     assert_eq!(
-        film.read("composition.n4")?,
+        film.read("composition.timeline")?,
         "composition fps 24/1 size 320x180\n[0,24) V1 card\n[24,60) V1 reprise\n"
     );
     // An image there gets its artwork beside that index.
@@ -600,7 +600,7 @@ fn every_picture_in_the_list_can_be_seen_without_touching_the_film() -> Result<(
     let at = film.folder.path().to_owned();
     fs::create_dir(at.join("reprise"))?;
     fs::write(
-        at.join("reprise/composition.n4"),
+        at.join("reprise/composition.timeline"),
         "composition fps 24/1 size 320x180\n[0,36) V1 ../card\n",
     )?;
     let before = film.session.state();
@@ -657,7 +657,7 @@ fn every_picture_in_the_list_can_be_seen_without_touching_the_film() -> Result<(
         (after.revision, after.dirty, after.can_undo),
         (before.revision, before.dirty, before.can_undo)
     );
-    assert_eq!(film.read("composition.n4")?, INDEX);
+    assert_eq!(film.read("composition.timeline")?, INDEX);
     assert!(!at.join("picture.xml").exists() && !at.join("ground.xml").exists());
     // After an edit the picture is made again from the new draft.
     film.send(json!({"op": "placeMedia", "source": "assets/dot.png", "frame": 0, "track": "V2"}))?;

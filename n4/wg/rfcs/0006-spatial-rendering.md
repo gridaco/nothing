@@ -31,7 +31,7 @@ Agree on the stills **and the moving reference** before building to them. Artist
 
 ## Ownership and rendering contract
 
-Keep `composition.n4` authoritative for editorial placement and cuts. A sequence owns local cameras, spatial instances and native artwork. A referenced USD stage owns its authored geometry, materials, internal transforms and source time. Each placement supplies its transform, time mapping and explicit overrides. Scope a binding by instance and USD prim path or material slot. Two placements of the same file can have different artwork. The ordinary N4 hierarchy remains the place to edit text, paths, video and effects. [Camera contract](../research/video-editor/camera.md) · [USD and XML study](../research/video-editor/usd-and-xml.md)
+Keep `composition.timeline` authoritative for editorial placement and cuts. A sequence owns local cameras, spatial instances and native artwork. A referenced USD stage owns its authored geometry, materials, internal transforms and source time. Each placement supplies its transform, time mapping and explicit overrides. Scope a binding by instance and USD prim path or material slot. Two placements of the same file can have different artwork. The ordinary N4 hierarchy remains the place to edit text, paths, video and effects. [Camera contract](../research/video-editor/camera.md) · [USD and XML study](../research/video-editor/usd-and-xml.md)
 
 | Author’s intent | Renderer behavior |
 | --- | --- |

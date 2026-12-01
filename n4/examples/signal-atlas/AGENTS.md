@@ -1,6 +1,6 @@
 # Editing Signal Atlas
 
-This folder is a complete editable N4 film. Start with [composition.n4](composition.n4), the index of the film, and the file that owns the requested change. The editable title, survey line, status badge and camera cuts all live in plain text. [preview.mp4](preview.mp4) and [poster.jpg](poster.jpg) show the original cut.
+This folder is a complete editable N4 film. Start with [composition.timeline](composition.timeline), the index of the film, and the file that owns the requested change. The editable title, survey line, status badge and camera cuts all live in plain text. [preview.mp4](preview.mp4) and [poster.jpg](poster.jpg) show the original cut.
 
 ## Find the edit
 
@@ -11,13 +11,13 @@ This folder is a complete editable N4 film. Start with [composition.n4](composit
 | “Move the station mark” | The imported [ring](assets/station.svg) is one layer inside the masked `Survey plate` group. Its `position` is measured from the plate's upper-left corner. |
 | “Show the status only during the first shot” | In the index, remove the second `V2 transmission` row. Editing [transmission.xml](transmission.xml) changes both uses. |
 | “Give the return shot a different lens” | Adjust the `CAM` cut under the second `survey` in the index, or the `detail` camera in the survey XML. The first occurrence uses the default `wide` camera. |
-| “Change the sound or its timing” | The two `A1` rows of [composition.n4](composition.n4) use one [synthesized 48 kHz WAV](assets/pings.wav). The second starts at source frame 128. Keep the two placements continuous when moving the cut. |
+| “Change the sound or its timing” | The two `A1` rows of [composition.timeline](composition.timeline) use one [synthesized 48 kHz WAV](assets/pings.wav). The second starts at source frame 128. Keep the two placements continuous when moving the cut. |
 
 For a variant affecting only one use of a sequence, duplicate its definition with a new filename and change the corresponding placement name. Preserve the shared definition when the edit should reach both uses. Keep ordinary text, geometry and animation in the XML so another editor can inspect them. [generate.py](generate.py) makes the topography, echo field and audio stems.
 
 ## Read the clocks
 
-The film is **960 × 540 at 24 fps** and ends after frame 191. Index ranges exclude their end. The middle shot places `analysis` at frame 64. [Its index](analysis/composition.n4) places `../sounding` at local frame 0. The `Instrument` starts 8 frames later and the lamp reaches full opacity 4 frames after that, at **frame 76**. One picture frame spans 2,000 audio samples.
+The film is **960 × 540 at 24 fps** and ends after frame 191. Index ranges exclude their end. The middle shot places `analysis` at frame 64. [Its index](analysis/composition.timeline) places `../sounding` at local frame 0. The `Instrument` starts 8 frames later and the lamp reaches full opacity 4 frames after that, at **frame 76**. One picture frame spans 2,000 audio samples.
 
 ## Add a shot
 
@@ -40,7 +40,7 @@ Render frames 191, 192 and 200 to check the cut and fade. The existing score end
 
 ## Check the result
 
-Run from the folder containing `composition.n4`, with `N4_BIN` pointing at an absolute path to the N4 CLI. These commands work in a copy outside the engine checkout. The [README](README.md) shows how to build the CLI and set the variable.
+Run from the folder containing `composition.timeline`, with `N4_BIN` pointing at an absolute path to the N4 CLI. These commands work in a copy outside the engine checkout. The [README](README.md) shows how to build the CLI and set the variable.
 
 ```sh
 "$N4_BIN" validate .

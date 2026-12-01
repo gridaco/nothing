@@ -1,6 +1,6 @@
 # N4 visual sequence XML
 
-An index names a visual detail without its `.xml` extension. The row owns the track and half-open placement interval. The detail's `<sequence>` owns the artwork, paint order and local animation. An imported SVG is an asset referenced by a layer. [Signal Atlas index](../../examples/signal-atlas/composition.n4) · [Reference reader](../src/xml.rs)
+An index names a visual detail without its `.xml` extension. The row owns the track and half-open placement interval. The detail's `<sequence>` owns the artwork, paint order and local animation. An imported SVG is an asset referenced by a layer. [Signal Atlas index](../../examples/signal-atlas/composition.timeline) · [Reference reader](../src/xml.rs)
 
 ## Read a frame
 
@@ -27,7 +27,7 @@ In Signal Atlas each placement gets its own local clock. At local frame 0 the tr
 
 A V1 detail may set `<sequence camera="wide">` and declare `<camera id="wide" .../>` as a direct child. The ID belongs to that detail. Paint order is independent of declaration order. A `CAM` row under a V1 placement selects an ID for its half-open interval in picture-local frames. A cut schedule covers the entire placement. With no cut rows the detail's default applies, falling back to identity framing. V2 artwork remains in output coordinates.
 
-Orthographic cameras support `center-x`, `center-y`, `zoom` and `roll`. Perspective cameras take `projection="perspective"`, a vertical `fov-y` in degrees, and optional `position="x y z"` in meters and `rotation="x y z"` in degrees. To animate a pose axis, use the individual scalar properties (`position-x`, `rotation-y`, etc.) in place of the corresponding packed vector. Each property takes the existing `<animate>` and `<key>` syntax on the picture clock. A `<scene3d pixels-per-meter="100">` draws a referenced USD mesh and editable text planes in that camera's depth space. Its layer filter processes resolved color before V2 is drawn. [Camera semantics](../../wg/research/video-editor/camera.md) · [Perspective camera cuts](../../examples/field-unit/composition.n4) · [Orthographic cameras](../../examples/signal-atlas/survey.xml)
+Orthographic cameras support `center-x`, `center-y`, `zoom` and `roll`. Perspective cameras take `projection="perspective"`, a vertical `fov-y` in degrees, and optional `position="x y z"` in meters and `rotation="x y z"` in degrees. To animate a pose axis, use the individual scalar properties (`position-x`, `rotation-y`, etc.) in place of the corresponding packed vector. Each property takes the existing `<animate>` and `<key>` syntax on the picture clock. A `<scene3d pixels-per-meter="100">` draws a referenced USD mesh and editable text planes in that camera's depth space. Its layer filter processes resolved color before V2 is drawn. [Camera semantics](../../wg/research/video-editor/camera.md) · [Perspective camera cuts](../../examples/field-unit/composition.timeline) · [Orthographic cameras](../../examples/signal-atlas/survey.xml)
 
 ### Rigid models and editable material artwork
 

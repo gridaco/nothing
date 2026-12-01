@@ -299,6 +299,8 @@ pub struct Transport {
     shot_ends: Vec<u32>,
     queue: Arc<Queue<Frame>>,
     cache: ComposedFrameCache,
+    // Metadata revisions share the worker's render revision and cache.
+    presentation_revision: u64,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -392,12 +394,23 @@ impl Transport {
             shot_ends,
             queue,
             cache,
+            presentation_revision: revision,
             thread: Some(thread),
         })
     }
 
     pub fn frame_cache(&self) -> ComposedFrameCache {
-        self.cache.clone()
+        self.cache.at_revision(self.presentation_revision)
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn advance_metadata(&mut self, revision: u64) {
+        self.presentation_revision = revision;
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn accepts_media_revision(&self, revision: u64) -> bool {
+        (self.cache.revision()..=self.presentation_revision).contains(&revision)
     }
 
     /// Carry independently proven clean pictures into a validated candidate.
@@ -493,7 +506,10 @@ impl Transport {
             self.thread.as_ref().is_some_and(|t| !t.is_finished()),
             "transport worker stopped"
         );
-        self.queue.pop()
+        Ok(self.queue.pop()?.map(|mut picture| {
+            picture.trace.revision = self.presentation_revision;
+            picture
+        }))
     }
 
     fn check_frame(&self, frame: u32) -> Result<()> {

@@ -95,7 +95,7 @@ fn pill_extent(
 fn a_size_meter_follows_the_bottom_facing_side_and_keeps_its_screen_size() -> Result<()> {
     let project = tempfile::tempdir()?;
     fs::write(
-        project.path().join("composition.n4"),
+        project.path().join("composition.timeline"),
         "composition fps 24/1 size 500x350\n[0,24) V1 card\n",
     )?;
     fs::write(

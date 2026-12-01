@@ -11,7 +11,7 @@ const HEADER: &str = "composition fps 30000/1001 size 64x36\n";
 fn nest(dir: &Path, name: &str, header: &str, rows: &str) -> Result<()> {
     fs::create_dir_all(dir.join(name))?;
     fs::write(
-        dir.join(name).join("composition.n4"),
+        dir.join(name).join("composition.timeline"),
         format!("{header}{rows}"),
     )?;
     Ok(())
@@ -40,7 +40,7 @@ fn pending_detail_validates_every_placement_without_touching_the_saved_cut() -> 
     let root = dir.path();
     fixtures(root)?;
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         format!("{HEADER}[0,8) V1 intro\n[8,10) V1 intro\n"),
     )?;
     let detail = root.join("intro.json");
@@ -71,7 +71,7 @@ fn nested_v1_and_scoped_audio_resolve_to_the_same_native_edit() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
-    let master = root.join("composition.n4");
+    let master = root.join("composition.timeline");
     fs::write(
         &master,
         format!(
@@ -124,9 +124,9 @@ fn nested_v1_and_scoped_audio_resolve_to_the_same_native_edit() -> Result<()> {
             .contains("edit its index")
     );
     assert_eq!(fs::read(master)?, original);
-    fs::remove_file(root.join("composition.n4"))?;
+    fs::remove_file(root.join("composition.timeline"))?;
     let failure = Project::load(root).unwrap_err();
-    assert!(failure.to_string().contains("composition.n4"));
+    assert!(failure.to_string().contains("composition.timeline"));
     Ok(())
 }
 
@@ -136,7 +136,7 @@ fn rejects_unrepresentable_edits_and_details_that_shadow_master_timing() -> Resu
     let root = dir.path();
     fixtures(root)?;
     fs::write(root.join("overlay.json"), r#"{"graphics":[]}"#)?;
-    let master = root.join("composition.n4");
+    let master = root.join("composition.timeline");
     nest(root, "part", HEADER, "[0,4) V1 ../intro\n")?;
     nest(
         root,
@@ -190,7 +190,10 @@ fn rejects_unrepresentable_edits_and_details_that_shadow_master_timing() -> Resu
             "[0,4) V1 intro\n[2,3) A1 music\n[1,2) A1 music",
             "time-first",
         ),
-        ("[0,3) V1 missing", "expected composition.n4 in that folder"),
+        (
+            "[0,3) V1 missing",
+            "expected composition.timeline in that folder",
+        ),
     ] {
         fs::write(&master, format!("{HEADER}{rows}\n"))?;
         let error = Project::load(&master).unwrap_err();
@@ -246,7 +249,7 @@ fn nested_graphics_details_share_the_native_index_and_validate_each_placement() 
     let document = json!({"graphics":[layer]});
     fs::write(&detail, serde_json::to_vec(&document)?)?;
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         format!("{HEADER}[0,3) V1 intro\n[1,7) V2 band\n[3,9) V1 chapter\n"),
     )?;
     nest(
@@ -306,7 +309,7 @@ fn trimmed_overlay_video_uses_placement_time_for_decode_and_paint() -> Result<()
            start="1" duration="3" source-in="17"/></sequence>"#,
     )?;
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         "composition fps 30/1 size 64x36\n[0,3) V1 intro\n[3,12) V1 chapter\n",
     )?;
     nest(
@@ -361,7 +364,7 @@ fn xml_definition_has_one_source_and_uses_the_same_placement_clock() -> Result<(
     let root = dir.path();
     let seq = root;
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         format!("{HEADER}[0,8) V1 shot\n[2,6) V2 card\n"),
     )?;
     fs::write(
@@ -417,7 +420,7 @@ fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
         )?;
     }
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         format!(
             "{header}[0,12) V3 top\n[0,14) A1 music\n[2,6) V1 red\n[3,9) A2 music\n[4,8) V2 under\n[8,10) V1 blue\n"
         ),
@@ -443,7 +446,7 @@ fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
 
     // The sound has no file here, so render the picture alone.
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         format!(
             "{header}[0,12) V3 top\n[2,6) V1 red\n[4,8) V2 under\n[8,10) V1 blue\n[10,14) V2 under\n"
         ),
@@ -469,7 +472,7 @@ fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
     // Any overlay or sound track has a switch. A track that is off keeps its rows.
     let rows = "[0,12) V3 top\n[0,14) A1 music\n[2,6) V1 red\n[3,9) A2 music\n[4,8) V2 under\n";
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         format!("{header}track V3 off\ntrack A2 off\ntrack V2 on\n{rows}"),
     )?;
     let document = AuthoringDocument::load(root, None)?;
@@ -497,7 +500,7 @@ fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
     assert_eq!(document.root_track_enabled("A1"), Some(true));
     // With the top track off, the overlay beneath it shows.
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         format!("{header}track V3 off\n[0,12) V3 top\n[2,6) V1 red\n[4,8) V2 under\n"),
     )?;
     let mut engine = Engine::new(Project::load(root)?)?;
@@ -513,7 +516,7 @@ fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
         ),
     ] {
         fs::write(
-            root.join("composition.n4"),
+            root.join("composition.timeline"),
             format!("{header}{directives}{rows}"),
         )?;
         let Err(error) = AuthoringDocument::load(root, None) else {

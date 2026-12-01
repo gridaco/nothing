@@ -18,7 +18,7 @@ fn webp_matches_png_for_a_moving_filtered_image_in_preview_and_export() -> Resul
             root.join(&asset),
         )?;
         fs::write(
-            root.join("composition.n4"),
+            root.join("composition.timeline"),
             "composition fps 24/1 size 64x32\n[0,5) V1 print\n",
         )?;
         fs::write(

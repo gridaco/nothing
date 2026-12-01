@@ -59,7 +59,7 @@ async function contextImage(picture: Picture, region?: Region): Promise<Capture[
 export function createCommentCapture(inspection: EditorViewInspection, timeline: Pick<TimelineController, 'describeTarget'>) {
   function describe(hit: EditorTarget, selection: readonly EditorTarget[]) {
     return selectionAt(hit, selection).flatMap(target => {
-      const detail = target.kind === 'track' ? undefined : timeline.describeTarget(target);
+      const detail = target.kind === 'layer' || target.kind === 'placement' ? timeline.describeTarget(target) : undefined;
       return detail ? [detail] : [];
     });
   }

@@ -20,6 +20,7 @@ export class PreviewController {
   private wait: () => Promise<void>;
   private bridge: ViewerBridge;
   private revision: number;
+  private pictureRevision: number;
   private duration: number;
   private events: PreviewEvents;
   private generation = 0;
@@ -37,7 +38,7 @@ export class PreviewController {
   constructor(bridge: ViewerBridge, doc: ViewerDocument, events: PreviewEvents,
               present: (picture: Picture, tentative?: TransformPicture) => void, wait: () => Promise<void>) {
     this.bridge = bridge; this.events = events; this.present = present; this.wait = wait;
-    this.revision = doc.revision; this.duration = doc.snapshot.duration;
+    this.revision = this.pictureRevision = doc.revision; this.duration = doc.snapshot.duration;
   }
 
   private advance() {
@@ -51,6 +52,11 @@ export class PreviewController {
     this.showingTentative = false;
     this.present(picture);
     this.events.picture(picture.frame, this.playing, picture.revision);
+  }
+
+  private currentPicture(picture?: Picture | null) {
+    if (!picture || picture.revision < this.pictureRevision || picture.revision > this.revision) return undefined;
+    return picture.revision === this.revision ? picture : { ...picture, revision: this.revision };
   }
 
   /** The accepted picture shown in the film canvas, when there is no tentative pose over it. */
@@ -131,8 +137,8 @@ export class PreviewController {
         this.target = undefined;
         const g = this.advance();
         try {
-          const picture = await this.bridge.seek(target.frame, g, target.skim);
-          if (this.disposed || target.epoch !== this.epoch || picture.revision !== this.revision) continue;
+          const picture = this.currentPicture(await this.bridge.seek(target.frame, g, target.skim));
+          if (this.disposed || target.epoch !== this.epoch || !picture) continue;
           if (!target.skim) this.parkedPicture = picture;
           this.draw(picture);
         } catch (error) {
@@ -158,11 +164,12 @@ export class PreviewController {
       while (this.playing && g === this.generation && !this.disposed) {
         const sample = await this.bridge.next(g);
         if (g !== this.generation || this.disposed) break;
-        if (sample.picture && sample.picture.revision === this.revision) {
-          this.parkedFrame = sample.picture.frame;
-          this.parkedPicture = sample.picture;
-          this.draw(sample.picture);
-          await this.bridge.presented(sample.picture.frame, g);
+        const picture = this.currentPicture(sample.picture);
+        if (picture) {
+          this.parkedFrame = picture.frame;
+          this.parkedPicture = picture;
+          this.draw(picture);
+          await this.bridge.presented(picture.frame, g);
         } else if (!sample.playing) break;
         else await this.wait();
       }
@@ -197,12 +204,18 @@ export class PreviewController {
   replace(doc: ViewerDocument, parked?: Picture) {
     if (parked && (parked.revision !== doc.revision || parked.frame >= doc.snapshot.duration))
       throw new Error('Cannot install parked picture from another document');
-    this.stop(); this.revision = doc.revision; this.duration = doc.snapshot.duration;
+    this.stop(); this.revision = this.pictureRevision = doc.revision; this.duration = doc.snapshot.duration;
     this.parkedFrame = parked?.frame;
     this.parkedPicture = parked;
     this.acceptedPicture = undefined;
     this.showingTentative = false;
     if (parked && !this.disposed) this.draw(parked);
+  }
+
+  advanceMetadata(revision: number) {
+    this.revision = revision;
+    this.parkedPicture = this.currentPicture(this.parkedPicture);
+    this.acceptedPicture = this.currentPicture(this.acceptedPicture);
   }
 
   dispose() {

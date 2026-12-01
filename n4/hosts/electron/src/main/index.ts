@@ -45,8 +45,11 @@ async function openProject(project: string, {
   const projectPath = resolve(project);
   // A film is a composition folder. A single JSON fixture opens for viewing only.
   const isDirectory = statSync(projectPath, { throwIfNoEntry: false })?.isDirectory() ?? false;
-  const directory = !isDirectory && basename(projectPath) === 'composition.n4' ? dirname(projectPath) : projectPath;
-  const existingFilm = directory !== projectPath || existsSync(join(projectPath, 'composition.n4'));
+  const directory = !isDirectory && basename(projectPath) === 'composition.timeline' ? dirname(projectPath) : projectPath;
+  const existingFilm = directory !== projectPath || existsSync(join(projectPath, 'composition.timeline'));
+  if (!existingFilm && (isDirectory ? existsSync(join(directory, 'composition.n4')) : basename(projectPath) === 'composition.n4')) {
+    throw new Error('This development film uses the retired composition.n4 filename. Rename its root and nested indexes to composition.timeline.');
+  }
   const createFilm = intent !== 'recent' && isDirectory && !existingFilm &&
     readdirSync(projectPath).every(name => name === '.DS_Store' || name === '.git');
   if (intent === 'create' && !createFilm) throw new Error('Choose an empty folder for the new project.');

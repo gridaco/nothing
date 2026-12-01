@@ -30,7 +30,7 @@ just editor examples/product-demo --frame=112
 | Open the camera window more slowly | [ask.xml](ask.xml), the `<mask>` of `Camera` | Move the second key of all five tracks from frame 12 to 20. Compare **frame 8**. |
 | Land the notification later | [remind.xml](remind.xml), `Notification` | Its `span` starts at local frame 20 and its rise takes 12 frames. Change the span to `26 80` and compare film **frame 158**. |
 | Change the message | [remind.xml](remind.xml), the `Message` text | The text wraps inside its 436 px box. A third line needs a taller `Card`. |
-| Hold the first shot longer | [composition.n4](composition.n4) | Lengthen `ask` and start `remind` where it ends. |
+| Hold the first shot longer | [composition.timeline](composition.timeline) | Lengthen `ask` and start `remind` where it ends. |
 
 ## Where the motion comes from
 

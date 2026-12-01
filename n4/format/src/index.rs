@@ -1,8 +1,13 @@
 //! Read and write composition index syntax.
 use anyhow::{Context, Result, bail, ensure};
 
+mod markers;
+pub use markers::{
+    Marker, MarkerSite, MarkerSpan, MarkerTime, edit_marker, read_markers, rewrite_marker,
+};
+
 /// The fixed name of a composition index.
-pub const INDEX: &str = "composition.n4";
+pub const INDEX: &str = "composition.timeline";
 
 /// A row names what it places by a path relative to its index: `survey`,
 /// `../shared/logo`. Each segment is a plain name or `..`. A name whose last
@@ -14,7 +19,7 @@ pub fn reference(value: &str) -> Result<bool> {
         // A slip such as `intro.xml` must not turn artwork into footage.
         let extension = leaf_name(value).rsplit('.').next().unwrap_or_default();
         ensure!(
-            !["xml", "json", "n4"].contains(&extension.to_ascii_lowercase().as_str()),
+            !["xml", "json", "timeline", "n4"].contains(&extension.to_ascii_lowercase().as_str()),
             "invalid name {value:?}; artwork, a detail and a composition are named without an extension"
         );
         ensure!(
@@ -173,6 +178,12 @@ pub struct IndexLine<'a> {
     pub code: &'a str,
 }
 
+impl IndexLine<'_> {
+    pub fn is_marker(self) -> bool {
+        markers::is_marker(self.code)
+    }
+}
+
 pub fn lines(source: &str) -> impl Iterator<Item = IndexLine<'_>> {
     source
         .split_inclusive('\n')
@@ -182,7 +193,12 @@ pub fn lines(source: &str) -> impl Iterator<Item = IndexLine<'_>> {
                 number: index + 1,
                 offset: *offset,
                 raw,
-                code: code_of(raw).trim_end(),
+                code: if markers::is_marker(raw) {
+                    markers::code_of(raw)
+                } else {
+                    code_of(raw)
+                }
+                .trim_end(),
             };
             *offset += raw.len();
             Some(line)
@@ -328,7 +344,8 @@ pub struct TrackPlacement<'a> {
     pub cuts: Vec<Placement<'a>>,
 }
 
-/// Read the placement section of an index and check its local track structure.
+/// Read the placement section and check its local track structure. Read the
+/// editorial marker lines separately with [read_markers].
 pub fn placements<'a>(
     code: impl Iterator<Item = IndexLine<'a>>,
 ) -> Result<(Vec<TrackPlacement<'a>>, u32)> {
@@ -336,13 +353,20 @@ pub fn placements<'a>(
     // Where the last row on each track ends. One track holds one thing at a time.
     let mut ends: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
     let (mut length, mut previous_start) = (0, 0);
+    let mut follows_placement = false;
     for line in code {
+        if line.is_marker() {
+            if line.code.starts_with("marker") {
+                follows_placement = false;
+            }
+            continue;
+        }
         let number = line.number;
         let row = placement(number, line.code).with_context(|| format!("line {number}"))?;
         if row.track == "CAM" {
             let shot = rows
                 .last_mut()
-                .filter(|shot| row.depth == 1 && shot.kind == Lane::Picture);
+                .filter(|shot| follows_placement && row.depth == 1 && shot.kind == Lane::Picture);
             let shot = shot.with_context(|| {
                 format!("line {number}: a camera cut is indented under its V1 row")
             })?;
@@ -389,6 +413,7 @@ pub fn placements<'a>(
             kind,
             cuts: vec![],
         });
+        follows_placement = true;
     }
     ensure!(length > 0, "a composition needs at least one row");
     Ok((rows, length))

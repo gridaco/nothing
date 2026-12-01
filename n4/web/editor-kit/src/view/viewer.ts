@@ -5,6 +5,8 @@ import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Hit, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
 import { mountTimeline, type OwnSlide } from './timeline.ts';
+import type { MountMarkerDetails } from './timeline-markers.ts';
+export type { MarkerDetails, MountMarkerDetails } from './timeline-markers.ts';
 import { mountEditorHud } from './editor-hud.ts';
 import { mountMarquee } from './marquee.ts';
 import { PreviewViewport } from './viewport.ts';
@@ -65,6 +67,7 @@ export interface ViewerOptions {
   /** A canvas that covers the same pane. The outline is drawn on it in screen pixels. */
   hud?: HTMLCanvasElement;
   timeline: HTMLElement;
+  mountMarkerDetails?: MountMarkerDetails;
   frame?: number;
   onPicture?: (frame: number, playing: boolean, document: ViewerDocument) => void;
   onPlayback?: (playing: boolean) => void;
@@ -113,9 +116,18 @@ type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'viewportInput' | 'nudgeSelection' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
-    'removeKey' | 'setEasing' | 'placeMedia' | 'remove' |
+    'removeKey' | 'setEasing' | 'placeMedia' | 'remove' | 'addMarker' | 'setMarker' |
     'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit'
 }>;
+
+function mayReplacePreview(request: ViewerEditorCommand, state: EditorState) {
+  switch (request.op) {
+    case 'remove': return (request.targets ?? state.selections).some(target => target.kind !== 'marker');
+    case 'undo': return state.undoReplacesPreview ?? state.canUndo;
+    case 'redo': return state.redoReplacesPreview ?? state.canRedo;
+    default: return false;
+  }
+}
 
 let viewportPointerSequence = 0;
 
@@ -124,6 +136,7 @@ function mountDocument(
   startingEditor?: EditorState, unsubscribe?: () => void,
 ) {
   let doc = initial;
+  let pictureRevision = initial.revision;
   let editor = startingEditor;
   let publishedEditor: EditorState | undefined;
   let playing = false;
@@ -256,6 +269,12 @@ function mountDocument(
       setTrackEnabled(scope, track, enabled) {
         void runEditor(revision => ({op: 'setTrackEnabled', revision, scope, track, enabled}), true).catch(options.onError);
       },
+      addMarker(scope, occurrence, span, label) {
+        return runEditor(revision => ({op: 'addMarker', revision, scope, occurrence, span, label}));
+      },
+      setMarker(marker, span, label) {
+        return runEditor(revision => ({op: 'setMarker', revision, file: marker.file, markerId: marker.id, span, label}));
+      },
       beginPlacementMove(occurrence, edge, mode) {
         slide.waiting = undefined;
         slide.path = slide.origin = occurrence;
@@ -312,15 +331,19 @@ function mountDocument(
       if (!reload.busy && !editing && !disposed) options.onError(error);
     },
   });
-  const media = ({ waveforms, revision }: ViewerDocument) => ({
+  const media = ({ waveforms, sessionId }: ViewerDocument) => ({
     waveforms,
     thumbnail: async (placement: Placement, frame: number) => {
+      const requested = doc.revision;
+      const first = pictureRevision;
       const picture = await bridge.thumbnail(frame, 0, placement.path);
-      return picture?.revision === revision ? imageData(picture) : null;
+      const last = first === pictureRevision ? doc.revision : requested;
+      return picture && sessionId === doc.sessionId &&
+        first <= picture.revision && picture.revision <= last ? imageData(picture) : null;
     },
   });
   timeline.editing = options.editing ?? magneticEditing;
-  const view = mountTimeline(options.timeline, timeline, media(doc));
+  const view = mountTimeline(options.timeline, timeline, media(doc), options.onError, options.mountMarkerDetails);
 
   let hudSubject: { state: EditorState; key: string | undefined; selected: boolean } | undefined;
   function refreshHud() {
@@ -351,14 +374,16 @@ function mountDocument(
     });
   }
 
-  function acceptState(state: EditorState, installed = false, finalValues?: TransformPropertyValues[]) {
+  function acceptState(state: EditorState, { installed = false, keepPlayhead = false, finalValues }: {
+    installed?: boolean; keepPlayhead?: boolean; finalValues?: TransformPropertyValues[];
+  } = {}) {
     if (publishedEditor?.sessionId === state.sessionId && publishedEditor.hudVersion >= state.hudVersion) return;
     editor = state;
     publishedEditor = state;
     acceptViewportState?.(state, installed);
     acceptTextView(state, installed);
     if (!lead.grab) showCursor(state.textEdit ? 'text' : handleCursor(state.handle));
-    timeline.setEditorState(state);
+    timeline.setEditorState(state, { keepPlayhead });
     options.onEditorState?.(state);
     refreshHud();
     // A layer has other values after an edit, and another layer has its own.
@@ -662,8 +687,9 @@ function mountDocument(
       hud?.clear();
     }
     doc = accepted;
+    pictureRevision = doc.revision;
     viewport.setPicture(doc.size);
-    if (state) acceptState(state, true, finalValues);
+    if (state) acceptState(state, { installed: true, finalValues });
     layout();
     view.setMedia(media(doc), transition?.timeline, carried, own);
     if (!state && deferredSeek === undefined && timeline.cursor !== parked.frame) deferredSeek = timeline.cursor;
@@ -683,7 +709,8 @@ function mountDocument(
         timeline.setEditorState(editor);
         return;
       }
-      if (changesPicture) {
+      const replacesPreview = changesPicture || mayReplacePreview(request, editor);
+      if (replacesPreview) {
         editing = true;
         updateBusy();
       }
@@ -700,21 +727,39 @@ function mountDocument(
         if ('error' in reply) {
           if (request.op === 'nudgeSelection' && reply.error.code === 'notTransformable') return;
           if (request.op === 'beginTextEdit' && reply.error.code === 'notEditable') return;
-          if (reply.error.code === 'diskConflict') {
+          if (reply.error.code === 'diskConflict' || reply.error.code === 'stepLost') {
             const current = await bridge.editor({op: 'getState'});
-            if (!disposed && 'result' in current) acceptState(current.result);
+            if (!disposed && 'result' in current) {
+              acceptState(current.result, { keepPlayhead: reply.error.code === 'stepLost' });
+            }
           }
           throw new Error(reply.error.message);
         }
         const state = 'state' in reply.result ? reply.result.state : reply.result;
         const finalValues = 'transformValues' in reply.result ? reply.result.transformValues : undefined;
         if (reply.transition) installDocument(reply.transition, state, request.op !== 'reload', finalValues);
-        else acceptState(state);
+        else if (reply.metadata) {
+          const { change, ...accepted } = reply.metadata;
+          doc = accepted;
+          preview.advanceMetadata(doc.revision);
+          if (displayedRevision !== undefined) {
+            displayedRevision = doc.revision;
+            options.preview.dataset.revision = String(doc.revision);
+          }
+          timeline.updateMetadata(doc.snapshot);
+          // The marker reply carries the frame when it ran. Presentation still owns the playhead.
+          acceptState(state, { installed: true, keepPlayhead: true });
+          options.onRefresh?.(doc, change);
+        } else {
+          const keepPlayhead = request.op === 'addMarker' || request.op === 'setMarker' ||
+            request.op === 'undo' || request.op === 'redo';
+          acceptState(state, { keepPlayhead });
+        }
         if ('feedback' in reply.result && reply.result.feedback) options.onEditorFeedback?.(reply.result.feedback);
         const notice = 'notice' in reply.result ? reply.result.notice : undefined;
         if (notice) (options.onNotice ?? (text => options.onError(new Error(text))))(notice);
       } finally {
-        if (changesPicture && !disposed) {
+        if (replacesPreview && !disposed) {
           editing = false;
           updateBusy();
         }
@@ -1355,11 +1400,10 @@ function mountDocument(
     }
     if (!removable() || reload.busy || editing || slide.path !== undefined || lead.grab) return Promise.resolve();
     const choice = alternate ? timeline.editing.removeAlternate : timeline.editing.remove;
-    if (playing) preview.pause();
     return runEditor(revision => {
       const targets = editor?.selections.filter(target => target.kind !== 'track') ?? [];
       return targets.length ? {op: 'remove', revision, targets, ...choice} : undefined;
-    }, true);
+    });
   }
 
   /**
@@ -1702,10 +1746,10 @@ function mountDocument(
     /** Read accepted edit and view state without changing the film or selection. */
     inspect: editor ? inspectView() : undefined,
     editor: editor && {
-      undo: () => runEditor(revision => ({op: 'undo', revision}), true),
+      undo: () => runEditor(revision => ({op: 'undo', revision})),
       /** What Delete does. `alternate` is what Shift-Delete does. */
       remove: removeSelected,
-      redo: () => runEditor(revision => ({op: 'redo', revision}), true),
+      redo: () => runEditor(revision => ({op: 'redo', revision})),
       // A save writes the artwork a drop created, which can then be placed again.
       save: () => runEditor(revision => ({op: 'save', revision})).then(mediaChanged),
     },

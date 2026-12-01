@@ -17,7 +17,7 @@ cpSync(join(root, 'examples/signal-atlas'), project, { recursive: true });
 if (size !== '960x540') {
   // Placed composition indexes must agree with the parent picture profile.
   for (const name of readdirSync(project, { recursive: true })) {
-    if (basename(name) !== 'composition.n4') continue;
+    if (basename(name) !== 'composition.timeline') continue;
     const index = join(project, name);
     const original = readFileSync(index, 'utf8');
     assert.ok(original.startsWith('composition fps 24/1 size 960x540\n'));

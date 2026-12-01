@@ -111,9 +111,160 @@ impl Drop for Client {
 }
 
 #[test]
+fn editor_cli_authors_and_projects_markers_through_shared_timeline_uses() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("composition.timeline");
+    let child = dir.path().join("act/composition.timeline");
+    fs::create_dir(dir.path().join("act"))?;
+    let parent = "composition fps 24/1 size 64x36\n[0,8) V1 act in 4\n[8,16) V1 act\n";
+    fs::write(&root, parent)?;
+    fs::write(&child, "composition fps 24/1 size 64x36\n[0,16) V1 plate\n")?;
+    fs::write(
+        dir.path().join("act/plate.xml"),
+        r##"<sequence background="#234567"/>"##,
+    )?;
+    let mut client = Client::open(&root)?;
+    let add = client.run(json!({
+        "op":"addMarker", "revision":0, "scope":"V1:act@0", "markerId":"dialogue",
+        "span":{"kind":"range", "start":{"kind":"frames","frame":2}, "end":{"kind":"frames","frame":6}},
+        "label":"Check dialogue"
+    }))?;
+    assert_eq!(
+        add["change"]["damage"],
+        json!({"picture":{"kind":"none"},"audio":{"kind":"none"}})
+    );
+    assert_eq!(add["state"]["selection"]["id"], "dialogue");
+    assert_eq!(fs::read_to_string(&root)?, parent);
+    assert!(
+        fs::read_to_string(&child)?.contains("marker dialogue range [2f,6f) \"Check dialogue\"")
+    );
+    let projected = add["state"]["markers"]
+        .as_array()
+        .context("projected markers")?;
+    assert_eq!(projected.len(), 2);
+    assert_eq!(
+        (projected[0]["start"].as_f64(), projected[0]["end"].as_f64()),
+        (Some(0.), Some(2.))
+    );
+    assert_eq!(
+        (projected[1]["start"].as_f64(), projected[1]["end"].as_f64()),
+        (Some(10.), Some(14.))
+    );
+    let edited = client.run(json!({
+        "op":"setMarker", "revision":1, "file":"act/composition.timeline", "markerId":"dialogue",
+        "span":{"kind":"point","at":{"kind":"seconds","numerator":1,"denominator":4}}, "label":"Cue"
+    }))?;
+    let projected = edited["state"]["markers"]
+        .as_array()
+        .context("projected point markers")?;
+    assert_eq!(
+        projected
+            .iter()
+            .map(|cue| cue["start"].as_f64())
+            .collect::<Vec<_>>(),
+        [Some(2.), Some(14.)]
+    );
+    let removed = client.run(json!({"op":"remove","revision":2}))?;
+    assert!(removed["state"]["markers"].is_null());
+    let undone = client.run(json!({"op":"undo","revision":3}))?;
+    assert_eq!(undone["state"]["selection"]["id"], "dialogue");
+    let redone = client.run(json!({"op":"redo","revision":4}))?;
+    assert!(redone["state"]["markers"].is_null());
+
+    let placed = client.run(json!({
+        "op":"addMarker", "revision":5, "scope":"root", "occurrence":"V1:act@0", "markerId":"first-use",
+        "span":{"kind":"point","at":{"kind":"frames","frame":5}}
+    }))?;
+    let marker = &placed["state"]["markers"][0];
+    assert_eq!(marker["start"].as_f64(), Some(1.));
+    assert_eq!(marker["clip"], "V1:act@0");
+    assert!(fs::read_to_string(&root)?.contains("\n  marker first-use at 5f"));
+
+    let file = fs::read_to_string(&root)?;
+    fs::write(&root, format!("{file}marker outside at 3f \"From file\"\n"))?;
+    assert_eq!(client.next()?["event"], "stateChanged");
+    let current = client.state()?;
+    let undo = client.run(json!({"op":"undo", "revision":current["revision"]}))?;
+    assert_eq!(undo["state"]["markers"][0]["id"], "outside");
+    assert!(!fs::read_to_string(&root)?.contains("first-use"));
+    let redo = client.run(json!({"op":"redo", "revision":undo["state"]["revision"]}))?;
+    assert_eq!(redo["state"]["selection"]["id"], "first-use");
+    assert!(fs::read_to_string(&root)?.contains("marker outside at 3f \"From file\""));
+    client.close()?;
+    let mut reopened = Client::open(&root)?;
+    let state = reopened.state()?;
+    assert_eq!(
+        state["markers"]
+            .as_array()
+            .context("persisted markers")?
+            .len(),
+        2
+    );
+    assert_eq!(state["markers"][0]["id"], "first-use");
+    reopened.close()
+}
+
+#[test]
+fn editor_cli_does_not_restore_a_marker_to_a_replacement_source() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().join("composition.timeline");
+    let header = "composition fps 24/1 size 64x36\n";
+    for (folder, color) in [("original", "#234567"), ("replacement", "#fedcba")] {
+        fs::create_dir(dir.path().join(folder))?;
+        fs::write(
+            dir.path().join(folder).join("plate.xml"),
+            format!(r#"<sequence background="{color}"/>"#),
+        )?;
+    }
+    fs::write(
+        &root,
+        format!("{header}[0,8) V1 original/plate\n  marker cue at 2f\n"),
+    )?;
+    let mut client = Client::open(&root)?;
+    client.run(json!({
+        "op":"remove", "revision":0, "targets":[
+            {"kind":"marker", "file":"composition.timeline", "id":"cue"}
+        ]
+    }))?;
+
+    // An unrelated ruler cue and a tail trim keep the source occurrence.
+    let updated =
+        format!("{header}marker outside at 1f\n[0,10) V1 original/plate  # Keep this trim\n");
+    fs::write(&root, &updated)?;
+    assert_eq!(client.next()?["event"], "stateChanged");
+    let current = client.state()?;
+    let undone = client.run(json!({"op":"undo", "revision":current["revision"]}))?;
+    assert_eq!(
+        fs::read_to_string(&root)?,
+        format!("{updated}  marker cue at 2f\n")
+    );
+    client.run(json!({"op":"redo", "revision":undone["state"]["revision"]}))?;
+
+    // The old leaf-based occurrence address still exists after a source swap.
+    let replacement = updated.replace("original/plate", "replacement/plate");
+    fs::write(&root, &replacement)?;
+    assert_eq!(client.next()?["event"], "stateChanged");
+    let current = client.state()?;
+    assert_eq!(current["canUndo"], true);
+    let undo = client.request(json!({"op":"undo", "revision":current["revision"]}))?;
+    assert_eq!(undo["error"]["code"], "stepLost");
+    assert!(
+        undo["error"]["message"]
+            .as_str()
+            .context("lost marker step message")?
+            .contains("different source")
+    );
+    assert_eq!(fs::read_to_string(&root)?, replacement);
+    let after = client.state()?;
+    assert_eq!(after["canUndo"], false);
+    assert!(after["hudVersion"].as_u64() > current["hudVersion"].as_u64());
+    client.close()
+}
+
+#[test]
 fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
     let directory = tempfile::tempdir()?;
-    let master = directory.path().join("composition.n4");
+    let master = directory.path().join("composition.timeline");
     let folder = directory.path().to_path_buf();
     let original = concat!(
         "composition fps 24/1 size 64x36\r\n",
@@ -126,7 +277,7 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
     // The section is a composition of its own, which places files of the film.
     fs::create_dir_all(folder.join("section"))?;
     fs::write(
-        folder.join("section/composition.n4"),
+        folder.join("section/composition.timeline"),
         "composition fps 24/1 size 64x36\r\n[0,4) V1 ../plate\r\n[0,4) V2 ../nested\r\n",
     )?;
     for (name, color) in [
@@ -174,7 +325,7 @@ fn editor_cli_picks_and_persists_root_track_visibility() -> Result<()> {
     let placement = client.run(json!({
         "op":"select", "revision":revision, "target":{"kind":"placement","occurrence":"V2:badge@0"}
     }))?;
-    assert_eq!(placement["selectionSource"]["file"], "composition.n4");
+    assert_eq!(placement["selectionSource"]["file"], "composition.timeline");
     let picked = client.run(json!({
         "op":"selectAt", "revision":revision, "frame":2, "point":[10,8]
     }))?;
@@ -366,7 +517,7 @@ const VIEWPORT_BADGE: &str =
 
 fn viewport_film() -> Result<tempfile::TempDir> {
     let folder = tempfile::tempdir()?;
-    fs::write(folder.path().join("composition.n4"), VIEWPORT_INDEX)?;
+    fs::write(folder.path().join("composition.timeline"), VIEWPORT_INDEX)?;
     fs::write(folder.path().join("card.xml"), VIEWPORT_CARD)?;
     Ok(folder)
 }
@@ -506,7 +657,7 @@ fn a_media_drop_restores_selection_on_both_sides_of_history() -> Result<()> {
     let film = viewport_film()?;
     fs::write(film.path().join("badge.xml"), VIEWPORT_BADGE)?;
     let mut client = Client::open(film.path())?;
-    let master = film.path().join("composition.n4");
+    let master = film.path().join("composition.timeline");
     let initial = client.state()?;
     let revision = &initial["revision"];
     let card = json!({"kind":"placement", "occurrence":"V1:card@0"});
@@ -530,7 +681,7 @@ fn a_media_drop_restores_selection_on_both_sides_of_history() -> Result<()> {
 fn selection_history_cannot_retarget_a_replacement_after_external_reload() -> Result<()> {
     let film = viewport_film()?;
     fs::write(
-        film.path().join("composition.n4"),
+        film.path().join("composition.timeline"),
         format!("{VIEWPORT_INDEX}[0,6) V2 badge\n"),
     )?;
     let badge = film.path().join("badge.xml");
@@ -845,7 +996,7 @@ fn editor_cli_edits_cjk_copy_with_a_private_picture_and_one_undo() -> Result<()>
 "##;
     fs::write(&artwork, original)?;
     fs::write(
-        folder.path().join("composition.n4"),
+        folder.path().join("composition.timeline"),
         "composition fps 24/1 size 320x180\n[0,12) V1 card\n",
     )?;
     let font = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/fonts/N4Ime.generated.ttf");

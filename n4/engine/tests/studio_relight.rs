@@ -11,7 +11,7 @@ fn packaged_card_can_be_relit_while_its_textures_remain_resident() -> Result<()>
     fs::create_dir_all(root.path())?;
     fs::copy(source, root.path().join("card.usdz"))?;
     fs::write(
-        root.path().join("composition.n4"),
+        root.path().join("composition.timeline"),
         "composition fps 24/1 size 384x384\n[0,3) V1 card\n",
     )?;
     let path = root.path().join("card.xml");

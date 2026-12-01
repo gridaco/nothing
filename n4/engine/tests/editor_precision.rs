@@ -13,7 +13,7 @@ const ALIGNMENT_INK: [u8; 4] = [239, 68, 68, 255];
 fn selection() -> Result<(tempfile::TempDir, EditorSession)> {
     let folder = tempfile::tempdir()?;
     fs::write(
-        folder.path().join("composition.n4"),
+        folder.path().join("composition.timeline"),
         "composition fps 24/1 size 384x216\n[0,24) V1 card\n",
     )?;
     fs::write(

@@ -8,7 +8,7 @@ fn material_parameters_follow_the_local_layer_clock_on_random_seek() -> Result<(
     let dir = tempfile::tempdir()?;
     fs::create_dir_all(dir.path())?;
     fs::write(
-        dir.path().join("composition.n4"),
+        dir.path().join("composition.timeline"),
         "composition fps 30/1 size 32x32\n[0,10) V1 optics\n",
     )?;
     fs::write(

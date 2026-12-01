@@ -1,5 +1,7 @@
 # RFC 0011 — One kind of composition, placed by reference
 
+The examples and migration record below use the original `composition.n4` spelling. The current filename and conversion instructions are in the [composition index specification](../../format/spec/project-format.md).
+
 **Status** — Accepted November 30, 2026 with the recommended defaults below, and implemented. All six steps of the [migration](#migration) are done. The engine, the editor, the tools, the examples and the tests use composition folders, and the reader no longer opens the older layout. [Format](../../format/spec/project-format.md)
 
 A film is a directory an agent and a person both edit as text. This proposal makes every level of that directory follow one pattern. A **composition** is a folder with an index file. The index places artwork, media and other compositions on a clock of its own. The film is the composition you open. A composition placed inside another is the same kind of thing, read by the same rules.

@@ -1,4 +1,4 @@
-import type { EditorState, EditorTarget, PlacementDestination, PlacementEdge, RevisionChange, TrimMode } from '../client/types.ts';
+import type { EditorState, EditorTarget, MarkerSpan, PlacementDestination, PlacementEdge, RevisionChange, TimelineMarker, TrimMode } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 
 export { formatElapsedTime, timelineTicks } from './time.ts';
@@ -10,6 +10,7 @@ export interface Inspection {
   duration: number;
   fps: [number, number];
   placements: Placement[];
+  markerOccurrences?: TimelineMarker[];
   /** A placed composition is a definition too: it has a length and rows on its own clock. */
   definitions: Record<string, { file?: string; layers: Layer[]; duration?: number; rows?: Placement[] }>;
 }
@@ -43,6 +44,8 @@ export interface TimelineEditorActions {
   select(target: EditorTarget | EditorTarget[]): void;
   enterScope(scope: string): void;
   setTrackEnabled(scope: string, track: string, enabled: boolean): void;
+  addMarker?(scope: string, occurrence: string | undefined, span: MarkerSpan, label?: string): Promise<void>;
+  setMarker?(marker: TimelineMarker, span: MarkerSpan, label?: string): Promise<void>;
   /**
    * Slide a V2 or A1 placement to a start in its enclosing scope, move a V1 placement
    * among the shots, or with an edge, trim where a V2 or A1 placement ends.
@@ -274,7 +277,7 @@ function sameLayerRow(id: string, before: Layer[], after: Layer[], scope: FrameR
 
 /** Resolve a nested selection to the clip visible in the current timeline scope. */
 function clipUnderScope(target: EditorTarget | null, scope: string) {
-  if (!target || target.kind === 'track') return '';
+  if (!target || target.kind === 'track' || target.kind === 'marker') return '';
   const prefix = scope ? scope + '/' : '';
   if (!target.occurrence.startsWith(prefix)) return '';
   const end = target.occurrence.indexOf('/', prefix.length);
@@ -384,7 +387,7 @@ export class TimelineController {
   }
 
   /** Project the accepted native selection and track state into the viewport. */
-  setEditorState(state: EditorState) {
+  setEditorState(state: EditorState, { keepPlayhead = false } = {}) {
     const prior = this.editorState;
     if (prior?.sessionId === state.sessionId && prior.hudVersion > state.hudVersion) return;
     this.editorState = state;
@@ -395,7 +398,7 @@ export class TimelineController {
     if (scopeChanged) this.resetScope(scope);
     const frame = clamp(state.frame, 0, this.duration - 1);
     // While an edge is in the hand the playhead rides it locally.
-    const frameChanged = !this.drag && !this.trimming && this.cursor !== frame;
+    const frameChanged = !keepPlayhead && !this.drag && !this.trimming && this.cursor !== frame;
     if (frameChanged) this.cursor = frame;
     const selectionChanged = prior?.selections.length !== state.selections.length ||
       state.selections.some((target, index) => !sameEditorTarget(prior?.selections[index], target));
@@ -414,7 +417,7 @@ export class TimelineController {
         }
       }
       const target = state.selection;
-      if (target.kind !== 'track') {
+      if (target.kind === 'layer' || target.kind === 'placement') {
         const placement = this.placements.get(target.occurrence);
         if (placement && placement.project[0] < this.scopeRange()[1] &&
             placement.project[1] > this.scopeRange()[0] &&
@@ -430,7 +433,8 @@ export class TimelineController {
         return track.scope !== previous.scope || track.track !== previous.track ||
           track.editable !== previous.editable || track.enabled !== previous.enabled;
       });
-    if (scopeChanged || selectionChanged || tracksChanged || settled || heldKey !== this.heldKey) this.changed();
+    const markersChanged = prior?.revision !== state.revision && (prior?.markers?.length || state.markers?.length);
+    if (scopeChanged || selectionChanged || tracksChanged || markersChanged || settled || heldKey !== this.heldKey) this.changed();
     else if (frameChanged) this.changed(false);
     // The engine's range is the authority. A gesture it ended stops following the pointer.
     const move = this.move;
@@ -457,7 +461,7 @@ export class TimelineController {
   }
 
   /** The authored layer or clip named by an accepted point query or selection. */
-  describeTarget(target: Exclude<EditorTarget, { kind: 'track' }>) {
+  describeTarget(target: Extract<EditorTarget, { kind: 'layer' | 'placement' }>) {
     if (target.kind === 'layer') {
       const found = this.findLayer(target);
       if (found) return { ...target, name: found.layer.name || found.layer.kind, file: found.file };
@@ -594,6 +598,12 @@ export class TimelineController {
     this.snapshot.placements.forEach(collect);
   }
 
+  updateMetadata(snapshot: Inspection) {
+    this.snapshot = snapshot;
+    this.index();
+    this.changed();
+  }
+
   /** `moving` is the address of the placement being moved in the new snapshot. */
   replace(snapshot: Inspection, change?: RevisionChange, moving?: string) {
     if (this.move && moving !== undefined) this.move.current = moving;
@@ -714,6 +724,44 @@ export class TimelineController {
   /** The scope shown, as the editor names it. */
   get shownScope() {
     return this.scopePath || 'root';
+  }
+
+  get markers(): TimelineMarker[] {
+    return this.editorState ? this.editorState.markers ?? [] :
+      this.scopePath ? [] : this.snapshot.markerOccurrences ?? [];
+  }
+
+  get canEditMarkers() {
+    return !!this.editor?.addMarker;
+  }
+
+  get selectedMarker() {
+    const target = this.editorState?.selection;
+    return target?.kind === 'marker' ? target : undefined;
+  }
+
+  addMarkerAtPlayhead() {
+    const target = this.editorState?.selection;
+    const path = clipUnderScope(target ?? null, this.scopePath);
+    const placement = this.placements.get(path);
+    const [start, end] = this.scopeRange();
+    const frame = clamp(this.cursor, start, end - 1);
+    const clip = placement && placement.track !== 'CAM' &&
+      frame >= placement.project[0] && frame < placement.project[1] ? placement : undefined;
+    const localFrame = clip ? frame - clip.project[0] + (clip.in ?? 0) : frame - this.scopeZero;
+    this.clearClipClicks();
+    return this.editor?.addMarker?.(this.shownScope, clip?.path, {kind: 'point', at: {kind: 'frames', frame: localFrame}});
+  }
+
+  selectMarker(marker: TimelineMarker) {
+    this.clearClipClicks();
+    this.editor?.select(marker.projected ? [] : {kind: 'marker', file: marker.file, id: marker.id});
+    const [lo, hi] = this.scopeRange();
+    this.seek(clamp(Math.floor(marker.start), lo, hi - 1), 'exact');
+  }
+
+  setMarker(marker: TimelineMarker, span: MarkerSpan, label?: string) {
+    return this.editor?.setMarker?.(marker, span, label);
   }
 
   /** The film frame at which the clock of the scope shown reads zero. */

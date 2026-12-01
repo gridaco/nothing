@@ -289,7 +289,7 @@ mod tests {
         let folder = path.to_path_buf();
         fs::create_dir_all(&folder)?;
         fs::write(
-            path.join("composition.n4"),
+            path.join("composition.timeline"),
             concat!(
                 "composition fps 24/1 size 64x32\n",
                 "track V2 off\n",
@@ -300,7 +300,7 @@ mod tests {
         )?;
         fs::create_dir(path.join("nested"))?;
         fs::write(
-            path.join("nested/composition.n4"),
+            path.join("nested/composition.timeline"),
             "composition fps 24/1 size 64x32\n[0,4) V1 ../blue\n[0,4) V2 ../inner\n",
         )?;
         fs::write(

@@ -52,6 +52,30 @@ pub struct Controller {
 }
 
 impl Controller {
+    #[cfg(test)]
+    pub(crate) fn hold_worker_for_test(&self) -> Result<(mpsc::Sender<()>, mpsc::Receiver<()>)> {
+        self.transport
+            .as_ref()
+            .context("transport is not open")?
+            .hold_for_test()
+    }
+
+    pub(super) fn advance_metadata(&mut self, revision: u64) -> Result<()> {
+        self.transport
+            .as_mut()
+            .context("transport is not open")?
+            .advance_metadata(revision);
+        if let Some(picture) = &mut self.upcoming {
+            picture.trace.revision = revision;
+        }
+        Ok(())
+    }
+
+    pub(super) fn accepts_media_revision(&self, revision: u64) -> bool {
+        self.transport
+            .as_ref()
+            .is_some_and(|transport| transport.accepts_media_revision(revision))
+    }
     pub fn new(duration: u32, fps: FrameRate) -> Self {
         Self {
             duration,

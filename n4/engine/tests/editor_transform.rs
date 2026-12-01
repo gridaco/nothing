@@ -41,7 +41,7 @@ fn film() -> Result<Film> {
 
 fn film_saving(saving: Saving) -> Result<Film> {
     let folder = tempfile::tempdir()?;
-    fs::write(folder.path().join("composition.n4"), INDEX)?;
+    fs::write(folder.path().join("composition.timeline"), INDEX)?;
     let card = folder.path().join("card.xml");
     fs::write(&card, CARD)?;
     let session = EditorSession::open_saving(folder.path(), saving)?;
@@ -288,7 +288,7 @@ fn a_drag_moves_a_layer_and_writes_only_its_position() -> Result<()> {
 #[test]
 fn an_anchored_label_moves_its_follower_and_rejects_fractional_layout() -> Result<()> {
     let folder = tempfile::tempdir()?;
-    fs::write(folder.path().join("composition.n4"), INDEX)?;
+    fs::write(folder.path().join("composition.timeline"), INDEX)?;
     fs::copy(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/fonts/N4GridSans.generated.ttf"),
         folder.path().join("fixture.ttf"),

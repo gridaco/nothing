@@ -12,22 +12,22 @@ const FRAMES: [u32; 6] = [4, 42, 60, 86, 100, 140];
 fn atlas(edit: impl Fn(&str) -> String) -> Result<(TempDir, String)> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/signal-atlas");
     let temp = tempfile::tempdir()?;
-    let text = fs::read_to_string(source.join("composition.n4"))?.replace(
+    let text = fs::read_to_string(source.join("composition.timeline"))?.replace(
         "[0,128) A1 assets/pings.wav",
         "[0,96) A1 assets/pings.wav  # opening cue",
     );
     let text = edit(&text);
-    fs::write(temp.path().join("composition.n4"), &text)?;
+    fs::write(temp.path().join("composition.timeline"), &text)?;
     // Link the leaves and the assets. Copy the nested edit, which is a folder of its own.
     for entry in fs::read_dir(&source)? {
         let (path, name) = entry.map(|entry| (entry.path(), entry.file_name()))?;
-        if path.join("composition.n4").is_file() {
+        if path.join("composition.timeline").is_file() {
             fs::create_dir(temp.path().join(&name))?;
             fs::copy(
-                path.join("composition.n4"),
-                temp.path().join(&name).join("composition.n4"),
+                path.join("composition.timeline"),
+                temp.path().join(&name).join("composition.timeline"),
             )?;
-        } else if name != "composition.n4" {
+        } else if name != "composition.timeline" {
             symlink(path.canonicalize()?, temp.path().join(&name))?;
         }
     }
@@ -45,7 +45,7 @@ fn pictures(session: &mut EditorSession) -> Result<Vec<Arc<Vec<u8>>>> {
 fn fresh(edit: impl Fn(&str) -> String) -> Result<Vec<Arc<Vec<u8>>>> {
     let (project, _) = atlas(edit)?;
     pictures(&mut EditorSession::open(
-        &project.path().join("composition.n4"),
+        &project.path().join("composition.timeline"),
     )?)
 }
 
@@ -63,7 +63,7 @@ fn revision(session: &EditorSession) -> u64 {
 #[test]
 fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()> {
     let (project, original) = atlas(str::to_owned)?;
-    let master = project.path().join("composition.n4");
+    let master = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&master)?;
     session.dispatch(EditorCommand::Seek { frame: 42 })?;
     let before = pictures(&mut session)?;
@@ -215,7 +215,7 @@ fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()>
 #[test]
 fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> Result<()> {
     let (project, original) = atlas(str::to_owned)?;
-    let master = project.path().join("composition.n4");
+    let master = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&master)?;
     let before = pictures(&mut session)?;
 
@@ -305,7 +305,7 @@ fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> 
 #[test]
 fn an_external_write_during_a_drag_keeps_the_draft_and_the_way_back() -> Result<()> {
     let (project, original) = atlas(str::to_owned)?;
-    let master = project.path().join("composition.n4");
+    let master = project.path().join("composition.timeline");
     // A host that keeps a draft until Save. A session that writes as it goes
     // takes the change in instead.
     let mut session = EditorSession::open_saving(&master, Saving::Manual)?;
@@ -359,7 +359,7 @@ fn reordered(text: &str) -> String {
 fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_time() -> Result<()>
 {
     let (project, original) = atlas(str::to_owned)?;
-    let master = project.path().join("composition.n4");
+    let master = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&master)?;
     session.dispatch(EditorCommand::Seek { frame: 42 })?;
     let before = pictures(&mut session)?;
@@ -543,7 +543,7 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
 #[test]
 fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
     let (project, original) = atlas(str::to_owned)?;
-    let master = project.path().join("composition.n4");
+    let master = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&master)?;
     session.dispatch(EditorCommand::Seek { frame: 20 })?;
     let before = pictures(&mut session)?;
@@ -680,7 +680,7 @@ fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
 fn a_sound_cannot_be_trimmed_past_the_end_of_its_source() -> Result<()> {
     // The reprise reads the last 64 frames of an eight-second source.
     let (project, _) = atlas(str::to_owned)?;
-    let mut session = EditorSession::open(&project.path().join("composition.n4"))?;
+    let mut session = EditorSession::open(&project.path().join("composition.timeline"))?;
     session.dispatch(EditorCommand::MovePlacement {
         revision: 0,
         occurrence: "A1:pings.wav@128".into(),
@@ -724,7 +724,7 @@ fn frame(session: &mut EditorSession, frame: u32) -> Result<Arc<Vec<u8>>> {
 #[test]
 fn a_front_trim_keeps_what_remains_on_its_film_frames() -> Result<()> {
     let (project, original) = atlas(str::to_owned)?;
-    let index = project.path().join("composition.n4");
+    let index = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&index)?;
     let before = pictures(&mut session)?;
     let began = session.dispatch(EditorCommand::BeginPlacementMove {
@@ -784,7 +784,7 @@ fn a_front_trim_keeps_what_remains_on_its_film_frames() -> Result<()> {
 #[test]
 fn a_roll_moves_one_cut_and_a_shot_trims_into_a_gap() -> Result<()> {
     let (project, original) = atlas(str::to_owned)?;
-    let index = project.path().join("composition.n4");
+    let index = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&index)?;
     let before = pictures(&mut session)?;
     let (was_66, was_150) = (frame(&mut session, 66)?, frame(&mut session, 150)?);
@@ -860,7 +860,7 @@ fn a_roll_moves_one_cut_and_a_shot_trims_into_a_gap() -> Result<()> {
 #[test]
 fn one_edge_takes_a_plain_trim_a_ripple_or_a_roll_as_the_host_asks() -> Result<()> {
     let (project, original) = atlas(str::to_owned)?;
-    let index = project.path().join("composition.n4");
+    let index = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&index)?;
     let before = pictures(&mut session)?;
     let begin = |session: &mut EditorSession, mode| {

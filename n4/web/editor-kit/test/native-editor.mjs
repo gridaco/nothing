@@ -9,11 +9,63 @@ import { NativeSession } from '@n4/host-kit/client';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const bin = process.env.N4_HOST_BIN || join(root, 'target/debug/n4-host');
 
+test('marker commits deliver metadata without preview work and compose with artwork and trim', {timeout: 30_000}, async t => {
+  const project = await mkdtemp(join(tmpdir(), 'n4-native-markers-'));
+  const index = join(project, 'composition.timeline');
+  await writeFile(index, 'composition fps 24/1 size 64x36\n[0,12) V1 plate\n');
+  await writeFile(join(project, 'plate.xml'),
+    '<sequence background="#000000"><rect x="8" y="8" width="12" height="10" fill="#00ff00"/></sequence>');
+  t.after(() => rm(project, {recursive: true, force: true}));
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  try {
+    const parked = await session.seek(2, 1);
+    const before = await session.stats();
+    const point = frame => ({kind: 'point', at: {kind: 'frames', frame}});
+    for (const command of [
+      {op: 'addMarker', markerId: 'cue', scope: 'root', span: point(2)},
+      {op: 'setMarker', markerId: 'cue', file: 'composition.timeline', span: point(3)},
+      {op: 'remove'},
+      {op: 'undo'},
+      {op: 'redo'},
+    ]) {
+      const revision = session.document.revision;
+      const reply = await session.editor({...command, revision});
+      assert.equal(reply.error, undefined);
+      assert.equal(reply.transition, undefined);
+      assert.equal(reply.metadata.revision, revision + 1);
+      assert.equal(reply.result.state.undoReplacesPreview, false);
+      assert.equal(reply.result.state.redoReplacesPreview, false);
+    }
+    const after = await session.stats();
+    assert.deepEqual(after.frames, before.frames);
+    assert.equal(after.audioPreparations, before.audioPreparations);
+    assert.doesNotMatch(await readFile(index, 'utf8'), /marker cue/);
+    const cached = await session.seek(2, 2);
+    assert.equal(cached.revision, 5);
+    assert.deepEqual(cached.rgba, parked.rgba);
+
+    const begin = await session.editor({op: 'beginTransform', revision: 5, frame: 2, point: [12, 12]});
+    const {gesture} = begin.result.transform;
+    await session.editor({op: 'updateTransform', revision: 5, point: [28, 12]});
+    const tentative = await session.editorPreview(5, 2, gesture, 0);
+    assert.equal(tentative.revision, 5);
+    const transformed = await session.editor({op: 'finishTransform', revision: 5, point: [28, 12]});
+    assert.equal(transformed.transition.parked.revision, 6);
+    assert.equal(transformed.result.state.undoReplacesPreview, true);
+    const trim = await session.editor({op: 'movePlacement', revision: 6, occurrence: 'V1:plate@0',
+      mode: 'trim', edge: 'end', end: 10});
+    assert.equal(trim.transition.parked.revision, 7);
+    assert.equal(session.document.snapshot.duration, 10);
+  } finally {
+    await session.close();
+  }
+});
+
 test('the sidecar sends tentative pixels independently of a saved transform', { timeout: 30_000 }, async t => {
   const project = await mkdtemp(join(tmpdir(), 'n4-native-transform-'));
   const artwork = join(project, 'badge.xml');
   const original = '<sequence background="#000000"><rect x="8" y="8" width="12" height="10" fill="#00ff00"/></sequence>';
-  await writeFile(join(project, 'composition.n4'), 'composition fps 24/1 size 64x36\n[0,12) V1 badge\n');
+  await writeFile(join(project, 'composition.timeline'), 'composition fps 24/1 size 64x36\n[0,12) V1 badge\n');
   await writeFile(artwork, original);
   t.after(() => rm(project, { recursive: true, force: true }));
   const session = await NativeSession.open(bin, project, undefined, { editor: true });
@@ -62,7 +114,7 @@ test('the sidecar sends tentative pixels independently of a saved transform', { 
 
 test('the editable sidecar shares parked picture, native HUD, and saved track state', { timeout: 30_000 }, async t => {
   const project = await mkdtemp(join(tmpdir(), 'n4-native-editor-'));
-  const master = join(project, 'composition.n4');
+  const master = join(project, 'composition.timeline');
   const original = 'composition fps 24/1 size 64x36\n[0,12) V1 plate\n[0,7) V2 badge\n';
   await writeFile(master, original);
   await writeFile(join(project, 'plate.xml'),
@@ -173,7 +225,7 @@ test('the editable sidecar shares parked picture, native HUD, and saved track st
 
 test('a placement slide installs each position, leaves one undo step and saves one row', { timeout: 30_000 }, async t => {
   const project = await mkdtemp(join(tmpdir(), 'n4-native-slide-'));
-  const master = join(project, 'composition.n4');
+  const master = join(project, 'composition.timeline');
   const original = 'composition fps 24/1 size 64x36\n[0,12) V1 plate\n[0,4) V2 badge  # cue\n[8,12) V2 badge\n';
   await writeFile(master, original);
   await writeFile(join(project, 'plate.xml'), '<sequence background="#000000"/>');
@@ -230,7 +282,7 @@ test('a placement slide installs each position, leaves one undo step and saves o
 
 test('a shot reorder trades places as one undo step and leaves the overlay in film time', { timeout: 30_000 }, async t => {
   const project = await mkdtemp(join(tmpdir(), 'n4-native-reorder-'));
-  const master = join(project, 'composition.n4');
+  const master = join(project, 'composition.timeline');
   const original = 'composition fps 24/1 size 64x36\n[0,4) V1 red\n[2,6) V2 badge\n[4,12) V1 blue\n';
   await writeFile(master, original);
   await writeFile(join(project, 'red.xml'), '<sequence background="#ff0000"/>');
@@ -281,7 +333,7 @@ test('a shot reorder trades places as one undo step and leaves the overlay in fi
 
 test('a tail trim parks on the edge frame, is one undo step and saves one row', { timeout: 30_000 }, async t => {
   const project = await mkdtemp(join(tmpdir(), 'n4-native-trim-'));
-  const master = join(project, 'composition.n4');
+  const master = join(project, 'composition.timeline');
   const original = 'composition fps 24/1 size 64x36\n[0,12) V1 plate\n[0,8) V2 badge  # cue\n';
   await writeFile(master, original);
   await writeFile(join(project, 'plate.xml'), '<sequence background="#000000"/>');

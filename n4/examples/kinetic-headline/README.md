@@ -28,7 +28,7 @@ just editor examples/kinetic-headline --frame=70
 | Change the numeral to `12` | [version.xml](version.xml), the `Major` text | At **frames 10 and 40** the dot and the `.0` sit after the wider numeral. Nothing else was moved. |
 | Slow the colour pass | [promise.xml](promise.xml), `Middle line` | Move each `end` track's second key six frames later. The letters at **frame 70** are fewer and the pass lasts longer. |
 | Bring a letter in earlier | [wordmark.xml](wordmark.xml), the `e` animator | Its key at frame 14 is when the letter appears, counted from the start of the `Name` text. The `Sticker · leaf` layer holds its place until then. |
-| Recut the shots | [composition.n4](composition.n4) | Each row is one shot. Shorten `call` and the two shots after it start sooner once their rows are moved. |
+| Recut the shots | [composition.timeline](composition.timeline) | Each row is one shot. Shorten `call` and the two shots after it start sooner once their rows are moved. |
 
 The three lines of the promise are three text layers, because each moves on its own. The words inside a line stay together in one paragraph.
 

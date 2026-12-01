@@ -164,7 +164,7 @@ mod tests {
         let dir = temp.path();
         fs::create_dir_all(dir)?;
         fs::write(
-            dir.join("composition.n4"),
+            dir.join("composition.timeline"),
             "composition fps 24/1 size 128x80\n[0,4) V1 shot\n",
         )?;
         fs::write(
@@ -248,7 +248,7 @@ def Material "Finish" {
         assert_eq!(prior.rgba, picture(&accepted, 2)?.rgba);
         texture(&plate, [189, 32, 48])?;
         fs::write(
-            dir.join("composition.n4"),
+            dir.join("composition.timeline"),
             "composition fps 24/1 size 128x80\n[0,4) V1 shot\n[0,4) A1 broken\n",
         )?;
         fs::write(

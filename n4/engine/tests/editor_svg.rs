@@ -72,7 +72,7 @@ fn svg_holes_pick_through_and_rejected_assets_keep_the_accepted_pixels() -> Resu
     let folder = fixture.path().to_path_buf();
     fs::create_dir_all(&folder)?;
     fs::write(
-        fixture.path().join("composition.n4"),
+        fixture.path().join("composition.timeline"),
         "composition fps 24/1 size 64x36\n[0,8) V1 plate\n[0,8) V2 ring\n",
     )?;
     fs::write(

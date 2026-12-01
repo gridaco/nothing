@@ -50,6 +50,32 @@ const doc: Inspection = {
   },
 };
 
+test('quick marker uses the selected clip only while the playhead is inside it', async () => {
+  const snapshot = structuredClone(doc);
+  snapshot.placements[0].in = 8;
+  const target = {kind: 'placement', occurrence: snapshot.placements[0].path} as const;
+  const state: EditorState = {
+    sessionId: 'session', revision: 1, hudVersion: 1, frame: 12, scope: 'root',
+    selection: target, selections: [target], selectionSource: null, hud: null, marquee: null, hover: null,
+    placementMove: null, transform: null, handle: null, tracks: [],
+    dirty: false, conflict: false, canUndo: false, canRedo: false,
+  };
+  const requests: unknown[] = [];
+  const timeline = new TimelineController(snapshot, () => {}, undefined, {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+    async addMarker(...request) { requests.push(request); },
+  });
+  timeline.setEditorState(state);
+  await timeline.addMarkerAtPlayhead();
+  timeline.setPlaybackFrame(50);
+  await timeline.addMarkerAtPlayhead();
+  assert.deepEqual(requests, [
+    ['root', target.occurrence, {kind: 'point', at: {kind: 'frames', frame: 20}}],
+    ['root', undefined, {kind: 'point', at: {kind: 'frames', frame: 50}}],
+  ]);
+});
+
 test('projects the native pick and track state through the timeline without accepting local edits', () => {
   const snapshot = structuredClone(doc);
   const card = snapshot.definitions.card.layers[0];

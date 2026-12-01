@@ -40,7 +40,7 @@ function setArtwork(background, color) {
     '-frames:v', '1', '-threads', '1', '-update', '1', plate);
 }
 
-writeFileSync(join(project, 'composition.n4'),
+writeFileSync(join(project, 'composition.timeline'),
   `composition fps 24000/1001 size ${width}x${height}\n[0,${frames}) V1 picture\n[0,${frames}) A1 tone\n`);
 writeFileSync(join(project, 'tone.json'), JSON.stringify({ source: 'tone.wav', source_in_sample: 0 }));
 function setTone(frequency) {

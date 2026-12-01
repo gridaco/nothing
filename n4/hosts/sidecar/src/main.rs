@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use n4_engine::{
     Frame, RevisionChange,
-    editor::{EditorCommand, EditorError, EditorSession, Saving},
+    editor::{EditorCommand, EditorError, EditorSession, EditorTransition, Saving},
     host::{ThumbnailTicket, Viewer},
     init_project,
     project_watch::ProjectWatch,
@@ -277,11 +277,15 @@ impl Service {
     }
 
     fn include_inspection(&self, fields: &mut Value) {
+        self.include_document(fields);
+        fields["waveforms"] = json!(self.session.viewer().waveforms());
+    }
+
+    fn include_document(&self, fields: &mut Value) {
         fields["protocol"] = json!(6);
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
         fields["snapshot"] = json!(self.session.viewer().inspection);
-        fields["waveforms"] = json!(self.session.viewer().waveforms());
         fields["size"] = json!(self.session.viewer().snapshot.document.project.size);
         if matches!(self.session, Session::Editable(_)) {
             fields["editable"] = json!(true);
@@ -373,11 +377,17 @@ impl Service {
             bail!("the native session is read-only");
         };
         let response = editor.dispatch_with_picture(command)?;
-        let mut metadata = if let Some((picture, change)) = response.transition {
-            self.reopen_after_export = false;
-            self.finish_transition(id, picture, change)?
-        } else {
-            json!({})
+        let mut metadata = match response.transition {
+            Some(EditorTransition::Picture(picture, change)) => {
+                self.reopen_after_export = false;
+                self.finish_transition(id, picture, change)?
+            }
+            Some(EditorTransition::Metadata(change)) => {
+                let mut fields = json!({"change": change, "metadataOnly": true, "bytes": 0});
+                self.include_document(&mut fields);
+                fields
+            }
+            None => json!({}),
         };
         metadata["result"] = response.result;
         reply(id, metadata)
@@ -474,11 +484,27 @@ impl Service {
     fn command(&mut self, req: Request) -> Result<bool> {
         self.refresh_export();
         let id = req.id;
+        // Export status and cancellation address the session's job even if the document advances.
         if let Some(expected) = req.revision
-            && !matches!(req.command, Command::EditorPreview { .. })
+            && !matches!(
+                req.command,
+                Command::EditorPreview { .. } | Command::ExportStatus | Command::CancelExport
+            )
         {
+            let viewer = self.session.viewer();
+            let media = matches!(
+                req.command,
+                Command::Seek { .. }
+                    | Command::Play { .. }
+                    | Command::Next { .. }
+                    | Command::Pause { .. }
+                    | Command::Presented { .. }
+                    | Command::Thumbnail { .. }
+                    | Command::Media { .. }
+            );
             ensure!(
-                expected == self.session.viewer().snapshot.revision,
+                expected == viewer.snapshot.revision
+                    || (media && viewer.accepts_media_revision(expected)),
                 "stale revision"
             );
         }

@@ -9,7 +9,7 @@ function projectPath(path: string): string | undefined {
   if (!isAbsolute(path)) return;
   try {
     const directory = realpathSync(path);
-    if (statSync(join(directory, 'composition.n4'), { throwIfNoEntry: false })?.isFile()) {
+    if (statSync(join(directory, 'composition.timeline'), { throwIfNoEntry: false })?.isFile()) {
       return directory;
     }
   } catch {

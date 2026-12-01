@@ -59,12 +59,12 @@ impl<D, S> History<D, S> {
         self.redo.retain(|step| matches!(step, Step::Document(..)));
     }
 
-    pub fn available(&self, direction: Direction) -> bool {
-        !match direction {
+    pub fn peek(&self, direction: Direction) -> Option<&Step<D, S>> {
+        match direction {
             Direction::Undo => &self.undo,
             Direction::Redo => &self.redo,
         }
-        .is_empty()
+        .last()
     }
 
     fn stack(&mut self, direction: Direction) -> &mut Vec<Step<D, S>> {
@@ -152,6 +152,6 @@ mod tests {
             history.take(Direction::Redo),
             Some(Step::Document("delete", _))
         ));
-        assert!(!history.available(Direction::Redo));
+        assert!(history.peek(Direction::Redo).is_none());
     }
 }

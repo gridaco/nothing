@@ -4,6 +4,7 @@ import type { TimelineChange } from '../client/types.ts';
 import { planThumbnails, thumbnailKey } from '../timeline/thumbnails.ts';
 import { timelineTicks } from '../timeline/time.ts';
 import { waveLevel } from '../timeline/wave.ts';
+import { mountMarkers, type MountMarkerDetails } from './timeline-markers.ts';
 import { createTimelineControls } from './timeline-controls.ts';
 import { ThumbnailCache } from './thumbnail-cache.ts';
 import { mountMarquee } from './marquee.ts';
@@ -70,6 +71,8 @@ export function mountTimeline(
   mount: HTMLElement,
   controller: TimelineController,
   initial: TimelineMedia = {},
+  onError: (error: unknown) => void = console.error,
+  mountMarkerDetails?: MountMarkerDetails,
 ) {
   const controls = createTimelineControls(controller);
   const { root, plot, canvas, handle } = controls;
@@ -98,6 +101,7 @@ export function mountTimeline(
   const band = mountMarquee(plot);
   const abort = new AbortController();
   const signal = abort.signal;
+  const markers = mountMarkers(root, plot, controller, signal, onError, mountMarkerDetails);
 
   function invalidate() {
     if (active && !raf) raf = requestAnimationFrame(draw);
@@ -191,7 +195,7 @@ export function mountTimeline(
       const x = controller.frameToX(tick.frame);
       g.fillStyle = palette.tick;
       g.fillRect(x, bodyTop - 7, 1, 7);
-      text(tick.label, x + 4, bodyTop - 12, palette.tickText);
+      text(tick.label, x + 4, bodyTop - 8, palette.tickText);
     }
     // Round shared tile edges in bitmap space so fractional positions cannot leave seams.
     const snapX = (x: number) => gutter + Math.round((x - gutter) * scaleX) / scaleX;
@@ -413,6 +417,7 @@ export function mountTimeline(
   root.addEventListener('pointercancel', cancel, { signal });
   root.addEventListener('lostpointercapture', cancel, { signal });
   root.addEventListener('keydown', (e) => {
+    if (markers.keyboard(e)) return;
     if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
     if (controller.keyboard(e.key)) e.preventDefault();
   }, { signal });
@@ -434,6 +439,7 @@ export function mountTimeline(
     const layoutChanged = next !== layout;
     if (layoutChanged) {
       controls.layout(next);
+      markers.layout(next);
       layout = next;
     }
     if (layoutChanged || selection !== controller.selection) {

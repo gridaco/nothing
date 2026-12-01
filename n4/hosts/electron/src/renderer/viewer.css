@@ -6,6 +6,8 @@
 @import "@n4/host-kit/properties.css";
 @source "./index.html";
 @source "./index.ts";
+@source "./marker-details.tsx";
+@source "./ui";
 @source "../assistant/index.html";
 @source "../assistant/elements";
 @source "../export/index.html";

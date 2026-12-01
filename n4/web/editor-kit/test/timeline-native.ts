@@ -83,9 +83,9 @@ test('clips drag inside a whole use of a composition and not inside a windowed o
     cpSync(join(root, 'examples/signal-atlas'), project, { recursive: true });
 
     // Give the analysis an overlay, and place it a second time as a window of its middle.
-    writeFileSync(join(project, 'analysis/composition.n4'),
+    writeFileSync(join(project, 'analysis/composition.timeline'),
       'composition fps 24/1 size 960x540\n[0,64) V1 ../sounding\n[8,40) V2 ../transmission\n');
-    writeFileSync(join(project, 'composition.n4'), 'composition fps 24/1 size 960x540\n' +
+    writeFileSync(join(project, 'composition.timeline'), 'composition fps 24/1 size 960x540\n' +
       '[0,64) V1 survey\n[0,56) V2 transmission\n[0,128) A1 assets/pings.wav\n[64,128) V1 analysis\n' +
       '[128,152) V1 analysis in 4\n[128,192) A1 assets/pings.wav in 128\n[152,192) V1 survey\n');
     const snapshot: Inspection = JSON.parse(execFileSync(

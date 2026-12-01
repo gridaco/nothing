@@ -287,6 +287,42 @@ impl ThumbnailTicket {
 }
 
 impl Viewer {
+    pub fn accepts_media_revision(&self, revision: u64) -> bool {
+        self.controller.accepts_media_revision(revision)
+    }
+
+    pub(crate) fn accept_metadata(
+        &mut self,
+        document: crate::project::MarkerDocument,
+        inputs: ProjectInputs,
+    ) -> Result<RevisionChange> {
+        use crate::{OutputDamage, ProjectDamage, TimelineChange};
+        let mut change = RevisionChange::after(
+            self.snapshot.revision,
+            ProjectDamage {
+                picture: OutputDamage::None,
+                audio: OutputDamage::None,
+            },
+        )?;
+        change.timeline = TimelineChange::Known {
+            occurrences: vec![],
+            thumbnails: vec![],
+        };
+        let document = document.into_document();
+        let inspection = document.inspection()?;
+        inputs.check()?;
+        self.controller.advance_metadata(change.to_revision)?;
+        self.snapshot = Arc::new(ProjectSnapshot {
+            document,
+            inputs,
+            revision: change.to_revision,
+            raster_assets: Arc::clone(&self.snapshot.raster_assets),
+            text_layouts: Arc::clone(&self.snapshot.text_layouts),
+            audio_preparations: Arc::clone(&self.snapshot.audio_preparations),
+        });
+        self.inspection = inspection;
+        Ok(change)
+    }
     /// The peaks of each sound placement of the accepted revision, by its
     /// address, from 0 to 255 across the frames the placement plays.
     pub fn waveforms(&self) -> std::collections::BTreeMap<&str, &[u8]> {
@@ -616,7 +652,7 @@ mod tests {
         let folder = project.to_path_buf();
         fs::create_dir_all(&folder)?;
         fs::write(
-            project.join("composition.n4"),
+            project.join("composition.timeline"),
             "composition fps 24/1 size 32x16\n[0,8) V1 plate\n[0,8) V2 tag\n",
         )?;
         let card = folder.join("tag.xml");
@@ -653,7 +689,7 @@ mod tests {
         let temp = tempfile::tempdir()?;
         let folder = temp.path();
         fs::write(
-            folder.join("composition.n4"),
+            folder.join("composition.timeline"),
             "composition fps 24/1 size 32x16\n[0,8) V1 plate\n[0,4) V2 mark\n",
         )?;
         fs::write(

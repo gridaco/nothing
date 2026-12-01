@@ -41,7 +41,7 @@ function runScenario() {
       : firstFilm;
   if (createsFilm || cancel) mkdirSync(film);
   if (cancel) writeFileSync(join(film, '.DS_Store'), 'Finder metadata');
-  const index = join(film, 'composition.n4');
+  const index = join(film, 'composition.timeline');
   const priorIndex = createsFilm || cancel ? undefined : readFileSync(index);
   const profile = join(root, home ? 'home-profile' : `${scenario}-profile`);
   mkdirSync(profile, { recursive: true });
@@ -133,7 +133,7 @@ function runScenario() {
       action = 'open';
       pickedFolder = join(root, 'invalid film');
       mkdirSync(pickedFolder);
-      writeFileSync(join(pickedFolder, 'composition.n4'), 'This is not a composition.');
+      writeFileSync(join(pickedFolder, 'composition.timeline'), 'This is not a composition.');
       openingInvalid = true;
       await run(`${open}.click()`);
       const error = "document.querySelector('[data-role=home-error]')";
@@ -169,7 +169,7 @@ function runScenario() {
       reopen: [],
     }[scenario]);
     if (createsFilm) {
-      for (const file of ['composition.n4', 'main.xml', 'AGENTS.md', 'llms.txt', 'alpha.txt', '.agents/skills/n4-film/SKILL.md']) {
+      for (const file of ['composition.timeline', 'main.xml', 'AGENTS.md', 'llms.txt', 'alpha.txt', '.agents/skills/n4-film/SKILL.md']) {
         assert.ok(readFileSync(join(film, file)).length, `${file} should be initialized`);
       }
     } else {

@@ -1034,7 +1034,7 @@ mod tests {
         let folder = fixture.path().to_path_buf();
         fs::create_dir_all(&folder)?;
         fs::write(
-            fixture.path().join("composition.n4"),
+            fixture.path().join("composition.timeline"),
             "composition fps 24/1 size 32x24\n[0,12) V1 shot\n",
         )?;
         let source = fixture.path().join("mask.svg");
@@ -1085,7 +1085,7 @@ mod tests {
         let fixture = tempfile::tempdir()?;
         fs::create_dir_all(fixture.path())?;
         fs::write(
-            fixture.path().join("composition.n4"),
+            fixture.path().join("composition.timeline"),
             "composition fps 24/1 size 64x48\n[0,12) V1 shot\n[12,24) V1 shot\n",
         )?;
         fs::write(

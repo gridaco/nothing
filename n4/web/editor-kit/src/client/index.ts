@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
   EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudView, MediaPicture, Picture,
-  PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
+  MetadataDocument, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
 import { continuesSession } from './live-reload.ts';
@@ -57,6 +57,8 @@ function document(fields: Json): ViewerDocument {
   if (fields.protocol !== 6 || typeof fields.sessionId !== 'string' || !fields.sessionId || !Array.isArray(size) || size.length !== 2 ||
       !object(snapshot) || !Array.isArray(snapshot.fps) || snapshot.fps.length !== 2 ||
       !Array.isArray(snapshot.placements) || !snapshot.placements.every(placement) || !object(snapshot.definitions) ||
+      (snapshot.markerOccurrences !== undefined &&
+        !(Array.isArray(snapshot.markerOccurrences) && snapshot.markerOccurrences.every(timelineMarker))) ||
       !Object.values(snapshot.definitions).every(d => object(d) && Array.isArray(d.layers) && d.layers.every(layer)) ||
       typeof snapshot.name !== 'string' || !object(waveforms) ||
       !Object.values(waveforms).every(peaks => Array.isArray(peaks) && peaks.every(v => Number.isFinite(v))))
@@ -153,7 +155,25 @@ function editorTarget(value: unknown): value is EditorTarget {
   return object(value) &&
     (value.kind === 'layer' && layerRef(value) ||
      value.kind === 'placement' && typeof value.occurrence === 'string' ||
-     value.kind === 'track' && typeof value.scope === 'string' && typeof value.track === 'string');
+     value.kind === 'track' && typeof value.scope === 'string' && typeof value.track === 'string' ||
+     value.kind === 'marker' && typeof value.file === 'string' && typeof value.id === 'string');
+}
+
+function markerTime(value: unknown): boolean {
+  return object(value) && (value.kind === 'frames' && Number.isSafeInteger(value.frame) && Number(value.frame) >= 0 ||
+    value.kind === 'seconds' && Number.isSafeInteger(value.numerator) && Number(value.numerator) >= 0 &&
+    Number.isSafeInteger(value.denominator) && Number(value.denominator) > 0);
+}
+
+function timelineMarker(value: unknown): boolean {
+  return object(value) && typeof value.id === 'string' && typeof value.file === 'string' &&
+    typeof value.occurrence === 'string' && typeof value.scope === 'string' && typeof value.projected === 'boolean' &&
+    typeof value.visible === 'boolean' &&
+    (value.clip == null || typeof value.clip === 'string') && (value.label == null || typeof value.label === 'string') &&
+    Number.isFinite(value.start) && typeof value.exactStart === 'string' &&
+    (value.end == null || Number.isFinite(value.end) && typeof value.exactEnd === 'string') &&
+    object(value.span) && (value.span.kind === 'point' && markerTime(value.span.at) ||
+      value.span.kind === 'range' && markerTime(value.span.start) && markerTime(value.span.end));
 }
 
 function marqueeBounds(value: unknown, [width, height]: ViewerDocument['size']): boolean {
@@ -172,6 +192,9 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
         typeof track.scope === 'string' && typeof track.track === 'string' &&
         typeof track.enabled === 'boolean' && typeof track.editable === 'boolean'))
     return false;
+  if ((value.undoReplacesPreview !== undefined && typeof value.undoReplacesPreview !== 'boolean') ||
+      (value.redoReplacesPreview !== undefined && typeof value.redoReplacesPreview !== 'boolean')) return false;
+  if (value.markers !== undefined && !(Array.isArray(value.markers) && value.markers.every(timelineMarker))) return false;
   const { selection, selections, selectionSource, hud, marquee, hover, placementMove } = value;
   if (placementMove !== null && !(object(placementMove) && typeof placementMove.occurrence === 'string' &&
       ['slide', 'reorder', 'trim', 'ripple', 'roll'].includes(String(placementMove.kind)) &&
@@ -228,11 +251,13 @@ function landing(value: unknown) {
 }
 
 function validateEditorResult(
-  command: EditorCommand, result: unknown, doc: ViewerDocument, transition?: ReopenedDocument,
+  command: EditorCommand, result: unknown, doc: ViewerDocument, transition?: MetadataDocument,
 ) {
   if (!object(result)) throw new Error('Invalid native editor reply');
   let valid;
   switch (command.op) {
+    case 'addMarker':
+    case 'setMarker':
     case 'setTrackEnabled':
     case 'movePlacement':
     case 'updatePlacementMove':
@@ -507,6 +532,20 @@ export class NativeSession implements ViewerBridge {
     return { ...accepted, parked, change };
   }
 
+  private metadataTransition(reply: Reply, previous: ViewerDocument): MetadataDocument {
+    const accepted = document({ ...reply.fields, waveforms: previous.waveforms });
+    const change = reply.fields.change;
+    if (reply.rgba || previous.editable !== accepted.editable ||
+        !isRevisionChange(change, accepted.snapshot) || !continuesSession(previous, accepted, change) ||
+        accepted.size.some((value, i) => value !== previous.size[i]) ||
+        accepted.snapshot.fps.some((value, i) => value !== previous.snapshot.fps[i]) ||
+        accepted.snapshot.duration !== previous.snapshot.duration ||
+        change.damage.picture.kind !== 'none' || change.damage.audio.kind !== 'none' ||
+        change.timeline.kind !== 'known' || change.timeline.occurrences.length || change.timeline.thumbnails.length)
+      throw new Error('Invalid metadata-only revision');
+    return { ...accepted, change };
+  }
+
   async reopen(frame?: number) {
     const previous = this.document;
     const { parked, change, ...accepted } = this.transition(await this.request('reopen', { frame }), previous);
@@ -520,14 +559,16 @@ export class NativeSession implements ViewerBridge {
     try {
       // Read the current state while a commit reply might still be in transit.
       const reply = await this.request('editor', command.op === 'getState' ? { command, revision: undefined } : { command });
-      const transition = reply.fields.change === undefined ? undefined : this.transition(reply, previous);
+      const metadata = reply.fields.metadataOnly === true ? this.metadataTransition(reply, previous) : undefined;
+      const transition = metadata || reply.fields.change === undefined ? undefined : this.transition(reply, previous);
       if (reply.rgba && !transition) throw new Error('Unexpected picture in native editor reply');
-      validateEditorResult(command, reply.fields.result, transition ?? this.document, transition);
-      if (transition) {
-        const { parked: _, change: __, ...accepted } = transition;
+      const revision = transition ?? metadata;
+      validateEditorResult(command, reply.fields.result, revision ?? this.document, revision);
+      if (revision) {
+        const { parked: _, change: __, ...accepted } = { parked: undefined, ...revision };
         this.document = accepted;
       }
-      return { result: reply.fields.result as EditorResult<C>, ...(transition && { transition }) };
+      return { result: reply.fields.result as EditorResult<C>, ...(transition && { transition }), ...(metadata && { metadata }) };
     } catch (error) {
       if (error instanceof EditorRequestError) return { error: error.detail };
       throw error;

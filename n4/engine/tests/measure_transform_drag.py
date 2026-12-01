@@ -54,7 +54,7 @@ def generated_film(folder, long):
         for shot in range(1, ROWS_PER_HOUR):
             start = shot * 60
             rows.append(f"[{start},{start + 60}) V1 inactive-{shot % 40}")
-    (folder / "composition.n4").write_text("\n".join(rows) + "\n")
+    (folder / "composition.timeline").write_text("\n".join(rows) + "\n")
     return Workload(
         folder.name, folder, "card.xml", {"occurrence": "V1:card@0", "layers": [0]},
         (200, 200), len(rows) - 1,

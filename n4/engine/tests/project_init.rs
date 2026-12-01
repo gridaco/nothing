@@ -2,8 +2,8 @@ use std::{fs, path::Path, process::Command};
 
 const FILES: &[(&str, &[u8])] = &[
     (
-        "composition.n4",
-        include_bytes!("../../templates/blank/composition.n4"),
+        "composition.timeline",
+        include_bytes!("../../templates/blank/composition.timeline"),
     ),
     ("main.xml", include_bytes!("../../templates/blank/main.xml")),
     (
@@ -53,7 +53,9 @@ fn cli_creates_and_validates_an_offline_starter() {
 
     let repeat = Command::new(n4).arg("init").arg(&project).output().unwrap();
     assert!(!repeat.status.success(), "{repeat:?}");
-    assert!(String::from_utf8_lossy(&repeat.stderr).contains("composition.n4 already exists"));
+    assert!(
+        String::from_utf8_lossy(&repeat.stderr).contains("composition.timeline already exists")
+    );
     assert_starter(&project);
 }
 

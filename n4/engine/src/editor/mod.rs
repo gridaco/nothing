@@ -3,6 +3,7 @@ mod geometry;
 mod handles;
 mod history;
 pub mod hud;
+mod markers;
 mod media;
 mod properties;
 mod remove;
@@ -62,6 +63,10 @@ pub enum Target {
     Track {
         scope: String,
         track: String,
+    },
+    Marker {
+        file: PathBuf,
+        id: String,
     },
 }
 
@@ -174,6 +179,21 @@ pub enum EditorCommand {
         scope: String,
         track: String,
         enabled: bool,
+    },
+    AddMarker {
+        revision: u64,
+        scope: String,
+        occurrence: Option<String>,
+        marker_id: Option<String>,
+        span: n4_format::index::MarkerSpan,
+        label: Option<String>,
+    },
+    SetMarker {
+        revision: u64,
+        file: PathBuf,
+        marker_id: String,
+        span: n4_format::index::MarkerSpan,
+        label: Option<String>,
     },
     /// Move a placement in its enclosing scope as one edit. An overlay or a sound
     /// slides to `start`, on `track` or on the nearest free track of its kind. A
@@ -458,6 +478,8 @@ pub struct EditorState {
     /// What the pointer would hold of the selected layer where it last hovered.
     pub handle: Option<Handle>,
     pub tracks: Vec<TrackState>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<crate::inspect::MarkerOccurrence>,
     /// The working edit holds something its files do not. Where the session
     /// writes as it goes this is so only while a gesture is in the hand, or
     /// when a write failed.
@@ -471,6 +493,9 @@ pub struct EditorState {
     pub unsaved: Option<String>,
     pub can_undo: bool,
     pub can_redo: bool,
+    /// Replaying the next step requires a new parked preview.
+    pub undo_replaces_preview: bool,
+    pub redo_replaces_preview: bool,
 }
 
 /// The side of a placement a trim changes.
@@ -557,7 +582,12 @@ struct EditResult {
 
 pub struct EditorReply {
     pub result: Value,
-    pub transition: Option<(Frame, RevisionChange)>,
+    pub transition: Option<EditorTransition>,
+}
+
+pub enum EditorTransition {
+    Picture(Frame, RevisionChange),
+    Metadata(RevisionChange),
 }
 
 /// The text of every index and every detail of the film, by the path the
@@ -583,6 +613,13 @@ struct DocumentStep {
     /// For a change to layer values: the edits that take it back
     /// and make it again, on whatever its file has become.
     values: Option<properties::ValueTransaction>,
+    markers: Vec<markers::MarkerEdit>,
+}
+
+impl DocumentStep {
+    fn replaces_preview(&self) -> bool {
+        self.markers.is_empty()
+    }
 }
 
 /// Read the text of every index and detail a document was loaded from.
@@ -898,6 +935,9 @@ impl EditorSession {
             }
             _ => None,
         };
+        let undo = self.history.peek(Direction::Undo);
+        let redo = self.history.peek(Direction::Redo);
+        let replaces_preview = |step: Option<&Step<DocumentStep, Bookmark>>| matches!(step, Some(Step::Document(step, _)) if step.replaces_preview());
         EditorState {
             session_id: self.session_id.clone(),
             revision: self.viewer.snapshot.revision,
@@ -919,12 +959,15 @@ impl EditorSession {
             text_edit: self.text_edit.as_ref().map(text_edit::TextEdit::state),
             handle: self.handle.clone(),
             tracks: self.tracks(&self.scope),
+            markers: self.inspection().markers(&self.scope),
             dirty: self.dirty(),
             conflict: self.conflict,
             autosave: self.saving == Saving::Auto,
             unsaved: self.unsaved.clone(),
-            can_undo: self.history.available(Direction::Undo),
-            can_redo: self.history.available(Direction::Redo),
+            can_undo: undo.is_some(),
+            can_redo: redo.is_some(),
+            undo_replaces_preview: replaces_preview(undo),
+            redo_replaces_preview: replaces_preview(redo),
         }
     }
 
@@ -1204,6 +1247,7 @@ impl EditorSession {
             Target::Track { scope, track } => {
                 self.tracks(scope).iter().any(|lane| lane.track == *track)
             }
+            Target::Marker { file, id } => self.has_marker(file, id),
         }
     }
 
@@ -1460,6 +1504,12 @@ impl EditorSession {
                     layers: vec![],
                 });
             }
+            Target::Marker { file, .. } => {
+                return Some(SourceAddress {
+                    file: file.clone(),
+                    layers: vec![],
+                });
+            }
         };
         let definition = self
             .inspection()
@@ -1521,6 +1571,16 @@ impl EditorSession {
         }
     }
 
+    fn result_with_change(&self, picture: Option<Frame>, change: RevisionChange) -> EditResult {
+        if let Some(picture) = picture {
+            self.result(Some((picture, change)))
+        } else {
+            let mut result = self.result(None);
+            result.change = Some(change);
+            result
+        }
+    }
+
     /// Capture the accepted context when another edit interrupts a viewport press.
     fn edit_baseline(&mut self) -> (Draft, Bookmark) {
         self.reset_viewport_input();
@@ -1551,6 +1611,26 @@ impl EditorSession {
             DocumentStep {
                 files: Some(before),
                 values,
+                markers: vec![],
+            },
+            SelectionChange {
+                before: selection,
+                after: self.selection_bookmark(),
+            },
+        );
+    }
+
+    fn remember_markers(
+        &mut self,
+        before: Draft,
+        selection: Bookmark,
+        markers: Vec<markers::MarkerEdit>,
+    ) {
+        self.history.record_document(
+            DocumentStep {
+                files: Some(before),
+                values: None,
+                markers,
             },
             SelectionChange {
                 before: selection,
@@ -2029,6 +2109,7 @@ impl EditorSession {
                 Target::Layer { layer } => retarget(&mut layer.occurrence, renamed),
                 Target::Placement { occurrence } => retarget(occurrence, renamed),
                 Target::Track { scope, .. } => retarget(scope, renamed),
+                Target::Marker { .. } => {}
             }
         }
         retarget(&mut self.scope, renamed);
@@ -2102,7 +2183,7 @@ impl EditorSession {
         if !self.selections.iter().any(|selected| match selected {
             Target::Layer { layer } => within(&layer.occurrence),
             Target::Placement { occurrence } => within(occurrence),
-            Target::Track { .. } => false,
+            Target::Track { .. } | Target::Marker { .. } => false,
         }) {
             self.change_selection(vec![target]);
         }
@@ -2257,16 +2338,18 @@ impl EditorSession {
         };
         let draft = match (&document.files, &document.values) {
             (Some(files), _) => Arc::clone(files),
-            (None, Some(values)) => match values.undo(&self.working) {
-                Ok(draft) => draft,
-                // The step is gone: what it changed is no longer there.
-                Err(reason) => {
-                    return Err(EditorError::new(
-                        "stepLost",
-                        format!("this step cannot be made on the film as it is now: {reason}"),
-                    ));
+            (None, Some(values)) => values
+                .undo(&self.working)
+                .map_err(|reason| self.lost_history_step(reason))?,
+            (None, None) if !document.markers.is_empty() => {
+                let mut files = Drafts::clone(&self.working);
+                for marker in document.markers.iter().rev() {
+                    marker
+                        .apply_undo(&mut files)
+                        .map_err(|reason| self.lost_history_step(format!("{reason:#}")))?;
                 }
-            },
+                Arc::new(files)
+            }
             (None, None) => return Ok(self.result(None)),
         };
         let previous = Arc::clone(&self.working);
@@ -2275,8 +2358,15 @@ impl EditorSession {
             .as_ref()
             .and_then(|values| values.transform_sites());
         let transition = match sites {
-            Some(sites) => self.install_artwork_edit(draft, &sites),
-            None => self.install_edit(draft),
+            Some(sites) => self
+                .install_artwork_edit(draft, &sites)
+                .map(|(frame, change)| (Some(frame), change)),
+            None if !document.replaces_preview() => self
+                .install_marker_metadata(draft)
+                .map(|change| (None, change)),
+            None => self
+                .install_edit(draft)
+                .map(|(frame, change)| (Some(frame), change)),
         };
         let transition = match transition {
             Ok(transition) => transition,
@@ -2289,11 +2379,25 @@ impl EditorSession {
         let reverse = DocumentStep {
             files: document.files.is_some().then_some(previous),
             values: document.values.map(properties::ValueTransaction::reversed),
+            markers: document
+                .markers
+                .into_iter()
+                .rev()
+                .map(markers::MarkerEdit::reversed)
+                .collect(),
         };
         self.restore_selection(&selection.before);
         self.history
             .complete(direction, Step::Document(reverse, selection.reversed()));
-        Ok(self.result(Some(transition)))
+        Ok(self.result_with_change(transition.0, transition.1))
+    }
+
+    fn lost_history_step(&mut self, reason: String) -> EditorError {
+        self.hud_version += 1;
+        EditorError::new(
+            "stepLost",
+            format!("this step cannot be made on the film as it is now: {reason}"),
+        )
     }
 
     fn save(&mut self) -> Result<EditorState, EditorError> {
@@ -2454,7 +2558,7 @@ impl EditorSession {
                 step.files = None;
                 selection.before.rebind(self);
                 selection.after.rebind(self);
-                step.values.is_some()
+                step.values.is_some() || !step.markers.is_empty()
             }
         });
         self.history = history;
@@ -2577,11 +2681,14 @@ impl EditorSession {
     fn dispatch_command(
         &mut self,
         command: EditorCommand,
-        transition: &mut Option<(Frame, RevisionChange)>,
+        transition: &mut Option<EditorTransition>,
     ) -> Result<Value, EditorError> {
         let mut finish_edit = |edit: EditResult| {
             let result = encode(&edit)?;
-            *transition = edit.picture.zip(edit.change);
+            *transition = edit.change.map(|change| match edit.picture {
+                Some(picture) => EditorTransition::Picture(picture, change),
+                None => EditorTransition::Metadata(change),
+            });
             Ok(result)
         };
         match command {
@@ -2784,6 +2891,37 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
                 finish_edit(self.toggle_track(&scope, &track, enabled)?)
+            }
+            EditorCommand::AddMarker {
+                revision,
+                scope,
+                occurrence,
+                marker_id,
+                span,
+                label,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                self.no_transform()?;
+                finish_edit(self.add_marker(
+                    &scope,
+                    occurrence.as_deref(),
+                    marker_id,
+                    span,
+                    label,
+                )?)
+            }
+            EditorCommand::SetMarker {
+                revision,
+                file,
+                marker_id,
+                span,
+                label,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                self.no_transform()?;
+                finish_edit(self.set_marker(file, marker_id, span, label)?)
             }
             EditorCommand::MovePlacement {
                 revision,

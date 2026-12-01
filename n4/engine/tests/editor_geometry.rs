@@ -117,7 +117,7 @@ fn image_click_area_uses_the_accepted_size_regardless_of_pixel_alpha() -> Result
     };
     write_image(8)?;
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         "composition fps 30/1 size 40x30\n[0,4) V1 shot\n",
     )?;
     fs::write(
@@ -160,7 +160,7 @@ fn broken_webp_replacement_preserves_cold_frames_thumbnails_and_picking() -> Res
     let root = folder.path();
     fs::create_dir_all(root)?;
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         "composition fps 24/1 size 120x60\n[0,8) V1 shot\n",
     )?;
     fs::write(
@@ -229,7 +229,7 @@ fn rgb_grade_preserves_canvas_pick_area() -> Result<()> {
     let folder = root.to_path_buf();
     fs::create_dir_all(&folder)?;
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         "composition fps 30/1 size 40x30\n[0,4) V1 shot\n",
     )?;
     fs::write(
@@ -267,7 +267,7 @@ fn video_picks_follow_placement_time_and_exposed_footage_can_be_selected() -> Re
         root.join("plate.mkv"),
     )?;
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         "composition fps 30/1 size 64x36\n[0,8) V1 shot\n[1,7) V2 inset\n[8,12) V1 lifted\n",
     )?;
     fs::write(
@@ -373,7 +373,7 @@ fn isolated_ancestor_masks_clip_children_in_each_placement() -> Result<()> {
     let folder = fixture.path().to_path_buf();
     fs::create_dir_all(&folder)?;
     fs::write(
-        fixture.path().join("composition.n4"),
+        fixture.path().join("composition.timeline"),
         "composition fps 24/1 size 64x48\n[0,8) V1 shot\n[8,16) V1 shot\n",
     )?;
     fs::write(
@@ -472,7 +472,7 @@ fn type_on_uses_occupied_lines_and_text_anchors_follow_an_accepted_edit() -> Res
     let folder = fixture.path().to_path_buf();
     fs::create_dir_all(&folder)?;
     fs::write(
-        fixture.path().join("composition.n4"),
+        fixture.path().join("composition.timeline"),
         "composition fps 24/1 size 180x132\n[0,8) V1 shot\n",
     )?;
     fs::copy(

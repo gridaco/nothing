@@ -307,7 +307,7 @@ mod tests {
             .canonicalize()?;
         let (_, inputs) = ProjectInputs::load(&root)?;
         for relative in [
-            "composition.n4",
+            "composition.timeline",
             "instrument.xml",
             "assets/field.usdc",
             "assets/score.wav",
@@ -326,7 +326,7 @@ mod tests {
     {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        let entry = root.join("composition.n4");
+        let entry = root.join("composition.timeline");
         fs::write(&entry, "composition fps 30/1 size 64x36\n[0,5) V1 new\n")?;
         let failure = ProjectInputs::load(root).err().expect("missing detail");
         let inputs = failure.downcast_ref::<ProjectInputs>().unwrap();
@@ -388,7 +388,7 @@ mod tests {
         };
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        let entry = root.join("composition.n4");
+        let entry = root.join("composition.timeline");
         let write_index = |name: &str| {
             fs::write(
                 &entry,

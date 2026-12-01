@@ -19,7 +19,10 @@ fn film(rows: &str) -> Result<TempDir> {
     let dir = tempfile::tempdir()?;
     let folder = dir.path().to_path_buf();
     fs::create_dir_all(&folder)?;
-    fs::write(dir.path().join("composition.n4"), format!("{HEADER}{rows}"))?;
+    fs::write(
+        dir.path().join("composition.timeline"),
+        format!("{HEADER}{rows}"),
+    )?;
     fs::write(
         folder.join("plate.xml"),
         r##"<sequence background="#101010"/>"##,
@@ -45,7 +48,7 @@ fn film(rows: &str) -> Result<TempDir> {
 
 fn frames(rows: &str, range: std::ops::Range<u32>) -> Result<Vec<Arc<Vec<u8>>>> {
     let dir = film(rows)?;
-    let mut session = EditorSession::open(&dir.path().join("composition.n4"))?;
+    let mut session = EditorSession::open(&dir.path().join("composition.timeline"))?;
     range
         .map(|frame| Ok(session.render(0, frame)?.rgba))
         .collect()
@@ -135,7 +138,7 @@ fn a_sound_reads_on_from_its_detail_and_the_inspection_reports_each_in_point() -
 #[test]
 fn the_outline_of_a_layer_follows_the_in_point_of_its_placement() -> Result<()> {
     let dir = film("[0,12) V1 plate\n[5,10) V2 slider in 3\n[12,20) V1 shot in 4\n")?;
-    let mut session = EditorSession::open(&dir.path().join("composition.n4"))?;
+    let mut session = EditorSession::open(&dir.path().join("composition.timeline"))?;
     for (occurrence, frame) in [("V2:slider@5", 7), ("V1:shot@12", 14)] {
         let picture = session.render(0, frame)?;
         let green: Vec<[u32; 2]> = (0..36)

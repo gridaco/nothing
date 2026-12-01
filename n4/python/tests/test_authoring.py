@@ -20,7 +20,7 @@ class NativeAuthoringTests(unittest.TestCase):
 
     def lay_out(self):
         """Write the index. Return the folder of the details, their ids, and where a font path starts."""
-        (self.root / "composition.n4").write_text(
+        (self.root / "composition.timeline").write_text(
             "composition fps 30/1 size 640x360\n[0,60) V1 first\n[60,120) V1 second\n"
         )
         return self.root, ("first", "second"), self.root
@@ -123,8 +123,8 @@ class CompositionAuthoringTests(NativeAuthoringTests):
         header = "composition fps 30/1 size 640x360\n"
         act = self.root / "act"
         act.mkdir()
-        (self.root / "composition.n4").write_text(header + "[0,120) V1 act\n")
-        (act / "composition.n4").write_text(header + "[0,60) V1 first\n[60,120) V1 second\n")
+        (self.root / "composition.timeline").write_text(header + "[0,120) V1 act\n")
+        (act / "composition.timeline").write_text(header + "[0,60) V1 first\n[60,120) V1 second\n")
         # A detail is named by its path from the opened folder, and a path
         # inside it starts at its own folder.
         return act, ("act/first", "act/second"), act

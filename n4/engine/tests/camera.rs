@@ -19,7 +19,7 @@ fn setup(art: &str, rows: &str) -> Result<TempDir> {
     fs::write(seq.join("art.xml"), art)?;
     fs::write(seq.join("hud.xml"), HUD)?;
     fs::write(
-        dir.path().join("composition.n4"),
+        dir.path().join("composition.timeline"),
         format!("composition fps 30/1 size 64x32\n{rows}"),
     )?;
     Ok(dir)

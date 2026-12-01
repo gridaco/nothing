@@ -64,7 +64,7 @@ struct Film {
 fn film(index: &str) -> Result<Film> {
     let folder = tempfile::tempdir()?;
     let at = folder.path();
-    fs::write(at.join("composition.n4"), index)?;
+    fs::write(at.join("composition.timeline"), index)?;
     fs::write(at.join("card.xml"), CARD)?;
     fs::write(at.join("badge.xml"), BADGE)?;
     fs::create_dir(at.join("assets"))?;
@@ -136,7 +136,7 @@ fn a_lifted_clip_leaves_a_gap_and_everything_else_where_it_was() -> Result<()> {
     assert_eq!(removed["state"]["selection"], Value::Null);
     assert_eq!(removed["state"]["canUndo"], true);
     assert_eq!(
-        film.saved("composition.n4")?,
+        film.saved("composition.timeline")?,
         INDEX.replace("[24,48) V1 card\n", "")
     );
     film.reopens()?;
@@ -144,7 +144,7 @@ fn a_lifted_clip_leaves_a_gap_and_everything_else_where_it_was() -> Result<()> {
     assert_eq!(film.pixel(30, [300, 170])?, json!([0, 0, 0, 0xff]));
     assert_eq!(film.pixel(30, [12, 12])?, json!([0xff, 0xff, 0xff, 0xff]));
     film.send(json!({"op": "undo"}))?;
-    assert_eq!(film.saved("composition.n4")?, INDEX);
+    assert_eq!(film.saved("composition.timeline")?, INDEX);
 
     // An overlay and a sound go alone, whatever is asked for the film around them.
     film.remove(
@@ -153,7 +153,7 @@ fn a_lifted_clip_leaves_a_gap_and_everything_else_where_it_was() -> Result<()> {
         true,
     )?;
     assert_eq!(
-        film.saved("composition.n4")?,
+        film.saved("composition.timeline")?,
         INDEX
             .replace("[4,20) V2 badge  # starts under the opening card\n", "")
             .replace("[8,40) A1 assets/tone.wav\n", "")
@@ -168,7 +168,7 @@ fn a_closed_gap_moves_the_film_up_and_takes_what_is_attached_when_asked() -> Res
     let mut magnetic = film(INDEX)?;
     magnetic.remove(json!([clip("V1:card@0")]), true, true)?;
     assert_eq!(
-        magnetic.saved("composition.n4")?,
+        magnetic.saved("composition.timeline")?,
         concat!(
             "composition fps 24/1 size 320x180\n",
             "[0,24) V1 card\n",
@@ -180,14 +180,14 @@ fn a_closed_gap_moves_the_film_up_and_takes_what_is_attached_when_asked() -> Res
     assert_eq!(magnetic.session.inspection().duration, 48);
     // One undo brings back the shot, its cuts, its comment and what went with it.
     magnetic.send(json!({"op": "undo"}))?;
-    assert_eq!(magnetic.saved("composition.n4")?, INDEX);
+    assert_eq!(magnetic.saved("composition.timeline")?, INDEX);
 
     // As a ripple delete in Premiere and Resolve: the film closes up and nothing else is removed.
     // What started under the shot keeps its film frames.
     let mut tracks = film(INDEX)?;
     tracks.remove(json!([clip("V1:card@24")]), true, false)?;
     assert_eq!(
-        tracks.saved("composition.n4")?,
+        tracks.saved("composition.timeline")?,
         INDEX.replace(
             "[24,48) V1 card\n[30,44) V2 badge\n[48,72) V1 card\n",
             "[24,48) V1 card\n[30,44) V2 badge\n"
@@ -205,7 +205,7 @@ fn several_clips_go_in_one_step() -> Result<()> {
     let targets = json!([clip("V1:card@0"), clip("V2:badge@30"), clip("V1:card@48")]);
     film.remove(targets, true, false)?;
     assert_eq!(
-        film.saved("composition.n4")?,
+        film.saved("composition.timeline")?,
         concat!(
             "composition fps 24/1 size 320x180\n",
             "[0,24) V1 card\n",
@@ -216,7 +216,7 @@ fn several_clips_go_in_one_step() -> Result<()> {
     film.reopens()?;
     film.send(json!({"op": "undo"}))?;
     assert_eq!(film.session.state().can_undo, false);
-    assert_eq!(film.saved("composition.n4")?, INDEX);
+    assert_eq!(film.saved("composition.timeline")?, INDEX);
     Ok(())
 }
 
@@ -264,7 +264,7 @@ fn a_layer_leaves_its_artwork_in_every_use() -> Result<()> {
             ""
         )
     );
-    assert_eq!(film.saved("composition.n4")?, INDEX);
+    assert_eq!(film.saved("composition.timeline")?, INDEX);
     film.reopens()?;
     film.send(json!({"op": "undo"}))?;
     assert_eq!(film.saved("card.xml")?, CARD);
@@ -286,7 +286,7 @@ fn a_layer_leaves_its_artwork_in_every_use() -> Result<()> {
         "{bare}"
     );
     // The shot still states its ground, so its row stays.
-    assert_eq!(film.saved("composition.n4")?, INDEX);
+    assert_eq!(film.saved("composition.timeline")?, INDEX);
     film.reopens()?;
     Ok(())
 }
@@ -304,7 +304,7 @@ fn the_one_layer_of_a_dropped_picture_takes_its_clip() -> Result<()> {
     // with the drop, and stays to be placed again.
     let removed = film.send(json!({"op": "remove"}))?;
     assert_eq!(removed["state"]["dirty"], false);
-    assert_eq!(film.saved("composition.n4")?, INDEX);
+    assert_eq!(film.saved("composition.timeline")?, INDEX);
     assert!(film.folder.path().join("dot.xml").exists());
 
     // Dropped again, the picture gets artwork with a name of its own.
@@ -312,11 +312,11 @@ fn the_one_layer_of_a_dropped_picture_takes_its_clip() -> Result<()> {
         "op": "placeMedia", "source": "assets/dot.png", "frame": 50, "point": [100, 90], "length": 12
     }))?;
     assert!(
-        film.saved("composition.n4")?
+        film.saved("composition.timeline")?
             .ends_with("[50,62) V2 dot-2\n")
     );
     film.remove(json!([layer("V2:dot-2@50", &[0])]), false, false)?;
-    assert_eq!(film.saved("composition.n4")?, INDEX);
+    assert_eq!(film.saved("composition.timeline")?, INDEX);
     assert!(film.folder.path().join("dot-2.xml").exists());
     let listed = film.send(json!({"op": "listMedia"}))?;
     let items = listed["items"].as_array().context("items")?;
@@ -327,7 +327,7 @@ fn the_one_layer_of_a_dropped_picture_takes_its_clip() -> Result<()> {
     // Artwork placed twice keeps its rows when its one layer goes. Each then shows nothing.
     film.remove(json!([layer("V2:badge@4", &[0])]), false, false)?;
     assert_eq!(film.saved("badge.xml")?, "<sequence>\n</sequence>\n");
-    assert_eq!(film.saved("composition.n4")?, INDEX);
+    assert_eq!(film.saved("composition.timeline")?, INDEX);
     film.reopens()?;
     Ok(())
 }
@@ -340,17 +340,17 @@ fn a_row_inside_a_composition_leaves_its_index_and_every_use() -> Result<()> {
     fs::write(at.join("badge.xml"), BADGE)?;
     fs::create_dir(at.join("part"))?;
     let part = format!("{HEADER}[0,12) V1 ../card\n[2,10) V2 ../badge\n[12,24) V1 ../card\n");
-    fs::write(at.join("part/composition.n4"), &part)?;
+    fs::write(at.join("part/composition.timeline"), &part)?;
     let index = format!("{HEADER}[0,24) V1 part\n[24,48) V1 part\n");
-    fs::write(at.join("composition.n4"), &index)?;
+    fs::write(at.join("composition.timeline"), &index)?;
     let session = EditorSession::open(at)?;
     let mut film = Film { folder, session };
     film.remove(json!([clip("V1:part@24/V2:badge@2")]), false, false)?;
     assert_eq!(
-        film.saved("part/composition.n4")?,
+        film.saved("part/composition.timeline")?,
         part.replace("[2,10) V2 ../badge\n", "")
     );
-    assert_eq!(film.saved("composition.n4")?, index);
+    assert_eq!(film.saved("composition.timeline")?, index);
     let shown = serde_json::to_string(film.session.inspection())?;
     assert!(!shown.contains("badge@2"), "the row is still in a use");
     film.reopens()?;

@@ -83,5 +83,5 @@ for name in ("field.usdc", "signal.mp4", "N4GridSans.ttf"):
     shutil.copy(EXAMPLE / "assets" / name, OUT / "assets" / name)
 (OUT / "reflection.xml").write_text(shot)
 (OUT / "caption.xml").write_text(caption)
-(OUT / "composition.n4").write_text("composition fps 24/1 size 1920x1080\n[0,51) V1 reflection\n[0,51) V2 caption\n")
+(OUT / "composition.timeline").write_text("composition fps 24/1 size 1920x1080\n[0,51) V1 reflection\n[0,51) V2 caption\n")
 print(f"wrote {OUT}")

@@ -1,4 +1,4 @@
-//! Recently presented full-quality pictures, private to one transport revision.
+//! Recently presented full-quality pictures within one render revision.
 use crate::{Engine, Frame, RevisionChange};
 use anyhow::{Result, ensure};
 use serde::Serialize;
@@ -34,7 +34,8 @@ struct Pictures {
     inherited: u64,
 }
 
-/// Cloning the handle observes the same revision. A candidate always opens its own cache.
+/// A metadata revision can refer to the same pixels under a new document revision.
+/// A candidate that changes rendering opens its own cache.
 #[derive(Clone)]
 pub struct ComposedFrameCache {
     revision: u64,
@@ -43,6 +44,18 @@ pub struct ComposedFrameCache {
 }
 
 impl ComposedFrameCache {
+    pub(super) fn at_revision(&self, revision: u64) -> Self {
+        Self {
+            revision,
+            ..self.clone()
+        }
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(super) fn revision(&self) -> u64 {
+        self.revision
+    }
+
     pub(super) fn new(revision: u64) -> Self {
         Self::with_budget(revision, PIXEL_BUDGET)
     }

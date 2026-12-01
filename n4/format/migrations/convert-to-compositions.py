@@ -4,7 +4,7 @@
     python3 format/migrations/convert-to-compositions.py OLD_PROJECT NEW_FOLDER
 
 The old project is only read. NEW_FOLDER must not exist. The master becomes
-composition.n4, the files of sequences/ move beside it, and each inline nested
+composition.timeline, the files of sequences/ move beside it, and each inline nested
 sequence becomes a subfolder with its own index. A nested index names the files
 it uses as ../name, so no path inside an artwork file changes. Everything else
 in the project is copied as it is. A symbolic link stays a link to the same place.
@@ -113,8 +113,8 @@ def convert(old: Path, new: Path):
         if owner and folder.exists():
             sys.exit(f"nested sequence {'/'.join(owner)} collides with an existing file or folder")
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "composition.n4").write_bytes("".join(text).encode())
-    return sorted("/".join(owner + ("composition.n4",)) for owner in files)
+        (folder / "composition.timeline").write_bytes("".join(text).encode())
+    return sorted("/".join(owner + ("composition.timeline",)) for owner in files)
 
 
 if __name__ == "__main__":

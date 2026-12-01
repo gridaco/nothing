@@ -43,11 +43,17 @@ impl Bookmark {
             self.scope = ROOT.into();
         }
         self.targets.retain(|target| {
+            if matches!(target, Target::Marker { .. }) {
+                return true;
+            }
             session.valid_target(target)
                 && match target {
                     Target::Layer { layer } => same_occurrence(&layer.occurrence),
                     Target::Placement { occurrence } => same_occurrence(occurrence),
                     Target::Track { scope, .. } => same_occurrence(scope),
+                    Target::Marker { .. } => {
+                        unreachable!("marker identity does not use a row address")
+                    }
                 }
                 && session
                     .selection_source(target)

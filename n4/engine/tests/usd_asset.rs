@@ -31,7 +31,7 @@ fn prepared_mesh_survives_source_removal_and_a_failed_edit() -> anyhow::Result<(
     let seq = root.to_path_buf();
     fs::create_dir_all(&seq)?;
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         "composition fps 24/1 size 64x64\n[0,2) V1 card\n",
     )?;
     let sequence = r##"<sequence background="#ffffff" camera="main">

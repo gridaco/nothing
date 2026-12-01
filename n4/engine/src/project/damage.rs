@@ -343,7 +343,7 @@ mod tests {
 
     /// A composition folder in the film, whose rows place the film's own files.
     fn nest(root: &Path, name: &str, rows: &str) -> Result<std::path::PathBuf> {
-        let index = root.join(name).join("composition.n4");
+        let index = root.join(name).join("composition.timeline");
         fs::create_dir_all(root.join(name))?;
         fs::write(&index, format!("composition fps 30/1 size 64x36\n{rows}"))?;
         Ok(index)
@@ -354,7 +354,7 @@ mod tests {
         let directory = tempfile::tempdir()?;
         let root = directory.path();
         fs::create_dir_all(root)?;
-        let master = root.join("composition.n4");
+        let master = root.join("composition.timeline");
         let title = root.join("title.xml");
         let blank = r##"<sequence background="#ffffff"/>"##;
         fs::write(root.join("blank.xml"), blank)?;
@@ -420,7 +420,7 @@ mod tests {
         fs::create_dir_all(root)?;
         fs::write(root.join("media.mov"), "one")?;
         fs::write(
-            root.join("composition.n4"),
+            root.join("composition.timeline"),
             "composition fps 30000/1001 size 64x36\n[0,4) V1 video\n[1,3) A1 mix\n[4,10) V1 blank\n[7,9) A1 mix\n",
         )?;
         fs::write(root.join("video.json"), r#"{"source":"media.mov"}"#)?;
@@ -498,7 +498,7 @@ mod tests {
         )?;
         let write_cut = |cut| {
             fs::write(
-                root.join("composition.n4"),
+                root.join("composition.timeline"),
                 format!(
                     "composition fps 24/1 size 64x36\n[0,10) V1 shot\n[10,20) V1 shot\n  [0,{cut}) CAM wide\n  [{cut},10) CAM close\n"
                 ),
@@ -543,7 +543,7 @@ mod tests {
             root.join("card.xml"),
             r##"<sequence><rect width="10" height="5" fill="#001122"/></sequence>"##,
         )?;
-        let master = root.join("composition.n4");
+        let master = root.join("composition.timeline");
         let initial = "composition fps 30/1 size 64x36\n[0,20) V1 bed\n[2,5) V2 card\n";
         fs::write(&master, initial)?;
         let old = ProjectInputs::load(root)?;
@@ -622,7 +622,7 @@ mod tests {
             root.join("cue.json"),
             r#"{"source":"tone.wav","source_in_sample":0}"#,
         )?;
-        let master = root.join("composition.n4");
+        let master = root.join("composition.timeline");
         let initial = "composition fps 30/1 size 64x36\n[0,30) V1 parent\n[0,4) A1 cue\n";
         fs::write(&master, initial)?;
         let parent = nest(
@@ -677,7 +677,7 @@ mod tests {
             root.join("card.xml"),
             r##"<sequence><rect width="10" height="5" fill="#112233"/></sequence>"##,
         )?;
-        let master = root.join("composition.n4");
+        let master = root.join("composition.timeline");
         let initial = "composition fps 30/1 size 64x36\n[0,30) V1 act\n[0,8) V2 card\n[30,40) V1 c\n[40,50) V1 a\n";
         fs::write(&master, initial)?;
         let rows = "[0,10) V1 ../a\n[2,6) V2 ../card\n[10,30) V1 ../b\n";
@@ -766,7 +766,7 @@ mod tests {
             root.join("card.xml"),
             r##"<sequence><g><rect name="Plate" span="0 10" width="10" height="5" fill="#001122"/></g></sequence>"##,
         )?;
-        let master = root.join("composition.n4");
+        let master = root.join("composition.timeline");
         let full = "composition fps 30/1 size 64x36\n[0,20) V1 bed\n[2,12) V2 card\n";
         fs::write(&master, full)?;
         let old = ProjectInputs::load(root)?;
@@ -799,7 +799,7 @@ mod tests {
             root.join("card.xml"),
             r##"<sequence><rect width="10" height="5" fill="#001122"/></sequence>"##,
         )?;
-        let master = root.join("composition.n4");
+        let master = root.join("composition.timeline");
         let initial =
             "composition fps 30/1 size 64x36\n[0,20) V1 bed\n[2,12) V2 card\n[20,30) V1 tail\n";
         fs::write(&master, initial)?;
@@ -859,7 +859,7 @@ mod tests {
         let root = temp.path();
         fs::create_dir_all(root)?;
         fs::write(
-            root.join("composition.n4"),
+            root.join("composition.timeline"),
             "composition fps 30/1 size 64x36\n[0,20) V1 parent\n[0,20) V2 bug\n",
         )?;
         nest(root, "parent", "[0,20) V1 ../plate\n[2,12) V2 ../card\n")?;
@@ -892,7 +892,7 @@ mod tests {
     fn root_v2_toggle_preserves_nested_tracks_and_isolated_thumbnails() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
-        let master = root.join("composition.n4");
+        let master = root.join("composition.timeline");
         let folder = root.to_path_buf();
         fs::create_dir_all(&folder)?;
         fs::write(

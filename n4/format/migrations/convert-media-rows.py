@@ -9,7 +9,7 @@ names the file itself and says where it starts in frames:
 
     [128,192) A1 assets/pings.wav in 128
 
-This rewrites every `composition.n4` under the folders in place, changing only
+This rewrites every `composition.timeline` under the folders in place, changing only
 the rows it converts, and removes a detail once no row uses it. It leaves a row
 alone, and says so, where the detail holds more than a source and its starting
 point: layers, cameras, or a sound level other than one. Those details still
@@ -23,7 +23,7 @@ import pathlib
 import re
 import sys
 
-INDEX = "composition.n4"
+INDEX = "composition.timeline"
 SAMPLE_RATE = 48_000
 ROW = re.compile(r"^(?P<head>\s*\[\d+,\d+\)\s+(?P<track>\S+)\s+)(?P<name>[A-Za-z0-9_\-./]+)(?P<rest>.*)$")
 IN = re.compile(r"^(\s+in\s+)(\d+)(.*)$", re.S)

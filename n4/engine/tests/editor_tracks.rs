@@ -9,18 +9,18 @@ use std::{fs, os::unix::fs::symlink, path::Path};
 fn public_root_overlay_edit_preserves_nested_artwork_and_round_trips() -> Result<()> {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/signal-atlas");
     let temp = tempfile::tempdir()?;
-    let master = temp.path().join("composition.n4");
-    fs::copy(source.join("composition.n4"), &master)?;
+    let master = temp.path().join("composition.timeline");
+    fs::copy(source.join("composition.timeline"), &master)?;
     // Link the leaves and the assets. Copy the nested edit, which is a folder of its own.
     for entry in fs::read_dir(&source)? {
         let (path, name) = entry.map(|entry| (entry.path(), entry.file_name()))?;
-        if path.join("composition.n4").is_file() {
+        if path.join("composition.timeline").is_file() {
             fs::create_dir(temp.path().join(&name))?;
             fs::copy(
-                path.join("composition.n4"),
-                temp.path().join(&name).join("composition.n4"),
+                path.join("composition.timeline"),
+                temp.path().join(&name).join("composition.timeline"),
             )?;
-        } else if name != "composition.n4" {
+        } else if name != "composition.timeline" {
             symlink(path.canonicalize()?, temp.path().join(&name))?;
         }
     }

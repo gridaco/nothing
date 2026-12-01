@@ -35,7 +35,7 @@ fn project(root: &Path, screen: &str, caption: &str, key_x: f32) -> Result<Proje
         ""
     };
     fs::write(
-        root.join("composition.n4"),
+        root.join("composition.timeline"),
         "composition fps 24/1 size 160x90\n[0,2) V1 shot\n[0,2) V2 caption\n",
     )?;
     fs::write(

@@ -25,8 +25,15 @@ impl From<TextPreview> for ArtworkPreview {
 }
 
 pub(super) enum Work {
+    #[cfg(test)]
+    Hold {
+        entered: mpsc::SyncSender<()>,
+        release: mpsc::Receiver<()>,
+        exited: mpsc::Sender<()>,
+    },
     Preview {
         revision: u64,
+        render_revision: u64,
         patch: ArtworkPreview,
         frame: u32,
         result: mpsc::SyncSender<Result<Frame>>,
@@ -35,6 +42,7 @@ pub(super) enum Work {
         project: Project,
         inputs: ProjectInputs,
         change: RevisionChange,
+        render_revision: u64,
         frame: u32,
         result: mpsc::SyncSender<Result<(Frame, ComposedFrameCache)>>,
     },
@@ -43,25 +51,38 @@ pub(super) enum Work {
 impl Work {
     pub(super) fn run(self, worker: &mut RenderWorker, queue: &Queue<Frame>, traces: bool) {
         match self {
+            #[cfg(test)]
+            Self::Hold {
+                entered,
+                release,
+                exited,
+            } => {
+                let _ = entered.send(());
+                let _ = release.recv_timeout(std::time::Duration::from_secs(5));
+                let _ = exited.send(());
+            }
             Self::Preview {
                 revision,
+                render_revision,
                 patch,
                 frame,
                 result,
             } => {
                 let preview = || {
                     ensure!(
-                        worker.engine.revision() == revision,
+                        worker.engine.revision() == render_revision,
                         "preview revision changed"
                     );
-                    match patch {
+                    let mut picture = match patch {
                         ArtworkPreview::Transform(patch) => {
                             worker.engine.render_artwork_preview(frame, patch)
                         }
                         ArtworkPreview::Text(preview) => {
                             worker.engine.render_text_preview(frame, preview)
                         }
-                    }
+                    }?;
+                    picture.trace.revision = revision;
+                    Ok(picture)
                 };
                 let _ = result.send(preview());
             }
@@ -69,19 +90,20 @@ impl Work {
                 project,
                 inputs,
                 change,
+                render_revision,
                 frame,
                 result,
             } => {
                 let commit = || {
                     ensure!(
-                        worker.engine.revision() == change.from_revision,
+                        worker.engine.revision() == render_revision,
                         "artwork candidate revision changed"
                     );
                     let mut picture = worker.engine.render_artwork_candidate(frame, &project)?;
                     let cache = ComposedFrameCache::new(change.to_revision);
                     picture.trace.revision = change.to_revision;
                     cache.remember_validated(&picture);
-                    cache.inherit(&worker.cache, &change)?;
+                    cache.inherit(&worker.cache.at_revision(change.from_revision), &change)?;
                     inputs.check()?;
 
                     // No rejected candidate can alter the accepted project, composed cache,
@@ -104,6 +126,28 @@ impl Work {
 }
 
 impl Transport {
+    #[cfg(test)]
+    pub(crate) fn hold_for_test(&self) -> Result<(mpsc::Sender<()>, mpsc::Receiver<()>)> {
+        let (entered, wait) = mpsc::sync_channel(0);
+        let (release, hold) = mpsc::channel();
+        let (exited, done) = mpsc::channel();
+        {
+            let mut state = self.queue.state.lock().unwrap();
+            ensure!(
+                state.artwork.is_none(),
+                "worker already has an artwork request"
+            );
+            state.artwork = Some(Work::Hold {
+                entered,
+                release: hold,
+                exited,
+            });
+            self.queue.changed.notify_one();
+        }
+        wait.recv_timeout(std::time::Duration::from_secs(5))?;
+        Ok((release, done))
+    }
+
     pub(crate) fn artwork_available(&self) -> bool {
         self.thread
             .as_ref()
@@ -119,6 +163,10 @@ impl Transport {
     ) -> Result<mpsc::Receiver<Result<Frame>>> {
         self.check_frame(frame)?;
         ensure!(
+            revision == self.presentation_revision,
+            "preview revision changed"
+        );
+        ensure!(
             self.artwork_available(),
             "transport unavailable for artwork preview"
         );
@@ -130,6 +178,7 @@ impl Transport {
         );
         state.artwork = Some(Work::Preview {
             revision,
+            render_revision: self.cache.revision(),
             patch,
             frame,
             result,
@@ -150,6 +199,11 @@ impl Transport {
     ) -> Result<Frame> {
         self.check_frame(frame)?;
         ensure!(
+            change.from_revision == self.presentation_revision,
+            "artwork candidate revision changed"
+        );
+        let revision = change.to_revision;
+        ensure!(
             self.artwork_available(),
             "transport unavailable for artwork edit"
         );
@@ -164,6 +218,7 @@ impl Transport {
                 project,
                 inputs,
                 change,
+                render_revision: self.cache.revision(),
                 frame,
                 result,
             });
@@ -176,6 +231,7 @@ impl Transport {
             .recv()
             .context("transport worker stopped during artwork edit")??;
         self.cache = cache;
+        self.presentation_revision = revision;
         Ok(picture)
     }
 }

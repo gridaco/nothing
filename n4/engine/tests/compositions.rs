@@ -101,11 +101,11 @@ fn the_converter_turns_a_master_and_its_indented_rows_into_folders() -> Result<(
         "the converter never writes into an existing folder"
     );
     assert_eq!(
-        fs::read_to_string(new.join("composition.n4"))?,
+        fs::read_to_string(new.join("composition.timeline"))?,
         "composition fps 24/1 size 64x36  # heading\n# the opening\n[0,10) V1 plate\n[2,8) V2 badge in 3\n[10,30) V1 act\n"
     );
     assert_eq!(
-        fs::read_to_string(new.join("act/composition.n4"))?,
+        fs::read_to_string(new.join("act/composition.timeline"))?,
         "composition fps 24/1 size 64x36\n# inside the act\n[0,12) V1 ../plate\n[12,20) V1 ../moving\n  [0,8) CAM wide\n"
     );
     assert_eq!(fs::read_to_string(new.join("assets/note.txt"))?, "kept");
@@ -132,12 +132,70 @@ fn the_converter_turns_a_master_and_its_indented_rows_into_folders() -> Result<(
     fs::write(&master, fs::read_to_string(&master)?.replace('\n', "\r\n"))?;
     let windows = dir.path().join("windows");
     assert!(run(&windows)?);
-    for index in ["composition.n4", "act/composition.n4"] {
+    for index in ["composition.timeline", "act/composition.timeline"] {
         let text = fs::read_to_string(windows.join(index))?;
         assert_eq!(text.matches('\n').count(), text.matches("\r\n").count());
         assert!(text.ends_with("\r\n"), "{index}");
     }
     AuthoringDocument::load(&windows, None)?;
+    Ok(())
+}
+
+#[test]
+fn the_filename_cutover_migrates_nested_indexes_without_rewriting_them() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    let child = root.join("act");
+    fs::create_dir(&child)?;
+    let root_index = format!("{HEADER}[0,2) V1 act\n");
+    let child_index = format!("{HEADER}# Opening\n[0,2) V1 ../plate\n");
+    fs::write(root.join("composition.n4"), &root_index)?;
+    fs::write(child.join("composition.n4"), &child_index)?;
+    fs::write(
+        root.join("plate.xml"),
+        r##"<sequence background="#000000"/>"##,
+    )?;
+    let diagnose = |path: &Path| {
+        let error = AuthoringDocument::load(path, None)
+            .err()
+            .expect("legacy index opens");
+        assert!(
+            format!("{error:#}").contains("rename-timelines.py"),
+            "{error:#}"
+        );
+    };
+    diagnose(root);
+    diagnose(&root.join("composition.n4"));
+
+    let migrate = || -> Result<bool> {
+        Ok(Command::new("python3")
+            .arg(repo().join("format/migrations/rename-timelines.py"))
+            .arg(root)
+            .output()?
+            .status
+            .success())
+    };
+    let new_child_index = child.join("composition.timeline");
+    fs::write(&new_child_index, "keep the existing file")?;
+    assert!(!migrate()?);
+    assert!(root.join("composition.n4").is_file());
+    assert_eq!(
+        fs::read_to_string(&new_child_index)?,
+        "keep the existing file"
+    );
+    fs::remove_file(&new_child_index)?;
+
+    let new_root_index = root.join("composition.timeline");
+    fs::rename(root.join("composition.n4"), &new_root_index)?;
+    diagnose(root);
+    assert!(migrate()?);
+    assert_eq!(fs::read_to_string(new_root_index)?, root_index);
+    assert_eq!(fs::read_to_string(new_child_index)?, child_index);
+    assert!(!child.join("composition.n4").exists());
+    assert_eq!(
+        AuthoringDocument::load(root, None)?.inspection()?.duration,
+        2
+    );
     Ok(())
 }
 
@@ -154,9 +212,9 @@ fn reuse(rows: &str) -> Result<TempDir> {
     let root = dir.path();
     fs::create_dir_all(root.join("act"))?;
     fs::create_dir_all(root.join("shared"))?;
-    fs::write(root.join("composition.n4"), format!("{HEADER}{rows}"))?;
+    fs::write(root.join("composition.timeline"), format!("{HEADER}{rows}"))?;
     fs::write(
-        root.join("act/composition.n4"),
+        root.join("act/composition.timeline"),
         format!(
             "{HEADER}[0,10) V1 opening\n[5,15) V2 ../shared/badge\n[10,30) V1 moving\n  [0,8) CAM wide\n  [8,20) CAM close\n"
         ),
@@ -255,7 +313,7 @@ fn what_cannot_be_placed_is_reported_with_its_path() -> Result<()> {
     // Two compositions that place each other name both folders.
     let film = reuse("[0,30) V1 act\n")?;
     fs::write(
-        film.path().join("act/composition.n4"),
+        film.path().join("act/composition.timeline"),
         format!("{HEADER}[0,30) V1 ..\n"),
     )?;
     let message = failure(&film);
@@ -269,7 +327,7 @@ fn what_cannot_be_placed_is_reported_with_its_path() -> Result<()> {
     );
 
     let film = reuse("[0,30) V1 act\n")?;
-    let index = film.path().join("act/composition.n4");
+    let index = film.path().join("act/composition.timeline");
     fs::write(
         &index,
         fs::read_to_string(&index)?.replace("fps 24/1", "fps 30/1"),
@@ -299,7 +357,7 @@ fn a_composition_opens_as_a_film_and_takes_the_row_edits() -> Result<()> {
     assert_eq!(moved["state"]["revision"], 1);
     session.dispatch(EditorCommand::Save { revision: 1 })?;
     assert_eq!(
-        fs::read_to_string(film.path().join("composition.n4"))?,
+        fs::read_to_string(film.path().join("composition.timeline"))?,
         format!("{HEADER}[0,5) V1 plate\n[5,35) V1 act\n")
     );
     let reordered = frames(film.path(), 5..35)?;
@@ -316,7 +374,7 @@ fn a_composition_is_a_definition_and_a_use_lists_what_its_window_shows() -> Resu
 
     // The definition lists every row on the act's own clock, with its camera cuts.
     let act = serde_json::to_value(&inspection.definitions["act"])?;
-    assert_eq!(act["file"], "act/composition.n4");
+    assert_eq!(act["file"], "act/composition.timeline");
     assert_eq!(act["duration"], 30);
     let rows: Vec<_> = act["rows"]
         .as_array()
@@ -356,11 +414,11 @@ fn a_composition_is_a_definition_and_a_use_lists_what_its_window_shows() -> Resu
         })?;
         Ok(picked["selectionSource"]["file"].clone())
     };
-    assert_eq!(source("V1:act@30")?, "composition.n4");
-    assert_eq!(source("V1:act@30/V2:badge@5")?, "act/composition.n4");
+    assert_eq!(source("V1:act@30")?, "composition.timeline");
+    assert_eq!(source("V1:act@30/V2:badge@5")?, "act/composition.timeline");
     assert_eq!(
         source("V1:act@0/V1:moving@10/CAM:close@8")?,
-        "act/composition.n4"
+        "act/composition.timeline"
     );
     drop(session);
 
@@ -390,7 +448,7 @@ fn a_composition_is_a_definition_and_a_use_lists_what_its_window_shows() -> Resu
     let nested = reuse("[0,8) V1 outer in 30\n[8,13) V1 plate\n")?;
     fs::create_dir(nested.path().join("outer"))?;
     fs::write(
-        nested.path().join("outer/composition.n4"),
+        nested.path().join("outer/composition.timeline"),
         format!("{HEADER}[0,30) V1 ../act in 5\n[30,38) V1 ../plate\n"),
     )?;
     let message = match AuthoringDocument::load(nested.path(), None) {
@@ -406,7 +464,7 @@ fn a_composition_is_a_definition_and_a_use_lists_what_its_window_shows() -> Resu
     let cut = reuse("[0,15) V1 clip\n")?;
     fs::create_dir(cut.path().join("clip"))?;
     fs::write(
-        cut.path().join("clip/composition.n4"),
+        cut.path().join("clip/composition.timeline"),
         format!("{HEADER}[0,20) V1 long\n"),
     )?;
     fs::write(
@@ -458,7 +516,7 @@ fn a_changed_index_reaches_each_use_over_its_window() -> Result<()> {
 
     // The session opened the film's own index. Its watcher follows the nested
     // one as well, and the settled write arrives as a change of its own accord.
-    let index = film.path().join("act/composition.n4");
+    let index = film.path().join("act/composition.timeline");
     fs::write(
         &index,
         fs::read_to_string(&index)?.replace("[5,15) V2", "[5,12) V2"),
@@ -503,7 +561,7 @@ fn a_changed_index_reaches_each_use_over_its_window() -> Result<()> {
 
     // Another window of the same composition: the use reports it, and the rows
     // inside keep their addresses.
-    let root = film.path().join("composition.n4");
+    let root = film.path().join("composition.timeline");
     let change = reload(&mut session, &root, "act in 10", "act in 11")?;
     assert_eq!(
         change["change"]["damage"]["picture"],
@@ -541,7 +599,7 @@ fn selective_invalidation_on_signal_atlas_matches_a_fresh_open() -> Result<()> {
     let before = rendered(&mut session, 0..192)?;
 
     // An agent rewrites the nested edit: the analysis now shows the survey.
-    let index = film.join("analysis/composition.n4");
+    let index = film.join("analysis/composition.timeline");
     let change = reload(&mut session, &index, "V1 ../sounding", "V1 ../survey")?;
     assert_eq!(
         change["change"]["damage"]["picture"],
@@ -605,7 +663,7 @@ fn paths(records: &Value) -> Vec<&str> {
 #[test]
 fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Result<()> {
     let film = reuse("[0,30) V1 act\n[30,45) V1 act in 10\n[45,50) V1 plate\n")?;
-    let index = film.path().join("act/composition.n4");
+    let index = film.path().join("act/composition.timeline");
     let original = fs::read_to_string(&index)?;
     let untouched = tree(film.path())?;
     let mut session = EditorSession::open(film.path())?;
@@ -717,7 +775,7 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
     // Each edit is written as it is made, to the one index it changes.
     assert_eq!(
         changed_files(film.path(), &untouched)?,
-        ["act/composition.n4"]
+        ["act/composition.timeline"]
     );
 
     // Three steps back is the film as it was, and it is clean again.
@@ -751,7 +809,7 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
     assert_eq!(saved["dirty"], false);
     assert_eq!(
         changed_files(film.path(), &untouched)?,
-        ["act/composition.n4"]
+        ["act/composition.timeline"]
     );
     let expected = original
         .replace("[0,10) V1 opening\n", "")
@@ -792,7 +850,7 @@ fn an_edit_inside_a_use_rewrites_the_composition_and_reaches_every_use() -> Resu
     let shown = rendered(&mut session, 0..50)?;
     assert!(shown[8] == edited[8] && shown[12] != edited[12]);
     assert_eq!(
-        fs::read_to_string(film.path().join("composition.n4"))?,
+        fs::read_to_string(film.path().join("composition.timeline"))?,
         format!("{HEADER}[0,30) V1 act\n[30,45) V1 act in 10\n[45,50) V1 plate\n")
     );
     Ok(())
@@ -803,7 +861,7 @@ fn slide_trim_and_reorder_inside_analysis_from_the_parent_film() -> Result<()> {
     let scratch = atlas()?;
     let film = scratch.path().join("film");
     // Give the analysis an edit of its own: two shots, a title over the cut, a cue.
-    let index = film.join("analysis/composition.n4");
+    let index = film.join("analysis/composition.timeline");
     let header = "composition fps 24/1 size 960x540\n";
     fs::write(
         &index,
@@ -873,7 +931,7 @@ fn slide_trim_and_reorder_inside_analysis_from_the_parent_film() -> Result<()> {
     })?;
     assert_eq!(
         changed_files(&film, &untouched)?,
-        ["analysis/composition.n4"]
+        ["analysis/composition.timeline"]
     );
     assert_eq!(
         fs::read_to_string(&index)?,
@@ -963,7 +1021,7 @@ fn the_command_line_names_a_detail_by_its_path_from_the_opened_folder() -> Resul
 
     let use_ = n4(&["inspect", "--placement", "V1:act@30"], root, None)?.unwrap();
     assert_eq!(use_["placement"]["in"], 10);
-    assert_eq!(use_["definition"]["file"], "act/composition.n4");
+    assert_eq!(use_["definition"]["file"], "act/composition.timeline");
     assert_eq!(use_["uses"].as_array().map(Vec::len), Some(2));
     Ok(())
 }

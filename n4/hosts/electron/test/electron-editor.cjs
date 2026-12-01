@@ -12,7 +12,7 @@ const temp = mkdtempSync(join(tmpdir(), 'n4-ux-'));
 const film = join(temp, 'film');
 cpSync(resolve(__dirname, '../../../examples/signal-atlas'), film, { recursive: true });
 // A second sound track and a third video track, so every kind of lane is on screen.
-const index = join(film, 'composition.n4');
+const index = join(film, 'composition.timeline');
 writeFileSync(index, readFileSync(index, 'utf8').replace('[64,128) V1 analysis\n', '[20,80) A2 assets/pings.wav in 128\n[64,128) V1 analysis\n[70,120) V3 transmission\n'));
 process.argv = [process.argv[0], process.argv[1], film, '--frame=42'];
 app.setPath('userData', join(temp, 'profile'));

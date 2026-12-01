@@ -7,6 +7,7 @@ import { ArrowUp, createIcons, MessageSquare, Pause, Play, Redo2, RotateCw, Save
 import { assistantAgentIcons, assistantAgentNames, type AssistantAgent, type AssistantLauncher } from '../assistant/types.ts';
 import { createCommentCapture } from './editor-comment-capture.ts';
 import { mountEditorComments } from './editor-comments.ts';
+import { mountMarkerDetails } from './marker-details.tsx';
 import { mountPanelDivider } from './panel-divider.ts';
 
 declare global {
@@ -141,6 +142,7 @@ async function mount() {
     preview: previewCanvas,
     hud: hudCanvas,
     timeline: timelineRoot,
+    mountMarkerDetails,
     frame: Number(params.get('frame')) || 0,
     editing: params.get('editing') === 'tracks' ? trackEditing : magneticEditing,
     onPicture(frame, _running, doc) { timecode.textContent = formatElapsedTime(frame, doc.snapshot.fps); },

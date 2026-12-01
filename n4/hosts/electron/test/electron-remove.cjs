@@ -10,7 +10,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const temp = mkdtempSync(join(tmpdir(), 'n4-remove-'));
 const film = join(temp, 'film');
 cpSync(resolve(__dirname, '../../../examples/signal-atlas'), film, { recursive: true });
-const index = join(film, 'composition.n4');
+const index = join(film, 'composition.timeline');
 const original = readFileSync(index, 'utf8');
 process.argv = [process.argv[0], process.argv[1], film, '--frame=40'];
 app.setPath('userData', join(temp, 'profile'));

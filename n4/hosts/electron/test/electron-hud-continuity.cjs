@@ -10,7 +10,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const temp = mkdtempSync(join(tmpdir(), 'n4-hud-continuity-'));
 const duration = 48;
 const initialFrame = 8;
-writeFileSync(join(temp, 'composition.n4'), `composition fps 24/1 size 640x360\n[0,${duration}) V1 title\n`);
+writeFileSync(join(temp, 'composition.timeline'), `composition fps 24/1 size 640x360\n[0,${duration}) V1 title\n`);
 writeFileSync(join(temp, 'title.xml'), `<sequence background="#304459">
   <rect name="Moving title" position="110 100" width="145" height="74" fill="#f0e7d2">
     <animate attributeName="translate-x">

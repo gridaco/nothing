@@ -32,7 +32,7 @@ struct Film {
 impl Film {
     fn open(index: &str) -> Result<Self> {
         let folder = tempfile::tempdir()?;
-        fs::write(folder.path().join("composition.n4"), index)?;
+        fs::write(folder.path().join("composition.timeline"), index)?;
         fs::write(folder.path().join("plate.xml"), PLATE)?;
         fs::write(folder.path().join("badge.xml"), BADGE)?;
         let session = EditorSession::open(folder.path())?;

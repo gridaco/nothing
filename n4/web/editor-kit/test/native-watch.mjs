@@ -1,4 +1,4 @@
-// Exercise protocol ownership directly. This client only reads and writes pipes.
+// Exercise input notifications directly over the wire and export controls through the client.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -8,13 +8,15 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { NativeSession } from '@n4/host-kit/client';
+
+const bin = process.env.N4_HOST_BIN || fileURLToPath(new URL('../../../target/debug/n4-host', import.meta.url));
 
 test('idle native service signals saved inputs and reissues the hint after a racing export', { timeout: 30_000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'n4-wire-watch-'));
   const detail = join(root, 'picture.xml');
-  await writeFile(join(root, 'composition.n4'), 'composition fps 30/1 size 320x180\n[0,600) V1 picture\n');
+  await writeFile(join(root, 'composition.timeline'), 'composition fps 30/1 size 320x180\n[0,600) V1 picture\n');
   await writeFile(detail, '<sequence background="#ffffff"/>');
-  const bin = process.env.N4_HOST_BIN || fileURLToPath(new URL('../../../target/debug/n4-host', import.meta.url));
   const child = spawn(bin, [root], { stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
   const closed = once(child, 'close');
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
@@ -65,4 +67,31 @@ test('idle native service signals saved inputs and reissues the hint after a rac
     timeline:{kind:'known', occurrences:picture, thumbnails:picture}});
   await command('close');
   assert.deepEqual(await closed, [0, null]);
+});
+
+test('export controls survive a concurrent marker commit', { timeout: 30_000 }, async t => {
+  const root = await mkdtemp(join(tmpdir(), 'n4-export-marker-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await writeFile(join(root, 'composition.timeline'), 'composition fps 30/1 size 320x180\n[0,600) V1 picture\n');
+  await writeFile(join(root, 'picture.xml'), '<sequence background="#ffffff"/>');
+  const session = await NativeSession.open(bin, root, undefined, { editor: true });
+  try {
+    const revision = session.document.revision;
+    const started = await session.startExport(join(root, 'trial.mp4'), revision);
+    assert.equal(started.state, 'running');
+
+    // All three requests carry the original revision until the edit reply arrives.
+    const [marker, status, cancelled] = await Promise.all([
+      session.editor({ op: 'addMarker', revision, scope: 'root', markerId: 'cue',
+        span: { kind: 'point', at: { kind: 'frames', frame: 2 } } }),
+      session.exportStatus(),
+      session.cancelExport(),
+    ]);
+    assert.equal(marker.metadata?.revision, revision + 1);
+    assert.equal(status.state, 'running');
+    assert.ok(['cancelling', 'cancelled'].includes(cancelled.state));
+    await assert.rejects(session.startExport(join(root, 'stale.mp4'), revision), /stale revision/);
+  } finally {
+    await session.close();
+  }
 });

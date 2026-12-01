@@ -3,7 +3,7 @@ use n4_format::index::{
     take_track_directives,
 };
 
-const SOURCE: &str = include_str!("fixtures/index/source-preserving.n4");
+const SOURCE: &str = include_str!("fixtures/index/source-preserving.timeline");
 
 #[test]
 fn composition_index_preserves_reference_timing_and_comments() -> anyhow::Result<()> {

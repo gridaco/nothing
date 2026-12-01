@@ -610,7 +610,7 @@ mod tests {
         let root = dir.path();
         std::fs::create_dir_all(root)?;
         std::fs::write(
-            root.join("composition.n4"),
+            root.join("composition.timeline"),
             "composition fps 24/1 size 128x128\n[0,60) V1 graphic\n",
         )?;
         std::fs::write(

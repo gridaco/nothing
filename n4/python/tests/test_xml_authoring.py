@@ -17,7 +17,7 @@ class XmlAuthoringTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.path = self.root / "title.xml"
-        self.master = self.root / "composition.n4"
+        self.master = self.root / "composition.timeline"
         self.master.write_text("composition fps 30/1 size 128x128\n[0,12) V1 title\n")
         shutil.copy(ROOT / "fixtures/fonts/N4GridSans.generated.ttf", self.root / "font.ttf")
         self.copy = "A<&> \nB\rC "

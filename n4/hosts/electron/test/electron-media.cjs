@@ -11,7 +11,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const temp = mkdtempSync(join(tmpdir(), 'n4-media-'));
 const film = join(temp, 'film');
 cpSync(resolve(__dirname, '../../../examples/signal-atlas'), film, { recursive: true });
-const index = join(film, 'composition.n4');
+const index = join(film, 'composition.timeline');
 const original = readFileSync(index, 'utf8');
 // One second in the shape of the film, with a tone, tagged with the colour the engine reads.
 const tagged = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,' +

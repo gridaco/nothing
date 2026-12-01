@@ -16,9 +16,11 @@ cd "$work/film"
 "$N4_BIN" inspect .
 ```
 
-The generated film starts with one blank sequence. Its `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. For a worked example, copy `examples/signal-atlas` and read its `AGENTS.md`. Use `composition.n4` for cuts, placements, camera cuts, and sound. Use the XML details for artwork and local keyframes.
+The generated film starts with one blank sequence. Its `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. For a worked example, copy `examples/signal-atlas` and read its `AGENTS.md`. Use `composition.timeline` for cuts, placements, camera cuts, and sound. Use the XML details for artwork and local keyframes.
 
 A placement such as `[0,64) V1 survey` plays `survey.xml` for frames 0 through 63. The end is exclusive. A placement can also name a nested composition folder. Editing a shared detail changes every use. Duplicate the detail and retarget one placement for a change confined to that use. Asset paths are relative to the file that names them.
+
+Write `marker music-in at 42f "Music enters"` for a ruler cue, or `marker review range [42f,76f) "Check the mix"` for a span. Put a cue in the nested timeline that owns it so each use maps its time through the relevant in-point. [Marker syntax](format/spec/project-format.md#timeline-markers)
 
 Validate again after editing. Choose frames that show the change and inspect the images before exporting. The frames below sample the starter shot. Use a fresh review directory for each pass.
 

@@ -46,13 +46,13 @@ fn rolling_a_cut_and_moving_a_nested_lower_third_preserve_independent_clocks() -
         )?;
         let header = "composition fps 30/1 size 96x54\n";
         fs::write(
-            root.join("composition.n4"),
+            root.join("composition.timeline"),
             format!("{header}[0,4) V1 speaker-a\n[4,16) V1 conversation\n"),
         )?;
         // The conversation is an edit of its own. It places the film's takes and lower third.
         fs::create_dir_all(root.join("conversation"))?;
         fs::write(
-            root.join("conversation/composition.n4"),
+            root.join("conversation/composition.timeline"),
             format!(
                 "{header}[0,{cut}) V1 ../speaker-a\n[{placement},{end}) V2 ../lower-third\n[{cut},12) V1 ../speaker-b\n"
             ),

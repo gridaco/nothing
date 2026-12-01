@@ -1,6 +1,6 @@
 # Design precedents for the timeline, media sources and effects
 
-The syntax measurements describe exploratory documents. [Signal Atlas](../../../examples/signal-atlas/composition.n4) shows the row grammar accepted by the contributor build.
+The syntax measurements describe exploratory documents. [Signal Atlas](../../../examples/signal-atlas/composition.timeline) shows the row grammar accepted by the contributor build.
 
 Design direction for review, November 24, 2026. The canonical artifact is an editable text production document. The desktop editor, CLI and SDK read the same document. An author can search it, edit a trim with ordinary text tools and reopen the result. Code supplies new source and effect behavior when a declaration needs an implementation. The public syntax remains provisional.
 

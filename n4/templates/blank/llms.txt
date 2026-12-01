@@ -5,7 +5,7 @@
 ## Edit the film
 
 - [Project instructions](AGENTS.md)
-- [Timeline](composition.n4)
+- [Timeline](composition.timeline)
 - [Starter sequence](main.xml)
 - [Authoring skill](.agents/skills/n4-film/SKILL.md)
 - [Alpha builds and project upgrades](alpha.txt)

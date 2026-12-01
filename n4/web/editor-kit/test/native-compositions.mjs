@@ -31,7 +31,7 @@ test('Signal Atlas reloads a rewritten nested index selectively', {timeout: 180_
     assert.equal(digest(await session.thumbnail(100, 1, 'V1:analysis@64')), inside);
 
     // An agent rewrites the nested edit. Only the frames the analysis fills are drawn again.
-    const index = join(project, 'analysis/composition.n4');
+    const index = join(project, 'analysis/composition.timeline');
     const rows = await readFile(index, 'utf8');
     await writeFile(index, rows.replace('V1 ../sounding', 'V1 ../survey'));
     const reloaded = await session.reopen(100);
@@ -57,9 +57,9 @@ test('an edit inside one use of a composition is written to its index and shows 
   const root = header + '[0,30) V1 act\n[30,45) V1 act in 10\n[45,50) V1 plate\n';
   const act = header + '[0,10) V1 opening\n[5,15) V2 badge\n[10,30) V1 moving\n';
   await mkdir(join(film, 'act'));
-  await writeFile(join(film, 'composition.n4'), root);
+  await writeFile(join(film, 'composition.timeline'), root);
   await writeFile(join(film, 'plate.xml'), '<sequence background="#000000"/>');
-  await writeFile(join(film, 'act/composition.n4'), act);
+  await writeFile(join(film, 'act/composition.timeline'), act);
   await writeFile(join(film, 'act/opening.xml'), '<sequence background="#301010"/>');
   await writeFile(join(film, 'act/moving.xml'), '<sequence background="#102030"/>');
   await writeFile(join(film, 'act/badge.xml'),
@@ -99,12 +99,12 @@ test('an edit inside one use of a composition is written to its index and shows 
     assert.deepEqual(pixel(await session.seek(14, 5)), green);
     assert.deepEqual(pixel(await session.seek(36, 6)), green);
     // The move is in the act's index as soon as it is made.
-    assert.notEqual(await readFile(join(film, 'act/composition.n4'), 'utf8'), act);
+    assert.notEqual(await readFile(join(film, 'act/composition.timeline'), 'utf8'), act);
 
     assert.equal((await editor({op: 'save', revision: 1})).result.dirty, false);
-    assert.equal(await readFile(join(film, 'act/composition.n4'), 'utf8'),
+    assert.equal(await readFile(join(film, 'act/composition.timeline'), 'utf8'),
       header + '[0,10) V1 opening\n[10,30) V1 moving\n[12,22) V2 badge\n');
-    assert.equal(await readFile(join(film, 'composition.n4'), 'utf8'), root);
+    assert.equal(await readFile(join(film, 'composition.timeline'), 'utf8'), root);
   } finally {
     await session.close();
   }

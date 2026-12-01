@@ -10,6 +10,7 @@ use crate::{
     model::{Address, Edit},
     project::{Drafts, artwork, remove_rows},
 };
+use anyhow::Context;
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -37,6 +38,10 @@ impl EditorSession {
             return Err(EditorError::new("invalidTarget", "unknown target"));
         }
         let mut files = Drafts::clone(&self.working);
+        let marker_only = targets
+            .iter()
+            .all(|target| matches!(target, Target::Marker { .. }));
+        let mut marker_edits = Vec::new();
         // The rows to take out, by the index each is written in: the file, the
         // row's address there, and the uses of the composition that holds it.
         let mut rows: BTreeMap<PathBuf, (Vec<String>, Vec<String>)> = BTreeMap::new();
@@ -64,6 +69,22 @@ impl EditorSession {
                 }
                 Target::Track { .. } => {
                     return Err(refused("a track is switched off, not removed"));
+                }
+                Target::Marker { file, id } => {
+                    let path = crate::project::normalize(&self.root().join(file));
+                    let bytes = files
+                        .get(&path)
+                        .context("the marker timeline is not open")
+                        .map_err(EditorError::operation)?;
+                    let edited = n4_format::index::edit_marker(bytes, id, None, None)
+                        .map_err(EditorError::operation)?;
+                    if marker_only {
+                        marker_edits.push(
+                            super::markers::MarkerEdit::capture(path.clone(), id, bytes, &edited)
+                                .map_err(EditorError::operation)?,
+                        );
+                    }
+                    files.insert(path, edited.into());
                 }
             }
         }
@@ -102,7 +123,7 @@ impl EditorSession {
         let mut renamed = Vec::new();
         let mut gone: Vec<String> = Vec::new();
         for (file, (listed, uses)) in &rows {
-            let Some(index) = self.working.get(file) else {
+            let Some(index) = files.get(file) else {
                 return Err(refused("the index is not part of the edit"));
             };
             let listed: Vec<&str> = listed.iter().map(String::as_str).collect();
@@ -138,6 +159,12 @@ impl EditorSession {
         let draft: Draft = Arc::new(files);
         if draft == self.working {
             return Ok(self.result(None));
+        }
+        if marker_only {
+            let change = self.install_marker_metadata(draft)?;
+            self.change_selection(vec![]);
+            self.remember_markers(previous, selection, marker_edits);
+            return Ok(self.result_with_change(None, change));
         }
         let selected = std::mem::take(&mut self.selections);
         let transition = match self.install_move(draft, &renamed) {

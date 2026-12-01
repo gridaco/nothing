@@ -20,7 +20,7 @@ const secondPrint = 'V1:survey@128';
 test('a shared grade, a soundtrack gain and a camera cut invalidate only their outputs', {timeout: 180_000}, async t => {
   const project = await mkdtemp(join(tmpdir(), 'n4-damage-'));
   t.after(() => rm(project, {recursive: true, force: true}));
-  const master = join(project, 'composition.n4');
+  const master = join(project, 'composition.timeline');
   await cp(join(root, 'examples/signal-atlas'), project, {recursive: true});
   // A sound's level still lives in a one-line detail, so the reprise is placed through one here.
   await writeFile(join(project, 'reprise.json'), JSON.stringify({source: 'assets/pings.wav', source_in_sample: 256000}));

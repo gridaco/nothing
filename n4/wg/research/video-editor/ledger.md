@@ -47,7 +47,7 @@ Keep foreground and backdrop independently editable. Refraction bends a line beh
 
 | Term | Meaning on a production | Picture or sound check | Delivery route and evidence |
 | --- | --- | --- | --- |
-| **Hard cut** (straight cut) | One shot replaces another between adjacent frames. | Step from frame 63 to 64 in Signal Atlas. The opening map gives way to the sounding shot on the cut. | Native placement boundary. [Signal Atlas master](../../../examples/signal-atlas/composition.n4) |
+| **Hard cut** (straight cut) | One shot replaces another between adjacent frames. | Step from frame 63 to 64 in Signal Atlas. The opening map gives way to the sounding shot on the cut. | Native placement boundary. [Signal Atlas master](../../../examples/signal-atlas/composition.timeline) |
 | **J-cut** (split edit) | The incoming shot’s sound starts while the outgoing picture is still on screen. | Listen for the incoming voice before the five-second picture cut, then step the picture across the join. | Audio and picture placements have independent timing. [Master contract](../../../format/spec/project-format.md) |
 | **Slip edit** | Change which part of a source plays inside a clip while keeping its timeline position and duration. | Slip the presenter picture by 24 frames. Its entrance, exit, underlying screen recording, and narration should keep their timing. | Open. |
 | **Handles** (head and tail handles) | Extra source footage before the in-point or after the out-point, available when extending a shot. | Ask for twelve more frames of a VFX shot. On its return, step across both joins and check for missing or repeated pictures. | Open. |

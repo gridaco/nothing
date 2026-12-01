@@ -70,6 +70,18 @@ test('replacing a document discards in-flight seeks',async () => {
   r.seeks[1].deliver(picture(3,2)); await setImmediate();
   assert.deepEqual(r.drawn,[2,3]);
 });
+test('a metadata revision keeps the parked pixels and accepts an in-flight seek', async () => {
+  const r = rig();
+  r.player.replace(document(1), picture(4, 1));
+  r.player.seek(8, 'exact');
+  r.player.advanceMetadata(2);
+  assert.deepEqual(r.drawn, [4]);
+  assert.equal(r.player.displayedPicture?.revision, 2);
+  r.seeks[0].deliver(picture(8, 1));
+  await setImmediate();
+  assert.deepEqual(r.drawn, [4, 8]);
+  assert.equal(r.player.displayedPicture?.revision, 2);
+});
 test('a paused generation cannot present a late playback picture or resume audio',async () => {
   const r = rig();
   const playing = r.player.play(0); await setImmediate();

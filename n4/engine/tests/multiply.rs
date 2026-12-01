@@ -95,7 +95,7 @@ fn two_marks_follow_moving_footage_and_an_intervening_layer_after_seeking() -> R
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/video/numbered.generated.mkv");
     fs::copy(source, root.path().join("picture.mkv"))?;
     fs::create_dir_all(root.path())?;
-    let master = root.path().join("composition.n4");
+    let master = root.path().join("composition.timeline");
     fs::write(
         &master,
         "composition fps 30/1 size 641x360\n[0,3) V1 shot\n",

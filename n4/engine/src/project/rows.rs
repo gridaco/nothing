@@ -5,7 +5,7 @@ use crate::inspect::Placement as InspectedPlacement;
 use anyhow::{Context, Result, bail, ensure};
 use std::{borrow::Cow, collections::HashMap, fs, path::Path};
 
-use n4_format::index::{self, reference};
+use n4_format::index::{self, MarkerSite, MarkerSpan, MarkerTime, reference};
 pub use n4_format::index::{Lane, is_media, lane, leaf_name, set_track_enabled};
 pub(super) use n4_format::index::{
     Placement, composition_header, lines, placement, take_track_directives,
@@ -26,6 +26,9 @@ struct IndexRows<'a> {
     source: &'a str,
     raws: Vec<&'a str>,
     rows: Vec<(Placement<'a>, String)>,
+    markers: Vec<MarkerSite>,
+    marker_ends: HashMap<usize, usize>,
+    fps: (u32, u32),
 }
 
 impl<'a> IndexRows<'a> {
@@ -33,12 +36,21 @@ impl<'a> IndexRows<'a> {
         let source = std::str::from_utf8(bytes)?;
         let mut code = lines(source).peekable();
         let header_line = code.next().context("the index is empty")?;
-        composition_header(header_line.code)
-            .with_context(|| format!("line {}", header_line.number))?;
+        let fps = composition_header(header_line.code)
+            .with_context(|| format!("line {}", header_line.number))?
+            .fps;
         take_track_directives(&mut code)?;
+        let markers = index::read_markers(source)?;
+        let marker_ends = markers
+            .iter()
+            .filter_map(|site| Some((site.placement_line?, site.line)))
+            .collect();
         let mut scope: Vec<String> = Vec::new();
         let mut rows = Vec::new();
         for line in code {
+            if line.is_marker() {
+                continue;
+            }
             let row = placement(line.number, line.code)
                 .with_context(|| format!("line {}", line.number))?;
             ensure!(
@@ -63,6 +75,9 @@ impl<'a> IndexRows<'a> {
             source,
             raws: source.split_inclusive('\n').collect(),
             rows,
+            markers,
+            marker_ends,
+            fps,
         })
     }
 
@@ -96,6 +111,17 @@ impl<'a> IndexRows<'a> {
         line
     }
 
+    /// The exclusive line index after a row and all its attached metadata.
+    fn block_end(&self, row: usize) -> usize {
+        let line = self.rows[row].0.line;
+        let last_child = self.rows[row + 1..]
+            .iter()
+            .take_while(|(child, _)| child.depth > self.rows[row].0.depth)
+            .last()
+            .map_or(line, |(child, _)| child.line);
+        last_child.max(self.marker_ends.get(&line).copied().unwrap_or(line))
+    }
+
     fn with_span(&self, row: usize, start: u32, end: u32) -> Result<String> {
         let (row, _) = &self.rows[row];
         index::rewrite_span(self.raws[row.line - 1], row.depth, [start, end])
@@ -103,6 +129,41 @@ impl<'a> IndexRows<'a> {
 
     fn join(&self, lines: &[&str]) -> Vec<u8> {
         index::join(self.source, lines)
+    }
+}
+
+#[cfg(feature = "host-audio")]
+pub(crate) struct MarkerOwner {
+    occurrence: String,
+    // An occurrence contains only the leaf name of a source path.
+    reference: std::path::PathBuf,
+}
+
+#[cfg(feature = "host-audio")]
+impl MarkerOwner {
+    pub(crate) fn at_line(bytes: &[u8], line: usize) -> Result<Self> {
+        let table = IndexRows::read(bytes)?;
+        let (row, occurrence) = table
+            .rows
+            .into_iter()
+            .find(|(row, _)| row.line == line && row.depth == 0)
+            .with_context(|| format!("no owning placement on line {line}"))?;
+        Ok(Self {
+            occurrence,
+            reference: super::normalize(Path::new(row.name)),
+        })
+    }
+
+    pub(crate) fn resolve_line(&self, bytes: &[u8]) -> Result<usize> {
+        let table = IndexRows::read(bytes)?;
+        let row = &table.rows[table.find(&self.occurrence)?].0;
+        ensure!(row.depth == 0, "expected an owning placement");
+        ensure!(
+            super::normalize(Path::new(row.name)) == self.reference,
+            "owning placement {:?} now references a different source",
+            self.occurrence
+        );
+        Ok(row.line)
     }
 }
 
@@ -134,6 +195,15 @@ impl IndexRows<'_> {
     /// rows trade places; the lines between two blocks stay where they are. A
     /// row whose start changed follows the rows that already start on its new frame.
     fn arrange(&self, changes: &[Change], removed: &[usize]) -> Result<MovedPlacement> {
+        self.arrange_rewriting_markers(changes, removed, HashMap::new())
+    }
+
+    fn arrange_rewriting_markers(
+        &self,
+        changes: &[Change],
+        removed: &[usize],
+        mut lines: HashMap<usize, Option<String>>,
+    ) -> Result<MovedPlacement> {
         let (rows, raws) = (&self.rows, &self.raws);
         let siblings: Vec<usize> = (0..rows.len())
             .filter(|&row| rows[row].0.depth == 0)
@@ -141,7 +211,6 @@ impl IndexRows<'_> {
         let children =
             |row: usize| (row + 1..rows.len()).take_while(|&child| rows[child].0.depth > 0);
         // A line maps to its new text, or to nothing where a camera cut is gone.
-        let mut lines: HashMap<usize, Option<String>> = HashMap::new();
         let mut starts: HashMap<usize, u32> = HashMap::new();
         let mut renamed = Vec::new();
         let mut path = String::new();
@@ -207,10 +276,9 @@ impl IndexRows<'_> {
             }
         }
 
-        let last_line = |row: usize| children(row).last().map_or(row, |cut| cut);
         let blocks: Vec<std::ops::Range<usize>> = siblings
             .iter()
-            .map(|&row| self.block_start(row)..rows[last_line(row)].0.line)
+            .map(|&row| self.block_start(row)..self.block_end(row))
             .collect();
         let mut arranged: Vec<usize> = (0..siblings.len()).collect();
         // A removed row leaves the order. The slots after the last row that stays are empty.
@@ -225,22 +293,20 @@ impl IndexRows<'_> {
             )
         });
         let mut output: Vec<&str> = Vec::with_capacity(raws.len());
+        let line_text = |at: usize| match lines.get(&at) {
+            Some(text) => text.as_deref(),
+            None => Some(raws[at]),
+        };
         let mut line = 0;
         for (slot, block) in blocks.iter().enumerate() {
-            output.extend(&raws[line..block.start]);
+            output.extend((line..block.start).filter_map(line_text));
             line = block.end;
             if removed.contains(&siblings[arranged[slot]]) {
                 continue;
             }
-            for at in blocks[arranged[slot]].clone() {
-                match lines.get(&at) {
-                    Some(Some(text)) => output.push(text),
-                    Some(None) => {}
-                    None => output.push(raws[at]),
-                }
-            }
+            output.extend(blocks[arranged[slot]].clone().filter_map(line_text));
         }
-        output.extend(&raws[line..]);
+        output.extend((line..raws.len()).filter_map(line_text));
         Ok(MovedPlacement {
             bytes: self.join(&output),
             path,
@@ -565,7 +631,7 @@ pub fn move_placement(bytes: &[u8], occurrence: &str, start: u32) -> Result<Move
     let ordered = before.is_none_or(|(other, _)| other.start <= start)
         && after.is_none_or(|(other, _)| start <= other.start);
 
-    let block = table.block_start(index)..at + 1;
+    let block = table.block_start(index)..table.block_end(index);
     let destination = if ordered {
         block.start
     } else {
@@ -585,6 +651,7 @@ pub fn move_placement(bytes: &[u8], occurrence: &str, start: u32) -> Result<Move
 
     let mut moved: Vec<&str> = raws[block.start..at].to_vec();
     moved.push(&rewritten);
+    moved.extend(&raws[at + 1..block.end]);
     let mut output: Vec<&str> = Vec::with_capacity(raws.len());
     for (line, raw) in raws.iter().enumerate() {
         if line == destination {
@@ -749,14 +816,9 @@ pub fn reorder_placement(bytes: &[u8], occurrence: &str, index: usize) -> Result
     }
 
     // A block runs from the comments above a sibling to the last row nested in it.
-    let last_line = |row: usize| {
-        let next = siblings.iter().find(|&&other| other > row);
-        let nested = next.map_or(scope.end, |&next| next) - 1;
-        rows[nested].0.line - 1
-    };
     let blocks: Vec<std::ops::Range<usize>> = siblings
         .iter()
-        .map(|&row| table.block_start(row)..last_line(row) + 1)
+        .map(|&row| table.block_start(row)..table.block_end(row))
         .collect();
     let mut rewritten = std::collections::HashMap::new();
     for &row in &shots {
@@ -827,7 +889,7 @@ pub fn remove_rows(
         }
     }
     let is_shot = |index: &usize| rows[*index].0.track == "V1";
-    let shots: Vec<(u32, u32)> = removed
+    let mut shots: Vec<(u32, u32)> = removed
         .iter()
         .filter(|index| is_shot(index))
         .map(|&index| (rows[index].0.start, rows[index].0.end))
@@ -859,7 +921,13 @@ pub fn remove_rows(
     } else {
         Vec::new()
     };
-    let arranged = table.arrange(&changes, &removed)?;
+    shots.sort_unstable();
+    let marker_lines = if close {
+        table.rewrite_ruler_markers(|marker| remove_marker_time(marker, &shots, table.fps))?
+    } else {
+        HashMap::new()
+    };
+    let arranged = table.arrange_rewriting_markers(&changes, &removed, marker_lines)?;
     Ok(Removed {
         bytes: arranged.bytes,
         removed: removed.iter().map(|&index| rows[index].1.clone()).collect(),
@@ -932,6 +1000,7 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
         .collect();
     let mut at = frame;
     let (mut changes, mut removed) = (Vec::new(), Vec::new());
+    let mut marker_lines = HashMap::new();
     // The second half of a shot the new one splits, with its camera cuts.
     let mut tail: Vec<String> = Vec::new();
     if let Some(shot) = new.iter().find(is_shot) {
@@ -958,6 +1027,9 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
                     (row.depth == 0 && row.start >= at)
                         .then(|| i64::from(row.start) + i64::from(shot.length))
                 })?;
+                marker_lines = table.rewrite_ruler_markers(|marker| {
+                    insert_marker_time(marker, at, shot.length, table.fps).map(Some)
+                })?;
             }
             PictureEdit::Overwrite => {
                 let until = end(at)?;
@@ -980,13 +1052,19 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
                         (true, true) => {
                             changes.push(keep(row.start, at));
                             tail = table.tail(index, until)?;
+                            tail.extend(table.split_overwrite_markers(
+                                row,
+                                at,
+                                until,
+                                &mut marker_lines,
+                            )?);
                         }
                     }
                 }
             }
         }
     }
-    let arranged = table.arrange(&changes, &removed)?;
+    let arranged = table.arrange_rewriting_markers(&changes, &removed, marker_lines)?;
     let table = IndexRows::read(&arranged.bytes)?;
     let rows = &table.rows;
     let mut taken: Vec<(String, [u32; 2])> = rows
@@ -1093,6 +1171,221 @@ impl IndexRows<'_> {
         );
         Ok(lines)
     }
+}
+
+impl IndexRows<'_> {
+    fn rewrite_ruler_markers(
+        &self,
+        change: impl Fn(MarkerSpan) -> Result<Option<MarkerSpan>>,
+    ) -> Result<HashMap<usize, Option<String>>> {
+        let mut lines = HashMap::new();
+        for site in self
+            .markers
+            .iter()
+            .filter(|site| site.placement_line.is_none())
+        {
+            let line = site.line - 1;
+            match change(site.marker.span)? {
+                Some(span) if span != site.marker.span => {
+                    let mut marker = site.marker.clone();
+                    marker.span = span;
+                    lines.insert(line, Some(index::rewrite_marker(self.raws[line], &marker)?));
+                }
+                None => {
+                    lines.insert(line, None);
+                }
+                _ => {}
+            }
+        }
+        Ok(lines)
+    }
+
+    /// Keep the metadata on both surviving sides of an overwrite. Shared source
+    /// cues are evaluated from their definitions and have no lines to rewrite.
+    fn split_overwrite_markers(
+        &self,
+        row: &Placement<'_>,
+        from: u32,
+        until: u32,
+        left_lines: &mut HashMap<usize, Option<String>>,
+    ) -> Result<Vec<String>> {
+        let on_source = |frame: u32| -> Result<MarkerTime> {
+            let frame = row
+                .inpoint
+                .checked_add(frame - row.start)
+                .context("marker partition exceeds the source clock")?;
+            Ok(MarkerTime::Frames { frame })
+        };
+        let left_end = on_source(from)?;
+        let right_start = on_source(until)?;
+        let before = |a: MarkerTime, b: MarkerTime| a.compare(b, self.fps).is_lt();
+        let mut ids: std::collections::HashSet<String> = self
+            .markers
+            .iter()
+            .map(|site| site.marker.id.clone())
+            .collect();
+        let mut right_lines = Vec::new();
+        for site in self
+            .markers
+            .iter()
+            .filter(|site| site.placement_line == Some(row.line))
+        {
+            let (left, right) = match site.marker.span {
+                point @ MarkerSpan::Point { at } => (
+                    before(at, left_end).then_some(point),
+                    (!before(at, right_start)).then_some(point),
+                ),
+                MarkerSpan::Range { start, end } => (
+                    before(start, left_end).then(|| MarkerSpan::Range {
+                        start,
+                        end: if before(left_end, end) { left_end } else { end },
+                    }),
+                    before(right_start, end).then(|| MarkerSpan::Range {
+                        start: if before(start, right_start) {
+                            right_start
+                        } else {
+                            start
+                        },
+                        end,
+                    }),
+                ),
+            };
+            let line = site.line - 1;
+            let raw = self.raws[line];
+            let mut marker = site.marker.clone();
+            if let Some(span) = left {
+                if span != marker.span {
+                    marker.span = span;
+                    left_lines.insert(line, Some(index::rewrite_marker(raw, &marker)?));
+                }
+            } else {
+                left_lines.insert(line, None);
+            }
+            if let Some(span) = right {
+                marker.span = span;
+                if left.is_some() {
+                    marker.id = (2..)
+                        .map(|n| format!("{}-{n}", site.marker.id))
+                        .find(|name| ids.insert(name.clone()))
+                        .expect("available marker ID");
+                }
+                right_lines.push(index::rewrite_marker(raw, &marker)?);
+            }
+        }
+        Ok(right_lines)
+    }
+}
+
+fn shift_marker_time(time: MarkerTime, frames: i64, fps: (u32, u32)) -> Result<MarkerTime> {
+    if frames == 0 {
+        return Ok(time);
+    }
+    match time {
+        MarkerTime::Frames { frame } => Ok(MarkerTime::Frames {
+            frame: u32::try_from(i64::from(frame) + frames)
+                .context("marker time exceeds the frame clock")?,
+        }),
+        MarkerTime::Seconds {
+            numerator,
+            denominator,
+        } => {
+            ensure!(fps.0 > 0 && fps.1 > 0, "invalid marker frame rate");
+            let (fps_numerator, fps_denominator) = (u128::from(fps.0), u128::from(fps.1));
+            let original = u128::from(numerator) * fps_numerator;
+            let offset =
+                u128::from(frames.unsigned_abs()) * fps_denominator * u128::from(denominator);
+            let updated = if frames > 0 {
+                original.checked_add(offset)
+            } else {
+                original.checked_sub(offset)
+            }
+            .context("marker time exceeds the timeline clock")?;
+            let scale = u128::from(denominator) * fps_numerator;
+            let (mut gcd, mut remainder) = (scale, updated % scale);
+            while remainder != 0 {
+                (gcd, remainder) = (remainder, gcd % remainder);
+            }
+            let shifted = MarkerTime::Seconds {
+                numerator: u64::try_from(updated / gcd)
+                    .context("marker time exceeds the supported precision")?,
+                denominator: u64::try_from(scale / gcd)
+                    .context("marker time exceeds the supported precision")?,
+            };
+            shifted.validate()?;
+            Ok(shifted)
+        }
+    }
+}
+
+fn insert_marker_time(
+    span: MarkerSpan,
+    at: u32,
+    frames: u32,
+    fps: (u32, u32),
+) -> Result<MarkerSpan> {
+    let boundary = MarkerTime::Frames { frame: at };
+    let shift = |time| shift_marker_time(time, i64::from(frames), fps);
+    match span {
+        MarkerSpan::Point { at } if !at.compare(boundary, fps).is_lt() => {
+            Ok(MarkerSpan::Point { at: shift(at)? })
+        }
+        MarkerSpan::Range { start, end } => Ok(MarkerSpan::Range {
+            start: if start.compare(boundary, fps).is_lt() {
+                start
+            } else {
+                shift(start)?
+            },
+            end: if end.compare(boundary, fps).is_gt() {
+                shift(end)?
+            } else {
+                end
+            },
+        }),
+        _ => Ok(span),
+    }
+}
+
+fn remove_marker_time(
+    span: MarkerSpan,
+    removed: &[(u32, u32)],
+    fps: (u32, u32),
+) -> Result<Option<MarkerSpan>> {
+    let remap = |time: MarkerTime| -> Result<(MarkerTime, bool)> {
+        let mut offset = 0u32;
+        for &(start, end) in removed {
+            match time.compare(MarkerTime::Frames { frame: start }, fps) {
+                std::cmp::Ordering::Less => break,
+                std::cmp::Ordering::Equal => {
+                    return Ok((shift_marker_time(time, -i64::from(offset), fps)?, true));
+                }
+                std::cmp::Ordering::Greater => {}
+            }
+            if time.compare(MarkerTime::Frames { frame: end }, fps).is_lt() {
+                return Ok((
+                    MarkerTime::Frames {
+                        frame: start - offset,
+                    },
+                    true,
+                ));
+            }
+            offset += end - start;
+        }
+        Ok((shift_marker_time(time, -i64::from(offset), fps)?, false))
+    };
+    Ok(match span {
+        MarkerSpan::Point { at } => {
+            let (at, covered) = remap(at)?;
+            (!covered).then_some(MarkerSpan::Point { at })
+        }
+        MarkerSpan::Range { start, end } => {
+            let (start, _) = remap(start)?;
+            let (end, _) = remap(end)?;
+            start
+                .compare(end, fps)
+                .is_lt()
+                .then_some(MarkerSpan::Range { start, end })
+        }
+    })
 }
 
 /// The rate, the size and the length an index states, without reading what it places.
@@ -1222,6 +1515,103 @@ mod tests {
         "[128,192) A1 reprise\n",
     );
 
+    #[test]
+    fn a_slide_carries_placement_markers_but_leaves_the_ruler() {
+        let source = concat!(
+            "composition fps 24/1 size 960x540\n",
+            "[0,24) V1 opening\n",
+            "[4,16) V2 badge in 8\n",
+            "  marker source-cue at 9f\n",
+            "marker ruler-cue at 6f\n",
+            "[24,48) V1 closing\n",
+        );
+        let (moved, _) = slide(source, "V2:badge@4", 28);
+        assert_eq!(
+            moved,
+            concat!(
+                "composition fps 24/1 size 960x540\n",
+                "[0,24) V1 opening\n",
+                "marker ruler-cue at 6f\n",
+                "[24,48) V1 closing\n",
+                "[28,40) V2 badge in 8\n",
+                "  marker source-cue at 9f\n",
+            )
+        );
+    }
+
+    #[test]
+    fn an_overwrite_partitions_markers_on_the_surviving_uses() -> anyhow::Result<()> {
+        let source = concat!(
+            "composition fps 24/1 size 960x540\n",
+            "marker crossing-2 at 80f\n",
+            "[0,100) V1 original in 10\n",
+            "  marker crossing range [35f,55f) \"Review\" # same note\n",
+            "  marker hidden at 45f\n",
+            "  marker edge at 50f\n",
+        );
+        let added = super::NewRow {
+            track: "V1".into(),
+            target: "replacement".into(),
+            length: 10,
+            inpoint: 0,
+        };
+        let overwritten = super::place_rows(
+            source.as_bytes(),
+            30,
+            super::PictureEdit::Overwrite,
+            &[added],
+        )?;
+        let overwritten = String::from_utf8(overwritten.bytes)?;
+        assert_eq!(
+            overwritten,
+            concat!(
+                "composition fps 24/1 size 960x540\n",
+                "marker crossing-2 at 80f\n",
+                "[0,30) V1 original in 10\n",
+                "  marker crossing range [35f,40f) \"Review\" # same note\n",
+                "[30,40) V1 replacement\n",
+                "[40,100) V1 original in 50\n",
+                "  marker crossing-3 range [50f,55f) \"Review\" # same note\n",
+                "  marker edge at 50f\n",
+            )
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn sequence_insert_and_removal_move_ruler_markers_in_the_same_edit() -> anyhow::Result<()> {
+        let source = concat!(
+            "composition fps 24/1 size 960x540\n",
+            "marker end range [1f,24f)\n",
+            "marker start range [24f,25f)\n",
+            "marker across range [23f,25f)\n",
+            "marker cue at 1s\n",
+            "[0,24) V1 opening\n",
+            "[24,48) V1 closing\n",
+        );
+        let added = super::NewRow {
+            track: "V1".into(),
+            target: "inserted".into(),
+            length: 12,
+            inpoint: 0,
+        };
+        let inserted =
+            super::place_rows(source.as_bytes(), 24, super::PictureEdit::Insert, &[added])?;
+        let with_insert = std::str::from_utf8(&inserted.bytes)?;
+        assert!(with_insert.contains("marker end range [1f,24f)\n"));
+        assert!(with_insert.contains("marker start range [36f,37f)\n"));
+        assert!(with_insert.contains("marker across range [23f,37f)\n"));
+        assert!(with_insert.contains("marker cue at 3/2s\n"));
+
+        let with_insert = with_insert.replace(
+            "marker cue at 3/2s\n",
+            "marker cue at 3/2s\nmarker cut-away range [24f,36f)\nmarker inside at 30f\n",
+        );
+        let removed = super::remove_rows(with_insert.as_bytes(), &["V1:inserted@24"], true, false)?;
+        assert_eq!(removed.bytes, source.as_bytes());
+        Ok(())
+    }
+
     fn slide(source: &str, occurrence: &str, start: u32) -> (String, String) {
         let moved = move_placement(source.as_bytes(), occurrence, start).unwrap();
         (String::from_utf8(moved.bytes).unwrap(), moved.path)
@@ -1253,7 +1643,7 @@ mod tests {
             ("[0,4) V1 a\"b.mov", "invalid media path"),
             ("[0,4) V1 survey.xml", "named without an extension"),
             (
-                "[0,4) V1 shots/composition.n4",
+                "[0,4) V1 shots/composition.timeline",
                 "named without an extension",
             ),
             ("[0,4) V1 my survey", "optional 'in <frames>'"),

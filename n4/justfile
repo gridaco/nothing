@@ -2,11 +2,11 @@ set positional-arguments
 
 # List canonical example projects from the repository root.
 projects:
-    @for project in examples/*/composition.n4; do dirname "$project"; done
+    @for project in examples/*/composition.timeline; do dirname "$project"; done
 
 # Validate every canonical example. Build with OpenUSD first, or pass sdk-free to skip Field Unit.
 examples-check mode="all":
-    @for project in examples/*/composition.n4; do \
+    @for project in examples/*/composition.timeline; do \
         dir=$(dirname "$project"); \
         if [ "$1" = sdk-free ] && [ "$dir" = examples/field-unit ]; then continue; fi; \
         target/debug/n4 validate "$dir" > /dev/null && echo "ok  $dir" || { echo "bad $dir"; exit 1; }; \
@@ -72,4 +72,4 @@ fixtures-ready:
 # Exercise geometry, session commands and saved track state without a window.
 editor-test: fixtures-ready
     @cargo test --locked -p n4-editor-hud
-    @cd engine && LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked --features host-audio,native-decode --lib --test editor_cli --test editor_svg --test editor_tracks --test editor_placements --test compositions --test editor_geometry --test editor_autosave --test editor_outline --test editor_transform --test editor_size_meter --test editor_shared_transform --test editor_precision --test editor_keys
+    @cd engine && LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked --features host-audio,native-decode --lib --test editor_cli --test editor_svg --test editor_tracks --test editor_placements --test compositions --test editor_geometry --test editor_autosave --test editor_outline --test editor_transform --test editor_size_meter --test editor_shared_transform --test editor_precision --test editor_keys --test marker_projection

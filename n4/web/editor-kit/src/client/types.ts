@@ -64,6 +64,7 @@ export interface RevisionChange {
 }
 
 export type ReopenedDocument = ViewerDocument & { parked: Picture; change: RevisionChange };
+export type MetadataDocument = ViewerDocument & { change: RevisionChange };
 
 export interface LayerRef {
   occurrence: string;
@@ -73,11 +74,38 @@ export interface LayerRef {
 export type EditorTarget =
   | ({ kind: 'layer' } & LayerRef)
   | { kind: 'placement'; occurrence: string }
-  | { kind: 'track'; scope: string; track: string };
+  | { kind: 'track'; scope: string; track: string }
+  | { kind: 'marker'; file: string; id: string };
+
+export type MarkerTime =
+  | { kind: 'frames'; frame: number }
+  | { kind: 'seconds'; numerator: number; denominator: number };
+
+export type MarkerSpan =
+  | { kind: 'point'; at: MarkerTime }
+  | { kind: 'range'; start: MarkerTime; end: MarkerTime };
+
+export interface TimelineMarker {
+  file: string;
+  id: string;
+  label?: string | null;
+  occurrence: string;
+  scope: string;
+  clip?: string | null;
+  projected: boolean;
+  visible: boolean;
+  span: MarkerSpan;
+  /** Positions on the film frame axis. The authored coordinates are in span. */
+  start: number;
+  end?: number | null;
+  exactStart: string;
+  exactEnd?: string | null;
+}
 
 export function sameEditorTarget(a?: EditorTarget | null, b?: EditorTarget | null) {
   if (!a || !b) return !a && !b;
   if (a.kind === 'track') return b.kind === 'track' && a.scope === b.scope && a.track === b.track;
+  if (a.kind === 'marker') return b.kind === 'marker' && a.file === b.file && a.id === b.id;
   if (a.kind === 'placement') return b.kind === 'placement' && a.occurrence === b.occurrence;
   return b.kind === 'layer' && a.occurrence === b.occurrence &&
     a.layers.length === b.layers.length && a.layers.every((value, index) => value === b.layers[index]);
@@ -242,6 +270,7 @@ export interface EditorState {
   /** What the pointer would hold of the selected layer where it last hovered. */
   handle: EditorHandle | null;
   tracks: { scope: string; track: string; enabled: boolean; editable: boolean }[];
+  markers?: TimelineMarker[];
   /**
    * The working edit holds something its files do not. Where the session writes as it goes,
    * that includes edits awaiting writeback during a timeline gesture or property run.
@@ -254,6 +283,9 @@ export interface EditorState {
   unsaved?: string;
   canUndo: boolean;
   canRedo: boolean;
+  /** Whether replaying the next history step requires a new parked preview. */
+  undoReplacesPreview?: boolean;
+  redoReplacesPreview?: boolean;
 }
 
 export type EditorCommand =
@@ -268,6 +300,8 @@ export type EditorCommand =
   | { op: 'clearSelection' }
   | { op: 'seek'; frame: number }
   | { op: 'enterScope'; revision: number; scope: string }
+  | { op: 'addMarker'; revision: number; scope: string; occurrence?: string; markerId?: string; span: MarkerSpan; label?: string }
+  | { op: 'setMarker'; revision: number; file: string; markerId: string; span: MarkerSpan; label?: string }
   /**
    * `pixel` is the size of one screen pixel in picture pixels. A command that carries it
    * comes from a pointer, and the engine lets a near miss pick a slender layer.
@@ -492,7 +526,7 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'listMedia' ? { items: MediaItem[] } :
   Op extends 'importMedia' ? { sources: string[] } :
   Op extends 'landMedia' ? MediaLanding :
-  Op extends 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
+  Op extends 'addMarker' | 'setMarker' | 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
     'updateTransform' | 'finishTransform' | 'cancelTransform' | 'transformLayer' | 'nudgeSelection' | 'viewportInput' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
     'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' |
     'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit' ? EditorEditResult :
@@ -502,7 +536,7 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
 export type EditorResult<C extends EditorCommand> = ResultForEditorOp<C['op']>;
 
 export type EditorReply<C extends EditorCommand = EditorCommand> =
-  | { result: EditorResult<C>; transition?: ReopenedDocument }
+  | { result: EditorResult<C>; transition?: ReopenedDocument; metadata?: MetadataDocument }
   | { error: { code: string; message: string } };
 
 /**

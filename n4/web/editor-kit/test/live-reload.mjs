@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 test('external saves update a parked picture, recover a missing linked asset and clamp edits to duration', { timeout: 45_000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'n4-live-'));
   const project = join(dir, 'film');
-  const master = join(project, 'composition.n4');
+  const master = join(project, 'composition.timeline');
   const leaf = join(project, 'map.xml');
   const artwork = join(dir, 'shared.svg');
   const timeline = end => 'composition fps 24/1 size 64x32\n[0,' + end + ') V1 map\n';

@@ -15,6 +15,7 @@ use crate::export::{AudioClip, sample_boundary};
 use crate::inspect::{Layout, Placement as InspectedPlacement};
 use crate::project_watch::InputOwner;
 use anyhow::{Context, Result, bail, ensure};
+use n4_format::index::{Marker, read_markers};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs,
@@ -45,6 +46,7 @@ struct Row {
     /// Camera cuts in the frames of this placement.
     cuts: Vec<CameraCut>,
     target: Target,
+    markers: Vec<Marker>,
 }
 
 struct Index {
@@ -56,6 +58,7 @@ struct Index {
     rows: Vec<Row>,
     /// The extent of its rows on every track. Where no V1 row plays, the picture is black.
     length: u32,
+    markers: Vec<Marker>,
 }
 
 /// Resolve `.` and `..` without consulting the file system.
@@ -141,7 +144,8 @@ impl Reader<'_> {
                 &disk
             }
         };
-        let mut code = lines(std::str::from_utf8(bytes)?).peekable();
+        let source = std::str::from_utf8(bytes)?;
+        let mut code = lines(source).peekable();
         let first = code.next().context("the index is empty")?;
         let settings =
             composition_header(first.code).with_context(|| format!("line {}", first.number))?;
@@ -157,6 +161,15 @@ impl Reader<'_> {
             .map(|(_, track, _)| track.to_owned())
             .collect();
         let (placements, length) = n4_format::index::placements(code)?;
+        let mut attached = BTreeMap::<usize, Vec<Marker>>::new();
+        let mut markers = Vec::new();
+        for site in read_markers(source)? {
+            if let Some(line) = site.placement_line {
+                attached.entry(line).or_default().push(site.marker);
+            } else {
+                markers.push(site.marker);
+            }
+        }
         let mut rows = Vec::with_capacity(placements.len());
         for n4_format::index::TrackPlacement { row, kind, cuts } in placements {
             let number = row.line;
@@ -189,6 +202,7 @@ impl Reader<'_> {
                     })
                     .collect(),
                 target,
+                markers: attached.remove(&number).unwrap_or_default(),
             });
         }
         Ok(Index {
@@ -197,6 +211,7 @@ impl Reader<'_> {
             off,
             rows,
             length,
+            markers,
         })
     }
 
@@ -259,6 +274,12 @@ impl Reader<'_> {
             );
             Target::Composition(child)
         } else {
+            let legacy = base.join(super::LEGACY_INDEX);
+            ensure!(
+                file.is_some() || !legacy.is_file(),
+                "line {number}: {} uses the retired index filename; run python3 format/migrations/rename-timelines.py FILM_FOLDER",
+                legacy.display()
+            );
             ensure!(
                 file.is_some(),
                 "line {number}: nothing to place at {}: expected {INDEX} in that folder, or a .xml or .json file",
@@ -425,6 +446,8 @@ impl Film<'_> {
             )?;
             shown.project = [at, at + length];
             shown.inpoint = inpoint;
+            shown.row_line = Some(row.line);
+            shown.markers.clone_from(&row.markers);
             match (&row.target, row.lane) {
                 (Target::Composition(child), _) => {
                     let inner = &indexes[*child];
@@ -699,6 +722,8 @@ pub(super) fn read(
             let mut listed =
                 InspectedPlacement::new("", 0, &row.name, &row.track, span, Some(definition))?;
             listed.inpoint = row.inpoint;
+            listed.row_line = Some(row.line);
+            listed.markers.clone_from(&row.markers);
             listed.enabled = !index.off.contains(&row.track);
             listed.set_cuts(&row.cuts)?;
             rows.push(listed);
@@ -711,6 +736,7 @@ pub(super) fn read(
                 off: index.off.clone(),
                 duration: index.length,
                 rows,
+                markers: index.markers.clone(),
             },
         );
     }
@@ -723,6 +749,7 @@ pub(super) fn read(
             name,
             placements,
             off: indexes[opened].off.clone(),
+            markers: indexes[opened].markers.clone(),
         },
     })
 }

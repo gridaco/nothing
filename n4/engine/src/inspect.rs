@@ -13,7 +13,10 @@ fn is_zero(value: &u32) -> bool {
     *value == 0
 }
 
+mod markers;
 mod tracks;
+pub use markers::MarkerOccurrence;
+use n4_format::index::Marker;
 pub use tracks::{Layer, Track};
 
 #[derive(Clone)]
@@ -23,6 +26,7 @@ pub(crate) enum Layout {
         placements: Vec<Placement>,
         /// The overlay and sound tracks the opened index switches off.
         off: std::collections::BTreeSet<String>,
+        markers: Vec<Marker>,
     },
     Single(PathBuf),
 }
@@ -34,6 +38,10 @@ pub struct Inspection {
     pub duration: u32,
     pub placements: Vec<Placement>,
     pub definitions: BTreeMap<String, Definition>,
+    #[serde(rename = "markerOccurrences", skip_serializing_if = "Vec::is_empty")]
+    pub marker_occurrences: Vec<MarkerOccurrence>,
+    #[serde(skip)]
+    pub(crate) ruler_markers: Vec<Marker>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -55,6 +63,12 @@ pub struct Placement {
     pub definition: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<Placement>,
+    /// Source-relative annotations authored on this row, before clipping.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<Marker>,
+    /// One-based row line in the enclosing timeline file.
+    #[serde(skip)]
+    pub(crate) row_line: Option<usize>,
     /// Resolved input for this occurrence in this snapshot only.
     #[serde(skip)]
     pub(crate) owner: Option<InputOwner>,
@@ -96,6 +110,8 @@ impl Placement {
             inpoint: 0,
             definition,
             children: vec![],
+            markers: vec![],
+            row_line: None,
             owner: None,
         })
     }
@@ -135,6 +151,9 @@ pub struct Definition {
     /// window of them, so a row can be absent from a use and present here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub rows: Vec<Placement>,
+    /// Annotations on the definition's own ruler.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<Marker>,
 }
 
 impl Definition {
@@ -146,12 +165,19 @@ impl Definition {
             layers: tracks::layers(graphics, &[]),
             duration: None,
             rows: vec![],
+            markers: vec![],
         }
     }
-    pub(crate) fn composition(file: &Path, duration: u32, rows: &[Placement]) -> Self {
+    pub(crate) fn composition(
+        file: &Path,
+        duration: u32,
+        rows: &[Placement],
+        markers: &[Marker],
+    ) -> Self {
         Self {
             duration: Some(duration),
             rows: rows.to_vec(),
+            markers: markers.to_vec(),
             ..Self::graphics(file, &[])
         }
     }
@@ -163,6 +189,7 @@ impl Definition {
             layers: tracks::layers(&shot.graphics, &shot.cameras),
             duration: None,
             rows: vec![],
+            markers: vec![],
         }
     }
 
@@ -230,6 +257,8 @@ impl Inspection {
             duration: project.duration()?,
             placements: vec![],
             definitions: BTreeMap::new(),
+            marker_occurrences: vec![],
+            ruler_markers: vec![],
         };
         let mut cursor = 0;
         for (i, shot) in project.shots.iter().enumerate() {

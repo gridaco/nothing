@@ -14,7 +14,7 @@ const original = '<sequence background="#f7f4ee">\n' +
   '  <text name="Structured title" position="120 235" font="N4Ime.ttf" size="64" width="400" fill="#16130f"><copy><span id="word">AB</span></copy></text>\n' +
   '</sequence>\n';
 cpSync(resolve(__dirname, '../../../fixtures/fonts/N4Ime.generated.ttf'), join(project, 'N4Ime.ttf'));
-writeFileSync(join(project, 'composition.n4'), 'composition fps 30/1 size 640x360\n[0,60) V1 title\n');
+writeFileSync(join(project, 'composition.timeline'), 'composition fps 30/1 size 640x360\n[0,60) V1 title\n');
 writeFileSync(xml, original);
 process.argv = [process.argv[0], process.argv[1], project];
 app.setPath('userData', join(project, 'profile'));

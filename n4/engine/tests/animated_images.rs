@@ -59,7 +59,7 @@ impl Animation {
     fn project(&self, root: &Path, shot: &str) -> Result<Project> {
         fs::create_dir_all(root)?;
         fs::write(
-            root.join("composition.n4"),
+            root.join("composition.timeline"),
             format!(
                 "composition fps 50/1 size {}x{}\n[0,{}) V1 test\n",
                 self.width(),

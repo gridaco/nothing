@@ -30,7 +30,7 @@ const STARTER_FILES: &[(&str, &[u8])] = &[
     ),
     (
         INDEX,
-        include_bytes!("../../../templates/blank/composition.n4"),
+        include_bytes!("../../../templates/blank/composition.timeline"),
     ),
 ];
 
@@ -47,6 +47,15 @@ pub fn init_project(directory: &Path) -> Result<()> {
 }
 
 fn write_starter(directory: &Path) -> Result<()> {
+    let legacy = directory.join(super::LEGACY_INDEX);
+    match fs::symlink_metadata(&legacy) {
+        Ok(_) => bail!(
+            "{} is an existing development film; run python3 format/migrations/rename-timelines.py FILM_FOLDER",
+            legacy.display()
+        ),
+        Err(error) if error.kind() == ErrorKind::NotFound => {}
+        Err(error) => return Err(error).with_context(|| format!("check {}", legacy.display())),
+    }
     let index = directory.join(INDEX);
     match fs::symlink_metadata(&index) {
         Ok(_) => bail!("{} already exists", index.display()),
