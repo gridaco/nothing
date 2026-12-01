@@ -18,7 +18,7 @@ caller viewport, or one source value before its next observation.
 
 ```sh
 cargo build --locked -p ncf-preview
-python3 n0-format/conformance/check_attached_drawables.py target/debug/ncf-preview
+python3 ncf/conformance/check_attached_drawables.py target/debug/ncf-preview
 ```
 
 The runner reads transforms and paint order from the emitted SVG and checks

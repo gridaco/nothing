@@ -2,7 +2,7 @@
 
 ## Level 1 review set
 
-Render the moving card with `cargo run -p ncf-preview -- n0-format/examples/composition-card.nothing --frame 24 -o target/card.svg` from the repository root. [Preview CLI and supported operations](../tools/ncf-preview/README.md)
+Render the moving card with `cargo run -p ncf-preview -- ncf/examples/composition-card.nothing --frame 24 -o target/card.svg` from the repository root. [Preview CLI and supported operations](../tools/ncf-preview/README.md)
 
 - [Linked artwork](linked-artwork/scene.nothing). Sample frames 0, 6 and 12. One shape moves while a second uses the same [SVG](linked-artwork/mark.svg) as an alpha mask. Edit the SVG to change both. The original geometric artwork is dedicated to the public domain under CC0-1.0.
 - [Inner shadows](inner-shadows.nothing). Compare a rounded rectangle inset with a linked image’s animated inner shadow and outer drop shadow.

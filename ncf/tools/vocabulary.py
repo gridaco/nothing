@@ -108,7 +108,7 @@ def main():
     table = render(rows)
     if args.check:
         if not OUTPUT.exists() or OUTPUT.read_text() != table:
-            raise SystemExit("Stale vocabulary. Run python3 n0-format/tools/vocabulary.py")
+            raise SystemExit("Stale vocabulary. Run python3 ncf/tools/vocabulary.py")
     else:
         OUTPUT.write_text(table)
 

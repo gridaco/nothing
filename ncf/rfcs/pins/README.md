@@ -36,12 +36,12 @@ The source stores causes and never results. A position is a coordinate or a pin,
 ## What ran
 
 ```sh
-python3 n0-format/rfcs/pins/engine/check.py            # 33 cases, twice: arithmetic text metrics and PT Serif
-python3 n0-format/rfcs/pins/engine/check.py --render   # the same, with a WebP picture of every sample in out/
-python3 n0-format/rfcs/pins/engine/check.py --dir=n0-format/rfcs/pins/authors
-python3 n0-format/rfcs/pins/engine/fuzz.py 5000
-python3 n0-format/rfcs/pins/engine/flex.py 5000
-python3 n0-format/rfcs/pins/engine/check.py --render --out=n0-format/rfcs/pins/pictures plate numeral component lower-third
+python3 ncf/rfcs/pins/engine/check.py            # 33 cases, twice: arithmetic text metrics and PT Serif
+python3 ncf/rfcs/pins/engine/check.py --render   # the same, with a WebP picture of every sample in out/
+python3 ncf/rfcs/pins/engine/check.py --dir=ncf/rfcs/pins/authors
+python3 ncf/rfcs/pins/engine/fuzz.py 5000
+python3 ncf/rfcs/pins/engine/flex.py 5000
+python3 ncf/rfcs/pins/engine/check.py --render --out=ncf/rfcs/pins/pictures plate numeral component lower-third
 ```
 
 These need Python 3.9, Pillow and fontTools. The real-font run and the pictures read PT Serif from the repository's shared font corpus, or from `NCF_FONTS`. Without it the arithmetic run still passes.

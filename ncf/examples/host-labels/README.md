@@ -8,8 +8,8 @@ metadata list.
 Run from the repository root.
 
 ```sh
-python3 n0-format/tools/vocabulary.py --host-attributes n0-format/examples/host-labels/attributes.txt n0-format/examples/host-labels/card.nothing
-cargo run --locked -p ncf-preview -- n0-format/examples/host-labels/card.nothing --frame 24 -o target/host-card.svg
+python3 ncf/tools/vocabulary.py --host-attributes ncf/examples/host-labels/attributes.txt ncf/examples/host-labels/card.nothing
+cargo run --locked -p ncf-preview -- ncf/examples/host-labels/card.nothing --frame 24 -o target/host-card.svg
 ```
 
 The spelling checker accepts one attribute name per line, including

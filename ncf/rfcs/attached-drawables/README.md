@@ -27,12 +27,12 @@ A host's geometry never depends on what is attached to it, so a scene resolves i
 Run these from the repository root. They need Python 3.9, Pillow and fontTools. Text in the pictures uses PT Serif from the [shared font fixtures](../../../fixtures/fonts), or from `NCF_FONTS`. The checks use arithmetic text metrics and need no font.
 
 ```sh
-python3 n0-format/rfcs/attached-drawables/engine/run.py            # 21 cases, 235 checks
-python3 n0-format/rfcs/attached-drawables/engine/run.py --render   # out/<case>.webp and out/<case>-strip.webp
-python3 n0-format/rfcs/attached-drawables/engine/run.py --plain    # the same without the inspector overlay
-python3 n0-format/rfcs/attached-drawables/engine/run.py --dir=n0-format/rfcs/attached-drawables/authors   # 4 scenes, 22 checks
-python3 n0-format/rfcs/attached-drawables/engine/fuzz.py 3000 --plant
-python3 n0-format/rfcs/attached-drawables/engine/run.py --render --out=n0-format/rfcs/attached-drawables/pictures markers card paint-order mask-source caret
+python3 ncf/rfcs/attached-drawables/engine/run.py            # 21 cases, 235 checks
+python3 ncf/rfcs/attached-drawables/engine/run.py --render   # out/<case>.webp and out/<case>-strip.webp
+python3 ncf/rfcs/attached-drawables/engine/run.py --plain    # the same without the inspector overlay
+python3 ncf/rfcs/attached-drawables/engine/run.py --dir=ncf/rfcs/attached-drawables/authors   # 4 scenes, 22 checks
+python3 ncf/rfcs/attached-drawables/engine/fuzz.py 3000 --plant
+python3 ncf/rfcs/attached-drawables/engine/run.py --render --out=ncf/rfcs/attached-drawables/pictures markers card paint-order mask-source caret
 ```
 
 | Evidence | Result |

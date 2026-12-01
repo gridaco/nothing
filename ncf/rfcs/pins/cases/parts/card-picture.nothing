@@ -1,6 +1,6 @@
 
 <!-- The picture placed by the Level 1 draft's moving card, with an id on its stripe.
-     Source: n0-format/examples/card-picture.nothing in gridaco/nothing pull request 144. -->
+     Source: ncf/examples/card-picture.nothing in gridaco/nothing pull request 144. -->
 <scene width="180" height="72" frame-rate="24" background="#142838FF">
   <animate attributeName="background" fill="freeze">
     <key frame="0" value="#142838FF" ease="linear"/>

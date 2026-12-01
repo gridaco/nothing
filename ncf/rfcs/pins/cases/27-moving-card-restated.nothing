@@ -1,5 +1,5 @@
 
-<!-- The Level 1 draft's moving card (n0-format/examples/composition-card.nothing), restated with pins.
+<!-- The Level 1 draft's moving card (ncf/examples/composition-card.nothing), restated with pins.
      The original places its windows with translate and its mask, caption and pivot with canvas
      coordinates. Its own walkthrough ends: "Automatic fitting ... would require an additional
      layout rule." Here the canvas is the caller's, and the same file is checked at 320 and at 400 wide. -->

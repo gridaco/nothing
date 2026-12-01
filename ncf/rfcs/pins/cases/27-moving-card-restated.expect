@@ -1,5 +1,5 @@
 
-# Numbers marked "published" are from n0-format/conformance/composition-card.md in the Level 1 draft.
+# Numbers marked "published" are from ncf/conformance/composition-card.md in the Level 1 draft.
 viewport 320x200
 at frame 24
   # published: the left stripe's left edge is 16 + 60 + 24 x 1 = 100, the right one's is 272
