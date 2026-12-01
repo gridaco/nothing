@@ -134,7 +134,8 @@ fn check_node(n: Node) -> Result<(), String> {
             let target = n
                 .attribute("attributeName")
                 .ok_or("missing attributeName")?;
-            if (owner == "scene" && target != "background")
+            if (owner == "scene" && !matches!(target, "background" | "camera"))
+                || (owner == "camera" && target == "id")
                 || matches!(owner, "animate" | "key")
                 || matches!(target, "href" | "begin" | "dur" | "source-start")
                 || !(VOCAB.attributes.contains_key(&(owner, target))
@@ -187,6 +188,7 @@ fn check_node(n: Node) -> Result<(), String> {
         "stop" => &["stop-color", "offset"],
         "image" => &["href"],
         "sequence" => &["begin", "dur", "source-start"],
+        "camera" => &["id"],
         "key" => &["value"],
         _ => &[],
     };

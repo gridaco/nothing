@@ -1,6 +1,6 @@
 # RFC 0006 — Shipping mixed 2D and 3D in N4
 
-**Status.** The spike implements the rigid-product profile on macOS with a Rust host, an optional OpenUSD reader and a wgpu raster pipeline. The public Field Unit project exercises the mixed-space authoring contract. Production look approval, wider scene coverage and independent-host distribution qualification remain open. [Coverage tracker](../../engine/spatial/README.md) · [Field Unit](../../examples/field-unit/README.md)
+**Status.** The spike implements the rigid-product profile on macOS with a Rust host, an optional OpenUSD reader and a wgpu raster pipeline. The public Field Unit project exercises the mixed-space authoring contract. Production look approval, wider scene coverage and independent-host distribution qualification remain open. [Coverage tracker](../../engine/spatial/README.md) · Field Unit (`b95c2ded:n4/examples/field-unit/README.md`)
 
 ## What a creator should get
 
@@ -16,7 +16,7 @@ For v1, **authoring a shot in N4** means placing and animating parts, choosing c
 | --- | --- |
 | A camera sees a mesh and a live graphic in the same depth space. The host can use the occluded samples in its own post-process. | [Headless GPU example](../../engine/spatial/wgpu/examples/headless.rs) |
 | The C++ reader composes references and exports polygonal geometry to Y-up meters, retaining the part tree, pivots, material slots and texture coordinates. | [Import profile](../../adapters/openusd/PROFILE.md) · [Importer tests](../../adapters/openusd/tests/rigid.rs) |
-| A studio render uses linear floating-point color, a filtered shadow map and an SDR delivery transform. A native text or video edit can update artwork bound to a material. | [Studio shader](../../engine/spatial/wgpu/src/shaders/studio.wgsl) · [Spatial pass](../../engine/src/render/gpu/spatial.rs) · [Instrument shot](../../examples/field-unit/instrument.xml) |
+| A studio render uses linear floating-point color, a filtered shadow map and an SDR delivery transform. A native text or video edit can update artwork bound to a material. | [Studio shader](../../engine/spatial/wgpu/src/shaders/studio.wgsl) · [Spatial pass](../../engine/src/render/gpu/spatial.rs) · Instrument shot (`b95c2ded:n4/examples/field-unit/instrument.xml`) |
 
 ## The first shot and the edits that decide it
 
@@ -110,9 +110,9 @@ A path tracer remains an option. Preserve geometry, material meaning, transforms
 | Gate | Evidence and next qualification |
 | --- | --- |
 | A. Reader and independent GPU host | Open a composed reference and inspect units, pivots, material roles and rejection reasons on CPU. On GPU, intersect a mesh and a host-supplied graphic, composite a matte and check two camera views in a caller-owned texture. [Import suite](../../adapters/openusd/tests/rigid.rs) · [Standalone GPU host](../../engine/spatial/wgpu/examples/headless.rs) |
-| B. Studio asset and surface edits | The public Field Unit model imports 29,928 triangles, 229 rigid parts and ten material slots. Its lid is independently keyed and its display and nameplate carry live artwork. A separate textured card exercises relighting and a reverse seek. [Field Unit source](../../examples/field-unit/author/device.py) · [Hinge and slot tests](../../engine/tests/usd_asset.rs) · [Relight test](../../engine/tests/studio_relight.rs) |
-| C. Studio look | Review the transition from opening product shot to moving screen close-up and the final wide. Exercise bevel highlights, shadow stability, display legibility and pinned titles. Engineering controls cover light and shadow behavior. Target art direction and creative approval require a separate review. [Field Unit](../../examples/field-unit/README.md) · [GPU controls](../../engine/spatial/wgpu/tests/studio.rs) |
-| D. Playback and revision | Measure first picture after open, source preparation, active scrub preview and exact parked frame after release. Move the source following preparation, reject an invalid part edit and verify the last accepted picture and mesh uploads. [Snapshot regression](../../engine/tests/usd_asset.rs) · [Performance guide](../../docs/performance.md) |
+| B. Studio asset and surface edits | The public Field Unit model imports 29,928 triangles, 229 rigid parts and ten material slots. Its lid is independently keyed and its display and nameplate carry live artwork. A separate textured card exercises relighting and a reverse seek. Field Unit source (`b95c2ded:n4/examples/field-unit/author/device.py`) · Hinge and slot tests (`b95c2ded:n4/engine/tests/usd_asset.rs`) · Relight test (`b95c2ded:n4/engine/tests/studio_relight.rs`) |
+| C. Studio look | Review the transition from opening product shot to moving screen close-up and the final wide. Exercise bevel highlights, shadow stability, display legibility and pinned titles. Engineering controls cover light and shadow behavior. Target art direction and creative approval require a separate review. Field Unit (`b95c2ded:n4/examples/field-unit/README.md`) · [GPU controls](../../engine/spatial/wgpu/tests/studio.rs) |
+| D. Playback and revision | Measure first picture after open, source preparation, active scrub preview and exact parked frame after release. Move the source following preparation, reject an invalid part edit and verify the last accepted picture and mesh uploads. Snapshot regression (`b95c2ded:n4/engine/tests/usd_asset.rs`) · [Performance guide](../../docs/performance.md) |
 | D. Reader distribution | Repackage the standalone arm64 reader, hide the development SDK and import composed USDA, product USDC and textured USDZ. The local receipt checks all three. An independent installation requires the manual build/consume workflow. [Local receipt](../../adapters/openusd/verification/macos-arm64.json) · [Packaging](../../adapters/openusd/PROFILE.md#standalone-macos-qualification) · [Independent-host workflow](../../../.github/workflows/n4-usd-reader-macos.yml) |
 
 ### Studio film and qualification

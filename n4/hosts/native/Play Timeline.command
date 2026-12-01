@@ -10,4 +10,4 @@ features="device-probe,native-decode${N4_CYCLES:+,cycles}"
 if (( $# )); then
   exec "$repo_dir/target/debug/n4-player" "$@"
 fi
-exec "$repo_dir/target/debug/n4-player" "$repo_dir/examples/signal-atlas"
+exec "$repo_dir/target/debug/n4-player" "$repo_dir/examples/route-card"

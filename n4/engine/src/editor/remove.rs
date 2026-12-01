@@ -6,16 +6,9 @@
 //! with it, is the request's choice: Final Cut Pro closes up and takes both on
 //! Delete, and Premiere and Resolve leave a gap and touch nothing else.
 use super::{Draft, EditResult, EditorError, EditorSession, Target, under};
-use crate::{
-    model::{Address, Edit},
-    project::{Drafts, artwork, remove_rows},
-};
+use crate::project::{Drafts, remove_rows};
 use anyhow::Context;
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    path::PathBuf,
-    sync::Arc,
-};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 fn refused(message: impl Into<String>) -> EditorError {
     EditorError::new("notRemovable", message)
@@ -54,18 +47,30 @@ impl EditorSession {
             *uses = site.uses;
         };
         // The layers to cut, by the artwork file each is written in.
-        let mut layers: BTreeMap<PathBuf, (String, BTreeSet<Vec<usize>>, Vec<String>)> =
-            BTreeMap::new();
+        let mut layers = BTreeMap::<String, Vec<Vec<usize>>>::new();
         for target in &targets {
             match target {
-                Target::Placement { occurrence } => clip(self, occurrence),
+                Target::Placement { occurrence } => {
+                    if self
+                        .inspection()
+                        .placement(occurrence)
+                        .and_then(|placement| placement.row_line)
+                        .is_none()
+                    {
+                        return Err(refused("only an authored timeline row can be removed here"));
+                    }
+                    clip(self, occurrence);
+                }
                 Target::Layer { layer } => {
-                    let (key, file) = self
-                        .artwork_of(layer)
-                        .map_err(|error| refused(error.message))?;
-                    let entry = layers.entry(file).or_insert((key, BTreeSet::new(), vec![]));
-                    entry.1.insert(layer.layers.clone());
-                    entry.2.push(layer.occurrence.clone());
+                    let key = self
+                        .inspection()
+                        .placement(&layer.occurrence)
+                        .and_then(|placement| placement.definition.as_ref())
+                        .ok_or_else(|| refused("this layer has no scene source"))?;
+                    layers
+                        .entry(key.clone())
+                        .or_default()
+                        .push(layer.layers.clone());
                 }
                 Target::Track { .. } => {
                     return Err(refused("a track is switched off, not removed"));
@@ -88,37 +93,15 @@ impl EditorSession {
                 }
             }
         }
-        for (file, (key, paths, occurrences)) in &layers {
-            let Some(bytes) = self.working.get(file) else {
-                return Err(refused("the artwork file is not part of the edit"));
-            };
-            // A layer inside a group that is also named goes with the group.
-            let inside = |path: &Vec<usize>| {
-                let holds =
-                    |other: &Vec<usize>| path.len() > other.len() && path.starts_with(other);
-                paths.iter().any(holds)
-            };
-            // Later siblings first, and a child before its group, so every address still holds.
-            let edits: Vec<Edit> = paths
-                .iter()
-                .rev()
-                .filter(|path| !inside(path))
-                .map(|path| Edit::Remove {
-                    node: Address::place(path),
-                })
-                .collect();
-            let text = artwork::apply(bytes, &edits).map_err(EditorError::operation)?;
-            // An overlay that held only what was removed would be a clip that
-            // shows nothing. Where one row places it, the row goes instead.
-            let left = artwork::read(&text).map_err(EditorError::operation)?;
-            let emptied = left.layers.is_empty() && !left.ground;
-            let uses = self.inspection().uses(key);
-            let once = uses.len() == 1 && uses[0].path == occurrences[0];
-            if emptied && once {
-                clip(self, &occurrences[0]);
-            } else {
-                files.insert(file.clone(), text.into());
-            }
+        let document = &self.viewer.snapshot.document;
+        for (key, paths) in layers {
+            let scene = document
+                .ncf_source(&key)
+                .ok_or_else(|| refused("this layer has no scene source"))?;
+            let edited = scene
+                .remove_elements(&paths)
+                .map_err(EditorError::operation)?;
+            files.insert(scene.path().to_owned(), edited.source().as_bytes().into());
         }
         let mut renamed = Vec::new();
         let mut gone: Vec<String> = Vec::new();
@@ -174,7 +157,7 @@ impl EditorSession {
                 return Err(error);
             }
         };
-        self.remember(previous, selection, None);
+        self.remember(previous, selection);
         Ok(self.result(Some(transition)))
     }
 }

@@ -11,6 +11,6 @@ A frosted caption needs three paint positions. Draw the footage and any underlyi
 
 ## Evidence
 
-The CPU-convolution comparison checks the cropped output, fractional edges and a bright sample outside the mask influencing an interior pixel. Other controls exercise group isolation, paint order, translucent inputs, and animated mask coverage during exposure. [Pixel and order regressions](../../../engine/src/backdrop_tests.rs) · [Headless fixture checks](../../../engine/tests/backdrop.rs)
+The CPU-convolution comparison checks the cropped output, fractional edges and a bright sample outside the mask influencing an interior pixel. Other controls exercise group isolation, paint order, translucent inputs, and animated mask coverage during exposure. [Pixel and order regressions](../../../engine/src/backdrop_tests.rs) · Headless fixture checks (`b95c2ded:n4/engine/tests/backdrop.rs`)
 
 For measurement, compare bypass against the enabled effect on the same visible area, then increase the mask size at fixed sigma. Record pass count, peak scratch, and p95 hold during a scrub. Source blur has a different sampling contract and reads the drawable in source pixels. [Source blur](source-effects.md#blur-on-the-source)

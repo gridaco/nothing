@@ -1,0 +1,56 @@
+<scene width="960" height="540" frame-rate="24" background="#EEEBDEFF"
+       xmlns:label="urn:n4:example-label" label:name="Contour survey">
+  <group translate-x="354" translate-y="80" label:name="Survey plate">
+    <mask type="geometry">
+      <shape><rect width="568" height="380" corner-radius="16"/></shape>
+    </mask>
+    <shape label:name="Synthetic bathymetry">
+      <rect width="568" height="380"/>
+      <fill><paint><image href="generated/relief.png"/></paint></fill>
+    </shape>
+    <shape label:name="Survey transect">
+      <path d="M-12 276 C92 274 121 106 218 127 S325 271 408 196 S502 100 588 124"/>
+      <stroke stroke-width="3.5" stroke-linecap="round">
+        <trim start="0" end="0">
+          <animate attributeName="end" fill="freeze">
+            <key frame="0" value="0" ease="spline" keySplines="0.25 0.05 0.45 1"/>
+            <key frame="46" value="1"/>
+          </animate>
+        </trim>
+        <paint><solid color="#FF8245FF"/></paint>
+      </stroke>
+    </shape>
+    <shape translate-x="400" translate-y="188" label:name="Survey station">
+      <path d="M8 0 A8 8 0 1 1 8 16 A8 8 0 1 1 8 0 Z M8 4 A4 4 0 1 0 8 12 A4 4 0 1 0 8 4 Z"/>
+      <fill><paint><solid color="#F3EFDFFF"/></paint></fill>
+    </shape>
+  </group>
+  <shape label:name="Station series">
+    <text x="38" y="96.45" font-family="N4 Grid Sans" font-size="17" inline-size="305">FIELD STUDIES  /  04</text>
+    <fill><paint><solid color="#264C52FF"/></paint></fill>
+  </shape>
+  <shape translate-y="20" label:name="Film title">
+    <text x="34" y="228.45" font-family="N4 Grid Sans" font-size="77" inline-size="320" line-height="84.7">SIGNAL&#10;ATLAS</text>
+    <fill><paint><solid color="#172E37FF"/></paint></fill>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="20" ease="spline" keySplines="0.13 0.75 0.28 1"/>
+      <key frame="18" value="0"/>
+    </animate>
+  </shape>
+  <shape label:name="Index rule">
+    <rect x="39" y="373" width="62" height="5"/>
+    <fill><paint><solid color="#EF713DFF"/></paint></fill>
+  </shape>
+  <shape label:name="Edition">
+    <text x="38" y="411.45" font-family="N4 Grid Sans" font-size="17" inline-size="299" line-height="18.7">UNDERSEA SURVEY&#10;TRANSECT NO. 04</text>
+    <fill><paint><solid color="#264C52FF"/></paint></fill>
+  </shape>
+  <shape label:name="Foot rule">
+    <path d="M38 475 H922"/>
+    <stroke stroke-width="1"><paint><solid color="#859995FF"/></paint></stroke>
+  </shape>
+  <shape label:name="Plate legend">
+    <text x="38" y="497.75" font-family="N4 Grid Sans" font-size="15" inline-size="740">FIG. 01   /   CONTOUR INTERVAL  20 M</text>
+    <fill><paint><solid color="#264C52FF"/></paint></fill>
+  </shape>
+</scene>

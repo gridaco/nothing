@@ -7,6 +7,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | Owner | Spelling | Named values | Meaning |
 | --- | --- | --- | --- |
 | document | `scene` |  | Document root with a canvas and, for a timed scene, an authored frame rate. |
+| `scene` | `camera` |  | A named 2D view of the scene's artwork. |
 | `scene`, `group`, `sequence`, `shape`, `boolean`, `mask` | `shape` |  | Editable drawable with one geometry. |
 | `scene`, `group`, `sequence`, `shape` | `group` |  | Ordered drawables with a shared spatial transform and the enclosing clock. |
 | `shape` | `text` |  | Glyph geometry from editable horizontal text. |
@@ -44,6 +45,11 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `scene` | `width`, `height` |  | Positive finite canvas dimensions supplied together. Omit both to use the caller's viewport. |
 | `scene` | `background` |  | Solid viewport background as #RRGGBBAA. Defaults to transparent black. |
 | `scene` | `frame-rate` |  | Positive integer or rational frames per second. |
+| `scene` | `camera` |  | ID of the base camera. Mandatory when the scene declares cameras. |
+| `camera` | `id` |  | Unique, case-sensitive ID among this scene's cameras. |
+| `camera` | `center-x`, `center-y` |  | Scene point framed at viewport center. Missing axes default to the corresponding viewport center coordinate. |
+| `camera` | `zoom` |  | Positive factor, default one. Larger values enlarge artwork in the viewport. |
+| `camera` | `roll` |  | Clockwise camera angle in degrees, default zero. |
 | `shape`, `group`, `sequence` | `u` |  | Share of host bounds on the horizontal axis. An omitted axis stays at the parent origin. |
 | `shape`, `group`, `sequence` | `v` |  | Share of host bounds on the vertical axis. An omitted axis stays at the parent origin. |
 | `shape`, `group`, `sequence` | `along` |  | Share of directed contour length. Closed contours wrap across laps. |

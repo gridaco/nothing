@@ -17,7 +17,7 @@ function fail(error) {
 function runScenarios() {
   const temp = realpathSync(mkdtempSync(join(tmpdir(), 'n4-project-init-')));
   try {
-    for (const test of ['home-create', 'direct-create', 'home-open', 'home-recent', 'cancel', 'reopen']) {
+    for (const test of ['home-create', 'direct-create', 'home-open', 'home-recent', 'cancel', 'reopen', 'direct-scene']) {
       const child = spawnSync(process.execPath, [__filename, test, temp], { encoding: 'utf8', timeout: 30_000 });
       if (child.error) throw child.error;
       assert.equal(child.status, 0, `${test} failed\n${child.stdout}\n${child.stderr}`);
@@ -25,7 +25,7 @@ function runScenarios() {
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-  console.log('Electron starts at home, opens or creates films on request, remembers recent projects, and preserves direct-path startup.');
+  console.log('Electron opens and creates indexed and standalone projects and remembers recent projects.');
   app.exit(0);
 }
 
@@ -33,15 +33,18 @@ function runScenario() {
   const home = scenario.startsWith('home-');
   const cancel = scenario === 'cancel';
   const reopen = scenario === 'reopen';
+  const standalone = scenario === 'direct-scene';
   const createsFilm = scenario === 'home-create' || scenario === 'direct-create';
   const firstFilm = join(root, 'home-create');
   const secondFilm = join(root, 'direct create');
-  const film = cancel ? join(root, 'cancel')
+  const film = standalone ? join(root, 'standalone.nothing')
+    : cancel ? join(root, 'cancel')
     : scenario === 'home-open' || scenario === 'direct-create' ? secondFilm
       : firstFilm;
   if (createsFilm || cancel) mkdirSync(film);
   if (cancel) writeFileSync(join(film, '.DS_Store'), 'Finder metadata');
-  const index = join(film, 'composition.timeline');
+  if (standalone) writeFileSync(film, '<scene width="64" height="36" background="#112233FF"/>\n');
+  const index = standalone ? film : join(film, 'composition.timeline');
   const priorIndex = createsFilm || cancel ? undefined : readFileSync(index);
   const profile = join(root, home ? 'home-profile' : `${scenario}-profile`);
   mkdirSync(profile, { recursive: true });
@@ -166,10 +169,11 @@ function runScenario() {
       'home-open': ['open', 'open'],
       'home-recent': [],
       'direct-create': ['confirm'],
+      'direct-scene': [],
       reopen: [],
     }[scenario]);
     if (createsFilm) {
-      for (const file of ['composition.timeline', 'main.xml', 'AGENTS.md', 'llms.txt', 'alpha.txt', '.agents/skills/n4-film/SKILL.md']) {
+      for (const file of ['composition.timeline', 'main.nothing', 'AGENTS.md', 'llms.txt', 'alpha.txt', '.agents/skills/n4-film/SKILL.md']) {
         assert.ok(readFileSync(join(film, file)).length, `${file} should be initialized`);
       }
     } else {

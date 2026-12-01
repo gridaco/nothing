@@ -1,9 +1,9 @@
 //! The rows of a composition index: their grammar, the leaf files they place,
 //! and the edits that rewrite a row and keep the rest of the text.
-use super::{Detail, DetailFile, FrameRate};
+use super::FrameRate;
 use crate::inspect::Placement as InspectedPlacement;
-use anyhow::{Context, Result, bail, ensure};
-use std::{borrow::Cow, collections::HashMap, fs, path::Path};
+use anyhow::{Context, Result, ensure};
+use std::{collections::HashMap, path::Path, sync::Arc};
 
 use n4_format::index::{self, MarkerSite, MarkerSpan, MarkerTime, reference};
 pub use n4_format::index::{Lane, is_media, lane, leaf_name, set_track_enabled};
@@ -45,7 +45,6 @@ impl<'a> IndexRows<'a> {
             .iter()
             .filter_map(|site| Some((site.placement_line?, site.line)))
             .collect();
-        let mut scope: Vec<String> = Vec::new();
         let mut rows = Vec::new();
         for line in code {
             if line.is_marker() {
@@ -54,21 +53,12 @@ impl<'a> IndexRows<'a> {
             let row = placement(line.number, line.code)
                 .with_context(|| format!("line {}", line.number))?;
             ensure!(
-                row.depth <= scope.len(),
-                "line {}: unexpected indentation",
-                line.number
+                lane(row.track).is_some(),
+                "line {}: unsupported track {}",
+                line.number,
+                row.track
             );
-            // Only the camera cuts of a shot are indented beneath it.
-            ensure!(
-                row.depth == 0 || row.track == "CAM",
-                "line {}: nest an edit by placing a composition folder, not by indenting rows",
-                line.number
-            );
-            scope.truncate(row.depth);
-            let parent = scope.last().map_or("", String::as_str);
-            let path =
-                InspectedPlacement::address(parent, row.track, leaf_name(row.name), row.start);
-            scope.push(path.clone());
+            let path = InspectedPlacement::address("", row.track, leaf_name(row.name), row.start);
             rows.push((row, path));
         }
         Ok(Self {
@@ -88,20 +78,6 @@ impl<'a> IndexRows<'a> {
             .with_context(|| format!("unknown placement {occurrence:?}"))
     }
 
-    /// The rows of the scope around a row: its siblings and everything nested in them.
-    fn scope(&self, index: usize) -> std::ops::Range<usize> {
-        let depth = self.rows[index].0.depth;
-        let first = self.rows[..index]
-            .iter()
-            .rposition(|(other, _)| other.depth < depth)
-            .map_or(0, |parent| parent + 1);
-        let last = self.rows[index + 1..]
-            .iter()
-            .position(|(other, _)| other.depth < depth)
-            .map_or(self.rows.len(), |next| index + 1 + next);
-        first..last
-    }
-
     /// The first line of a row's block: the comment lines directly above it travel with it.
     fn block_start(&self, row: usize) -> usize {
         let mut line = self.rows[row].0.line - 1;
@@ -114,17 +90,12 @@ impl<'a> IndexRows<'a> {
     /// The exclusive line index after a row and all its attached metadata.
     fn block_end(&self, row: usize) -> usize {
         let line = self.rows[row].0.line;
-        let last_child = self.rows[row + 1..]
-            .iter()
-            .take_while(|(child, _)| child.depth > self.rows[row].0.depth)
-            .last()
-            .map_or(line, |(child, _)| child.line);
-        last_child.max(self.marker_ends.get(&line).copied().unwrap_or(line))
+        self.marker_ends.get(&line).copied().unwrap_or(line)
     }
 
     fn with_span(&self, row: usize, start: u32, end: u32) -> Result<String> {
         let (row, _) = &self.rows[row];
-        index::rewrite_span(self.raws[row.line - 1], row.depth, [start, end])
+        index::rewrite_span(self.raws[row.line - 1], [start, end])
     }
 
     fn join(&self, lines: &[&str]) -> Vec<u8> {
@@ -146,7 +117,7 @@ impl MarkerOwner {
         let (row, occurrence) = table
             .rows
             .into_iter()
-            .find(|(row, _)| row.line == line && row.depth == 0)
+            .find(|(row, _)| row.line == line)
             .with_context(|| format!("no owning placement on line {line}"))?;
         Ok(Self {
             occurrence,
@@ -157,7 +128,6 @@ impl MarkerOwner {
     pub(crate) fn resolve_line(&self, bytes: &[u8]) -> Result<usize> {
         let table = IndexRows::read(bytes)?;
         let row = &table.rows[table.find(&self.occurrence)?].0;
-        ensure!(row.depth == 0, "expected an owning placement");
         ensure!(
             super::normalize(Path::new(row.name)) == self.reference,
             "owning placement {:?} now references a different source",
@@ -168,8 +138,7 @@ impl MarkerOwner {
 }
 
 /// One row with another interval or track. `head` is how many frames the edit
-/// takes off the front of what the row shows: the in-point grows by it, and the
-/// camera cuts of a shot move so that each still falls on the same film frame.
+/// takes off the front of what the row shows. The in-point grows by it.
 struct Change {
     row: usize,
     start: u32,
@@ -190,8 +159,8 @@ impl IndexRows<'_> {
         index::rewrite_row(raw, span, track, inpoint)
     }
 
-    /// Rewrite rows and the camera cuts beneath them, take the `removed` rows
-    /// out with theirs, and put the rows back in time-first order. Blocks of
+    /// Rewrite rows, take the `removed` rows out with their metadata, and put
+    /// the rows back in time-first order. Blocks of
     /// rows trade places; the lines between two blocks stay where they are. A
     /// row whose start changed follows the rows that already start on its new frame.
     fn arrange(&self, changes: &[Change], removed: &[usize]) -> Result<MovedPlacement> {
@@ -205,19 +174,14 @@ impl IndexRows<'_> {
         mut lines: HashMap<usize, Option<String>>,
     ) -> Result<MovedPlacement> {
         let (rows, raws) = (&self.rows, &self.raws);
-        let siblings: Vec<usize> = (0..rows.len())
-            .filter(|&row| rows[row].0.depth == 0)
-            .collect();
-        let children =
-            |row: usize| (row + 1..rows.len()).take_while(|&child| rows[child].0.depth > 0);
-        // A line maps to its new text, or to nothing where a camera cut is gone.
+        // A line maps to its new text, or to nothing when metadata is removed.
         let mut starts: HashMap<usize, u32> = HashMap::new();
         let mut renamed = Vec::new();
         let mut path = String::new();
         for change in changes {
             let (row, old) = &rows[change.row];
             ensure!(
-                row.depth == 0 && change.start < change.end,
+                change.start < change.end,
                 "line {}: a placement lasts at least one frame",
                 row.line
             );
@@ -239,35 +203,6 @@ impl IndexRows<'_> {
                 leaf_name(row.name),
                 change.start,
             );
-            // The cuts cover the shot. Each keeps its film frames where the shot still plays.
-            let length = i64::from(change.end - change.start);
-            let mut cuts: Vec<(usize, i64, i64)> = children(change.row)
-                .map(|cut| {
-                    let (cut_row, _) = &rows[cut];
-                    let from = (i64::from(cut_row.start) - change.head).clamp(0, length);
-                    let to = (i64::from(cut_row.end) - change.head).clamp(0, length);
-                    (cut, from, to)
-                })
-                .collect();
-            for &(cut, ..) in cuts.iter().filter(|(_, from, to)| from >= to) {
-                lines.insert(rows[cut].0.line - 1, None);
-            }
-            cuts.retain(|(_, from, to)| from < to);
-            if let Some(first) = cuts.first_mut() {
-                first.1 = 0;
-            }
-            if let Some(last) = cuts.last_mut() {
-                last.2 = length;
-            }
-            for (cut, from, to) in cuts {
-                let (cut_row, cut_path) = &rows[cut];
-                let text = self.with_span(cut, from as u32, to as u32)?;
-                lines.insert(cut_row.line - 1, Some(text));
-                let moved = InspectedPlacement::address(&address, "CAM", cut_row.name, from as u32);
-                if *cut_path != moved {
-                    renamed.push((cut_path.clone(), moved));
-                }
-            }
             if *old != address {
                 renamed.push((old.clone(), address.clone()));
             }
@@ -276,14 +211,13 @@ impl IndexRows<'_> {
             }
         }
 
-        let blocks: Vec<std::ops::Range<usize>> = siblings
-            .iter()
-            .map(|&row| self.block_start(row)..self.block_end(row))
+        let blocks: Vec<_> = (0..rows.len())
+            .map(|row| self.block_start(row)..self.block_end(row))
             .collect();
-        let mut arranged: Vec<usize> = (0..siblings.len()).collect();
+        let mut arranged: Vec<_> = (0..rows.len()).collect();
         // A removed row leaves the order. The slots after the last row that stays are empty.
-        arranged.sort_by_key(|&slot| {
-            let row = siblings[slot];
+        arranged.sort_by_key(|&row| {
+            let slot = row;
             let start = starts.get(&row).copied().unwrap_or(rows[row].0.start);
             (
                 removed.contains(&row),
@@ -301,7 +235,7 @@ impl IndexRows<'_> {
         for (slot, block) in blocks.iter().enumerate() {
             output.extend((line..block.start).filter_map(line_text));
             line = block.end;
-            if removed.contains(&siblings[arranged[slot]]) {
+            if removed.contains(&arranged[slot]) {
                 continue;
             }
             output.extend(blocks[arranged[slot]].clone().filter_map(line_text));
@@ -326,7 +260,7 @@ impl IndexRows<'_> {
         let mut taken: Vec<(String, [u32; 2])> = Vec::new();
         let mut moving = Vec::new();
         for (at, (row, _)) in self.rows.iter().enumerate() {
-            if skip.contains(&at) || row.depth > 0 {
+            if skip.contains(&at) {
                 continue;
             }
             match moved(row).filter(|&to| to != i64::from(row.start)) {
@@ -369,11 +303,6 @@ pub fn trim_start(bytes: &[u8], occurrence: &str, start: u32) -> Result<MovedPla
     let table = IndexRows::read(bytes)?;
     let index = table.find(occurrence)?;
     let row = &table.rows[index].0;
-    ensure!(
-        lane(row.track).is_some_and(|lane| lane != Lane::Camera),
-        "line {}: a camera cut is not trimmed as a placement",
-        row.line
-    );
     if start == row.start {
         return Ok(MovedPlacement {
             bytes: bytes.to_vec(),
@@ -408,7 +337,7 @@ pub fn roll_cut(bytes: &[u8], occurrence: &str, frame: u32) -> Result<MovedPlace
     let after = table
         .rows
         .iter()
-        .position(|(row, _)| row.depth == 0 && row.track == "V1" && row.start == left.end)
+        .position(|(row, _)| row.track == "V1" && row.start == left.end)
         .with_context(|| {
             format!(
                 "line {}: no shot starts where {} ends",
@@ -531,7 +460,6 @@ pub fn ripple_trim(
     let moved = |row: &Placement| -> Option<i64> {
         let at = i64::from(row.start);
         match (lane(row.track)?, side) {
-            (Lane::Camera, _) => None,
             // Everything after the shot moves with the film.
             (_, _) if row.start >= end => Some(at + shift),
             // What started on a picture that moved goes with it, no earlier than the shot.
@@ -622,12 +550,8 @@ pub fn move_placement(bytes: &[u8], occurrence: &str, start: u32) -> Result<Move
     let at = row.line - 1;
     let rewritten = table.with_span(index, start, end)?;
 
-    // Siblings share this row's depth between the rows that leave its scope.
-    let depth = row.depth;
-    let scope = table.scope(index);
-    let sibling = |other: &&(Placement, String)| other.0.depth == depth;
-    let before = rows[scope.start..index].iter().rev().find(sibling);
-    let after = rows[index + 1..scope.end].iter().find(sibling);
+    let before = rows[..index].last();
+    let after = rows[index + 1..].first();
     let ordered = before.is_none_or(|(other, _)| other.start <= start)
         && after.is_none_or(|(other, _)| start <= other.start);
 
@@ -635,17 +559,11 @@ pub fn move_placement(bytes: &[u8], occurrence: &str, start: u32) -> Result<Move
     let destination = if ordered {
         block.start
     } else {
-        // Follow the last sibling that starts no later, after everything nested in it.
-        let follows = scope
-            .clone()
-            .filter(|&other| other != index && rows[other].0.depth == depth)
+        let follows = (0..rows.len())
+            .filter(|&other| other != index)
             .take_while(|&other| rows[other].0.start <= start)
             .last();
-        let next = match follows {
-            Some(follows) => (follows + 1..rows.len())
-                .find(|&other| other != index && rows[other].0.depth <= depth),
-            None => scope.clone().find(|&other| other != index),
-        };
+        let next = (follows.map_or(0, |row| row + 1)..rows.len()).find(|&other| other != index);
         next.map_or(raws.len(), |next| table.block_start(next))
     };
 
@@ -682,26 +600,6 @@ pub fn trim_placement(bytes: &[u8], occurrence: &str, end: u32) -> Result<MovedP
         "line {}: a placement lasts at least one frame",
         row.line
     );
-    match lane(row.track) {
-        Some(Lane::Overlay(_) | Lane::Sound(_)) => {}
-        // A shot's camera cuts cover it, so they end where it ends.
-        Some(Lane::Picture) => {
-            return table.arrange(
-                &[Change {
-                    row: index,
-                    start: row.start,
-                    end,
-                    track: None,
-                    head: 0,
-                }],
-                &[],
-            );
-        }
-        _ => bail!(
-            "line {}: a camera cut is not trimmed as a placement",
-            row.line
-        ),
-    }
     let rewritten = table.with_span(index, row.start, end)?;
     let mut output = table.raws.clone();
     output[row.line - 1] = &rewritten;
@@ -717,7 +615,7 @@ pub fn trim_placement(bytes: &[u8], occurrence: &str, end: u32) -> Result<MovedP
 }
 
 /// Move a V1 placement to position `index` among the shots of its index. Each shot
-/// keeps its length and its camera cuts. The shots and the gaps between them are
+/// keeps its length. The shots and the gaps between them are
 /// laid out again in their new order: the space the shot leaves closes, and it
 /// lands directly before the shot that had its new position. Overlay and sound
 /// rows keep their intervals. Blocks of rows trade places in time-first order;
@@ -727,20 +625,12 @@ pub fn reorder_placement(bytes: &[u8], occurrence: &str, index: usize) -> Result
     let table = IndexRows::read(bytes)?;
     let (rows, raws) = (&table.rows, &table.raws);
     let moved = table.find(occurrence)?;
-    let depth = rows[moved].0.depth;
     ensure!(
         rows[moved].0.track == "V1",
         "line {}: only a V1 placement can be reordered",
         rows[moved].0.line
     );
-    let scope = table.scope(moved);
-    let siblings: Vec<usize> = scope
-        .clone()
-        .filter(|&row| rows[row].0.depth == depth)
-        .collect();
-    let shots: Vec<usize> = siblings
-        .iter()
-        .copied()
+    let shots: Vec<_> = (0..rows.len())
         .filter(|&row| rows[row].0.track == "V1")
         .collect();
     ensure!(
@@ -815,10 +705,9 @@ pub fn reorder_placement(bytes: &[u8], occurrence: &str, index: usize) -> Result
         });
     }
 
-    // A block runs from the comments above a sibling to the last row nested in it.
-    let blocks: Vec<std::ops::Range<usize>> = siblings
-        .iter()
-        .map(|&row| table.block_start(row)..table.block_end(row))
+    // A block contains the row, its leading comments and its attached markers.
+    let blocks: Vec<_> = (0..rows.len())
+        .map(|row| table.block_start(row)..table.block_end(row))
         .collect();
     let mut rewritten = std::collections::HashMap::new();
     for &row in &shots {
@@ -826,11 +715,10 @@ pub fn reorder_placement(bytes: &[u8], occurrence: &str, index: usize) -> Result
         rewritten.insert(rows[row].0.line - 1, table.with_span(row, start, end)?);
     }
     let start_of = |row: usize| placed.get(&row).map_or(rows[row].0.start, |span| span.0);
-    let mut arranged: Vec<usize> = (0..siblings.len()).collect();
-    arranged.sort_by_key(|&slot| {
-        let row = siblings[slot];
+    let mut arranged: Vec<_> = (0..rows.len()).collect();
+    arranged.sort_by_key(|&row| {
         let shot_order = order.iter().position(|&shot| shot == row);
-        (start_of(row), shot_order.is_none(), shot_order, slot)
+        (start_of(row), shot_order.is_none(), shot_order, row)
     });
 
     let line_text = |line: usize| rewritten.get(&line).map_or(raws[line], String::as_str);
@@ -859,8 +747,7 @@ pub struct Removed {
     pub renamed: Vec<(String, String)>,
 }
 
-/// Take rows out of an index, each with the comment lines directly above it
-/// and, for a shot, its camera cuts.
+/// Take rows out of an index with their leading comments and attached markers.
 ///
 /// With `attached`, an overlay or a sound that starts under a removed shot
 /// goes with it, as a connected clip goes with its clip in Final Cut Pro.
@@ -878,12 +765,6 @@ pub fn remove_rows(
     let mut removed: Vec<usize> = Vec::new();
     for occurrence in occurrences {
         let index = table.find(occurrence)?;
-        let row = &rows[index].0;
-        ensure!(
-            row.depth == 0 && row.track != "CAM",
-            "line {}: a camera cut is not removed as a placement",
-            row.line
-        );
         if !removed.contains(&index) {
             removed.push(index);
         }
@@ -896,7 +777,7 @@ pub fn remove_rows(
         .collect();
     if attached {
         for (index, (row, _)) in rows.iter().enumerate() {
-            let free = row.depth == 0 && lane(row.track).is_some_and(Lane::is_free);
+            let free = lane(row.track).is_some_and(Lane::is_free);
             let under = shots
                 .iter()
                 .any(|&(start, end)| start <= row.start && row.start < end);
@@ -906,7 +787,7 @@ pub fn remove_rows(
         }
     }
     ensure!(
-        (0..rows.len()).any(|index| rows[index].0.depth == 0 && !removed.contains(&index)),
+        (0..rows.len()).any(|index| !removed.contains(&index)),
         "the last row of an index stays: a composition needs at least one row"
     );
     let changes = if close {
@@ -916,7 +797,7 @@ pub fn remove_rows(
                 .filter(|&&(_, end)| end <= row.start)
                 .map(|&(start, end)| end - start)
                 .sum();
-            (row.depth == 0).then(|| i64::from(row.start) - i64::from(earlier))
+            Some(i64::from(row.start) - i64::from(earlier))
         })?
     } else {
         Vec::new()
@@ -984,7 +865,7 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
     for row in new {
         ensure!(row.length > 0, "a placement lasts at least one frame");
         ensure!(
-            lane(&row.track).is_some_and(|lane| lane != Lane::Camera),
+            lane(&row.track).is_some(),
             "a row is added to V1, to an overlay track or to a sound track, not to {}",
             row.track
         );
@@ -996,12 +877,12 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
         "one shot is added at a time"
     );
     let shots: Vec<usize> = (0..rows.len())
-        .filter(|&row| rows[row].0.depth == 0 && rows[row].0.track == "V1")
+        .filter(|&row| rows[row].0.track == "V1")
         .collect();
     let mut at = frame;
     let (mut changes, mut removed) = (Vec::new(), Vec::new());
     let mut marker_lines = HashMap::new();
-    // The second half of a shot the new one splits, with its camera cuts.
+    // The second half of a shot the new one splits, with its placement markers.
     let mut tail: Vec<String> = Vec::new();
     if let Some(shot) = new.iter().find(is_shot) {
         let end = |start: u32| {
@@ -1024,8 +905,7 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
                 }
                 end(at)?;
                 changes = table.carried(&[], |row| {
-                    (row.depth == 0 && row.start >= at)
-                        .then(|| i64::from(row.start) + i64::from(shot.length))
+                    (row.start >= at).then(|| i64::from(row.start) + i64::from(shot.length))
                 })?;
                 marker_lines = table.rewrite_ruler_markers(|marker| {
                     insert_marker_time(marker, at, shot.length, table.fps).map(Some)
@@ -1051,7 +931,7 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
                         (false, true) => changes.push(keep(until, row.end)),
                         (true, true) => {
                             changes.push(keep(row.start, at));
-                            tail = table.tail(index, until)?;
+                            tail = vec![table.tail(index, until)?];
                             tail.extend(table.split_overwrite_markers(
                                 row,
                                 at,
@@ -1069,7 +949,7 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
     let rows = &table.rows;
     let mut taken: Vec<(String, [u32; 2])> = rows
         .iter()
-        .filter(|(row, _)| row.depth == 0 && lane(row.track).is_some_and(Lane::is_free))
+        .filter(|(row, _)| lane(row.track).is_some_and(Lane::is_free))
         .map(|(row, _)| (row.track.to_owned(), [row.start, row.end]))
         .collect();
     // A new line goes before the first row that starts later. A shot also
@@ -1077,8 +957,7 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
     let before = |start: u32, shot: bool| {
         rows.iter()
             .position(|(row, _)| {
-                row.depth == 0
-                    && (row.start > start || (shot && row.start == start && row.track != "V1"))
+                row.start > start || (shot && row.start == start && row.track != "V1")
             })
             .map_or(table.raws.len(), |row| table.block_start(row))
     };
@@ -1102,7 +981,7 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
             taken.push((track.clone(), span));
             track
         };
-        let line = index::write_row(0, span, &track, &row.target, row.inpoint);
+        let line = index::write_row(span, &track, &row.target, row.inpoint);
         added.push((before(at, shot), line));
         let address = InspectedPlacement::address("", &track, leaf_name(&row.target), at);
         placed[index] = Some((address, track, span));
@@ -1132,44 +1011,18 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
 }
 
 impl IndexRows<'_> {
-    /// The lines of what a shot shows from `from` on, as a row of its own: the
-    /// same target read from a later in-point, and the camera cuts that remain.
-    fn tail(&self, index: usize, from: u32) -> Result<Vec<String>> {
+    /// Keep the same target from a later in-point when an overwrite splits a shot.
+    fn tail(&self, index: usize, from: u32) -> Result<String> {
         let row = &self.rows[index].0;
         let raw = self.raws[row.line - 1];
         let head = from - row.start;
-        let length = row.end - from;
         let inpoint = row.inpoint.checked_add(head).context("in-point overflow")?;
-        let mut lines = vec![index::write_row_with_reference(
-            0,
+        Ok(index::write_row_with_reference(
             [from, row.end],
             "V1",
             index::written_reference(raw)?,
             inpoint,
-        )];
-        let mut cuts: Vec<(u32, u32, &str)> = self.rows[index + 1..]
-            .iter()
-            .take_while(|(cut, _)| cut.depth > 0)
-            .map(|(cut, _)| {
-                (
-                    cut.start.saturating_sub(head).min(length),
-                    cut.end.saturating_sub(head).min(length),
-                    cut.name,
-                )
-            })
-            .filter(|(start, end, _)| start < end)
-            .collect();
-        if let Some(first) = cuts.first_mut() {
-            first.0 = 0;
-        }
-        if let Some(last) = cuts.last_mut() {
-            last.1 = length;
-        }
-        lines.extend(
-            cuts.into_iter()
-                .map(|(start, end, camera)| index::write_row(1, [start, end], "CAM", camera, 0)),
-        );
-        Ok(lines)
+        ))
     }
 }
 
@@ -1401,101 +1254,23 @@ pub fn index_extent(bytes: &[u8]) -> Result<(FrameRate, [u32; 2], u32)> {
     ))
 }
 
-#[derive(serde::Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct OverlayDetail {
-    pub(super) graphics: Vec<crate::graphics::Graphic>,
-}
-
-/// Add the values a row owns to the input of the ordinary, strict native serde
-/// reader. Keeping those fields out of the detail prevents two timing authorities.
-/// `stem` is the detail's path under `directory` without its extension.
-pub(super) fn read_detail(
-    directory: &Path,
-    stem: &Path,
-    name: &str,
-    kind: Detail,
-    candidate: Option<(&str, &[u8])>,
+pub(super) fn read_ncf_source(
+    path: &Path,
     drafts: Option<&super::Drafts>,
-    observe: &mut dyn FnMut(&Path),
-) -> Result<DetailFile> {
-    // A name may hold a dot, so add the extension without replacing one.
-    let with = |extension: &str| {
-        let mut path = stem.as_os_str().to_owned();
-        path.push(extension);
-        std::path::PathBuf::from(path)
+    candidate: Option<&[u8]>,
+) -> Result<Arc<n4_format::ncf::NcfDocument>> {
+    use n4_format::ncf::NcfDocument;
+    let draft = candidate.or_else(|| drafts.and_then(|drafts| drafts.get(path).map(AsRef::as_ref)));
+    let document = match draft {
+        Some(bytes) => NcfDocument::parse(
+            path,
+            std::str::from_utf8(bytes)
+                .with_context(|| format!("read UTF-8 from {}", path.display()))?
+                .to_owned(),
+        )?,
+        None => NcfDocument::open(path)?,
     };
-    let xml = with(".xml");
-    let json = with(".json");
-    observe(&directory.join(&xml));
-    observe(&directory.join(&json));
-    // A file the working edit has created is not on disk until it is saved.
-    let exists = |file: &Path| -> Result<bool> {
-        let file = directory.join(file);
-        Ok(drafts.is_some_and(|drafts| drafts.contains_key(&file)) || file.try_exists()?)
-    };
-    let path = if exists(&xml)? {
-        ensure!(
-            !matches!(kind, Detail::Audio),
-            "audio detail {name} requires {}",
-            json.display()
-        );
-        ensure!(
-            !exists(&json)?,
-            "ambiguous detail {name}: both {} and {} exist",
-            xml.display(),
-            json.display()
-        );
-        xml
-    } else {
-        ensure!(
-            exists(&json)?,
-            "missing detail {name}: expected {} or {}",
-            xml.display(),
-            json.display()
-        );
-        json
-    };
-    let source = directory.join(&path);
-    // Unsaved text of the detail replaces the file on disk.
-    let bytes = match (candidate, drafts.and_then(|drafts| drafts.get(&source))) {
-        (Some((id, data)), _) if id == name => Cow::Borrowed(data),
-        (_, Some(draft)) => Cow::Borrowed(&**draft),
-        _ => Cow::Owned(
-            fs::read(&source).with_context(|| format!("read detail {}", path.display()))?,
-        ),
-    };
-    let authored = if path.extension().is_some_and(|ext| ext == "xml") {
-        n4_format::xml::decode(&bytes)
-    } else {
-        serde_json::from_slice(&bytes).map_err(anyhow::Error::from)
-    }
-    .with_context(|| format!("parse detail {}", path.display()))?;
-    Ok(DetailFile {
-        path,
-        source,
-        kind,
-        authored: authored.into(),
-    })
-}
-
-pub(super) fn detail<T: serde::de::DeserializeOwned>(
-    file: Option<&DetailFile>,
-    placement_fields: &[(&str, u64)],
-) -> Result<T> {
-    let file = file.context("missing leaf definition")?;
-    let path = &file.path;
-    let mut value = (*file.authored).clone();
-    let fields = value.as_object_mut().context("expected a detail object")?;
-    for &(field, number) in placement_fields {
-        ensure!(
-            !fields.contains_key(field),
-            "{}: {field} belongs to the row that places it",
-            path.display()
-        );
-        fields.insert(field.into(), number.into());
-    }
-    serde_json::from_value(value).with_context(|| format!("invalid detail {}", path.display()))
+    Ok(Arc::new(document))
 }
 
 #[cfg(test)]
@@ -1509,8 +1284,8 @@ mod tests {
         "[0,128) A1 score\n",
         "[64,128) V1 analysis\n",
         "[128,192) V1 survey\n",
-        "  [0,12) CAM wide\n",
-        "  [12,64) CAM detail\n",
+        "  marker wide at 0f\n",
+        "  marker detail at 12f\n",
         "[128,192) V2 transmission\n",
         "[128,192) A1 reprise\n",
     );
@@ -1641,10 +1416,10 @@ mod tests {
         for (row, complaint) in [
             ("[0,4) V1 \"a.mov", "closing quote"),
             ("[0,4) V1 a\"b.mov", "invalid media path"),
-            ("[0,4) V1 survey.xml", "named without an extension"),
+            ("[0,4) V1 survey.xml", "use a .nothing scene"),
             (
                 "[0,4) V1 shots/composition.timeline",
-                "named without an extension",
+                "use a .nothing scene",
             ),
             ("[0,4) V1 my survey", "optional 'in <frames>'"),
         ] {
@@ -1683,7 +1458,7 @@ mod tests {
                 "[0,128) A1 score\n[4,60) V2 transmission  # badge\n"
             )
         );
-        // Past a shot and its camera cuts, to the end of the file.
+        // Past a shot and its markers, to the end of the file.
         let (text, path) = slide(ATLAS, "V2:transmission@0", 130);
         assert_eq!(path, "V2:transmission@130");
         assert!(text.ends_with("[128,192) A1 reprise\n[130,186) V2 transmission  # badge\n"));
@@ -1738,7 +1513,7 @@ mod tests {
     }
 
     #[test]
-    fn a_reordered_shot_takes_its_camera_cuts_and_the_others_keep_their_time() {
+    fn a_reordered_shot_takes_its_markers_and_the_others_keep_their_time() {
         let (text, renamed) = reorder(ATLAS, "V1:analysis@64", 0);
         assert_eq!(
             text,
@@ -1749,8 +1524,8 @@ mod tests {
                 "[0,128) A1 score\n",
                 "[64,128) V1 survey\n",
                 "[128,192) V1 survey\n",
-                "  [0,12) CAM wide\n",
-                "  [12,64) CAM detail\n",
+                "  marker wide at 0f\n",
+                "  marker detail at 12f\n",
                 "[128,192) V2 transmission\n",
                 "[128,192) A1 reprise\n",
             )
@@ -1766,13 +1541,13 @@ mod tests {
         // Moving it back restores the original text.
         assert_eq!(reorder(&text, "V1:analysis@0", 1).0, ATLAS);
 
-        // Two uses of one file trade addresses, and the camera cuts follow their shot.
+        // Two uses of one file trade addresses, and the markers follow their shot.
         let (text, renamed) = reorder(ATLAS, "V1:survey@128", 0);
         assert!(text.starts_with(concat!(
             "composition fps 24/1 size 960x540\n",
             "[0,64) V1 survey\n",
-            "  [0,12) CAM wide\n",
-            "  [12,64) CAM detail\n",
+            "  marker wide at 0f\n",
+            "  marker detail at 12f\n",
             "[0,56) V2 transmission  # badge\n",
             "[0,128) A1 score\n",
             "[64,128) V1 survey\n",
@@ -1800,7 +1575,7 @@ mod tests {
             "\r\n",
             "[4,8) V2 badge\r\n",
             "[10,40) V1 long  # held\r\n",
-            "  [0,30) CAM wide",
+            "  marker wide at 0f",
         );
         let (text, renamed) = reorder(source, "V1:long@10", 0);
         // The last line of the file keeps its missing line ending wherever it lands.
@@ -1809,7 +1584,7 @@ mod tests {
             concat!(
                 "composition fps 30/1 size 64x36\r\n",
                 "[0,30) V1 long  # held\r\n",
-                "  [0,30) CAM wide\r\n",
+                "  marker wide at 0f\r\n",
                 "\r\n",
                 "[4,8) V2 badge\r\n",
                 "# the opener\r\n",
@@ -1921,8 +1696,9 @@ mod tests {
         assert_eq!(lane("V12"), Some(Lane::Overlay(12)));
         assert_eq!(lane("A1"), Some(Lane::Sound(1)));
         assert_eq!(lane("A3"), Some(Lane::Sound(3)));
-        assert_eq!(lane("CAM"), Some(Lane::Camera));
-        for name in ["V0", "V02", "A0", "V", "A", "V+2", "B1", "v2", "V2x", ""] {
+        for name in [
+            "CAM", "V0", "V02", "A0", "V", "A", "V+2", "B1", "v2", "V2x", "",
+        ] {
             assert_eq!(lane(name), None, "{name}");
         }
     }
@@ -1959,16 +1735,10 @@ mod tests {
     #[test]
     fn a_roll_moves_one_cut_and_keeps_every_picture_on_its_frame() {
         // The cut at 128 moves to 140. The analysis runs on, the survey starts later
-        // into itself, and its camera cuts stay on the film frames they had.
+        // into itself, retaining its authored source marker addresses.
         let moved = super::roll_cut(ATLAS.as_bytes(), "V1:analysis@64", 140).unwrap();
         assert_eq!(moved.path, "V1:analysis@64");
-        assert_eq!(
-            moved.renamed,
-            pairs(&[
-                ("V1:survey@128/CAM:detail@12", "V1:survey@140/CAM:detail@0"),
-                ("V1:survey@128", "V1:survey@140"),
-            ])
-        );
+        assert_eq!(moved.renamed, pairs(&[("V1:survey@128", "V1:survey@140"),]));
         assert_eq!(
             text(moved),
             concat!(
@@ -1980,7 +1750,8 @@ mod tests {
                 "[128,192) V2 transmission\n",
                 "[128,192) A1 reprise\n",
                 "[140,192) V1 survey in 12\n",
-                "  [0,52) CAM detail\n",
+                "  marker wide at 0f\n",
+                "  marker detail at 12f\n",
             )
         );
         // Earlier is possible only into frames the later shot has before its start.
@@ -1990,8 +1761,8 @@ mod tests {
         assert!(earlier.contains(concat!(
             "[64,120) V1 analysis\n",
             "[120,192) V1 survey in 2\n",
-            "  [0,20) CAM wide\n",
-            "  [20,72) CAM detail\n",
+            "  marker wide at 0f\n",
+            "  marker detail at 12f\n",
         )));
         // Where no shot follows, there is no cut to roll.
         assert!(super::roll_cut(ATLAS.as_bytes(), "V1:survey@128", 150).is_err());
@@ -1999,17 +1770,19 @@ mod tests {
     }
 
     #[test]
-    fn a_shot_trims_into_a_gap_with_its_camera_cuts() {
+    fn a_shot_trims_into_a_gap_and_preserves_authored_markers() {
         let shorter = trim_placement(ATLAS.as_bytes(), "V1:survey@128", 150).unwrap();
         assert!(text(shorter).ends_with(concat!(
             "[128,150) V1 survey\n",
-            "  [0,12) CAM wide\n",
-            "  [12,22) CAM detail\n",
+            "  marker wide at 0f\n",
+            "  marker detail at 12f\n",
             "[128,192) V2 transmission\n",
             "[128,192) A1 reprise\n",
         )));
         let gone = text(trim_placement(ATLAS.as_bytes(), "V1:survey@128", 138).unwrap());
-        assert!(gone.contains("[128,138) V1 survey\n  [0,10) CAM wide\n[128,192) V2"));
+        assert!(gone.contains(
+            "[128,138) V1 survey\n  marker wide at 0f\n  marker detail at 12f\n[128,192) V2"
+        ));
         // A front trim opens a gap before the shot.
         let later = text(super::trim_start(ATLAS.as_bytes(), "V1:analysis@64", 70).unwrap());
         assert!(later.contains("[0,128) A1 score\n[70,128) V1 analysis in 6\n"));
@@ -2031,8 +1804,8 @@ mod tests {
                 "[0,128) A1 score\n",
                 "[56,120) V1 analysis\n",
                 "[120,184) V1 survey\n",
-                "  [0,12) CAM wide\n",
-                "  [12,64) CAM detail\n",
+                "  marker wide at 0f\n",
+                "  marker detail at 12f\n",
                 "[120,184) V2 transmission\n",
                 "[120,184) A2 reprise\n",
             )
@@ -2049,8 +1822,6 @@ mod tests {
         assert_eq!(
             head.renamed,
             pairs(&[
-                ("V1:survey@128/CAM:wide@0", "V1:survey@118/CAM:wide@0"),
-                ("V1:survey@128/CAM:detail@12", "V1:survey@118/CAM:detail@12"),
                 ("V1:survey@128", "V1:survey@118"),
                 ("V2:transmission@128", "V2:transmission@118"),
                 ("A1:reprise@128", "A2:reprise@118"),
@@ -2102,7 +1873,7 @@ mod tests {
 
     #[test]
     fn only_overlay_and_sound_rows_slide_and_no_edit_is_nested_by_indenting() {
-        for occurrence in ["V1:survey@0", "V1:survey@128/CAM:detail@12", "V2:missing@0"] {
+        for occurrence in ["V1:survey@0", "V2:missing@0"] {
             assert!(move_placement(ATLAS.as_bytes(), occurrence, 4).is_err());
         }
         assert!(move_placement(ATLAS.as_bytes(), "V2:transmission@0", u32::MAX).is_err());

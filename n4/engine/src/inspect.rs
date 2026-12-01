@@ -1,7 +1,7 @@
 //! The authored structure of one accepted project revision. Occurrence paths locate
 //! individual uses; definitions and property keys are shared across those uses.
 use crate::project_watch::InputOwner;
-use crate::{FrameRate, Project, Shot, camera::CameraCut, graphics::Graphic};
+use crate::{FrameRate, graphics::Graphic};
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use std::{
@@ -20,15 +20,11 @@ use n4_format::index::Marker;
 pub use tracks::{Layer, Track};
 
 #[derive(Clone)]
-pub(crate) enum Layout {
-    Film {
-        name: String,
-        placements: Vec<Placement>,
-        /// The overlay and sound tracks the opened index switches off.
-        off: std::collections::BTreeSet<String>,
-        markers: Vec<Marker>,
-    },
-    Single(PathBuf),
+pub(crate) struct Layout {
+    pub(crate) name: String,
+    pub(crate) placements: Vec<Placement>,
+    pub(crate) off: std::collections::BTreeSet<String>,
+    pub(crate) markers: Vec<Marker>,
 }
 
 #[derive(Debug, Serialize)]
@@ -115,23 +111,6 @@ impl Placement {
             owner: None,
         })
     }
-
-    pub(crate) fn set_cuts(&mut self, cuts: &[CameraCut]) -> Result<()> {
-        self.children = cuts
-            .iter()
-            .map(|cut| {
-                Self::new(
-                    &self.path,
-                    self.project[0],
-                    &cut.camera,
-                    "CAM",
-                    [cut.start, cut.end],
-                    None,
-                )
-            })
-            .collect::<Result<Vec<_>>>()?;
-        Ok(())
-    }
 }
 
 #[derive(Debug, Serialize)]
@@ -157,6 +136,16 @@ pub struct Definition {
 }
 
 impl Definition {
+    pub(crate) fn ncf(file: &Path, scene: &n4_format::ncf::NcfDocument) -> Self {
+        let xml = scene.xml();
+        let root = xml.root_element();
+        Self {
+            default_camera: root.attribute("camera").map(str::to_owned),
+            layers: tracks::ncf_layers(root, &mut vec![]),
+            ..Self::graphics(file, &[])
+        }
+    }
+
     pub(crate) fn graphics(file: &Path, graphics: &[Graphic]) -> Self {
         Self {
             file: file.into(),
@@ -181,18 +170,6 @@ impl Definition {
             ..Self::graphics(file, &[])
         }
     }
-    pub(crate) fn shot(file: &Path, shot: &Shot) -> Self {
-        Self {
-            file: file.into(),
-            source: shot.source.clone(),
-            default_camera: shot.camera.clone(),
-            layers: tracks::layers(&shot.graphics, &shot.cameras),
-            duration: None,
-            rows: vec![],
-            markers: vec![],
-        }
-    }
-
     /// Resolve an authored property by its layer path. Repeated sibling names
     /// are valid, so a by-name query reports ambiguity instead of guessing.
     pub fn property(&self, names: &[String], property: &str) -> Result<(&Layer, &Track)> {
@@ -240,112 +217,5 @@ impl Inspection {
         let mut result = Vec::new();
         visit(&self.placements, definition, &mut result);
         result
-    }
-
-    /// A single-file fixture has a shot list and project-wide artwork. It carries
-    /// no editorial parentage. Preserve which definition each list entry owns.
-    pub(crate) fn single(project: &Project, entry: &Path) -> Result<Self> {
-        let file = Path::new(entry.file_name().context("missing document filename")?);
-        let base = entry.parent().context("missing document directory")?;
-        let mut inspection = Self {
-            name: file
-                .file_stem()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned(),
-            fps: project.fps,
-            duration: project.duration()?,
-            placements: vec![],
-            definitions: BTreeMap::new(),
-            marker_occurrences: vec![],
-            ruler_markers: vec![],
-        };
-        let mut cursor = 0;
-        for (i, shot) in project.shots.iter().enumerate() {
-            let id = format!("shot-{}", i + 1);
-            let end = cursor + shot.duration;
-            let mut item = Placement::new("", 0, &id, "V1", [cursor, end], Some(id.clone()))?;
-            item.owner = Some(InputOwner::Shot(i));
-            let mut definition = Definition::shot(file, shot);
-            if let Some(source) = &shot.source {
-                definition.source = Some(source.strip_prefix(base).unwrap_or(source).into());
-            }
-            if let Some(name) = &shot.name {
-                item.name.clone_from(name);
-            }
-            item.set_cuts(&shot.camera_cuts)?;
-            inspection.placements.push(item);
-            inspection.definitions.insert(id, definition);
-            cursor = end;
-        }
-        for (i, overlay) in project.overlays.iter().enumerate() {
-            let id = format!("overlay-{}", i + 1);
-            let range = [overlay.start, overlay.start + overlay.duration];
-            let mut item = Placement::new("", 0, &id, "V2", range, Some(id.clone()))?;
-            item.owner = Some(InputOwner::Overlay(i));
-            item.enabled = overlay.enabled;
-            item.name.clone_from(&overlay.detail);
-            inspection.placements.push(item);
-            inspection
-                .definitions
-                .insert(id, Definition::graphics(file, &overlay.graphics));
-        }
-        if !project.graphics.is_empty() {
-            let id = "graphics";
-            inspection.placements.push(Placement::new(
-                "",
-                0,
-                id,
-                "V2",
-                [0, inspection.duration],
-                Some(id.into()),
-            )?);
-            inspection
-                .definitions
-                .insert(id.into(), Definition::graphics(file, &project.graphics));
-        }
-        if !project.title.text.is_empty() && project.title.start < inspection.duration {
-            let mut item = Placement::new(
-                "",
-                0,
-                "title",
-                "V2",
-                [project.title.start, inspection.duration],
-                Some("title".into()),
-            )?;
-            item.name.clone_from(&project.title.text);
-            inspection.placements.push(item);
-            inspection
-                .definitions
-                .insert("title".into(), Definition::graphics(file, &[]));
-        }
-        for (i, audio) in project.audio.iter().enumerate() {
-            let id = format!("audio-{}", i + 1);
-            let frame = |sample| project.fps.frame_at_sample(sample, inspection.duration);
-            let range = [
-                frame(audio.start_sample),
-                frame(audio.start_sample + audio.samples - 1) + 1,
-            ];
-            let mut item = Placement::new("", 0, &id, "A1", range, Some(id.clone()))?;
-            item.owner = Some(InputOwner::Audio(i));
-            item.name = audio
-                .source
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            inspection.placements.push(item);
-            let mut definition = Definition::graphics(file, &[]);
-            definition.source = Some(
-                audio
-                    .source
-                    .strip_prefix(base)
-                    .unwrap_or(&audio.source)
-                    .into(),
-            );
-            inspection.definitions.insert(id, definition);
-        }
-        inspection.placements.sort_by_key(|p| p.project[0]);
-        Ok(inspection)
     }
 }

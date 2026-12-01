@@ -1,6 +1,6 @@
 # N4
 
-> N4 renders editable video projects. A film is a folder with a composition index, XML artwork, and local assets.
+> N4 renders editable video projects from NCF scenes, a composition index, and media assets. A single `.nothing` scene can also open on its own.
 
 ## Start, edit, and review a film
 
@@ -16,9 +16,9 @@ cd "$work/film"
 "$N4_BIN" inspect .
 ```
 
-The generated film starts with one blank sequence. Its `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. For a worked example, copy `examples/signal-atlas` and read its `AGENTS.md`. Use `composition.timeline` for cuts, placements, camera cuts, and sound. Use the XML details for artwork and local keyframes.
+The generated film starts with one blank `.nothing` scene. Its `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. For a worked example, copy Route Card. The timeline owns the timing of its rows. Each `.nothing` scene owns its artwork, keys, and any cuts inside it. [Route Card](examples/route-card/README.md)
 
-A placement such as `[0,64) V1 survey` plays `survey.xml` for frames 0 through 63. The end is exclusive. A placement can also name a nested composition folder. Editing a shared detail changes every use. Duplicate the detail and retarget one placement for a change confined to that use. Asset paths are relative to the file that names them.
+A placement such as `[0,64) V1 map.nothing` plays `map.nothing` for frames 0 through 63. A placement can also name a nested composition folder. Editing a shared scene changes every use. Duplicate the scene and retarget one row to edit artwork for just that use. Asset paths are relative to the file that names them.
 
 Write `marker music-in at 42f "Music enters"` for a ruler cue, or `marker review range [42f,76f) "Check the mix"` for a span. Put a cue in the nested timeline that owns it so each use maps its time through the relevant in-point. [Marker syntax](format/spec/project-format.md#timeline-markers)
 
@@ -33,10 +33,13 @@ review=$(mktemp -d)
 
 ## Reference
 
-- [Signal Atlas template and frame guide](examples/signal-atlas/README.md)
+- [Route Card with vertex and contour attachments across two timeline uses](examples/route-card/README.md)
+- [Tide Table with shape bounds and independently animated attachments](examples/tide-table/README.md)
+- [Night Glass with layered paints, exact-time keys, and live text cutouts](examples/night-glass/README.md)
+- [Signal Atlas nested scenes and camera cuts](examples/signal-atlas/README.md)
 - [Bundled blank template](templates/blank/)
 - [Timeline syntax and relative references](format/spec/project-format.md)
-- [Visual XML for artwork, cameras, masks, and animation](format/spec/sequence-xml.md)
+- [NCF artwork, masking, animation, and exact time](../ncf/spec/README.md)
 - [Python SDK for generated artwork and validated writes](python/README.md)
 - [Headless edit-session commands](spec/editor-session.md)
 - [Editable examples](examples/README.md)

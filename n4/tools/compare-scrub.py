@@ -11,7 +11,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[1]
 HOST = ROOT / "hosts/electron"
 ENGINE = ROOT / "target/debug"
-DEFAULT_PROJECT = ROOT / "examples/signal-atlas"
+DEFAULT_PROJECT = ROOT / "examples/route-card"
 
 
 def summarize(inputs, pictures):

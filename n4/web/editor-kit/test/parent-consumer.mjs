@@ -60,7 +60,7 @@ try {
   copyFileSync(require.resolve('@n4/host-kit/timeline.css'), join(temp, 'timeline.css'));
   writeFileSync(join(temp, 'view.html'), '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\'"><link rel="stylesheet" href="timeline.css"><body><script src="renderer.js"></script>');
   execFileSync(require('electron'), [join(temp,'parent.cjs'),
-    resolve(host,'../../examples/signal-atlas'), resolve(host,'../../target/debug/n4-host')],
+    resolve(host,'../../examples/route-card'), resolve(host,'../../target/debug/n4-host')],
     {cwd:temp, timeout:90000, stdio:'inherit'});
   console.log('Independent parent received native frames across kit mount, dispose and remount.');
 } finally {

@@ -308,7 +308,7 @@ mod tests {
     }
 
     impl Harness {
-        fn open(project: &str) -> Result<Self> {
+        fn open(project: impl AsRef<Path>) -> Result<Self> {
             let base = Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("..")
                 .join(project);
@@ -363,37 +363,18 @@ mod tests {
     }
 
     #[test]
-    fn a_real_key_click_seeks_the_composition_on_nested_layer_time() -> Result<()> {
-        let mut h = Harness::open("examples/signal-atlas")?;
-        h.pane
-            .focus("sounding", Some("Signal lamp"), Some("opacity"))?;
-        h.cursor = h.pane.scope_start();
-        assert_eq!(h.click("key:4")?, Some(InspectorAction::Seek(76)));
-        let state = h.pane.snapshot(76);
-        assert_eq!(state["current_value"], 1.);
-        assert_eq!(state["layer_local_frame"], 4);
-        assert_eq!(state["selected_key"], 4);
-        Ok(())
-    }
-
-    #[test]
-    fn nested_ruler_maps_forward_reverse_and_release_to_the_film() -> Result<()> {
-        let mut h = Harness::open("examples/signal-atlas")?;
-        h.pane
-            .focus("sounding", Some("Signal lamp"), Some("opacity"))?;
+    fn occurrence_ruler_maps_forward_reverse_and_release_to_the_film() -> Result<()> {
+        let mut h = Harness::open("examples/route-card")?;
+        h.pane.focus("V2:route.nothing@52", None, None)?;
         h.cursor = h.pane.scope_start();
         for _ in 0..3 {
             h.frame(vec![]);
         }
 
-        // On the 64-frame detail ruler the card's two keys sit at local 8 and 12.
-        // Use the actual displayed diamonds as independent screen-coordinate witnesses.
-        let y = h.pane.hit_point("ruler").context("missing ruler")?.y;
-        let x0 = h.pane.hit_point("key:0").context("missing first key")?.x;
-        let x4 = h.pane.hit_point("key:4").context("missing second key")?.x;
-        let first = pos2(x0, y);
-        let second = pos2(x4, y);
-        let far = pos2(x0 + 3. * (x4 - x0), y);
+        // The 40-frame occurrence ruler runs across 767 points in the test pane.
+        let middle = h.pane.hit_point("ruler").context("missing ruler")?;
+        let first = middle - vec2(767. / 4., 0.);
+        let last = middle + vec2(767. / 4., 0.);
         let button = |pos, pressed| Event::PointerButton {
             pos,
             button: PointerButton::Primary,
@@ -405,62 +386,70 @@ mod tests {
             None
         );
         assert_eq!(
-            h.frame(vec![Event::PointerMoved(second)]),
-            Some(InspectorAction::Begin(76))
+            h.frame(vec![Event::PointerMoved(middle)]),
+            Some(InspectorAction::Begin(72))
         );
         assert_eq!(
-            h.frame(vec![Event::PointerMoved(far)]),
-            Some(InspectorAction::Drag(84))
+            h.frame(vec![Event::PointerMoved(last)]),
+            Some(InspectorAction::Drag(82))
         );
         assert_eq!(
             h.frame(vec![Event::PointerMoved(first)]),
-            Some(InspectorAction::Drag(72))
+            Some(InspectorAction::Drag(62))
         );
         assert_eq!(
-            h.frame(vec![Event::PointerMoved(second), button(second, false)]),
-            Some(InspectorAction::Land(76))
+            h.frame(vec![Event::PointerMoved(middle), button(middle, false)]),
+            Some(InspectorAction::Land(72))
         );
         assert_eq!(h.frame(vec![]), None);
         Ok(())
     }
 
     #[test]
-    fn explore_from_master_find_a_layer_and_step_between_its_keys() -> Result<()> {
-        let mut h = Harness::open("examples/signal-atlas")?;
-        h.click("placement:V1:analysis@64")?;
-        h.click("open-placement")?;
-        h.click("placement:V1:analysis@64/V1:sounding@0")?;
+    fn open_a_scene_from_the_master_and_inspect_its_nested_sequence() -> Result<()> {
+        let project = tempfile::tempdir()?;
+        std::fs::write(
+            project.path().join("composition.timeline"),
+            "composition fps 24/1 size 960x540\n[0,64) V1 plate.nothing\n[64,128) V1 analysis.nothing\n",
+        )?;
+        std::fs::write(project.path().join("plate.nothing"), "<scene/>")?;
+        std::fs::write(
+            project.path().join("analysis.nothing"),
+            r#"<scene frame-rate="24"><sequence begin="0f" dur="64f" source-start="0s"><shape><rect width="10" height="10"/></shape></sequence></scene>"#,
+        )?;
+        let mut h = Harness::open(project.path())?;
+        let placement = "V1:analysis.nothing@64";
+        assert_eq!(
+            h.click(&format!("placement:{placement}"))?,
+            Some(InspectorAction::Seek(96))
+        );
         h.click("open-placement")?;
         assert_eq!(h.pane.scope_start(), 64);
-        h.click("search")?;
-        h.frame(vec![Event::Text("Signal lamp".into())]);
-        h.click("property:opacity")?;
-        assert_eq!(h.click("key:4")?, Some(InspectorAction::Seek(76)));
-        assert_eq!(h.click("previous-key")?, Some(InspectorAction::Seek(72)));
-        assert_eq!(h.click("next-key")?, Some(InspectorAction::Seek(76)));
+        h.click("layer:sequence")?;
+        let inspection = h.pane.snapshot(96);
+        assert_eq!(inspection["scope"], placement);
+        assert_eq!(inspection["layer"], "sequence");
+        assert_eq!(inspection["scope_local_frame"], 32);
         h.click("breadcrumb:0")?;
-        assert!(h.pane.snapshot(76)["scope"].is_null());
-        assert_eq!(h.cursor, 76);
+        assert!(h.pane.snapshot(96)["scope"].is_null());
+        assert_eq!(h.cursor, 96);
         Ok(())
     }
 
     #[test]
-    fn a_camera_cut_is_selected_only_on_the_shared_placement_that_owns_it() -> Result<()> {
-        let mut h = Harness::open("examples/signal-atlas")?;
-        assert!(h.pane.focus("survey", None, None).is_err());
-        h.pane.focus("V1:survey@128", None, None)?;
-        h.cursor = h.pane.scope_start();
-        let cut = "V1:survey@128/CAM:detail@12";
-        assert_eq!(
-            h.click(&format!("placement:{cut}"))?,
-            Some(InspectorAction::Seek(140))
-        );
-        assert_eq!(h.pane.snapshot(140)["selected_placement"], cut);
+    fn shared_scene_uses_keep_separate_occurrence_selections() -> Result<()> {
+        let mut h = Harness::open("examples/route-card")?;
+        assert!(h.pane.focus("route.nothing", None, None).is_err());
+        h.pane.focus("V2:route.nothing@52", None, None)?;
+        h.cursor = 64;
         h.click("use-picker")?;
-        assert_eq!(h.click("use:V1:survey@0")?, Some(InspectorAction::Seek(12)));
-        assert_eq!(h.pane.snapshot(12)["scope"], "V1:survey@0");
-        h.frame(vec![]);
-        assert!(h.pane.hit_point(&format!("placement:{cut}")).is_none());
+        assert_eq!(
+            h.click("use:V2:route.nothing@8")?,
+            Some(InspectorAction::Seek(20))
+        );
+        let inspection = h.pane.snapshot(20);
+        assert_eq!(inspection["scope"], "V2:route.nothing@8");
+        assert_eq!(inspection["scope_local_frame"], 12);
         Ok(())
     }
 }

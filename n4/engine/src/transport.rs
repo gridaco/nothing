@@ -150,8 +150,7 @@ impl<T> Queue<T> {
                 // Moving on interrupts the trace; its error is not the new request's.
                 if state.generation == generation && !state.shutdown {
                     if result.is_err() && !state.no_artwork() {
-                        // A pose interrupts a long trace. Preserve the parked request if
-                        // the pose is part of a gesture or a candidate is later rejected.
+                        // The preview interrupts a long trace. Preserve the parked request.
                         state.finish = Some(frame);
                     } else {
                         state.ready.push_back(result);
@@ -382,7 +381,7 @@ impl Transport {
                         |picture: &Frame| traces && picture.trace.graphics.path_traced_draft > 0,
                         |worker, frame| worker.cache.finish(&mut worker.engine, frame),
                         #[cfg(feature = "host-audio")]
-                        |worker, work| work.run(worker, &worker_queue, traces),
+                        |worker, work| work.run(worker),
                     );
                 }
             })?;

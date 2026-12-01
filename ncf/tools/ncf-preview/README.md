@@ -37,6 +37,9 @@ to machines with different installed fonts.
 - In the [cutout](../../conformance/cutout.nothing), exchange the rectangle
   and circle inside the subtraction. The blue rectangle with a circular
   hole becomes transparent. On the adjacent card, change the text operand from `BOOK` to `INK`. Its holes follow the new copy. [Operand and mask membership cases](../../conformance/README.md#reorder-or-reparent)
+- In the [camera sample](../../conformance/cameras/index.nothing), sample
+  frames 11, 12, 24 and 36 to see held cuts, animated framing, and a rolled view.
+  The background stays in viewport coordinates. [Camera cases](../../conformance/README.md#camera-cuts)
 
 ## Preview coverage
 
@@ -44,7 +47,9 @@ The tool samples nested local `.nothing` references and inline placements using
 exact rational clocks. It paints each scene’s sampled RGBA background over its resolved viewport, then applies local transforms, opacity, geometry masks,
 and alpha or luminance masks with uniform or image-filled sources. It supports the basic
 geometries, SVG 2 path data, solid paint stacks, single user-space linear or
-radial gradients and sibling strokes. A stroke can trim
+radial gradients and sibling strokes. Scenes can select named 2D cameras, and a
+referenced scene projects its picture before its enclosing placement.
+A stroke can trim
 a line, polyline, polygon, rectangle, circle, ellipse or single-subpath path by
 local arc length. On a closed contour, `<trim start="0.875" end="1.125"/>`
 draws a single band through the seam with a join there and a cap at each tip.

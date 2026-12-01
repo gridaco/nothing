@@ -16,7 +16,7 @@ contents evaluate. A rule marked open identifies a limit of this draft.
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
 | [Attached drawables](attached-drawables.md) | Placement on bounds, a contour or a vertex, host ownership, facing and paint order |
-| [Spatial composition](spatial.md) | Groups, local coordinates, pivots, mask ownership, and composited opacity                                         |
+| [Spatial composition](spatial.md) | Groups, local coordinates, pivots, cameras, mask ownership, and composited opacity                                |
 | [Text](text.md)                   | Editable copy, styled spans, font input, line layout, and replacement keys                                        |
 | [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
 
@@ -103,6 +103,8 @@ grammars. Resolve names on their owning element. For example, `fill` on
 ### From source to a sample
 
 A scene owns zero or more shapes, groups, and sequence placements in drawing order.
+An optional named 2D camera frames their combined scene coordinates in the
+viewport. A camera declaration consumes no paint slot. [Cameras](spatial.md#cameras)
 Start with the sampled scene background and silence. Resolve at Base to inspect
 authored properties, or at an explicit instant to obtain animated values.
 A nested drawable can take its position from its host’s sampled geometry. Each group passes the enclosing time to its children. For each active

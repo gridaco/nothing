@@ -31,7 +31,7 @@ flowchart TD
 
 ### A frame with two real editorial dependencies
 
-At project frame 76 in Signal Atlas, the inspector can reach a signal lamp four frames into its animation inside the nested sounding shot. The V1 placement and A1 soundtrack each use their own source clocks. Evaluate the same frame from a fresh open and after visiting the reprise. The parked picture and audio slice should agree. [Project and inspection exercise](../../../examples/signal-atlas/README.md)
+At project frame 76 in Signal Atlas, the inspector can reach a signal lamp four frames into its animation inside the nested sounding shot. The V1 placement and A1 soundtrack each use their own source clocks. Evaluate the same frame from a fresh open and after visiting the reprise. The parked picture and audio slice should agree. Project and inspection exercise (`b95c2ded:n4/examples/signal-atlas/README.md`)
 
 ## Playback and seek
 

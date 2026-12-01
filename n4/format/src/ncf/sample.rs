@@ -1,0 +1,317 @@
+use super::time::{integer, key_time};
+use super::{ExactTime, FrameRate, finite};
+use crate::model::{Colour, Easing};
+use anyhow::{Context, Result, bail, ensure};
+use num_traits::{Signed, ToPrimitive};
+use roxmltree::Node;
+
+/// Sample an owner's properties without changing the authored tree. Pass
+/// the timeline of the owner, which is the parent clock for a placement.
+#[derive(Clone, Copy, Debug)]
+pub struct Sample<'a> {
+    pub time: Option<&'a ExactTime>,
+    pub rate: Option<&'a FrameRate>,
+}
+
+/// The sampled 2D view in scene coordinates, with roll in degrees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CameraView {
+    pub center: [f64; 2],
+    pub zoom: f64,
+    pub roll: f64,
+}
+
+struct Key<'a> {
+    node: Node<'a, 'a>,
+    time: ExactTime,
+    easing: Easing,
+}
+
+struct Track<'a> {
+    keys: Vec<Key<'a>>,
+    end: ExactTime,
+    freeze: bool,
+}
+
+impl<'a> Track<'a> {
+    fn from_node(node: Node<'a, 'a>, rate: &FrameRate) -> Result<Self> {
+        let repeat = integer(node.attribute("repeatCount").unwrap_or("1"))?;
+        ensure!(repeat.is_positive(), "repeatCount must be positive");
+        let freeze = node.attribute("fill") == Some("freeze");
+        let mut keys: Vec<Key<'_>> = Vec::new();
+        let mut children = node.children().filter(Node::is_element).peekable();
+        while let Some(key) = children.next() {
+            let parse = || {
+                ensure!(key.has_tag_name("key"), "expected a <key>");
+                let time = key_time(key, rate)?;
+                if let Some(previous) = keys.last() {
+                    ensure!(
+                        previous.time < time,
+                        "a key must follow the preceding key's instant"
+                    );
+                }
+                let easing = parse_easing(key, children.peek().is_none())?;
+                ensure!(key.has_attribute("value"), "a key needs a value");
+                Ok(Key {
+                    node: key,
+                    time,
+                    easing,
+                })
+            };
+            keys.push(located(key, parse)?);
+        }
+        ensure!(keys.len() >= 2, "an animation needs at least two keys");
+        let first = &keys[0].time;
+        let final_key = &keys.last().unwrap().time;
+        let end = first + (final_key - first) * repeat;
+        Ok(Self { keys, end, freeze })
+    }
+
+    fn select(&self, time: &ExactTime) -> Option<(usize, Option<f64>)> {
+        let start = &self.keys[0].time;
+        if time < start {
+            return None;
+        }
+        if time >= &self.end {
+            return self.freeze.then(|| (self.keys.len() - 1, None));
+        }
+        let cycle = &self.keys.last().unwrap().time - start;
+        let position = start + ((time - start) % &cycle);
+        let index = self.keys.partition_point(|key| key.time <= position) - 1;
+        let left = &self.keys[index];
+        let progress = if matches!(left.easing, Easing::Hold) || position == left.time {
+            None
+        } else {
+            let right = &self.keys[index + 1];
+            let fraction = (position - &left.time) / (&right.time - &left.time);
+            // A finite nonnegative ratio below one always fits in an f64.
+            Some(left.easing.progress(fraction.to_f64().unwrap()))
+        };
+        Some((index, progress))
+    }
+}
+
+fn parse_easing(key: Node, last: bool) -> Result<Easing> {
+    let ease = key.attribute("ease");
+    let controls = key.attribute("keySplines");
+    if last {
+        ensure!(
+            ease.is_none() && controls.is_none(),
+            "the last key has no outgoing segment"
+        );
+        return Ok(Easing::Hold);
+    }
+    ensure!(
+        ease == Some("spline") || controls.is_none(),
+        "only spline easing accepts keySplines"
+    );
+    Ok(match ease {
+        Some("hold") => Easing::Hold,
+        Some("linear") => Easing::Linear,
+        Some("spline") => {
+            let controls = controls.context("missing keySplines")?;
+            let values = controls
+                .split_ascii_whitespace()
+                .map(finite)
+                .collect::<Result<Vec<_>>>()?;
+            let [a, b, c, d] = values.as_slice() else {
+                bail!("expected four keySplines controls")
+            };
+            ensure!(
+                values.iter().all(|v| (0.0..=1.0).contains(v)),
+                "keySplines controls must be in [0, 1]"
+            );
+            Easing::Cubic([*a, *b, *c, *d])
+        }
+        _ => bail!("an outgoing key needs hold, linear, or spline easing"),
+    })
+}
+
+pub(super) fn track_extent(node: Node, rate: &FrameRate) -> Result<ExactTime> {
+    Ok(Track::from_node(node, rate)?.end)
+}
+
+fn located<T>(node: Node, action: impl FnOnce() -> Result<T>) -> Result<T> {
+    action().map_err(|error| {
+        let pos = node.document().text_pos_at(node.range().start);
+        anyhow::anyhow!(
+            "{}:{} <{}>: {error:#}",
+            pos.row,
+            pos.col,
+            node.tag_name().name()
+        )
+    })
+}
+
+type Interpolation<T> = fn(&T, &T, f64) -> T;
+
+impl Sample<'_> {
+    /// Resolve camera selection in the scene clock, with defaults from the resolved viewport.
+    pub fn camera(&self, scene: Node, viewport: [f64; 2]) -> Result<Option<CameraView>> {
+        let cameras = || scene.children().filter(|node| node.has_tag_name("camera"));
+        if cameras().next().is_none() && !scene.has_attribute("camera") {
+            return Ok(None);
+        }
+        let base = scene
+            .attribute("camera")
+            .context("missing scene camera selector")?;
+        let selected = self.discrete(scene, "camera", base, |id| {
+            cameras()
+                .find(|node| node.attribute("id") == Some(id))
+                .with_context(|| format!("unknown camera {id:?}"))
+        })?;
+        Ok(Some(CameraView {
+            center: [
+                self.scalar(selected, "center-x", Some(viewport[0] / 2.0))?,
+                self.scalar(selected, "center-y", Some(viewport[1] / 2.0))?,
+            ],
+            zoom: self.scalar(selected, "zoom", Some(1.0))?,
+            roll: self.scalar(selected, "roll", Some(0.0))?,
+        }))
+    }
+
+    pub fn scalar(&self, owner: Node, name: &str, default: Option<f64>) -> Result<f64> {
+        self.scalar_checked(owner, name, default, |value| {
+            valid_scalar(owner.tag_name().name(), name, value)
+        })
+    }
+
+    pub fn scalar_checked(
+        &self,
+        owner: Node,
+        name: &str,
+        default: Option<f64>,
+        valid: impl Fn(f64) -> bool,
+    ) -> Result<f64> {
+        let check = |value: f64| {
+            ensure!(
+                value.is_finite() && valid(value),
+                "invalid {name} value {value}"
+            );
+            Ok(value)
+        };
+        let parse = |raw: &str| check(finite(raw)?);
+        let base = located(owner, || match owner.attribute(name) {
+            Some(raw) => parse(raw),
+            None => check(default.with_context(|| format!("missing {name}"))?),
+        })?;
+        self.property(owner, name, base, parse, Some(|a, b, u| linear(*a, *b, u)))
+    }
+
+    pub fn colour(&self, owner: Node, name: &str) -> Result<[f64; 4]> {
+        let base = located(owner, || match owner.attribute(name) {
+            Some(raw) => parse_colour(raw),
+            None if owner.has_tag_name("scene") && name == "background" => Ok([0.0; 4]),
+            None => bail!("missing {name}"),
+        })?;
+        self.property(
+            owner,
+            name,
+            base,
+            parse_colour,
+            Some(|a, b, u| std::array::from_fn(|index| linear(a[index], b[index], u))),
+        )
+    }
+
+    pub fn string(&self, owner: Node, name: &str, default: &str) -> Result<String> {
+        self.discrete(owner, name, default, |raw| Ok(raw.to_owned()))
+    }
+
+    pub fn discrete<T: Clone>(
+        &self,
+        owner: Node,
+        name: &str,
+        default: &str,
+        parse: impl Fn(&str) -> Result<T>,
+    ) -> Result<T> {
+        let base = located(owner, || parse(owner.attribute(name).unwrap_or(default)))?;
+        self.property(owner, name, base, parse, None)
+    }
+
+    fn property<T: Clone>(
+        &self,
+        owner: Node,
+        name: &str,
+        base: T,
+        parse: impl Fn(&str) -> Result<T>,
+        interpolate: Option<Interpolation<T>>,
+    ) -> Result<T> {
+        let mut result = base;
+        let mut priority = None;
+        for node in owner.children().filter(|node| {
+            node.has_tag_name("animate") && node.attribute("attributeName") == Some(name)
+        }) {
+            let track = located(node, || {
+                Track::from_node(node, self.rate.context("a timed scene needs a frame-rate")?)
+            })?;
+            let values = track
+                .keys
+                .iter()
+                .map(|key| {
+                    located(key.node, || {
+                        ensure!(
+                            interpolate.is_some() || matches!(key.easing, Easing::Hold),
+                            "discrete {name} requires hold easing"
+                        );
+                        parse(key.node.attribute("value").unwrap())
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?;
+            let start = &track.keys[0].time;
+            let Some(time) = self.time else { continue };
+            if priority.as_ref().is_some_and(|previous| start < previous) {
+                continue;
+            }
+            if let Some((index, progress)) = track.select(time) {
+                result = match progress {
+                    None => values[index].clone(),
+                    Some(progress) => {
+                        interpolate.unwrap()(&values[index], &values[index + 1], progress)
+                    }
+                };
+                priority = Some(start.clone());
+            }
+        }
+        Ok(result)
+    }
+}
+
+pub(super) fn valid_scalar(owner: &str, name: &str, value: f64) -> bool {
+    match name {
+        "opacity" | "offset" => (0.0..=1.0).contains(&value),
+        "font-size" | "line-height" | "inline-size" | "zoom" => value > 0.0,
+        "skew-x" => value > -90.0 && value < 90.0,
+        "stroke-miterlimit" => value >= 1.0,
+        "r" | "rx" | "ry" if owner == "gradient" => value > 0.0,
+        "width"
+        | "height"
+        | "r"
+        | "rx"
+        | "ry"
+        | "gain"
+        | "stroke-width"
+        | "sigma"
+        | "corner-radius"
+        | "corner-top-left-radius"
+        | "corner-top-right-radius"
+        | "corner-bottom-left-radius"
+        | "corner-bottom-right-radius" => value >= 0.0,
+        _ => true,
+    }
+}
+
+pub(super) fn parse_colour(raw: &str) -> Result<[f64; 4]> {
+    ensure!(raw.len() == 9, "expected #RRGGBBAA, got {raw:?}");
+    let colour =
+        Colour::from_hex(raw).with_context(|| format!("expected #RRGGBBAA, got {raw:?}"))?;
+    let [r, g, b] = colour.rgb;
+    Ok([r, g, b, colour.alpha].map(|byte| f64::from(byte) / 255.0))
+}
+
+fn linear(a: f64, b: f64, progress: f64) -> f64 {
+    if a.is_sign_positive() == b.is_sign_positive() {
+        a + (b - a) * progress
+    } else {
+        a * (1.0 - progress) + b * progress
+    }
+}

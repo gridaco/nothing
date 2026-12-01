@@ -1,4 +1,10 @@
-# RFC 0008 — Native editor session
+# Native editor session
+
+The current NCF editor opens a composition or standalone scene and supports
+timeline edits, point selection, the rectangle and opacity inspector, source
+attribute edits and drawable removal. The canvas transform, text caret and
+key-curve descriptions below record the interaction design awaiting NCF
+writeback and source mapping. [NCF capabilities and editor work](../wg/ncf-authoring.md)
 
 One session owns the working project, playhead, scope, selection, HUD and history. A client submits input or a typed edit and presents the result. The CLI and native sidecar share the same Rust commands.
 
@@ -18,7 +24,7 @@ An edit result can carry `feedback` for a recognized interaction the session dec
 
 ```sh
 printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
-  | target/debug/n4 editor examples/signal-atlas
+  | target/debug/n4 editor examples/route-card
 ```
 
 | Operation | Arguments and result |
@@ -46,6 +52,7 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `nudgeSelection` | Supply `revision`, `frame`, and `delta` as `[x,y]` in picture pixels. Move the editable selection by that delta. Return state and damage as one history entry. |
 | `properties` | Supply `revision` and optionally a `layer` and a `frame`. Return `layers`: for that layer, or for each selected layer, its `kind` and every property of that kind with what its file states. A keyed value is read at `frame`, or at the playhead. Also return that `frame` and the `easings` a key takes by name. A layer that is not written in an artwork file is left out. [Reading and setting a value](#reading-and-setting-a-value) |
 | `setProperty` | Supply `revision`, a `layer`, a `property` by name and a `value`. Set it as one history entry. A keyed property takes the value as a key at `frame`, or at the playhead. With `continues`, the edit joins the run of changes to the same property before it, and the run is one entry. Return state and damage. |
+| `setNcfAttribute` | Supply `revision`, an NCF `occurrence`, the owner's `elements` path, an `attribute` and a string `value`. Child indexes count element siblings from zero. An empty path addresses the `<scene>`. Editing `begin`, `dur` or `source-start` keeps its authored unit. The edited definition is shared by its uses. Return state and damage. |
 | `endRun` | Supply `revision`. End the run of changes that `setProperty` with `continues` began, so the session writes what the run left. Return state. |
 | `setKeyed` | Supply `revision`, a `layer`, a `property` and `keyed`. With `true` the property takes one key at `frame`, or at the playhead, with the value it has. With `false` it keeps the value it has there for every frame and its keys go. Return state and damage. [Keying a value](#keying-a-value) |
 | `moveKey` | Supply `revision`, a `layer`, a `property`, the `frame` of a key and the frame `to` move it to, both in frames of the film. A key that stands there is replaced. Return state and damage. |
@@ -74,7 +81,7 @@ Point queries traverse the active scopes front to back. Rectangles, paths and im
 
 Image and video hit areas use rectangular display bounds with the authored transforms, wipes and masks. Image dimensions come from the accepted asset. Independent video uses its declared size and the owning paint scope's active source interval. An explicit `<footage>` layer uses the project size. Clicking exposed implicit shot footage selects the shot placement after a clear point miss. Hover and marquee target authored layers.
 
-The accepted revision owns image dimensions, prepared SVG rasters, shaped labels, pinned font faces and resolved text anchor offsets. The editor reads these on demand and stores sampled native coverage in a bounded editor cache. Render workers use the same accepted artwork with private GPU caches. Playback and export do not execute editor queries. A candidate replacement is prepared and validated before adoption. [SVG regression](../engine/tests/editor_svg.rs) · [Media, text and isolated-group regressions](../engine/tests/editor_geometry.rs)
+The accepted revision owns image dimensions, prepared SVG rasters, shaped labels, pinned font faces and resolved text anchor offsets. The editor reads these on demand and stores sampled native coverage in a bounded editor cache. Render workers use the same accepted artwork with private GPU caches. Playback and export do not execute editor queries. A candidate replacement is prepared and validated before adoption. SVG regression (`b95c2ded:n4/engine/tests/editor_svg.rs`) · Media, text and isolated-group regressions (`b95c2ded:n4/engine/tests/editor_geometry.rs`)
 
 ### What the outline shows
 
@@ -83,10 +90,10 @@ The engine decides what is drawn for a layer, and a host presents the tile it ra
 - **The box.** `showing` is the layer's box cut by the masks and wipes from its ancestors through the layer itself. It is the corners of a convex polygon in picture pixels, and it is empty where none of the layer shows. A child of a masked group is outlined only where the mask lets it show. The cut uses the bounds of a mask, so a rounded mask cuts square.
 - **The marks.** `marks` say what kind of layer it is. Text has a `baseline` for each line that shows glyphs, from its `from` to its `to`. A path or a rounded rectangle has a `contour`, with its edge as SVG path data in `d`. An unfilled stroke drawn part of the way traces the part that is drawn. A plain rectangle, an image, a video, an imported SVG and a group have no marks: the box describes them.
 - **Selected and hovered.** A selected layer shows its box and its marks. A hovered layer shows its marks in a lighter line, or its box where it has none. Marks are drawn inside the part of the picture the same masks leave.
-- **Size meter.** The selection shows one width × height label, in picture pixels, rounded to one decimal where needed. For one visible layer it measures the transformed lengths of the layer's own axes. Several visible selected layers use their combined picture-space bounds. During an active shared transform the meter follows the transformed shared box. The label sits just outside the edge that faces most directly down in the view. It follows that edge's angle with upright text and keeps its screen size as the host zooms. [Measurement](../engine/hud/src/size_meter.rs) · [Size meter regression](../engine/tests/editor_size_meter.rs)
+- **Size meter.** The selection shows one width × height label, in picture pixels, rounded to one decimal where needed. For one visible layer it measures the transformed lengths of the layer's own axes. Several visible selected layers use their combined picture-space bounds. During an active shared transform the meter follows the transformed shared box. The label sits just outside the edge that faces most directly down in the view. It follows that edge's angle with upright text and keeps its screen size as the host zooms. [Measurement](../engine/hud/src/size_meter.rs) · Size meter regression (`b95c2ded:n4/engine/tests/editor_size_meter.rs`)
 - **Precision cues.** An active alignment draws a red guide in picture space. Holding Option while hovering a different layer or open space in the frame shows the distances from the visible selection bounds to the hovered layer or picture frame, in picture pixels. These cues add no pointer targets. [Alignment](../engine/hud/src/snap.rs) · [Spacing](../engine/hud/src/measurement.rs)
 
-Each kind has a rule and the rules are tried in order. A layer no rule knows, or whose shape a rule cannot work out, keeps the box. A new kind is one more rule. [Rules](../engine/src/editor/geometry/outline.rs) · [Drawing](../engine/src/editor/hud.rs) · [Regression](../engine/tests/editor_outline.rs)
+Each kind has a rule and the rules are tried in order. A layer no rule knows, or whose shape a rule cannot work out, keeps the box. A new kind is one more rule. [Rules](../engine/src/editor/geometry/outline.rs) · [Drawing](../engine/src/editor/hud.rs) · Regression (`b95c2ded:n4/engine/tests/editor_outline.rs`)
 
 ### The view an outline is drawn for
 
@@ -101,7 +108,7 @@ A host may show the picture at any size and may show only part of it. The outlin
 
 Line widths are in points and become whole surface pixels. The selected box uses a single one-point blue stroke. Detail marks use a one-point lighter blue stroke and hover uses two points in the lighter blue. The corners of a box and the ends of a baseline are snapped so a straight edge fills whole pixels. A contour is placed exactly. Visible corner grips are white eight-point squares with blue edges and follow the box's rotation. The size meter uses the same selection blue with white text. A view the engine cannot draw for is refused with `invalidRequest`.
 
-A pointer command still reports `pixel` in the host's own pointer units, which are CSS pixels in a browser. A zoomed-in view therefore forgives fewer picture pixels. [Drawing](../engine/src/editor/hud.rs) · [Regression](../engine/tests/editor_outline.rs)
+A pointer command still reports `pixel` in the host's own pointer units, which are CSS pixels in a browser. A zoomed-in view therefore forgives fewer picture pixels. [Drawing](../engine/src/editor/hud.rs) · Regression (`b95c2ded:n4/engine/tests/editor_outline.rs`)
 
 The presenter can reproject the last accepted tile on the same picture while a resize or zoom is being drawn. On a seek or edit, it can retain a compatible selection's tile briefly as visual feedback while requesting the HUD for the displayed picture. This provisional raster has no role in picking. An empty response clears the outline when it answers the current request for the current view. A reply for a superseded frame cannot replace the outline. [Presenter](../web/editor-kit/src/view/editor-hud.ts)
 
@@ -134,13 +141,13 @@ Set `skipTextEdit: true` on a surface that cannot present tentative text picture
 - Scene hover and tap resolve the same authored target. The first tap into nested artwork selects its outer group. Later taps stay at the current focus depth where possible. A second tap on the same artwork within 350 milliseconds and four screen pixels steps one level inward. Command or Control resolves directly to the leaf when the press stays a tap. Shot fallback and unknown coverage follow the point-picking rules.
 - Drag on empty space for a live marquee. Command or Control can start a marquee over artwork. Resize and rotation handles still take priority. Shift adds the current hits to the gesture-start selection, preserving its primary target. Escape restores the gesture-start selection. Release records the final selection as one history step.
 
-[Internal interaction design](../engine/hud/README.md) · [CLI regression](../engine/tests/editor_cli.rs)
+[Internal interaction design](../engine/hud/README.md) · CLI regression (`b95c2ded:n4/engine/tests/editor_cli.rs`)
 
 ### Moving, turning and scaling a selection
 
 A layer is drawn through an affine matrix and written as five values: `position`, `pivot`, `rotation`, `skew` and `scale`. A gesture changes the matrix and the engine writes the values. [The transform](../wg/rfcs/0012-authoring-model.md#decision-1--the-transform) · [Values and reading back](../engine/src/editor/transform.rs) · [Gestures](../engine/src/editor/handles.rs)
 
-**What can be held.** Each effective member needs visible geometry at the requested frame, invertible local and parent transforms, and editable transform values. Supported keyed position and rotation retain handles. A `held` value disallows handles, for example a text anchor, grouped motion, keyed scale or position tracks the editor cannot rewrite. A selected ancestor already carries its selected descendants within the same occurrence. A selection containing mixed targets, unavailable members, or distinct occurrences that would write overlapping branches of the same artwork stays available for inspection. `handleAt` returns null for such a selection. `transformLayer` and `nudgeSelection` return `notTransformable` if their targets cannot be edited. [Property states](#reading-and-setting-a-value) · [Shared transform regression](../engine/tests/editor_shared_transform.rs)
+**What can be held.** Each effective member needs visible geometry at the requested frame, invertible local and parent transforms, and editable transform values. Supported keyed position and rotation retain handles. A `held` value disallows handles, for example a text anchor, grouped motion, keyed scale or position tracks the editor cannot rewrite. A selected ancestor already carries its selected descendants within the same occurrence. A selection containing mixed targets, unavailable members, or distinct occurrences that would write overlapping branches of the same artwork stays available for inspection. `handleAt` returns null for such a selection. `transformLayer` and `nudgeSelection` return `notTransformable` if their targets cannot be edited. [Property states](#reading-and-setting-a-value) · Shared transform regression (`b95c2ded:n4/engine/tests/editor_shared_transform.rs`)
 
 **What the pointer holds.** Hit regions are measured in logical screen pixels, independently of the visible marks. A comfortable selection uses this priority:
 
@@ -193,29 +200,34 @@ In Electron, Escape, Command/Control-Enter and clicking outside finish the edit 
 
 ### Bringing media in
 
-A drop names what is brought in and where it was let go. The engine decides what that means, and a host draws it. [Rules](../engine/src/editor/media.rs) · [Row edits](../engine/src/project/rows.rs) · [Headless tests](../engine/tests/editor_media.rs)
+A drop names what is brought in and where it was let go. The engine decides what that means, and a host draws it. [Rules](../engine/src/editor/media.rs) · [Row edits](../engine/src/project/rows.rs) · Headless tests (`b95c2ded:n4/engine/tests/editor_media.rs`)
 
-**What can be placed.** `listMedia` reads the opened folder six levels deep. It lists a folder with an index of the film's rate and size as a composition, an `.xml` file as artwork, and a file with the extension of a movie, an image or a sound as that. A length comes from the container, so a decode can fall a frame short of it. A drop measures the file as the engine will read it and uses that.
+**What can be placed.** `listMedia` reads the opened folder six levels deep. It lists a folder with an index of the film's rate and size as a composition, a `.nothing` file as artwork, and a file with the extension of a movie, an image or a sound as that. A length comes from the container, so a decode can fall a frame short of it. A drop measures the file as the engine will read it and uses that.
 
 **Where the kind sends it.** The kind of the thing decides the tracks it can go to, as it does in Final Cut Pro, Premiere and Resolve. The track it was let go over chooses among those.
 
 | Kind | Over V1 | Over another picture track, or the picture | Over a sound track |
 | --- | --- | --- | --- |
 | Sound | A row on `A1` | A row on `A1` | A row on that track |
-| Composition, or artwork that states a background or footage | A row on V1 | A row on V1 | A row on V1 |
-| Artwork without either | A row on `V2` | A row on that track, or on `V2` | A row on `V2` |
+| Composition | A row on V1 | A row on V1 | A row on V1 |
+| NCF scene | A row on V1 | A row on that track, or on `V2` | Refused |
 | Movie in the shape of the film | A row on V1 that names the file | Artwork of its own on that track, or on `V2` | Its sound alone, on that track |
 | Movie in another shape | Artwork of its own on V1 | The same, above V1 | Its sound alone |
 | Image | Artwork of its own on V1 | The same, above V1 | Artwork of its own on `V2` |
 
 A movie with sound adds a second row for the sound, on `A1` or the sound track it was let go over. The two rows are not tied together afterwards.
 
-**Artwork of its own.** A row can place a movie on V1 and a sound on a sound track. It cannot yet place an image, a movie above V1, or a movie in another shape than the film. Such a picture becomes the one layer of a new artwork file beside the index: an `<image>`, or a `<video>` as long as the row. The file takes the name of the media, with a number where that is taken. On V1 it states a black background. The layer lies at its own size with its middle on `point`, or in the middle of the frame without one. Let go over the picture, the layer is selected, so its handles are there at once. Otherwise the new row is selected.
+**Artwork of its own.** A still image, a movie above V1 or a movie whose
+dimensions differ from the film creates a `.nothing` scene beside the index.
+A still uses an image paint over its own rectangular geometry. A movie uses
+a timed picture sequence and an audio row for a soundtrack, when present.
+The media center lands on `point`, or at the canvas center without one.
+A drop into the picture selects its drawable. A timeline drop selects its row.
 
 **How a shot goes in.** `edit` applies to a row on V1.
 
 - `insert`, the default, puts the shot at the nearest cut where the frame is inside a shot, and at the frame itself in a gap or after the last shot. Every row that starts there or later moves by the length of the shot, as a ripple moves them. A row that spans the cut on another track stays.
-- `overwrite` puts the shot on the frame. A shot under it loses its end, loses its start with its in-point moved, is removed, or is split in two around it. Camera cuts follow their shot through each. No other track changes.
+- `overwrite` puts the shot on the frame. A shot under it loses its end, loses its start with its in-point moved, is removed, or is split in two around it. No other track changes.
 
 An overlay or a sound starts where the shot beside it lands, or on the frame without one. It never covers another: where its track is taken it lands on the nearest free one, as a slide does.
 
@@ -229,14 +241,14 @@ An overlay or a sound starts where the shot beside it lands, or on the frame wit
 
 ### Removing clips and layers
 
-One command takes clips and layers out as one edit. What it does to the film around a shot is the request's choice, because the editors differ, and a host maps its keys onto the two flags. [Command](../engine/src/editor/remove.rs) · [Row edit](../engine/src/project/rows.rs) · [Layer cut](../format/src/xml/authored.rs) · [Headless tests](../engine/tests/editor_remove.rs)
+One command takes clips and layers out as one edit. What it does to the film around a shot is the request's choice, because the editors differ, and a host maps its keys onto the two flags. [Command](../engine/src/editor/remove.rs) · [Row edit](../engine/src/project/rows.rs) · [NCF layer cut](../format/src/ncf.rs) · [Headless tests](../engine/tests/ncf_timeline.rs)
 
 | Editor | Delete | With Shift, or Option in Premiere |
 | --- | --- | --- |
 | Final Cut Pro | Closes the gap, and connected clips go with their clip | Leaves a gap, and they stay over it |
 | Premiere and Resolve | Leaves a gap | Closes the gap, and removes nothing on another track |
 
-**A clip.** Its row leaves the index with the comment lines directly above it and, for a shot, its camera cuts. A row inside a use of a composition leaves that composition's index, so it is gone from every use.
+**A clip.** Its row leaves the index with the comment lines directly above it. A row inside a use of a composition leaves that composition's index, so it is gone from every use.
 
 - With `close`, each row moves earlier by the length of every removed shot that ends at or before its start. An overlay or a sound that moves onto a taken track lands on a free one, as a ripple does. One that started under the removed shot keeps its film frames.
 - With `attached`, an overlay or a sound that starts under a removed shot is removed too. This is the rule a ripple already uses for what belongs to a shot.
@@ -250,11 +262,11 @@ One command takes clips and layers out as one edit. What it does to the film aro
 
 **Afterwards.** Nothing is selected and the playhead stays, moved back only where the film got shorter. One undo restores everything the edit took.
 
-**Refused.** The last row of an index, since a composition needs one. A camera cut, which is changed by trimming its shot. A track, which is switched off. A layer that is not written in an artwork file. A result the reader does not accept, such as a layer another one refers to. The film stays as it was.
+**Refused.** The last row of an index, since a composition needs one. A track, which is switched off. A layer that is not written in an artwork file. A result the reader does not accept, such as a layer another one refers to. The film stays as it was.
 
 ### Reading and setting a value
 
-A layer has properties. The engine keeps one table of them, and says of a layer what its file states for each. A host lists them and sets one by its name. [Table and value types](../format/src/model.rs) · [Command](../engine/src/editor/properties.rs) · [Headless tests](../engine/tests/editor_properties.rs) · [Electron test](../hosts/electron/test/electron-properties.cjs)
+A layer has properties. The engine keeps one table of them, and says of a layer what its file states for each. A host lists them and sets one by its name. [Table and value types](../format/src/model.rs) · [Command](../engine/src/editor/properties.rs) · Headless tests (`b95c2ded:n4/engine/tests/editor_properties.rs`) · Electron test (`b95c2ded:n4/hosts/electron/test/electron-properties.cjs`)
 
 | Property | Type | On | Where a file states none |
 | --- | --- | --- | --- |
@@ -293,11 +305,11 @@ A value equal to the one the layer has changes nothing and returns no damage.
 
 **What a host draws.** One field for each type, and nothing for a kind of layer: a number is typed, or dragged sideways as Premiere, Resolve and Figma change one, and a colour is picked or typed. The pane omits properties marked `canvasEditable` at the requested frame. For plain copy this means the canvas handles text editing while the layer is available there. The pane preserves its held reason or the editable fallback when the canvas is unavailable. The kit's pane shows the number under the pointer at once and sends it as a step of a run, with one step on its way and the newest waiting behind it. The picture follows the engine. [Pane](../web/editor-kit/src/view/properties-pane.ts) · [Fields](../web/editor-kit/src/view/property-fields.ts)
 
-**Where the format is.** The editor does not know how a file spells a property. It asks the format for a layer as the model sees it and hands it an edit: set a value, give a value its keys, or remove a layer. The gestures, `remove` and the file a drop creates go the same way. [The layers](../wg/rfcs/0012-authoring-model.md#layers-that-outlast-a-format) · [Format module](../format/src/xml/authored.rs) · [The check that keeps it so](../engine/tests/format_seam.rs)
+**Where the format is.** The editor does not know how a file spells a property. It asks the format for a layer as the model sees it and hands it an edit: set a value, give a value its keys, or remove a layer. The gestures, `remove` and the file a drop creates go the same way. [The layers](../wg/rfcs/0012-authoring-model.md#layers-that-outlast-a-format) · [NCF source edits](../format/src/ncf.rs)
 
 ### Keying a value
 
-A value that can be keyed has one value for every frame, or keys. This is a first slice: `position` and `rotation` take keys, written in the `<animate>` tracks a file has today. [Keys and easing in the model](../format/src/model.rs) · [Requests](../engine/src/editor/properties.rs) · [Headless tests](../engine/tests/editor_keys.rs) · [Electron test](../hosts/electron/test/electron-keys.cjs) · [What is next](../wg/todos/editor.md#e4--animate-a-value-and-shape-its-easing--a-first-slice-is-built)
+A value that can be keyed has one value for every frame, or keys. This is a first slice: `position` and `rotation` take keys, written in the `<animate>` tracks a file has today. [Keys and easing in the model](../format/src/model.rs) · [Requests](../engine/src/editor/properties.rs) · Headless tests (`b95c2ded:n4/engine/tests/editor_keys.rs`) · Electron test (`b95c2ded:n4/hosts/electron/test/electron-keys.cjs`) · [What is next](../wg/todos/editor.md#e4--animate-a-value-and-shape-its-easing--a-first-slice-is-built)
 
 **A key** is a frame, a value and an easing: how the value goes from this key to the next. The value holds before the first key and after the last. A keyed property lists its `keys` in the order of their frames.
 
@@ -325,11 +337,11 @@ Switching on what is keyed, or off what is not, changes nothing.
 
 An index owns the track edit. `track V2 off` after the header hides the overlays of that track in that composition, and `track A1 off` leaves the sounds of that track out of the mix. Each switched track has a line of its own. Absence means enabled, and `track V2 on` enables it explicitly. The lane stays available for timeline selection, isolated thumbnails and waveforms. The shared frame planner and the mix omit its contribution to picture, picking, playback and export. A composition placed inside keeps its own switches. The switch is authored and saved, as a track's eye and mute are in Premiere and Resolve. V1 has no switch, and a monitor-only solo is not built.
 
-A slide rewrites the interval of one overlay or sound row and keeps the rest of its text. `[0,56) V2 transmission` moved to frame 8 becomes `[8,64) V2 transmission`. When time-first order moves the row, it follows the last sibling that starts no later, after that sibling's camera cuts. Comment lines directly above it move with it. Its artwork and animation follow its placement clock. An overlap on a specified track is rejected and leaves the accepted revision intact. An occurrence path includes the start, so the reply carries the new address and selection or scope follows it.
+A slide rewrites the interval of one overlay or sound row and keeps the rest of its text. `[0,56) V2 transmission` moved to frame 8 becomes `[8,64) V2 transmission`. When time-first order moves the row, it follows the last sibling that starts no later. Comment lines directly above it move with it. Its artwork and animation follow its placement clock. An overlap on a specified track is rejected and leaves the accepted revision intact. An occurrence path includes the start, so the reply carries the new address and selection or scope follows it.
 
 A trim rewrites the end of one V2 or A1 row. Its start, address and artwork clock stay, so the frames it keeps are unchanged and only the tail between the two ends is damaged. During a drag each accepted end parks the playhead on the last frame the placement keeps, and the reply carries that picture. A cancel restores the playhead. A shorter placement cuts the timed layers of its artwork, as a trim does in Final Cut Pro and Blender, and `n4 validate` lists them as warnings. The range of a sound stops where its source ends. A `<video>` layer inside the artwork must still fit, so the reader rejects an end before it.
 
-A reorder moves a V1 placement among the shots of its scope. The shots and the gaps between them are laid out again in their new order and each keeps its length. The space the shot leaves closes, and a gap keeps its place in the order. A shot takes its camera cuts along, which use its own frames. V2 and A1 rows of the scope keep their intervals: an overlay or a sound at this level stays in film time. This follows Final Cut Pro's primary storyline for the shots and leaves its connected clips for a later format decision. [Precedent](../wg/research/video-editor/design-precedents.md#moving-clips-in-final-cut-pro-and-blender) Blocks of rows trade places in time-first order, and the lines between two blocks stay where they are. Every shot at a new start has a new address, and so does everything inside a composition placed there. A selection or scope inside a moved shot follows it.
+A reorder moves a V1 placement among the shots of its scope. The shots and the gaps between them are laid out again in their new order and each keeps its length. The space the shot leaves closes, and a gap keeps its place in the order. V2 and A1 rows of the scope keep their intervals: an overlay or a sound at this level stays in film time. This follows Final Cut Pro's primary storyline for the shots and leaves its connected clips for a later format decision. [Precedent](../wg/research/video-editor/design-precedents.md#moving-clips-in-final-cut-pro-and-blender) Blocks of rows trade places in time-first order, and the lines between two blocks stay where they are. Every shot at a new start has a new address, and so does everything inside a composition placed there. A selection or scope inside a moved shot follows it.
 
 A slide may pass the other placements of its track. Where its own track is taken over the new interval, the placement lands on the nearest free track of its kind, counting up first, and a track above the highest is always free. `[0,56) V2 transmission` slid over a second V2 overlay becomes `[100,156) V3 transmission`. Back in free space it returns to the track it began on. Nothing is overwritten. A named `track` is taken as asked, and the reader refuses an overlap there.
 
@@ -345,7 +357,7 @@ The edge of a shot takes one of three edits. The engine has all three, and the r
 
 A ripple at the end of a shot moves every row that starts at or after its old end. A ripple at the start keeps the shot's first film frame, shows the shot from a later frame of itself, and moves the film after it earlier. An overlay or a sound goes with the shot under its first frame, as a connected clip does in Final Cut Pro. One that starts on a later shot moves with the film. One that starts on the trimmed shot stays with the picture it started on. One that moves onto a taken track lands on the nearest free one, so nothing is overwritten.
 
-A roll keeps every picture on its film frame: the later shot's in-point moves with its start, and the camera cuts of both shots keep their film frames. A use of a composition shows no more than the composition has, which limits how far it can grow. An overlay or a sound takes only a plain trim. [Precedent](../wg/research/video-editor/design-precedents.md#trimming-a-shot)
+A roll keeps every picture on its film frame: the later shot's in-point moves with its start. A use of a composition shows no more than the composition has, which limits how far it can grow. An overlay or a sound takes only a plain trim. [Precedent](../wg/research/video-editor/design-precedents.md#trimming-a-shot)
 
 The engine does not choose among these. A host maps its pointer gestures to a mode, and the kit carries that mapping as an editing model of three fields: what the edge of a shot does, what it does with the alternate key held, and what the few pixels on the cut itself do. `magneticEditing` ripples at the edge, as Final Cut Pro does, and `trackEditing` trims there, as Premiere and Resolve do. Both roll on the cut. A host switches by assigning the other one. [Editing models](../web/editor-kit/src/timeline/index.ts)
 
@@ -369,7 +381,7 @@ After an external reload, replay restores only selection targets the session can
 
 ### Writing as it goes, beside another writer
 
-By default, the session writes completed edits and accepts external writes. The last writer of a value wins. [Session](../engine/src/editor/mod.rs) · [Headless tests](../engine/tests/editor_autosave.rs) · [Electron test](../hosts/electron/test/electron-autosave.cjs)
+By default, the session writes completed edits and accepts external writes. The last writer of a value wins. [Session](../engine/src/editor/mod.rs) · Headless tests (`b95c2ded:n4/engine/tests/editor_autosave.rs`) · Electron test (`b95c2ded:n4/hosts/electron/test/electron-autosave.cjs`)
 
 **When an edit is written.** A typed value, drop, delete, or replayed document edit is written at once. A drag on the timeline, a handle in the picture and a run of `setProperty` defer writeback until finish. A held picture transform leaves the working draft unchanged. The reply to a successful finish comes after the write, with `dirty` false. `dirty` reports a working draft that differs from disk. If a write fails, `unsaved` says why, and the next write or `save` tries again.
 
@@ -396,10 +408,10 @@ By default, the session writes completed edits and accepts external writes. The 
 
 Run `just editor-test` on a Mac with Metal.
 
-- Compare picks and outlines against rendered pixels through masks, motion and repeated placements. Check exposed footage fallback and rejection of stale revisions. [Geometry checks](../engine/tests/editor_geometry.rs)
+- Compare picks and outlines against rendered pixels through masks, motion and repeated placements. Check exposed footage fallback and rejection of stale revisions. Geometry checks (`b95c2ded:n4/engine/tests/editor_geometry.rs`)
 - Toggle root V2 in Signal Atlas. The badge changes at frames 42 and 140, with the middle shot at frame 86 and audio unaffected. Check the saved index after undo, redo and reopen. [Track checks](../engine/tests/editor_tracks.rs)
-- Compare slides, reorders, trims, ripples and rolls with fresh renders. Check parked frames, moved addresses, unchanged regions, independent audio damage and one undo per drag. In a reused composition, check that the edit changes its index alone and reaches every use. [Placement checks](../engine/tests/editor_placements.rs) · [Nested compositions](../engine/tests/compositions.rs)
-- Exercise automatic reload and the manual-save conflict path while a second writer changes the project. [Auto-save checks](../engine/tests/editor_autosave.rs) · [Command pipe](../engine/tests/editor_cli.rs)
+- Compare slides, reorders, trims, ripples and rolls with fresh renders. Check parked frames, moved addresses, unchanged regions, independent audio damage and one undo per drag. In a reused composition, check that the edit changes its index alone and reaches every use. [Placement checks](../engine/tests/editor_placements.rs) · Nested compositions (`b95c2ded:n4/engine/tests/compositions.rs`)
+- Exercise automatic reload and the manual-save conflict path while a second writer changes the project. Auto-save checks (`b95c2ded:n4/engine/tests/editor_autosave.rs`) · Command pipe (`b95c2ded:n4/engine/tests/editor_cli.rs`)
 ## Marker views and edits
 
 Marker selection has the form `{"kind":"marker","file":"act/composition.timeline","id":"cue"}`. A point span is `{"kind":"point","at":time}`. A range span is `{"kind":"range","start":time,"end":time}`. Time is `{"kind":"frames","frame":24}` or `{"kind":"seconds","numerator":1,"denominator":48000}`.

@@ -232,10 +232,10 @@ test('a key of the selected layer is drawn under its clip and follows the pointe
   assert.equal(tracks().length, 0);
 });
 
-test('accepted change marks name the two uses, preserve gaps and expose a one-frame cut when zoomed out', () => {
-  const card0 = 'V1:card@0', card1 = 'V1:card@100', child = card1 + '/CAM:detail@1';
+test('accepted change marks name the two uses, preserve gaps and expose a one-frame change when zoomed out', () => {
+  const card0 = 'V1:card@0', card1 = 'V1:card@100', child = card1 + '/V2:detail@1';
   const snapshot = structuredClone(doc);
-  snapshot.placements[1]!.children = [{path: child, name: 'detail', track: 'CAM',
+  snapshot.placements[1]!.children = [{path: child, name: 'detail', track: 'V2',
     local: [1, 12], project: [101, 112]}];
   snapshot.placements.push({path:'V2:overlay@0', name:'overlay', track:'V2',
     local:[0,150], project:[0,150]});
@@ -743,29 +743,29 @@ test('only visible rows can be hit; tracks come from the document', () => {
   assert.equal(hitEnd?.kind, 'time');
 });
 
-test('media lanes and compact camera rows share scroll and hit-test geometry', () => {
+test('picture and sound lanes share scroll and hit-test geometry', () => {
   const placement = doc.placements[0];
   const controller = new TimelineController({
     ...doc,
     placements: [
       placement,
       { ...placement, track: 'A1', path: 'A1:card@0' },
-      { ...placement, track: 'CAM', path: 'CAM:card@0' },
+      { ...placement, track: 'V2', path: 'V2:card@0' },
     ],
   }, () => {});
-  controller.resize(900, bodyTop + trackHeight + rowHeight);
+  controller.resize(900, bodyTop + 2 * trackHeight);
   assert.deepEqual(controller.layout().rows.map(row => [row.kind, row.top, row.height]), [
     ['lane', bodyTop, trackHeight],
-    ['lane', bodyTop + trackHeight, rowHeight],
+    ['lane', bodyTop + trackHeight, trackHeight],
   ]);
-  const lastVideoPixel = controller.hitTest(10, bodyTop + trackHeight - 1);
-  assert.equal(lastVideoPixel?.kind === 'row' ? lastVideoPixel.row.label : null, 'V1');
-  const firstCameraPixel = controller.hitTest(10, bodyTop + trackHeight);
-  assert.equal(firstCameraPixel?.kind === 'row' ? firstCameraPixel.row.label : null, 'CAM');
+  const lastOverlayPixel = controller.hitTest(10, bodyTop + trackHeight - 1);
+  assert.equal(lastOverlayPixel?.kind === 'row' ? lastOverlayPixel.row.label : null, 'V2');
+  const firstMainPicturePixel = controller.hitTest(10, bodyTop + trackHeight);
+  assert.equal(firstMainPicturePixel?.kind === 'row' ? firstMainPicturePixel.row.label : null, 'V1');
   controller.scrollRows(999);
   assert.deepEqual(controller.layout().rows.map(row => [row.label, row.top, row.height]), [
-    ['CAM', bodyTop, rowHeight],
-    ['A1', bodyTop + rowHeight, trackHeight],
+    ['V1', bodyTop, trackHeight],
+    ['A1', bodyTop + trackHeight, trackHeight],
   ]);
 });
 

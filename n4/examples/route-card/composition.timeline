@@ -1,0 +1,5 @@
+composition fps 24/1 size 800x450
+marker route-check at 24f "Check the first reveal"
+[0,96) V1 map.nothing
+[8,44) V2 route.nothing
+[52,92) V2 route.nothing in 14

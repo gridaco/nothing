@@ -9,13 +9,14 @@ pub mod host;
 pub mod inspect;
 mod media;
 pub use n4_format::model;
+#[cfg(test)]
+mod native_tests;
 mod plan;
 pub mod preview;
 mod project;
 pub mod project_watch;
 pub mod proxy;
 mod render;
-pub mod session;
 pub mod transport;
 
 #[cfg(test)]
@@ -269,22 +270,13 @@ impl Engine {
     }
 
     #[cfg(feature = "host-audio")]
-    fn render_artwork_candidate(&mut self, frame: u32, view: &Project) -> Result<Frame> {
-        // Mask and shadow scratch depend on spatial placement. Source blur operates
-        // on the unchanged source raster before placement.
-        Gpu::validate_backdrop_scratch(view, &self.graphics)?;
-        Gpu::validate_shadow_scratch(view, &self.graphics)?;
-        self.render_artwork_view(frame, Some(view))
-    }
-
-    #[cfg(feature = "host-audio")]
     fn render_artwork_preview(
         &mut self,
         frame: u32,
         mut patch: project::transform_patch::TransformPatch,
     ) -> Result<Frame> {
         patch.apply(&mut self.project)?;
-        let result = self.render_artwork_view(frame, None);
+        let result = self.render_artwork_view(frame);
         patch
             .apply(&mut self.project)
             .expect("a transform preview keeps the same target addresses");
@@ -313,7 +305,7 @@ impl Engine {
                     installed.push(content.clone());
                 }
             }
-            self.render_artwork_view(frame, None)
+            self.render_artwork_view(frame)
         })();
         patch.swap(&mut self.project);
         for content in &installed {
@@ -323,11 +315,11 @@ impl Engine {
     }
 
     #[cfg(feature = "host-audio")]
-    fn render_artwork_view(&mut self, frame: u32, view: Option<&Project>) -> Result<Frame> {
+    fn render_artwork_view(&mut self, frame: u32) -> Result<Frame> {
         // Derived lookups use their content identities. Requests to trace speculative
         // scenes are private and must never appear in the accepted project's Final queue.
         let accepted = self.graphics.finals.take_pending();
-        let result = self.render_view(frame, view);
+        let result = self.render_view(frame, None);
         if result.is_err() {
             // Their GPU draws are recorded with the frame. An abandoned command
             // buffer can leave a retained material texture without its pixels.
@@ -496,6 +488,14 @@ impl Engine {
                     render::gpu::PrimaryPicture::DecodedHistory(rgba, &history)
                 }
                 (Some(rgba), None) => render::gpu::PrimaryPicture::Decoded(rgba),
+                (None, Some(_))
+                    if shot
+                        .graphics
+                        .first()
+                        .is_some_and(|layer| layer.is_standalone_ncf()) =>
+                {
+                    render::gpu::PrimaryPicture::Transparent
+                }
                 (None, Some(background)) => render::gpu::PrimaryPicture::Background(background),
                 _ => anyhow::bail!("expected exactly one primary picture"),
             },

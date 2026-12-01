@@ -31,8 +31,8 @@ jobs:
           cargo build --release --locked -p nothing-openusd --features require-sdk --example inspect_stage
           mkdir -p "$RUNNER_TEMP/transfer"
           python3 adapters/openusd/tools/package_macos.py target/release/examples/inspect_stage "$OPENUSD_DIR" "$RUNNER_TEMP/transfer/reader"
-          cp examples/field-unit/assets/field.usdc "$RUNNER_TEMP/transfer/"
-          "$RUNNER_TEMP/transfer/reader/bin/inspect_stage" "$RUNNER_TEMP/transfer/field.usdc" /World/Recorder > "$RUNNER_TEMP/transfer/expected.txt"
+          cp fixtures/usd/recorder-display.usdc "$RUNNER_TEMP/transfer/"
+          "$RUNNER_TEMP/transfer/reader/bin/inspect_stage" "$RUNNER_TEMP/transfer/recorder-display.usdc" /World/Recorder > "$RUNNER_TEMP/transfer/expected.txt"
           grep -Fx 'slot /World/_materials/Display' "$RUNNER_TEMP/transfer/expected.txt"
           COPYFILE_DISABLE=1 tar -czf "$RUNNER_TEMP/reader-test.tar.gz" -C "$RUNNER_TEMP/transfer" .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -49,7 +49,7 @@ jobs:
         with:
           name: reader-test
           path: ${{ runner.temp }}/received
-      - name: Read the packaged Field Unit stage without installing an SDK
+      - name: Read the packaged recorder display stage without installing an SDK
         run: |
           set -eu
           test "$(uname -m)" = arm64
@@ -58,5 +58,5 @@ jobs:
           tar -xzf "$RUNNER_TEMP/received/reader-test.tar.gz" -C "$dest"
           "$dest/reader/check-reader.sh"
           /usr/bin/env -i PATH=/usr/bin:/bin HOME="$RUNNER_TEMP" TMPDIR="$RUNNER_TEMP" \
-            "$dest/reader/bin/inspect_stage" "$dest/field.usdc" /World/Recorder > "$dest/actual.txt"
+            "$dest/reader/bin/inspect_stage" "$dest/recorder-display.usdc" /World/Recorder > "$dest/actual.txt"
           cmp "$dest/expected.txt" "$dest/actual.txt"

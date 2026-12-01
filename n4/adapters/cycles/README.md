@@ -1,6 +1,6 @@
 # Cycles adapter
 
-The [Rust session](src/lib.rs) sends geometry, materials, lights and incremental edits to a [C interface](native/n4_cycles.h) over Cycles. The engine uses this adapter for shots that request a path-traced Final. The spatial wgpu renderer supplies the Draft. The bridge is pinned to Apache-2.0 Cycles `v5.3.0`. Review the C++ interface and [build patch](patches) when updating the pin. [Design and qualification](../../wg/rfcs/0009-path-traced-final.md)
+The [Rust session](src/lib.rs) sends geometry, materials, lights and incremental edits to a [C interface](native/n4_cycles.h) over Cycles. The engine's spatial renderer uses the adapter for a path-traced Final and uses wgpu for a Draft. The bridge is pinned to Apache-2.0 Cycles `v5.3.0`. Review the C++ interface and [build patch](patches) when updating the pin. [Path-traced Final design](../../wg/rfcs/0009-path-traced-final.md)
 
 ## Provision
 
@@ -11,7 +11,11 @@ adapters/cycles/tools/provision.sh
 cargo build --locked --release -p nothing-spatial-cycles --examples
 ```
 
-Keep `libn4cycles.dylib`, `lib/` and `source/` together in `.local/cycles/install`, or set `N4_CYCLES_DIR` to another bundle prefix. Metal compiles its kernels from `source/` on first use. Enable the engine's `cycles` feature to generate Finals.
+Keep `libn4cycles.dylib`, `lib/` and `source/` together in `.local/cycles/install`, or set `N4_CYCLES_DIR` to another bundle prefix. Metal compiles its kernels from `source/` on first use. The `cycles` engine feature enables the native renderer's Final pass.
+
+## Project qualification
+
+The end-to-end Field Unit qualification requires NCF vocabulary for perspective cameras, USD placement, lighting, live materials and path tracing. The qualification script and its XML project generator record the retired authoring workflow behind the published measurement. For current verification, run the bridge tests and standalone adapter example below. Historical qualification script (`b95c2ded:n4/adapters/cycles/tools/qualify.py`) · [Measurement receipt](verification/macos-arm64.json) · [NCF follow-ups](../../wg/todos/ncf.md)
 
 ## Check
 
@@ -21,14 +25,11 @@ The bridge tests skip rendering if the bundle is absent. To require it and exerc
 N4_REQUIRE_CYCLES=1 N4_CYCLES_TEST_DEVICE=METAL cargo test --locked -p nothing-spatial-cycles --test bridge
 ```
 
-The [headless example](examples/spike/main.rs) checks light units, cameras and texture handling. The Field Unit shot also needs the [OpenUSD SDK](../openusd/PROFILE.md#local-sdk-and-tests) at build time and Python with Pillow and NumPy to prepare artwork. For an independent image comparison, use the [Blender reference](reference/blender_reference.py).
+The [headless adapter example](examples/spike/main.rs) checks light units, cameras, and texture handling.
 
 ```sh
 ./target/release/examples/spike calib --device METAL
 ./target/release/examples/spike textures
-python3 adapters/cycles/shots/field-unit-reflection/make_inputs.py
-./target/release/examples/spike render --shot .local/cycles/shots/field-unit-reflection/shot.json \
-  --frames 0..51 --samples 64 --denoise --masks --out .local/cycles/out/range
 ```
 
 ## Settings worth knowing

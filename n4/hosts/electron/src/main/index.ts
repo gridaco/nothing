@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, type MessageBoxOptions } from 'electron';
 import { execFile } from 'node:child_process';
-import { resolve, join, dirname, basename } from 'node:path';
+import { resolve, join, dirname, basename, extname } from 'node:path';
 import { accessSync, constants, existsSync, readdirSync, statSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -43,17 +43,16 @@ async function openProject(project: string, {
   intent?: ProjectIntent;
 }) {
   const projectPath = resolve(project);
-  // A film is a composition folder. A single JSON fixture opens for viewing only.
-  const isDirectory = statSync(projectPath, { throwIfNoEntry: false })?.isDirectory() ?? false;
-  const directory = !isDirectory && basename(projectPath) === 'composition.timeline' ? dirname(projectPath) : projectPath;
-  const existingFilm = directory !== projectPath || existsSync(join(projectPath, 'composition.timeline'));
-  if (!existingFilm && (isDirectory ? existsSync(join(directory, 'composition.n4')) : basename(projectPath) === 'composition.n4')) {
-    throw new Error('This development film uses the retired composition.n4 filename. Rename its root and nested indexes to composition.timeline.');
-  }
+  const projectStats = statSync(projectPath, { throwIfNoEntry: false });
+  const isDirectory = projectStats?.isDirectory() ?? false;
+  const standalone = projectStats?.isFile() && extname(projectPath) === '.nothing';
+  const index = projectStats?.isFile() && basename(projectPath) === 'composition.timeline';
+  const directory = standalone || index ? dirname(projectPath) : projectPath;
+  const existingFilm = standalone || index || (isDirectory && existsSync(join(projectPath, 'composition.timeline')));
   const createFilm = intent !== 'recent' && isDirectory && !existingFilm &&
     readdirSync(projectPath).every(name => name === '.DS_Store' || name === '.git');
   if (intent === 'create' && !createFilm) throw new Error('Choose an empty folder for the new project.');
-  if (home && !existingFilm && !createFilm) throw new Error('This folder does not contain an N4 project.');
+  if (!existingFilm && !createFilm) throw new Error('Choose an N4 composition folder or a .nothing scene.');
   if (createFilm) {
     if (intent !== 'create') {
       const options: MessageBoxOptions = {
@@ -77,7 +76,6 @@ async function openProject(project: string, {
     }
   }
   if (home?.isDestroyed()) return false;
-  const editor = existingFilm || createFilm;
   const insetTitleBar = process.platform === 'darwin';
   const url = pathToFileURL(join(__dirname, 'index.html'));
   const start = args.find(a => /^--frame=\d+$/.test(a));
@@ -116,7 +114,7 @@ async function openProject(project: string, {
   const viewer = bindViewer(contents, {
     executable,
     project: projectPath,
-    editor,
+    editor: true,
     rendererURL: url.href,
     chooseExportPath: name => exportWindow.choosePath(name),
   });
@@ -132,7 +130,7 @@ async function openProject(project: string, {
     if (initialized || closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
         event.senderFrame.url !== url.href || (error !== undefined && typeof error !== 'string')) return;
     initialized = true;
-    if (error === undefined && editor) recent.record(directory);
+    if (error === undefined) recent.record(standalone ? projectPath : directory);
     startup?.resolve(error);
   });
   contents.ipc.handle('n4.viewer.openExport', event => {
@@ -141,7 +139,7 @@ async function openProject(project: string, {
     return exportWindow.open(win, viewer);
   });
   function checkAssistantLauncher(event: IpcMainInvokeEvent) {
-    if (!editor || closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
+    if (closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
         event.senderFrame.url !== url.href) throw new Error('Unknown assistant launcher');
   }
   contents.ipc.handle('n4.viewer.assistantAgent', event => {

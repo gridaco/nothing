@@ -1,0 +1,385 @@
+//! Map the first NCF audio profile onto N4's existing stereo PCM bus.
+use super::FrameRate;
+use crate::export::{AudioClip, SAMPLE_RATE, sample_boundary};
+use anyhow::{Context, Result, ensure};
+use n4_format::ncf::{self, ExactTime, NcfDocument};
+use roxmltree::Node;
+use std::{
+    collections::{BTreeSet, HashMap},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+pub(crate) struct Window {
+    pub fps: FrameRate,
+    pub frames: [u32; 2],
+    pub inpoint: u32,
+    pub enabled: bool,
+    pub project_frames: u32,
+}
+
+pub(crate) fn is_audio_reference(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|name| name.eq_ignore_ascii_case("wav"))
+}
+
+pub(crate) fn clips(
+    document: &NcfDocument,
+    window: Window,
+    load: &mut dyn FnMut(&Path) -> Result<Arc<NcfDocument>>,
+) -> Result<Vec<AudioClip>> {
+    let FrameRate(p, q) = window.fps;
+    let end = sample_boundary(window.fps, window.project_frames)?;
+    let [start, stop] = window.frames.map(|frame| ncf::frame_time(frame, p, q));
+    let clock = Clock {
+        offset: ncf::frame_time(window.inpoint, p, q) - &start,
+        start,
+        stop,
+        gain: 1.,
+        animated_gain: None,
+    };
+    let mut planner = Planner {
+        load,
+        active: BTreeSet::new(),
+        lengths: HashMap::new(),
+        clips: Vec::new(),
+        end,
+        enabled: window.enabled,
+    };
+    planner.scene(document, &clock)?;
+    Ok(planner.clips)
+}
+
+struct Clock {
+    /// The current source clock reads project time plus this offset.
+    offset: ExactTime,
+    start: ExactTime,
+    stop: ExactTime,
+    gain: f64,
+    animated_gain: Option<String>,
+}
+
+struct Planner<'a> {
+    load: &'a mut dyn FnMut(&Path) -> Result<Arc<NcfDocument>>,
+    active: BTreeSet<PathBuf>,
+    lengths: HashMap<PathBuf, u64>,
+    clips: Vec<AudioClip>,
+    end: u64,
+    enabled: bool,
+}
+
+impl Planner<'_> {
+    fn scene(&mut self, document: &NcfDocument, clock: &Clock) -> Result<()> {
+        let path = document.path();
+        let key = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+        ensure!(
+            self.active.insert(key.clone()) && self.active.len() <= 128,
+            "{}: recursive or excessively nested NCF audio scenes",
+            path.display()
+        );
+        let xml = document.xml();
+        let scene = xml.root_element();
+        let rate = ncf::scene_rate(scene)?;
+        let result = self.children(document, scene, clock, rate.as_ref());
+        self.active.remove(&key);
+        result
+    }
+
+    fn children(
+        &mut self,
+        document: &NcfDocument,
+        parent: Node,
+        clock: &Clock,
+        rate: Option<&ExactTime>,
+    ) -> Result<()> {
+        for node in parent.children().filter(Node::is_element) {
+            let located = || ncf::location(document.path(), node);
+            match node.tag_name().name() {
+                "group" | "shape" => self.children(document, node, clock, rate)?,
+                "sequence" => self
+                    .sequence(
+                        document,
+                        node,
+                        clock,
+                        rate.context("NCF audio requires a scene frame-rate")?,
+                    )
+                    .with_context(located)?,
+                _ => (),
+            }
+        }
+        Ok(())
+    }
+
+    fn sequence(
+        &mut self,
+        document: &NcfDocument,
+        node: Node,
+        parent: &Clock,
+        rate: &ExactTime,
+    ) -> Result<()> {
+        let cut = ncf::placement(node, rate)?;
+        let begin = &cut.begin - &parent.offset;
+        let stop = (&begin + &cut.duration).min(parent.stop.clone());
+        let start = begin.max(parent.start.clone());
+        if start >= stop {
+            return Ok(());
+        }
+        let track = node.children().find(|child| {
+            child.has_tag_name("animate") && child.attribute("attributeName") == Some("gain")
+        });
+        let clock = Clock {
+            offset: &parent.offset + &cut.source_start - &cut.begin,
+            start,
+            stop,
+            gain: parent.gain
+                * node
+                    .attribute("gain")
+                    .map(ncf::finite)
+                    .transpose()?
+                    .unwrap_or(1.),
+            animated_gain: parent
+                .animated_gain
+                .clone()
+                .or_else(|| track.map(|track| ncf::location(document.path(), track))),
+        };
+        let Some(href) = node.attribute("href") else {
+            return self.children(document, node, &clock, Some(rate));
+        };
+        let path = document.resolve_reference(href)?;
+        if path
+            .extension()
+            .is_some_and(|name| name.eq_ignore_ascii_case("nothing"))
+        {
+            let scene = (self.load)(&path)?;
+            self.scene(&scene, &clock)?;
+        } else if is_audio_reference(&path) {
+            self.wav(std::path::absolute(path)?, &cut, &clock)?;
+        } else if crate::media::probe::is_sound_reference(&path) {
+            anyhow::bail!("only audio-only PCM WAV sources are supported in NCF sequences");
+        }
+        Ok(())
+    }
+
+    fn wav(&mut self, path: PathBuf, cut: &ncf::Placement, clock: &Clock) -> Result<()> {
+        if let Some(track) = &clock.animated_gain {
+            anyhow::bail!("{track}: animated sequence gain is outside the N4 NCF audio profile");
+        }
+        let rate = ExactTime::from_integer(SAMPLE_RATE.into());
+        let phase = &clock.offset * &rate;
+        ensure!(
+            phase.is_integer(),
+            "NCF audio source {} does not align with the project’s 48 kHz sample grid",
+            path.display()
+        );
+        let available = match self.lengths.entry(path.clone()) {
+            std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+            std::collections::hash_map::Entry::Vacant(entry) => {
+                *entry.insert(crate::media::probe::ncf_pcm_wav_samples(&path)?)
+            }
+        };
+        ensure!(
+            cut.source_start >= ExactTime::default()
+                && (&cut.source_start + &cut.duration) * &rate
+                    <= ExactTime::from_integer(available.into()),
+            "NCF audio cut exceeds the source interval of {} ({available} samples)",
+            path.display()
+        );
+        // n/R belongs to [a, b) exactly for n in [ceil(a*R), ceil(b*R)).
+        let first = (&clock.start * &rate).ceil();
+        let last = (&clock.stop * &rate).ceil();
+        if first >= last {
+            return Ok(());
+        }
+        let start_sample = sample_number(&first)?;
+        let stop_sample = sample_number(&last)?;
+        ensure!(
+            stop_sample <= self.end,
+            "the final NCF sample exceeds N4's rounded project audio boundary"
+        );
+        let gain = clock.gain as f32;
+        ensure!(
+            gain.is_finite() && gain >= 0. && (gain > 0. || clock.gain == 0.),
+            "combined NCF gain does not fit the native mix"
+        );
+        self.clips.push(AudioClip {
+            source: path,
+            start_sample,
+            source_in_sample: sample_number(&(first + phase))?,
+            samples: stop_sample - start_sample,
+            gain,
+            enabled: self.enabled,
+        });
+        Ok(())
+    }
+}
+
+fn sample_number(time: &ExactTime) -> Result<u64> {
+    u64::try_from(time.to_integer()).context("NCF sample address exceeds the native audio clock")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wav(path: &Path, samples: u32) -> Result<()> {
+        let bytes = samples * 4;
+        let mut file = Vec::new();
+        file.extend(b"RIFF");
+        file.extend((36 + bytes).to_le_bytes());
+        file.extend(b"WAVEfmt ");
+        file.extend(16_u32.to_le_bytes());
+        file.extend(1_u16.to_le_bytes()); // PCM format
+        file.extend(2_u16.to_le_bytes()); // stereo
+        file.extend(SAMPLE_RATE.to_le_bytes());
+        file.extend((4 * SAMPLE_RATE).to_le_bytes());
+        file.extend(4_u16.to_le_bytes());
+        file.extend(16_u16.to_le_bytes());
+        file.extend(b"data");
+        file.extend(bytes.to_le_bytes());
+        file.resize(file.len() + bytes as usize, 0);
+        Ok(std::fs::write(path, file)?)
+    }
+
+    fn window() -> Window {
+        Window {
+            fps: FrameRate(24, 1),
+            frames: [2, 4],
+            inpoint: 0,
+            enabled: false,
+            project_frames: 6,
+        }
+    }
+
+    #[test]
+    fn referenced_clocks_clip_exact_half_open_audio_and_multiply_parent_gains() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        let nested = root.join("nested");
+        std::fs::create_dir(&nested)?;
+        let tone = nested.join("tone.wav");
+        wav(&tone, 10)?;
+        let outer = NcfDocument::parse(
+            root.join("master.nothing"),
+            r#"
+<scene frame-rate="24">
+  <group opacity="0">
+    <sequence href="nested/child.nothing" begin="1/96000s" dur="7/96000s"
+              source-start="1/96000s" gain="0.5"/>
+  </group>
+</scene>"#
+                .into(),
+        )?;
+        let path = nested.join("child.nothing");
+        let child = Arc::new(NcfDocument::parse(
+            path.clone(),
+            r#"
+<scene frame-rate="48000">
+  <sequence href="tone.wav" begin="1f" dur="5/96000s" source-start="4/48000s" gain="0.25"/>
+</scene>"#
+                .into(),
+        )?);
+        let plan = clips(&outer, window(), &mut |reference| {
+            assert_eq!(reference, path);
+            Ok(Arc::clone(&child))
+        })?;
+        assert_eq!(
+            plan,
+            vec![AudioClip {
+                source: tone,
+                start_sample: 4001,
+                source_in_sample: 4,
+                samples: 3,
+                gain: 0.125,
+                enabled: false,
+            }]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_non_aligned_source_phase_is_located_on_its_cut() -> Result<()> {
+        let document = NcfDocument::parse(
+            "master.nothing",
+            r#"
+<scene frame-rate="24">
+  <sequence href="tone.wav" begin="0s" dur="1f" source-start="1/96000s"/>
+</scene>"#
+                .into(),
+        )?;
+        let error = clips(&document, window(), &mut |_| unreachable!()).unwrap_err();
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("master.nothing:3:3 <sequence>"),
+            "{message}"
+        );
+        assert!(message.contains("does not align"), "{message}");
+        Ok(())
+    }
+
+    #[test]
+    fn animated_gain_on_a_referenced_composition_is_located_on_the_track() -> Result<()> {
+        let document = NcfDocument::parse(
+            "master.nothing",
+            r#"
+<scene frame-rate="24">
+  <sequence href="child.nothing" begin="0s" dur="1f" source-start="0s">
+    <animate attributeName="gain">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="1" value="1"/>
+    </animate>
+  </sequence>
+</scene>"#
+                .into(),
+        )?;
+        let child = Arc::new(NcfDocument::parse(
+            "child.nothing",
+            r#"
+<scene frame-rate="48">
+  <sequence href="tone.wav" begin="0s" dur="1f" source-start="0s"/>
+</scene>"#
+                .into(),
+        )?);
+        let error = clips(&document, window(), &mut |_| Ok(Arc::clone(&child))).unwrap_err();
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("master.nothing:4:5 <animate>"),
+            "{message}"
+        );
+        assert!(message.contains("animated sequence gain"), "{message}");
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_final_legacy_audio_boundary_can_refuse_the_extra_ncf_sample() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        wav(&directory.path().join("tone.wav"), 4000)?;
+        let document = NcfDocument::parse(
+            directory.path().join("master.nothing"),
+            r#"
+<scene frame-rate="30000/1001">
+  <sequence href="tone.wav" begin="0s" dur="2f" source-start="0s"/>
+</scene>"#
+                .into(),
+        )?;
+        let window = |project_frames| Window {
+            fps: FrameRate(30000, 1001),
+            frames: [0, 2],
+            inpoint: 0,
+            enabled: true,
+            project_frames,
+        };
+        let error = clips(&document, window(2), &mut |_| unreachable!()).unwrap_err();
+        let message = format!("{error:#}");
+        assert!(
+            message.contains("master.nothing:3:3 <sequence>"),
+            "{message}"
+        );
+        assert!(
+            message.contains("rounded project audio boundary"),
+            "{message}"
+        );
+        let plan = clips(&document, window(3), &mut |_| unreachable!())?;
+        assert_eq!(plan[0].samples, 3204);
+        Ok(())
+    }
+}

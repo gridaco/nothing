@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +14,7 @@ const cli = process.env.N4_CLI || join(root, 'target/debug/n4');
 const temp = mkdtempSync(join(tmpdir(), 'n4-host-contract-'));
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
-async function compare(project, frame, checkReload) {
+async function compare(project, frame) {
   const session = await NativeSession.open(bin, project);
   try {
     const reference = join(temp, 'ref-' + frame);
@@ -27,7 +27,7 @@ async function compare(project, frame, checkReload) {
     assert.equal(picture.frame, frame);
     assert.equal(picture.rgba.byteLength, picture.width * picture.height * 4);
     assert.equal(digest(picture.rgba), digest(expected));
-    if (checkReload) {
+    {
       const burst = await Promise.allSettled(
         [frame - 2, frame + 2, frame].map((target, i) => session.seek(target, i + 2))
       );
@@ -37,14 +37,14 @@ async function compare(project, frame, checkReload) {
       const thumbnail = await session.thumbnail(frame, 4);
       assert.ok(thumbnail.width > 0 && thumbnail.width < picture.width);
       assert.ok(Object.values(session.document.waveforms).some(peaks => peaks.some(value => value > 0)));
-      const file = join(project, 'survey.xml');
+      const file = join(project, 'survey.nothing');
       const original = readFileSync(file, 'utf8');
       const revision = session.document.revision;
-      writeFileSync(file, '<sequence>');
+      writeFileSync(file, '<scene>');
       await assert.rejects(session.reopen());
       assert.equal(session.document.revision, revision);
       assert.equal(digest((await session.seek(frame, 5)).rgba), digest(expected));
-      const changed = original.replace('background="#eeebde"', 'background="#126547"');
+      const changed = original.replace('background="#eeebdeff"', 'background="#126547ff"');
       assert.notEqual(changed, original);
       writeFileSync(file, changed);
       const {parked} = await session.reopen(frame);
@@ -57,7 +57,7 @@ async function compare(project, frame, checkReload) {
       assert.equal(digest(parked.rgba), digest(updated.rgba));
     }
     console.log(JSON.stringify({project: session.document.snapshot.name, frame,
-      size: [picture.width, picture.height], rgbaSha256: digest(expected), checkedReload: checkReload}));
+      size: [picture.width, picture.height], rgbaSha256: digest(expected), checkedReload: true}));
   } finally {
     await session.close();
     await session.close();
@@ -65,12 +65,14 @@ async function compare(project, frame, checkReload) {
 }
 
 try {
-  const project = join(temp, 'signal-atlas');
-  cpSync(join(root, 'examples/signal-atlas'), project, { recursive: true });
-  await compare(project, 42, true);
-  if (process.env.N4_TEST_OPENUSD === '1') {
-    await compare(join(root, 'examples/field-unit'), 70, false);
-  }
+  writeFileSync(join(temp, 'composition.timeline'),
+    'composition fps 24/1 size 640x360\n[0,96) V1 survey.nothing\n[0,96) A1 bed.wav\n');
+  writeFileSync(join(temp, 'survey.nothing'), '<scene background="#eeebdeff">' +
+    '<shape><rect x="24" y="24" width="96" height="72"/>' +
+    '<fill><paint><solid color="#426ab8ff"/></paint></fill></shape></scene>');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i',
+    'sine=frequency=440:sample_rate=48000:duration=4', '-ac', '2', join(temp, 'bed.wav')]);
+  await compare(temp, 42);
 } finally {
   rmSync(temp, {recursive: true, force: true});
 }

@@ -5,7 +5,10 @@ const FILES: &[(&str, &[u8])] = &[
         "composition.timeline",
         include_bytes!("../../templates/blank/composition.timeline"),
     ),
-    ("main.xml", include_bytes!("../../templates/blank/main.xml")),
+    (
+        "main.nothing",
+        include_bytes!("../../templates/blank/main.nothing"),
+    ),
     (
         "AGENTS.md",
         include_bytes!("../../templates/blank/AGENTS.md"),
@@ -76,6 +79,27 @@ fn a_conflict_preserves_existing_files_and_leaves_no_partial_project() {
         "Existing project instructions"
     );
     assert_eq!(fs::read_dir(project.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn cli_admits_only_the_current_authoring_formats() {
+    let project = tempfile::tempdir().unwrap();
+    let n4 = env!("CARGO_BIN_EXE_n4");
+    for (name, bytes) in [
+        ("edit.json", "{}"),
+        ("scene.xml", "<scene/>"),
+        ("composition.n4", ""),
+    ] {
+        let path = project.path().join(name);
+        fs::write(&path, bytes).unwrap();
+        let output = Command::new(n4).arg("validate").arg(path).output().unwrap();
+        assert!(!output.status.success(), "accepted {name}");
+        assert!(
+            String::from_utf8_lossy(&output.stderr)
+                .contains("open a composition.timeline or .nothing scene"),
+            "{name}: {output:?}"
+        );
+    }
 }
 
 #[cfg(feature = "host-audio")]

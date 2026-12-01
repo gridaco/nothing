@@ -1,0 +1,374 @@
+use super::{finite, location, placement, scene_rate, viewport};
+use anyhow::{Context, Result, ensure};
+use roxmltree::{Document, Node};
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::LazyLock;
+
+type Names = HashMap<(&'static str, &'static str), &'static str>;
+
+struct Vocabulary {
+    elements: Names,
+    attributes: Names,
+    attribute_names: HashSet<&'static str>,
+    properties: Names,
+}
+
+static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
+    let mut vocabulary = Vocabulary {
+        elements: Names::new(),
+        attributes: Names::new(),
+        attribute_names: HashSet::new(),
+        properties: Names::new(),
+    };
+    for line in include_str!("../../../../ncf/spec/vocabulary.tsv")
+        .lines()
+        .skip(1)
+    {
+        let mut columns = line.split('\t');
+        let kind = columns.next().unwrap();
+        let owners = columns.next().unwrap();
+        let names = columns.next().unwrap();
+        let choices = columns.next().unwrap();
+        let entries = match kind {
+            "element" => &mut vocabulary.elements,
+            "attribute" => &mut vocabulary.attributes,
+            "property" => &mut vocabulary.properties,
+            _ => unreachable!("invalid NCF vocabulary row"),
+        };
+        for owner in owners.split_ascii_whitespace() {
+            for name in names.split_ascii_whitespace() {
+                entries.insert((owner, name), choices);
+            }
+        }
+    }
+    vocabulary
+        .attribute_names
+        .extend(vocabulary.attributes.keys().map(|&(_, name)| name));
+    vocabulary
+});
+
+const GEOMETRY: &[&str] = &[
+    "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "boolean",
+];
+
+/// Whether an unqualified name belongs to the canonical vocabulary on this owner.
+pub fn is_core_attribute(owner: &str, name: &str) -> bool {
+    VOCABULARY.attributes.contains_key(&(owner, name))
+}
+
+pub(super) fn validate(document: &Document, path: &Path) -> Result<()> {
+    let scene = document.root_element();
+    viewport(scene).with_context(|| location(path, scene))?;
+    let rate = scene_rate(scene).with_context(|| location(path, scene))?;
+    for node in document.descendants() {
+        if node.is_pi() {
+            let pos = document.text_pos_at(node.range().start);
+            anyhow::bail!(
+                "{}:{}:{}: processing instructions are unsupported in NCF",
+                path.display(),
+                pos.row,
+                pos.col
+            );
+        }
+        if !node.is_element() {
+            continue;
+        }
+        let validate = || {
+            validate_node(node)?;
+            match node.tag_name().name() {
+                "sequence" => {
+                    let rate = rate.as_ref().context("a timed scene needs a frame-rate")?;
+                    placement(node, rate)?;
+                }
+                "animate" => {
+                    let rate = rate.as_ref().context("a timed scene needs a frame-rate")?;
+                    super::sample::track_extent(node, rate)?;
+                }
+                _ => (),
+            }
+            Ok::<_, anyhow::Error>(())
+        };
+        validate().with_context(|| location(path, node))?;
+    }
+    validate_cameras(scene, path)
+}
+
+fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
+    let mut cameras = HashSet::new();
+    for camera in scene.children().filter(|node| node.has_tag_name("camera")) {
+        let id = camera.attribute("id").expect("validated camera ID");
+        ensure!(
+            cameras.insert(id),
+            "{}: duplicate camera ID {id:?}",
+            location(path, camera)
+        );
+    }
+    let validate_selector = |node, id| {
+        ensure!(
+            cameras.contains(id),
+            "{}: unknown camera {id:?}",
+            location(path, node)
+        );
+        Ok(())
+    };
+    if let Some(id) = scene.attribute("camera") {
+        validate_selector(scene, id)?;
+    } else {
+        ensure!(
+            cameras.is_empty(),
+            "{}: missing scene camera selector",
+            location(path, scene)
+        );
+    }
+    for track in scene.children().filter(|node| {
+        node.has_tag_name("animate") && node.attribute("attributeName") == Some("camera")
+    }) {
+        for key in track.children().filter(|node| node.has_tag_name("key")) {
+            let id = key.attribute("value").expect("validated camera key value");
+            validate_selector(key, id)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_node(node: Node) -> Result<()> {
+    let kind = node.tag_name().name();
+    let parent = node.parent_element();
+    let owner = parent
+        .map(|node| node.tag_name().name())
+        .unwrap_or("document");
+    let vocab = &*VOCABULARY;
+    ensure!(
+        node.tag_name().namespace().is_none()
+            && (kind == "animate" || vocab.elements.contains_key(&(owner, kind))),
+        "unexpected element <{kind}> under <{owner}>"
+    );
+    for attribute in node
+        .attributes()
+        .filter(|attribute| attribute.namespace().is_none())
+    {
+        let name = attribute.name();
+        if let Some(choices) = vocab.attributes.get(&(kind, name)) {
+            validate_value(kind, name, attribute.value(), choices)?;
+        } else {
+            ensure!(
+                !vocab.attribute_names.contains(name),
+                "attribute {name:?} does not belong on <{kind}>"
+            );
+        }
+    }
+    ensure!(
+        super::is_copy_owner(node)
+            || node
+                .children()
+                .filter_map(|child| child.text().filter(|_| child.is_text()))
+                .all(|text| text
+                    .chars()
+                    .all(|ch| matches!(ch, ' ' | '\t' | '\r' | '\n'))),
+        "unexpected character data"
+    );
+
+    let count = |tag| {
+        node.children()
+            .filter(|child| child.has_tag_name(tag))
+            .count()
+    };
+    match kind {
+        "shape" => {
+            ensure!(
+                GEOMETRY.iter().map(|tag| count(*tag)).sum::<usize>() == 1,
+                "expected one shape geometry"
+            );
+            ensure!(count("fill") <= 1, "expected at most one fill");
+            ensure!(
+                count("box-shadow") == 0 || count("rect") == 1,
+                "box-shadow requires rectangle geometry"
+            );
+        }
+        "boolean" => ensure!(count("shape") >= 2, "expected at least two operands"),
+        "span" => ensure!(count("fill") <= 1, "expected at most one span fill"),
+        "mask" => ensure!(count("shape") == 1, "expected one mask source shape"),
+        "fill" | "stroke" => {
+            ensure!(count("paint") > 0, "expected at least one paint");
+            ensure!(count("trim") <= 1, "expected at most one trim");
+        }
+        "paint" => ensure!(
+            count("solid") + count("image") + count("gradient") == 1,
+            "expected one paint value"
+        ),
+        "sequence" => {
+            let children = count("shape") + count("group") + count("sequence");
+            ensure!(
+                !(node.has_attribute("href") && children != 0),
+                "choose a reference or inline source"
+            );
+        }
+        "animate" => {
+            let target = node
+                .attribute("attributeName")
+                .context("missing attributeName")?;
+            ensure!(
+                !matches!(owner, "animate" | "key")
+                    && !matches!(target, "href" | "begin" | "dur" | "source-start")
+                    && (owner != "scene" || matches!(target, "background" | "camera"))
+                    && (owner != "camera"
+                        || matches!(target, "center-x" | "center-y" | "zoom" | "roll"))
+                    && (vocab.attributes.contains_key(&(owner, target))
+                        || vocab.properties.contains_key(&(owner, target))),
+                "invalid animation target {owner}.{target}"
+            );
+            if target == "value" {
+                ensure!(
+                    !parent
+                        .unwrap()
+                        .children()
+                        .any(|child| child.has_tag_name("span")),
+                    "copy animation requires an owner with no child spans"
+                );
+            }
+        }
+        "key" => {
+            let track = parent.unwrap();
+            let target = track
+                .attribute("attributeName")
+                .context("missing attributeName")?;
+            let target_owner = track
+                .parent_element()
+                .context("animation needs a property owner")?;
+            let target_kind = target_owner.tag_name().name();
+            let choices = vocab
+                .attributes
+                .get(&(target_kind, target))
+                .copied()
+                .unwrap_or("");
+            let value = node.attribute("value").context("missing key value")?;
+            validate_value(target_kind, target, value, choices)?;
+            if !choices.is_empty()
+                || matches!(
+                    target,
+                    "value" | "font-family" | "font-weight" | "preserveAspectRatio" | "camera"
+                )
+            {
+                ensure!(
+                    matches!(node.attribute("ease"), None | Some("hold")),
+                    "discrete {target} requires hold easing"
+                );
+            }
+        }
+        _ => (),
+    }
+    if matches!(kind, "shape" | "group" | "sequence") {
+        ensure!(count("filter") <= 1, "expected at most one filter");
+        ensure!(count("mask") <= 1, "expected at most one mask");
+    }
+    let required: &[&str] = match kind {
+        "rect" => &["width", "height"],
+        "circle" => &["r"],
+        "ellipse" => &["rx", "ry"],
+        "line" => &["x1", "y1", "x2", "y2"],
+        "polyline" | "polygon" => &["points"],
+        "path" => &["d"],
+        "text" => &["font-family", "font-size"],
+        "boolean" | "mask" | "gradient" => &["type"],
+        "trim" => &["start", "end"],
+        "stroke" => &["stroke-width"],
+        "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
+        "stop" => &["stop-color", "offset"],
+        "image" => &["href"],
+        "camera" => &["id"],
+        "sequence" => &["begin", "dur", "source-start"],
+        "key" => &["value"],
+        _ => &[],
+    };
+    for name in required {
+        ensure!(
+            node.has_attribute(*name),
+            "missing required attribute {name}"
+        );
+    }
+    Ok(())
+}
+
+fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result<()> {
+    // Invalid orientation and locators have sample-local fallback rules.
+    if name != "orient" && !choices.is_empty() {
+        ensure!(
+            choices
+                .split_ascii_whitespace()
+                .any(|choice| choice == value),
+            "invalid {name}={value:?}"
+        );
+    }
+    match name {
+        "id" if owner == "camera" => ensure!(
+            !value.is_empty()
+                && value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
+            "invalid camera ID {value:?}"
+        ),
+        "color" | "background" | "stop-color" => {
+            super::sample::parse_colour(value)?;
+        }
+        "font-family" => ensure!(!value.is_empty(), "font-family must be nonempty"),
+        "font-weight" => ensure!(
+            value
+                .parse::<u16>()
+                .is_ok_and(|weight| (1..=1000).contains(&weight)),
+            "font-weight must be an integer between 1 and 1000"
+        ),
+        "x"
+        | "y"
+        | "x1"
+        | "y1"
+        | "x2"
+        | "y2"
+        | "cx"
+        | "cy"
+        | "width"
+        | "height"
+        | "r"
+        | "rx"
+        | "ry"
+        | "corner-radius"
+        | "corner-top-left-radius"
+        | "corner-top-right-radius"
+        | "corner-bottom-right-radius"
+        | "corner-bottom-left-radius"
+        | "center-x"
+        | "center-y"
+        | "zoom"
+        | "roll"
+        | "translate-x"
+        | "translate-y"
+        | "pivot-x"
+        | "pivot-y"
+        | "scale-x"
+        | "scale-y"
+        | "skew-x"
+        | "rotate"
+        | "opacity"
+        | "stroke-width"
+        | "stroke-miterlimit"
+        | "font-size"
+        | "inline-size"
+        | "line-height"
+        | "sigma"
+        | "dx"
+        | "dy"
+        | "spread"
+        | "gain"
+        | "offset"
+        | "start"
+        | "end" => {
+            let number = finite(value).with_context(|| format!("invalid {name}"))?;
+            ensure!(
+                super::sample::valid_scalar(owner, name, number),
+                "invalid {name} value {value}"
+            );
+        }
+        _ => (),
+    }
+    Ok(())
+}

@@ -1,0 +1,610 @@
+#![cfg(feature = "host-audio")]
+
+use anyhow::{Context, Result, ensure};
+use n4_engine::{Engine, Project, export, transport::Transport};
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::Write,
+    path::Path,
+    process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
+};
+
+const SCENE: &str = r##"<?xml version='1.0'?>
+<scene xmlns:host='urn:n4:fixture' width='48' height='40' frame-rate='16'>
+  <!-- Keep this comment and the spelling of every unrelated attribute. -->
+  <shape host:label='Panel &amp; matte'>
+    <rect x='0' y='0' width='16.00' height='12' />
+    <fill><paint><solid color='#FF0000FF'/></paint></fill>
+    <mask type='geometry'><shape><rect x='2' y='2' width='18' height='8'/></shape></mask>
+  </shape>
+  <shape host:label='Caption'>
+    <text x='4' y='22' font-family='NCF Arithmetic' font-size='10' inline-size='17' line-height='10'>AA AA</text>
+    <fill><paint><solid color='#FFFFFFFF'/></paint></fill>
+  </shape>
+  <sequence begin='2f' dur='0.125s' source-start='0s'>
+    <sequence begin='1/16s' dur='1f' source-start='0s'>
+      <shape><rect x='30' y='4' width='12' height='8'/><fill><paint><solid color='#00FF00FF'/></paint></fill></shape>
+    </sequence>
+  </sequence>
+</scene>
+"##;
+const FONT: &[u8] = include_bytes!("../../../ncf/conformance/attached-drawables/arithmetic.ttf");
+const RED: [u8; 4] = [255, 0, 0, 255];
+const GREEN: [u8; 4] = [0, 255, 0, 255];
+const CLEAR: [u8; 4] = [0; 4];
+const BLACK: [u8; 4] = [0, 0, 0, 255];
+
+fn fixture(root: &Path) -> Result<()> {
+    fs::write(root.join("art.nothing"), SCENE)?;
+    fs::write(root.join("arithmetic.ttf"), FONT)?;
+    fs::write(
+        root.join("ncf-fonts.json"),
+        r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf","face-index":0}]"#,
+    )?;
+    Ok(())
+}
+
+fn run(command: &mut Command) -> Result<Vec<u8>> {
+    let output = command.output()?;
+    ensure!(
+        output.status.success(),
+        "{command:?}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    Ok(output.stdout)
+}
+
+fn editor(path: &Path, requests: &[Value]) -> Result<Vec<Value>> {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_n4"));
+    let mut child = command
+        .args(["editor", "--manual-save"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let mut input = child.stdin.take().context("editor input pipe")?;
+    for (index, request) in requests.iter().enumerate() {
+        let mut request = request.clone();
+        request["id"] = json!(index);
+        writeln!(input, "{request}")?;
+    }
+    drop(input);
+    let output = child.wait_with_output()?;
+    ensure!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let mut replies = Vec::new();
+    for line in std::str::from_utf8(&output.stdout)?.lines() {
+        let reply: Value = serde_json::from_str(line)?;
+        if reply.get("id").is_some() {
+            ensure!(reply.get("error").is_none(), "{reply}");
+            assert_eq!(reply["id"], json!(replies.len()));
+            replies.push(reply["result"].clone());
+        }
+    }
+    assert_eq!(replies.len(), requests.len());
+    Ok(replies)
+}
+
+fn read_png(path: &Path) -> Result<Vec<u8>> {
+    let mut reader =
+        png::Decoder::new(std::io::BufReader::new(fs::File::open(path)?)).read_info()?;
+    assert_eq!([reader.info().width, reader.info().height], [48, 40]);
+    let mut rgba = vec![0; reader.output_buffer_size().context("PNG byte count")?];
+    reader.next_frame(&mut rgba)?;
+    Ok(rgba)
+}
+
+fn pixel(rgba: &[u8], [x, y]: [usize; 2]) -> [u8; 4] {
+    let start = (y * 48 + x) * 4;
+    rgba[start..start + 4].try_into().unwrap()
+}
+
+#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
+fn render_receipt(source: &Path, output: &Path, frames: &str, graphite: bool) -> Result<Value> {
+    run(Command::new(env!("CARGO_BIN_EXE_n4"))
+        .env("N4_SKIA_GPU", if graphite { "1" } else { "0" })
+        .arg("render")
+        .arg(source)
+        .args(["--frames", frames, "--out"])
+        .arg(output))?;
+    Ok(serde_json::from_slice(&fs::read(
+        output.join("receipt.json"),
+    )?)?)
+}
+
+#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
+#[test]
+fn graphite_preserves_ncf_pixels_across_blends_masks_and_motion() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let scene = root.join("parity.nothing");
+    fs::write(
+        &scene,
+        r##"<scene width="48" height="40" frame-rate="16">
+  <shape>
+    <rect x="2" y="2" width="44" height="10"/>
+    <fill>
+      <paint><gradient type="linear" gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="40" y2="0">
+        <stop offset="0" stop-color="#40C080FF"/>
+        <stop offset="1" stop-color="#C04040FF"/>
+      </gradient></paint>
+      <paint blend-mode="multiply"><solid color="#FF4080FF"/></paint>
+      <paint blend-mode="screen"><solid color="#004000FF"/></paint>
+    </fill>
+  </shape>
+  <shape>
+    <rect x="2" y="16" width="12" height="12"/>
+    <fill><paint><solid color="#FF0000FF"/></paint></fill>
+    <mask type="alpha"><shape>
+      <rect x="4" y="18" width="6" height="8"/>
+      <fill><paint><solid color="#00000080"/></paint></fill>
+    </shape></mask>
+  </shape>
+  <shape>
+    <rect x="17" y="16" width="12" height="12"/>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    <mask type="luminance"><shape>
+      <rect x="19" y="18" width="6" height="8"/>
+      <fill><paint><solid color="#00FF0080"/></paint></fill>
+    </shape></mask>
+  </shape>
+  <shape translate-x="0">
+    <rect x="32" y="18" width="5" height="8"/>
+    <fill><paint><solid color="#0000FFFF"/></paint></fill>
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="linear"/><key frame="2" value="8"/>
+    </animate>
+  </shape>
+  <sequence href="cut.gif" begin="0f" dur="3f" source-start="0s" translate-x="2" translate-y="34"/>
+  <shape>
+    <rect x="8" y="34" width="2" height="1"/>
+    <fill><paint><image href="swatch.png"/></paint></fill>
+  </shape>
+</scene>"##,
+    )?;
+    {
+        let file = fs::File::create(root.join("cut.gif"))?;
+        let mut gif = gif::Encoder::new(file, 2, 1, &[0, 0, 0, 255, 0, 0, 0, 255, 0])?;
+        for color in [1, 2] {
+            gif.write_frame(&gif::Frame {
+                delay: 10,
+                width: 2,
+                height: 1,
+                transparent: Some(0),
+                dispose: gif::DisposalMethod::Background,
+                buffer: std::borrow::Cow::Borrowed(&[color, 0]),
+                ..Default::default()
+            })?;
+        }
+    }
+    {
+        let mut png = png::Encoder::new(fs::File::create(root.join("swatch.png"))?, 2, 1);
+        png.set_color(png::ColorType::Rgba);
+        png.write_header()?
+            .write_image_data(&[255, 255, 0, 255, 0, 0, 0, 0])?;
+    }
+
+    let graphite = root.join("graphite");
+    let cpu = root.join("cpu");
+    let gpu_receipt = render_receipt(&scene, &graphite, "0,2,1,0", true)?;
+    let cpu_receipt = render_receipt(&scene, &cpu, "0,2,1,0", false)?;
+    for index in 0..2 {
+        let paints = |receipt: &Value| {
+            receipt["frames"][index]["trace"]["graphics"]["ncf_gpu_paints"]
+                .as_u64()
+                .unwrap_or(0)
+        };
+        assert!(
+            paints(&gpu_receipt) > 0,
+            "Graphite did not paint frame {index}"
+        );
+        assert_eq!(paints(&cpu_receipt), 0, "CPU reference used Graphite");
+    }
+    assert!(
+        gpu_receipt["frames"][1]["trace"]["graphics"]["raster_hits"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0,
+        "moving frame did not reuse unchanged artwork behind it"
+    );
+    for name in [
+        "000-f0000.png",
+        "001-f0002.png",
+        "002-f0001.png",
+        "003-f0000.png",
+    ] {
+        let actual = read_png(&graphite.join(name))?;
+        let expected = read_png(&cpu.join(name))?;
+        for (index, (a, b)) in actual
+            .chunks_exact(4)
+            .zip(expected.chunks_exact(4))
+            .enumerate()
+        {
+            // Integer-aligned rectangles have no partial edge coverage. Allow
+            // only the small rounding differences across premultiplied blend passes.
+            assert!(
+                a.iter().zip(b).all(|(a, b)| a.abs_diff(*b) <= 2),
+                "{name} at ({}, {}): Graphite {a:?}, CPU {b:?}",
+                index % 48,
+                index / 48
+            );
+        }
+    }
+
+    let opening = read_png(&graphite.join("000-f0000.png"))?;
+    let moving = read_png(&graphite.join("001-f0002.png"))?;
+    for (point, expected) in [
+        ([5, 5], [64, 100, 64, 255]),
+        ([43, 5], [192, 76, 32, 255]),
+        ([5, 20], [255, 0, 0, 128]),
+        ([20, 20], [255, 255, 255, 92]),
+    ] {
+        let actual = pixel(&opening, point);
+        assert!(
+            actual
+                .into_iter()
+                .zip(expected)
+                .all(|(a, b)| a.abs_diff(b) <= 2),
+            "at {point:?}: {actual:?}, expected {expected:?}"
+        );
+    }
+    for point in [[12, 20], [27, 20], [3, 34], [47, 39]] {
+        assert_eq!(pixel(&opening, point), CLEAR, "at {point:?}");
+    }
+    assert_eq!(pixel(&opening, [34, 20]), [0, 0, 255, 255]);
+    assert_eq!(pixel(&moving, [34, 20]), CLEAR);
+    assert_eq!(pixel(&moving, [42, 20]), [0, 0, 255, 255]);
+    assert_eq!(pixel(&opening, [2, 34]), RED);
+    assert_eq!(pixel(&moving, [2, 34]), GREEN);
+    assert_eq!(pixel(&opening, [8, 34]), [255, 255, 0, 255]);
+    assert_eq!(pixel(&opening, [9, 34]), CLEAR);
+    assert_eq!(opening, read_png(&graphite.join("003-f0000.png"))?);
+    Ok(())
+}
+
+#[cfg(all(feature = "skia-gpu", target_os = "macos"))]
+#[test]
+fn still_ncf_texture_is_reused_across_distinct_frames_and_placements() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    fs::write(
+        root.join("still.nothing"),
+        r##"<scene width="48" height="40"><shape><rect x="4" y="4" width="12" height="8"/>
+           <fill><paint><solid color="#FF0000FF"/></paint></fill></shape></scene>"##,
+    )?;
+    let index = root.join("composition.timeline");
+    fs::write(
+        &index,
+        "composition fps 32/1 size 48x40\n[0,3) V1 still.nothing\n[3,8) V1 still.nothing in 2\n",
+    )?;
+    let output = root.join("frames");
+    let receipt = render_receipt(&index, &output, "0,1,3,7", true)?;
+    let frames = receipt["frames"].as_array().context("rendered frames")?;
+    assert_eq!(frames.len(), 4);
+    assert!(
+        frames[0]["trace"]["graphics"]["ncf_gpu_paints"]
+            .as_u64()
+            .unwrap_or(0)
+            > 0
+    );
+    let pixels = read_png(&output.join("000-f0000.png"))?;
+    assert_eq!(pixel(&pixels, [6, 6]), RED);
+    for frame in &frames[1..] {
+        let stats = &frame["trace"]["graphics"];
+        assert_eq!(stats["raster_paints"], 0);
+        assert_eq!(stats["graphic_uploads"], 0);
+        assert!(stats["raster_hits"].as_u64().unwrap_or(0) > 0);
+        assert_eq!(
+            pixels,
+            read_png(&output.join(frame["file"].as_str().context("frame file")?))?
+        );
+    }
+    Ok(())
+}
+
+fn tone(root: &Path) -> Result<()> {
+    run(Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "aevalsrc=0.25|-0.25:s=48000:d=1",
+            "-c:a",
+            "pcm_f32le",
+        ])
+        .arg(root.join("tone.wav")))?;
+    Ok(())
+}
+
+fn stereo(pcm: &[u8], index: usize) -> [f32; 2] {
+    [index * 8, index * 8 + 4]
+        .map(|start| f32::from_le_bytes(pcm[start..start + 4].try_into().unwrap()))
+}
+
+#[test]
+fn standalone_cli_samples_masks_text_and_nested_cuts_and_saves_source_bytes() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    fixture(dir.path())?;
+    let scene = dir.path().join("art.nothing");
+    let output = dir.path().join("frames");
+    run(Command::new(env!("CARGO_BIN_EXE_n4"))
+        .arg("render")
+        .arg(&scene)
+        .args(["--fps", "32", "--frames", "0,5,6,7,0", "--out"])
+        .arg(&output))?;
+    let opening = read_png(&output.join("000-f0000.png"))?;
+    assert_eq!(pixel(&opening, [5, 5]), RED);
+    assert_eq!(pixel(&opening, [1, 5]), CLEAR, "left of the geometry mask");
+    assert_eq!(pixel(&opening, [5, 18]), [255; 4], "first caption line");
+    assert_eq!(pixel(&opening, [5, 28]), [255; 4], "wrapped caption line");
+    assert_eq!(pixel(&opening, [21, 18]), CLEAR, "the second word wraps");
+    for (name, expected) in [
+        ("001-f0005.png", CLEAR),
+        ("002-f0006.png", GREEN),
+        ("003-f0007.png", GREEN),
+    ] {
+        assert_eq!(
+            pixel(&read_png(&output.join(name))?, [32, 6]),
+            expected,
+            "{name}"
+        );
+    }
+    assert_eq!(opening, read_png(&output.join("004-f0000.png"))?);
+
+    editor(
+        &scene,
+        &[
+            json!({"op":"setProperty","revision":0,"layer":{"occurrence":"V1:scene@0","layers":[0]},"property":"width","value":16}),
+            json!({"op":"seek","frame":3}),
+            json!({"op":"save","revision":0}),
+        ],
+    )?;
+    assert_eq!(fs::read(&scene)?, SCENE.as_bytes());
+
+    editor(
+        &scene,
+        &[
+            json!({"op":"setNcfAttribute","revision":0,"occurrence":"V1:scene@0","elements":[2,0],"attribute":"begin","value":"0s"}),
+            json!({"op":"save","revision":1}),
+        ],
+    )?;
+    assert_eq!(
+        fs::read_to_string(&scene)?,
+        SCENE.replacen("begin='1/16s'", "begin='0s'", 1)
+    );
+    let mut reopened = Engine::new(Project::load(&scene)?)?;
+    assert_eq!(pixel(&reopened.render(2)?.rgba, [32, 6]), GREEN);
+    assert_eq!(pixel(&reopened.render(3)?.rgba, [32, 6]), CLEAR);
+    Ok(())
+}
+
+#[test]
+fn the_editor_picks_and_renders_the_authored_camera_cut() -> Result<()> {
+    let camera_fixture =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/cameras/index.nothing");
+    let replies = editor(
+        &camera_fixture,
+        &[
+            json!({"op":"render","revision":0,"frame":0,"points":[[32,22],[80,22]]}),
+            json!({"op":"render","revision":0,"frame":12,"points":[[32,22],[44,44]]}),
+            json!({"op":"hitTest","revision":0,"frame":12,"point":[44,44]}),
+            json!({"op":"render","revision":0,"frame":24,"points":[[32,58],[0,0]]}),
+            json!({"op":"render","revision":0,"frame":48,"points":[[50,40],[32,22]]}),
+        ],
+    )?;
+    let red = json!([233, 52, 52, 255]);
+    let ground = json!([16, 24, 32, 255]);
+    assert_eq!(replies[0]["pixels"][0], red);
+    assert_ne!(replies[0]["pixels"][1], ground);
+    assert_eq!(replies[1]["pixels"][0], ground);
+    assert_eq!(replies[1]["pixels"][1], red);
+    assert_eq!(replies[2]["hits"][0]["layers"], json!([5]));
+    assert_eq!(replies[3]["pixels"][0], red);
+    assert_eq!(replies[3]["pixels"][1], ground);
+    assert_eq!(replies[4]["pixels"][0], json!([69, 207, 128, 255]));
+    assert_eq!(replies[4]["pixels"][1], ground);
+    Ok(())
+}
+
+fn next_picture(transport: &Transport) -> Result<n4_engine::Frame> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        if let Some(picture) = transport.try_next()? {
+            return Ok(picture);
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    anyhow::bail!("timed out waiting for the native transport")
+}
+
+#[test]
+fn timeline_reuses_editable_artwork_and_only_trims_its_edit_row() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    fixture(root)?;
+    run(Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=blue:s=48x40:r=32:d=0.25",
+            "-c:v",
+            "ffv1",
+            "-pix_fmt",
+            "bgr0",
+        ])
+        .arg(root.join("plate.mkv")))?;
+    tone(root)?;
+    let index = root.join("composition.timeline");
+    let scene = root.join("art.nothing");
+    let timeline = concat!(
+        "composition fps 32/1 size 48x40\n",
+        "[0,8) V1 art.nothing\n",
+        "[1,19) A1 tone.wav in 1\n",
+        "[8,16) V1 art.nothing in 2\n",
+        "[16,20) V1 plate.mkv\n"
+    );
+    fs::write(&index, timeline)?;
+    let project = Project::load(&index)?;
+    let transport = Transport::open(project.clone())?;
+    transport.seek(12)?;
+    let sought = next_picture(&transport)?;
+    assert_eq!(pixel(&sought.rgba, [32, 6]), GREEN);
+    transport.play_from(0)?;
+    let mut raw = Vec::new();
+    for number in 0..20 {
+        let frame = next_picture(&transport)?;
+        assert_eq!(frame.trace.request.timeline_frame, number);
+        if number == 12 {
+            assert_eq!(frame.rgba, sought.rgba);
+        }
+        if number < 16 {
+            assert_eq!(
+                pixel(&frame.rgba, [32, 6]),
+                if matches!(number, 6 | 7 | 12 | 13) {
+                    GREEN
+                } else {
+                    BLACK
+                }
+            );
+        } else {
+            assert!(pixel(&frame.rgba, [32, 6])[2] >= 250, "footage at {number}");
+        }
+        raw.extend_from_slice(&frame.rgba);
+    }
+    let raw_picture = root.join("playback.rgba");
+    fs::write(&raw_picture, raw)?;
+    let digest = run(Command::new("shasum").args(["-a", "256"]).arg(&raw_picture))?;
+    let digest = std::str::from_utf8(&digest)?
+        .split_ascii_whitespace()
+        .next()
+        .unwrap();
+    let export: Value = serde_json::from_slice(&run(Command::new(env!("CARGO_BIN_EXE_n4"))
+        .arg("export")
+        .arg(&index)
+        .arg("--out")
+        .arg(root.join("delivery.mp4")))?)?;
+    assert_eq!(export["rgba_sha256"], digest);
+    assert_eq!(export["audio_sample_frames"], 30_000);
+
+    let mix_path = root.join("mix.f32le");
+    export::write_pcm(&project, &mix_path)?;
+    let pcm = fs::read(&mix_path)?;
+    let sample = |index| stereo(&pcm, index);
+    assert_eq!(sample(1499), [0.; 2]);
+    assert_eq!(sample(1500), [0.25, -0.25]);
+    assert_eq!(sample(28_499), [0.25, -0.25]);
+    assert_eq!(sample(28_500), [0.; 2]);
+
+    let targets = |frame, revision| json!({"op":"render", "revision":revision, "frame":frame,"points":[[18,5]]});
+    let replies = editor(
+        &index,
+        &[
+            json!({"op":"inspect"}),
+            json!({"op":"hitTest","revision":0,"frame":0,"point":[5,5]}),
+            json!({"op":"setProperty","revision":0,"layer":{"occurrence":"V1:art.nothing@0","layers":[0]},"property":"width","value":20}),
+            targets(0, 1),
+            targets(8, 1),
+            json!({"op":"undo","revision":1}),
+            targets(8, 2),
+            json!({"op":"redo","revision":2}),
+            json!({"op":"movePlacement","revision":3,"occurrence":"V1:art.nothing@8","edge":"end","end":14}),
+            json!({"op":"save","revision":4}),
+        ],
+    )?;
+    assert_eq!(
+        replies[0]["placements"][0]["definition"],
+        replies[0]["placements"][2]["definition"]
+    );
+    assert_eq!(
+        replies[1]["hits"][0],
+        json!({"occurrence":"V1:art.nothing@0","layers":[0]})
+    );
+    assert_eq!(replies[3]["pixels"][0], json!(RED));
+    assert_eq!(replies[4]["pixels"][0], json!(RED));
+    assert_eq!(replies[6]["pixels"][0], json!(BLACK));
+    assert_eq!(
+        fs::read_to_string(&index)?,
+        timeline.replacen("[8,16)", "[8,14)", 1)
+    );
+    assert_eq!(
+        fs::read_to_string(&scene)?,
+        SCENE.replacen("width='16.00'", "width='20'", 1)
+    );
+    let mut reopened = Engine::new(Project::load(&index)?)?;
+    for (number, expected) in [(7, RED), (13, RED), (14, BLACK)] {
+        assert_eq!(
+            pixel(&reopened.render(number)?.rgba, [18, 5]),
+            expected,
+            "reopened frame {number}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn nested_ncf_audio_composes_exact_sample_windows_and_per_use_source_time() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    tone(root)?;
+    let outer = root.join("outer.nothing");
+    fs::write(
+        &outer,
+        "<scene width='48' height='40' frame-rate='16'><sequence href='inner.nothing' begin='1f' dur='1/8s' source-start='1/96s' gain='0.5'/></scene>",
+    )?;
+    fs::write(
+        root.join("inner.nothing"),
+        "<scene frame-rate='24'><sequence href='tone.wav' begin='1f' dur='1/24s' source-start='1/4000s' gain='0.5'/></scene>",
+    )?;
+    fs::write(
+        root.join("composition.timeline"),
+        "composition fps 32/1 size 48x40\n[0,8) V1 outer.nothing\n[8,16) V1 outer.nothing in 2\n",
+    )?;
+    run(Command::new(env!("CARGO_BIN_EXE_n4"))
+        .current_dir(root)
+        .args(["validate", "composition.timeline"]))?;
+
+    for (path, name, windows) in [
+        (outer.as_path(), "standalone", &[[4500, 6500]][..]),
+        (root, "placed", &[[4500, 6500], [13500, 15500]][..]),
+    ] {
+        let project = Project::load(path)?;
+        let spool = root.join(format!("{name}.f32le"));
+        export::write_pcm(&project, &spool)?;
+        let pcm = fs::read(spool)?;
+        for &[start, end] in windows {
+            assert_eq!(stereo(&pcm, start - 1), [0.; 2], "{name} before cut");
+            assert_eq!(
+                stereo(&pcm, start),
+                [0.0625, -0.0625],
+                "{name} first sample"
+            );
+            assert_eq!(
+                stereo(&pcm, end - 1),
+                [0.0625, -0.0625],
+                "{name} last sample"
+            );
+            assert_eq!(stereo(&pcm, end), [0.; 2], "{name} at half-open end");
+        }
+        let mut engine = Engine::new(project)?;
+        let picture = engine.render(2)?;
+        assert_eq!(
+            pixel(&picture.rgba, [5, 5]),
+            if name == "standalone" { CLEAR } else { BLACK }
+        );
+    }
+    Ok(())
+}

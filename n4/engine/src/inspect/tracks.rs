@@ -174,6 +174,33 @@ impl Layer {
     }
 }
 
+pub(super) fn ncf_layers(parent: roxmltree::Node<'_, '_>, path: &mut Vec<usize>) -> Vec<Layer> {
+    parent
+        .children()
+        .filter(roxmltree::Node::is_element)
+        .enumerate()
+        .filter_map(|(index, node)| {
+            let kind = node.tag_name().name();
+            if !matches!(kind, "shape" | "group" | "sequence") {
+                return None;
+            }
+            path.push(index);
+            let mut layer = Layer::new(kind, kind, 0, None);
+            layer.authored_path = Some(path.clone());
+            layer.children = ncf_layers(node, path);
+            if kind == "sequence" {
+                layer.info.extend(
+                    ["begin", "dur", "source-start", "href"]
+                        .into_iter()
+                        .filter_map(|attr| Some(format!("{attr} {}", node.attribute(attr)?))),
+                );
+            }
+            path.pop();
+            Some(layer)
+        })
+        .collect()
+}
+
 fn component_track<T: Copy>(
     name: String,
     keys: &[Keyframe<T>],
@@ -278,6 +305,7 @@ fn graphic(
         Content::Svg { .. } => "svg",
         Content::Video(_) => "video",
         Content::Backdrop { .. } => "backdrop",
+        Content::Ncf { .. } => "scene",
     };
     let mut node = Layer::new(g.name.as_deref().unwrap_or(kind), kind, start, end);
     transform_tracks(&mut node, g);
@@ -348,7 +376,7 @@ fn graphic(
             file_name(&history.shader),
             history.frames
         )),
-        Content::Footage { history: None } => {}
+        Content::Ncf { .. } | Content::Footage { history: None } => {}
     }
     effect_children(&mut node, g);
     node.authored_path = authored_path;
@@ -605,31 +633,35 @@ mod tests {
     }
 
     #[test]
-    fn lens_mesh_and_matte_bindings_have_separate_authored_owners() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let root = dir.path();
-        std::fs::create_dir_all(root)?;
-        std::fs::write(
-            root.join("composition.timeline"),
-            "composition fps 24/1 size 128x128\n[0,60) V1 graphic\n",
-        )?;
-        std::fs::write(
-            root.join("graphic.xml"),
-            r##"<sequence camera="close" background="#ffffff">
-          <camera id="close" projection="perspective" position="0 0 3">
-            <animate attributeName="fov-y"><key frame="44" value="11.6"/></animate>
-          </camera>
-          <scene3d pixels-per-meter="20">
-            <usd id="card" source="card.usdz" prim="/Card">
-              <animate attributeName="rotation-y"><key frame="44" value="60"/></animate>
-            </usd>
-            <plane id="title" position="0 0 0"><text font="title.ttf" size="16" width="80" fill="#ffffff"><copy>AB</copy></text></plane>
-            <filter source="ink.wgsl"><matte name="hidden" object="title" occluded-by="card"/></filter>
-          </scene3d>
-        </sequence>"##,
-        )?;
-        let project = crate::AuthoringDocument::load(root, None)?.inspection()?;
-        let rows = &project.definitions["graphic"].layers;
+    fn native_lens_mesh_and_matte_bindings_have_separate_rows() -> Result<()> {
+        let camera: Camera = serde_json::from_value(json!({
+            "id": "close",
+            "projection": "perspective",
+            "position": [0, 0, 3],
+            "fov_y": [{"frame": 44, "value": 11.6}]
+        }))?;
+        let graphic: Graphic = serde_json::from_value(json!({
+            "content": {
+                "type": "scene3d",
+                "pixels_per_meter": 20,
+                "models": [{
+                    "id": "card", "source": "card.usdz", "prim": "/Card",
+                    "rotation_y": [{"frame": 44, "value": 60}]
+                }],
+                "planes": [{
+                    "id": "title", "position": [0, 0, 0],
+                    "text": {
+                        "content": {"type": "label", "font": "title.ttf", "size": 16,
+                                    "width": 80, "rgb": [255, 255, 255], "text": "AB"}
+                    }
+                }]
+            },
+            "filter": {
+                "shader": "ink.wgsl", "amount": 100,
+                "mattes": [{"name": "hidden", "object": "title", "occluded_by": "card"}]
+            }
+        }))?;
+        let rows = layers(&[graphic], &[camera]);
         let lens = rows.iter().find(|row| row.name == "close").unwrap();
         let scene = rows.iter().find(|row| row.kind == "scene3d").unwrap();
         assert_eq!(lens.authored_path, None);

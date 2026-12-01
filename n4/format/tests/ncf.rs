@@ -1,0 +1,290 @@
+use n4_format::ncf::{
+    CameraView, NcfDocument, Sample, frame_time, frames_covering, node_at, placement, scene_rate,
+    seconds,
+};
+
+#[test]
+fn camera_views_inherit_the_resolved_viewport_and_sample_in_the_scene_clock() -> anyhow::Result<()>
+{
+    let source = r#"<scene frame-rate='24' camera='wide'>
+  <camera id='wide'/>
+  <camera id='close-up' center-x='18' roll='-25'>
+    <animate attributeName='zoom' fill='freeze'>
+      <key frame='0' value='1' ease='linear'/>
+      <key frame='24' value='3'/>
+    </animate>
+  </camera>
+  <animate attributeName='camera' fill='freeze'>
+    <key frame='0' value='wide' ease='hold'/>
+    <key frame='12' value='close-up'/>
+  </animate>
+</scene>"#;
+    let document = NcfDocument::parse("cameras.nothing", source.into())?;
+    document.validate()?;
+    let xml = document.xml();
+    let scene = xml.root_element();
+    let rate = document.frame_rate()?.unwrap();
+    let camera = |frame| {
+        Sample {
+            rate: Some(&rate),
+            time: Some(&frame_time(frame, 24, 1)),
+        }
+        .camera(scene, [80.0, 60.0])
+    };
+    assert_eq!(
+        camera(11)?,
+        Some(CameraView {
+            center: [40.0, 30.0],
+            zoom: 1.0,
+            roll: 0.0,
+        })
+    );
+    assert_eq!(
+        camera(12)?,
+        Some(CameraView {
+            center: [18.0, 30.0],
+            zoom: 2.0,
+            roll: -25.0,
+        })
+    );
+    assert_eq!(camera(24)?.unwrap().zoom, 3.0);
+    Ok(())
+}
+
+#[test]
+fn camera_declarations_and_each_selection_are_validated() -> anyhow::Result<()> {
+    for (source, expected) in [
+        ("<scene><camera/></scene>", "missing required attribute id"),
+        (
+            "<scene camera='A'><camera id='A'/><camera id='A'/></scene>",
+            "duplicate camera ID",
+        ),
+        (
+            "<scene><camera id='A'/></scene>",
+            "missing scene camera selector",
+        ),
+        (
+            "<scene camera='a'><camera id='A'/></scene>",
+            "unknown camera",
+        ),
+        ("<scene camera='A'/>", "unknown camera"),
+        (
+            "<scene camera='A'><camera id='A!' /></scene>",
+            "invalid camera ID",
+        ),
+        (
+            "<scene camera='A'><camera id='A' zoom='0'/></scene>",
+            "invalid zoom",
+        ),
+        (
+            "<scene camera='A'><camera id='A' center-x='NaN'/></scene>",
+            "invalid center-x",
+        ),
+        (
+            "<scene frame-rate='24' camera='A'><camera id='A'/><animate attributeName='camera'><key frame='0' value='A' ease='hold'/><key frame='4' value='missing'/></animate></scene>",
+            "unknown camera",
+        ),
+        (
+            "<scene frame-rate='24' camera='A'><camera id='A'/><animate attributeName='camera'><key frame='0' value='A' ease='linear'/><key frame='4' value='A'/></animate></scene>",
+            "discrete camera requires hold easing",
+        ),
+        (
+            "<scene frame-rate='24' camera='A'><camera id='A'><animate attributeName='zoom'><key frame='0' value='1' ease='linear'/><key frame='4' value='-1'/></animate></camera></scene>",
+            "invalid zoom",
+        ),
+        (
+            "<scene frame-rate='24' camera='A'><camera id='A'><animate attributeName='id'><key frame='0' value='A' ease='hold'/><key frame='4' value='B'/></animate></camera></scene>",
+            "invalid animation target camera.id",
+        ),
+    ] {
+        let document = NcfDocument::parse("cameras.nothing", source.into())?;
+        let actual = format!("{:#}", document.validate().unwrap_err());
+        assert!(
+            actual.contains(expected),
+            "expected {expected:?} in {actual:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn the_canonical_rectangle_keeps_every_unedited_byte() -> anyhow::Result<()> {
+    let source = include_str!("../../../ncf/conformance/rectangle.nothing");
+    let rectangle = NcfDocument::parse("rectangle.nothing", source.into())?;
+    rectangle.validate()?;
+    assert_eq!(rectangle.viewport()?, Some([64.0, 64.0]));
+    assert_eq!(rectangle.source().as_bytes(), source.as_bytes());
+    assert_eq!(
+        rectangle
+            .edit_attributes(&[0, 0], &[("width", "40")])?
+            .source(),
+        source
+    );
+    assert_eq!(
+        rectangle
+            .edit_attributes(&[0, 0], &[("width", "44")])?
+            .source(),
+        source.replace("width='40'", "width='44'"),
+    );
+    Ok(())
+}
+
+#[test]
+fn edits_keep_opaque_namespaced_attributes_comments_and_line_endings() -> anyhow::Result<()> {
+    let source = concat!(
+        "<scene xmlns:host='urn:host' width='64' height='64'>\r\n",
+        "  <!-- <rect width='32'/> -->\r\n",
+        "  <shape label = 'A &amp; B' host:translate-x='7'>\r\n",
+        "    <rect host:width='32' width='32' height='32' />\r\n",
+        "  </shape>\r\n",
+        "  <shape><text font-family='Bound' font-size='12'>A &amp; B<!-- comment --></text></shape>\r\n",
+        "</scene>\r\n",
+    );
+    let doc = NcfDocument::parse("title.nothing", source.into())?;
+    doc.validate()?;
+    let edit = doc.edit_attributes(&[0, 0], &[("width", "42")])?;
+    let edit = edit.edit_attributes(&[0], &[("translate-x", "10")])?;
+    let edit = edit.edit_copy(&[1, 0], "C < D & E")?;
+    assert_eq!(
+        edit.source(),
+        source
+            .replace("host:width='32' width='32'", "host:width='32' width='42'")
+            .replace(
+                "host:translate-x='7'",
+                "host:translate-x='7' translate-x=\"10\""
+            )
+            .replace("A &amp; B<!--", "C &lt; D &amp; E<!--")
+    );
+    edit.validate()?;
+    Ok(())
+}
+
+#[test]
+fn unsupported_content_stays_addressable_and_reports_its_owner() -> anyhow::Result<()> {
+    let source = "<scene>\n  <future/>\n  <shape><rect width='1' height='1'/></shape>\n</scene>";
+    let doc = NcfDocument::parse("future.nothing", source.into())?;
+    let error = format!("{:#}", doc.validate().unwrap_err());
+    assert!(error.contains("future.nothing:2:3 <future>"), "{error}");
+    let edit = doc.edit_attributes(&[1, 0], &[("height", "2")])?;
+    assert_eq!(edit.source(), source.replace("height='1'", "height='2'"));
+    Ok(())
+}
+
+#[test]
+fn the_source_declares_utf8_xml_1_0() -> anyhow::Result<()> {
+    let source = "\u{feff}<?xml version='1.0' encoding='utf-8'?><scene/>";
+    let doc = NcfDocument::parse("scene.nothing", source.into())?;
+    assert_eq!(doc.source(), source);
+    for alternate in [
+        source.replace("1.0", "1.1"),
+        source.replace("utf-8", "utf-16"),
+    ] {
+        assert!(NcfDocument::parse("scene.nothing", alternate).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn text_edits_preserve_adjacent_trivia_and_decode_cdata() -> anyhow::Result<()> {
+    let source = "<scene><shape><text font-family='Bound' font-size='12'><![CDATA[A]]><!-- comment --></text></shape></scene>";
+    let doc = NcfDocument::parse("text.nothing", source.into())?;
+    let edited = doc.edit_copy(&[0, 0], "B]]>C")?;
+    assert_eq!(
+        edited.source(),
+        source.replace("<![CDATA[A]]>", "<![CDATA[B]]]]><![CDATA[>C]]>")
+    );
+    let xml = edited.xml();
+    assert_eq!(node_at(&xml, &[0, 0])?.text(), Some("B]]>C"));
+    let mixed_source = source.replace("<![CDATA[A]]>", "A<![CDATA[B]]>");
+    let mixed = NcfDocument::parse("text.nothing", mixed_source.clone())?;
+    assert_eq!(
+        mixed.edit_copy(&[0, 0], "C")?.source(),
+        mixed_source.replace("A<![CDATA[B]]>", "C")
+    );
+    Ok(())
+}
+
+#[test]
+fn exact_time_maps_nested_cuts_and_keeps_each_authored_unit() -> anyhow::Result<()> {
+    let source = r#"<scene frame-rate="30000/1001">
+  <group>
+    <sequence begin='1f' dur='1/4s' source-start='0.5s'>
+      <sequence begin='15f' dur='3f' source-start='1/48000s'/>
+    </sequence>
+    <sequence begin='1s' dur='2f' source-start='0s'/>
+  </group>
+</scene>"#;
+    let doc = NcfDocument::parse("master.nothing", source.into())?;
+    doc.validate()?;
+    let xml = doc.xml();
+    let rate = scene_rate(xml.root_element())?.unwrap();
+    let outer = placement(node_at(&xml, &[0, 0])?, &rate)?;
+    let inner = placement(node_at(&xml, &[0, 0, 0])?, &rate)?;
+    let instant = frame_time(2, 30000, 1001);
+    assert_eq!(outer.source_at(&instant), Some(seconds("16001/30000s")?));
+    assert_eq!(
+        inner.source_at(&outer.source_at(&instant).unwrap()),
+        Some(seconds("2631/80000s")?)
+    );
+    let outer_end = &outer.begin + &outer.duration;
+    assert_eq!(outer.source_at(&outer_end), None);
+    let end = doc.duration()?.unwrap();
+    assert_eq!(end, seconds("16001/15000s")?);
+    assert_eq!(frames_covering(&end, &rate)?, 32);
+    assert_eq!(
+        doc.edit_placement_time(&[0, 0], "begin", &frame_time(2, 30000, 1001))?
+            .source(),
+        source.replace("begin='1f'", "begin='2f'")
+    );
+    assert_eq!(
+        doc.edit_placement_time(&[0, 0], "source-start", &seconds("3/4s")?)?
+            .source(),
+        source.replace("source-start='0.5s'", "source-start='3/4s'")
+    );
+    assert!(
+        doc.edit_placement_time(&[0, 0], "begin", &seconds("1/48000s")?)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn animation_uses_exact_repeat_boundaries_and_releases_to_an_earlier_track() -> anyhow::Result<()> {
+    let doc = NcfDocument::parse(
+        "keys.nothing",
+        r#"
+<scene frame-rate="24">
+  <shape translate-x="2">
+    <rect width="4" height="4"/>
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="10" ease="linear"/>
+      <key frame="12" value="20"/>
+    </animate>
+    <animate attributeName="translate-x" repeatCount="2">
+      <key time="0.25s" value="100" ease="hold"/>
+      <key frame="12" value="200"/>
+    </animate>
+  </shape>
+</scene>"#
+            .into(),
+    )?;
+    doc.validate()?;
+    let tree = doc.xml();
+    let rate = doc.frame_rate()?.unwrap();
+    let shape = node_at(&tree, &[0])?;
+    let at = |t: &str| {
+        let moment = seconds(t)?;
+        Sample {
+            time: Some(&moment),
+            rate: Some(&rate),
+        }
+        .scalar(shape, "translate-x", None)
+    };
+    assert_eq!(at("-.1s")?, 2.0);
+    assert_eq!(at(".125s")?, 12.5);
+    assert_eq!(at(".25s")?, 100.0);
+    assert_eq!(at(".5s")?, 100.0);
+    assert_eq!(at(".75s")?, 20.0);
+    assert_eq!(doc.animation_end()?, Some(seconds(".75s")?));
+    Ok(())
+}

@@ -90,19 +90,31 @@ mod tests {
     #[cfg(all(n4_openusd, feature = "native-decode"))]
     #[test]
     fn changing_fps_discards_prepared_live_video_samples() -> Result<()> {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/field-unit");
-        let mut project = crate::Project::load(&root)?;
-        project.size = [384, 216];
-        project.audio.clear(); // Isolate video sampling from the six-second soundtrack.
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures");
+        let project: crate::Project = serde_json::from_value(serde_json::json!({
+            "size":[384,216], "fps":[24,1], "shots":[{
+                "duration":12, "background":{"color":[0,0,0]}, "camera":"card",
+                "cameras":[{"id":"card","projection":"perspective","position":[0.5,0.5,2],"fov_y":40}],
+                "graphics":[{"content":{"type":"scene3d","pixels_per_meter":100,"models":[{
+                    "source":"usd/seam.usda","prim":"/Card","surfaces":[{
+                        "slot":"/Print","role":"unlit","size":[64,36],"layers":[{
+                            "content":{"type":"video","source":"video/numbered.generated.mkv",
+                                "start":0,"duration":12,"size":[64,36]}
+                        }]
+                    }]
+                }]}}]
+            }]
+        }))?;
+        let mut project = project.resolved(&root)?;
         let mut engine = crate::Engine::new(project.clone())?;
-        let _ = engine.render(67)?;
+        let _ = engine.render(7)?;
         assert!(!engine.graphics.live_surfaces.entries.is_empty());
 
         project.fps = crate::project::FrameRate(30, 1);
         engine.replace_project(project.clone())?;
         assert!(engine.graphics.live_surfaces.entries.is_empty());
-        let after = engine.render(67)?;
-        assert_eq!(after.rgba, crate::Engine::new(project)?.render(67)?.rgba);
+        let after = engine.render(7)?;
+        assert_eq!(after.rgba, crate::Engine::new(project)?.render(7)?.rgba);
         Ok(())
     }
 

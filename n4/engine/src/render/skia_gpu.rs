@@ -37,7 +37,79 @@ pub(crate) type Texture = (wgpu::Texture, [i32; 2]);
 mod graphite {
     use super::{Painter, Texture};
     use anyhow::{Context as _, Result, ensure};
-    use skia_safe::{Canvas, Color, ColorType, gpu::graphite};
+    use skia_safe::gpu::graphite;
+    use skia_safe::{
+        AlphaType, Canvas, Color, ColorSpace, ColorType, Image, ImageInfo, gpu,
+        image::RequiredProperties,
+    };
+    use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+
+    const RASTER_CACHE_BYTES: usize = 32 << 20;
+    const RASTER_CACHE_ENTRIES: usize = 32;
+
+    struct UploadedImage {
+        key: (u32, bool),
+        image: Image,
+        bytes: usize,
+    }
+
+    #[derive(Default)]
+    struct RasterCache {
+        recent: VecDeque<UploadedImage>,
+        bytes: usize,
+        failed: Option<u32>,
+    }
+
+    #[derive(Clone, Default)]
+    struct RasterImages(Rc<RefCell<RasterCache>>);
+
+    impl graphite::ImageProvider for RasterImages {
+        fn find_or_create(
+            &self,
+            recorder: &graphite::BorrowedRecorder,
+            image: &Image,
+            required: RequiredProperties,
+        ) -> Option<Image> {
+            let key = (image.unique_id(), required.mipmapped);
+            {
+                let mut cache = self.0.borrow_mut();
+                if let Some(index) = cache.recent.iter().position(|entry| entry.key == key) {
+                    let entry = cache.recent.remove(index).unwrap();
+                    let image = entry.image.clone();
+                    cache.recent.push_back(entry);
+                    return Some(image);
+                }
+            }
+
+            // Graphite can call the provider recursively while replaying a picture image.
+            // Release the cache borrow before asking it to upload or replay the source.
+            let uploaded = if image.is_texture_backed() {
+                None
+            } else {
+                recorder.texture_from_image(image, required)
+            };
+            let mut cache = self.0.borrow_mut();
+            let Some(uploaded) = uploaded else {
+                cache.failed.get_or_insert(key.0);
+                return None;
+            };
+            let bytes = uploaded.texture_size();
+            if (1..=RASTER_CACHE_BYTES).contains(&bytes) {
+                while cache.recent.len() >= RASTER_CACHE_ENTRIES
+                    || cache.bytes + bytes > RASTER_CACHE_BYTES
+                {
+                    cache.bytes -= cache.recent.pop_front().unwrap().bytes;
+                }
+                cache.recent.push_back(UploadedImage {
+                    key,
+                    bytes,
+                    image: uploaded.clone(),
+                });
+                cache.bytes += bytes;
+            }
+            Some(uploaded)
+        }
+    }
 
     /// Skia's Graphite renderer on the compositor's device and queue. Its submissions precede
     /// the compositor's own, so a painted texture is complete before a pass samples it.
@@ -45,9 +117,14 @@ mod graphite {
         device: wgpu::Device,
         context: graphite::Context,
         recorder: graphite::Recorder,
+        raster_images: RasterImages,
     }
 
     impl SkiaGpu {
+        pub(crate) fn clear_image_cache(&mut self) {
+            *self.raster_images.0.borrow_mut() = RasterCache::default();
+        }
+
         /// `N4_SKIA_GPU=0` keeps a build that has this painter on the CPU reference.
         pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Option<Self>> {
             if std::env::var_os("N4_SKIA_GPU").is_some_and(|v| v == "0") {
@@ -55,32 +132,70 @@ mod graphite {
             }
             let mut context = graphite::wgpu::context_factory::make_wgpu(device, queue, None)
                 .context("Skia cannot draw on this wgpu device")?;
+            let raster_images = RasterImages::default();
+            let mut options = graphite::RecorderOptions::new();
+            options.set_image_provider(raster_images.clone());
             let recorder = context
-                .make_recorder(None)
+                .make_recorder(Some(&options))
                 .context("create Skia recorder")?;
             Ok(Some(Self {
                 device: device.clone(),
                 context,
                 recorder,
+                raster_images,
             }))
         }
-    }
 
-    impl Painter for SkiaGpu {
-        type Picture = Texture;
-        fn paint(
+        /// Draw in encoded sRGB, matching the color space of the CPU artwork raster.
+        pub(crate) fn paint_srgb(
             &mut self,
             size: [u32; 2],
             origin: [i32; 2],
             draw: impl FnOnce(&Canvas) -> Result<()>,
         ) -> Result<Texture> {
-            let limit = self.device.limits().max_texture_dimension_2d;
-            ensure!(
-                size.iter().all(|&n| n > 0 && n <= limit),
-                "drawing {} × {} exceeds the supported range 1..={limit}",
-                size[0],
-                size[1]
+            self.paint_in(size, origin, Some(ColorSpace::new_srgb()), draw)
+        }
+
+        /// Keep a finished, color-managed image on this Graphite context for later draws.
+        pub(crate) fn paint_image_srgb(
+            &mut self,
+            size: [u32; 2],
+            draw: impl FnOnce(&Canvas) -> Result<()>,
+        ) -> Result<Image> {
+            self.validate_size(size)?;
+            let info = ImageInfo::new(
+                (size[0] as i32, size[1] as i32),
+                ColorType::RGBA8888,
+                AlphaType::Premul,
+                ColorSpace::new_srgb(),
             );
+            let painted = (|| {
+                let mut surface = graphite::surfaces::render_target(
+                    &mut self.recorder,
+                    &info,
+                    gpu::Mipmapped::No,
+                    None,
+                    Some("prepared NCF artwork"),
+                )
+                .context("create Skia artwork surface")?;
+                let canvas = surface.canvas();
+                canvas.clear(Color::TRANSPARENT);
+                draw(canvas)?;
+                // This image shares the surface's backing. Dropping the surface freezes its
+                // contents and adds its pending work to the recorder before we snap it.
+                graphite::surfaces::as_image(&surface).context("create Skia artwork image")
+            })();
+            self.submit(painted)
+        }
+
+        fn paint_in(
+            &mut self,
+            size: [u32; 2],
+            origin: [i32; 2],
+            color_space: Option<ColorSpace>,
+            draw: impl FnOnce(&Canvas) -> Result<()>,
+        ) -> Result<Texture> {
+            self.validate_size(size)?;
             let texture = self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("compositor input drawn by Skia"),
                 size: wgpu::Extent3d {
@@ -98,26 +213,72 @@ mod graphite {
                     | wgpu::TextureUsages::COPY_DST,
                 view_formats: &[],
             });
-            let mut surface = graphite::wgpu::surfaces::wrap_texture(
-                &mut self.recorder,
-                &texture,
-                ColorType::RGBA8888,
-                None,
-                None,
-            )
-            .context("wrap compositor texture for Skia")?;
-            let canvas = surface.canvas();
-            canvas.clear(Color::TRANSPARENT);
-            canvas.translate((-(origin[0] as f32), -(origin[1] as f32)));
-            let drawn = draw(canvas);
-            // Snap also after a failed drawing, so the recorder holds nothing of it.
-            let mut recording = self.recorder.snap().context("record Skia drawing")?;
-            drawn?;
-            self.context
-                .insert_recording(&graphite::InsertRecordingInfo::new(&mut recording));
-            ensure!(self.context.submit(None), "submit Skia drawing");
-            self.context.check_async_work_completion();
+            let painted = (|| {
+                let mut surface = graphite::wgpu::surfaces::wrap_texture(
+                    &mut self.recorder,
+                    &texture,
+                    ColorType::RGBA8888,
+                    color_space,
+                    None,
+                )
+                .context("wrap compositor texture for Skia")?;
+                let canvas = surface.canvas();
+                canvas.clear(Color::TRANSPARENT);
+                canvas.translate((-(origin[0] as f32), -(origin[1] as f32)));
+                draw(canvas)
+            })();
+            self.submit(painted)?;
             Ok((texture, origin))
+        }
+
+        fn validate_size(&self, size: [u32; 2]) -> Result<()> {
+            let limit = self.device.limits().max_texture_dimension_2d;
+            ensure!(
+                size.iter().all(|&n| n > 0 && n <= limit),
+                "drawing {} × {} exceeds the supported range 1..={limit}",
+                size[0],
+                size[1]
+            );
+            Ok(())
+        }
+
+        fn submit<T>(&mut self, painted: Result<T>) -> Result<T> {
+            // Discard any partial recording on failure before the recorder is reused.
+            let recording = self.recorder.snap();
+            let result = (|| {
+                let picture = painted?;
+                if let Some(id) = self.raster_images.0.borrow().failed {
+                    anyhow::bail!("upload image {id} for Skia drawing");
+                }
+                let mut recording = recording.context("record Skia drawing")?;
+                let status = self
+                    .context
+                    .insert_recording(&graphite::InsertRecordingInfo::new(&mut recording));
+                ensure!(
+                    status == graphite::InsertStatus::Success,
+                    "insert Skia drawing: {status:?}"
+                );
+                ensure!(self.context.submit(None), "submit Skia drawing");
+                self.context.check_async_work_completion();
+                Ok(picture)
+            })();
+            if result.is_err() {
+                // The cache may refer to textures that the discarded recording never filled.
+                self.raster_images.0.take();
+            }
+            result
+        }
+    }
+
+    impl Painter for SkiaGpu {
+        type Picture = Texture;
+        fn paint(
+            &mut self,
+            size: [u32; 2],
+            origin: [i32; 2],
+            draw: impl FnOnce(&Canvas) -> Result<()>,
+        ) -> Result<Texture> {
+            self.paint_in(size, origin, None, draw)
         }
     }
 }
@@ -131,8 +292,29 @@ pub(crate) enum SkiaGpu {}
 
 #[cfg(not(feature = "skia-gpu"))]
 impl SkiaGpu {
+    pub(crate) fn clear_image_cache(&mut self) {
+        match *self {}
+    }
+
     pub(crate) fn new(_: &wgpu::Device, _: &wgpu::Queue) -> Result<Option<Self>> {
         Ok(None)
+    }
+
+    pub(crate) fn paint_srgb(
+        &mut self,
+        _: [u32; 2],
+        _: [i32; 2],
+        _: impl FnOnce(&Canvas) -> Result<()>,
+    ) -> Result<Texture> {
+        match *self {}
+    }
+
+    pub(crate) fn paint_image_srgb(
+        &mut self,
+        _: [u32; 2],
+        _: impl FnOnce(&Canvas) -> Result<()>,
+    ) -> Result<skia_safe::Image> {
+        match *self {}
     }
 }
 

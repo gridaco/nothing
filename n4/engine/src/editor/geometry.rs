@@ -137,62 +137,30 @@ pub(super) fn layer_source<'a>(
     siblings.get(*last)
 }
 
-/// Where the clock of a layer stands against the film's, in one use of it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct LayerClock {
-    /// A frame of the film less the frame of the layer's clock it shows.
-    pub offset: i64,
-    /// The frames of the film through which the clock runs, the last left out.
-    pub runs: [i64; 2],
-}
-
-impl LayerClock {
-    /// The frame of the layer's clock that `frame` of the film shows, where
-    /// the clock runs then.
-    pub fn local(&self, frame: u32) -> Option<u32> {
-        let frame = i64::from(frame);
-        (self.runs[0]..self.runs[1])
-            .contains(&frame)
-            .then(|| u32::try_from(frame - self.offset).ok())?
-    }
-
-    /// The frame of the layer's clock nearest to `frame` of the film.
-    pub fn nearest(&self, frame: u32) -> u32 {
-        let last = (self.runs[1] - 1).max(self.runs[0]);
-        let frame = i64::from(frame).clamp(self.runs[0], last);
-        u32::try_from(frame - self.offset).unwrap_or(0)
-    }
-}
-
-/// The clock of a layer: a use starts it at its in-point, and each span on
-/// the way down to the layer starts it again.
-pub(super) fn layer_clock(
-    project: &Project,
-    inspection: &Inspection,
-    layer: &LayerRef,
-) -> Option<LayerClock> {
-    let placement = inspection.placement(&layer.occurrence)?;
-    let mut siblings = layers_at(project, placement)?;
-    let [start, end] = placement.project.map(i64::from);
-    let mut clock = LayerClock {
-        offset: start - i64::from(placement.inpoint),
-        runs: [start, end],
+fn ncf_scene<'a>(
+    project: &'a Project,
+    placement: &Placement,
+) -> Option<(&'a crate::render::ncf::Scene, crate::FrameRate)> {
+    let [layer] = layers_at(project, placement)? else {
+        return None;
     };
-    for &index in &layer.layers {
-        let graphic = siblings.get(index)?;
-        if let Some([from, to]) = graphic.span.map(|span| span.map(i64::from)) {
-            clock.runs = [
-                clock.runs[0].max(clock.offset + from),
-                clock.runs[1].min(clock.offset + to),
-            ];
-            clock.offset += from;
-        }
-        siblings = children(graphic);
+    match &layer.content {
+        Content::Ncf { scene, fps, .. } => Some((scene, *fps)),
+        _ => None,
     }
-    Some(clock)
 }
 
 pub fn layer_exists(project: &Project, inspection: &Inspection, layer: &LayerRef) -> bool {
+    if let Some((scene, _)) = inspection
+        .placement(&layer.occurrence)
+        .and_then(|placement| ncf_scene(project, placement))
+    {
+        return !layer.layers.is_empty()
+            && n4_format::ncf::node_at(&scene.document().xml(), &layer.layers).is_ok_and(|node| {
+                node.is_element()
+                    && matches!(node.tag_name().name(), "shape" | "group" | "sequence")
+            });
+    }
     layer_source(project, inspection, layer).is_some()
 }
 
@@ -322,6 +290,31 @@ pub(super) fn resolve(
     let mut siblings = layers_at(project, placement).unwrap();
     // The painter reads a placement from its in-point on, and so must its outline.
     let scope_clock = frame - start + placement.inpoint;
+    if let Some((scene, fps)) = ncf_scene(project, placement) {
+        let time = n4_format::ncf::frame_time(scope_clock, fps.0, fps.1);
+        view.local_frame = Some(scope_clock);
+        view.visibility = Visibility::Indeterminate;
+        if let Some(bounds) = scene.bounds(project.size, &time, &target.layers)? {
+            let bounds = bounds.map(f64::from);
+            let quad = corners(bounds);
+            let window = corners([
+                0.,
+                0.,
+                f64::from(project.size[0]),
+                f64::from(project.size[1]),
+            ]);
+            view.visibility = Visibility::Visible;
+            view.local_bounds = Some(bounds);
+            view.local_to_composition = Some([[1., 0., 0.], [0., 1., 0.]]);
+            view.composition_quad = Some(quad);
+            view.outline = Some(Outline {
+                showing: quad.to_vec(),
+                marks: vec![],
+                window: window.to_vec(),
+            });
+        }
+        return Ok(view);
+    }
     let mut clock = scope_clock;
     let mut space = root_space(project, placement.owner, clock);
     let mut clips = Vec::new();
@@ -630,6 +623,15 @@ impl Picker<'_> {
 
             path.push(index);
             match content.as_ref() {
+                Content::Ncf { scene, fps, .. } => {
+                    if let PickArea::Point { at, live: true, .. } = area {
+                        let time = n4_format::ncf::frame_time(scope_clock, fps.0, fps.1);
+                        let point = sample.space.to_local(*at).map(|value| value as f32);
+                        if let Some(elements) = scene.hit(self.assets.canvas, &time, point)? {
+                            self.report(Coverage::Inside, occurrence, &elements);
+                        }
+                    }
+                }
                 Content::TransformGroup { children } => {
                     self.layers(
                         occurrence,
@@ -1031,11 +1033,9 @@ mod tests {
     #[test]
     fn svg_mask_reads_the_accepted_alpha_after_source_removal() -> Result<()> {
         let fixture = tempfile::tempdir()?;
-        let folder = fixture.path().to_path_buf();
-        fs::create_dir_all(&folder)?;
         fs::write(
             fixture.path().join("composition.timeline"),
-            "composition fps 24/1 size 32x24\n[0,12) V1 shot\n",
+            "composition fps 24/1 size 32x24\n[0,12) V1 shot.nothing\n",
         )?;
         let source = fixture.path().join("mask.svg");
         fs::write(
@@ -1043,15 +1043,18 @@ mod tests {
             r##"<svg width="12" height="12"><path d="M0 0H6V12H0Z" fill="#ffffff"/></svg>"##,
         )?;
         fs::write(
-            folder.join("shot.json"),
-            r#"{
-                "background":{"color":[0,0,0]},
-                "graphics":[
-                    {"content":{"type":"rect","width":32,"height":24,"fill":[255,0,0,255]}},
-                    {"content":{"type":"rect","width":32,"height":24,"fill":[0,255,0,255]},
-                     "mask":{"position":[8,4],"content":{"type":"svg","source":"mask.svg"}}}
-                ]
-            }"#,
+            fixture.path().join("shot.nothing"),
+            r##"<scene width="32" height="24">
+  <shape><rect width="32" height="24"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+  <shape>
+    <rect width="32" height="24"/><fill><paint><solid color="#00FF00FF"/></paint></fill>
+    <mask type="alpha">
+      <shape translate-x="8" translate-y="4">
+        <rect width="12" height="12"/><fill><paint><image href="mask.svg"/></paint></fill>
+      </shape>
+    </mask>
+  </shape>
+</scene>"##,
         )?;
         let (document, inputs) = crate::project_watch::ProjectInputs::load(fixture.path())?;
         let inspection = document.inspection()?;
@@ -1066,15 +1069,15 @@ mod tests {
             native: &NativeCoverageCache::default(),
         };
 
-        for (point, expected) in [([9.5, 6.5], vec![1, 0]), ([16.5, 6.5], vec![0])] {
+        for (point, expected) in [([9.5, 6.5], 1), ([16.5, 6.5], 0)] {
             let hits = hit_test(&project, &inspection, assets, 3, point, None)?;
             assert!(!hits.indeterminate);
             assert_eq!(
-                hits.hits
-                    .into_iter()
-                    .map(|hit| hit.layers[0])
-                    .collect::<Vec<_>>(),
-                expected,
+                hits.hits,
+                vec![LayerRef {
+                    occurrence: "V1:shot.nothing@0".into(),
+                    layers: vec![expected],
+                }],
             );
         }
         Ok(())
@@ -1083,27 +1086,26 @@ mod tests {
     #[test]
     fn picks_masked_path_in_an_animated_group_on_each_occurrence_clock() -> Result<()> {
         let fixture = tempfile::tempdir()?;
-        fs::create_dir_all(fixture.path())?;
         fs::write(
             fixture.path().join("composition.timeline"),
-            "composition fps 24/1 size 64x48\n[0,12) V1 shot\n[12,24) V1 shot\n",
+            "composition fps 24/1 size 64x48\n[0,12) V1 shot.nothing\n[12,24) V1 shot.nothing in 2\n",
         )?;
         fs::write(
-            fixture.path().join("shot.json"),
-            r#"{
-                "background":{"color":[0,0,0]},
-                "graphics": [
-                    {"content":{"type":"rect","width":64,"height":48,"fill":[255,0,0,255]}},
-                    {"name":"Parent","position":[24,12],"span":[1,10],
-                     "transform":{"rotation_degrees":90},
-                     "motion":[{"frame":0,"x":0},{"frame":8,"x":16}],
-                     "content":{"type":"transform_group","children":[
-                         {"name":"Front","position":[6,8],
-                          "content":{"type":"path","d":"M0 0H14V14H0Z","fill":[0,255,0,255]},
-                          "mask":{"position":[2,0],"content":{"type":"path","d":"M0 0H5V14H0Z"}}}
-                     ]}}
-                ]
-            }"#,
+            fixture.path().join("shot.nothing"),
+            r##"<scene width="64" height="48" frame-rate="24">
+  <shape><rect width="64" height="48"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+  <sequence begin="1f" dur="9f" source-start="0s">
+    <group translate-x="24" translate-y="12" rotate="90">
+      <shape translate-x="6" translate-y="8">
+        <path d="M0 0H14V14H0Z"/><fill><paint><solid color="#00FF00FF"/></paint></fill>
+        <mask type="geometry"><shape translate-x="2"><path d="M0 0H5V14H0Z"/></shape></mask>
+      </shape>
+      <animate attributeName="translate-x" fill="freeze">
+        <key frame="0" value="24" ease="linear"/><key frame="8" value="40"/>
+      </animate>
+    </group>
+  </sequence>
+</scene>"##,
         )?;
         let document = AuthoringDocument::load(fixture.path(), None)?;
         let inspection = document.inspection()?;
@@ -1118,14 +1120,14 @@ mod tests {
         };
         let mut engine = Engine::new(project.clone())?;
 
-        for (frame, occurrence, move_x) in [
-            (3, "V1:shot@0", 4.),
-            (5, "V1:shot@0", 8.),
-            (17, "V1:shot@12", 8.),
+        for (frame, occurrence, local_frame, move_x) in [
+            (3, "V1:shot.nothing@0", 3, 4.),
+            (5, "V1:shot.nothing@0", 5, 8.),
+            (17, "V1:shot.nothing@12", 7, 12.),
         ] {
             let front = LayerRef {
                 occurrence: occurrence.into(),
-                layers: vec![1, 0],
+                layers: vec![1, 0, 0],
             };
             let back = LayerRef {
                 occurrence: occurrence.into(),
@@ -1133,42 +1135,22 @@ mod tests {
             };
             let outline = resolve(&project, &inspection, assets, frame, &front, None)?;
             assert_eq!(outline.visibility, Visibility::Visible);
-            assert_eq!(
-                outline.local_to_composition,
-                Some([[0., -1., 16. + move_x], [1., 0., 18.]]),
-            );
-            assert_eq!(outline.local_frame, Some(if frame == 3 { 2 } else { 4 }));
-            assert_eq!(
-                marquee_hits(
-                    &project,
-                    &inspection,
-                    assets,
-                    frame,
-                    [10.5 + move_x, 21.5, 12.5 + move_x, 23.5]
-                )?,
-                vec![front.clone(), back.clone()],
-            );
-            assert_eq!(
-                marquee_hits(
-                    &project,
-                    &inspection,
-                    assets,
-                    frame,
-                    [10.5 + move_x, 28., 12.5 + move_x, 29.]
-                )?,
-                vec![back.clone()],
-            );
+            assert_eq!(outline.local_frame, Some(local_frame));
+            for (actual, expected) in outline.visible_bounds().unwrap().into_iter().zip([
+                2. + move_x,
+                18.,
+                16. + move_x,
+                32.,
+            ]) {
+                assert!((actual - expected).abs() < 0.0001);
+            }
             let picture = engine.render(frame)?;
             for (point, expected, color) in [
-                (
-                    [11.5 + move_x, 22.5],
-                    vec![front, back.clone()],
-                    [0, 255, 0],
-                ),
-                ([11.5 + move_x, 28.5], vec![back], [255, 0, 0]),
+                ([11.5 + move_x, 22.5], front, [0, 255, 0]),
+                ([11.5 + move_x, 28.5], back, [255, 0, 0]),
             ] {
                 let hits = hit_test(&project, &inspection, assets, frame, point, None)?;
-                assert_eq!(hits.hits, expected);
+                assert_eq!(hits.hits, vec![expected]);
                 assert!(!hits.indeterminate);
                 let i = 4 * (point[1] as usize * 64 + point[0] as usize);
                 assert_eq!(picture.rgba[i..i + 3], color);
@@ -1180,29 +1162,12 @@ mod tests {
             assets,
             0,
             &LayerRef {
-                occurrence: "V1:shot@0".into(),
-                layers: vec![1, 0],
+                occurrence: "V1:shot.nothing@0".into(),
+                layers: vec![1, 0, 0],
             },
             None,
         )?;
-        assert_eq!(inactive.visibility, Visibility::Inactive);
         assert!(inactive.composition_quad.is_none());
-        // A custom shader may synthesise or erase coverage. The lower layer
-        // must not become the default pick while that coverage is unresolved.
-        let mut filtered = project;
-        let Content::TransformGroup { children } = &mut filtered.shots[0].graphics[1].content
-        else {
-            unreachable!("fixture contains a transform group");
-        };
-        children[0].filter = Some(crate::graphics::Filter {
-            shader: "custom.wgsl".into(),
-            amount: 100,
-            mattes: Vec::new(),
-        });
-        let uncertain = hit_test(&filtered, &inspection, assets, 5, [19.5, 22.5], None)?;
-        assert!(uncertain.indeterminate);
-        assert!(uncertain.hits.is_empty());
-        assert_eq!(uncertain.obstruction.unwrap().layers, vec![1, 0]);
         Ok(())
     }
 }

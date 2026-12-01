@@ -1,6 +1,0 @@
-composition fps 24/1 size 1920x1080
-[0,264) V1 plan
-  [0,24) CAM mount
-  [24,78) CAM survey
-  [78,156) CAM streets
-  [156,264) CAM newtown

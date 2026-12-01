@@ -1,6 +1,5 @@
 # A placement names a relative asset and can retain both kinds of hash.
 composition fps 30000/1001 size 960x540 # settings
 track A1 off # alternate mix
-[0,48) V1 opening
-  [0,48) CAM wide
+[0,48) V1 opening.nothing
 [4,40) A1 "assets/score #2.wav" in 12 # later cue

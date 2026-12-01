@@ -50,7 +50,7 @@ The engine's path tracer sits behind [`render/path_trace.rs`](../../engine/src/r
 
 ## Evidence
 
-One machine: Apple M4 Pro, macOS 26.6, 1080p, Cycles on Metal. [Receipt](../../adapters/cycles/verification/macos-arm64.json) · [Script](../../adapters/cycles/tools/qualify.py)
+One machine: Apple M4 Pro, macOS 26.6, 1080p, Cycles on Metal. [Receipt](../../adapters/cycles/verification/macos-arm64.json) · Script (`b95c2ded:n4/adapters/cycles/tools/qualify.py`)
 
 | Check | Result |
 | --- | --- |
@@ -66,7 +66,7 @@ One machine: Apple M4 Pro, macOS 26.6, 1080p, Cycles on Metal. [Receipt](../../a
 
 The receipt backs the table above. The other figures in this document (the Blender comparison, the Draft's match on matte surfaces, the 51-frame repeat, held-frame noise, memory and first-start time) were measured once in a standalone study with this bridge on the same machine; nothing tracked reproduces them yet.
 
-In that study the bridge rendered this shot from the importer's data and was compared with Blender 5.3's own Cycles reading the same USD and light rig: mean difference 0.83 of 255 at 4096 samples, brightness within 1.4%. Engine tests cover the Draft count, single tracing, the edits above on a small frame, export, and the transport's Draft-then-Final. [`tests/path_trace.rs`](../../engine/tests/path_trace.rs) · [Bridge tests](../../adapters/cycles/tests/bridge.rs)
+In that study the bridge rendered this shot from the importer's data and was compared with Blender 5.3's own Cycles reading the same USD and light rig: mean difference 0.83 of 255 at 4096 samples, brightness within 1.4%. Engine tests cover the Draft count, single tracing, the edits above on a small frame, export, and the transport's Draft-then-Final. `tests/path_trace.rs` (`b95c2ded:n4/engine/tests/path_trace.rs`) · [Bridge tests](../../adapters/cycles/tests/bridge.rs)
 
 ## Limits
 

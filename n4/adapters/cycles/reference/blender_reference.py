@@ -4,7 +4,7 @@ Blender reads the same USD file with its own importer, and this script reads the
 artwork frames and light rig as the harness. Nothing here is linked into the product.
 
   Blender -b --factory-startup --python reference/blender_reference.py -- \
-      --shot shots/field-unit-reflection/shot.json --out out/reference --frames 0 51 --samples 256
+      --shot path/to/shot.json --out out/reference --frames 0 51 --samples 256
 """
 import argparse, json, math, sys, time
 from pathlib import Path

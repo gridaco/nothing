@@ -17,7 +17,10 @@ use effect_layout::EffectLayout;
 use source_effects::{PreparedSource, SourceFeatures};
 
 use super::affine::{LayerSpace, SampledTransform, Transform};
+use super::ncf::Scene as NcfScene;
+use super::skia_gpu::{SkiaGpu, Texture as ArtworkTexture};
 use super::{LayerSample, sample_layer, sample_mask};
+use crate::FrameRate;
 use crate::graphics::{
     self, Blend, Content, Exposure, Graphic, ObjectMatte, PaintCache, PaintStats, SampleTime,
     SampledGrade, SourceEffect,
@@ -28,7 +31,7 @@ use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
     path::Path,
-    sync::{Arc, mpsc},
+    sync::{Arc, Weak, mpsc},
     time::Duration,
 };
 use wgpu::util::DeviceExt;
@@ -77,6 +80,8 @@ pub(crate) struct Gpu {
     multiply_snapshot: RefCell<Option<wgpu::Texture>>,
     shadow_tint: wgpu::RenderPipeline,
     source_blurs: RefCell<source_blur::Cache>,
+    ncf_reader: RefCell<crate::media::VideoReader>,
+    ncf_pictures: RefCell<NcfPictures>,
     spatial: RefCell<Option<spatial::SpatialPass>>,
     /// Present only in a build with the `skia-gpu` feature, unless switched off at run time.
     skia: Option<RefCell<super::skia_gpu::SkiaGpu>>,
@@ -85,6 +90,107 @@ pub(crate) struct Gpu {
 const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const IDENTITY_EFFECT: &str =
     "fn effect(p: vec2<i32>, color: vec4<f32>, amount: f32) -> vec4<f32> { return color; }";
+
+const NCF_PICTURE_CACHE_BYTES: usize = 64 << 20;
+const NCF_PICTURE_CACHE_ENTRIES: usize = 64;
+
+#[derive(Default)]
+struct NcfPictures {
+    entries: VecDeque<CachedNcfPicture>,
+    bytes: usize,
+}
+
+struct CachedNcfPicture {
+    scene: Weak<NcfScene>,
+    viewport: [u32; 2],
+    standalone: bool,
+    picture: NcfPicture,
+    bytes: usize,
+}
+
+#[derive(Clone)]
+enum NcfPicture {
+    Still(ArtworkTexture),
+    Prefix(skia_safe::Image),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NcfPictureKind {
+    Still,
+    Prefix,
+}
+
+impl NcfPicture {
+    fn kind(&self) -> NcfPictureKind {
+        match self {
+            Self::Still(_) => NcfPictureKind::Still,
+            Self::Prefix(_) => NcfPictureKind::Prefix,
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Still((texture, _)) => texture.width() as usize * texture.height() as usize * 4,
+            Self::Prefix(image) => image.image_info().compute_min_byte_size(),
+        }
+    }
+}
+
+impl NcfPictures {
+    fn get(
+        &mut self,
+        scene: &Arc<NcfScene>,
+        viewport: [u32; 2],
+        standalone: bool,
+        kind: NcfPictureKind,
+    ) -> Option<NcfPicture> {
+        let scene = Arc::downgrade(scene);
+        let index = self.entries.iter().position(|entry| {
+            entry.scene.ptr_eq(&scene)
+                && entry.viewport == viewport
+                && entry.standalone == standalone
+                && entry.picture.kind() == kind
+        })?;
+        let entry = self.entries.remove(index).expect("located NCF picture");
+        let picture = entry.picture.clone();
+        self.entries.push_back(entry);
+        Some(picture)
+    }
+
+    fn retain_live(&mut self) {
+        // Keep the pixels tied to their accepted scene without retaining the
+        // authored scene and its resources on behalf of the compositor.
+        self.entries.retain(|entry| entry.scene.strong_count() > 0);
+        self.bytes = self.entries.iter().map(|entry| entry.bytes).sum();
+    }
+
+    fn insert(
+        &mut self,
+        scene: &Arc<NcfScene>,
+        viewport: [u32; 2],
+        standalone: bool,
+        picture: NcfPicture,
+    ) {
+        let bytes = picture.bytes();
+        if bytes > NCF_PICTURE_CACHE_BYTES {
+            return;
+        }
+        while self.bytes + bytes > NCF_PICTURE_CACHE_BYTES
+            || self.entries.len() >= NCF_PICTURE_CACHE_ENTRIES
+        {
+            let evicted = self.entries.pop_front().expect("occupied NCF cache");
+            self.bytes -= evicted.bytes;
+        }
+        self.entries.push_back(CachedNcfPicture {
+            scene: Arc::downgrade(scene),
+            viewport,
+            standalone,
+            picture,
+            bytes,
+        });
+        self.bytes += bytes;
+    }
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ShaderKind {
@@ -184,6 +290,8 @@ impl Gpu {
             shadow_tint,
             spatial: Default::default(),
             source_blurs: RefCell::default(),
+            ncf_reader: RefCell::default(),
+            ncf_pictures: RefCell::default(),
             exposure_pipeline,
             adapter_name,
             device,
@@ -193,6 +301,14 @@ impl Gpu {
             sampled_scratch: RefCell::new(None),
             multiply_snapshot: RefCell::new(None),
         })
+    }
+
+    pub(crate) fn clear_ncf_caches(&mut self) {
+        *self.ncf_reader.get_mut() = Default::default();
+        *self.ncf_pictures.get_mut() = Default::default();
+        if let Some(skia) = self.skia.as_mut() {
+            skia.get_mut().clear_image_cache();
+        }
     }
 
     fn make_pipeline(
@@ -642,7 +758,11 @@ impl Gpu {
             | wgpu::TextureUsages::COPY_SRC
             | wgpu::TextureUsages::TEXTURE_BINDING;
         let mut commands = self.device.create_command_encoder(&Default::default());
-        let immutable_plate = matches!(primary, PrimaryPicture::Background(_));
+        let immutable_plate = matches!(
+            primary,
+            PrimaryPicture::Background(_) | PrimaryPicture::Transparent
+        );
+        let standalone_alpha = matches!(primary, PrimaryPicture::Transparent);
         let video_frame = match primary {
             PrimaryPicture::Decoded(frame) | PrimaryPicture::DecodedHistory(frame, _) => {
                 Some(frame)
@@ -662,6 +782,18 @@ impl Gpu {
             }
             PrimaryPicture::Background(material) => {
                 self.background_texture([width, height], material)?
+            }
+            PrimaryPicture::Transparent => {
+                let plate = self.render_texture(
+                    "transparent NCF plate",
+                    wgpu::Extent3d {
+                        width,
+                        height,
+                        depth_or_array_layers: 1,
+                    },
+                );
+                Self::clear(&mut commands, &plate, wgpu::Color::TRANSPARENT);
+                plate
             }
         };
         let history = match primary {
@@ -766,6 +898,16 @@ impl Gpu {
             history_uploads: history.as_ref().map_or(0, |window| window.uploads),
             ..Default::default()
         };
+        let mut ncf_sources = Vec::new();
+        for &(layers, _) in &scopes {
+            for layer in layers {
+                if let Content::Ncf { scene, .. } = &layer.content {
+                    scene.media_profiles(&mut ncf_sources);
+                }
+            }
+        }
+        self.ncf_reader.borrow_mut().begin_frame(ncf_sources);
+        self.ncf_pictures.borrow_mut().retain_live();
         for index in 0..count {
             let shot_time = SampleTime::at(
                 scopes.first().map_or(0, |(_, local)| *local),
@@ -891,7 +1033,10 @@ impl Gpu {
             pass.draw(0..3, 0..1);
         }
         let began = std::time::Instant::now();
-        let pixels = self.readback(commands, &target)?;
+        let mut pixels = self.readback(commands, &target)?;
+        if standalone_alpha {
+            straight_srgb(&mut pixels);
+        }
         stats.submit_and_readback_us = began.elapsed().as_micros() as u64;
         Ok((pixels, stats))
     }
@@ -1292,6 +1437,37 @@ pub(crate) enum PrimaryPicture<'a> {
     Decoded(&'a DecodedFrame),
     DecodedHistory(&'a DecodedFrame, &'a [Option<Arc<Vec<u8>>>]),
     Background(&'a crate::project::Background),
+    Transparent,
+}
+
+/// The compositor stores associated linear channels in an sRGB attachment.
+/// Standalone scenes deliver unassociated RGBA to PNG and host consumers.
+fn straight_srgb(rgba: &mut [u8]) {
+    for [r, g, b, a] in rgba.as_chunks_mut::<4>().0 {
+        if *a == u8::MAX {
+            continue;
+        }
+        if *a == 0 {
+            [r, g, b].into_iter().for_each(|value| *value = 0);
+            continue;
+        }
+        let alpha = f32::from(*a) / 255.;
+        for value in [r, g, b] {
+            let encoded = f32::from(*value) / 255.;
+            let linear = if encoded <= 0.04045 {
+                encoded / 12.92
+            } else {
+                ((encoded + 0.055) / 1.055).powf(2.4)
+            };
+            let linear = (linear / alpha).min(1.);
+            let encoded = if linear <= 0.0031308 {
+                12.92 * linear
+            } else {
+                1.055 * linear.powf(1. / 2.4) - 0.055
+            };
+            *value = (255. * encoded).round() as u8;
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -1608,6 +1784,102 @@ struct ScenePainter<'a> {
 }
 
 impl ScenePainter<'_> {
+    fn ncf_prefix(
+        &mut self,
+        skia: &mut SkiaGpu,
+        scene: &Arc<NcfScene>,
+        viewport: [u32; 2],
+        standalone: bool,
+    ) -> Result<Option<skia_safe::Image>> {
+        if !scene.has_static_prefix() {
+            return Ok(None);
+        }
+        if let Some(NcfPicture::Prefix(image)) = self.gpu.ncf_pictures.borrow_mut().get(
+            scene,
+            viewport,
+            standalone,
+            NcfPictureKind::Prefix,
+        ) {
+            self.stats.raster_hits += 1;
+            return Ok(Some(image));
+        }
+        let image = scene.paint_prefix_on(skia, viewport, standalone, &self.gpu.ncf_reader)?;
+        if let Some(image) = &image {
+            self.gpu.ncf_pictures.borrow_mut().insert(
+                scene,
+                viewport,
+                standalone,
+                NcfPicture::Prefix(image.clone()),
+            );
+        }
+        Ok(image)
+    }
+
+    fn ncf_texture(
+        &mut self,
+        scene: &Arc<NcfScene>,
+        viewport: [u32; 2],
+        frame: u32,
+        fps: FrameRate,
+        standalone: bool,
+    ) -> Result<ArtworkTexture> {
+        let still = scene.is_still();
+        if still
+            && let Some(NcfPicture::Still(art)) = self.gpu.ncf_pictures.borrow_mut().get(
+                scene,
+                viewport,
+                standalone,
+                NcfPictureKind::Still,
+            )
+        {
+            self.stats.raster_hits += 1;
+            return Ok(art);
+        }
+        let time = self.time.with_frame(frame);
+        let gpu = self.gpu;
+        let reader = &gpu.ncf_reader;
+        let art = if let Some(skia) = &gpu.skia {
+            let mut skia = skia.borrow_mut();
+            let prefix = if still {
+                None
+            } else {
+                self.ncf_prefix(&mut skia, scene, viewport, standalone)?
+            };
+            let art = scene.paint_frame_on(
+                &mut skia,
+                viewport,
+                time,
+                fps,
+                standalone,
+                reader,
+                prefix.as_ref(),
+            )?;
+            self.stats.ncf_gpu_paints += 1;
+            art
+        } else {
+            let raster = scene.paint_frame(viewport, time, fps, standalone, reader)?;
+            let texture = self.gpu.upload(
+                raster.size[0],
+                raster.size[1],
+                &raster.rgba,
+                wgpu::TextureFormat::Rgba8Unorm,
+                wgpu::TextureUsages::TEXTURE_BINDING,
+            )?;
+            (texture, raster.origin)
+        };
+        self.stats.raster_paints += 1;
+        self.stats.graphic_uploads += 1;
+        if still {
+            self.gpu.ncf_pictures.borrow_mut().insert(
+                scene,
+                viewport,
+                standalone,
+                NcfPicture::Still(art.clone()),
+            );
+        }
+        Ok(art)
+    }
+
     fn raster_texture(&mut self, content: &Content) -> Result<(wgpu::Texture, [i32; 2])> {
         if let Some(art) = self.cache.textures.get(content) {
             self.stats.raster_hits += 1;
@@ -1701,6 +1973,24 @@ impl ScenePainter<'_> {
                 .map_or(&[][..], |f| f.mattes.as_slice());
             let mut object_mattes = None;
             let (source, artwork_origin, color) = match content.as_ref() {
+                Content::Ncf {
+                    scene,
+                    fps,
+                    standalone,
+                } => {
+                    let (texture, local_origin) = self.ncf_texture(
+                        scene,
+                        [target.width(), target.height()],
+                        frame,
+                        *fps,
+                        *standalone,
+                    )?;
+                    (
+                        texture,
+                        translated(origin, local_origin),
+                        TexelColor::SrgbPremultiplied,
+                    )
+                }
                 Content::TransformGroup { children } => {
                     self.layers(children, target, origin, transform, frame)?;
                     continue;

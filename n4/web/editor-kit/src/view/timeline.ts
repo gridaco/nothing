@@ -62,8 +62,7 @@ function readPalette(element: Element): Palette {
 /** The fill of a clip, by what it places. */
 function clipColor(palette: Palette, placement: Placement) {
   if (!placement.track.startsWith('V')) return palette.sound;
-  // A shot's camera cuts are its children too. A composition holds rows of its own.
-  if (placement.children?.some(child => child.track !== 'CAM')) return palette.composition;
+  if (placement.children?.length) return palette.composition;
   return placement.track === 'V1' ? palette.shot : palette.overlay;
 }
 

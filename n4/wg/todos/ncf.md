@@ -1,0 +1,54 @@
+# NCF cutover
+
+The adopted Level 1 review draft is pinned at `2026-12-01T21:31:23+09:00`,
+revision `6e58bd88b559c92f3f1c1e6d8ff4bd4d7c2add47`. The in-tree `ncf/`
+tree is `106597d35f07a98da6074a338548fbce6242e6b0`. The timestamp identifies
+the baseline. The revision identifies the actual sources and fixtures.
+N4 authoring now uses the current scene grammar on each dated build.
+[NCF Level 1](../../../ncf/spec/README.md) · [Internal migration](../../format/migrations/ncf.md)
+
+| Behavior | Pinned evidence |
+| --- | --- |
+| Source edits and no-op save | The rectangle and source-edit table require byte identity for no-op and a value-only patch for rectangle width. [Rectangle](../../../ncf/conformance/rectangle.nothing) · [Editing observations](../../../ncf/conformance/README.md#ownership-and-source-edits) |
+| Nested clocks and attachments | The moving card records sampled cuts and mask membership. The sequence attachment case reports the transformed poses and the limit cases report diagnostics. [Moving card](../../../ncf/conformance/composition-card.md) · [Sequence attachment expectations](../../../ncf/conformance/attached-drawables/17-sequence.expect) · [Attachment limits](../../../ncf/conformance/attached-drawables/21-limits.expect) |
+| Current compositing | The draft isolates drawable results, uses source-over to place each result, and defines paint-stack multiply and screen in encoded sRGB. Source blur samples its owner's assembled picture. [Spatial order](../../../ncf/spec/spatial.md) · [Paint stacks](../../../ncf/spec/graphics.md#paint) · [Filter probes](../../../ncf/conformance/check_preview.py) |
+| Current paths | The path example checks equivalent SVG commands in masks and a single-contour trim. The draft requires a diagnostic for trim on multiple subpaths. [Example](../../../ncf/examples/path-syntax.nothing) · [Trim contract](../../../ncf/spec/contour-trim.md#directed-contour-and-distance) |
+| Font binding | N4 supplies the document's exact family-and-weight map. The wrapped-caption check moves the project with its bound arithmetic face. [Typeface contract](../../../ncf/spec/text.md#typeface-and-paragraph) · [Fixture face](../../../ncf/conformance/attached-drawables/arithmetic.ttf) |
+
+## Open format decisions
+
+- **Layer blend and backdrop reads.** Define the destination visible to a
+  layer operation and a mask-limited backdrop blur, across both isolated and
+  pass-through groups and across referenced-scene boundaries. Specify the
+  layer blend color space and when mask coverage and opacity enter it. The
+  required fixtures compare the same translucent panel over earlier stripes
+  and the same multiply foreground over different surfaces, across both group
+  scopes. [Nothing #149](https://github.com/gridaco/nothing/issues/149)
+- **Compound paths.** Define the default fill rule and alternate rule for
+  the filled path, geometry masks and boolean operands. Specify trim across
+  authored disconnected contours, including how moves, closes, endpoints
+  and caps participate. The required fixtures distinguish a same-direction
+  counter and verify no bridge across a move. The existing A/B images are
+  discussion evidence. [Nothing #149](https://github.com/gridaco/nothing/issues/149)
+- **Font exchange.** Decide whether a standalone NCF document needs a
+  canonical font binding for exchange outside N4. [Nothing #149](https://github.com/gridaco/nothing/issues/149)
+
+## Work after the authoring cutover
+
+- Qualify remaining paint and geometry cases, including diamond gradients,
+  structured path and point interpolation, elliptic arc vertices and SVG
+  image sizing. Qualify bidirectional text, non-Latin shaping and variable
+  font instances. [Graphics](../../../ncf/spec/graphics.md) · [Text](../../../ncf/spec/text.md)
+- Expand canvas editing to direct transforms, multi-hit and marquee selection,
+  key and copy editing, and editing artwork through referenced-scene
+  occurrences. Expose a standalone master's nested cuts in the editor
+  timeline with their authored units. [Editor session](../../spec/editor-session.md)
+- Qualify movie soundtrack offsets, animated gain, off-grid audio resampling
+  and exact audition seeks at fractional sample boundaries. Extend independent
+  export sampling to indexed compositions. [Canonical audio timing](../../../ncf/spec/sequences.md#audio-sampling-and-mixing)
+- Compare representative internal examples after their manual migration,
+  including edit, undo and reopen. [Migration guide](../../format/migrations/ncf.md)
+- Keep the exact last-line attachments and per-line underline cases visible.
+  Preserve the parity cases for saturation, RGB grade, selective blur,
+  mosaic, custom WGSL, ordered destination-out, percentage pivots, general
+  layout, text animators and 3D. Kinetic Headline (`b95c2ded:n4/examples/kinetic-headline`) · [NCF RFCs](../../../ncf/rfcs/README.md) · [Native-size images](../../../ncf/rfcs/native-size-images.md)

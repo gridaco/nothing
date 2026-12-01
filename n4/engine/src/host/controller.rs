@@ -1,8 +1,7 @@
 //! The UI thread polls the worker. Displaying intermediate scrub results never blocks pointer input.
 use super::sound::Sound;
 use crate::{
-    Frame, FrameRate, Project, RevisionChange, export,
-    project_watch::ProjectInputs,
+    Frame, FrameRate, export,
     transport::{ComposedFrameCache, ExportJob, Transport},
 };
 use anyhow::{Context, Result};
@@ -142,12 +141,6 @@ impl Controller {
         self.transport.as_ref().map(Transport::frame_cache)
     }
 
-    pub(super) fn artwork_available(&self) -> bool {
-        self.transport
-            .as_ref()
-            .is_some_and(Transport::artwork_available)
-    }
-
     pub(super) fn request_artwork_preview(
         &self,
         revision: u64,
@@ -158,32 +151,6 @@ impl Controller {
             .as_ref()
             .context("transport is not open")?
             .request_artwork_preview(revision, patch, frame)
-    }
-
-    pub(super) fn accept_artwork(
-        &mut self,
-        project: Project,
-        inputs: ProjectInputs,
-        change: RevisionChange,
-        frame: u32,
-    ) -> Result<Frame> {
-        let picture = self
-            .transport
-            .as_mut()
-            .context("transport is not open")?
-            .accept_artwork(project, inputs, change, frame)?;
-        let sound = self.take_sound();
-        *self = Self::reopened(
-            self.duration,
-            self.fps,
-            frame,
-            self.transport
-                .take()
-                .expect("accepted edit has a transport"),
-            sound,
-            &picture,
-        );
-        Ok(picture)
     }
 
     /// Detach the parked device only when the successor has passed validation.

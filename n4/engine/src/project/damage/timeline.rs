@@ -1,16 +1,10 @@
 use super::{compare_cuts, merge_ranges, same_shot_artwork};
 use crate::{
-    AuthoringDocument, Project,
-    inspect::{Inspection, Layout, Placement},
-    project::Lane,
-    project_watch::InputOwner,
+    AuthoringDocument, Project, inspect::Placement, project::Lane, project_watch::InputOwner,
 };
 use anyhow::Result;
 use serde::Serialize;
-use std::{
-    borrow::Cow,
-    collections::{BTreeMap, BTreeSet},
-};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A path in the accepted inspection and half-open intervals in project time.
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
@@ -64,17 +58,7 @@ impl Kind {
             Lane::Picture => Some(Self::Picture),
             Lane::Overlay(_) => Some(Self::Overlay),
             Lane::Sound(_) => Some(Self::Sound),
-            Lane::Camera => None,
         }
-    }
-}
-
-fn placements(doc: &AuthoringDocument) -> Result<Cow<'_, [Placement]>> {
-    match &doc.layout {
-        Layout::Film { placements, .. } => Ok(Cow::Borrowed(placements)),
-        Layout::Single(file) => Ok(Cow::Owned(
-            Inspection::single(&doc.project, file)?.placements,
-        )),
     }
 }
 
@@ -101,7 +85,7 @@ pub(super) fn compare(
         thumbnails: BTreeMap::new(),
         reindexed: false,
     };
-    if !changes.visit(&placements(old)?, &placements(new)?, false) {
+    if !changes.visit(&old.layout.placements, &new.layout.placements, false) {
         return Ok(TimelineChange::Unknown);
     }
     // Changed files are attributed by position. After a reorder a position
@@ -201,8 +185,6 @@ struct Changes<'a> {
 impl Changes<'_> {
     /// `moved` holds below a shot that changed its place, where every address is new.
     fn visit(&mut self, old: &[Placement], new: &[Placement], moved: bool) -> bool {
-        // CAM rows can move while their owning V1 retains its identity. The shot
-        // comparison below can then report precisely where camera selection differs.
         // Match each kind on its own. A slide may carry a row past rows of the
         // other kinds, and to another track of its own.
         let length = |p: &Placement| p.local[1] - p.local[0];

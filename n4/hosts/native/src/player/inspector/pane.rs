@@ -249,13 +249,9 @@ pub(super) fn show(
                                         .clicked()
                                     {
                                         v.clip = Some(i);
-                                        if item.track == "CAM" {
-                                            action = Some(InspectorAction::Seek(item.project[0]));
-                                        } else {
-                                            let mut next = scope.clone();
-                                            next.push(i);
-                                            switch_scope = Some(next);
-                                        }
+                                        let mut next = scope.clone();
+                                        next.push(i);
+                                        switch_scope = Some(next);
                                     }
                                 }
                             });
@@ -507,16 +503,11 @@ fn footer(
                 ),
             )
         } else if let Some(p) = clip {
-            let owner = if p.track == "CAM" {
-                "Camera cut on this placement"
-            } else {
-                p.track.as_str()
-            };
             (
                 p.name.clone(),
                 format!(
-                    "{owner}   ·   Film [{}–{}){shared}",
-                    p.project[0], p.project[1]
+                    "{}   ·   Film [{}–{}){shared}",
+                    p.track, p.project[0], p.project[1]
                 ),
             )
         } else if let Some(p) = current {
@@ -560,7 +551,7 @@ fn footer(
             FontId::proportional(12.),
             DIM,
         );
-        if clip.is_some_and(|p| p.track != "CAM") {
+        if clip.is_some() {
             let r = Rect::from_min_size(pos2(rect.right() - 74., rect.top() + 8.), vec2(65., 23.));
             let open = ui.put(r, Button::new("Open ›"));
             v.hit.insert("open-placement".into(), open.rect.center());

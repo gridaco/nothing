@@ -12,7 +12,6 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, className: strin
 
 function rowLabel(row: Row) {
   if (row.kind !== 'lane') return row.label;
-  if (row.label === 'CAM') return 'Camera cuts';
   const track = /^([VA])(\d+)$/.exec(row.label);
   if (!track) return row.label;
   return (track[1] === 'V' ? 'Video ' : 'Audio ') + track[2];

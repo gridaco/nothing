@@ -1,0 +1,23 @@
+<scene width="800" height="450" background="#0F1B26FF">
+  <shape>
+    <rect x="70" y="62" width="660" height="320" corner-radius="26"/>
+    <fill><paint><solid color="#162837FF"/></paint></fill>
+    <stroke stroke-width="1"><paint><solid color="#324B60FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M104 112H696 M104 160H696 M104 208H696 M104 256H696 M104 304H696 M104 352H696 M152 94V352 M224 94V352 M296 94V352 M368 94V352 M440 94V352 M512 94V352 M584 94V352 M656 94V352"/>
+    <stroke stroke-width="1"><paint><solid color="#233A4CFF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M104 333 C220 305 222 339 292 332 S431 254 467 260 584 323 696 301"/>
+    <stroke stroke-width="18" stroke-linecap="round"><paint><solid color="#1B3447FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <circle cx="152" cy="272" r="16"/>
+    <fill><paint><solid color="#344E60FF"/></paint></fill>
+  </shape>
+  <shape>
+    <circle cx="632" cy="142" r="20"/>
+    <stroke stroke-width="2"><paint><solid color="#506B7DFF"/></paint></stroke>
+  </shape>
+</scene>

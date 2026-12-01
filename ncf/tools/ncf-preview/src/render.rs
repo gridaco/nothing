@@ -9,7 +9,7 @@ use crate::{
 use num_traits::Zero;
 use roxmltree::{Document, Node};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
 };
@@ -237,8 +237,63 @@ impl Context<'_> {
                 color[3]
             );
         }
-        picture.push_str(&self.children(root, &Host::scene(self.viewport.0, self.viewport.1))?);
+        let camera = self.camera_transform(root)?;
+        let children = self.children(root, &Host::scene(self.viewport.0, self.viewport.1))?;
+        if let Some(transform) = camera {
+            picture.push_str(&format!(r#"<g transform="{transform}">{children}</g>"#));
+        } else {
+            picture.push_str(&children);
+        }
         Ok(picture)
+    }
+
+    fn camera_transform(&self, root: Node) -> Result<Option<String>, String> {
+        let (w, h) = self.viewport;
+        let (mid_x, mid_y) = (w / 2., h / 2.);
+        let mut cameras = HashMap::new();
+        for node in root.children().filter(|n| n.has_tag_name("camera")) {
+            let id = node.attribute("id").expect("camera id was checked");
+            if id.is_empty()
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+            {
+                return Err(self.error(node, &format!("invalid camera id {id:?}")));
+            }
+            if cameras.contains_key(id) {
+                return Err(self.error(node, &format!("duplicate camera id {id:?}")));
+            }
+            let x = self.scalar(node, "center-x", mid_x)?;
+            let y = self.scalar(node, "center-y", mid_y)?;
+            let zoom = self
+                .sample
+                .scalar_checked(node, "zoom", Some(1.), |v| v > 0.)
+                .map_err(|e| self.error(node, &e))?;
+            let roll = self.scalar(node, "roll", 0.)?;
+            cameras.insert(id, (x, y, zoom, roll));
+        }
+        let selector_is_keyed = root.children().any(|child| {
+            child.has_tag_name("animate") && child.attribute("attributeName") == Some("camera")
+        });
+        let Some(base) = root.attribute("camera") else {
+            if cameras.is_empty() && !selector_is_keyed {
+                return Ok(None);
+            }
+            return Err(self.error(root, "named cameras require an authored scene camera"));
+        };
+        let (x, y, zoom, roll) = self
+            .sample
+            .discrete(root, "camera", base, |id| {
+                cameras
+                    .get(id)
+                    .copied()
+                    .ok_or_else(|| format!("unknown camera {id:?}"))
+            })
+            .map_err(|e| self.error(root, &e))?;
+        Ok(Some(format!(
+            "translate({mid_x} {mid_y}) scale({zoom}) rotate({}) translate({} {})",
+            -roll, -x, -y
+        )))
     }
 
     fn children(&mut self, node: Node, host: &Host) -> Result<String, String> {

@@ -85,6 +85,9 @@ document and to support 3D scenes. [Working draft](spec/README.md)
 
 Paths use the same `d` command strings as SVG 2, including compact syntax, relative commands, and elliptical arcs. [Path contract](spec/graphics.md#path-data) · [Runnable example](examples/path-syntax.nothing)
 
+Scenes can declare named 2D cameras. Hold keys switch between views, and
+scalar keys animate camera framing on the scene clock. [Camera contract](spec/spatial.md#cameras)
+
 The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.
 

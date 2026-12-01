@@ -5,10 +5,32 @@ on:
     branches: [main]
     paths:
       - "n4/**"
+      - "bin/check-fixtures"
+      - "fixtures/fonts"
+      - "ncf/conformance/attached-drawables/01-road-arrow.nothing"
+      - "ncf/conformance/attached-drawables/12-vertices.nothing"
+      - "ncf/conformance/attached-drawables/arithmetic.ttf"
+      - "ncf/conformance/cameras/**"
+      - "ncf/conformance/cutout.nothing"
+      - "ncf/conformance/rectangle.nothing"
+      - "ncf/examples/path-syntax.nothing"
+      - "ncf/spec/vocabulary.tsv"
+      - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
   pull_request:
     paths:
       - "n4/**"
+      - "bin/check-fixtures"
+      - "fixtures/fonts"
+      - "ncf/conformance/attached-drawables/01-road-arrow.nothing"
+      - "ncf/conformance/attached-drawables/12-vertices.nothing"
+      - "ncf/conformance/attached-drawables/arithmetic.ttf"
+      - "ncf/conformance/cameras/**"
+      - "ncf/conformance/cutout.nothing"
+      - "ncf/conformance/rectangle.nothing"
+      - "ncf/examples/path-syntax.nothing"
+      - "ncf/spec/vocabulary.tsv"
+      - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
   workflow_dispatch:
 
@@ -62,8 +84,10 @@ jobs:
       - name: Smoke-test the macOS CLI and headless timeline
         if: runner.os == 'macOS'
         run: |
-          just examples-check sdk-free
+          just examples-check
           node --test web/editor-kit/test/timeline-native.ts
+          node web/editor-kit/test/native-contract.mjs
+          LIBRARY_PATH="$(sdl2-config --prefix)/lib" just editor-test
 
   behavior:
     name: Behavior tests (Ubuntu)
@@ -98,8 +122,16 @@ jobs:
           python3.12 -m venv .venv
           .venv/bin/python -m pip install -r fixtures/requirements.txt
           .venv/bin/python -B fixtures/prepare.py
+      - name: Prepare the pinned NCF font fixtures
+        working-directory: .
+        run: |
+          git submodule update --init --checkout third_party/externals/fixtures
+          bin/check-fixtures
       - name: Test engine project, image, and media behavior
         run: |
           cargo test --locked -p n4-engine --no-default-features --lib project::
+          cargo test --locked -p n4-engine --no-default-features --lib project_watch::
+          cargo test --locked -p n4-engine --no-default-features --test ncf_timeline
           cargo test --locked -p n4-engine --no-default-features --lib render::image::tests
+          cargo test --locked -p n4-engine --no-default-features --lib render::ncf::tests
           cargo test --locked -p n4-engine --no-default-features --lib media::

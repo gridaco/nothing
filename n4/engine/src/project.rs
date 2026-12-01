@@ -1,4 +1,4 @@
-//! Provisional fixture input. Its file representation stops at this module.
+//! Resolve authored NCF scenes and editorial timelines into a native render project.
 use crate::graphics::{Content, Graphic, VideoClip};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,10 @@ mod damage;
 mod init;
 #[cfg(feature = "host-audio")]
 mod markers;
+mod ncf;
+pub(crate) mod ncf_audio;
+#[cfg(any(test, feature = "host-audio"))]
+pub(crate) mod storage;
 #[cfg(feature = "host-audio")]
 pub(crate) use markers::MarkerDocument;
 mod rows;
@@ -24,10 +28,8 @@ pub(crate) mod transform_patch;
 
 use crate::project_watch::InputOwner;
 pub(crate) use composition::{INDEX, normalize, relative};
-const LEGACY_INDEX: &str = "composition.n4";
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
 pub use init::init_project;
-pub(crate) use n4_format::xml::authored as artwork;
 pub use rows::{
     Lane, MovedPlacement, NewRow, PictureEdit, Side, index_extent, is_media, landing_track, lane,
     leaf_name, move_placement, move_to_track, place_rows, remove_rows, reorder_placement,
@@ -50,16 +52,6 @@ pub struct AuthoringDocument {
     compositions: BTreeMap<String, CompositionFile>,
 }
 
-/// A candidate whose authored change is limited to 2D pose fields. Creating
-/// one verifies that the accepted topology and asset references still apply.
-pub(crate) struct TransformedArtwork(AuthoringDocument);
-
-impl TransformedArtwork {
-    pub(crate) fn into_document(self) -> AuthoringDocument {
-        self.0
-    }
-}
-
 /// A placed composition as its own index states it, before any use windows it.
 #[derive(Clone)]
 struct CompositionFile {
@@ -77,18 +69,7 @@ struct CompositionFile {
 struct DetailFile {
     /// Its file under the opened folder, and where the reader opened it.
     path: PathBuf,
-    source: PathBuf,
-    kind: Detail,
-    authored: Arc<serde_json::Value>,
-}
-
-#[derive(Clone)]
-enum Detail {
-    Shot(usize),
-    Overlay,
-    Audio,
-    /// A picture file placed only in rows that no use in the opened film shows.
-    Hidden,
+    document: Arc<n4_format::ncf::NcfDocument>,
 }
 
 impl AuthoringDocument {
@@ -97,32 +78,33 @@ impl AuthoringDocument {
         Self::load_observed(path, candidate, None, &mut |_, _| {})
     }
 
-    /// Report each direct input before consulting it, including missing detail alternatives.
+    /// Report each direct input before consulting it.
     pub(crate) fn load_observed(
         path: &Path,
         detail: Option<(&str, &[u8])>,
         drafts: Option<&Drafts>,
         observe: &mut dyn FnMut(&Path, InputOwner),
     ) -> Result<Self> {
+        Self::load_with_sampling_rate(path, detail, drafts, None, observe)
+    }
+
+    fn load_with_sampling_rate(
+        path: &Path,
+        detail: Option<(&str, &[u8])>,
+        drafts: Option<&Drafts>,
+        rate: Option<FrameRate>,
+        observe: &mut dyn FnMut(&Path, InputOwner),
+    ) -> Result<Self> {
         let path = Project::entry_path(path);
+        ensure!(
+            rate.is_none() || Project::is_ncf(&path),
+            "an independent sampling rate requires a standalone .nothing scene"
+        );
         observe(&path, InputOwner::Authoring);
-        let legacy_index = path.with_file_name(LEGACY_INDEX);
         ensure!(
-            path != legacy_index
-                && (!Project::is_composition(&path) || path.is_file() || !legacy_index.is_file()),
-            "{} uses the retired {LEGACY_INDEX} filename; run python3 format/migrations/rename-timelines.py FILM_FOLDER",
-            legacy_index.display()
-        );
-        // A film made before composition folders has a master beside its details.
-        let master = path.with_file_name("project.proj");
-        ensure!(
-            path != master && (path.is_file() || !master.is_file()),
-            "{} is a film in the older layout; convert it once with format/migrations/convert-to-compositions.py OLD_FOLDER NEW_FOLDER",
-            master.display()
-        );
-        ensure!(
-            drafts.is_none() || Project::is_index(&path),
-            "index edits require a composition folder"
+            Project::is_editable(&path),
+            "open a composition.timeline or .nothing scene, got {}",
+            path.display()
         );
         let disk_bytes;
         let bytes = if let Some(bytes) = drafts.and_then(|drafts| drafts.get(&path)) {
@@ -138,30 +120,15 @@ impl AuthoringDocument {
                 observe(path, InputOwner::Authoring)
             })?
         } else {
-            ensure!(
-                detail.is_none(),
-                "detail edits require a composition folder"
-            );
-            Self {
-                project: serde_json::from_slice(bytes)
-                    .with_context(|| format!("parse fixture {}", path.display()))?,
-                details: BTreeMap::new(),
-                media: BTreeSet::new(),
-                compositions: BTreeMap::new(),
-                layout: crate::inspect::Layout::Single(path.clone()),
-            }
+            ncf::standalone(&path, bytes, detail, drafts, rate, observe)?
         };
         document.project = document.project.resolve_inputs(base, observe)?;
         Ok(document)
     }
 
-    /// Whether the opened index leaves a track switched on. Nothing for a
-    /// project that is not a film.
+    /// Whether the opened timeline leaves a track switched on.
     pub fn root_track_enabled(&self, track: &str) -> Option<bool> {
-        match &self.layout {
-            crate::inspect::Layout::Film { off, .. } => Some(!off.contains(track)),
-            crate::inspect::Layout::Single(_) => None,
-        }
+        Some(!self.layout.off.contains(track))
     }
 
     /// The index of each composition placed in the film, as the reader opened it.
@@ -171,12 +138,12 @@ impl AuthoringDocument {
 
     /// The file of each leaf the indexes place, as the reader opened it.
     pub(crate) fn detail_sources(&self) -> impl Iterator<Item = &Path> {
-        self.details.values().map(|file| file.source.as_path())
+        self.details.values().map(|file| file.document.path())
     }
 
     /// The file of one leaf, by its definition key.
     pub(crate) fn detail_source(&self, key: &str) -> Option<&Path> {
-        Some(self.details.get(key)?.source.as_path())
+        Some(self.details.get(key)?.document.path())
     }
 
     /// The index of one placed composition, by its definition key.
@@ -193,72 +160,25 @@ impl AuthoringDocument {
         self.details.keys().map(String::as_str)
     }
 
-    /// Timed layers that a placement ends before. The placement cuts them, as a
-    /// trim does. An author who wrote the artwork for a longer use may want to know.
-    pub fn cut_artwork(&self) -> Result<Vec<String>> {
-        fn visit(
-            project: &Project,
-            placements: &[crate::inspect::Placement],
-            out: &mut Vec<String>,
-        ) {
-            for placement in placements {
-                let layers = match placement.owner {
-                    Some(InputOwner::Shot(index)) => project.shots[index].graphics.as_slice(),
-                    Some(InputOwner::Overlay(index)) => project.overlays[index].graphics.as_slice(),
-                    _ => &[],
-                };
-                // Inside a use that shows a window, a row plays for its film frames only.
-                let length = placement.inpoint + placement.project[1] - placement.project[0];
-                let mut cut = Vec::new();
-                crate::graphics::cut_layers(layers, length, &mut cut);
-                out.extend(cut.into_iter().map(|(layer, last)| {
-                    format!(
-                        "{}: {layer} is timed to frame {last} and the placement ends at frame {length}",
-                        placement.path
-                    )
-                }));
-                visit(project, &placement.children, out);
-            }
-        }
-        let mut warnings = Vec::new();
-        visit(&self.project, &self.inspection()?.placements, &mut warnings);
-        Ok(warnings)
+    /// The canonical editable source shared by all uses of a Nothing scene.
+    pub fn ncf_source(&self, id: &str) -> Option<&n4_format::ncf::NcfDocument> {
+        Some(&self.details.get(id)?.document)
     }
 
     /// The CLI and the player inspect the same accepted edit without opening a render device.
     pub fn inspection(&self) -> Result<crate::inspect::Inspection> {
         use crate::inspect::{Definition, Inspection, Layout};
-        let (name, placements, markers) = match &self.layout {
-            Layout::Film {
-                name,
-                placements,
-                markers,
-                ..
-            } => (name, placements, markers),
-            Layout::Single(file) => return Inspection::single(&self.project, file),
-        };
-        let mut definitions = BTreeMap::new();
-        for (id, file) in &self.details {
-            let mut definition = match file.kind {
-                Detail::Shot(index) => Definition::shot(&file.path, &self.project.shots[index]),
-                Detail::Overlay => {
-                    let overlay = self
-                        .project
-                        .overlays
-                        .iter()
-                        .find(|p| p.detail == *id)
-                        .context("validated V2 definition has no placement")?;
-                    Definition::graphics(&file.path, &overlay.graphics)
-                }
-                Detail::Audio | Detail::Hidden => Definition::graphics(&file.path, &[]),
-            };
-            definition.source = file
-                .authored
-                .get("source")
-                .and_then(|v| v.as_str())
-                .map(PathBuf::from);
-            definitions.insert(id.clone(), definition);
-        }
+        let Layout {
+            name,
+            placements,
+            markers,
+            ..
+        } = &self.layout;
+        let mut definitions = self
+            .details
+            .iter()
+            .map(|(id, file)| (id.clone(), Definition::ncf(&file.path, &file.document)))
+            .collect::<BTreeMap<_, _>>();
         for key in &self.media {
             let mut definition = Definition::graphics(Path::new(key), &[]);
             definition.source = Some(key.into());
@@ -290,98 +210,25 @@ impl AuthoringDocument {
             .collect()
     }
 
-    /// Authored values before dependency paths or placement timing are resolved.
-    pub fn detail_value(&self, id: &str) -> Result<&serde_json::Value> {
-        Ok(&self
-            .details
-            .get(id)
-            .with_context(|| format!("unplaced detail {id:?}"))?
-            .authored)
-    }
-
-    pub(crate) fn detail_layer(&self, id: &str, address: &[usize]) -> Option<&serde_json::Value> {
-        detailed_layer(self.detail_value(id).ok()?, address)
-    }
-
-    pub fn layer(&self, detail: &str, names: &[String]) -> Result<&Graphic> {
-        let definition = self
-            .details
-            .get(detail)
-            .with_context(|| format!("unplaced detail {detail:?}"))?;
-        let mut children = match &definition.kind {
-            Detail::Shot(index) => self.project.shots[*index].graphics.as_slice(),
-            Detail::Overlay => self
-                .project
-                .overlays
-                .iter()
-                .find(|p| p.detail == detail)
-                .context("missing graphics placement")?
-                .graphics
-                .as_slice(),
-            Detail::Audio => anyhow::bail!("text metrics require a picture detail"),
-            Detail::Hidden => anyhow::bail!("no use in this film shows {detail}"),
-        };
-        let mut found = None;
-        for name in names {
-            let mut matches = children
-                .iter()
-                .filter(|layer| layer.name.as_ref() == Some(name));
-            let layer = matches
-                .next()
-                .with_context(|| format!("missing layer {name:?} in {detail}"))?;
-            ensure!(
-                matches.next().is_none(),
-                "ambiguous sibling name {name:?} in {detail}"
-            );
-            children = match &layer.content {
-                Content::Group { children } | Content::TransformGroup { children } => {
-                    children.as_slice()
-                }
-                _ => &[],
-            };
-            found = Some(layer);
-        }
-        found.context("supply at least one layer name")
-    }
-
     /// CPU preflight of dependencies for an authored edit. Shader compilation uses the render device.
     pub fn validate_assets(&self) -> Result<()> {
+        let mut checked = BTreeSet::new();
+        for layer in self.project.graphic_scopes().flatten() {
+            if let Content::Ncf { scene, .. } = &layer.content
+                && checked.insert(Arc::as_ptr(scene))
+            {
+                scene.validate_fonts()?;
+            }
+        }
         crate::media::assets::PreparedAnimations::prepare(&self.project, |_| None)?.profiles(
             &self.project,
             &Default::default(),
             true,
         )?;
         crate::export::AudioSourceLengths::default().validate(&self.project.audio)?;
-        crate::session::preflight_title(&self.project, None)?;
+        preflight_title(&self.project, None)?;
         crate::graphics::validate_document_artwork(&self.project)
     }
-}
-
-fn detailed_layer<'a>(
-    detail: &'a serde_json::Value,
-    address: &[usize],
-) -> Option<&'a serde_json::Value> {
-    let mut layers = detail.get("graphics")?;
-    let (last, parents) = address.split_last()?;
-    for &index in parents {
-        layers = layers.get(index)?.get("content")?.get("children")?;
-    }
-    layers.get(*last)
-}
-
-fn detailed_layer_mut<'a>(
-    detail: &'a mut serde_json::Value,
-    address: &[usize],
-) -> Option<&'a mut serde_json::Value> {
-    let mut layers = detail.get_mut("graphics")?;
-    let (last, parents) = address.split_last()?;
-    for &index in parents {
-        layers = layers
-            .get_mut(index)?
-            .get_mut("content")?
-            .get_mut("children")?;
-    }
-    layers.get_mut(*last)
 }
 
 impl AuthoringDocument {
@@ -392,9 +239,7 @@ impl AuthoringDocument {
         frame: Option<u32>,
         mut visit: impl FnMut(&'a Path, InputOwner),
     ) {
-        let crate::inspect::Layout::Film { placements, .. } = &self.layout else {
-            return;
-        };
+        let placements = &self.layout.placements;
         let mut pending = vec![placements.as_slice()];
         while let Some(placements) = pending.pop() {
             for placement in placements {
@@ -419,95 +264,10 @@ impl AuthoringDocument {
             }
         }
     }
-
-    /// The transform writer has left the index and resource references intact.
-    /// Decode the changed definitions through the ordinary XML parser, then
-    /// install their pose fields in all runtime occurrences.
-    pub(crate) fn with_transformed_artwork(
-        &self,
-        draft: &Drafts,
-        sites: &BTreeMap<&Path, Vec<&[usize]>>,
-    ) -> Result<TransformedArtwork> {
-        use transform_patch::{LayerPose, LayerTarget, TransformPatch};
-        ensure!(
-            matches!(self.layout, crate::inspect::Layout::Film { .. }),
-            "artwork transforms require a composition"
-        );
-        let parsed: BTreeMap<_, _> = sites
-            .iter()
-            .map(|(&file, addresses)| {
-                let bytes = draft
-                    .get(file)
-                    .context("transform artwork is missing from draft")?;
-                let authored = n4_format::xml::decode(bytes)
-                    .with_context(|| format!("parse detail {}", file.display()))?;
-                let original = self
-                    .details
-                    .values()
-                    .find(|detail| detail.source == file)
-                    .context("transform artwork is missing from the accepted project")?;
-                let mut expected = (*original.authored).clone();
-                let poses = addresses
-                    .iter()
-                    .map(|&address| {
-                        let layer = detailed_layer(&authored, address)
-                            .context("transformed layer is missing from artwork")?;
-                        let before = detailed_layer_mut(&mut expected, address)
-                            .and_then(serde_json::Value::as_object_mut)
-                            .context("transformed layer is missing from the accepted artwork")?;
-                        ensure!(
-                            before
-                                .get("channels")
-                                .and_then(|channels| channels.get("opacity"))
-                                == layer["channels"].get("opacity"),
-                            "a transform cannot change opacity"
-                        );
-                        for field in ["position", "transform", "channels"] {
-                            if let Some(value) = layer.get(field) {
-                                before.insert(field.into(), value.clone());
-                            } else {
-                                before.remove(field);
-                            }
-                        }
-                        Ok((address, LayerPose::from_authored(layer)?))
-                    })
-                    .collect::<Result<Vec<_>>>()?;
-                ensure!(
-                    expected == authored,
-                    "artwork changed outside the transformed fields in {}",
-                    file.display()
-                );
-                Ok((file, (Arc::new(authored), poses)))
-            })
-            .collect::<Result<_>>()?;
-        let mut next = self.clone();
-        for file in next.details.values_mut() {
-            if let Some((authored, _)) = parsed.get(file.source.as_path()) {
-                file.authored = Arc::clone(authored);
-            }
-        }
-        let mut targets = Vec::new();
-        self.visit_artwork_uses(None, |file, owner| {
-            if let Some((_, poses)) = parsed.get(file) {
-                targets.extend(poses.iter().map(|(address, pose)| {
-                    (
-                        LayerTarget {
-                            owner,
-                            address: address.to_vec(),
-                        },
-                        pose.clone(),
-                    )
-                }));
-            }
-        });
-        TransformPatch::new(targets).apply(&mut next.project)?;
-        next.project.validate()?;
-        Ok(TransformedArtwork(next))
-    }
 }
 
 /// Exact rational frames per second, stored as [numerator, denominator] in this fixture.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub struct FrameRate(pub u32, pub u32);
 
 impl FrameRate {
@@ -741,7 +501,7 @@ impl Project {
         // the text, so the opened index is as well.
         if path.is_dir() {
             composition::normalize(&path.join(composition::INDEX))
-        } else if Self::is_composition(path) {
+        } else if Self::is_editable(path) {
             composition::normalize(path)
         } else {
             path.to_owned()
@@ -753,13 +513,38 @@ impl Project {
             .is_some_and(|name| name == composition::INDEX)
     }
 
-    /// A text index of placements.
-    pub(crate) fn is_index(path: &Path) -> bool {
-        Self::is_composition(path)
+    pub(crate) fn is_ncf(path: &Path) -> bool {
+        path.extension()
+            .is_some_and(|extension| extension == "nothing")
+    }
+
+    pub(crate) fn is_editable(path: &Path) -> bool {
+        Self::is_composition(path) || Self::is_ncf(path)
     }
 
     pub fn load(path: &Path) -> Result<Self> {
         Ok(AuthoringDocument::load(path, None)?.project)
+    }
+
+    /// Load a native renderer study from its private JSON representation.
+    #[cfg(test)]
+    pub(crate) fn load_fixture(path: &Path) -> Result<Self> {
+        let bytes = std::fs::read(path).with_context(|| format!("read {}", path.display()))?;
+        let project: Self = serde_json::from_slice(&bytes)
+            .with_context(|| format!("read native fixture {}", path.display()))?;
+        project.resolved(path.parent().context("fixture needs a parent directory")?)
+    }
+
+    /// Open a standalone NCF scene with a separate picture sampling grid.
+    pub fn load_at_rate(path: &Path, rate: FrameRate) -> Result<Self> {
+        Ok(AuthoringDocument::load_with_sampling_rate(
+            path,
+            None,
+            None,
+            Some(rate),
+            &mut |_, _| {},
+        )?
+        .project)
     }
 
     pub fn duration(&self) -> Result<u32> {
@@ -801,6 +586,7 @@ impl Project {
         clips
     }
 
+    #[cfg(test)]
     pub(crate) fn resolved(self, base: &Path) -> Result<Self> {
         self.resolve_inputs(base, &mut |_, _| {})
     }
@@ -916,4 +702,17 @@ impl Project {
         }
         crate::export::validate_audio(&self.audio, self.fps, end)
     }
+}
+
+pub(crate) fn preflight_title(edit: &Project, old: Option<&Project>) -> Result<()> {
+    if old.is_none_or(|p| {
+        p.title.text != edit.title.text
+            || p.title.font != edit.title.font
+            || p.title.width != edit.title.width
+            || p.title.font_size != edit.title.font_size
+            || p.title.backplate != edit.title.backplate
+    }) {
+        crate::render::text::paint_project_title(&edit.title)?;
+    }
+    Ok(())
 }

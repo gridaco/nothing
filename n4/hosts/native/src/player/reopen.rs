@@ -113,7 +113,7 @@ impl Reopen {
     }
 }
 
-#[cfg(all(test, n4_openusd))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use n4_engine::Frame;
@@ -159,62 +159,39 @@ mod tests {
     }
 
     #[test]
-    fn stale_light_texture_and_display_reopens_never_replace_the_current_revision() -> Result<()> {
+    fn stale_scene_image_and_display_reopens_never_replace_the_current_revision() -> Result<()> {
         let temp = tempfile::tempdir()?;
         let dir = temp.path();
-        fs::create_dir_all(dir)?;
         fs::write(
             dir.join("composition.timeline"),
-            "composition fps 24/1 size 128x80\n[0,4) V1 shot\n",
+            "composition fps 24/1 size 128x80\n[0,4) V1 shot.nothing\n",
         )?;
-        fs::write(
-            dir.join("card.usda"),
-            r#"#usda 1.0
-(
-    metersPerUnit = 1
-    upAxis = "Y"
-)
-def Mesh "Card" (prepend apiSchemas = ["MaterialBindingAPI"]) {
-    uniform token subdivisionScheme = "none"
-    point3f[] points = [(-0.5,-0.5,0),(0.5,-0.5,0),(0.5,0.5,0),(-0.5,0.5,0)]
-    int[] faceVertexCounts = [4]
-    int[] faceVertexIndices = [0,1,2,3]
-    texCoord2f[] primvars:st = [(0,0),(1,0),(1,1),(0,1)] (interpolation = "vertex")
-    rel material:binding = </Finish>
-}
-def Material "Finish" {
-    token outputs:surface.connect = </Finish/P.outputs:surface>
-    def Shader "P" {
-        uniform token info:id = "UsdPreviewSurface"
-        color3f inputs:diffuseColor = (0.5,0.5,0.5)
-        token outputs:surface
-    }
-}
-"#,
-        )?;
-        let detail = dir.join("shot.xml");
+        let detail = dir.join("shot.nothing");
         let plate = dir.join("ink.png");
-        let scene = r##"<sequence camera="eye" background="#080808">
-            <camera id="eye" projection="perspective" position="0 0 3" fov-y="37"/>
-            <scene3d pixels-per-meter="100"><studio environment-intensity="0.3"/>
-            <distant-light direction="0 0 -1" intensity="1.5"/>
-            <usd source="card.usda" prim="/Card" position="-0.6 0 0"><surface slot="/Finish" role="base-color" size="32 32"><image source="ink.png"/></surface></usd>
-            <usd source="card.usda" prim="/Card" position="0.6 0 0"><surface slot="/Finish" role="unlit" size="32 32"><rect width="32" height="32" fill="#247fb1"/></surface></usd>
-            </scene3d></sequence>"##;
+        let scene = r##"<scene background="#080808FF">
+  <shape translate-x="8">
+    <rect y="24" width="32" height="32"/>
+    <fill><paint><image href="ink.png"/></paint></fill>
+  </shape>
+  <shape>
+    <rect x="80" y="24" width="32" height="32"/>
+    <fill><paint><solid color="#247FB1FF"/></paint></fill>
+  </shape>
+</scene>"##;
         texture(&plate, [90, 110, 130])?;
         fs::write(&detail, scene)?;
         let mut reopen = Reopen::new(dir);
         let mut accepted = PreparedSnapshot::load(dir, 0)?;
         let mut prior = picture(&accepted, 2)?;
-        let relit = scene.replace("intensity=\"1.5\"", "intensity=\"0.15\"");
+        let moved = scene.replace("translate-x=\"8\"", "translate-x=\"24\"");
         for step in 0..3 {
             // Schedule a previous picture and a reload. Supersede both with a new snapshot.
             accepted.transport.play_from(0)?;
             reopen.request(&accepted.snapshot, Some(&accepted.sound))?;
             match step {
-                0 => fs::write(&detail, &relit)?,
+                0 => fs::write(&detail, &moved)?,
                 1 => texture(&plate, [189, 32, 48])?,
-                _ => fs::write(&detail, relit.replace("#247fb1", "#f0bc33"))?,
+                _ => fs::write(&detail, moved.replace("#247FB1FF", "#F0BC33FF"))?,
             }
             reopen.request(&accepted.snapshot, Some(&accepted.sound))?;
             accepted = arrived(&mut reopen, &accepted)?;
@@ -227,18 +204,17 @@ def Material "Finish" {
             assert_eq!(current.rgba, picture(&accepted, 0)?.rgba);
             prior = current;
         }
-        fs::write(
-            &detail,
-            relit.replace("slot=\"/Finish\"", "slot=\"/Renamed\""),
-        )?;
+        fs::write(&detail, moved.replace("<rect", "<unknown-geometry"))?;
         reopen.request(&accepted.snapshot, Some(&accepted.sound))?;
         let error = arrived(&mut reopen, &accepted)
             .err()
-            .context("missing material binding was accepted")?;
-        assert!(format!("{error:#}").contains("no material slot"));
+            .context("unknown geometry was accepted")?;
+        assert!(
+            format!("{error:#}").contains("expected one shape geometry"),
+            "{error:#}"
+        );
         assert_eq!(prior.rgba, picture(&accepted, 3)?.rgba);
-        // These fail at later preparation stages. Neither may publish a new picture.
-        fs::write(&detail, &relit)?;
+        fs::write(&detail, &moved)?;
         fs::write(&plate, b"broken external image")?;
         reopen.request(&accepted.snapshot, Some(&accepted.sound))?;
         let error = arrived(&mut reopen, &accepted)
@@ -249,11 +225,7 @@ def Material "Finish" {
         texture(&plate, [189, 32, 48])?;
         fs::write(
             dir.join("composition.timeline"),
-            "composition fps 24/1 size 128x80\n[0,4) V1 shot\n[0,4) A1 broken\n",
-        )?;
-        fs::write(
-            dir.join("broken.json"),
-            r#"{"source":"missing.wav","source_in_sample":0}"#,
+            "composition fps 24/1 size 128x80\n[0,4) V1 shot.nothing\n[0,4) A1 missing.wav\n",
         )?;
         reopen.request(&accepted.snapshot, Some(&accepted.sound))?;
         let error = arrived(&mut reopen, &accepted)

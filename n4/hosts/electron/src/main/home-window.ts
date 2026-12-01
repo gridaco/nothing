@@ -51,7 +51,7 @@ export async function openHome(
     const selection = await dialog.showOpenDialog(home, {
       title: create ? 'Choose a Folder for the New N4 Project' : 'Open an N4 Project',
       buttonLabel: create ? 'Create Project' : 'Open Project',
-      properties: create ? ['openDirectory', 'createDirectory'] : ['openDirectory'],
+      properties: create ? ['openDirectory', 'createDirectory'] : ['openDirectory', 'openFile'],
     });
     if (!selection.canceled && !home.isDestroyed()) await openProject(selection.filePaths[0], home, intent);
   }

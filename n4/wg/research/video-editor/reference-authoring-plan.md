@@ -21,7 +21,7 @@ A creator should be able to say “move this word two frames later,” “let th
 | Build a synthetic map | External data converted to artwork with explicit provenance | Project author or optional tooling, registered as an asset |
 | Repeat a known edit across 30 shots | Structured read and write of authored objects | SDK and project script |
 
-Keep preparation and delivery distinct. An artist can draw an original map in another application. Once imported, placing it, masking it and revealing a route over it are ordinary authored edits. The project can use Python to generate variations. The resulting project should open on another machine with its declared media. Reference matching and review renders are production methods. They need no special primitives. [Example template](../../../examples/signal-atlas/AGENTS.md)
+Keep preparation and delivery distinct. An artist can draw an original map in another application. Once imported, placing it, masking it and revealing a route over it are ordinary authored edits. The project can use Python to generate variations. The resulting project should open on another machine with its declared media. Reference matching and review renders are production methods. They need no special primitives. Example template (`b95c2ded:n4/examples/signal-atlas/AGENTS.md`)
 
 ## Editable headline choreography
 

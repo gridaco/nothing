@@ -1,6 +1,6 @@
 # Layer and group transforms
 
-A drawable and either kind of group carry an editable local transform. A parent can reposition a diagram while a child keeps its own animation, stroke and mask. Signal Atlas places its sounding artwork under a shared parent. [Sounding sequence](../../../examples/signal-atlas/sounding.xml) · [Authoring syntax](../../../format/spec/sequence-xml.md#layer-and-group-transforms)
+A drawable and either kind of group carry an editable local transform. A parent can reposition a diagram while a child keeps its own animation, stroke and mask. Signal Atlas places its sounding artwork under a shared parent. Sounding sequence (`b95c2ded:n4/examples/signal-atlas/sounding.xml`) · Authoring syntax (`b95c2ded:n4/format/spec/sequence-xml.md`)
 
 ## Coordinate contract
 
@@ -11,6 +11,6 @@ The evaluator samples channels on their owner's clock and combines transforms as
 ## Spatial parenting and group isolation
 
 - `<transform-group>` supplies a coordinate system. Its children paint in order onto the current destination. A backdrop inside it can sample earlier paint outside the group.
-- `<g>` collects its ordered children on transparency. The compositor can mask, filter, fade or blend the resulting surface as a unit. A partly transparent group edge over two overlapping children receives the group coverage once. [Grouping regressions](../../../engine/tests/transform_group.rs)
+- `<g>` collects its ordered children on transparency. The compositor can mask, filter, fade or blend the resulting surface as a unit. A partly transparent group edge over two overlapping children receives the group coverage once. [Grouping regressions](../../../engine/src/native_tests/transform_group.rs)
 
 SVG nested coordinate systems and Godot Node2D both retain local controls on children. N4 specifies one local operation order. Pivot placement, proportional resize and preserving a world pose while reparenting belong to editor commands. Reparenting sheared artwork may require a local matrix that the editable rotation and scale controls cannot express. [SVG nested transforms](https://www.w3.org/TR/SVG11/coords.html#NestedTransformations) · [Godot Node2D](https://docs.godotengine.org/en/stable/classes/class_node2d.html)

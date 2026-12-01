@@ -1,17 +1,18 @@
 """Rebuild Signal Atlas source media. Python 3 standard library, no external assets."""
+import argparse
 import array
 import math
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import wave
 import zlib
 
-ASSETS = Path(__file__).resolve().parent / "assets"
 TAU = math.tau
 
 
-def relief():
+def relief(path):
     width, height = 568, 380
     raw = bytearray()
     for y in range(height):
@@ -35,10 +36,10 @@ def relief():
         return struct.pack(">I", len(payload)) + tag + payload + struct.pack(">I", zlib.crc32(tag + payload))
 
     data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
-    (ASSETS / "relief.png").write_bytes(data + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
+    path.write_bytes(data + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b""))
 
 
-def echo():
+def echo(path):
     grid = [f"M{x} 0 V242" for x in range(0, 886, 48)] + [f"M0 {y} H884" for y in range(0, 244, 32)]
     curves = []
     for row in range(35):
@@ -48,14 +49,14 @@ def echo():
                  + (48 - row * .8) * math.sin(x / 102 + math.sin(x / 76)))
             points.append(f"{x} {y:.1f}")
         curves.append("M" + " L".join(points))
-    (ASSETS / "echo.svg").write_text(
+    path.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" width="888" height="244">\n'
         + f'  <path fill="none" stroke="#36585e" stroke-width="1" d="{" ".join(grid)}"/>\n'
         + f'  <path fill="none" stroke="#719d99" stroke-width="1" d="{" ".join(curves)}"/>\n</svg>\n'
     )
 
 
-def pings():
+def pings(path):
     rate = 48000
     samples = array.array("h", [0]) * (rate * 8)
     for start, pitch in ((0, 196), (.75, 293.66), (2.66, 246.94), (3.5, 369.99), (5.33, 196), (6.07, 392)):
@@ -67,12 +68,26 @@ def pings():
             samples[start_index + i] += round(5800 * signal * envelope)
     if sys.byteorder != "little":
         samples.byteswap()
-    with wave.open(str(ASSETS / "pings.wav"), "wb") as sound:
+    with wave.open(str(path), "wb") as sound:
         sound.setparams((1, 2, rate, 0, "NONE", "not compressed"))
         sound.writeframes(samples.tobytes())
 
 
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=Path(__file__).resolve().parent / "generated")
+    parser.add_argument("--missing", action="store_true", help="keep existing nonempty inputs")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    for name, generate in (("relief.png", relief), ("echo.svg", echo), ("pings.wav", pings)):
+        output = args.out / name
+        if args.missing and output.is_file() and output.stat().st_size:
+            continue
+        with tempfile.TemporaryDirectory(dir=args.out) as temporary:
+            prepared = Path(temporary) / name
+            generate(prepared)
+            prepared.replace(output)
+
+
 if __name__ == "__main__":
-    relief()
-    echo()
-    pings()
+    main()

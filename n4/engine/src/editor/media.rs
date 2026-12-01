@@ -9,11 +9,15 @@ use super::{Draft, EditResult, EditorError, EditorSession, LayerRef, ROOT, Targe
 use crate::{
     FrameRate, Project,
     media::probe::{self, Holds, Probe},
-    model::{Colour, NewArtwork},
     project::{
         self, Drafts, INDEX, Lane, NewRow, PictureEdit, index_extent, is_media, lane, leaf_name,
         normalize, place_rows, relative,
     },
+};
+use anyhow::Context;
+use n4_format::{
+    index::is_ncf,
+    ncf::{self, NcfDocument, frame_time, frames_covering},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -51,7 +55,7 @@ pub struct MediaItem {
     pub source: String,
     pub name: String,
     pub kind: MediaKind,
-    /// The length of a movie, a sound or a composition in frames of the film.
+    /// The known source extent in frames of the film.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub frames: Option<u32>,
     /// The size of a movie or an image in pixels.
@@ -137,8 +141,8 @@ enum Source {
     Composition {
         length: u32,
     },
-    Artwork {
-        shot: bool,
+    Ncf {
+        frames: Option<u32>,
     },
     Movie {
         size: [u32; 2],
@@ -159,6 +163,17 @@ fn refused(message: impl Into<String>) -> EditorError {
 
 fn failed(error: anyhow::Error) -> EditorError {
     EditorError::operation(error)
+}
+
+fn ncf_duration(file: &Path, bytes: &[u8], fps: FrameRate) -> anyhow::Result<Option<u32>> {
+    let source = std::str::from_utf8(bytes).with_context(|| format!("read {}", file.display()))?;
+    let document = NcfDocument::parse(file, source.to_owned())?;
+    document.validate()?;
+    let rate = frame_time(fps.0, fps.1, 1);
+    document
+        .duration()?
+        .map(|end| frames_covering(&end, &rate).map(|frames| frames.max(1)))
+        .transpose()
 }
 
 /// A name a row can write without an extension, made from a file's name.
@@ -202,12 +217,6 @@ fn same_bytes(a: &Path, b: &Path) -> bool {
         }
     }
 }
-
-/// What lies under a picture that is placed as a shot.
-const BLACK: Colour = Colour {
-    rgb: [0; 3],
-    alpha: 255,
-};
 
 impl EditorSession {
     fn measured(&mut self, path: &Path) -> Measured {
@@ -289,13 +298,15 @@ impl EditorSession {
                             sound: false,
                         });
                     }
-                } else if let Some(stem) = source.strip_suffix(".xml") {
-                    if stem.split('/').all(plain) {
+                } else if is_ncf(&source) {
+                    if let Some(bytes) = self.text(&path)
+                        && let Ok(frames) = ncf_duration(&path, &bytes, fps)
+                    {
                         items.push(MediaItem {
-                            source: stem.to_owned(),
-                            name: leaf_name(stem).to_owned(),
+                            source,
+                            name,
                             kind: MediaKind::Artwork,
-                            frames: None,
+                            frames,
                             size: None,
                             sound: false,
                         });
@@ -333,6 +344,12 @@ impl EditorSession {
     fn drop_site(&self, scope: Option<&str>) -> Result<Site, EditorError> {
         let scope = scope.unwrap_or(&self.scope);
         if scope == ROOT {
+            if Project::is_ncf(&self.path) {
+                return Err(EditorError::new(
+                    "invalidTarget",
+                    "a standalone scene owns its cuts in the scene file",
+                ));
+            }
             return Ok(Site {
                 file: self.path.clone(),
                 holder: String::new(),
@@ -364,6 +381,13 @@ impl EditorSession {
     /// What `source` names under the opened folder, measured as a drop needs it.
     fn drop_source(&mut self, source: &str, file: &Path) -> Result<Source, EditorError> {
         let (fps, film) = (self.project().fps, self.project().size);
+        if is_ncf(source) {
+            let bytes = self.text(file).ok_or_else(|| {
+                EditorError::new("invalidTarget", format!("no scene at {source}"))
+            })?;
+            let frames = ncf_duration(file, &bytes, fps).map_err(failed)?;
+            return Ok(Source::Ncf { frames });
+        }
         if is_media(source) {
             if !file.is_file() {
                 return Err(EditorError::new(
@@ -410,46 +434,23 @@ impl EditorSession {
             }
             return Ok(Source::Composition { length });
         }
-        let mut artwork = file.as_os_str().to_owned();
-        artwork.push(".xml");
-        let key = self
-            .root()
-            .join(format!("{}.xml", relative(self.root(), file)));
-        match self
-            .working
-            .get(&key)
-            .cloned()
-            .or_else(|| self.text(Path::new(&artwork)))
-        {
-            Some(bytes) => Ok(Source::Artwork {
-                shot: project::artwork::read(&bytes).map_err(failed)?.ground,
-            }),
-            None => Err(EditorError::new(
-                "invalidTarget",
-                format!("nothing to place at {source}"),
-            )),
-        }
+        Err(EditorError::new(
+            "invalidTarget",
+            format!("no composition at {source}"),
+        ))
     }
 
     /// A name for a new artwork file beside an index that nothing there has.
     fn free_name(&self, folder: &Path, wanted: &str) -> (String, PathBuf) {
-        let root = self.root();
         for count in 1.. {
             let name = if count == 1 {
-                wanted.to_owned()
+                format!("{wanted}.nothing")
             } else {
-                format!("{wanted}-{count}")
+                format!("{wanted}-{count}.nothing")
             };
-            let base = normalize(&folder.join(&name));
-            // The path the reader opens it at, which is the draft's key for it.
-            let key = root.join(format!("{}.xml", relative(root, &base)));
-            let on_disk = ["", ".xml", ".json"].iter().any(|extension| {
-                let mut path = base.clone().into_os_string();
-                path.push(extension);
-                Path::new(&path).exists()
-            });
-            if !on_disk && !self.working.contains_key(&key) {
-                return (name, key);
+            let path = normalize(&folder.join(&name));
+            if !path.exists() && !self.working.contains_key(&path) {
+                return (name, path);
             }
         }
         unreachable!("some count is free")
@@ -469,7 +470,7 @@ impl EditorSession {
         let source = self.drop_source(&drop.source, &file)?;
         let target = relative(&folder, &file);
         let asked = drop.track.as_deref().and_then(lane);
-        if drop.track.is_some() && asked.is_none_or(|lane| lane == Lane::Camera) {
+        if drop.track.is_some() && asked.is_none() {
             return Err(EditorError::new(
                 "invalidRequest",
                 "a drop names V1, an overlay track or a sound track",
@@ -516,14 +517,10 @@ impl EditorSession {
             // To a hundredth of a pixel, as a handle places a layer.
             let corner = [0, 1]
                 .map(|axis| ((middle[axis] - f64::from(size[axis]) / 2.) * 100.).round() / 100.);
-            let text = project::artwork::create(&NewArtwork {
-                // A shot states what lies under its layers. An overlay shows the film.
-                ground: on_v1.then_some(BLACK),
-                name: stem.to_owned(),
-                source: target.clone(),
-                position: corner,
-                movie: movie.map(|frames| (frames, size)),
-            });
+            let text = match movie {
+                Some(frames) => ncf::movie_scene(&target, corner, [fps.0, fps.1], frames),
+                None => ncf::image_scene(&target, corner, size),
+            };
             created = Some((key, name.clone(), text));
             name
         };
@@ -531,8 +528,13 @@ impl EditorSession {
         match source {
             Source::Sound { frames } => rows.push(row(sound_track(), &target, within(frames))),
             Source::Composition { length } => rows.push(row("V1".into(), &target, within(length))),
-            Source::Artwork { shot: true } => rows.push(row("V1".into(), &target, still)),
-            Source::Artwork { shot: false } => rows.push(row(above(), &target, still)),
+            Source::Ncf { frames } => {
+                if matches!(asked, Some(Lane::Sound(_))) {
+                    return Err(refused("an editable scene belongs on a picture track"));
+                }
+                let length = drop.length.or(frames).unwrap_or(still);
+                rows.push(row(picture_track(), &target, length));
+            }
             Source::Image { size } => {
                 let name = own(self, size, None);
                 rows.push(row(picture_track(), &name, still));
@@ -568,7 +570,7 @@ impl EditorSession {
         let mut files = Drafts::clone(&self.working);
         files.insert(site.file.clone(), placed.bytes.into());
         let creates = created.map(|(key, name, text)| {
-            files.insert(key, text.into());
+            files.insert(key, text.into_bytes().into());
             relative(self.root(), &normalize(&folder.join(name)))
         });
         let rows: Vec<LandedRow> = placed
@@ -619,7 +621,7 @@ impl EditorSession {
         if self.valid_target(&landing.select) {
             self.change_selection(vec![landing.select.clone()]);
         }
-        self.remember(previous, selection, None);
+        self.remember(previous, selection);
         let mut result = self.result(Some(transition));
         result.placed = Some(landing);
         Ok(result)
@@ -770,46 +772,39 @@ impl EditorSession {
         let FrameRate(numerator, denominator) = fps;
         let still = (STILL_SECONDS * numerator).div_ceil(denominator).max(1);
         let mut drafts = Drafts::clone(&self.working);
-        let mut artwork = |session: &Self, wanted: &str, text: Vec<u8>| {
+        let mut artwork = |session: &Self, wanted: &str, text: String| {
             let (name, key) = session.free_name(&root, wanted);
-            drafts.insert(key, text.into());
+            drafts.insert(key, text.into_bytes().into());
             name
         };
         let row = |frames, track, target: &str| {
-            n4_format::index::write_row(0, [0, frames], track, target, 0)
+            n4_format::index::write_row([0, frames], track, target, 0)
         };
         let (size, rows, frames) = match self.drop_source(source, &file)? {
             Source::Sound { .. } => return Ok(None),
             Source::Composition { length } => (film, vec![row(length, "V1", source)], length),
-            Source::Artwork { shot: true } => (film, vec![row(still, "V1", source)], still),
-            // An overlay is seen over a checkerboard, the usual sign that a
-            // picture is clear there, so light and dark artwork both show.
-            Source::Artwork { shot: false } => {
-                let ground = artwork(self, "ground", project::artwork::checkerboard(film));
+            Source::Ncf { frames } => {
+                let frames = frames.unwrap_or(still);
+                let ground = artwork(self, "ground", ncf::checkerboard(film));
                 (
                     film,
-                    vec![row(still, "V1", &ground), row(still, "V2", source)],
-                    still,
+                    vec![row(frames, "V1", &ground), row(frames, "V2", source)],
+                    frames,
                 )
             }
             Source::Movie { size, frames, .. } => (size, vec![row(frames, "V1", source)], frames),
             Source::Image { size } => {
-                let text = project::artwork::create(&NewArtwork {
-                    ground: Some(BLACK),
-                    name: "picture".into(),
-                    source: source.to_owned(),
-                    position: [0.; 2],
-                    movie: None,
-                });
+                let text = ncf::image_scene(source, [0.; 2], size);
                 let name = artwork(self, "picture", text);
                 (size, vec![row(1, "V1", &name)], 1)
             }
         };
         let header = n4_format::index::write_header((numerator, denominator), size);
         let index = format!("{header}\n{}\n", rows.join("\n"));
-        drafts.insert(self.path.clone(), index.into_bytes().into());
+        let preview = root.join(INDEX);
+        drafts.insert(preview.clone(), index.into_bytes().into());
         let document = project::AuthoringDocument::load_observed(
-            &self.path,
+            &preview,
             None,
             Some(&drafts),
             &mut |_, _| {},

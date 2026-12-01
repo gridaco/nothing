@@ -1,10 +1,9 @@
-use super::{ComposedFrameCache, Queue, RenderWorker, Transport};
+use super::{RenderWorker, Transport};
 use crate::{
-    Frame, Project, RevisionChange,
+    Frame,
     project::{text_patch::TextPreview, transform_patch::TransformPatch},
-    project_watch::ProjectInputs,
 };
-use anyhow::{Context, Result, ensure};
+use anyhow::{Result, ensure};
 use std::sync::mpsc;
 
 pub(crate) enum ArtworkPreview {
@@ -38,18 +37,10 @@ pub(super) enum Work {
         frame: u32,
         result: mpsc::SyncSender<Result<Frame>>,
     },
-    Commit {
-        project: Project,
-        inputs: ProjectInputs,
-        change: RevisionChange,
-        render_revision: u64,
-        frame: u32,
-        result: mpsc::SyncSender<Result<(Frame, ComposedFrameCache)>>,
-    },
 }
 
 impl Work {
-    pub(super) fn run(self, worker: &mut RenderWorker, queue: &Queue<Frame>, traces: bool) {
+    pub(super) fn run(self, worker: &mut RenderWorker) {
         match self {
             #[cfg(test)]
             Self::Hold {
@@ -86,41 +77,6 @@ impl Work {
                 };
                 let _ = result.send(preview());
             }
-            Self::Commit {
-                project,
-                inputs,
-                change,
-                render_revision,
-                frame,
-                result,
-            } => {
-                let commit = || {
-                    ensure!(
-                        worker.engine.revision() == render_revision,
-                        "artwork candidate revision changed"
-                    );
-                    let mut picture = worker.engine.render_artwork_candidate(frame, &project)?;
-                    let cache = ComposedFrameCache::new(change.to_revision);
-                    picture.trace.revision = change.to_revision;
-                    cache.remember_validated(&picture);
-                    cache.inherit(&worker.cache.at_revision(change.from_revision), &change)?;
-                    inputs.check()?;
-
-                    // No rejected candidate can alter the accepted project, composed cache,
-                    // or playback queue. Preparations shared with the view retain content keys.
-                    worker.engine.project = project;
-                    worker.engine.revision = change.to_revision;
-                    worker.cache = cache.clone();
-                    let mut state = queue.state.lock().unwrap();
-                    state.generation += 1;
-                    state.range = 0..0;
-                    state.ready.clear();
-                    state.finish =
-                        (traces && picture.trace.graphics.path_traced_draft > 0).then_some(frame);
-                    Ok((picture, cache))
-                };
-                let _ = result.send(commit());
-            }
         }
     }
 }
@@ -148,7 +104,7 @@ impl Transport {
         Ok((release, done))
     }
 
-    pub(crate) fn artwork_available(&self) -> bool {
+    fn artwork_available(&self) -> bool {
         self.thread
             .as_ref()
             .is_some_and(|worker| !worker.is_finished())
@@ -188,50 +144,5 @@ impl Transport {
         }
         self.queue.changed.notify_one();
         Ok(receive)
-    }
-
-    pub(crate) fn accept_artwork(
-        &mut self,
-        project: Project,
-        inputs: ProjectInputs,
-        change: RevisionChange,
-        frame: u32,
-    ) -> Result<Frame> {
-        self.check_frame(frame)?;
-        ensure!(
-            change.from_revision == self.presentation_revision,
-            "artwork candidate revision changed"
-        );
-        let revision = change.to_revision;
-        ensure!(
-            self.artwork_available(),
-            "transport unavailable for artwork edit"
-        );
-        let (result, receive) = mpsc::sync_channel(1);
-        {
-            let mut state = self.queue.state.lock().unwrap();
-            ensure!(
-                state.export_progress.is_none(),
-                "transport export already in progress"
-            );
-            state.artwork = Some(Work::Commit {
-                project,
-                inputs,
-                change,
-                render_revision: self.cache.revision(),
-                frame,
-                result,
-            });
-            if state.finishing {
-                self.queue.interrupt(true);
-            }
-            self.queue.changed.notify_one();
-        }
-        let (picture, cache) = receive
-            .recv()
-            .context("transport worker stopped during artwork edit")??;
-        self.cache = cache;
-        self.presentation_revision = revision;
-        Ok(picture)
     }
 }

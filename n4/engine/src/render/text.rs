@@ -17,10 +17,8 @@ use skia_safe::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-#[cfg(feature = "host-audio")]
+#[cfg(all(test, feature = "host-audio"))]
 mod edit;
-#[cfg(feature = "host-audio")]
-pub(crate) use edit::{EditLayout, TextAffinity, TextPosition};
 
 pub struct Paragraph {
     pub width: u32,

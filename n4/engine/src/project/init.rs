@@ -9,8 +9,8 @@ use tempfile::NamedTempFile;
 
 const STARTER_FILES: &[(&str, &[u8])] = &[
     (
-        "main.xml",
-        include_bytes!("../../../templates/blank/main.xml"),
+        "main.nothing",
+        include_bytes!("../../../templates/blank/main.nothing"),
     ),
     (
         "AGENTS.md",
@@ -47,15 +47,6 @@ pub fn init_project(directory: &Path) -> Result<()> {
 }
 
 fn write_starter(directory: &Path) -> Result<()> {
-    let legacy = directory.join(super::LEGACY_INDEX);
-    match fs::symlink_metadata(&legacy) {
-        Ok(_) => bail!(
-            "{} is an existing development film; run python3 format/migrations/rename-timelines.py FILM_FOLDER",
-            legacy.display()
-        ),
-        Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => return Err(error).with_context(|| format!("check {}", legacy.display())),
-    }
     let index = directory.join(INDEX);
     match fs::symlink_metadata(&index) {
         Ok(_) => bail!("{} already exists", index.display()),
@@ -67,7 +58,7 @@ fn write_starter(directory: &Path) -> Result<()> {
     let mut directories = Vec::new();
     let result = (|| {
         // Claim the same first file in every invocation. Publish the index once its
-        // sequence and the guidance are in place, so the viewer sees a complete film.
+        // scene and the guidance are in place, so the viewer sees a complete film.
         for &(name, bytes) in STARTER_FILES {
             let relative = Path::new(name);
             let mut parent = directory.to_path_buf();

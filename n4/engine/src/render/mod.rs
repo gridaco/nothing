@@ -3,6 +3,7 @@ pub(crate) mod channels;
 pub(crate) mod curve;
 pub(crate) mod gpu;
 pub(crate) mod image;
+pub(crate) mod ncf;
 pub(crate) mod path;
 pub(crate) mod path_trace;
 pub(crate) mod rect;

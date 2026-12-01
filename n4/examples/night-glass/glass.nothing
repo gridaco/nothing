@@ -1,0 +1,95 @@
+<scene width="960" height="540" frame-rate="30" background="#E6E1D4FF" xmlns:label="urn:n4:example-label">
+  <shape>
+    <rect x="54" y="82" width="852" height="374" corner-radius="28"/>
+    <fill>
+      <paint>
+        <gradient type="linear" x1="110" y1="90" x2="770" y2="475" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#1A2F3BFF"/>
+          <stop offset="1" stop-color="#10151FFF"/>
+        </gradient>
+      </paint>
+    </fill>
+  </shape>
+  <shape>
+    <rect x="86" y="112" width="788" height="314" corner-radius="17"/>
+    <stroke stroke-width="1"><paint><solid color="#9CB8AD54"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M86 144 H103 M86 394 H103 M857 144 H874 M857 394 H874"/>
+    <stroke stroke-width="1"><paint><solid color="#ADC7C59C"/></paint></stroke>
+  </shape>
+
+  <!-- A lit line behind the glass is visible through the cut-out letters. -->
+  <shape>
+    <line x1="107" y1="254" x2="853" y2="254"/>
+    <stroke stroke-width="10"><paint><solid color="#142D3AFF"/></paint></stroke>
+    <stroke stroke-width="2"><paint><solid color="#9DDFBBFF"/></paint></stroke>
+  </shape>
+  <shape label:name="Coated glass">
+    <boolean type="subtraction">
+      <shape><rect x="138" y="145" width="684" height="234" corner-radius="31"/></shape>
+      <shape><text x="480" y="294" text-anchor="middle" font-family="N4 Grid Sans" font-size="107">LUMEN</text></shape>
+      <shape><rect x="156" y="184" width="8" height="43" corner-radius="4"/></shape>
+      <shape><rect x="796" y="297" width="8" height="43" corner-radius="4"/></shape>
+    </boolean>
+    <fill>
+      <paint label:name="Coating">
+        <gradient type="linear" x1="138" y1="155" x2="825" y2="355" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#C96E52FF"/>
+          <stop offset="0.29" stop-color="#CA8470FF"/>
+          <stop offset="0.55" stop-color="#735DA0FF"/>
+          <stop offset="0.79" stop-color="#466888FF"/>
+          <stop offset="1" stop-color="#608D9EFF"/>
+        </gradient>
+      </paint>
+      <paint label:name="Shade" blend-mode="multiply">
+        <gradient type="linear" x1="480" y1="160" x2="480" y2="379" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#FFFFFF00"/>
+          <stop offset="0.6" stop-color="#FFFFFF00"/>
+          <stop offset="1" stop-color="#242442A8"/>
+        </gradient>
+      </paint>
+      <paint label:name="Reflection" blend-mode="screen">
+        <gradient type="radial" cx="164" cy="202" r="224" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#E2FFEDDC"/>
+          <stop offset="0.22" stop-color="#A9E8CD96"/>
+          <stop offset="0.67" stop-color="#7390ED43"/>
+          <stop offset="1" stop-color="#7390ED00"/>
+          <animate attributeName="cx" fill="freeze">
+            <key frame="15" value="164" ease="spline" keySplines="0.28 0.05 0.38 1"/>
+            <key time="1.5s" value="790"/>
+          </animate>
+        </gradient>
+      </paint>
+    </fill>
+  </shape>
+  <shape>
+    <rect x="138.5" y="145.5" width="683" height="233" corner-radius="30.5"/>
+    <stroke stroke-width="1"><paint><solid color="#FFEBD29A"/></paint></stroke>
+  </shape>
+  <shape>
+    <line x1="138" y1="404" x2="822" y2="404"/>
+    <stroke stroke-width="1"><paint><solid color="#9CB8AD54"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M138 398 V410 M309 401 V407 M480 398 V410 M651 401 V407 M822 398 V410"/>
+    <stroke stroke-width="1"><paint><solid color="#ADC7C59C"/></paint></stroke>
+  </shape>
+
+  <shape>
+    <text x="54" y="56" font-family="N4 Grid Sans" font-size="29">NIGHT GLASS</text>
+    <fill><paint><solid color="#1C2630FF"/></paint></fill>
+  </shape>
+  <shape>
+    <text x="905" y="56" text-anchor="end" font-family="N4 Grid Sans" font-size="15">OPTICAL NOTEBOOK</text>
+    <fill><paint><solid color="#3A5156FF"/></paint></fill>
+  </shape>
+  <shape>
+    <text x="54" y="499" font-family="N4 Grid Sans" font-size="17">COATED FILTER</text>
+    <fill><paint><solid color="#3A5156FF"/></paint></fill>
+  </shape>
+  <shape>
+    <text x="905" y="499" text-anchor="end" font-family="N4 Grid Sans" font-size="17">LIGHT SWEEP</text>
+    <fill><paint><solid color="#3A5156FF"/></paint></fill>
+  </shape>
+</scene>

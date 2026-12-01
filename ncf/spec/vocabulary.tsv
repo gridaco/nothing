@@ -1,5 +1,6 @@
 kind	owner	name	values	meaning
 element	document	scene		Document root with a canvas and, for a timed scene, an authored frame rate.
+element	scene	camera		A named 2D view of the scene's artwork.
 element	scene group sequence shape boolean mask	shape		Editable drawable with one geometry.
 element	scene group sequence shape	group		Ordered drawables with a shared spatial transform and the enclosing clock.
 element	shape	text		Glyph geometry from editable horizontal text.
@@ -32,6 +33,11 @@ element	animate	key		Assign a typed value at a frame or exact time.
 attribute	scene	width height		Positive finite canvas dimensions supplied together. Omit both to use the caller's viewport.
 attribute	scene	background		Solid viewport background as #RRGGBBAA. Defaults to transparent black.
 attribute	scene	frame-rate		Positive integer or rational frames per second.
+attribute	scene	camera		ID of the base camera. Mandatory when the scene declares cameras.
+attribute	camera	id		Unique, case-sensitive ID among this scene's cameras.
+attribute	camera	center-x center-y		Scene point framed at viewport center. Missing axes default to the corresponding viewport center coordinate.
+attribute	camera	zoom		Positive factor, default one. Larger values enlarge artwork in the viewport.
+attribute	camera	roll		Clockwise camera angle in degrees, default zero.
 attribute	shape group sequence	u		Share of host bounds on the horizontal axis. An omitted axis stays at the parent origin.
 attribute	shape group sequence	v		Share of host bounds on the vertical axis. An omitted axis stays at the parent origin.
 attribute	shape group sequence	along		Share of directed contour length. Closed contours wrap across laps.

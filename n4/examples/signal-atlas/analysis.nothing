@@ -1,0 +1,3 @@
+<scene width="960" height="540" frame-rate="24">
+  <sequence href="sounding.nothing" begin="0f" dur="64f" source-start="0s"/>
+</scene>

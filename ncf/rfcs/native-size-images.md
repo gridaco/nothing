@@ -18,7 +18,7 @@ The first child below proposes a new drawable. The second child uses current NCF
 
 | Predecessor | Relevant behavior |
 | --- | --- |
-| N4 | Signal Atlas places the bathymetry with only a source and a host label. The image supplies its size (N4, `examples/signal-atlas/survey.xml`). |
+| N4 | The earlier N4 Signal Atlas study placed bathymetry with a source and a host label. The image supplied its size. Original survey (`b95c2ded:n4/examples/signal-atlas/survey.xml`) |
 | HTML | An ordinary unsized `img` can take its dimensions from its resource. When the author provides a width, the intrinsic ratio can determine the height. [CSS replaced-element sizing](https://www.w3.org/TR/CSS22/visudet.html#inline-replaced-width) |
 | SVG 2 | An `image` references raster or SVG artwork by the same `href`. Automatic dimensions use the asset's intrinsic dimensions and aspect ratio. A lone `viewBox` supplies a ratio. [Image placement](https://www.w3.org/TR/SVG2/embedded.html#Placement) · [Intrinsic sizing](https://www.w3.org/TR/SVG2/coords.html#IntrinsicSizing) |
 

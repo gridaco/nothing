@@ -1,0 +1,10 @@
+<scene width="960" height="540" frame-rate="24" background="#EEEBDEFF" camera="wide">
+  <camera id="wide"/>
+  <camera id="detail" center-x="608" center-y="263" zoom="1.22"/>
+  <animate attributeName="camera" fill="freeze">
+    <key frame="0" value="wide" ease="hold"/>
+    <key frame="12" value="detail" ease="hold"/>
+    <key frame="48" value="wide"/>
+  </animate>
+  <sequence href="survey.nothing" begin="0f" dur="64f" source-start="0s"/>
+</scene>

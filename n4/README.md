@@ -1,6 +1,6 @@
 # N4
 
-N4 is the native video editing engine in [Nothing](../README.md). A film is a folder of editable text and assets. The CLI, SDL player, and Electron reference app open the same project. The contributor alpha targets Apple Silicon Macs with Metal.
+N4 is the native video editing engine in [Nothing](../README.md). A film uses editable `.nothing` scenes, an optional composition timeline, and media assets. The CLI, SDL player, and Electron reference app open the same project. The contributor alpha targets Apple Silicon Macs with Metal.
 
 ## Run the first film
 
@@ -13,22 +13,23 @@ brew install just ffmpeg sdl2 webp ninja
 just demo
 ```
 
-This opens **Signal Atlas**. Scrub by dragging the timeline, or press Space to play. See the [engine build guide](engine/README.md#build-and-run) for troubleshooting.
+This opens **Route Card**. Scrub by dragging the timeline or press Space to play. [Engine build guide](engine/README.md#build-and-run)
 
 For headless validation and export, run these commands from `n4/`:
 
 ```sh
 just host-native
-target/debug/n4 validate examples/signal-atlas
+target/debug/n4 validate examples/route-card
 review=$(mktemp -d)
-target/debug/n4 export examples/signal-atlas --out "$review/film.mp4"
+target/debug/n4 export examples/route-card --out "$review/film.mp4"
 ```
 
 ## Where to start
 
 | Goal | Start here |
 | --- | --- |
-| Make a film with an agent | [Agent quickstart](llms.txt) · [Signal Atlas template](examples/signal-atlas/README.md) |
+| Make a film with an agent | [Agent quickstart](llms.txt) · [Route Card](examples/route-card/README.md) · [Signal Atlas](examples/signal-atlas/README.md) |
+| Try an NCF technique | [Shape attachments in Tide Table](examples/tide-table/README.md) · [Paint stacks and text cutouts in Night Glass](examples/night-glass/README.md) |
 | Browse and edit in a desktop window | [Electron reference app](hosts/electron/README.md) |
 | Script or embed N4 | [Python authoring SDK](python/README.md) · [TypeScript editor kit](web/editor-kit/README.md) |
 | Find projects or read the format | [Example catalog](examples/README.md) · [Film format](format/spec/project-format.md) |

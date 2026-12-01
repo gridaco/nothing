@@ -114,6 +114,16 @@ impl SampleTime {
         f64::from(self.numerator) / f64::from(self.denominator)
     }
 
+    pub(crate) fn exact_seconds(self, fps: crate::project::FrameRate) -> n4_format::ncf::ExactTime {
+        let whole = n4_format::ncf::frame_time(self.frame, fps.0, fps.1);
+        let part = n4_format::ncf::frame_time(self.numerator, fps.0, fps.1);
+        whole + part / n4_format::ncf::ExactTime::from_integer(self.denominator.into())
+    }
+
+    pub(crate) fn with_frame(self, frame: u32) -> Self {
+        Self { frame, ..self }
+    }
+
     /// Wrap in integer project frames before converting to floating point, so
     /// a short repeating animation remains seekable late in a long timeline.
     pub(crate) fn phase(self, period_frames: u32) -> f32 {
@@ -187,6 +197,16 @@ impl Blend {
 impl Graphic {
     pub(crate) fn has_motion(&self) -> bool {
         !self.motion.is_empty() || self.channels.is_some()
+    }
+
+    pub(crate) fn is_standalone_ncf(&self) -> bool {
+        matches!(
+            self.content,
+            Content::Ncf {
+                standalone: true,
+                ..
+            }
+        )
     }
 
     pub(crate) fn has_spatial_transform(&self) -> bool {
@@ -295,6 +315,13 @@ fn is_origin(position: &[i32; 2]) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Content {
+    /// Prepared source of editable NCF artwork. The authored bytes are held by the format reader.
+    #[serde(skip)]
+    Ncf {
+        scene: Arc<crate::render::ncf::Scene>,
+        fps: crate::project::FrameRate,
+        standalone: bool,
+    },
     Scene3d(Scene3d),
     Rect(NativeRect),
     Path(NativePath),
@@ -548,7 +575,10 @@ pub(crate) fn resolve(layers: &mut [Graphic], resolve_path: &mut dyn FnMut(&mut 
             Content::Group { children } | Content::TransformGroup { children } => {
                 resolve(children, resolve_path)
             }
-            Content::Footage { history: None } | Content::Path(_) | Content::Rect(_) => {}
+            Content::Ncf { .. }
+            | Content::Footage { history: None }
+            | Content::Path(_)
+            | Content::Rect(_) => {}
         }
         if let Some(Mask {
             content: MaskContent::Svg { source },
@@ -571,21 +601,6 @@ pub(crate) fn resolve(layers: &mut [Graphic], resolve_path: &mut dyn FnMut(&mut 
 
 /// Layers that live as long as their placement and are timed past its end,
 /// each with the local frame its span runs to. The placement cuts them there.
-pub(crate) fn cut_layers(layers: &[Graphic], end: u32, found: &mut Vec<(String, u32)>) {
-    for (index, layer) in layers.iter().enumerate() {
-        match (layer.span, &layer.content) {
-            (Some([_, last]), _) if last > end => {
-                let name = layer.name.clone();
-                found.push((name.unwrap_or_else(|| format!("layer {index}")), last));
-            }
-            (None, Content::Group { children } | Content::TransformGroup { children }) => {
-                cut_layers(children, end, found);
-            }
-            _ => {}
-        }
-    }
-}
-
 pub(crate) fn validate(layers: &[Graphic], timeline_end: u32) -> Result<()> {
     validate_scope(
         layers,
@@ -931,6 +946,9 @@ pub struct PaintStats {
     pub filtered_layers: u32,
     /// Graphic textures newly filled this frame, by an upload or by a drawing on the device.
     pub graphic_uploads: u32,
+    /// NCF scenes newly painted by Skia into compositor textures on this device.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ncf_gpu_paints: u32,
     pub spatial_passes: u32,
     /// Object coverage redraws resolved into named filter inputs, over all exposure samples.
     pub object_matte_passes: u32,
@@ -1206,7 +1224,7 @@ fn sources<'a>(scopes: impl IntoIterator<Item = &'a [Graphic]>) -> Sources<'a> {
                         visit(std::slice::from_ref(plane.text.as_ref()), sources);
                     }
                 }
-                Content::Footage { history: None } | Content::Video(_) => {}
+                Content::Ncf { .. } | Content::Footage { history: None } | Content::Video(_) => {}
                 content if !layer.text_animators.is_empty() => {
                     sources
                         .animated_text
@@ -1964,7 +1982,7 @@ mod tests {
     #[test]
     fn a_motion_curve_reuses_held_pictures_and_evicts_old_samples() -> Result<()> {
         let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/video/title.json");
-        let mut project = Project::load(&fixture)?;
+        let mut project = Project::load_fixture(&fixture)?;
         project.shots.truncate(1);
         project.shots[0].source_in = 0;
         project.shots[0].duration = 90;
@@ -2057,16 +2075,16 @@ mod tests {
     #[test]
     fn revising_a_parked_chart_preserves_source_geometry_and_decode() -> Result<()> {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/projects/creator");
-        let mut engine = Engine::new(Project::load(&root.join("chart.json"))?)?;
+        let mut engine = Engine::new(Project::load_fixture(&root.join("chart.json"))?)?;
         let original = engine.render(90)?;
-        engine.replace_project(Project::load(&root.join("chart-revised.json"))?)?;
+        engine.replace_project(Project::load_fixture(&root.join("chart-revised.json"))?)?;
         let revised = engine.render(90)?;
         assert_ne!(original.rgba, revised.rgba);
         assert!(revised.trace.reused_decode && revised.trace.reused_paragraph);
         assert_eq!(revised.trace.graphics.graphic_uploads, 0);
         assert_eq!(revised.trace.graphics.raster_paints, 0);
         assert_eq!(revised.trace.graphics.raster_hits, 14);
-        let mut fresh = Engine::new(Project::load(&root.join("chart-revised.json"))?)?;
+        let mut fresh = Engine::new(Project::load_fixture(&root.join("chart-revised.json"))?)?;
         assert_eq!(revised.rgba, fresh.render(90)?.rgba);
         Ok(())
     }
@@ -2075,7 +2093,7 @@ mod tests {
     fn a_title_backplate_hugs_the_parked_paragraph_on_reflow() -> Result<()> {
         let src = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../fixtures/projects/creator/material.json");
-        let mut engine = Engine::new(Project::load(&src)?)?;
+        let mut engine = Engine::new(Project::load_fixture(&src)?)?;
         let wide = engine.render(5)?;
         engine.edit_title(None, Some(220))?;
         let narrow = engine.render(5)?;

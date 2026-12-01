@@ -324,7 +324,7 @@ fn read<'a>(
                     let row = placement(owner.number, owner.code)
                         .with_context(|| format!("line {}", owner.number))?;
                     ensure!(
-                        row.track != "CAM",
+                        super::lane(row.track).is_some(),
                         "line {}: a marker must attach to a placement",
                         line.number
                     );
@@ -440,7 +440,7 @@ pub fn edit_marker(
                 .with_context(|| format!("no placement on line {number}"))?;
             let row = placement(number, line.code)?;
             ensure!(
-                row.depth == 0 && row.track != "CAM",
+                super::lane(row.track).is_some(),
                 "line {number}: expected an owning placement"
             );
             code.take_while(|line| line.code.starts_with(' '))

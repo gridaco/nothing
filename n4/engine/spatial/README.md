@@ -1,6 +1,6 @@
 # Spatial rendering and OpenUSD coverage
 
-N4 draws rigid objects with native artwork on their surfaces. [Field Unit](../../examples/field-unit/README.md) uses this for the recorder's live display, nameplate and animated hinge.
+N4 draws rigid objects with native artwork on their surfaces. The [recorder display fixture](../../fixtures/usd/recorder-display.md) exercises the OpenUSD import boundary.
 
 ## Development boundaries
 
@@ -20,9 +20,9 @@ cargo run --locked -p nothing-spatial-wgpu --example headless
 | Change | Where to verify it |
 | --- | --- |
 | Stage import and motion | The [reader tests](../../adapters/openusd/tests/rigid.rs) check hierarchy, rigid time samples, material subsets, indexed UVs and packaging. The [import profile](../../adapters/openusd/PROFILE.md) lists supported geometry, sampling modes and diagnostics. Stage time codes are explicit. The N4 shot controls the recorder at its authored pivot. |
-| Rasterization and lighting | The [studio tests](wgpu/tests/studio.rs) check shadows, reflections, texture channels and tangent normals. The [engine relight test](../tests/studio_relight.rs) checks that changing and restoring the shot's light restores its pixels. |
-| Authored projects and edits | The [engine import tests](../tests/usd_asset.rs) open a project, prepare the mesh and exercise reload. [Field Unit](../../examples/field-unit/instrument.xml) combines a keyed hinge with live surface artwork. |
-| Path-traced Final | The [engine tests](../tests/path_trace.rs) exercise Final requests and cache invalidation. Use a provisioned Cycles bundle to trace frames. The [qualification receipt](../../adapters/cycles/verification/macos-arm64.json) records one arm64 run. |
+| Rasterization and lighting | The [studio tests](wgpu/tests/studio.rs) check shadows, reflections, texture channels and tangent normals. The engine relight test (`b95c2ded:n4/engine/tests/studio_relight.rs`) checks that changing and restoring the shot's light restores its pixels. |
+| Live surface sampling | A [single USD card with a video surface](../src/graphics/live_surface_cache.rs) exercises cache invalidation when the frame rate changes. The [recorder display](../../fixtures/usd/recorder-display.md) qualifies material bindings at the importer boundary. |
+| Path-traced Final | The [Cycles adapter tests](../../adapters/cycles/tests/bridge.rs) exercise the bridge with a provisioned bundle. The [qualification receipt](../../adapters/cycles/verification/macos-arm64.json) records one arm64 run. |
 
 ## Updating coverage
 

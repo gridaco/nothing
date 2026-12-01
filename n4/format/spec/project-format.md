@@ -1,23 +1,23 @@
 # Authoring a film
 
-A film opens from its folder or its `composition.timeline` index. The index places files and other compositions on tracks over frame intervals. Each visual detail defines the artwork on its own clock. [Working film](../../examples/signal-atlas) · [Design record](../../wg/rfcs/0011-compositions.md)
+A film opens from its folder or its `composition.timeline` index. The index places files and other compositions on tracks over frame intervals. Each NCF scene defines the artwork on its own clock. [Working film](../../examples/route-card) · [Design record](../../wg/rfcs/0011-compositions.md)
 
 ```text
 ident/
   composition.timeline
-  intro.xml
-  strap.xml
+  intro.nothing
+  strap.nothing
   reprise/
     composition.timeline
-    close.xml
+    close.nothing
 ```
 
 `ident/composition.timeline`:
 
 ```text
 composition fps 24/1 size 960x540
-[0,48) V1 intro
-[8,32) V2 strap
+[0,48) V1 intro.nothing
+[8,32) V2 strap.nothing
 [48,96) V1 reprise
 ```
 
@@ -25,28 +25,27 @@ composition fps 24/1 size 960x540
 
 ```text
 composition fps 24/1 size 960x540
-[0,24) V1 ../intro
-[24,48) V1 close
+[0,24) V1 ../intro.nothing
+[24,48) V1 close.nothing
 ```
 
-`reprise` is a nested composition. Film frame 55 reads local frame 7 of the second use of `intro`. Editing `intro.xml` affects both uses. Editing a row changes that placement. Outside a quoted path, `#` starts a comment.
+`reprise` is a nested composition. Film frame 55 reads local frame 7 of the second use of `intro`. Editing `intro.nothing` affects both uses. Editing a row changes that placement. Outside a quoted path, `#` starts a comment.
 
 ## What a row places
 
-A row names its target by a path relative to its own index. A plain name is a file or folder beside the index. A shared target is written with its path, such as `../intro` or `../shared/logo`. There are no search paths.
+A row names its target by a path relative to its own index. An extensionless target names a composition folder. A shared scene is written with its path, such as `../intro.nothing` or `../shared/logo.nothing`. There are no search paths.
 
 | Target | Written as | Kind |
 | --- | --- | --- |
 | A folder holding `composition.timeline` | The folder's name | A composition |
-| `<name>.xml` | The name without its extension | Artwork: the layers of a shot or an overlay |
+| `<name>.nothing` | The file's name including `.nothing` | An editable NCF scene on a picture track |
 | A movie or a sound | The file's name with its extension | Media, placed as it is |
-| `<name>.json` | The name without its extension | A native detail used by engine fixtures |
 
-For a target without an extension, each path segment is either `..` or a name made of ASCII letters, digits, underscores and hyphens. Reject ambiguous targets, including a folder and a detail of the same name or an XML and a JSON detail of the same name. Report missing targets by path and composition cycles by their folder chain.
+For a target without an extension, each path segment is either `..` or a name made of ASCII letters, digits, underscores and hyphens. Report missing targets by path and composition cycles by their folder chain.
 
 ## Media in a row
 
-A name whose last segment has an extension is a media file, named as it is on disk:
+A media row names its file as it is on disk:
 
 ```text
 [0,128) A1 assets/pings.wav
@@ -58,8 +57,7 @@ A name whose last segment has an extension is a media file, named as it is on di
 - **A sound on a sound track** plays from the file. A movie can be named there for its sound.
 - **Where it starts** is the row's [in-point](#in-point), in frames. A file states no time of its own.
 - **Quotes.** Put the path in double quotes when it holds a space or a `#`. A path cannot hold a double quote.
-- **Artwork references.** Omit the extension for XML and JSON details and use the folder name for a composition. The reader rejects `.xml`, `.json`, `.timeline` and the retired `.n4` as media extensions.
-- **Images and overlays.** Use an artwork detail with a `<video>` layer for a movie above V1. Place still images through an `<image>` layer on any picture track.
+- **Images and overlays.** Use an image paint inside an NCF scene for still images. Place picture-only footage in an NCF sequence for a movie above V1. An explicitly muted NCF sequence can carry a movie's picture while a sound row places its soundtrack.
 
 The editor writes these rows when media is dropped on the timeline. [Bringing media in](../../spec/editor-session.md#bringing-media-in)
 
@@ -70,9 +68,8 @@ The editor writes these rows when media is dropped on the timeline. [Bringing me
 | `V1` | The base picture. A row places artwork, a movie or a composition. Where no V1 row plays, the picture is black. |
 | `V2`, `V3`, … | Graphics above the base picture. A higher track paints over a lower one. An overlay can cross a base-picture cut. |
 | `A1`, `A2`, … | Sound. A row names the sound file. The tracks are mixed together. The engine maps project-frame boundaries onto the stereo mix sample clock. |
-| `CAM` | A cut to a named camera of the V1 row above it, indented by two spaces. Camera cuts use that placement's frames and cover it. |
 
-Intervals are half-open integer project frames. At 24/1 fps, `[0,48)` lasts two seconds. The header takes a positive rational rate up to 240 fps, such as `24000/1001`, and integer canvas dimensions from 1 to 8192 pixels per axis. Order unindented rows by start frame.
+Intervals are half-open integer project frames. At 24/1 fps, `[0,48)` lasts two seconds. The header takes a positive rational rate up to 240 fps, such as `24000/1001`, and integer canvas dimensions from 1 to 8192 pixels per axis. Order placement rows by start frame.
 
 Rows on a track must be disjoint. Any track may have gaps. The last row on any track determines the composition length, so sound or artwork can continue over black after the last shot. Number picture tracks from `V1` and sound tracks from `A1` without leading zeros.
 
@@ -82,18 +79,18 @@ An overlay or a sound track can be switched off. Write `track V3 off` or `track 
 composition fps 24/1 size 960x540
 track V2 off
 track A2 off
-[0,48) V1 intro
+[0,48) V1 intro.nothing
 ```
 
-Camera cuts are the only indented rows. To put an edit inside an edit, place a composition.
+To put an edit inside an edit, place a composition.
 
 ## In-point
 
-A row may end with `in <frames>`. The placement then shows its target from that frame of the target's own clock, where a row without it starts at frame 0. `[117,326) V1 talk in 12` shows the same pictures at the same film frames as `[105,326) V1 talk` without its first 12. The count is in project frames. Artwork animation, a movie and a sound all read from it. Camera cut rows stay in the placement's frames. One target can so be placed from different points without a second file.
+A row may end with `in <frames>`. Convert the count from the containing index's frame rate to elapsed seconds, then sample the source at that offset. Without an in-point the source starts at zero. At 24 fps, `in 12` starts half a second into the scene, even when the scene authors its keys at 30 fps. `[117,326) V1 talk.nothing in 12` samples the same source times as `[105,326) V1 talk.nothing` with its first 12 frames trimmed. Artwork, movies and sound use that same offset. Reuse the source at another offset with a separate row.
 
 ## A composition placed in another
 
-A composition has a clock that starts at zero and a length, which is the end of its last row on any track. A row shows a window of it: `[64,100) V1 reprise in 12` shows frames 12 to 47 of `reprise`. The window must lie inside the composition. Shots, overlays, sound and camera cuts inside are cut to the window.
+A composition has a clock that starts at zero and a length, which is the end of its last row on any track. A row shows a window of it: `[64,100) V1 reprise in 12` shows frames 12 to 47 of `reprise`. The window must lie inside the composition. Shots, overlays and sound inside are cut to the window.
 
 - **Reuse.** A composition can be placed more than once. Each use shows the same edit, and a change to its index reaches every use.
 - **Rate and size.** Every index declares both, so any composition opens as a film on its own. A placed composition must match the film that places it.
@@ -108,7 +105,7 @@ Write a ruler marker at the top level after the header and any track switches. I
 composition fps 24/1 size 960x540
 marker intro at 0f "Opening beat"
 marker sound-check range [24f,72f) "Check the dialogue"
-[0,96) V1 opening in 8
+[0,96) V1 opening.nothing in 8
   marker logo at 32f "Logo lands"
 ```
 
@@ -116,31 +113,56 @@ An ID is a short name of ASCII letters, digits, underscores and hyphens, unique 
 
 A placement marker uses source time. In the example, `logo` appears at timeline frame 24. Trimming can hide an annotation while keeping its authored time. A nested timeline defines its own ruler markers in its own file. Every use projects those markers into its parent using the placement start and source in-point, within the half-open source window. Editing the child definition updates all those uses. Marker ranges can overlap, share a start, and cover empty space. Markers do not set the composition's duration or contribute picture or audio.
 
-## Paths inside a detail
+## NCF scenes
 
-Media, image and font paths in a detail are relative to the folder that detail is in. A composition that keeps its assets inside its folder can be copied or moved as one unit.
+Place an editable NCF scene by its explicit path on V1 or an overlay track.
+The timeline row owns that use's interval and in-point. Both are measured on
+the timeline's clock. At project frame `f`, the scene receives exact seconds
+equal to `(f - row-start + in-point) / timeline-fps`. Its authored `frame-rate`
+resolves its own frame-based keys and sequences. Reusing the same file shares
+artwork. Trimming a row keeps the other uses' timing.
 
-For example, `intro.xml` can grow a line across a card:
-
-```xml
-<sequence background="#14252a">
-  <rect name="Rule" x="72" y="268" height="4" fill="#ffba64">
-    <animate attributeName="width">
-      <key frame="0" value="2"/>
-      <key frame="23" value="816"/>
-    </animate>
-  </rect>
-</sequence>
+```text
+composition fps 30/1 size 960x540
+[0,60) V1 titles.nothing
+[60,120) V1 titles.nothing in 15
 ```
 
-A visual leaf owns paint order, transforms, masks, filters and local keyframes. A sequence may have many visual layers inside one timeline placement. Text wraps to its authored width using the supplied font. An imported SVG contributes one drawable. [XML vocabulary](sequence-xml.md) · [Index reader](../../engine/src/project/composition.rs) · [Row grammar and edits](../../engine/src/project/rows.rs)
+An NCF master can also open directly. Its `width` and `height` establish the
+native viewport. The farthest root-clock sequence end defines the output range.
+Without a cut, the last key determines the preview extent, and an untimed still
+has one output frame. `n4 render` and `n4 export` accept `--fps` for a standalone
+master. Changing that rate only changes the sample instants. The standalone
+master's `<sequence>` elements own its cuts. [Canonical sequence timing](../../../ncf/spec/sequences.md)
+
+A timed sequence can reference another NCF scene or picture-only footage,
+including animated GIF and WebP. Picture samples use the source's presentation
+times. The native audio profile accepts audio-only stereo 48 kHz PCM WAV with
+static sequence gain and a source phase aligned to the project sample grid.
+The same mapped cut contributes to playback and export. Place movies with
+soundtracks directly on timeline picture and sound rows while NCF soundtrack
+sampling is pending. [Canonical audio and video timing](../../../ncf/spec/sequences.md)
+
+For NCF text, place `ncf-fonts.json` beside the opened `composition.timeline`
+or standalone master. Each entry binds one exact family and weight to a font
+file inside the project and an optional zero-based `face-index` (default `0`).
+All NCF references in the project use these bindings. Ship the font files
+with the project. Unresolved requests diagnose the text owner. [NCF typeface contract](../../../ncf/spec/text.md#typeface-and-paragraph)
+
+```json
+[{"family":"Caption Sans","weight":400,"path":"assets/caption.ttf","face-index":0}]
+```
+
+Media and image references inside a scene are relative to that scene file. Named
+2D views and their cuts belong to the scene. A wrapper scene can frame a
+shared artwork source differently for one editorial use.
+[NCF camera contract](../../../ncf/spec/spatial.md#cameras)
 
 ## Tools
 
-Run `just host-native`, then `target/debug/n4 inspect examples/signal-atlas` to see how Rust resolved this film's occurrences and keys. A placed composition is listed as a definition with its uses, its length and its rows. Open the same folder with the [Python SDK](../../python/README.md) to edit a named layer and validate it against its placements before writing. A detail is named there by its path from the opened folder, such as `intro` or `reprise/close`.
-
-Legacy JSON media details still open. `python3 format/migrations/convert-media-rows.py FOLDER` rewrites eligible rows in place and removes details that are no longer used. The converter retains details with additional authored data, such as non-unity gain or an audio in-point that falls between frame boundaries. [Converter](../migrations/convert-media-rows.py)
-
-A film made before this layout has a `sequences/` folder and indented rows. Convert it once with `python3 format/migrations/convert-to-compositions.py OLD_FOLDER NEW_FOLDER`. The script only reads the old folder and writes a new one. The engine does not open the older layout and names the script when it meets one. [Converter](../migrations/convert-to-compositions.py)
-
-A later development film may already have composition folders named by `composition.n4` indexes. Close the film and run `python3 format/migrations/rename-timelines.py FILM_FOLDER`. The script renames the root and nested indexes in place. Index contents, artwork and asset paths stay intact. It refuses a folder that already has both index names. Run the command on any separately stored timeline that the film references outside its folder. [Renamer](../migrations/rename-timelines.py)
+Run `just host-native`, then `target/debug/n4 inspect examples/route-card`
+to see the occurrences and shared definitions. Use `inspect --placement` to
+inspect a particular use. The [Python SDK](../../python/README.md) edits
+authored scene elements and validates every use of the candidate before
+publication. Scene identifiers are project-relative paths such as
+`intro.nothing` or `reprise/close.nothing`. [Manual migration](../migrations/ncf.md)

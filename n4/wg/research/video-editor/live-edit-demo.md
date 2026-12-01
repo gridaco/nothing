@@ -4,9 +4,9 @@ A creator can park on a frame, save an external edit and see the affected portio
 
 ## The demo to record
 
-Copy [Signal Atlas](../../../examples/signal-atlas/README.md) into a working directory. Open it in the viewer and park at frame 42. In `survey.xml`, add `<rgb-grade gain="1 1 0.65"/>` to the image named **Synthetic bathymetry** and save. The preview changes under the parked playhead. The viewer briefly outlines the survey at both ends of the timeline. Its middle shot stays clear.
+Copy Signal Atlas (`b95c2ded:n4/examples/signal-atlas/README.md`) into a working directory. Open it in the viewer and park at frame 42. In `survey.xml`, add `<rgb-grade gain="1 1 0.65"/>` to the image named **Synthetic bathymetry** and save. The preview changes under the parked playhead. The viewer briefly outlines the survey at both ends of the timeline. Its middle shot stays clear.
 
-In `composition.timeline`, change the reprise's touching camera boundaries from 12 to 13. Only film frame 140 changes view. Save again with only a whitespace edit. The viewer should preserve existing 2D thumbnails and show no change cue. [Runnable regression](../../../web/editor-kit/test/selective-invalidation.mjs)
+In `composition.timeline`, change the reprise's touching camera boundaries from 12 to 13. Only film frame 140 changes view. Save again with only a whitespace edit. The viewer should preserve existing 2D thumbnails and show no change cue. Runnable regression (`b95c2ded:n4/web/editor-kit/test/selective-invalidation.mjs`)
 
 ## What the engine reports
 
@@ -31,7 +31,7 @@ Thumbnail reuse has its own evidence because a clip tile has a different input s
 ## Current proof and remaining work
 
 1. **Correct reload.** The headless session and viewer share the full-rebuild baseline. A revision switch carries the inspection snapshot and parked picture together. Rejected candidates retain the accepted revision and report a diagnostic. Use this baseline as the oracle when introducing partial invalidation. [Host contract](../../rfcs/0007-electron-host-kit.md)
-2. **Exercise selective reuse.** Run `just test-invalidation`. Signal Atlas changes a shared grade, mutes the reprise and rolls a camera cut. The test warms pictures, reopens the edited project and compares work counters, waveform peaks and pixel hashes with independent fresh opens. A malformed save keeps the prior revision available. A formatting edit produces empty damage for this film. [Headless trial](../../../web/editor-kit/test/selective-invalidation.mjs)
+2. **Exercise selective reuse.** Run `just test-invalidation`. Signal Atlas changes a shared grade, mutes the reprise and rolls a camera cut. The test warms pictures, reopens the edited project and compares work counters, waveform peaks and pixel hashes with independent fresh opens. A malformed save keeps the prior revision available. A formatting edit produces empty damage for this film. Headless trial (`b95c2ded:n4/web/editor-kit/test/selective-invalidation.mjs`)
 3. **Show the changed placements.** The timeline consumes the occurrence intervals and thumbnail damage from the accepted revision. Node tests cover the ranges shown for each placement and cache reuse. Identifying the exact layer or property within an affected occurrence remains an editor milestone. [Timeline model](../../../web/editor-kit/test/timeline.test.ts) · [Thumbnail cache](../../../web/editor-kit/test/thumbnail-cache.test.ts)
 
 ## Headless regression fixtures

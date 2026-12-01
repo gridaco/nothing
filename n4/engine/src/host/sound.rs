@@ -488,7 +488,7 @@ mod tests {
 
     #[test]
     fn inherited_audio_keeps_the_pcm_spool_and_peaks_alive_until_last_owner() -> Result<()> {
-        let project = Project::load(
+        let project = Project::load_fixture(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../fixtures/video/av-cut/edit.json"),
         )?;

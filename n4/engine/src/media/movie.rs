@@ -37,10 +37,9 @@ impl Drop for MovieCursor {
 impl Movie {
     pub(super) fn open(
         path: &Path,
-        width: u32,
-        height: u32,
+        requested: Option<[u32; 2]>,
         fps: FrameRate,
-    ) -> Result<(Self, PresentationIndex)> {
+    ) -> Result<(Self, PresentationIndex, [u32; 2])> {
         let path = path
             .canonicalize()
             .with_context(|| format!("open {}", path.display()))?;
@@ -61,6 +60,7 @@ impl Movie {
         let probe: Probe =
             serde_json::from_slice(&output.stdout).context("read ffprobe frame index")?;
         let stream = probe.streams.first().context("input has no video stream")?;
+        let [width, height] = requested.unwrap_or([stream.width, stream.height]);
         super::check_aspect_ratio([stream.width, stream.height], [width, height])?;
         ensure!(
             matches!(
@@ -128,6 +128,7 @@ impl Movie {
                 },
             },
             index,
+            [width, height],
         ))
     }
 
@@ -644,6 +645,14 @@ mod tests {
         assert_eq!(grid.cfr, Some((30, 1)));
         assert_eq!(grid.resolve(2)?, 2);
         assert!(grid.resolve(4).is_err());
+        let seconds =
+            |n, d| n4_format::ncf::ExactTime::new(i128::from(n).into(), i128::from(d).into());
+        // An exact-time scene placement reads actual container boundaries,
+        // including when the legacy verified CFR grid rounds them differently.
+        assert_eq!(grid.resolve_at(&seconds(2, 30))?, 1);
+        assert_eq!(grid.resolve_at(&seconds(67, 1000))?, 2);
+        assert_eq!(grid.duration_seconds(), seconds(133, 1000));
+        assert!(grid.resolve_at(&grid.duration_seconds()).is_err());
         let variable = PresentationIndex::from_probe(
             &frames(&[-100, -80, -29, 3], 10),
             &stream,
@@ -661,6 +670,11 @@ mod tests {
             (0, 1, 1, 2)
         );
         assert!(variable.resolve(4).is_err());
+        assert_eq!(variable.resolve_at(&seconds(70999, 1_000_000))?, 1);
+        assert_eq!(variable.resolve_at(&seconds(71, 1000))?, 2);
+        assert_eq!(variable.resolve_at(&seconds(112, 1000))?, 3);
+        assert!(variable.resolve_at(&seconds(113, 1000)).is_err());
+        assert!(variable.resolve_at(&seconds(-1, 48_000)).is_err());
         Ok(())
     }
 

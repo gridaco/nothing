@@ -47,6 +47,7 @@ impl Preview {
                     engine.reader = Default::default();
                     engine.paragraph = None;
                     engine.graphics.clear_preview_caches();
+                    engine.gpu.clear_ncf_caches();
                 }
                 let mut result = engine.render(frame)?;
                 result.trace.proxy = result

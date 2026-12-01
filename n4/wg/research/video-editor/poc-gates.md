@@ -22,4 +22,4 @@ Change an editable title while its neighboring objects continue to use the same 
 
 ## Mixed 2D and 3D
 
-Use the recorder in Field Unit to check shared depth, independent screen artwork and camera cuts. A stage opening successfully proves file access. Check the actual meshes, bound materials, transforms and occlusion for each schema or importer feature being claimed. [Field Unit](../../../examples/field-unit/README.md) · [Spatial coverage tracker](../../../adapters/openusd/PROFILE.md)
+Use the recorder in Field Unit to check shared depth, independent screen artwork and camera cuts. A stage opening successfully proves file access. Check the actual meshes, bound materials, transforms and occlusion for each schema or importer feature being claimed. Field Unit (`b95c2ded:n4/examples/field-unit/README.md`) · [Spatial coverage tracker](../../../adapters/openusd/PROFILE.md)

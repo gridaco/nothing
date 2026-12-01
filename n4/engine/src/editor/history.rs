@@ -86,30 +86,6 @@ impl<D, S> History<D, S> {
         self.stack(direction.reversed()).push(reverse);
     }
 
-    pub fn last_document_mut(&mut self) -> Option<&mut D> {
-        match self.undo.last_mut()? {
-            Step::Document(document, _) => Some(document),
-            Step::Selection(_) => None,
-        }
-    }
-
-    /// The newest document entry may still need writeback even after a selection.
-    pub fn take_last_document_if(
-        &mut self,
-        predicate: impl FnOnce(&D) -> bool,
-    ) -> Option<Step<D, S>> {
-        let index = self
-            .undo
-            .iter()
-            .rposition(|step| matches!(step, Step::Document(..)))?;
-        if let Step::Document(document, _) = &self.undo[index]
-            && predicate(document)
-        {
-            return Some(self.undo.remove(index));
-        }
-        None
-    }
-
     pub fn retain_mut(&mut self, mut keep: impl FnMut(&mut Step<D, S>) -> bool) {
         self.undo.retain_mut(&mut keep);
         self.redo.retain_mut(keep);

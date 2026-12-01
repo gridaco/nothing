@@ -66,6 +66,32 @@ fn transparent_thumbnail_charges_full_canvas_bytes_and_preserves_source_pixels()
 }
 
 #[test]
+fn native_animated_decode_samples_exact_holds_at_intrinsic_size() -> Result<()> {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../fixtures/images/webp/patches.generated.webp");
+    let source = IndexedVideo::open_native(&path)?;
+    assert_eq!(source.size(), [4, 2]);
+    let seconds = |n: i64, d: i64| ExactTime::new(n.into(), d.into());
+    assert_eq!(source.duration_seconds(), seconds(7, 50));
+    let mut reader = VideoReader::default();
+    reader.begin_frame([&source]);
+    for (time, first, hit) in [
+        (seconds(2, 50), [0; 4], false),
+        (seconds(39_999, 1_000_000), [255, 0, 0, 255], false),
+        (seconds(1, 12), [0; 4], true),
+        (seconds(119_999, 1_000_000), [0; 4], true),
+        (seconds(6, 50), [255; 4], false),
+    ] {
+        let (frame, reused) = reader.read_at(&source, &time)?;
+        assert_eq!(frame.alpha, FrameAlpha::Straight);
+        assert_eq!(&frame.rgba[..4], &first, "source time {time}s");
+        assert_eq!(reused, hit, "source time {time}s");
+    }
+    assert!(reader.read_at(&source, &source.duration_seconds()).is_err());
+    Ok(())
+}
+
+#[test]
 fn gif_and_webp_cursors_share_one_thumbnail_budget() -> Result<()> {
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/images");
     let fps = FrameRate(50, 1);

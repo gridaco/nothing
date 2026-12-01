@@ -6,12 +6,10 @@ Check the rendered picture as well as the timing. Compare the same project, fram
 
 | Question | Workload |
 | --- | --- |
-| Does a small edit preserve the warm frame and independent thumbnails? | `just test-invalidation` on [Signal Atlas](../examples/signal-atlas/README.md). |
-| Does moving a layer stay fast as the timeline grows? | [Headless transform replay](../engine/tests/measure_transform_drag.py) on Signal Atlas and a generated short and one-hour pair. |
-| Does the picture follow the playhead in SDL and Electron? | [Paired scrub runner](../tools/compare-scrub.py) on Signal Atlas. |
+| Does a small edit preserve the warm frame and independent thumbnails? | `just test-invalidation` runs the NCF placement and marker cases. |
+| Does the picture follow the playhead in SDL and Electron? | [Paired scrub runner](../tools/compare-scrub.py) on Route Card. |
 | Does a reverse seek land on the correct timestamp around a keyframe? | [VFR recording and proxy](../fixtures/video/screen-capture/README.md) with an independent source-frame barcode. |
 | Does playback keep up under thumbnail, waveform, and proxy load? | [Generated long-GOP workload](../engine/fixtures/playback/README.md). |
-| Does a camera change reuse prepared spatial assets? | [Field Unit](../examples/field-unit/README.md) with the OpenUSD SDK. |
 
 ## Measure the interaction
 
@@ -31,35 +29,13 @@ Time decoding, conversion, upload, composition, readback, and presentation separ
 
 ### A small edit that redraws a scene
 
-Compare a reopened revision with a fresh open. In Signal Atlas, sample both affected V1 intervals, a warm frame between them, and the independent V2 badge. Check that an audio-only edit preserves picture caches. For text and vector edits, distinguish reshaping or repainting from moving an existing raster. [Selective invalidation](../web/editor-kit/test/selective-invalidation.mjs) · [Text layout](../engine/src/graphics/text_layout.rs) · [Transform tests](../engine/tests/transform_group.rs)
+Compare a reopened revision with a fresh open. In Signal Atlas, sample both affected V1 intervals, a warm frame between them, and the independent V2 badge. Check that an audio-only edit preserves picture caches. For text and vector edits, distinguish reshaping or repainting from moving an existing raster. [Thumbnail cache tests](../web/editor-kit/test/thumbnail-cache.test.ts) · [Text layout](../engine/src/graphics/text_layout.rs) · [Transform tests](../engine/src/native_tests/transform_group.rs)
 
-Run the transform replay with a release build on a Metal device. The build below requires SDL2 and native decoder libraries. It omits the optional OpenUSD SDK.
-
-```sh
-LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo build --locked --release -p n4-engine \
-  --no-default-features --features host-audio,native-decode,skia-gpu --bin n4 --bin n4-host
-python3 -B engine/tests/measure_transform_drag.py target/release/n4 \
-  --require-warm-worker --report transform.json
-```
-
-Run with an earlier binary for comparison and omit `--require-warm-worker` if it predates worker traces on edit replies. Each pair uses temporary film copies and visits frame 42 at 960×540. Both generated films have the same active artwork and exactly one occurrence of it. The one-hour film adds inactive placements and definitions. The replay compares ordinary nudge with the same poses sent as a viewport drag. It uses a small snap radius in picture coordinates so both commands reach the same poses. Release has a different pose from the last move. The runner compares sampled pixels at each pose, verifies the saved pose with a fresh editor, and checks one-step undo and redo.
-
-The JSON report records individual request and picture-sampling latencies. A move acknowledgement can arrive before its picture. Both timings start at the request, and picture sampling includes a second CLI round trip. When the CLI exposes native traces, the report includes renderer reuse counters and splits out authored candidate preparation, frame setup, composition, and GPU submission and readback. The candidate timer includes the disk conflict checks before rendering. GPU submission and readback are part of the composition time.
-
-Measure the real Electron input path with the normal pointer schedule and save the trace. The runner requires Electron, a visible window, and FFmpeg to compare the committed canvas against a fresh CLI render. It timestamps pointer dispatch and the return from `putImageData` on the renderer's clock. The report counts delivered moves and identifies which pictures have a matching input timestamp. The longest hold covers the interval from the first delivered move to pointer-up. [Electron latency replay](../hosts/electron/test/electron-transform-latency.cjs)
-
-```sh
-just host-build
-N4_HOST_BIN="$PWD/target/release/n4-host" N4_CLI="$PWD/target/release/n4" \
-  N4_BUILD_PROFILE=release N4_ELECTRON_REPORT=electron-transform.json \
-  pnpm exec electron hosts/electron/test/electron-transform-latency.cjs
-```
-
-Set `N4_TRANSFORM_SIZE=1920x1080` to measure the larger canvas workload. Keep the headless and canvas timing endpoints separate. The [Electron transform regression](../hosts/electron/test/electron-transform.cjs) controls delivery order to exercise late pictures and exact release.
+Use `n4 render` with matching output dimensions and frame addresses. Compare `compose_us` and the submission and readback portion of the native receipt. For still or partly animated scenes, check raster hits across distinct frame addresses. [NCF cache regressions](../engine/tests/ncf_cutover.rs)
 
 ### Source blur and a moving focus band
 
-Compare the sharp source, full blur, and moving focus band at matching scale. Measure first render, warm reuse, a new decoded frame, and a reverse visit. Backdrop blur also depends on the layers already painted behind its mask. [Source blur](../engine/tests/source_blur.rs) · [Backdrop](../engine/tests/backdrop.rs)
+Compare the sharp source, full blur, and moving focus band at matching scale. Measure first render, warm reuse, a new decoded frame, and a reverse visit. Backdrop blur also depends on the layers already painted behind its mask. [Source blur](../engine/src/native_tests/source_blur.rs) · Backdrop (`b95c2ded:n4/engine/tests/backdrop.rs`)
 
 ### Temporal effects and spatial shots
 

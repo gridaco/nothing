@@ -171,7 +171,7 @@ The migration keeps one strong check throughout: **the old reader stays until th
 | 5 · Tools | The CLI, the Electron harness and the Python SDK open a composition folder. Detail names become relative paths. | `just host-test` and the SDK tests on converted projects. |
 | 6 · Cutover | Convert the examples, fixtures, tests and documents. Remove the old reader, inline nesting and the `.proj` name. | No test or document names `project.proj`. The full suites pass. |
 
-**Done.** All six steps. [Converter](../../format/migrations/convert-to-compositions.py) · [Reader](../../engine/src/project/composition.rs) · [Row grammar and edits](../../engine/src/project/rows.rs) · [Composition tests](../../engine/tests/compositions.rs)
+**Done.** All six steps. Converter (`b95c2ded:n4/format/migrations/convert-to-compositions.py`) · [Reader](../../engine/src/project/composition.rs) · [Row grammar and edits](../../engine/src/project/rows.rs) · Composition tests (`b95c2ded:n4/engine/tests/compositions.rs`)
 
 - **Same film.** Before the cutover, converted Signal Atlas matched its original at all 192 frames, in its placements and in its sound mix. After the examples were converted in place, sampled frames of Signal Atlas and Field Unit matched renders of the old layout.
 - **Reuse.** A composition placed twice shows a window of the same edit, with its overlay and camera cut where the window puts them. Any composition opens as a film, and the row edits work on its index.
@@ -179,7 +179,7 @@ The migration keeps one strong check throughout: **the old reader stays until th
 - **Inspection.** A placed composition is a definition, keyed by its path under the opened folder. It lists its uses, its length and its rows.
 - **Changes.** The watcher follows every index. A changed index damages each use over its window. After such a change, every frame of Signal Atlas matches a fresh open.
 - **Editing.** A row reached through a use is rewritten in the composition's index, so slide, trim, reorder and the V2 switch reach every use. The session holds the text of every index. Undo restores that set, each edit is written to the one index it changed, and a change on disk to any of them is read in. [Editor contract](../../spec/editor-session.md#history-and-writeback)
-- **Tools.** The command line, the sidecar, the Electron harness and the Python SDK open a composition folder. A detail is named by its path from the opened folder. The harness drags clips inside a use that shows its whole composition. [Sidecar check](../../web/editor-kit/test/native-compositions.mjs) · [SDK tests](../../python/tests/test_authoring.py)
+- **Tools.** The command line, the sidecar, the Electron harness and the Python SDK open a composition folder. A detail is named by its path from the opened folder. The harness drags clips inside a use that shows its whole composition. Sidecar check (`b95c2ded:n4/web/editor-kit/test/native-compositions.mjs`) · [SDK tests](../../python/tests/test_authoring.py)
 - **Cutover.** Signal Atlas and Field Unit are composition folders. The fixtures and tests were rewritten, with each indented edit as a folder of its own. The old reader, inline nesting and the `.proj` name are removed from the engine, the harness and the SDK.
 
 **What still names the old layout.** This document, the converter, the one test that feeds the converter a small film in the old layout, and the engine's message that tells the owner of such a film to convert it. The converter stays for films made before the cutover.

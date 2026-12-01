@@ -1,5 +1,5 @@
 use n4_format::index::{
-    composition_header, lines, placement, placements, rewrite_row, set_track_enabled,
+    composition_header, is_ncf, lines, placement, placements, rewrite_row, set_track_enabled,
     take_track_directives,
 };
 
@@ -17,7 +17,7 @@ fn composition_index_preserves_reference_timing_and_comments() -> anyhow::Result
     assert_eq!((switches[0].1, switches[0].2), ("A1", false));
     let (rows, length) = placements(code)?;
     assert_eq!(length, 48);
-    assert_eq!(rows[0].cuts[0].name, "wide");
+    assert_eq!(rows[0].row.name, "opening.nothing");
     let row = &rows[1].row;
     assert_eq!((row.start, row.end, row.inpoint), (4, 40, 12));
     assert_eq!(row.name, "assets/score #2.wav");
@@ -38,6 +38,33 @@ fn composition_index_preserves_reference_timing_and_comments() -> anyhow::Result
 #[test]
 fn composition_index_rejects_a_wrong_file_kind_or_empty_interval() {
     assert!(placement(2, "[0,0) V1 opening").is_err());
-    assert!(placement(2, "[0,48) V1 opening.xml").is_err());
+    for extension in ["xml", "json", "timeline"] {
+        assert!(placement(2, &format!("[0,48) V1 opening.{extension}")).is_err());
+    }
+    assert!(placements(lines("[0,8) V2 chapter")).is_err());
+    assert!(placements(lines("[0,8) A1 sound")).is_err());
     assert!(placements(lines("[0,48) V1 opening\n[40,50) V1 close")).is_err());
+}
+
+#[test]
+fn nothing_sources_are_editable_picture_targets_with_independent_rows() -> anyhow::Result<()> {
+    let source = concat!(
+        "[0,8) V1 \"art/Lower #1.nothing\" in 3 # first use\n",
+        "[8,16) V2 \"art/Lower #1.nothing\" in 5 # second use\n",
+    );
+    let (rows, length) = placements(lines(source))?;
+    assert_eq!(length, 16);
+    for placement in &rows {
+        assert_eq!(placement.row.name, "art/Lower #1.nothing");
+        assert!(is_ncf(placement.row.name));
+        assert!(!placement.row.media);
+    }
+    assert_eq!([rows[0].row.inpoint, rows[1].row.inpoint], [3, 5]);
+    assert_eq!(
+        rewrite_row(source.lines().next().unwrap(), [1, 8], None, 4)?,
+        "[1,8) V1 \"art/Lower #1.nothing\" in 4 # first use"
+    );
+    assert!(placements(lines("[0,8) A1 card.nothing")).is_err());
+    assert!(placements(lines("[0,8) V1 card.nothing\n  [0,8) CAM wide")).is_err());
+    Ok(())
 }

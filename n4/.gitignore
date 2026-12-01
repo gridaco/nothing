@@ -3,6 +3,7 @@
 *.n4.lock
 /.local/
 /fixtures/**/*.generated.*
+/examples/**/generated/
 
 # Cargo and Rust tooling
 target/

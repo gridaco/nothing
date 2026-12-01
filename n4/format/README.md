@@ -1,7 +1,5 @@
 # N4 film format
 
-A saved film is a composition index, the indexes and visual details it places, and their referenced assets. The normative contracts are the [composition index](spec/project-format.md) and [visual XML](spec/sequence-xml.md). The Rust reader and source-preserving writers live in `src/`.
+N4 owns the [composition index](spec/project-format.md) and project-local font bindings. The [NCF specification](../../ncf/spec/README.md) defines the scenes placed by that index. This crate reads and validates those sources and provides byte-preserving edits.
 
-Run `cargo test --locked -p n4-format` from `n4/`. These checks exercise the index syntax, visual XML, authored values, and their writeback without initializing a graphics or audio device. The engine tests also check how the authored values resolve in a complete film and reach its pictures and sound.
-
-The converters in `migrations/` handle earlier layouts and spellings. Follow the relevant specification for the command and which files it writes.
+Run `cargo test --locked -p n4-format` from `n4/`. The format suite requires no graphics or audio device. Engine tests exercise sampling and rendered results.

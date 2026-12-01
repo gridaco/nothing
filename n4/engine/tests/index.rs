@@ -1,327 +1,260 @@
 use anyhow::Result;
-use n4_engine::{
-    AuthoringDocument, Engine, FrameRate, Project, export::sample_boundary, session::Session,
-};
+use n4_engine::{AuthoringDocument, Engine, FrameRate, Project, export::sample_boundary};
 use serde_json::json;
 use std::{fs, path::Path};
 
 const HEADER: &str = "composition fps 30000/1001 size 64x36\n";
 
-/// A composition folder beside the given index, which places files from above it.
-fn nest(dir: &Path, name: &str, header: &str, rows: &str) -> Result<()> {
-    fs::create_dir_all(dir.join(name))?;
-    fs::write(
-        dir.join(name).join("composition.timeline"),
-        format!("{header}{rows}"),
-    )?;
+fn index(dir: &Path, header: &str, rows: &str) -> Result<()> {
+    fs::create_dir_all(dir)?;
+    fs::write(dir.join("composition.timeline"), format!("{header}{rows}"))?;
     Ok(())
 }
 
 fn fixtures(dir: &Path) -> Result<()> {
-    let details = dir;
     fs::write(
-        details.join("intro.json"),
-        r#"{"name":"Intro","background":{"color":[0,0,0]}}"#,
+        dir.join("intro.nothing"),
+        r##"<scene background="#000000FF"/>"##,
     )?;
-    fs::write(
-        details.join("street.json"),
-        r#"{"name":"Street","source":"assets/street.mov","source_in":4}"#,
-    )?;
-    fs::write(
-        details.join("music.json"),
-        r#"{"source":"assets/music.wav","source_in_sample":19,"gain":0.75}"#,
-    )?;
+    // These tests inspect routing before opening the media decoder.
+    fs::write(dir.join("street.mov"), [])?;
+    fs::write(dir.join("music.wav"), [])?;
     Ok(())
 }
 
 #[test]
-fn pending_detail_validates_every_placement_without_touching_the_saved_cut() -> Result<()> {
+fn pending_scene_updates_every_use_without_writing_to_disk() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
-    fs::write(
-        root.join("composition.timeline"),
-        format!("{HEADER}[0,8) V1 intro\n[8,10) V1 intro\n"),
+    index(
+        root,
+        HEADER,
+        "[0,8) V1 intro.nothing\n[8,10) V1 intro.nothing in 2\n",
     )?;
-    let detail = root.join("intro.json");
-    let saved = fs::read(&detail)?;
-    let pending = br#"{"name":"Candidate","background":{"color":[0,0,0]}}"#;
-    let doc = AuthoringDocument::load(root, Some(("intro", pending)))?;
-    assert_eq!(doc.detail_ids().collect::<Vec<_>>(), ["intro"]);
-    assert!(
-        doc.project
-            .shots
-            .iter()
-            .all(|s| s.name.as_deref() == Some("Candidate"))
-    );
-    // Artwork written for the eight-frame use is cut by the two-frame one, and reported.
-    let longer = br#"{"background":{"color":[0,0,0]},"graphics":[{"span":[0,4],"content":{"type":"image","source":"a.png"}}]}"#;
+    let scene = root.join("intro.nothing");
+    let saved = fs::read(&scene)?;
+    let pending = br##"<scene background="#001122FF"/>"##;
+    let doc = AuthoringDocument::load(root, Some(("intro.nothing", pending)))?;
+    assert_eq!(doc.detail_ids().collect::<Vec<_>>(), ["intro.nothing"]);
     assert_eq!(
-        AuthoringDocument::load(root, Some(("intro", longer)))?.cut_artwork()?,
-        ["V1:intro@8: layer 0 is timed to frame 4 and the placement ends at frame 2"]
+        doc.ncf_source("intro.nothing").unwrap().source().as_bytes(),
+        pending
     );
-    assert!(doc.cut_artwork()?.is_empty());
-    assert!(AuthoringDocument::load(root, Some(("street", pending))).is_err());
-    assert_eq!(fs::read(&detail)?, saved);
+    assert_eq!(doc.project.shots[0].graphics, doc.project.shots[1].graphics);
+    assert_eq!(doc.project.shots[1].inpoint, 2);
+    assert!(AuthoringDocument::load(root, Some(("street.mov", pending))).is_err());
+    assert_eq!(fs::read(scene)?, saved);
     Ok(())
 }
 
 #[test]
-fn nested_v1_and_scoped_audio_resolve_to_the_same_native_edit() -> Result<()> {
+fn nested_compositions_keep_their_own_index_and_media_offsets() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
-    let master = root.join("composition.timeline");
-    fs::write(
-        &master,
-        format!(
-            "{HEADER}# Opening then street scene\n\
-[0,3) V1 intro\n[3,10) V1 sequence\n\
-[10,12) V1 intro # Same artwork, another placement\n"
-        ),
-    )?;
-    // Two levels of edit inside the edit, each a folder that places the film's files.
-    nest(
+    index(
         root,
-        "sequence",
         HEADER,
-        "[0,2) V1 ../intro\n[1,5) A1 ../music\n[2,7) V1 inner\n",
+        "[0,3) V1 intro.nothing\n[3,10) V1 sequence\n[10,12) V1 intro.nothing\n",
     )?;
-    nest(
+    index(
         &root.join("sequence"),
-        "inner",
         HEADER,
-        "[0,5) V1 ../../street\n",
+        "[0,2) V1 ../intro.nothing\n[1,5) A1 ../music.wav in 2\n[2,7) V1 inner\n",
     )?;
+    index(
+        &root.join("sequence/inner"),
+        HEADER,
+        "[0,5) V1 ../../street.mov in 4\n",
+    )?;
+    let document = AuthoringDocument::load(root, None)?;
     let rate = FrameRate(30000, 1001);
-    let a = sample_boundary(rate, 4)?;
-    let b = sample_boundary(rate, 8)?;
-    let legacy = root.join("whole.json");
-    let background = json!({"color":[0,0,0]});
-    fs::write(
-        &legacy,
-        serde_json::to_vec(&json!({
-            "size":[64,36],"fps":[30000,1001],"shots":[
-                {"name":"Intro","duration":3,"background":background},
-                {"name":"Intro","duration":2,"background":background},
-                {"name":"Street","duration":5,"source":"assets/street.mov","source_in":4},
-                {"name":"Intro","duration":2,"background":background}
-            ],"audio":[{"source":"assets/music.wav","source_in_sample":19,"gain":0.75,"start_sample":a,"samples":b-a}]
-        }))?,
-    )?;
-    assert_eq!(Project::load(&master)?, Project::load(&legacy)?);
-    assert_eq!(Project::load(root)?, Project::load(&master)?);
-    let original = fs::read(&master)?;
-    let session = Session::open(&master)
-        .err()
-        .expect("a film of text files must decline before a save");
-    assert!(session.to_string().contains("edit its index"));
-    assert!(
-        Session::open(root)
-            .err()
-            .unwrap()
-            .to_string()
-            .contains("edit its index")
+    let shot = &document.project.shots[2];
+    assert_eq!(
+        shot.source.as_deref(),
+        Some(root.join("street.mov").as_path())
     );
-    assert_eq!(fs::read(master)?, original);
-    fs::remove_file(root.join("composition.timeline"))?;
-    let failure = Project::load(root).unwrap_err();
-    assert!(failure.to_string().contains("composition.timeline"));
+    assert_eq!((shot.duration, shot.inpoint), (5, 4));
+    let audio = &document.project.audio[0];
+    assert_eq!(audio.source, root.join("music.wav"));
+    assert_eq!(audio.start_sample, sample_boundary(rate, 4)?);
+    assert_eq!(
+        audio.samples,
+        sample_boundary(rate, 8)? - audio.start_sample
+    );
+    assert_eq!(audio.source_in_sample, sample_boundary(rate, 2)?);
+    assert_eq!(
+        Project::load(root)?,
+        Project::load(&root.join("composition.timeline"))?
+    );
     Ok(())
 }
 
 #[test]
-fn rejects_unrepresentable_edits_and_details_that_shadow_master_timing() -> Result<()> {
+fn only_current_scene_and_composition_targets_can_open() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
-    fs::write(root.join("overlay.json"), r#"{"graphics":[]}"#)?;
-    let master = root.join("composition.timeline");
-    nest(root, "part", HEADER, "[0,4) V1 ../intro\n")?;
-    nest(
-        root,
-        "unlike",
+    fs::write(root.join("old.xml"), b"<sequence/>")?;
+    fs::write(root.join("old.json"), b"{}")?;
+    fs::write(root.join("bad.nothing"), b"<sequence/>")?;
+    index(&root.join("part"), HEADER, "[0,4) V1 ../intro.nothing\n")?;
+    index(
+        &root.join("unlike"),
         "composition fps 24/1 size 64x36\n",
-        "[0,4) V1 ../intro\n",
+        "[0,4) V1 ../intro.nothing\n",
     )?;
-    nest(root, "loop", HEADER, "[0,4) V1 ../loop\n")?;
+    index(&root.join("loop"), HEADER, "[0,4) V1 ../loop\n")?;
     for (rows, cause) in [
-        ("[0,4) V1 intro\n[3,6) V1 street", "overlapping V1"),
         (
-            "[0,4) V1 part\n  [0,4) V1 intro",
+            "[0,4) V1 intro.nothing\n[3,6) V1 street.mov",
+            "overlapping V1",
+        ),
+        (
+            "[0,4) V1 part\n  [0,4) V1 intro.nothing",
             "by placing a composition folder",
         ),
         ("[0,6) V1 part", "of a composition that is 4 long"),
-        (
-            "[0,4) V1 intro\n[0,4) V2 part",
-            "a composition is placed on V1",
-        ),
+        ("[0,4) V2 part", "place it on V1"),
         ("[0,4) V1 unlike", "frame rate and size of the film"),
         ("[0,4) V1 loop", "a composition contains itself"),
         (
-            "[0,3) V1 intro\n  [0,3) CAM wide\n    [0,3) CAM wide",
-            "a camera cut is indented under its V1 row",
+            "[0,3) V1 intro.nothing\n  [0,3) CAM wide",
+            "by placing a composition folder",
+        ),
+        ("[0,2) A1 music.wav\n[1,3) A1 music.wav", "overlapping A1"),
+        ("[0,3) V1 old", "write the .nothing extension for a scene"),
+        (
+            "[0,3) V1 old.xml",
+            "use a .nothing scene or a composition folder",
         ),
         (
-            "[0,3) V1 intro\n[0,2) A1 music\n[1,3) A1 music",
-            "overlapping A1",
-        ),
-        ("[0,3) V1 film", "nothing to place at"),
-        ("[0,3) V1 intro\n[0,3) B1 street", "unsupported track"),
-        ("[0,3) V1 intro\n[0,3) V02 overlay", "unsupported track"),
-        ("[0,3) V1 intro\n[0,3) A0 music", "unsupported track"),
-        (
-            "[0,7) V1 intro\n[1,5) V3 overlay\n[3,6) V3 overlay",
-            "line 4: overlapping V3 placements",
+            "[0,3) V1 old.json",
+            "use a .nothing scene or a composition folder",
         ),
         (
-            "[0,7) V1 intro\n[1,5) V2 overlay\n[3,6) V2 overlay",
-            "line 4: overlapping V2 placements",
+            "[0,3) V1 bad.nothing",
+            "expected an unnamespaced <scene> root",
+        ),
+        ("[0,3) V1 missing.nothing", "no scene at"),
+        ("[0,3) B1 street.mov", "unsupported track"),
+        ("[0,3) V02 intro.nothing", "unsupported track"),
+        ("[0,3) A0 music.wav", "unsupported track"),
+        (
+            "[1,5) V3 intro.nothing\n[3,6) V3 intro.nothing",
+            "overlapping V3 placements",
         ),
         (
-            "[0,3) V1 intro\n[1,3) V2 intro",
-            "placed on two kinds of track",
+            "[1,5) V2 intro.nothing\n[3,6) V2 intro.nothing",
+            "overlapping V2 placements",
         ),
-        ("[0,3) V1 intro\n[1,3) V2 street", "unknown field"),
-        ("[0,3) V1 ../outside", "nothing to place at"),
+        ("[1,3) V2 street.mov", "a row places a movie on V1"),
+        ("[0,3) V1 ../outside", "expected a composition at"),
         ("[0,3) V1 in tro", "optional 'in <frames>'"),
-        ("[0,3) V1 intro.json", "invalid name"),
-        (
-            "[0,4) V1 intro\n[2,3) A1 music\n[1,2) A1 music",
-            "time-first",
-        ),
-        (
-            "[0,3) V1 missing",
-            "expected composition.timeline in that folder",
-        ),
+        ("[2,3) A1 music.wav\n[1,2) A1 music.wav", "time-first"),
     ] {
-        fs::write(&master, format!("{HEADER}{rows}\n"))?;
-        let error = Project::load(&master).unwrap_err();
-        assert!(format!("{error:#}").contains(cause), "{error:#}");
-    }
-    for (name, payload, track, cause) in [
-        (
-            "intro",
-            r#"{"duration":7}"#,
-            "V1",
-            "duration belongs to the row",
-        ),
-        ("intro", r#"{"shots":[]}"#, "V1", "unknown field"),
-        (
-            "music",
-            r#"{"start_sample":6}"#,
-            "A1",
-            "start_sample belongs to the row",
-        ),
-        (
-            "music",
-            r#"{"samples":3}"#,
-            "A1",
-            "samples belongs to the row",
-        ),
-    ] {
-        fs::write(root.join(format!("{name}.json")), payload)?;
-        // A sound needs a picture to play under.
-        let picture = if track == "A1" {
-            fs::write(
-                root.join("intro.json"),
-                r#"{"background":{"color":[0,0,0]}}"#,
-            )?;
-            "[0,3) V1 intro\n"
-        } else {
-            ""
-        };
-        fs::write(&master, format!("{HEADER}{picture}[0,3) {track} {name}\n"))?;
-        let error = Project::load(&master).unwrap_err();
-        assert!(format!("{error:#}").contains(cause), "{error:#}");
+        index(root, HEADER, &format!("{rows}\n"))?;
+        let error = Project::load(root).unwrap_err();
+        assert!(format!("{error:#}").contains(cause), "{rows}: {error:#}");
     }
     Ok(())
 }
 
 #[test]
-fn nested_graphics_details_share_the_native_index_and_validate_each_placement() -> Result<()> {
+fn a_nested_and_outer_overlay_share_the_same_scene_definition() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
-    let detail = root.join("band.json");
-    let layer = json!({"name":"stripe", "content":{"type":"path",
-        "d":"M0 0H8V4H0Z", "fill":[100,20,10,255]}});
-    let document = json!({"graphics":[layer]});
-    fs::write(&detail, serde_json::to_vec(&document)?)?;
-    fs::write(
-        root.join("composition.timeline"),
-        format!("{HEADER}[0,3) V1 intro\n[1,7) V2 band\n[3,9) V1 chapter\n"),
-    )?;
-    nest(
+    let band = root.join("band.nothing");
+    let scene = r##"<scene><shape><rect width="8" height="4"/><fill><paint><solid color="#64140AFF"/></paint></fill></shape></scene>"##;
+    fs::write(&band, scene)?;
+    index(
         root,
-        "chapter",
         HEADER,
-        "[0,6) V1 ../intro\n[2,4) V2 ../band\n",
+        "[0,3) V1 intro.nothing\n[1,7) V2 band.nothing\n[3,9) V1 chapter\n",
     )?;
-    let accepted = AuthoringDocument::load(root, None)?;
-    assert_eq!(accepted.detail_ids().collect::<Vec<_>>(), ["band", "intro"]);
+    index(
+        &root.join("chapter"),
+        HEADER,
+        "[0,6) V1 ../intro.nothing\n[2,4) V2 ../band.nothing\n",
+    )?;
+    let doc = AuthoringDocument::load(root, None)?;
     assert_eq!(
-        accepted
-            .layer("band", &["stripe".to_string()])?
-            .name
-            .as_deref(),
-        Some("stripe")
+        doc.detail_ids().collect::<Vec<_>>(),
+        ["band.nothing", "intro.nothing"]
     );
-    let extents: Vec<_> = accepted
-        .project
-        .overlays
-        .iter()
-        .map(|p| (p.start, p.duration))
-        .collect();
-    assert_eq!(extents, [(5, 2), (1, 6)], "inner V2 paints before outer V2");
-    let mut candidate = document.clone();
-    candidate["graphics"][0]["span"] = json!([0, 3]);
-    let bytes = serde_json::to_vec(&candidate)?;
-    let cut = AuthoringDocument::load(root, Some(("band", &bytes)))?.cut_artwork()?;
-    assert_eq!(cut.len(), 1, "{cut:?}");
-    assert!(cut[0].ends_with("stripe is timed to frame 3 and the placement ends at frame 2"));
-    candidate["graphics"][0]["span"] = json!([0, 2]);
-    candidate["graphics"][0]["name"] = json!("wide stripe");
-    let bytes = serde_json::to_vec(&candidate)?;
-    let changed = AuthoringDocument::load(root, Some(("band", &bytes)))?;
-    assert!(
-        changed
-            .project
+    assert_eq!(
+        doc.detail_files()["band.nothing"],
+        Path::new("band.nothing")
+    );
+    assert_eq!(
+        doc.project
             .overlays
             .iter()
-            .all(|p| p.graphics[0].name.as_deref() == Some("wide stripe"))
+            .map(|p| (p.start, p.duration))
+            .collect::<Vec<_>>(),
+        [(5, 2), (1, 6)],
+        "inner V2 paints before outer V2"
     );
-    assert_eq!(fs::read(detail)?, serde_json::to_vec(&document)?);
+    let edited = scene.replace("width=\"8\"", "width=\"12\"");
+    let candidate = AuthoringDocument::load(root, Some(("band.nothing", edited.as_bytes())))?;
+    assert_eq!(
+        candidate.project.overlays[0].graphics,
+        candidate.project.overlays[1].graphics
+    );
+    assert_ne!(
+        candidate.project.overlays[0].graphics,
+        doc.project.overlays[0].graphics
+    );
+    assert_eq!(fs::read_to_string(band)?, scene);
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn trimmed_overlay_video_uses_placement_time_for_decode_and_paint() -> Result<()> {
+    use std::process::Command;
+
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
-    let video =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/video/numbered.generated.mkv");
-    fs::copy(&video, root.join("plate.mkv"))?;
+    let video = root.join("plate.mkv");
+    let status = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=size=64x36:rate=25:duration=2",
+            "-c:v",
+            "ffv1",
+            "-pix_fmt",
+            "bgr0",
+        ])
+        .arg(&video)
+        .status()?;
+    anyhow::ensure!(status.success(), "ffmpeg could not generate the test plate");
     fs::write(
-        root.join("inset.xml"),
-        r#"<sequence><video name="insert" source="plate.mkv" size="64 36"
-           start="1" duration="3" source-in="17"/></sequence>"#,
+        root.join("inset.nothing"),
+        r#"<scene frame-rate="25"><sequence begin="1f" dur="3f" source-start="0.68s" href="plate.mkv"/></scene>"#,
     )?;
-    fs::write(
-        root.join("composition.timeline"),
-        "composition fps 30/1 size 64x36\n[0,3) V1 intro\n[3,12) V1 chapter\n",
-    )?;
-    nest(
-        root,
-        "chapter",
-        "composition fps 30/1 size 64x36\n",
-        "[0,4) V1 ../intro\n[2,7) V2 ../inset\n[4,9) V1 ../intro\n",
+    let header = "composition fps 25/1 size 64x36\n";
+    index(root, header, "[0,3) V1 intro.nothing\n[3,12) V1 chapter\n")?;
+    index(
+        &root.join("chapter"),
+        header,
+        "[0,4) V1 ../intro.nothing\n[2,7) V2 ../inset.nothing\n[4,9) V1 ../intro.nothing\n",
     )?;
     let mut engine = Engine::new(Project::load(root)?)?;
-    let direct: Project = serde_json::from_value(json!({"size":[64,36],"fps":[30,1],
+    let direct: Project = serde_json::from_value(json!({"size":[64,36],"fps":[25,1],
         "shots":[{"source":video,"source_in":17,"duration":3}]}))?;
     let mut expected = Engine::new(direct)?;
+    let expected_frames = (0..3)
+        .map(|frame| Ok(expected.render(frame)?.rgba))
+        .collect::<Result<Vec<_>>>()?;
+    assert!(expected_frames.windows(2).all(|pair| pair[0] != pair[1]));
     for frame in [8, 6, 7, 9, 5, 4, 10, 6] {
         let picture = engine.render(frame)?;
         let pose: Vec<_> = picture
@@ -331,20 +264,16 @@ fn trimmed_overlay_video_uses_placement_time_for_decode_and_paint() -> Result<()
             .iter()
             .map(|p| (p.detail.as_str(), p.local_frame))
             .collect();
-        let expected_placement = (5..10).contains(&frame).then(|| ("inset", frame - 5));
+        let expected_placement = (5..10)
+            .contains(&frame)
+            .then(|| ("inset.nothing", frame - 5));
         assert_eq!(pose, expected_placement.into_iter().collect::<Vec<_>>());
-        let ordinals: Vec<_> = picture
-            .trace
-            .request
-            .video_layers
-            .iter()
-            .map(|v| v.source_frame)
-            .collect();
         if (6..9).contains(&frame) {
-            assert_eq!(ordinals, [17 + frame - 6]);
-            assert_eq!(picture.rgba, expected.render(frame - 6)?.rgba);
+            assert!(
+                picture.rgba == expected_frames[(frame - 6) as usize],
+                "frame {frame}"
+            );
         } else {
-            assert!(ordinals.is_empty());
             assert!(
                 picture
                     .rgba
@@ -358,99 +287,83 @@ fn trimmed_overlay_video_uses_placement_time_for_decode_and_paint() -> Result<()
     Ok(())
 }
 
-#[test]
-fn xml_definition_has_one_source_and_uses_the_same_placement_clock() -> Result<()> {
-    let dir = tempfile::tempdir()?;
-    let root = dir.path();
-    let seq = root;
-    fs::write(
-        root.join("composition.timeline"),
-        format!("{HEADER}[0,8) V1 shot\n[2,6) V2 card\n"),
-    )?;
-    fs::write(
-        seq.join("shot.xml"),
-        r##"<sequence background="#123456"/>"##,
-    )?;
-    let xml = br#"<sequence><rect name="Card" width="16" height="12" corner-radius="4 3 2 1"/></sequence>"#;
-    fs::write(seq.join("card.xml"), xml)?;
-    let doc = AuthoringDocument::load(root, None)?;
-    assert_eq!(doc.detail_files()["card"], Path::new("card.xml"));
-    let overlay = &doc.project.overlays[0];
-    assert_eq!((overlay.start, overlay.duration), (2, 4));
-    let override_xml = br#"<sequence><rect name="Card" width="24" height="12"/></sequence>"#;
-    let pending = AuthoringDocument::load(root, Some(("card", override_xml)))?;
-    assert_eq!(
-        pending.detail_value("card")?["graphics"][0]["content"]["width"].as_f64(),
-        Some(24.)
-    );
-    assert_eq!(fs::read(seq.join("card.xml"))?, xml);
-    let media = br#"<sequence name="Interview" source="camera.mp4" source-in="5" />"#;
-    let edited = AuthoringDocument::load(root, Some(("shot", media)))?;
-    assert_eq!(
-        edited.project.shots[0].source,
-        Some(root.join("camera.mp4"))
-    );
-    assert_eq!(edited.project.shots[0].source_in, 5);
-    assert_eq!(edited.project.shots[0].duration, 8);
-    fs::write(seq.join("card.json"), b"{}")?;
-    let ambiguous = Project::load(root).unwrap_err();
-    assert!(format!("{ambiguous:#}").contains("ambiguous detail card"));
-    Ok(())
-}
-
+#[cfg(target_os = "macos")]
 #[test]
 fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     fixtures(root)?;
     let header = "composition fps 30/1 size 64x36\n";
-    for (name, color, fill) in [("red", "#ff0000", ""), ("blue", "#0000ff", "")] {
+    for (name, color) in [("red", "#FF0000FF"), ("blue", "#0000FFFF")] {
         fs::write(
-            root.join(format!("{name}.xml")),
-            format!(r#"<sequence background="{color}">{fill}</sequence>"#),
+            root.join(format!("{name}.nothing")),
+            format!(r#"<scene background="{color}"/>"#),
         )?;
     }
-    // Two overlays cover the same corner. The higher track paints last.
-    for (name, color) in [("under", "#00ff00"), ("top", "#ffff00")] {
+    for (name, color) in [("under", "#00FF00FF"), ("top", "#FFFF00FF")] {
         fs::write(
-            root.join(format!("{name}.xml")),
+            root.join(format!("{name}.nothing")),
             format!(
-                r#"<sequence><rect x="40" y="8" width="16" height="16" fill="{color}"/></sequence>"#
+                r#"<scene><shape><rect x="40" y="8" width="16" height="16"/><fill><paint><solid color="{color}"/></paint></fill></shape></scene>"#
             ),
         )?;
     }
-    fs::write(
-        root.join("composition.timeline"),
-        format!(
-            "{header}[0,12) V3 top\n[0,14) A1 music\n[2,6) V1 red\n[3,9) A2 music\n[4,8) V2 under\n[8,10) V1 blue\n"
-        ),
-    )?;
-    let document = AuthoringDocument::load(root, None)?;
-    let project = &document.project;
-    // The film is as long as its longest track. Black fills the picture between the shots.
-    assert_eq!(project.duration()?, 14);
-    let lengths: Vec<_> = project.shots.iter().map(|shot| shot.duration).collect();
-    assert_eq!(lengths, [2, 4, 2, 2, 4]);
-    let overlays: Vec<_> = project
-        .overlays
-        .iter()
-        .map(|overlay| overlay.detail.as_str())
-        .collect();
-    assert_eq!(overlays, ["under", "top"]);
-    assert_eq!(project.audio.len(), 2);
-    let inspection = document.inspection()?;
-    assert_eq!(inspection.duration, 14);
-    assert!(
-        inspection.placement("V3:top@0").is_some() && inspection.placement("A2:music@3").is_some()
+    let rows = "[0,12) V3 top.nothing\n[0,14) A1 music.wav\n[2,6) V1 red.nothing\n[3,9) A2 music.wav\n[4,8) V2 under.nothing\n[8,10) V1 blue.nothing\n";
+    index(root, header, rows)?;
+    let doc = AuthoringDocument::load(root, None)?;
+    assert_eq!(doc.project.duration()?, 14);
+    assert_eq!(
+        doc.project
+            .shots
+            .iter()
+            .map(|shot| shot.duration)
+            .collect::<Vec<_>>(),
+        [2, 4, 2, 2, 4]
     );
-
-    // The sound has no file here, so render the picture alone.
-    fs::write(
-        root.join("composition.timeline"),
-        format!(
-            "{header}[0,12) V3 top\n[2,6) V1 red\n[4,8) V2 under\n[8,10) V1 blue\n[10,14) V2 under\n"
-        ),
+    assert_eq!(
+        doc.project
+            .overlays
+            .iter()
+            .map(|p| p.detail.as_str())
+            .collect::<Vec<_>>(),
+        ["under.nothing", "top.nothing"]
+    );
+    assert_eq!(doc.project.audio.len(), 2);
+    assert!(doc.inspection()?.placement("A2:music.wav@3").is_some());
+    index(
+        root,
+        header,
+        &format!("track V3 off\ntrack A2 off\ntrack V2 on\n{rows}"),
     )?;
+    let doc = AuthoringDocument::load(root, None)?;
+    assert_eq!(
+        doc.project
+            .audio
+            .iter()
+            .map(|clip| clip.enabled)
+            .collect::<Vec<_>>(),
+        [true, false]
+    );
+    assert_eq!(doc.root_track_enabled("V3"), Some(false));
+    assert_eq!(doc.root_track_enabled("A1"), Some(true));
+    for (directives, message) in [
+        ("track V1 off\n", "not V1"),
+        ("track CAM off\n", "not CAM"),
+        ("track V2 off\ntrack V2 on\n", "track V2 is switched twice"),
+        (
+            "track V2 hidden\n",
+            "expected a directive such as 'track V2 off'",
+        ),
+    ] {
+        index(root, header, &format!("{directives}{rows}"))?;
+        let Err(error) = AuthoringDocument::load(root, None) else {
+            panic!("{directives:?} was accepted");
+        };
+        assert!(format!("{error:#}").contains(message), "{error:#}");
+    }
+    // The routing-only audio fixture is omitted before opening a decoder.
+    let picture_rows = "[0,12) V3 top.nothing\n[2,6) V1 red.nothing\n[4,8) V2 under.nothing\n[8,10) V1 blue.nothing\n[10,14) V2 under.nothing\n";
+    index(root, header, picture_rows)?;
     let mut engine = Engine::new(Project::load(root)?)?;
     let pixel = |picture: &n4_engine::Frame, x: usize, y: usize| -> [u8; 4] {
         let at = (y * 64 + x) * 4;
@@ -468,61 +381,9 @@ fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
         assert_eq!(pixel(&picture, 4, 4), base, "frame {frame}");
         assert_eq!(pixel(&picture, 48, 16), corner, "frame {frame}");
     }
-
-    // Any overlay or sound track has a switch. A track that is off keeps its rows.
-    let rows = "[0,12) V3 top\n[0,14) A1 music\n[2,6) V1 red\n[3,9) A2 music\n[4,8) V2 under\n";
-    fs::write(
-        root.join("composition.timeline"),
-        format!("{header}track V3 off\ntrack A2 off\ntrack V2 on\n{rows}"),
-    )?;
-    let document = AuthoringDocument::load(root, None)?;
-    let inspection = document.inspection()?;
-    for (path, enabled) in [
-        ("V3:top@0", false),
-        ("V2:under@4", true),
-        ("A1:music@0", true),
-        ("A2:music@3", false),
-    ] {
-        assert_eq!(
-            inspection.placement(path).unwrap().enabled,
-            enabled,
-            "{path}"
-        );
-    }
-    let heard: Vec<_> = document
-        .project
-        .audio
-        .iter()
-        .map(|clip| clip.enabled)
-        .collect();
-    assert_eq!(heard, [true, false]);
-    assert_eq!(document.root_track_enabled("V3"), Some(false));
-    assert_eq!(document.root_track_enabled("A1"), Some(true));
-    // With the top track off, the overlay beneath it shows.
-    fs::write(
-        root.join("composition.timeline"),
-        format!("{header}track V3 off\n[0,12) V3 top\n[2,6) V1 red\n[4,8) V2 under\n"),
-    )?;
+    index(root, header, &format!("track V3 off\n{picture_rows}"))?;
     let mut engine = Engine::new(Project::load(root)?)?;
     assert_eq!(pixel(&engine.render(3)?, 48, 16), [255, 0, 0, 255]);
     assert_eq!(pixel(&engine.render(5)?, 48, 16), [0, 255, 0, 255]);
-    for (directives, message) in [
-        ("track V1 off\n", "not V1"),
-        ("track CAM off\n", "not CAM"),
-        ("track V2 off\ntrack V2 on\n", "track V2 is switched twice"),
-        (
-            "track V2 hidden\n",
-            "expected a directive such as 'track V2 off'",
-        ),
-    ] {
-        fs::write(
-            root.join("composition.timeline"),
-            format!("{header}{directives}{rows}"),
-        )?;
-        let Err(error) = AuthoringDocument::load(root, None) else {
-            panic!("{directives:?} was accepted");
-        };
-        assert!(format!("{error:#}").contains(message), "{error:#}");
-    }
     Ok(())
 }

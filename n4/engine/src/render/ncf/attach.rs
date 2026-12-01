@@ -1,0 +1,265 @@
+use super::{Element, PictureContext, geometry};
+use anyhow::{Result, ensure};
+use skia_safe::{
+    ContourMeasure, ContourMeasureIter, Matrix, Path, PathBuilder, PathVerb, Point, Rect,
+};
+
+pub(super) struct Host {
+    bounds: Option<Rect>,
+    path: Option<Path>,
+    vertices: bool,
+}
+
+impl Host {
+    pub(super) fn scene(bounds: Rect) -> Self {
+        Self {
+            bounds: Some(bounds),
+            path: Some(Path::rect(bounds, None)),
+            vertices: false,
+        }
+    }
+
+    pub(super) fn shape(geometry: &geometry::Geometry<'_, '_>) -> Self {
+        let path = (!matches!(geometry.kind, "boolean" | "text")
+            && !geometry::compound(&geometry.path))
+        .then(|| geometry.path.clone());
+        Self {
+            bounds: geometry.host_bounds,
+            path,
+            vertices: matches!(geometry.kind, "line" | "polyline" | "polygon" | "path"),
+        }
+    }
+}
+
+pub(super) fn transform(
+    ctx: &PictureContext<'_>,
+    node: Element<'_, '_>,
+    local: Matrix,
+) -> Result<Matrix> {
+    let has = |name: &str| {
+        node.attribute(name).is_some()
+            || super::elements(node)
+                .any(|n| n.has_tag_name("animate") && n.attribute("attributeName") == Some(name))
+    };
+    let [u, v, along, vertex] = ["u", "v", "along", "vertex"].map(has);
+    let kinds = u8::from(u || v) + u8::from(along) + u8::from(vertex);
+    ensure!(
+        kinds < 2,
+        "{}",
+        ctx.error(node, "a drawable accepts one kind of locator")
+    );
+    let orient = ctx.string(node, "orient", "none")?;
+    ensure!(
+        matches!(orient.as_str(), "none" | "auto"),
+        "{}",
+        ctx.error(node, "unknown locator orientation")
+    );
+    let facing = orient == "auto";
+    ensure!(
+        !facing || along || vertex,
+        "{}",
+        ctx.error(node, "orient=auto requires along or vertex")
+    );
+    if kinds == 0 {
+        return Ok(local);
+    }
+    let located = |name: &str| {
+        ensure!(
+            node.attribute(name).is_some(),
+            "{}",
+            ctx.error(node, format!("animated {name} needs an authored base"))
+        );
+        ctx.required(node, name)
+    };
+    let (point, angle) = if u || v {
+        match ctx.host.bounds {
+            Some(bounds) => (
+                Point::new(
+                    if u {
+                        bounds.left + bounds.width() * located("u")?
+                    } else {
+                        0.
+                    },
+                    if v {
+                        bounds.top + bounds.height() * located("v")?
+                    } else {
+                        0.
+                    },
+                ),
+                0.,
+            ),
+            None => (Point::default(), 0.),
+        }
+    } else if ctx.host.bounds.is_none() {
+        (Point::default(), 0.)
+    } else {
+        let path = ctx
+            .host
+            .path
+            .as_ref()
+            .ok_or_else(|| ctx.error(node, "host has no single contour"))?;
+        if vertex {
+            ensure!(
+                ctx.host.vertices,
+                "{}",
+                ctx.error(node, "host does not supply vertices")
+            );
+            vertex_pose(path, located("vertex")?).map_err(|error| ctx.error(node, error))?
+        } else {
+            along_pose(path, ctx.host.bounds, located("along")?)
+                .map_err(|error| ctx.error(node, error))?
+        }
+    };
+    let origin = Matrix::translate(point);
+    let facing = Matrix::rotate_deg(if facing { angle } else { 0. });
+    let matrix = Matrix::concat(&Matrix::concat(&origin, &facing), &local);
+    ensure!(
+        matrix.is_finite(),
+        "{}",
+        ctx.error(node, "locator exceeds native coordinates")
+    );
+    Ok(matrix)
+}
+
+fn along_pose(path: &Path, bounds: Option<Rect>, fraction: f32) -> Result<(Point, f32)> {
+    let mut contours = ContourMeasureIter::new(path, false, Some(4.));
+    let Some(contour) = contours.next() else {
+        let fallback = || bounds.map_or_else(Point::default, |r| Point::new(r.left, r.top));
+        return Ok((path.points().first().copied().unwrap_or_else(fallback), 0.));
+    };
+    let fraction = if contour.is_closed() {
+        fraction.rem_euclid(1.)
+    } else {
+        ensure!(
+            (0. ..=1.).contains(&fraction),
+            "along must be in [0, 1] on an open contour"
+        );
+        fraction
+    };
+    let distance = fraction * contour.length();
+    let (point, direction) = contour.pos_tan(distance).unwrap_or_default();
+    // At a corner read the outgoing tangent. Only the direction address is
+    // advanced, so the origin remains on the authored distance.
+    let direction = contour
+        .pos_tan(distance.next_up())
+        .map_or(direction, |(_, tangent)| tangent);
+    Ok((point, degrees(direction)))
+}
+
+fn degrees(direction: Point) -> f32 {
+    direction.y.atan2(direction.x).to_degrees()
+}
+
+fn vertex_pose(path: &Path, value: f32) -> Result<(Point, f32)> {
+    let mut points = Vec::new();
+    let mut stretches = Vec::new();
+    let mut coordinates = path.points().iter().copied();
+    for verb in path.verbs() {
+        let mut point = || coordinates.next().expect("valid Skia path points");
+        let mut segment = PathBuilder::new();
+        let from = points.last().copied().unwrap_or_default();
+        segment.move_to(from);
+        let end = match verb {
+            PathVerb::Move => {
+                points.push(point());
+                continue;
+            }
+            PathVerb::Line => {
+                let end = point();
+                segment.line_to(end);
+                end
+            }
+            PathVerb::Quad => {
+                let control = point();
+                let end = point();
+                segment.quad_to(control, end);
+                end
+            }
+            PathVerb::Cubic => {
+                let (first, last) = (point(), point());
+                let end = point();
+                segment.cubic_to(first, last, end);
+                end
+            }
+            PathVerb::Conic => anyhow::bail!(
+                "vertices on elliptical-arc paths are outside the first N4 NCF profile"
+            ),
+            PathVerb::Close => {
+                if let Some(first) = points.first() {
+                    segment.line_to(*first);
+                    stretches.push(measure(segment));
+                }
+                continue;
+            }
+        };
+        points.push(end);
+        stretches.push(measure(segment));
+    }
+    if points.is_empty() {
+        return Ok((Point::default(), 0.));
+    }
+    let nearest = value.round();
+    let value = if (value - nearest).abs() <= 0.000001 {
+        nearest
+    } else {
+        value
+    };
+    let closed = path.is_last_contour_closed();
+    let count = points.len();
+    let value = if closed {
+        value.rem_euclid(count as f32)
+    } else {
+        ensure!(
+            (0. ..=(count - 1) as f32).contains(&value),
+            "vertex is outside the open contour"
+        );
+        value
+    };
+    let index = value.floor() as usize;
+    let fraction = value.fract();
+    if fraction > 0.
+        && let Some(Some(segment)) = stretches.get(index)
+        && let Some((point, direction)) = segment.pos_tan(fraction * segment.length())
+    {
+        return Ok((point, degrees(direction)));
+    }
+
+    let heading = |outgoing: bool| {
+        let count = stretches.len();
+        (0..count).find_map(|offset| {
+            let segment = if outgoing {
+                index as isize + offset as isize
+            } else {
+                index as isize - 1 - offset as isize
+            };
+            let segment = if closed {
+                segment.rem_euclid(count as isize)
+            } else {
+                segment
+            };
+            let stretch = stretches.get(usize::try_from(segment).ok()?)?.as_ref()?;
+            stretch
+                .pos_tan(if outgoing { 0. } else { stretch.length() })
+                .map(|(_, d)| degrees(d))
+        })
+    };
+    let angle = match (heading(false), heading(true)) {
+        (Some(arrive), Some(leave)) if fraction == 0. => {
+            let turn = (leave - arrive + 180.).rem_euclid(360.) - 180.;
+            if (turn.abs() - 180.).abs() <= 0.00001 {
+                leave
+            } else {
+                arrive + turn / 2.
+            }
+        }
+        (_, Some(leave)) => leave,
+        (Some(arrive), _) => arrive,
+        _ => 0.,
+    };
+    Ok((points[index], angle))
+}
+
+fn measure(mut segment: PathBuilder) -> Option<ContourMeasure> {
+    let path = segment.detach();
+    ContourMeasureIter::new(&path, false, Some(4.)).next()
+}

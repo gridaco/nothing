@@ -553,6 +553,52 @@ def check_placement_units(render):
                 assert list(picture.getchannel("A").getdata()) == [255 * v for v in expected], (rate, n)
 
 
+def check_cameras(render, binary, directory):
+    case = HERE / "cameras"
+    scene = ET.parse(case / "index.nothing").getroot()
+    shutil.copyfile(case / "child.nothing", directory / "child.nothing")
+    red = (233, 52, 52, 255)
+    background = (16, 24, 32, 255)
+    samples = {
+        frame: render(scene, "--frame", str(frame))
+        for frame in (0, 11, 12, 24, 36, 48)
+    }
+    for frame, point in ((0, (32, 22)), (11, (32, 22)), (12, (44, 44)),
+                         (24, (32, 58)), (36, (32, 22))):
+        picture = samples[frame]
+        assert picture.getpixel(point) == red, (frame, point)
+        assert picture.getpixel((0, 0)) == background, frame
+    assert samples[12].getpixel((32, 22)) == background
+    assert samples[24].getpixel((44, 44)) == background
+    assert samples[0].getpixel((80, 22)) == red
+    assert samples[0].getpixel((71, 13)) == (33, 48, 64, 255)
+    assert samples[0].tobytes() == samples[36].tobytes()
+    assert samples[0].getpixel((50, 40)) == background
+    assert samples[48].getpixel((50, 40)) == (69, 207, 128, 255)
+
+    def rejects(case, message):
+        source = directory / "invalid-camera.nothing"
+        ET.ElementTree(case).write(source, encoding="utf-8")
+        reply = subprocess.run([binary, source, "--frame", "0"], capture_output=True, text=True)
+        assert reply.returncode and message in reply.stderr and str(source) in reply.stderr, reply
+
+    missing = deepcopy(scene)
+    del missing.attrib["camera"]
+    rejects(missing, "require an authored scene camera")
+    unknown = deepcopy(scene)
+    unknown.find("animate/key[@frame='24']").set("value", "missing")
+    rejects(unknown, "unknown camera")
+    repeated = deepcopy(scene)
+    repeated.find("camera[@id='tracking']").set("id", "wide")
+    rejects(repeated, "duplicate camera id")
+    invalid_id = deepcopy(scene)
+    invalid_id.find("camera[@id='tracking']").set("id", "wide view")
+    rejects(invalid_id, "invalid camera id")
+    zero = deepcopy(scene)
+    zero.find("camera[@id='tracking']").set("zoom", "0")
+    rejects(zero, "invalid zoom")
+
+
 def check(binary, directory):
     def render(scene, *clock):
         source = directory / "case.nothing"
@@ -565,6 +611,7 @@ def check(binary, directory):
             return image.convert("RGBA")
 
     check_placement_units(render)
+    check_cameras(render, binary, directory)
     check_layer_filters(render, directory)
     check_inner_shadows(render)
     check_attachments(render, directory)
@@ -986,4 +1033,4 @@ if __name__ == "__main__":
         sys.exit("usage: python3 check_preview.py PATH_TO_NCF_PREVIEW")
     with TemporaryDirectory() as tmp:
         check(Path(sys.argv[1]).resolve(), Path(tmp))
-    print("Attached drawable order, isolation, masks and referenced scenes, inner shadows, layer filters, canvas background, rectangle corners, skewed ungroup, animated skew, linked SVG picture and mask, PNG fill, text and circle cutouts, mask membership, source slip, caption reflow, SVG path syntax, straight, cubic, elliptic arc and seam-crossing trim, cap and fade probes passed.")
+    print("Named cameras, attached drawable order, isolation, masks and referenced scenes, inner shadows, layer filters, canvas background, rectangle corners, skewed ungroup, animated skew, linked SVG picture and mask, PNG fill, text and circle cutouts, mask membership, source slip, caption reflow, SVG path syntax, straight, cubic, elliptic arc and seam-crossing trim, cap and fade probes passed.")

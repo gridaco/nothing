@@ -19,8 +19,8 @@ fn fixture() -> Result<tempfile::TempDir> {
     let root = folder.path();
     fs::create_dir_all(root.join("cut/scene"))?;
     fs::write(
-        root.join("black.xml"),
-        r##"<sequence background="#000000"/>"##,
+        root.join("black.nothing"),
+        r##"<scene background="#000000FF"/>"##,
     )?;
     for (path, rows) in [
         ("composition.timeline", MASTER),
@@ -30,15 +30,15 @@ fn fixture() -> Result<tempfile::TempDir> {
                 "marker opening range [3f,9f)\n",
                 "marker hit at 6f\n",
                 "marker end-of-use at 14f\n",
-                "[0,4) V1 ../black\n",
+                "[0,4) V1 ../black.nothing\n",
                 "[4,14) V1 scene in 3\n",
-                "[14,18) V1 ../black\n",
+                "[14,18) V1 ../black.nothing\n",
                 "  marker on-hidden-row at 1f\n",
             ),
         ),
         (
             "cut/scene/composition.timeline",
-            "marker reaction range [4f,6f)\n[0,13) V1 ../../black\n",
+            "marker reaction range [4f,6f)\n[0,13) V1 ../../black.nothing\n",
         ),
     ] {
         fs::write(root.join(path), format!("{HEADER}{rows}"))?;

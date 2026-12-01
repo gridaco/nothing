@@ -225,12 +225,21 @@ pub(super) fn rasterize(
     origin: [i32; 2],
     draw: impl FnOnce(&Canvas) -> Result<()>,
 ) -> Result<Raster> {
+    rasterize_in(size, origin, None, draw)
+}
+
+pub(super) fn rasterize_in(
+    size: [u32; 2],
+    origin: [i32; 2],
+    color_space: Option<skia_safe::ColorSpace>,
+    draw: impl FnOnce(&Canvas) -> Result<()>,
+) -> Result<Raster> {
     let [w, h] = size;
     let info = ImageInfo::new(
         (w as i32, h as i32),
         ColorType::RGBA8888,
         AlphaType::Premul,
-        None,
+        color_space,
     );
     let mut rgba = super::transparent_pixels(info.compute_min_byte_size())
         .context("allocate vector surface")?;

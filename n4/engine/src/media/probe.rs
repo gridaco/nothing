@@ -58,14 +58,21 @@ struct Streams {
 #[derive(Deserialize)]
 struct Stream {
     codec_type: String,
+    codec_name: Option<String>,
     width: Option<u32>,
     height: Option<u32>,
     duration: Option<String>,
+    duration_ts: Option<i64>,
+    sample_rate: Option<String>,
+    channels: Option<u32>,
+    start_pts: Option<i64>,
+    time_base: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
 struct Format {
     duration: Option<String>,
+    format_name: Option<String>,
 }
 
 fn streams(path: &Path) -> Result<Streams> {
@@ -74,7 +81,7 @@ fn streams(path: &Path) -> Result<Streams> {
             "-v",
             "error",
             "-show_entries",
-            "stream=codec_type,width,height,duration:format=duration",
+            "stream=codec_type,codec_name,width,height,duration,duration_ts,sample_rate,channels,start_pts,time_base:format=duration,format_name",
             "-of",
             "json",
             "-i",
@@ -89,6 +96,41 @@ fn streams(path: &Path) -> Result<Streams> {
         String::from_utf8_lossy(&output.stderr)
     );
     serde_json::from_slice(&output.stdout).context("read what ffprobe found")
+}
+
+pub(crate) fn is_sound_reference(path: &Path) -> bool {
+    extension(path).is_some_and(|extension| SOUNDS.contains(&extension.as_str()))
+}
+
+/// A PCM WAV with exactly one stereo stream on the native audio grid.
+pub(crate) fn ncf_pcm_wav_samples(path: &Path) -> Result<u64> {
+    let found = streams(path)?;
+    let name = || path.display();
+    ensure!(
+        found.format.format_name.as_deref() == Some("wav"),
+        "{} is not a WAV file",
+        name()
+    );
+    let [sound] = found.streams.as_slice() else {
+        anyhow::bail!("{} must contain exactly one audio stream", name());
+    };
+    ensure!(
+        sound.codec_type == "audio"
+            && sound
+                .codec_name
+                .as_deref()
+                .is_some_and(|name| name.starts_with("pcm_"))
+            && sound.channels == Some(2)
+            && sound.sample_rate.as_deref() == Some("48000")
+            && sound.time_base.as_deref() == Some("1/48000")
+            && sound.start_pts.unwrap_or(0) == 0,
+        "{} needs a zero-origin stereo 48 kHz PCM stream",
+        name()
+    );
+    sound
+        .duration_ts
+        .and_then(|samples| u64::try_from(samples).ok())
+        .with_context(|| format!("{} does not declare its sample extent", name()))
 }
 
 fn frames(seconds: Option<&String>, fps: FrameRate) -> Option<u32> {

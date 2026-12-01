@@ -1,6 +1,7 @@
 //! Project-rate presentation lookup, decode profiles and bounded worker-local frame caches.
 use crate::{FrameRate, MAX_SURFACE_DIMENSION};
 use anyhow::{Context, Result, ensure};
+use n4_format::ncf::ExactTime;
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
@@ -210,6 +211,15 @@ impl VideoReader {
         Ok((frame, false))
     }
 
+    /// Read the displayed picture at an exact instant on the source clock.
+    pub(crate) fn read_at(
+        &mut self,
+        source: &IndexedVideo,
+        time: &ExactTime,
+    ) -> Result<(DecodedFrame, bool)> {
+        self.read(source, source.index.resolve_at(time)?)
+    }
+
     fn take_cursor(&mut self, source: &IndexedVideo, limit: usize) -> Option<Cursor> {
         if let Some(i) = self
             .cursors
@@ -252,15 +262,45 @@ impl IndexedVideo {
     }
 
     pub(crate) fn open_movie(path: &Path, width: u32, height: u32, fps: FrameRate) -> Result<Self> {
+        validate_profile(width, height, fps)?;
+        Self::movie_profile(path, Some([width, height]), fps)
+    }
+
+    /// Open upright, square-pixel footage at its natural display size.
+    /// The exact-time reader uses source timestamps independently of a film clock.
+    pub(crate) fn open_native(path: &Path) -> Result<Self> {
+        let fps = FrameRate(1, 1);
+        if let Some(animation) = animation::Animation::open(path)? {
+            let [width, height] = animation.size();
+            Self::from_animation(path, width, height, fps, animation)
+        } else {
+            Self::movie_profile(path, None, fps)
+        }
+    }
+
+    fn movie_profile(path: &Path, requested: Option<[u32; 2]>, fps: FrameRate) -> Result<Self> {
+        let (movie, index, size) = movie::Movie::open(path, requested, fps)?;
+        ensure!(
+            requested.is_some() || size.into_iter().all(|n| n <= MAX_SURFACE_DIMENSION),
+            "native video display dimensions exceed {MAX_SURFACE_DIMENSION} pixels per axis"
+        );
+        let [width, height] = size;
         let rgba_len = validate_profile(width, height, fps)?;
-        let (movie, index) = movie::Movie::open(path, width, height, fps)?;
         Ok(Self {
             backend: Backend::Movie(movie),
-            size: [width, height],
+            size,
             index,
             rgba_len,
             key: Arc::new(path.to_owned()),
         })
+    }
+
+    pub(crate) fn size(&self) -> [u32; 2] {
+        self.size
+    }
+
+    pub(crate) fn duration_seconds(&self) -> ExactTime {
+        self.index.duration_seconds()
     }
 
     pub(crate) fn from_animation(
@@ -438,6 +478,30 @@ struct PresentationIndex {
 }
 
 impl PresentationIndex {
+    fn duration_seconds(&self) -> ExactTime {
+        let (numerator, denominator) = self.sample_end;
+        ExactTime::new(numerator.into(), denominator.into())
+    }
+
+    fn resolve_at(&self, time: &ExactTime) -> Result<u32> {
+        let end = self.duration_seconds();
+        ensure!(
+            time >= &ExactTime::from_integer(0.into()) && time < &end,
+            "source time {time}s outside [0,{end}s)"
+        );
+        // A displayed sample starts at its container PTS relative to the first
+        // displayed picture. Convert once to integral PTS ticks for the search.
+        let (num, den) = self.time_base;
+        let ticks_per_second = ExactTime::new(den.into(), num.into());
+        let tick = i128::try_from((time * ticks_per_second).to_integer())
+            .context("source time exceeds the presentation tick range")?;
+        let origin = i128::from(self.pts[0]);
+        let after = self
+            .pts
+            .partition_point(|&pts| i128::from(pts) - origin <= tick);
+        Ok(u32::try_from(after - 1)?)
+    }
+
     fn check_proxy(&self, proxy: &Self) -> Result<()> {
         // Probe time-base terms fit i32, absolute PTS and durations fit i64,
         // and counts fit u32. Relative times and cross-products fit i128.

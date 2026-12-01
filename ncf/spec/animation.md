@@ -124,7 +124,7 @@ The property type supplies the interpolation rule.
   premultiplied transition with changing color and alpha requires sampling
   its curve or reporting the difference. [CSS interpolation with alpha](https://www.w3.org/TR/css-color-4/#interpolation-alpha)
 - **Discrete values.** Use `ease="hold"` to switch between valid values at
-  a key. Examples include a boolean operation, a font face request or
+  a key. Examples include a camera selector, a boolean operation, a font face request or
   weight, and the logical string `value` of a text or span with no child
   spans. Its base is the literal copy in that owner. [Text](text.md)
 - **Point lists.** For a linear or spline segment, endpoints must contain the same number of `x,y` pairs. Interpolate each corresponding coordinate with the segment’s eased fraction. A held key can replace the whole list and change its length.

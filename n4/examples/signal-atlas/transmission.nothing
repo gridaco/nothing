@@ -1,0 +1,16 @@
+<scene width="960" height="540" frame-rate="24" xmlns:label="urn:n4:example-label">
+  <shape opacity="0.4" label:name="Status light">
+    <rect x="40" y="33" width="12" height="12" corner-radius="6"/>
+    <fill><paint><solid color="#F1713DFF"/></paint></fill>
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="0" value="0.4" ease="linear"/>
+      <key frame="9" value="1" ease="linear"/>
+      <key frame="43" value="1" ease="linear"/>
+      <key frame="55" value="0.4"/>
+    </animate>
+  </shape>
+  <shape label:name="Status">
+    <text x="61" y="42.3" font-family="N4 Grid Sans" font-size="18" inline-size="380">STATION  /  LIVE</text>
+    <fill><paint><solid color="#172E37FF"/></paint></fill>
+  </shape>
+</scene>

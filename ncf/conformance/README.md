@@ -35,6 +35,20 @@ The [SVG preview probes](check_preview.py) render temporary edits to the
 moving card, [rectangle](rectangle.nothing) and [subtraction](cutout.nothing) through
 the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
+### Camera cuts
+
+In the [camera sample](cameras/index.nothing), look for the red marker at
+pixel (32, 22) on frames 0 and 11, at (44, 44) on frame 12, at (32, 58) on
+frame 24, and back at (32, 22) on frame 36. The cuts take effect at their key
+addresses. The tracking view samples its animated center at frame 12. The
+rolled view maps a point right of its center upward. Pixel (0, 0) stays the
+scene background. In the wide view, the [referenced child's](cameras/child.nothing)
+marker appears at (80, 22) and its background at (71, 13) after placement.
+On frame 48, a marker beyond the original viewport appears at (50, 40).
+Removing the base selector, introducing an unknown key value, declaring an
+ID twice, or changing a zoom to zero requires a source diagnostic.
+[Camera contract](../spec/spatial.md#cameras)
+
 ### SVG path data
 
 Render the [path syntax example](../examples/path-syntax.nothing) through the preview

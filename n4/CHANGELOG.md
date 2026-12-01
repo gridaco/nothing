@@ -3,5 +3,6 @@
 ## Unreleased
 
 - N4 builds from `n4/`. The CLI is at `target/debug/n4`, the example films are under `examples/`, and the Python package is under `python/`.
-- The authored format has its own specification, Rust library, and compatibility tests under `format/`.
+- Editable scenes use the current NCF `.nothing` vocabulary. New projects, media drops, the native editor and Python share its source-preserving read and write path.
+- Named NCF 2D cameras support pan, zoom, roll and held cuts on the scene clock.
 - Launch the Electron editor with `just editor` to open, create, or resume a recent project. Pass a project path to open it directly.

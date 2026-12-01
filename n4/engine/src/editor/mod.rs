@@ -5,12 +5,12 @@ mod history;
 pub mod hud;
 mod markers;
 mod media;
+mod ncf;
 mod properties;
 mod remove;
 mod selection;
 mod text_edit;
 pub mod transform;
-mod transform_preview;
 mod viewport;
 
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
@@ -32,13 +32,12 @@ use crate::{
         reorder_placement, ripple_trim, roll_cut, set_track_enabled, trim_placement, trim_start,
     },
     project_watch::{ProjectInputs, ProjectWatch},
-    session::write_document,
 };
 use anyhow::{Context, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
     sync::Arc,
@@ -308,6 +307,14 @@ pub enum EditorCommand {
         continues: bool,
         #[serde(default)]
         frame: Option<u32>,
+    },
+    /// Set a base attribute on an NCF element, addressed by XML element-child indexes.
+    SetNcfAttribute {
+        revision: u64,
+        occurrence: String,
+        elements: Vec<usize>,
+        attribute: String,
+        value: String,
     },
     /// End the run of changes that `setProperty` with `continues` began. A
     /// session that writes as it goes writes what the run left.
@@ -610,9 +617,6 @@ pub enum Saving {
 struct DocumentStep {
     /// The film as it was before, while nothing outside has changed it since.
     files: Option<Draft>,
-    /// For a change to layer values: the edits that take it back
-    /// and make it again, on whatever its file has become.
-    values: Option<properties::ValueTransaction>,
     markers: Vec<markers::MarkerEdit>,
 }
 
@@ -851,17 +855,8 @@ pub struct EditorSession {
     hover: Option<(u32, LayerRef)>,
     measurement: Option<viewport::MeasureTo>,
     placement_move: Option<PlacementMove>,
-    transform: Option<handles::TransformGesture>,
-    preview_work: Option<handles::PreviewWork>,
-    text_edit: Option<text_edit::TextEdit>,
-    text_preview_work: Option<text_edit::PreviewWork>,
-    handle: Option<Handle>,
-    /// Where the pointer last was: the frame, the point and the size of a screen pixel.
-    pointer: Option<(u32, [f64; 2], Option<f64>)>,
     media_cache: media::MediaCache,
     media_preview: Option<media::MediaPreview>,
-    /// A run of changes to one property that is still one history entry.
-    scrub: Option<properties::Scrub>,
     conflict: bool,
     saving: Saving,
     /// Why the last write did not happen.
@@ -880,8 +875,8 @@ impl EditorSession {
     pub fn open_saving(path: &Path, saving: Saving) -> anyhow::Result<Self> {
         let path = Project::entry_path(path).canonicalize()?;
         ensure!(
-            Project::is_index(&path),
-            "editor requires a composition folder"
+            Project::is_editable(&path),
+            "editor requires a composition folder or a .nothing scene"
         );
         let viewer = Viewer::open(&path, 0)?;
         let saved_inputs = viewer.snapshot.inputs.clone();
@@ -909,15 +904,8 @@ impl EditorSession {
             hover: None,
             measurement: None,
             placement_move: None,
-            transform: None,
-            preview_work: None,
-            text_edit: None,
-            text_preview_work: None,
-            handle: None,
-            pointer: None,
             media_cache: Default::default(),
             media_preview: None,
-            scrub: None,
             conflict: false,
             saving,
             unsaved: None,
@@ -930,9 +918,7 @@ impl EditorSession {
     pub fn state(&self) -> EditorState {
         let selection = self.selections.first();
         let hud = match selection {
-            Some(Target::Layer { layer }) if self.text_edit.is_none() => {
-                self.geometry(self.frame, layer).ok()
-            }
+            Some(Target::Layer { layer }) => self.geometry(self.frame, layer).ok(),
             _ => None,
         };
         let undo = self.history.peek(Direction::Undo);
@@ -952,12 +938,9 @@ impl EditorSession {
             hover: self.hover.as_ref().map(|(_, layer)| layer.clone()),
             hud,
             placement_move: self.placement_move.as_ref().map(|m| m.state.clone()),
-            transform: self
-                .transform
-                .as_ref()
-                .map(handles::TransformGesture::state),
-            text_edit: self.text_edit.as_ref().map(text_edit::TextEdit::state),
-            handle: self.handle.clone(),
+            transform: None,
+            text_edit: None,
+            handle: None,
             tracks: self.tracks(&self.scope),
             markers: self.inspection().markers(&self.scope),
             dirty: self.dirty(),
@@ -1003,15 +986,12 @@ impl EditorSession {
     /// Validate a playhead change before a host moves the frame transport.
     pub fn check_playhead(&self, frame: u32) -> Result<(), EditorError> {
         self.frame_in_project(frame)?;
-        if self.frame != frame {
-            self.no_transform()?;
-        }
+        if self.frame != frame {}
         Ok(())
     }
 
-    /// Playback would advance the playhead that the held transform uses.
     pub fn check_playback(&self) -> Result<(), EditorError> {
-        self.no_transform()
+        Ok(())
     }
 
     pub fn set_playhead(&mut self, frame: u32) -> Result<(), EditorError> {
@@ -1041,9 +1021,6 @@ impl EditorSession {
             .unwrap_or_else(|| hud::View::picture(self.project().size));
         view.check()
             .map_err(|error| EditorError::new("invalidRequest", format!("{error:#}")))?;
-        if self.text_edit.is_some() {
-            return Ok(None);
-        }
         let geometry = self
             .selections
             .iter()
@@ -1058,12 +1035,6 @@ impl EditorSession {
             .filter(|(hover_frame, _)| *hover_frame == frame)
             .map(|(_, layer)| self.geometry(frame, layer))
             .transpose()?;
-        let chrome = self.selection_chrome(frame, &geometry, view.density / view.scale);
-        let alignment = self
-            .transform
-            .as_ref()
-            .filter(|gesture| gesture.frame == frame)
-            .map_or(&[][..], |gesture| gesture.guides.as_slice());
         let target = match self.measurement {
             Some(viewport::MeasureTo::Hover(at)) if at == frame => {
                 hover.as_ref().and_then(LayerGeometry::visible_bounds)
@@ -1086,10 +1057,10 @@ impl EditorSession {
         hud::render_selection(
             &geometry,
             hover.as_ref(),
-            chrome.as_ref().and_then(|chrome| chrome.corners.as_ref()),
+            None,
             hud::Extras {
-                envelope: chrome.as_ref().and_then(|chrome| chrome.envelope.as_ref()),
-                alignment,
+                envelope: None,
+                alignment: &[],
                 measurement,
             },
             &view,
@@ -1221,10 +1192,7 @@ impl EditorSession {
             self.geometry_assets(),
             frame,
             layer,
-            self.transform
-                .as_ref()
-                .filter(|held| held.frame == frame)
-                .map(|held| &held.pose),
+            None,
         )
         .map_err(EditorError::operation)
     }
@@ -1265,7 +1233,6 @@ impl EditorSession {
                 self.hover = None;
             }
             self.hud_version += 1;
-            self.point_handle();
         }
     }
 
@@ -1358,25 +1325,7 @@ impl EditorSession {
             hit.filter(|layer| !self.layer_selected(layer))
                 .map(|layer| (frame, layer)),
         );
-        self.pointer = Some((frame, point, pixel));
-        self.point_handle();
         Ok(())
-    }
-
-    /// What the pointer would hold where it last was. The answer changes with
-    /// the selection and with the layer's place, and not only with the pointer.
-    fn point_handle(&mut self) {
-        let handle = self
-            .pointer
-            .and_then(|(frame, point, pixel)| self.handle_at(frame, point, pixel));
-        self.set_handle(handle);
-    }
-
-    fn set_handle(&mut self, handle: Option<Handle>) {
-        if handle != self.handle {
-            self.handle = handle;
-            self.hud_version += 1;
-        }
     }
 
     fn marquee_point(&self, point: [f64; 2]) -> Result<[f64; 2], EditorError> {
@@ -1397,7 +1346,6 @@ impl EditorSession {
         threshold: Option<f64>,
         pixel: Option<f64>,
     ) -> Result<(), EditorError> {
-        self.no_transform()?;
         self.frame_in_project(frame)?;
         let pixel = screen_pixel(pixel)?;
         let point = self.marquee_point(point)?;
@@ -1588,36 +1536,8 @@ impl EditorSession {
     }
 
     /// Enter a change in history. `before` is the film it was made on.
-    fn remember(
-        &mut self,
-        before: Draft,
-        selection: Bookmark,
-        values: Option<properties::ValueEdits>,
-    ) {
-        self.remember_values(
-            before,
-            selection,
-            values.map(properties::ValueTransaction::one),
-        );
-    }
-
-    fn remember_values(
-        &mut self,
-        before: Draft,
-        selection: Bookmark,
-        values: Option<properties::ValueTransaction>,
-    ) {
-        self.history.record_document(
-            DocumentStep {
-                files: Some(before),
-                values,
-                markers: vec![],
-            },
-            SelectionChange {
-                before: selection,
-                after: self.selection_bookmark(),
-            },
-        );
+    fn remember(&mut self, before: Draft, selection: Bookmark) {
+        self.remember_markers(before, selection, vec![]);
     }
 
     fn remember_markers(
@@ -1629,7 +1549,6 @@ impl EditorSession {
         self.history.record_document(
             DocumentStep {
                 files: Some(before),
-                values: None,
                 markers,
             },
             SelectionChange {
@@ -1642,21 +1561,13 @@ impl EditorSession {
     fn remember_selection(&mut self, before: Bookmark) {
         let after = self.selection_bookmark();
         if !before.same_selection(&after) {
-            // A new explicit action ends an inspector value run.
-            self.scrub = None;
             self.history
                 .record_selection(SelectionChange { before, after });
         }
     }
 
-    /// Whether an edit is still being made: a gesture is held, or a run of
-    /// changes to one value can take another step.
     fn in_hand(&self) -> bool {
-        let revision = self.viewer.snapshot.revision;
-        self.transform.is_some()
-            || self.text_edit.is_some()
-            || self.placement_move.is_some()
-            || self.scrub.as_ref().is_some_and(|run| run.open_at(revision))
+        self.placement_move.is_some()
     }
 
     /// Write what is finished, where the session writes as it goes.
@@ -1698,7 +1609,6 @@ impl EditorSession {
         let selection = self
             .viewport_gesture
             .as_ref()
-            .filter(|_| self.transform.is_none())
             .map(|gesture| gesture.selection_before.targets.as_slice())
             .unwrap_or(&self.selections);
         let retained: Vec<_> = selection
@@ -1731,11 +1641,11 @@ impl EditorSession {
         let (parked, change) = self
             .viewer
             .accept_candidate(next, change, Some(self.frame))?;
-        self.after_activation(retained, &parked, external);
+        self.after_activation(retained, &parked);
         Ok((parked, change))
     }
 
-    fn after_activation(&mut self, retained: Vec<Target>, parked: &Frame, external: bool) {
+    fn after_activation(&mut self, retained: Vec<Target>, parked: &Frame) {
         self.frame = parked.trace.request.timeline_frame;
         if self.scope != ROOT && self.inspection().placement(&self.scope).is_none() {
             self.scope = ROOT.into();
@@ -1744,18 +1654,12 @@ impl EditorSession {
             .into_iter()
             .filter(|target| self.valid_target(target))
             .collect();
-        if external || self.transform.is_none() {
-            self.viewport_gesture = None;
-            self.viewport_tap = None;
-        }
+        self.viewport_gesture = None;
+        self.viewport_tap = None;
         self.marquee = None;
         self.hover = None;
         self.measurement = None;
         self.hud_version += 1;
-        // The layers may have moved under a pointer that has not.
-        if self.transform.is_none() && self.text_edit.is_none() {
-            self.point_handle();
-        }
     }
 
     fn install_edit(&mut self, bytes: Draft) -> Result<(Frame, RevisionChange), EditorError> {
@@ -1772,46 +1676,6 @@ impl EditorSession {
             .map_err(EditorError::operation)?;
         self.working = bytes;
         Ok(transition)
-    }
-
-    fn install_artwork_edit(
-        &mut self,
-        bytes: Draft,
-        sites: &BTreeMap<&Path, Vec<&[usize]>>,
-    ) -> Result<(Frame, RevisionChange), EditorError> {
-        let preparing = Instant::now();
-        if self.check_disk().is_err() {
-            return Err(self.disk_conflict());
-        }
-        let candidate = (|| -> anyhow::Result<_> {
-            let snapshot = &self.viewer.snapshot;
-            let document = snapshot.document.with_transformed_artwork(&bytes, sites)?;
-            let inputs = snapshot.inputs.with_saved_authoring(&self.saved_inputs);
-            PreparedSnapshot::artwork_candidate(
-                document,
-                inputs,
-                &self.viewer.snapshot,
-                Some(&self.viewer.prepared),
-            )
-        })();
-        if self.check_disk().is_err() {
-            return Err(self.disk_conflict());
-        }
-        let (change, next) = candidate.map_err(EditorError::operation)?;
-        let artwork_candidate_us = preparing.elapsed().as_micros() as u64;
-        let (mut parked, change) =
-            match self
-                .viewer
-                .accept_artwork_candidate(next, change, Some(self.frame))
-            {
-                Ok(accepted) => accepted,
-                Err(_) if self.check_disk().is_err() => return Err(self.disk_conflict()),
-                Err(error) => return Err(EditorError::operation(error)),
-            };
-        parked.trace.artwork_candidate_us = Some(artwork_candidate_us);
-        self.working = bytes;
-        self.after_activation(self.selections.clone(), &parked, false);
-        Ok((parked, change))
     }
 
     fn toggle_track(
@@ -1854,7 +1718,7 @@ impl EditorSession {
         files.insert(file, bytes.into());
         let (previous, selection) = self.edit_baseline();
         let transition = self.install_edit(Arc::new(files))?;
-        self.remember(previous, selection, None);
+        self.remember(previous, selection);
         Ok(self.result(Some(transition)))
     }
 
@@ -1870,6 +1734,12 @@ impl EditorSession {
         let Some(placement) = inspection.placement(occurrence) else {
             return Err(EditorError::new("invalidTarget", "unknown placement"));
         };
+        if Project::is_ncf(&self.path) {
+            return Err(EditorError::new(
+                "notEditable",
+                "edit a standalone master's cuts on its NCF sequence elements",
+            ));
+        }
         // Inside a use of a composition the limits come from the composition's own
         // rows. A row that this use's window hides is still in the way.
         let (siblings, duration) = match occurrence.rsplit_once('/') {
@@ -1937,10 +1807,10 @@ impl EditorSession {
             )
         };
         let (kind, from, range) = match (kind, edge, mode) {
-            (Some(Lane::Camera) | None, ..) => {
+            (None, ..) => {
                 return Err(EditorError::new(
                     "unsupportedPlacement",
-                    "a camera cut does not move as a placement",
+                    "unknown placement track",
                 ));
             }
             (Some(Lane::Picture), None, _) => {
@@ -2083,9 +1953,8 @@ impl EditorSession {
         self.placement_range(occurrence, to.edge(edge), mode.unwrap_or_default())
     }
 
-    /// No text edit, transform or placement move is in progress.
+    /// No placement move is in progress.
     fn no_placement_move(&self) -> Result<(), EditorError> {
-        self.no_transform()?;
         if self.placement_move.is_some() {
             return Err(EditorError::new(
                 "gestureActive",
@@ -2139,7 +2008,7 @@ impl EditorSession {
         }
         let (previous, selection) = self.edit_baseline();
         let transition = self.install_move(draft, &renamed)?;
-        self.remember(previous, selection, None);
+        self.remember(previous, selection);
         Ok(self.result(Some(transition)))
     }
 
@@ -2277,7 +2146,7 @@ impl EditorSession {
             return Err(EditorError::new("noGesture", "no placement move is active"));
         };
         if gesture.origin != self.working {
-            self.remember(gesture.origin, gesture.selection_before, None);
+            self.remember(gesture.origin, gesture.selection_before);
         } else {
             self.remember_selection(gesture.selection_before);
         }
@@ -2311,7 +2180,7 @@ impl EditorSession {
             }
             Err(error) => {
                 // The draft stays open. Keep the way back to the first position.
-                self.remember(gesture.origin, gesture.selection_before, None);
+                self.remember(gesture.origin, gesture.selection_before);
                 Err(error)
             }
         }
@@ -2336,37 +2205,26 @@ impl EditorSession {
             }
             Step::Document(document, selection) => (document, selection),
         };
-        let draft = match (&document.files, &document.values) {
-            (Some(files), _) => Arc::clone(files),
-            (None, Some(values)) => values
-                .undo(&self.working)
-                .map_err(|reason| self.lost_history_step(reason))?,
-            (None, None) if !document.markers.is_empty() => {
-                let mut files = Drafts::clone(&self.working);
-                for marker in document.markers.iter().rev() {
-                    marker
-                        .apply_undo(&mut files)
-                        .map_err(|reason| self.lost_history_step(format!("{reason:#}")))?;
-                }
-                Arc::new(files)
+        let draft = if let Some(files) = &document.files {
+            Arc::clone(files)
+        } else if !document.markers.is_empty() {
+            let mut files = Drafts::clone(&self.working);
+            for marker in document.markers.iter().rev() {
+                marker
+                    .apply_undo(&mut files)
+                    .map_err(|reason| self.lost_history_step(format!("{reason:#}")))?;
             }
-            (None, None) => return Ok(self.result(None)),
+            Arc::new(files)
+        } else {
+            return Ok(self.result(None));
         };
         let previous = Arc::clone(&self.working);
-        let sites = document
-            .values
-            .as_ref()
-            .and_then(|values| values.transform_sites());
-        let transition = match sites {
-            Some(sites) => self
-                .install_artwork_edit(draft, &sites)
-                .map(|(frame, change)| (Some(frame), change)),
-            None if !document.replaces_preview() => self
-                .install_marker_metadata(draft)
-                .map(|change| (None, change)),
-            None => self
-                .install_edit(draft)
-                .map(|(frame, change)| (Some(frame), change)),
+        let transition = if document.replaces_preview() {
+            self.install_edit(draft)
+                .map(|(picture, change)| (Some(picture), change))
+        } else {
+            self.install_marker_metadata(draft)
+                .map(|change| (None, change))
         };
         let transition = match transition {
             Ok(transition) => transition,
@@ -2378,7 +2236,6 @@ impl EditorSession {
         };
         let reverse = DocumentStep {
             files: document.files.is_some().then_some(previous),
-            values: document.values.map(properties::ValueTransaction::reversed),
             markers: document
                 .markers
                 .into_iter()
@@ -2416,7 +2273,11 @@ impl EditorSession {
         for (file, bytes) in self.working.iter() {
             let written = match self.saved.get(file) {
                 Some(baseline) if bytes == baseline => continue,
-                Some(baseline) => write_document(file, baseline, bytes, || inputs.check()),
+                Some(baseline) => {
+                    crate::project::storage::write_document(file, baseline, bytes, || {
+                        inputs.check()
+                    })
+                }
                 // A file the edit created. One already there with other bytes is not ours.
                 None => match fs::read(file) {
                     Ok(there) if there == **bytes => Ok(()),
@@ -2461,10 +2322,7 @@ impl EditorSession {
         Ok(self.state())
     }
 
-    /// Take in a change from outside, where the session writes as it goes.
-    /// An edit in the hand, or one not yet written, is made again on the new
-    /// text, so it changes the values it names and leaves what came from
-    /// outside. History keeps the entries that are edits to values.
+    /// Accept an external revision and retain replayable marker history.
     fn absorb(&mut self) -> Result<EditResult, EditorError> {
         // Read what is on disk before anything is given up for it.
         let disk = (|| -> anyhow::Result<_> {
@@ -2479,71 +2337,18 @@ impl EditorSession {
             EditorError::operation(error)
         })?;
         let inputs = next.snapshot.inputs.clone();
-        let dirty = self.dirty();
-        let mut notice = None;
-        let dropped = |what: &str, why: &str| Some(format!("{what} was dropped: {why}"));
-        let outside = "the film changed outside while it was made";
-        let provisional_selection = self.transform.is_some() || self.placement_move.is_some();
-        let mut selection_before = None;
-        let pending = if let Some(gesture) = self.transform.as_ref() {
-            selection_before = Some(gesture.selection_before.clone());
-            gesture.pending()
-        } else if let Some(gesture) = self.placement_move.take() {
-            selection_before = Some(gesture.selection_before);
-            if dirty {
-                notice = dropped("The move in the hand", outside);
-            }
-            None
-        } else if dirty {
-            // What was not yet written is the last entry of history.
-            let values = match self
-                .history
-                .take_last_document_if(|step| step.values.is_some())
-            {
-                Some(Step::Document(step, selection)) => {
-                    selection_before = Some(selection.before);
-                    step.values
-                }
-                _ => None,
-            };
-            if values.is_none() {
-                notice = dropped("An edit that was not yet written", outside);
-            }
-            values
-        } else {
-            None
-        };
-        // A number that is being dragged goes on being dragged.
-        let run = self.scrub.take();
-        let mut candidate = (change, next);
-        let mut working = Arc::clone(&bytes);
-        let mut remade = None;
-        if let Some(values) = pending {
-            let made = values.reapply(&bytes).and_then(|(draft, rebased)| {
-                let candidate = self
-                    .prepare(Some(&draft))
-                    .map_err(|error| format!("{error:#}"))?;
-                Ok((draft, candidate, rebased))
-            });
-            match made {
-                Ok((draft, prepared, values)) => {
-                    candidate = prepared;
-                    working = draft;
-                    remade = Some(values);
-                }
-                Err(reason) => notice = dropped("An edit in the hand", &reason),
-            }
-        }
-        let (change, next) = candidate;
+        let notice = self
+            .dirty()
+            .then(|| "An unsaved edit was dropped because the project changed outside.".into());
         let transition = self
             .activate(next, change, true)
             .map_err(EditorError::operation)?;
-        self.saved = bytes;
-        self.working = working;
-        self.rebind_text_edit();
-        if self.transform.take().is_some() {
-            self.point_handle();
-        }
+        let mut selection_before = self
+            .placement_move
+            .take()
+            .map(|gesture| gesture.selection_before);
+        self.saved = Arc::clone(&bytes);
+        self.working = bytes;
         self.saved_inputs = inputs;
         self.watch.accepted(&self.saved_inputs);
         // A copy of the film as it was would undo what came from outside.
@@ -2558,20 +2363,12 @@ impl EditorSession {
                 step.files = None;
                 selection.before.rebind(self);
                 selection.after.rebind(self);
-                step.values.is_some() || !step.markers.is_empty()
+                !step.markers.is_empty()
             }
         });
         self.history = history;
         if let Some(before) = &mut selection_before {
             before.rebind(self);
-        }
-        if let Some(values) = remade {
-            let before = selection_before.unwrap_or_else(|| self.selection_bookmark());
-            self.remember_values(Arc::clone(&self.saved), before, Some(values));
-            // The run takes its next step from the film as it now is.
-            self.scrub =
-                run.map(|run| run.carried(self.viewer.snapshot.revision, Arc::clone(&self.saved)));
-        } else if provisional_selection && let Some(before) = &selection_before {
             self.restore_selection(before);
         }
         self.conflict = false;
@@ -2606,13 +2403,10 @@ impl EditorSession {
         })?;
         self.saved = Arc::clone(&bytes);
         self.working = bytes;
-        self.rebind_text_edit();
         self.saved_inputs = inputs;
         self.watch.accepted(&self.saved_inputs);
         self.history = History::default();
         self.placement_move = None;
-        self.transform = None;
-        self.scrub = None;
         self.conflict = false;
         Ok(self.result(Some(transition)))
     }
@@ -2702,32 +2496,11 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 finish_edit(self.begin_text_edit(frame, layer)?)
             }
-            EditorCommand::TextEditInput {
-                revision,
-                session,
-                action,
-            } => {
+            EditorCommand::TextEditInput { revision, .. }
+            | EditorCommand::TextEditPoint { revision, .. }
+            | EditorCommand::FinishTextEdit { revision, .. } => {
                 self.check_revision(revision)?;
-                finish_edit(self.text_edit_input(session, action)?)
-            }
-            EditorCommand::TextEditPoint {
-                revision,
-                session,
-                point,
-                sequence,
-                click_count,
-                extend,
-            } => {
-                self.check_revision(revision)?;
-                finish_edit(self.text_edit_point(session, point, sequence, click_count, extend)?)
-            }
-            EditorCommand::FinishTextEdit {
-                revision,
-                session,
-                commit,
-            } => {
-                self.check_revision(revision)?;
-                finish_edit(self.finish_text_edit(session, commit)?)
+                Err(EditorError::new("noGesture", "no text edit is active"))
             }
             EditorCommand::Seek { frame } => {
                 self.set_playhead(frame)?;
@@ -2786,8 +2559,6 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 self.change_hover(None);
                 self.change_measurement(None);
-                self.pointer = None;
-                self.point_handle();
                 encode(self.state())
             }
             EditorCommand::ViewportInput {
@@ -2902,7 +2673,6 @@ impl EditorSession {
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
-                self.no_transform()?;
                 finish_edit(self.add_marker(
                     &scope,
                     occurrence.as_deref(),
@@ -2920,7 +2690,6 @@ impl EditorSession {
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
-                self.no_transform()?;
                 finish_edit(self.set_marker(file, marker_id, span, label)?)
             }
             EditorCommand::MovePlacement {
@@ -2967,14 +2736,11 @@ impl EditorSession {
                 finish_edit(self.cancel_placement_move()?)
             }
             EditorCommand::HandleAt {
-                revision,
-                frame,
-                point,
-                pixel,
+                revision, frame, ..
             } => {
                 self.check_revision(revision)?;
                 self.frame_in_project(frame)?;
-                encode(json!({ "handle": self.handle_at(frame, point, pixel) }))
+                encode(json!({ "handle": null }))
             }
             EditorCommand::BeginTransform {
                 revision,
@@ -2985,39 +2751,25 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 encode(self.begin_transform(frame, point, pixel)?)
             }
-            EditorCommand::UpdateTransform {
-                revision,
-                point,
-                constrain,
-            } => {
+            EditorCommand::UpdateTransform { revision, .. }
+            | EditorCommand::FinishTransform { revision }
+            | EditorCommand::CancelTransform { revision } => {
                 self.check_revision(revision)?;
-                finish_edit(self.update_transform(point, constrain)?)
-            }
-            EditorCommand::FinishTransform { revision } => {
-                self.check_revision(revision)?;
-                finish_edit(self.finish_transform()?)
-            }
-            EditorCommand::CancelTransform { revision } => {
-                self.check_revision(revision)?;
-                finish_edit(self.cancel_transform()?)
+                Err(EditorError::new("noGesture", "no transform is active"))
             }
             EditorCommand::TransformLayer {
-                revision,
-                frame,
-                layer,
-                matrix,
+                revision, frame, ..
+            }
+            | EditorCommand::NudgeSelection {
+                revision, frame, ..
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
-                finish_edit(self.transform_layer(frame, &layer, matrix)?)
-            }
-            EditorCommand::NudgeSelection {
-                revision,
-                frame,
-                delta,
-            } => {
-                self.check_revision(revision)?;
-                finish_edit(self.nudge_selection(frame, delta)?)
+                self.frame_in_project(frame)?;
+                Err(EditorError::new(
+                    "notEditable",
+                    "edit NCF transforms in the source",
+                ))
             }
             EditorCommand::Properties {
                 revision,
@@ -3032,67 +2784,39 @@ impl EditorSession {
                 layer,
                 property,
                 value,
-                continues,
+                continues: _,
                 frame,
             } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
-                self.no_transform()?;
                 let frame = frame.unwrap_or(self.frame);
-                finish_edit(self.set_property(layer, &property, &value, continues, frame, None)?)
+                finish_edit(self.set_property(layer, &property, &value, frame)?)
+            }
+            EditorCommand::SetNcfAttribute {
+                revision,
+                occurrence,
+                elements,
+                attribute,
+                value,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.set_ncf_attribute(&occurrence, &elements, &attribute, &value)?)
             }
             EditorCommand::EndRun { revision } => {
                 self.check_revision(revision)?;
-                self.scrub = None;
                 encode(self.state())
             }
-            EditorCommand::SetKeyed {
-                revision,
-                layer,
-                property,
-                keyed,
-                frame,
-            } => {
+            EditorCommand::SetKeyed { revision, .. }
+            | EditorCommand::MoveKey { revision, .. }
+            | EditorCommand::RemoveKey { revision, .. }
+            | EditorCommand::SetEasing { revision, .. } => {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
-                self.no_transform()?;
-                let frame = frame.unwrap_or(self.frame);
-                finish_edit(self.set_keyed(layer, &property, keyed, frame)?)
-            }
-            EditorCommand::MoveKey {
-                revision,
-                layer,
-                property,
-                frame,
-                to,
-            } => {
-                self.check_revision(revision)?;
-                self.no_placement_move()?;
-                self.no_transform()?;
-                finish_edit(self.move_key(layer, &property, frame, to)?)
-            }
-            EditorCommand::RemoveKey {
-                revision,
-                layer,
-                property,
-                frame,
-            } => {
-                self.check_revision(revision)?;
-                self.no_placement_move()?;
-                self.no_transform()?;
-                finish_edit(self.remove_key(layer, &property, frame)?)
-            }
-            EditorCommand::SetEasing {
-                revision,
-                layer,
-                property,
-                frame,
-                easing,
-            } => {
-                self.check_revision(revision)?;
-                self.no_placement_move()?;
-                self.no_transform()?;
-                finish_edit(self.set_easing(layer, &property, frame, &easing)?)
+                Err(EditorError::new(
+                    "notEditable",
+                    "edit NCF animation keys in the source",
+                ))
             }
             EditorCommand::ListMedia => encode(json!({ "items": self.list_media()? })),
             EditorCommand::ImportMedia { files, link } => {
@@ -3149,42 +2873,14 @@ impl EditorSession {
                 Ok(picture_sample(&picture, &points))
             }
             EditorCommand::TransformPreview {
-                revision,
-                frame,
-                gesture,
-                sequence,
-                points,
+                revision, points, ..
             } => {
                 self.check_picture_points(&points)?;
                 self.check_revision(revision)?;
-                if sequence == 0
-                    || !self.editor_preview_active(revision, frame, gesture)
-                    || sequence > self.editor_preview_sequence(gesture).unwrap_or(0)
-                {
-                    return Err(EditorError::new(
-                        "noPreview",
-                        "the requested editor preview is not active",
-                    ));
-                }
-                let deadline = Instant::now() + Duration::from_secs(30);
-                loop {
-                    if let Some(picture) =
-                        self.take_editor_preview(revision, frame, gesture, sequence - 1)
-                    {
-                        let (sequence, picture) = picture?;
-                        let mut sample = picture_sample(&picture, &points);
-                        sample["gesture"] = json!(gesture);
-                        sample["sequence"] = json!(sequence);
-                        return Ok(sample);
-                    }
-                    if Instant::now() >= deadline {
-                        return Err(EditorError::new(
-                            "operationFailed",
-                            "timed out waiting for the editor preview",
-                        ));
-                    }
-                    thread::sleep(Duration::from_millis(1));
-                }
+                Err(EditorError::new(
+                    "noPreview",
+                    "the requested editor preview is not active",
+                ))
             }
         }
     }

@@ -1,0 +1,58 @@
+<scene width="960" height="540" frame-rate="24" background="#112E36FF"
+       xmlns:label="urn:n4:example-label" label:name="Sounding profile">
+  <shape label:name="Section">
+    <text x="38" y="42.45" font-family="N4 Grid Sans" font-size="17" inline-size="720">FIELD STUDIES  /  04     SECTION A-A</text>
+    <fill><paint><solid color="#9DCFC5FF"/></paint></fill>
+  </shape>
+  <group label:name="Sounder">
+    <sequence begin="8f" dur="56f" source-start="0s" label:name="Instrument">
+      <group translate-y="24">
+        <animate attributeName="translate-y" fill="freeze">
+          <key frame="0" value="24" ease="spline" keySplines="0.2 0.7 0.4 1"/>
+          <key frame="12" value="0"/>
+        </animate>
+        <shape opacity="0" label:name="Signal lamp">
+          <rect x="39" y="80" width="24" height="5"/>
+          <fill><paint><solid color="#FA824BFF"/></paint></fill>
+          <animate attributeName="opacity" fill="freeze">
+            <key frame="0" value="0" ease="linear"/>
+            <key frame="4" value="1"/>
+          </animate>
+        </shape>
+        <shape label:name="Sounding title">
+          <text x="36" y="155.1" font-family="N4 Grid Sans" font-size="66" inline-size="900">ECHO SOUNDING</text>
+          <fill><paint><solid color="#EAE8D9FF"/></paint></fill>
+        </shape>
+      </group>
+    </sequence>
+  </group>
+  <shape label:name="Echo field">
+    <rect x="38" y="215" width="888" height="244"/>
+    <fill><paint><image href="generated/echo.svg"/></paint></fill>
+  </shape>
+  <shape label:name="Echo return">
+    <path d="M38 373 C92 373 119 328 162 338 S224 386 278 332 S353 232 405 298 S461 411 530 357 S608 275 681 312 S761 382 815 346 S875 308 922 320"/>
+    <stroke stroke-width="4" stroke-linecap="round">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="spline" keySplines="0.2 0.1 0.4 1"/>
+          <key frame="45" value="1"/>
+        </animate>
+      </trim>
+      <paint><solid color="#FF8B52FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Sweep">
+    <rect x="38" y="205" width="2" height="251">
+      <animate attributeName="x" fill="freeze">
+        <key frame="0" value="38" ease="linear"/>
+        <key frame="60" value="920"/>
+      </animate>
+    </rect>
+    <fill><paint><solid color="#C8E8D7FF"/></paint></fill>
+  </shape>
+  <shape label:name="Profile legend">
+    <text x="38" y="495.6" font-family="N4 Grid Sans" font-size="16" inline-size="884">FIG. 02   /   DISTANCE ALONG TRACK                  DEPTH IN METRES</text>
+    <fill><paint><solid color="#9DCFC5FF"/></paint></fill>
+  </shape>
+</scene>

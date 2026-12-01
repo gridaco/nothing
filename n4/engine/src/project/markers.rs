@@ -122,14 +122,11 @@ impl AuthoringDocument {
             );
         }
         let mut document = self.clone();
-        let Layout::Film {
+        let Layout {
             markers,
             placements,
             ..
-        } = &mut document.layout
-        else {
-            anyhow::bail!("markers require a timeline");
-        };
+        } = &mut document.layout;
         if let Some(patch) = patches.get("") {
             markers.clone_from(&patch.ruler);
         }

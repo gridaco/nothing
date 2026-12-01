@@ -5,10 +5,21 @@ The `n4` executable initializes and validates projects, inspects artwork, render
 ```sh
 target/debug/n4 init /path/to/new-film
 target/debug/n4 validate /path/to/new-film
-target/debug/n4 validate examples/signal-atlas
+target/debug/n4 validate examples/route-card
+target/debug/n4 inspect examples/route-card --placement 'V2:route.nothing@52'
 target/debug/n4 --help
 ```
 
-`n4 init <directory>` creates a film from the bundled [blank template](../templates/blank/) and [authoring skill](../skills/n4-film/SKILL.md). The initializer can create the destination directory and preserves existing files. The generated film opens in the viewer and includes local instructions for editing it.
+`n4 init <directory>` creates a film with a timeline and blank `.nothing` scene. The initializer can create the destination directory and preserves existing files. The generated film opens in the viewer and includes local instructions for editing it. [Blank template](../templates/blank/) · [Authoring skill](../skills/n4-film/SKILL.md)
 
-The [command definitions](src/main.rs) live here. The [engine manifest](../engine/Cargo.toml) declares the binary and its features. Use the [authoring format](../format/spec/project-format.md) for file semantics and the [editor control API](../spec/editor-session.md#control-api) for newline-delimited requests and replies. [CLI editor tests](../engine/tests/editor_cli.rs)
+`read-detail PROJECT --detail ID` returns `{"source": ...}` with the exact authored text. `patch-detail` reads pending source from stdin and returns the same shape with one attribute patched. Use the project-relative scene path for `ID`. Element indexes count XML element children from zero. A patch preserves the rest of the source. `validate PROJECT --detail ID` checks a pending scene supplied on stdin.
+
+```sh
+target/debug/n4 patch-detail examples/route-card --detail route.nothing \
+  --element 0,4,1,1,0 --attribute color --value '#F5B8FF80' \
+  < examples/route-card/route.nothing
+```
+
+Use the returned source or the [Python SDK](../python/README.md) to publish a file. The scene source carries the exact frame and second key addresses. `inspect --placement` reports the selected occurrence and its shared definition.
+
+The [command definitions](src/main.rs) live here. The [engine manifest](../engine/Cargo.toml) declares the binary and its features. Use the [authoring format](../format/spec/project-format.md) for file semantics and the [editor control API](../spec/editor-session.md#control-api) for newline-delimited requests and replies. [CLI editor tests](../engine/tests/ncf_cutover.rs)

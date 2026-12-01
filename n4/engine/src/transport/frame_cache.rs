@@ -144,14 +144,6 @@ impl ComposedFrameCache {
         Ok(picture)
     }
 
-    #[cfg(feature = "host-audio")]
-    pub(super) fn remember_validated(&self, picture: &Frame) {
-        self.pictures.lock().unwrap().misses += 1;
-        if picture.trace.graphics.path_traced_draft == 0 {
-            self.put(picture);
-        }
-    }
-
     /// Trace the frame's path-traced scenes and keep the finished picture.
     pub(super) fn finish(&self, engine: &mut Engine, frame: u32) -> Result<Frame> {
         let (picture, _) = engine.render_final(frame)?;

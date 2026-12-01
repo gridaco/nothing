@@ -716,7 +716,7 @@ export class TimelineController {
   dropAt(x: number, y: number): { scope: string; track?: string; frame: number; film: number } | null {
     const layout = this.layout();
     if (x < layout.gutter || x > layout.width || y < bodyTop || y > layout.height) return null;
-    const row = layout.rows.find(row => row.kind === 'lane' && row.label !== 'CAM' && y >= row.top && y < row.top + row.height);
+    const row = layout.rows.find(row => row.kind === 'lane' && y >= row.top && y < row.top + row.height);
     const film = Math.max(this.scopeRange()[0], Math.floor(this.frameAtExact(x) + 1e-9));
     return { scope: this.shownScope, ...(row && { track: row.label }), frame: film - this.scopeZero, film };
   }
@@ -746,8 +746,7 @@ export class TimelineController {
     const placement = this.placements.get(path);
     const [start, end] = this.scopeRange();
     const frame = clamp(this.cursor, start, end - 1);
-    const clip = placement && placement.track !== 'CAM' &&
-      frame >= placement.project[0] && frame < placement.project[1] ? placement : undefined;
+    const clip = placement && frame >= placement.project[0] && frame < placement.project[1] ? placement : undefined;
     const localFrame = clip ? frame - clip.project[0] + (clip.in ?? 0) : frame - this.scopeZero;
     this.clearClipClicks();
     return this.editor?.addMarker?.(this.shownScope, clip?.path, {kind: 'point', at: {kind: 'frames', frame: localFrame}});
@@ -866,7 +865,7 @@ export class TimelineController {
     }
     let rowsHeight = 0;
     const makeRow = (kind: Row['kind'], id: string, label: string, depth = 0): Row => {
-      const height = kind === 'lane' && label !== 'CAM' ? trackHeight : rowHeight;
+      const height = kind === 'lane' ? trackHeight : rowHeight;
       const row: Row = {
         kind,
         id,
@@ -889,11 +888,10 @@ export class TimelineController {
       lane.push(p);
       lanes.set(p.track, lane);
     }
-    // Video from the top track down, the camera cuts of a shot beneath its picture,
-    // then sound from the first track.
+    // Video from the top track down, then sound from the first track.
     const rank = (track: string) => {
       const number = Number(track.slice(1));
-      return track === 'CAM' ? [1, 0] : track.startsWith('V') ? [0, -number] : [2, number];
+      return track.startsWith('V') ? [0, -number] : [1, number];
     };
     const orderedLanes = [...lanes].sort(([a], [b]) => {
       const [group, order] = rank(a), [otherGroup, otherOrder] = rank(b);
@@ -1114,7 +1112,7 @@ export class TimelineController {
     // Each end of a clip is a handle, when that end itself is in view and the
     // clip is wide enough to keep a middle to grab.
     const { track, project } = clip.placement;
-    if (this.editor && track !== 'CAM' && clip.right - clip.x > 3 * edgeGrip) {
+    if (this.editor && clip.right - clip.x > 3 * edgeGrip) {
       const ends = project[1] + (clip.shift ?? 0) + (clip.grow ?? 0) <= this.last;
       const starts = project[0] + (clip.shift ?? 0) + (clip.front ?? 0) >= this.first;
       // Where another shot touches the edge, the few pixels on the cut are the cut itself.
@@ -1200,7 +1198,7 @@ export class TimelineController {
   /** Start the gesture and report whether to capture the pointer. Alt swaps the shot-edge edit. */
   pointerDown(x: number, y: number, alternate = false) {
     const hit = this.hitTest(x, y);
-    this.clipPress = hit?.kind === 'edge' || (hit?.kind === 'clip' && hit.clip.placement.track !== 'CAM')
+    this.clipPress = hit?.kind === 'edge' || hit?.kind === 'clip'
       ? { path: hit.clip.placement.path, kind: hit.kind, x, y } : undefined;
     if (this.clipPress?.kind !== 'clip') this.lastClipClick = undefined;
     if (this.heldKey) {
@@ -1221,11 +1219,9 @@ export class TimelineController {
         break;
       case 'clip': {
         const p = hit.clip.placement;
-        const frame = p.track === 'CAM' ? p.project[0] : this.frameAt(x);
         if (!this.editor) this.selection = { id: p.path };
-        else if (p.track === 'CAM') this.editor.select({ kind: 'placement', occurrence: p.path });
-        this.seek(frame, 'exact');
-        if (this.editor && p.track !== 'CAM') this.press(p, x);
+        this.seek(this.frameAt(x), 'exact');
+        if (this.editor) this.press(p, x);
         break;
       }
       case 'edge': {

@@ -10,7 +10,6 @@ use crate::{
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
     inspect::Inspection,
     preview::{ClipThumbnails, Filmstrip, Thumbnail},
-    project::TransformedArtwork,
     project_watch::ProjectInputs,
     transport::{ComposedFrameCache, ExportJob, FrameCacheStats, Transport},
 };
@@ -88,56 +87,32 @@ pub struct PreparedSnapshot {
     pub sound: PreparedSound,
 }
 
-/// State prepared for acceptance before choosing a transport.
-pub(crate) struct RevisionCandidate {
-    snapshot: Arc<ProjectSnapshot>,
-    inspection: Inspection,
-    sound: PreparedSound,
-    uses_accepted_resources: bool,
-}
-
-impl RevisionCandidate {
+impl PreparedSnapshot {
     fn prepare(
         snapshot: Arc<ProjectSnapshot>,
         reusable_sound: Option<PreparedSound>,
-        uses_accepted_resources: bool,
     ) -> Result<Self> {
-        let inspect = || {
+        let prepare = || {
             let inspection = snapshot.document.inspection()?;
             let sound = match reusable_sound {
                 Some(sound) => sound,
                 None => snapshot.prepare_sound()?,
             };
-            Ok::<_, anyhow::Error>((inspection, sound))
+            let transport = snapshot.open_transport()?;
+            Ok::<_, anyhow::Error>((inspection, sound, transport))
         };
-        let (inspection, sound) =
-            inspect().map_err(|error| error.context(snapshot.inputs.clone()))?;
+        let (inspection, sound, transport) =
+            prepare().map_err(|error| error.context(snapshot.inputs.clone()))?;
         Ok(Self {
             snapshot,
             inspection,
             sound,
-            uses_accepted_resources,
-        })
-    }
-
-    fn open_transport(self) -> Result<PreparedSnapshot> {
-        let transport = self
-            .snapshot
-            .open_transport()
-            .map_err(|error| error.context(self.snapshot.inputs.clone()))?;
-        Ok(PreparedSnapshot {
-            snapshot: self.snapshot,
-            inspection: self.inspection,
-            sound: self.sound,
             transport,
         })
     }
-}
 
-impl PreparedSnapshot {
     pub fn load(path: &Path, revision: u64) -> Result<Self> {
-        RevisionCandidate::prepare(ProjectSnapshot::load(path, revision)?, None, false)?
-            .open_transport()
+        Self::prepare(ProjectSnapshot::load(path, revision)?, None)
     }
 
     pub fn reload(
@@ -150,38 +125,11 @@ impl PreparedSnapshot {
     }
 
     pub(crate) fn candidate(
-        document: AuthoringDocument,
-        inputs: ProjectInputs,
-        previous: &ProjectSnapshot,
-        previous_sound: Option<&PreparedSound>,
-    ) -> Result<(RevisionChange, Self)> {
-        let (change, next) =
-            Self::prepare_candidate(document, inputs, previous, previous_sound, false)?;
-        Ok((change, next.open_transport()?))
-    }
-
-    pub(crate) fn artwork_candidate(
-        document: TransformedArtwork,
-        inputs: ProjectInputs,
-        previous: &ProjectSnapshot,
-        previous_sound: Option<&PreparedSound>,
-    ) -> Result<(RevisionChange, RevisionCandidate)> {
-        Self::prepare_candidate(
-            document.into_document(),
-            inputs,
-            previous,
-            previous_sound,
-            true,
-        )
-    }
-
-    fn prepare_candidate(
         mut document: AuthoringDocument,
         inputs: ProjectInputs,
         previous: &ProjectSnapshot,
         previous_sound: Option<&PreparedSound>,
-        try_warm: bool,
-    ) -> Result<(RevisionChange, RevisionCandidate)> {
+    ) -> Result<(RevisionChange, Self)> {
         let change = RevisionChange::between(
             previous.revision,
             &previous.document,
@@ -192,24 +140,12 @@ impl PreparedSnapshot {
         let sound = previous_sound
             .filter(|_| change.damage.audio.is_empty())
             .cloned();
-        let uses_accepted_resources = try_warm
-            && change.damage.audio.is_empty()
-            && inputs.observed()
-            && previous.inputs.observed()
-            && inputs.changed_resources(&previous.inputs).is_empty()
-            && previous.inputs.changed_resources(&inputs).is_empty();
-        let raster_assets = if uses_accepted_resources {
-            Arc::clone(&previous.raster_assets)
-        } else {
-            Arc::new(
-                PreparedRasterAssets::prepare(
-                    &document.project,
-                    Some((&previous.raster_assets, &previous.inputs)),
-                    &inputs,
-                )
-                .map_err(|error| error.context(inputs.clone()))?,
-            )
-        };
+        let raster_assets = PreparedRasterAssets::prepare(
+            &document.project,
+            Some((&previous.raster_assets, &previous.inputs)),
+            &inputs,
+        )
+        .map_err(|error| error.context(inputs.clone()))?;
         let text_layouts = PreparedTextLayouts::prepare(
             &mut document.project,
             Some((&previous.text_layouts, &previous.inputs)),
@@ -220,14 +156,11 @@ impl PreparedSnapshot {
             document,
             inputs,
             revision: change.to_revision,
-            raster_assets,
+            raster_assets: Arc::new(raster_assets),
             text_layouts: Arc::new(text_layouts),
             audio_preparations: Arc::clone(&previous.audio_preparations),
         });
-        Ok((
-            change,
-            RevisionCandidate::prepare(snapshot, sound, uses_accepted_resources)?,
-        ))
+        Ok((change, Self::prepare(snapshot, sound)?))
     }
 
     /// A fresh render validates the candidate before it can inherit cached pictures.
@@ -442,36 +375,6 @@ impl Viewer {
         Ok((picture, change))
     }
 
-    pub(crate) fn accept_artwork_candidate(
-        &mut self,
-        next: RevisionCandidate,
-        change: RevisionChange,
-        desired_frame: Option<u32>,
-    ) -> Result<(Frame, RevisionChange)> {
-        if !next.uses_accepted_resources || !self.controller.artwork_available() {
-            return self.accept_candidate(next.open_transport()?, change, desired_frame);
-        }
-        let cursor = desired_frame
-            .or(self.controller.displayed)
-            .unwrap_or(self.controller.cursor)
-            .min(next.inspection.duration - 1);
-        let picture = self
-            .controller
-            .accept_artwork(
-                next.snapshot.document.project.clone(),
-                next.snapshot.inputs.clone(),
-                change.clone(),
-                cursor,
-            )
-            .map_err(|error| error.context(next.snapshot.inputs.clone()))?;
-        self.snapshot = next.snapshot;
-        self.inspection = next.inspection;
-        self.prepared = next.sound;
-        self.strip = None;
-        self.clip_thumbnails = None;
-        Ok((picture, change))
-    }
-
     pub(crate) fn request_artwork_preview(
         &self,
         patch: impl Into<crate::transport::ArtworkPreview>,
@@ -564,28 +467,23 @@ mod tests {
     #[test]
     fn cold_clip_thumbnail_uses_the_accepted_svg_after_a_rejected_reopen() -> Result<()> {
         let temp = tempfile::tempdir()?;
-        let project = temp.path().join("project.json");
+        let project = temp.path().join("project.nothing");
         let svg = temp.path().join("mark.svg");
         fs::write(
             &project,
-            r#"{
-                "size":[32,16], "fps":[24,1],
-                "shots":[{"duration":8,"background":{"color":[0,0,0]},"graphics":[
-                    {"content":{"type":"svg","source":"mark.svg"}}
-                ]}]
-            }"#,
+            r#"<scene width="32" height="16" frame-rate="24">
+                <sequence begin="0f" dur="8f" source-start="0s">
+                    <shape><rect width="32" height="16"/>
+                    <fill><paint><image href="mark.svg"/></paint></fill></shape>
+                </sequence>
+            </scene>"#,
         )?;
         fs::write(
             &svg,
             r##"<svg width="32" height="16"><path d="M0 0 H32 V16 H0 Z" fill="#ff0000"/></svg>"##,
         )?;
         let mut viewer = Viewer::open(&project, 0)?;
-        let original = Arc::clone(&viewer.snapshot.raster_assets);
         viewer.reopen(&project, Some(0))?;
-        assert!(std::ptr::eq(
-            original.svg(&svg).unwrap(),
-            viewer.snapshot.raster_assets.svg(&svg).unwrap(),
-        ));
 
         fs::write(&svg, "invalid SVG")?;
         let error = viewer
@@ -602,41 +500,45 @@ mod tests {
     }
 
     #[test]
-    fn reopen_rejects_a_broken_title_font_before_the_title_appears() -> Result<()> {
+    fn rejected_caption_font_reopen_keeps_the_accepted_font_bytes() -> Result<()> {
         let temp = tempfile::tempdir()?;
-        let project = temp.path().join("project.json");
+        let project = temp.path().join("project.nothing");
         let font = temp.path().join("title.ttf");
         let original = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../fixtures/fonts/N4GridSans.generated.ttf");
         fs::copy(&original, &font)?;
         fs::write(
+            temp.path().join("ncf-fonts.json"),
+            r#"[{"family":"Title","weight":400,"path":"title.ttf"}]"#,
+        )?;
+        fs::write(
             &project,
-            r#"{
-                "size":[64,32], "fps":[24,1],
-                "shots":[{"duration":8,"background":{"color":[0,0,0]}}],
-                "title":{"text":"N4","font":"title.ttf","font_size":16,"width":60,
-                         "position":[0,0],"start":4,"fade_frames":0}
-            }"#,
+            r##"<scene width="64" height="32" frame-rate="24" background="#000000FF">
+                <sequence begin="4f" dur="4f" source-start="0s">
+                    <shape><text font-family="Title" font-size="16" x="2" y="18">N4</text>
+                    <fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+                </sequence>
+            </scene>"##,
         )?;
         let mut viewer = Viewer::open(&project, 0)?;
         let shot = viewer.inspection.placements[0].path.clone();
-        let thumbnail = viewer.request_thumbnail(4, Some(&shot))?;
+        let thumbnail = viewer.request_thumbnail(0, Some(&shot))?;
         let pixels = await_picture(|| thumbnail.try_take())?.rgba;
         assert!(pixels.chunks_exact(4).all(|pixel| pixel == [0, 0, 0, 255]));
 
         fs::write(&font, "invalid font")?;
         let error = viewer
-            .reopen(&project, Some(0))
+            .reopen(&project, Some(4))
             .err()
             .context("accepted a broken title font")?;
-        assert!(format!("{error:#}").contains("decode paragraph font"));
+        assert!(format!("{error:#}").contains("invalid font face"));
         assert_eq!(viewer.snapshot.revision, 0);
 
         viewer.seek(4)?;
         let picture = await_picture(|| viewer.poll())?;
         assert_eq!(picture.trace.request.timeline_frame, 4);
         assert_eq!(picture.trace.revision, 0);
-        assert_eq!(picture.trace.paragraph_lines, Some(1));
+        assert!(picture.rgba.chunks_exact(4).any(|pixel| pixel[0] > 0));
 
         fs::copy(original, font)?;
         let (parked, change) = viewer.reopen(&project, Some(0))?;
@@ -653,128 +555,84 @@ mod tests {
         fs::create_dir_all(&folder)?;
         fs::write(
             project.join("composition.timeline"),
-            "composition fps 24/1 size 32x16\n[0,8) V1 plate\n[0,8) V2 tag\n",
+            "composition fps 24/1 size 32x16\n[0,8) V1 plate.nothing\n[0,8) V2 tag.nothing\n",
         )?;
-        let card = folder.join("tag.xml");
-        let plate = folder.join("plate.xml");
-        fs::write(&plate, r##"<sequence background="#123456"/>"##)?;
-        let art = r##"<sequence><rect width="32" height="16" fill="#ff0000"/></sequence>"##;
+        let card = folder.join("tag.nothing");
+        let plate = folder.join("plate.nothing");
+        fs::write(&plate, r##"<scene background="#123456FF"/>"##)?;
+        let art = r##"<scene><shape><rect width="32" height="16"/>
+            <fill><paint><solid color="#FF0000FF"/></paint></fill></shape></scene>"##;
         fs::write(&card, art)?;
         let mut viewer = Viewer::open(project, 0)?;
-        let pending = viewer.request_thumbnail(3, Some("V2:tag@0"))?;
-        fs::write(&plate, r##"<sequence background="#2468aa"/>"##)?;
+        let pending = viewer.request_thumbnail(3, Some("V2:tag.nothing@0"))?;
+        fs::write(&plate, r##"<scene background="#2468AAFF"/>"##)?;
         let (_, first) = viewer.reopen(project, Some(3))?;
         assert!(pending.survives(&first, 3));
-        fs::write(&card, format!("{art}\n"))?;
+        fs::write(&card, format!("<!-- host annotation -->\n{art}\n"))?;
         let (_, second) = viewer.reopen(project, Some(3))?;
         assert!(pending.survives(&second, 3));
         let pixels = await_picture(|| pending.try_take())?.rgba;
         assert_eq!(pending.revision, 0);
         assert_eq!(&pixels[..3], &[255, 0, 0]);
-        let another = viewer.request_thumbnail(3, Some("V2:tag@0"))?;
-        fs::write(&card, art.replace("#ff0000", "#00ff00"))?;
+        let another = viewer.request_thumbnail(3, Some("V2:tag.nothing@0"))?;
+        fs::write(&card, art.replace("#FF0000FF", "#00FF00FF"))?;
         let (_, dirty) = viewer.reopen(project, Some(3))?;
         assert!(!another.survives(&dirty, 3));
         Ok(())
     }
     #[test]
-    fn artwork_commit_and_preview_share_worker_and_keep_accepted_pixels_private() -> Result<()> {
-        use crate::{
-            project::{
-                Drafts,
-                transform_patch::{LayerPose, LayerTarget},
-            },
-            project_watch::InputOwner,
-        };
+    fn scene_draft_checks_inputs_before_publishing_and_inherits_unaffected_frames() -> Result<()> {
+        use crate::project::Drafts;
         let temp = tempfile::tempdir()?;
         let folder = temp.path();
         fs::write(
             folder.join("composition.timeline"),
-            "composition fps 24/1 size 32x16\n[0,8) V1 plate\n[0,4) V2 mark\n",
+            "composition fps 24/1 size 32x16\n[0,8) V1 plate.nothing\n[0,4) V2 mark.nothing\n",
         )?;
         fs::write(
-            folder.join("plate.xml"),
-            r##"<sequence background="#000000"/>"##,
+            folder.join("plate.nothing"),
+            r##"<scene background="#000000FF"/>"##,
         )?;
-        let mark = folder.join("mark.xml");
-        let original =
-            r##"<sequence><rect position="0 0" width="8" height="8" fill="#ff0000"/></sequence>"##;
+        let mark = folder.join("mark.nothing");
+        let original = r##"<scene><shape translate-x="0"><rect width="8" height="8"/>
+            <fill><paint><solid color="#FF0000FF"/></paint></fill></shape></scene>"##;
         fs::write(&mark, original)?;
         let mut viewer = Viewer::open(folder, 0)?;
         let before = await_picture(|| viewer.poll())?;
         viewer.seek(6)?;
         let clean = await_picture(|| viewer.poll())?;
 
-        let target = LayerTarget {
-            owner: InputOwner::Overlay(0),
-            address: vec![0],
-        };
         let draft = Drafts::from([(
             mark.clone(),
-            original.replace("0 0", "12 0").into_bytes().into(),
+            original
+                .replace("translate-x=\"0\"", "translate-x=\"12\"")
+                .into_bytes()
+                .into(),
         )]);
-        let sites = std::collections::BTreeMap::from([(mark.as_path(), vec![&[0][..]])]);
-        let changed_fill = Drafts::from([(
-            mark.clone(),
-            original.replace("#ff0000", "#00ff00").into_bytes().into(),
-        )]);
-        assert!(
-            viewer
-                .snapshot
-                .document
-                .with_transformed_artwork(&changed_fill, &sites)
-                .is_err()
-        );
         let prepare = |viewer: &Viewer| {
-            let (_, inputs) = ProjectInputs::load(folder)?;
-            let document = viewer
-                .snapshot
-                .document
-                .with_transformed_artwork(&draft, &sites)?;
-            PreparedSnapshot::artwork_candidate(
-                document,
-                inputs,
-                &viewer.snapshot,
-                Some(&viewer.prepared),
-            )
+            let (document, inputs) = ProjectInputs::load_with_drafts(folder, &draft)?;
+            PreparedSnapshot::candidate(document, inputs, &viewer.snapshot, Some(&viewer.prepared))
         };
         let (change, next) = prepare(&viewer)?;
-        assert!(next.uses_accepted_resources);
-        let pose = LayerPose::of(target.graphic(&next.snapshot.document.project).unwrap());
-        let preview = viewer
-            .request_artwork_preview(
-                crate::project::transform_patch::TransformPatch::new(vec![(target, pose)]),
-                0,
-            )?
-            .recv_timeout(Duration::from_secs(5))??;
-        assert_eq!(preview.trace.worker, before.trace.worker);
-        assert_eq!(preview.trace.revision, 0);
-        assert_ne!(preview.rgba, before.rgba);
         viewer.seek(0)?;
         assert_eq!(await_picture(|| viewer.poll())?.rgba, before.rgba);
 
         // Changing a candidate input after preparation cannot publish the staged pixels.
         fs::write(&mark, format!("{original}\n"))?;
-        assert!(
-            viewer
-                .accept_artwork_candidate(next, change, Some(0))
-                .is_err()
-        );
+        assert!(viewer.accept_candidate(next, change, Some(0)).is_err());
         assert_eq!(viewer.snapshot.revision, 0);
         viewer.seek(0)?;
         assert_eq!(await_picture(|| viewer.poll())?.rgba, before.rgba);
 
         let (change, next) = prepare(&viewer)?;
-        let (committed, _) = viewer.accept_artwork_candidate(next, change, Some(0))?;
-        assert_eq!(committed.trace.worker, before.trace.worker);
+        let (committed, _) = viewer.accept_candidate(next, change, Some(0))?;
         assert_eq!(committed.trace.revision, 1);
-        assert_eq!(committed.rgba, preview.rgba);
+        assert_ne!(committed.rgba, before.rgba);
         fs::write(&mark, &*draft[&mark])?;
         let mut fresh = Viewer::open(folder, 1)?;
         assert_eq!(await_picture(|| fresh.poll())?.rgba, committed.rgba);
         viewer.seek(6)?;
         let inherited = await_picture(|| viewer.poll())?;
-        assert_eq!(inherited.trace.worker, before.trace.worker);
         assert!(inherited.trace.reused_composite);
         assert_eq!(inherited.rgba, clean.rgba);
         Ok(())

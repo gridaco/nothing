@@ -52,13 +52,13 @@ pub(super) fn body(
     let layers = scope_layers(doc, scope);
     let query = v.query.trim().to_lowercase();
     let mut rows = Vec::new();
-    // Camera cuts, then overlays from the top track down, the picture, and sound.
+    // Overlays from the top track down, then the picture and sound.
     let mut lanes: Vec<&str> = placements.iter().map(|p| p.track.as_str()).collect();
     lanes.sort_by_key(|track| match n4_engine::lane(track) {
-        Some(n4_engine::Lane::Camera) | None => (0, 0),
-        Some(n4_engine::Lane::Overlay(number)) => (1, u32::MAX - number),
-        Some(n4_engine::Lane::Picture) => (2, 0),
-        Some(n4_engine::Lane::Sound(number)) => (3, number),
+        Some(n4_engine::Lane::Overlay(number)) => (0, u32::MAX - number),
+        Some(n4_engine::Lane::Picture) => (1, 0),
+        Some(n4_engine::Lane::Sound(number)) => (2, number),
+        None => (3, 0),
     });
     lanes.dedup();
     rows.extend(lanes.into_iter().map(Row::Lane));
@@ -112,7 +112,7 @@ pub(super) fn body(
                             Some(n4_engine::Lane::Overlay(_)) => "Overlay",
                             Some(n4_engine::Lane::Sound(_)) => "Audio",
                             Some(n4_engine::Lane::Picture) => "Picture",
-                            _ => "Camera cuts",
+                            None => "Track",
                         },
                         12.,
                         TEXT,
@@ -171,18 +171,16 @@ pub(super) fn body(
                             v.track = None;
                             v.key = None;
                             v.clip = Some(i);
-                            *action = Some(InspectorAction::Seek(if p.track == "CAM" {
-                                p.project[0]
-                            } else {
+                            *action = Some(InspectorAction::Seek(
                                 axis.origin
                                     + axis
                                         .frame(
                                             hit.interact_pointer_pos().unwrap_or(rect.center()).x,
                                         )
-                                        .clamp(p.local[0], p.local[1] - 1)
-                            }));
+                                        .clamp(p.local[0], p.local[1] - 1),
+                            ));
                         }
-                        if hit.double_clicked() && p.track != "CAM" {
+                        if hit.double_clicked() {
                             let mut next = scope.to_vec();
                             next.push(i);
                             nav = Some(next);

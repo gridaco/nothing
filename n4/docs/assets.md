@@ -2,11 +2,11 @@
 
 | Location | What belongs there |
 | --- | --- |
-| [Examples](../examples/README.md) | Editable films that open from a copy. Include authored files, media, a reference image or export, an edit to try, and asset provenance. |
+| [Examples](../examples/README.md) | Editable films that open from a copy. Include authored files, an edit to try, review frame numbers, and asset provenance. Generate review frames and exports outside the example tree. |
 | [Shared fixtures](../fixtures/README.md) | Small, stable test inputs with known properties. Track original inputs and one adjacent Python recipe per generated output. |
 | `.local/` | Private sources, studies, trial edits, comparison exports, and device receipts. |
 
-Public example assets and test media require CC0 provenance. Record the author, source or generator, terms, and derived files. Free downloads and attribution alone do not establish CC0. Code, documentation, and reusable kernels use the repository's software license. Dependencies keep their own licenses. [CC0](../LICENSES/CC0-1.0.txt) · [Software license](../LICENSE)
+Share fixture fonts by relative symlink. Generate reproducible source media into an ignored directory and document the preparation command. Public example assets and test media require CC0 provenance. Record the author, source or generator, terms, and derived files. Free downloads and attribution alone do not establish CC0. Code, documentation, and reusable kernels use the repository's software license. Dependencies keep their own licenses. [CC0](../LICENSES/CC0-1.0.txt) · [Software license](../LICENSE)
 
 The [media inventory](media.sha256) records hashes for reviewed assets. Update the entry after reviewing a changed asset's provenance. Compute the hash with `shasum -a 256 path/to/asset`. After staging, run `python3 tools/check-assets.py` from the root to check the inventory, local documentation links, and relative symlinks.
 

@@ -142,7 +142,7 @@ impl ProjectInputs {
     }
 
     // Compare direct binary inputs independently of authoring files. The resolved
-    // project already captures the meaning of an XML, JSON or index edit.
+    // project already captures the meaning of a scene or index edit.
     pub(crate) fn changed_resources(&self, other: &Self) -> BTreeSet<InputOwner> {
         let mut owners = BTreeSet::new();
         for (path, uses) in &self.resources {
@@ -302,22 +302,39 @@ mod tests {
 
     #[test]
     fn placed_files_and_assets_follow_the_loader_through_nested_artwork() -> Result<()> {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../examples/field-unit")
-            .canonicalize()?;
-        let (_, inputs) = ProjectInputs::load(&root)?;
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        fs::create_dir(root.join("part"))?;
+        fs::write(
+            root.join("composition.timeline"),
+            "composition fps 24/1 size 64x36\n[0,8) V1 part\n",
+        )?;
+        fs::write(
+            root.join("part/composition.timeline"),
+            "composition fps 24/1 size 64x36\n[0,8) V1 parent.nothing\n",
+        )?;
+        fs::write(
+            root.join("part/parent.nothing"),
+            "<scene frame-rate='24'><sequence href='child.nothing' begin='0f' dur='8f' source-start='0s'/></scene>",
+        )?;
+        fs::write(
+            root.join("part/child.nothing"),
+            "<scene><shape><rect width='8' height='8'/><fill><paint><image href='picture.svg'/></paint></fill></shape></scene>",
+        )?;
+        fs::write(
+            root.join("part/picture.svg"),
+            "<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><path d='M0 0H8V8H0Z'/></svg>",
+        )?;
+        let (_, inputs) = ProjectInputs::load(root)?;
         for relative in [
             "composition.timeline",
-            "instrument.xml",
-            "assets/field.usdc",
-            "assets/score.wav",
-            "assets/N4GridSans.ttf",
-            "assets/signal.mp4",
-            "imprint.xml",
+            "part/composition.timeline",
+            "part/parent.nothing",
+            "part/child.nothing",
+            "part/picture.svg",
         ] {
             assert!(inputs.files[&root.join(relative)].is_some(), "{relative}");
         }
-        assert_eq!(inputs.files[&root.join("instrument.json")], None);
         inputs.check()
     }
 
@@ -327,15 +344,17 @@ mod tests {
         let temp = tempfile::tempdir()?;
         let root = temp.path();
         let entry = root.join("composition.timeline");
-        fs::write(&entry, "composition fps 30/1 size 64x36\n[0,5) V1 new\n")?;
+        fs::write(
+            &entry,
+            "composition fps 30/1 size 64x36\n[0,5) V1 new.nothing\n",
+        )?;
         let failure = ProjectInputs::load(root).err().expect("missing detail");
         let inputs = failure.downcast_ref::<ProjectInputs>().unwrap();
-        let leaf = root.join("new.xml");
+        let leaf = root.join("new.nothing");
         assert_eq!(inputs.files[&leaf], None);
-        assert_eq!(inputs.files[&root.join("new.json")], None);
         inputs.check()?;
         fs::create_dir_all(root)?;
-        fs::write(&leaf, r##"<sequence background="#eeeeee"/>"##)?;
+        fs::write(&leaf, r##"<scene background="#eeeeeeff"/>"##)?;
         assert!(inputs.check().is_err());
 
         let (_, repaired) = ProjectInputs::load(root)?;
@@ -392,13 +411,13 @@ mod tests {
         let write_index = |name: &str| {
             fs::write(
                 &entry,
-                format!("composition fps 30/1 size 64x36\n[0,5) V1 {name}\n"),
+                format!("composition fps 30/1 size 64x36\n[0,5) V1 {name}.nothing\n"),
             )
         };
         fs::create_dir_all(root)?;
         fs::write(
-            root.join("old.xml"),
-            r##"<sequence background="#ffffff"/>"##,
+            root.join("old.nothing"),
+            r##"<scene background="#ffffffff"/>"##,
         )?;
         write_index("old")?;
         let (_, initial) = ProjectInputs::load(root)?;
@@ -407,12 +426,12 @@ mod tests {
         wait(&watch)?;
         let failure = ProjectInputs::load(root).err().expect("new detail missing");
         // Repair happens before the session delivers feedback to the worker.
-        let leaf = root.join("new.xml");
-        fs::write(&leaf, r##"<sequence background="#eeeeee"/>"##)?;
+        let leaf = root.join("new.nothing");
+        fs::write(&leaf, r##"<scene background="#eeeeeeff"/>"##)?;
         watch.rejected(&failure);
         wait(&watch)?;
         let (_, candidate) = ProjectInputs::load(root)?;
-        fs::write(&leaf, r##"<sequence background="#ffffff"/> "##)?;
+        fs::write(&leaf, r##"<scene background="#ffffffff"/> "##)?;
         watch.accepted(&candidate);
         wait(&watch)?;
         Ok(())

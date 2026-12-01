@@ -14,6 +14,9 @@ files in the [moving-card case](conformance/composition-card.md), including
 frame-addressed placements, the independent source slip and held copy edit. The script samples the
 fixture's values and checks the expected arithmetic.
 
+The [camera fixtures](conformance/cameras/) give interior pixel witnesses for
+named cuts, pan, zoom, roll, and a referenced scene with its own camera.
+
 The [layer filters case](examples/layer-filters.nothing) exercises changing a single blur key and reordering source-image operations. The [inner shadows example](examples/inner-shadows.nothing) distinguishes rectangle geometry from an image’s painted alpha. [Filter contract](spec/filters.md)
 
 The [boolean cutout](conformance/cutout.nothing) keeps the word editable. Change its copy and compare the glyph holes, enclosed counters and overlaid line in the [pixel checks](conformance/check_preview.py).

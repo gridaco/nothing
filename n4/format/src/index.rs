@@ -10,21 +10,20 @@ pub use markers::{
 pub const INDEX: &str = "composition.timeline";
 
 /// A row names what it places by a path relative to its index: `survey`,
-/// `../shared/logo`. Each segment is a plain name or `..`. A name whose last
-/// segment has an extension is a media file, named as it is on disk:
-/// `assets/pings.wav`. Returns whether it is one.
+/// `../shared/logo`. A scene or media file includes its extension, as in
+/// `lower-third.nothing` or `assets/pings.wav`. Returns whether it is media.
 pub fn reference(value: &str) -> Result<bool> {
     let media = is_media(value);
-    if media {
-        // A slip such as `intro.xml` must not turn artwork into footage.
+    if media || is_ncf(value) {
         let extension = leaf_name(value).rsplit('.').next().unwrap_or_default();
         ensure!(
             !["xml", "json", "timeline", "n4"].contains(&extension.to_ascii_lowercase().as_str()),
-            "invalid name {value:?}; artwork, a detail and a composition are named without an extension"
+            "invalid scene or composition reference {value:?}; use a .nothing scene or a composition folder"
         );
+        let kind = if media { "media" } else { "NCF scene" };
         ensure!(
             value.split('/').all(|part| part == ".." || file_name(part)),
-            "invalid media path {value:?}; name the file as it is on disk, relative to this index"
+            "invalid {kind} path {value:?}; name the file as it is on disk, relative to this index"
         );
     } else {
         ensure!(
@@ -38,10 +37,17 @@ pub fn reference(value: &str) -> Result<bool> {
     Ok(media)
 }
 
-/// Whether a reference names a media file: its last segment has an extension.
+/// Whether a reference names an editable Nothing scene.
+pub fn is_ncf(reference: &str) -> bool {
+    leaf_name(reference)
+        .rsplit_once('.')
+        .is_some_and(|(stem, extension)| !stem.is_empty() && extension == "nothing")
+}
+
+/// Whether a reference names a media file by its extension.
 pub fn is_media(reference: &str) -> bool {
     let name = leaf_name(reference);
-    name != ".." && name.contains('.')
+    name != ".." && name.contains('.') && !is_ncf(reference)
 }
 
 /// One segment of a media path.
@@ -114,15 +120,12 @@ pub enum Lane {
     Picture,
     Overlay(u32),
     Sound(u32),
-    Camera,
 }
 
 /// The kind of a track name, or nothing for a name the format does not have.
 pub fn lane(track: &str) -> Option<Lane> {
-    match track {
-        "V1" => return Some(Lane::Picture),
-        "CAM" => return Some(Lane::Camera),
-        _ => {}
+    if track == "V1" {
+        return Some(Lane::Picture);
     }
     let number = track.get(1..)?;
     // One spelling for each track: no sign, no leading zero.
@@ -277,29 +280,23 @@ pub fn set_track_enabled(bytes: &[u8], track: &str, enabled: bool) -> Result<Vec
 
 pub struct Placement<'a> {
     pub line: usize,
-    pub depth: usize,
     pub start: u32,
     pub end: u32,
     pub track: &'a str,
     /// What the row places, without the quotes a name with a space is written in.
     pub name: &'a str,
-    /// Whether the name is a media file, which has an extension.
+    /// Whether the name names a media file.
     pub media: bool,
-    /// The frame of the detail's own clock shown at the placement's first frame.
+    /// Offset into the source in frames of the composition placing it.
     pub inpoint: u32,
 }
 
 pub fn placement(number: usize, line: &str) -> Result<Placement<'_>> {
-    let content = line.trim_start_matches(' ');
-    let indent = line.len() - content.len();
     ensure!(
-        indent.is_multiple_of(2) && !content.starts_with(char::is_whitespace),
-        "expected two spaces per indentation level"
+        !line.starts_with(char::is_whitespace),
+        "nest an edit by placing a composition folder, not by indenting rows"
     );
-    let words: Vec<_> = words_of(content)
-        .into_iter()
-        .map(|word| &content[word])
-        .collect();
+    let words: Vec<_> = words_of(line).into_iter().map(|word| &line[word]).collect();
     let (span, track, name, inpoint) = match words.as_slice() {
         [span, track, name] => (span, track, name, 0),
         [span, track, name, "in", frames] => {
@@ -327,7 +324,6 @@ pub fn placement(number: usize, line: &str) -> Result<Placement<'_>> {
     ensure!(start < end, "expected a positive placement duration");
     Ok(Placement {
         line: number,
-        depth: indent / 2,
         start,
         end,
         track,
@@ -337,11 +333,10 @@ pub fn placement(number: usize, line: &str) -> Result<Placement<'_>> {
     })
 }
 
-/// A top-level placement and any camera cuts written beneath it.
+/// A placed reference and its track kind.
 pub struct TrackPlacement<'a> {
     pub row: Placement<'a>,
     pub kind: Lane,
-    pub cuts: Vec<Placement<'a>>,
 }
 
 /// Read the placement section and check its local track structure. Read the
@@ -353,34 +348,12 @@ pub fn placements<'a>(
     // Where the last row on each track ends. One track holds one thing at a time.
     let mut ends: std::collections::HashMap<&str, u32> = std::collections::HashMap::new();
     let (mut length, mut previous_start) = (0, 0);
-    let mut follows_placement = false;
     for line in code {
         if line.is_marker() {
-            if line.code.starts_with("marker") {
-                follows_placement = false;
-            }
             continue;
         }
         let number = line.number;
         let row = placement(number, line.code).with_context(|| format!("line {number}"))?;
-        if row.track == "CAM" {
-            let shot = rows
-                .last_mut()
-                .filter(|shot| follows_placement && row.depth == 1 && shot.kind == Lane::Picture);
-            let shot = shot.with_context(|| {
-                format!("line {number}: a camera cut is indented under its V1 row")
-            })?;
-            ensure!(
-                row.inpoint == 0,
-                "line {number}: a camera cut does not take an in-point"
-            );
-            shot.cuts.push(row);
-            continue;
-        }
-        ensure!(
-            row.depth == 0,
-            "line {number}: nest an edit by placing a composition folder, not by indenting rows"
-        );
         ensure!(
             row.start >= previous_start,
             "line {number}: expected time-first placement order"
@@ -408,12 +381,20 @@ pub fn placements<'a>(
                 row.track
             );
         }
-        rows.push(TrackPlacement {
-            row,
-            kind,
-            cuts: vec![],
-        });
-        follows_placement = true;
+        if is_ncf(row.name) {
+            ensure!(
+                matches!(kind, Lane::Picture | Lane::Overlay(_)),
+                "line {number}: {} is an editable scene; place it on a picture track",
+                row.name
+            );
+        } else if !row.media {
+            ensure!(
+                kind == Lane::Picture,
+                "line {number}: {} names a composition folder; place it on V1",
+                row.name
+            );
+        }
+        rows.push(TrackPlacement { row, kind });
     }
     ensure!(length > 0, "a composition needs at least one row");
     Ok((rows, length))
@@ -425,19 +406,18 @@ pub fn write_header((numerator, denominator): (u32, u32), [width, height]: [u32;
 }
 
 /// Spell a new placement without a line ending.
-pub fn write_row(depth: usize, span: [u32; 2], track: &str, target: &str, inpoint: u32) -> String {
-    write_row_with_reference(depth, span, track, &written(target), inpoint)
+pub fn write_row(span: [u32; 2], track: &str, target: &str, inpoint: u32) -> String {
+    write_row_with_reference(span, track, &written(target), inpoint)
 }
 
 /// Spell a new placement with an already quoted target copied from another row.
 pub fn write_row_with_reference(
-    depth: usize,
     [start, end]: [u32; 2],
     track: &str,
     target: &str,
     inpoint: u32,
 ) -> String {
-    let mut row = format!("{}[{start},{end}) {track} {target}", "  ".repeat(depth));
+    let mut row = format!("[{start},{end}) {track} {target}");
     if inpoint > 0 {
         row.push_str(&format!(" in {inpoint}"));
     }
@@ -452,18 +432,11 @@ pub fn written_reference(raw: &str) -> Result<&str> {
 }
 
 /// A row's line with another interval and the rest of its text.
-pub fn rewrite_span(raw: &str, depth: usize, [start, end]: [u32; 2]) -> Result<String> {
-    let indent = depth * 2;
+pub fn rewrite_span(raw: &str, [start, end]: [u32; 2]) -> Result<String> {
     let span = raw
-        .get(indent..)
-        .context("invalid row indentation")?
         .find(|c: char| c.is_ascii_whitespace())
         .context("expected '[start,end) <track> <detail-id>'")?;
-    Ok(format!(
-        "{}[{start},{end}){}",
-        &raw[..indent],
-        &raw[indent + span..]
-    ))
+    Ok(format!("[{start},{end}){}", &raw[span..]))
 }
 
 /// A row's line with other values and the rest of its text.

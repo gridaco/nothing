@@ -1,54 +1,29 @@
 # Signal Atlas
 
-An eight-second motion study of a fictional seafloor survey. An orange transect crosses a contour plate, cuts to an echo profile, then returns to the same plate through a tighter camera. The native composition runs at 960 × 540 and 24 fps. [Watch the exported film](preview.mp4).
+An eight-second fictional seafloor survey. The transect draws across the contour plate, the edit cuts to the echo profile, and the survey returns with a closer view. The film has a 960 × 540 canvas, a 24 fps edit, and a 48 kHz soundtrack.
 
-![Signal Atlas at frame 42, showing the editable survey line crossing a teal contour plate.](poster.jpg)
-
-## Use it as a template
-
-From the N4 checkout, build the CLI once and copy the entire project. The editable files, media and [agent guide](AGENTS.md) travel together.
+Run `just example-assets` from `n4/` to generate the plate, echo field and soundtrack. Open with `just editor examples/signal-atlas --frame=42`, or render review frames locally.
 
 ```sh
 just host-native
-export N4_BIN="$(pwd)/target/debug/n4"
-work=$(mktemp -d)
-cp -R examples/signal-atlas "$work/my-film"
-cd "$work/my-film"
-"$N4_BIN" validate .
-"$N4_BIN" inspect .
+just example-assets
+target/debug/n4 validate examples/signal-atlas
+review=$(mktemp -d)
+target/debug/n4 render examples/signal-atlas --frames 42,64,76,139,140,175,176 --out "$review/frames"
 ```
 
-Start by changing the film title or retiming the orange survey line. The [editing guide](AGENTS.md) identifies both controls and the frames to compare. New exports can live anywhere your process can write.
+1. Change the orange stroke in [survey.nothing](survey.nothing). Compare frames 42 and 170. Both shots use the same curve and paint.
+2. In [survey-reprise.nothing](survey-reprise.nothing), change the `detail` cut from local frame 12 to 16. The view now changes at film frame 144. The white station ring provides a fixed reference on the plate. The [top-level timeline](composition.timeline) owns the three shot boundaries. The reprise owns its camera selector, and the transparent station status keeps its own V2 placement.
+3. At film frame 76 the signal lamp reaches its fourth local frame. The [analysis scene](analysis.nothing) contains the sounding placement. The [sounding scene](sounding.nothing) starts the instrument eight local frames later through an inline sequence.
 
-## Open the original
-
-From the N4 checkout:
-
-```sh
-just demo
-just editor examples/signal-atlas --frame=42
-```
-
-- At **frame 42**, select the contour plate, its rounded mask area, the cream station symbol or the title. Edit the path in [survey.xml](survey.xml) and save. The first and last shots share that definition.
-- At **frame 76**, inspect the opacity key on **Sounder → Instrument → Signal lamp**. Its layer-local frame is 4, eight frames after the start of the nested sequence plus four frames into the animation.
-- Toggle **V2** to remove the station indicator from frames `[0,56)` and `[128,192)`. The middle sounding shot is unaffected. Undo restores both occurrences.
-- At **frame 142**, the second survey placement uses its own camera cut. The composition and camera schedule are visible in [composition.timeline](composition.timeline).
+After preparation, use `cp -RL` to make a self-contained copy with the shared font and generated media. Camera cut times, masks, stroke trim and nested sequence membership are easiest to edit in source today. [Editor coverage](../../wg/ncf-authoring.md)
 
 ## Asset provenance
 
-The project, imagery, type and audio are original N4 example work, dedicated to the public domain under [CC0 1.0](CC0-1.0.txt). No recorded footage or geographic survey data are required.
+The example and its source media are original N4 work released under [CC0 1.0](CC0-1.0.txt).
 
-| File | Origin |
+| Media | Origin |
 | --- | --- |
-| `assets/relief.png`, `assets/echo.svg` | Contours and chart strokes derived from mathematical functions in [generate.py](generate.py). |
-| `assets/pings.wav` | Six original synthesized pings, mono 48 kHz PCM. The A1 edit splits the same recording at frame 128. |
-| `assets/station.svg` | Hand-authored ring with a transparent center. |
-| `assets/N4GridSans.ttf` | Original N4 Grid Sans, generated from glyph strokes. The drawing source is `fixtures/fonts/N4GridSans.ttf.py` in the N4 checkout. |
-| `poster.jpg`, `preview.mp4` | Frame 42 and the full film rendered from this project by N4. |
-
-The source media are checked in. From the project folder, run `python3 generate.py` to regenerate the contours and pings. To export an edited film after following the template setup, choose a new output path.
-
-```sh
-review=$(mktemp -d)
-"$N4_BIN" export . --out "$review/film.mp4"
-```
+| Contour plate, echo field and soundtrack | Original procedural art and synthesized pings. [Source generator](generate.py) |
+| [N4 Grid Sans](assets/N4GridSans.ttf) | Drawn in this repository. [Font generator](../../fixtures/fonts/N4GridSans.ttf.py) |
+| Station ring | The original ring outline, authored directly as a path in [the survey scene](survey.nothing). |

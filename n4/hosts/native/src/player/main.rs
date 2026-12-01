@@ -43,8 +43,8 @@ use timeline::{Hit, Layout, Timeline};
 #[derive(Parser)]
 #[command(about = "Scrub and play an N4 project on the native timeline")]
 struct Args {
-    /// A composition folder or its composition.timeline, or a single JSON fixture.
-    #[arg(default_value=concat!(env!("CARGO_MANIFEST_DIR"),"/../fixtures/video/av-cut/edit.json"))]
+    /// A composition folder, composition.timeline, standalone .nothing scene, or native JSON fixture.
+    #[arg(default_value=concat!(env!("CARGO_MANIFEST_DIR"),"/../examples/route-card"))]
     project: PathBuf,
     /// Open the read-only authored timeline and property inspector (I toggles it).
     #[arg(long)]

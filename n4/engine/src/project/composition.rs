@@ -2,24 +2,29 @@
 //! with an index. Its rows place artwork, media and other compositions on a
 //! clock of its own, each by a path relative to the index. The film is the
 //! composition that was opened.
+use super::ncf_audio;
 use super::rows::{
-    Lane, OverlayDetail, composition_header, detail, leaf_name, lines, read_detail,
-    take_track_directives,
+    Lane, composition_header, leaf_name, lines, read_ncf_source, take_track_directives,
 };
 use super::{
-    AuthoringDocument, Background, CompositionFile, Detail, DetailFile, Drafts, FrameRate,
+    AuthoringDocument, Background, CompositionFile, DetailFile, Drafts, FrameRate,
     GraphicsPlacement, Project, Shot, Title,
 };
-use crate::camera::CameraCut;
 use crate::export::{AudioClip, sample_boundary};
 use crate::inspect::{Layout, Placement as InspectedPlacement};
 use crate::project_watch::InputOwner;
+use crate::render::ncf::Scene as NcfScene;
 use anyhow::{Context, Result, bail, ensure};
-use n4_format::index::{Marker, read_markers};
+use n4_format::{
+    fonts::FontBindings,
+    index::{Marker, is_ncf, read_markers},
+    ncf::NcfDocument,
+};
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     path::{Component, Path, PathBuf},
+    sync::Arc,
 };
 
 /// The fixed name of a composition's index file.
@@ -27,8 +32,8 @@ pub(crate) use n4_format::index::INDEX;
 
 enum Target {
     Composition(usize),
-    /// A file beside some index, by its path under the opened folder without extension.
-    Leaf(String),
+    /// A Nothing scene, including its extension, by its path from the opened folder.
+    Ncf(String),
     /// A movie or a sound a row names directly, by its path from the opened
     /// folder with its extension.
     Media(String),
@@ -43,8 +48,6 @@ struct Row {
     /// The last segment of the reference: the name used in an address.
     name: String,
     inpoint: u32,
-    /// Camera cuts in the frames of this placement.
-    cuts: Vec<CameraCut>,
     target: Target,
     markers: Vec<Marker>,
 }
@@ -171,10 +174,18 @@ impl Reader<'_> {
             }
         }
         let mut rows = Vec::with_capacity(placements.len());
-        for n4_format::index::TrackPlacement { row, kind, cuts } in placements {
+        for n4_format::index::TrackPlacement { row, kind } in placements {
             let number = row.line;
             let base = normalize(&dir.join(row.name));
-            let target = if row.media {
+            let target = if is_ncf(row.name) {
+                (self.observe)(&base);
+                ensure!(
+                    self.drafts.is_some_and(|drafts| drafts.contains_key(&base)) || base.is_file(),
+                    "line {number}: no scene at {}",
+                    base.display()
+                );
+                Target::Ncf(relative(&self.root, &base))
+            } else if row.media {
                 (self.observe)(&base);
                 ensure!(
                     base.is_file(),
@@ -183,7 +194,7 @@ impl Reader<'_> {
                 );
                 Target::Media(relative(&self.root, &base))
             } else {
-                self.artwork_or_composition(&base, &row, kind)?
+                self.nested_composition(&base, &row)?
             };
             rows.push(Row {
                 line: number,
@@ -193,14 +204,6 @@ impl Reader<'_> {
                 lane: kind,
                 name: leaf_name(row.name).to_owned(),
                 inpoint: row.inpoint,
-                cuts: cuts
-                    .into_iter()
-                    .map(|cut| CameraCut {
-                        start: cut.start,
-                        end: cut.end,
-                        camera: cut.name.to_owned(),
-                    })
-                    .collect(),
                 target,
                 markers: attached.remove(&number).unwrap_or_default(),
             });
@@ -215,79 +218,29 @@ impl Reader<'_> {
         })
     }
 
-    /// What a row without an extension places: the composition in a folder of
-    /// that name, or the artwork file beside the index.
-    fn artwork_or_composition(
-        &mut self,
-        base: &Path,
-        row: &super::rows::Placement,
-        kind: Lane,
-    ) -> Result<Target> {
+    /// A row without an extension names a composition folder.
+    fn nested_composition(&mut self, base: &Path, row: &super::rows::Placement) -> Result<Target> {
         let number = row.line;
-        let drafts = self.drafts;
         let nested = base.join(INDEX);
         (self.observe)(&nested);
-        // A file the working edit has created is not on disk until it is saved.
-        let key = relative(&self.root, base);
-        let drafted = |extension: &str| {
-            drafts.is_some_and(|drafts| {
-                drafts.contains_key(&self.root.join(format!("{key}.{extension}")))
-            })
-        };
-        let drafted = ["xml", "json"].map(drafted);
-        let file = ["xml", "json"]
-            .map(|extension| {
-                let mut path = base.to_path_buf().into_os_string();
-                path.push(format!(".{extension}"));
-                PathBuf::from(path)
-            })
-            .into_iter()
-            .zip(drafted)
-            .inspect(|(path, _)| (self.observe)(path))
-            .find(|(path, drafted)| *drafted || path.is_file())
-            .map(|(path, _)| path);
-        let target = if nested.is_file() {
-            // One name is one thing. A folder and a file would give two definitions one key.
-            if let Some(file) = file {
-                bail!(
-                    "line {number}: {} names both the composition {} and the file {}",
-                    row.name,
-                    nested.display(),
-                    file.display()
-                );
-            }
-            ensure!(
-                kind == Lane::Picture,
-                "line {number}: a composition is placed on V1; {} is on {}",
-                row.name,
-                row.track
-            );
-            let child = self.load(base).with_context(|| format!("line {number}"))?;
-            // Checked here, so a use that some outer window hides is checked too.
-            let length = self.indexes[child].length;
-            let shown_to = row.inpoint.checked_add(row.end - row.start);
-            ensure!(
-                shown_to.is_some_and(|end| end <= length),
-                "line {number}: shows frames {} to {} of a composition that is {length} long",
-                row.inpoint,
-                u64::from(row.inpoint) + u64::from(row.end - row.start)
-            );
-            Target::Composition(child)
-        } else {
-            let legacy = base.join(super::LEGACY_INDEX);
-            ensure!(
-                file.is_some() || !legacy.is_file(),
-                "line {number}: {} uses the retired index filename; run python3 format/migrations/rename-timelines.py FILM_FOLDER",
-                legacy.display()
-            );
-            ensure!(
-                file.is_some(),
-                "line {number}: nothing to place at {}: expected {INDEX} in that folder, or a .xml or .json file",
-                base.display()
-            );
-            Target::Leaf(relative(&self.root, base))
-        };
-        Ok(target)
+        ensure!(
+            self.drafts
+                .is_some_and(|drafts| drafts.contains_key(&nested))
+                || nested.is_file(),
+            "line {number}: expected a composition at {}; write the .nothing extension for a scene",
+            nested.display()
+        );
+        let child = self.load(base).with_context(|| format!("line {number}"))?;
+        // Validate the full authored row, including portions clipped by an outer window.
+        let length = self.indexes[child].length;
+        let shown_to = row.inpoint.checked_add(row.end - row.start);
+        ensure!(
+            shown_to.is_some_and(|end| end <= length),
+            "line {number}: shows frames {} to {} of a composition that is {length} long",
+            row.inpoint,
+            u64::from(row.inpoint) + u64::from(row.end - row.start)
+        );
+        Ok(Target::Composition(child))
     }
 }
 
@@ -295,82 +248,66 @@ impl Reader<'_> {
 struct Film<'a> {
     root: &'a Path,
     indexes: &'a [Index],
+    project_frames: u32,
     candidate: Option<(&'a str, &'a [u8])>,
     /// Unsaved text of details, which replaces their files on disk.
     drafts: Option<&'a Drafts>,
     observe: &'a mut dyn FnMut(&Path),
     project: Project,
     details: BTreeMap<String, DetailFile>,
+    ncf_scenes: BTreeMap<String, Arc<NcfScene>>,
+    ncf_documents: BTreeMap<PathBuf, Arc<NcfDocument>>,
+    fonts: Option<Arc<FontBindings>>,
     /// The media files that rows name directly.
     media: BTreeSet<String>,
 }
 
 impl Film<'_> {
-    /// Read a leaf once and check that every use puts it on the same kind of track.
-    fn leaf(&mut self, key: &str, kind: Detail) -> Result<&DetailFile> {
-        if !self.details.contains_key(key) {
-            let file = read_detail(
-                self.root,
-                Path::new(key),
-                key,
-                kind,
-                self.candidate,
-                self.drafts,
-                self.observe,
-            )?;
-            self.details.insert(key.to_owned(), file);
-        } else {
-            let known = &self.details[key].kind;
-            ensure!(
-                std::mem::discriminant(known) == std::mem::discriminant(&kind),
-                "{key} is placed on two kinds of track"
-            );
+    /// Share a prepared document across all uses of the scene, including on different tracks.
+    fn ncf(&mut self, key: &str) -> Result<Arc<NcfScene>> {
+        if let Some(scene) = self.ncf_scenes.get(key) {
+            return Ok(Arc::clone(scene));
         }
-        Ok(&self.details[key])
-    }
-
-    /// Read the file of a row that no use shows. It is still part of its
-    /// composition: a broken file is reported, and the file can be listed and edited.
-    fn hidden(&mut self, composition: &Index, row: &Row, key: &str) -> Result<()> {
-        let located = || format!("{} line {}", composition.file.display(), row.line);
-        let length = u64::from(row.end - row.start);
-        let kind = match row.lane {
-            Lane::Sound(_) => Detail::Audio,
-            _ => Detail::Hidden,
+        let fonts = match &self.fonts {
+            Some(fonts) => Arc::clone(fonts),
+            None => {
+                let fonts = Arc::new(FontBindings::load(self.root, self.observe)?);
+                self.fonts = Some(Arc::clone(&fonts));
+                fonts
+            }
         };
-        let file = read_detail(
-            self.root,
-            Path::new(key),
-            key,
-            kind,
-            self.candidate,
-            self.drafts,
+        let (root, drafts, candidate) = (self.root, self.drafts, self.candidate);
+        let mut load = |path: &Path| {
+            let path = normalize(path);
+            match self.ncf_documents.entry(path.clone()) {
+                std::collections::btree_map::Entry::Occupied(entry) => Ok(Arc::clone(entry.get())),
+                std::collections::btree_map::Entry::Vacant(entry) => {
+                    let candidate = candidate
+                        .filter(|(id, _)| *id == relative(root, &path))
+                        .map(|(_, bytes)| bytes);
+                    Ok(Arc::clone(
+                        entry.insert(read_ncf_source(&path, drafts, candidate)?),
+                    ))
+                }
+            }
+        };
+        let source = normalize(&root.join(key));
+        let document = load(&source)?;
+        let scene = Arc::new(NcfScene::prepare(
+            Arc::clone(&document),
+            fonts,
+            &mut load,
             self.observe,
-        )?;
-        match row.lane {
-            Lane::Picture => {
-                let fields = [("duration", length), ("inpoint", u64::from(row.inpoint))];
-                let mut shot: Shot = detail(Some(&file), &fields).with_context(located)?;
-                ensure!(
-                    shot.camera_cuts.is_empty(),
-                    "{}: camera cuts belong to the placement",
-                    located()
-                );
-                shot.camera_cuts.clone_from(&row.cuts);
-                shot.validate_cameras()
-                    .with_context(|| format!("{}: {}", located(), row.name))?;
-            }
-            Lane::Overlay(_) => {
-                detail::<OverlayDetail>(Some(&file), &[]).with_context(located)?;
-            }
-            Lane::Sound(_) | Lane::Camera => {
-                let samples = sample_boundary(self.project.fps, row.end - row.start)?;
-                let fields = [("start_sample", 0), ("samples", samples)];
-                detail::<AudioClip>(Some(&file), &fields).with_context(located)?;
-            }
-        }
-        self.details.insert(key.to_owned(), file);
-        Ok(())
+        )?);
+        self.ncf_scenes.insert(key.to_owned(), Arc::clone(&scene));
+        self.details.insert(
+            key.to_owned(),
+            DetailFile {
+                path: key.into(),
+                document,
+            },
+        );
+        Ok(scene)
     }
 
     /// Black picture where no V1 row plays, so the shots still tile the film.
@@ -392,12 +329,6 @@ impl Film<'_> {
             background: Some(black),
             graphics: vec![],
         });
-    }
-
-    /// Paths inside a leaf are written from its own folder.
-    fn anchor(&self, key: &str) -> Option<PathBuf> {
-        let folder = normalize(&self.root.join(key)).parent()?.to_path_buf();
-        (folder != self.root).then_some(folder)
     }
 
     /// Place the rows of one composition that the window `[first, last)` of its
@@ -457,12 +388,6 @@ impl Film<'_> {
                     shown.children = self.place(*child, window, at, &shown.path)?;
                 }
                 (Target::Media(key), Lane::Picture) => {
-                    ensure!(
-                        row.cuts.is_empty(),
-                        "{}: a camera cut needs artwork with cameras, and {} is a movie",
-                        located(),
-                        row.name
-                    );
                     // The movie fills the frame. The row's in-point is where it starts.
                     let shot = Shot {
                         cameras: vec![],
@@ -500,117 +425,73 @@ impl Film<'_> {
                         enabled,
                     });
                 }
-                (Target::Leaf(key), Lane::Picture) => {
-                    let anchor = self.anchor(key);
-                    let file = self.leaf(key, Detail::Shot(self.project.shots.len()))?;
-                    let fields = [
-                        ("duration", u64::from(length)),
-                        ("inpoint", u64::from(inpoint)),
-                    ];
-                    let mut shot: Shot = detail(Some(file), &fields).with_context(located)?;
-                    ensure!(
-                        shot.camera_cuts.is_empty(),
-                        "{}: camera cuts belong to the placement",
-                        located()
-                    );
-                    // Cuts are written for the whole row. Keep what this use shows of them.
-                    shot.camera_cuts = row
-                        .cuts
-                        .iter()
-                        .filter(|cut| cut.end > cut_from_head && cut.start < cut_from_head + length)
-                        .map(|cut| CameraCut {
-                            start: cut.start.max(cut_from_head) - cut_from_head,
-                            end: cut.end.min(cut_from_head + length) - cut_from_head,
-                            camera: cut.camera.clone(),
-                        })
-                        .collect();
-                    if !row.cuts.is_empty() && cut_from_head == 0 && length == row.end - row.start {
-                        shot.camera_cuts.clone_from(&row.cuts);
-                    }
-                    shot.validate_cameras()
-                        .with_context(|| format!("{}: {}", located(), row.name))?;
-                    if let Some(folder) = anchor {
-                        if let Some(source) = &mut shot.source {
-                            *source = normalize(&folder.join(&*source));
-                        }
-                        crate::graphics::resolve(&mut shot.graphics, &mut |path| {
-                            *path = normalize(&folder.join(&*path))
-                        });
-                    }
+                (Target::Ncf(key), lane) => {
+                    inpoint
+                        .checked_add(length)
+                        .context("scene source range exceeds the timeline clock")
+                        .with_context(located)?;
                     shown.definition = Some(key.clone());
-                    shown.owner = Some(InputOwner::Shot(self.project.shots.len()));
-                    // A cut row keeps the address its index gives it. Its film
-                    // frames are the part of it this use shows.
-                    let shown_to = cut_from_head + length;
-                    for cut in &row.cuts {
-                        if cut.end <= cut_from_head || cut.start >= shown_to {
-                            continue;
-                        }
-                        let span = [cut.start, cut.end];
-                        let mut listed = InspectedPlacement::new(
-                            &shown.path,
-                            0,
-                            &cut.camera,
-                            "CAM",
-                            span,
-                            None,
-                        )?;
-                        listed.project = [
-                            at + cut.start.max(cut_from_head) - cut_from_head,
-                            at + cut.end.min(shown_to) - cut_from_head,
-                        ];
-                        shown.children.push(listed);
-                    }
-                    self.project.shots.push(shot);
-                }
-                (Target::Leaf(key), Lane::Overlay(number)) => {
-                    let anchor = self.anchor(key);
-                    let file = self.leaf(key, Detail::Overlay)?;
-                    let mut artwork: OverlayDetail =
-                        detail(Some(file), &[]).with_context(located)?;
-                    if let Some(folder) = anchor {
-                        crate::graphics::resolve(&mut artwork.graphics, &mut |path| {
-                            *path = normalize(&folder.join(&*path))
-                        });
-                    }
+                    let fps = self.project.fps;
+                    let scene = self.ncf(key).with_context(located)?;
                     let enabled = !composition.off.contains(&row.track);
-                    shown.definition = Some(key.clone());
                     shown.enabled = enabled;
-                    overlays.push((
-                        number,
-                        placements.len(),
-                        GraphicsPlacement {
-                            detail: key.clone(),
-                            start: at,
-                            duration: length,
+                    let clips = ncf_audio::clips(
+                        scene.document(),
+                        ncf_audio::Window {
+                            fps,
+                            project_frames: self.project_frames,
+                            frames: [at, at + length],
                             inpoint,
                             enabled,
-                            graphics: artwork.graphics,
                         },
-                    ));
-                }
-                (Target::Leaf(key), _) => {
-                    let anchor = self.anchor(key);
-                    let fps = self.project.fps;
-                    let from = sample_boundary(fps, at)?;
-                    let to = sample_boundary(fps, at + length)?;
-                    let file = self.leaf(key, Detail::Audio)?;
-                    let fields = [("start_sample", from), ("samples", to - from)];
-                    let mut clip: AudioClip = detail(Some(file), &fields).with_context(located)?;
-                    // The detail says where its source begins. The row reads on from there.
-                    clip.source_in_sample = clip
-                        .source_in_sample
-                        .checked_add(sample_boundary(fps, inpoint)?)
-                        .context("audio in-point overflow")?;
-                    if let Some(folder) = anchor {
-                        clip.source = normalize(&folder.join(&clip.source));
+                        &mut |path| {
+                            self.ncf_documents
+                                .get(&normalize(path))
+                                .cloned()
+                                .with_context(|| {
+                                    format!("NCF reference {} was not prepared", path.display())
+                                })
+                        },
+                    )
+                    .with_context(located)?;
+                    self.project.audio.extend(clips);
+                    match lane {
+                        Lane::Picture => {
+                            let index = self.project.shots.len();
+                            shown.owner = Some(InputOwner::Shot(index));
+                            self.project.shots.push(Shot {
+                                cameras: vec![],
+                                camera: None,
+                                camera_cuts: vec![],
+                                name: None,
+                                source: None,
+                                source_in: 0,
+                                duration: length,
+                                inpoint,
+                                background: Some(Background {
+                                    color: [0, 0, 0],
+                                    grain: 0,
+                                    seed: 0,
+                                }),
+                                graphics: vec![scene.graphic(fps)],
+                            });
+                        }
+                        Lane::Overlay(number) => {
+                            overlays.push((
+                                number,
+                                placements.len(),
+                                GraphicsPlacement {
+                                    detail: key.clone(),
+                                    start: at,
+                                    duration: length,
+                                    inpoint,
+                                    enabled,
+                                    graphics: vec![scene.graphic(fps)],
+                                },
+                            ));
+                        }
+                        Lane::Sound(_) => unreachable!("validated picture track"),
                     }
-                    // A sound on a track that is off keeps its place and is left out of the mix.
-                    clip.enabled = !composition.off.contains(&row.track);
-                    shown.enabled = clip.enabled;
-                    shown.definition = Some(key.clone());
-                    shown.owner = Some(InputOwner::Audio(self.project.audio.len()));
-                    self.project.audio.push(clip);
                 }
             }
             placements.push(shown);
@@ -674,19 +555,25 @@ pub(super) fn read(
     let mut film = Film {
         root: &root,
         indexes: &indexes,
+        project_frames: indexes[opened].length,
         candidate,
         drafts,
         observe,
         project,
         details: BTreeMap::new(),
+        ncf_scenes: BTreeMap::new(),
+        ncf_documents: BTreeMap::new(),
+        fonts: None,
         media: BTreeSet::new(),
     };
     let placements = film.place(opened, [0, indexes[opened].length], 0, "")?;
     for composition in &indexes {
         for row in &composition.rows {
             match &row.target {
-                Target::Leaf(key) if !film.details.contains_key(key) => {
-                    film.hidden(composition, row, key)?
+                Target::Ncf(key) if !film.details.contains_key(key) => {
+                    film.ncf(key).with_context(|| {
+                        format!("{} line {}", composition.file.display(), row.line)
+                    })?;
                 }
                 // A file that no use shows is still part of the film.
                 Target::Media(key) => {
@@ -716,7 +603,7 @@ pub(super) fn read(
         for row in &index.rows {
             let definition = match &row.target {
                 Target::Composition(child) => indexes[*child].key.clone(),
-                Target::Leaf(key) | Target::Media(key) => key.clone(),
+                Target::Ncf(key) | Target::Media(key) => key.clone(),
             };
             let span = [row.start, row.end];
             let mut listed =
@@ -725,7 +612,6 @@ pub(super) fn read(
             listed.row_line = Some(row.line);
             listed.markers.clone_from(&row.markers);
             listed.enabled = !index.off.contains(&row.track);
-            listed.set_cuts(&row.cuts)?;
             rows.push(listed);
         }
         compositions.insert(
@@ -745,7 +631,7 @@ pub(super) fn read(
         details: film.details,
         media: film.media,
         compositions,
-        layout: Layout::Film {
+        layout: Layout {
             name,
             placements,
             off: indexes[opened].off.clone(),

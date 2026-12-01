@@ -3,34 +3,22 @@
 use anyhow::Result;
 use n4_engine::editor::{Edge, EditorCommand, EditorSession, Saving, TrimMode};
 use serde_json::{Value, json};
-use std::{fs, os::unix::fs::symlink, path::Path, sync::Arc, time::Instant};
+use std::{fs, sync::Arc, time::Instant};
+
+#[path = "support/editor_timeline.rs"]
+mod editor_timeline;
 use tempfile::TempDir;
 
 const FRAMES: [u32; 6] = [4, 42, 60, 86, 100, 140];
 
-/// Signal Atlas with its opening score shortened, so both sounds have room to slide.
-fn atlas(edit: impl Fn(&str) -> String) -> Result<(TempDir, String)> {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples/signal-atlas");
+fn film(edit: impl Fn(&str) -> String) -> Result<(TempDir, String)> {
     let temp = tempfile::tempdir()?;
-    let text = fs::read_to_string(source.join("composition.timeline"))?.replace(
+    let text = editor_timeline::MASTER.replace(
         "[0,128) A1 assets/pings.wav",
         "[0,96) A1 assets/pings.wav  # opening cue",
     );
     let text = edit(&text);
-    fs::write(temp.path().join("composition.timeline"), &text)?;
-    // Link the leaves and the assets. Copy the nested edit, which is a folder of its own.
-    for entry in fs::read_dir(&source)? {
-        let (path, name) = entry.map(|entry| (entry.path(), entry.file_name()))?;
-        if path.join("composition.timeline").is_file() {
-            fs::create_dir(temp.path().join(&name))?;
-            fs::copy(
-                path.join("composition.timeline"),
-                temp.path().join(&name).join("composition.timeline"),
-            )?;
-        } else if name != "composition.timeline" {
-            symlink(path.canonicalize()?, temp.path().join(&name))?;
-        }
-    }
+    editor_timeline::write(temp.path(), &text)?;
     Ok((temp, text))
 }
 
@@ -43,7 +31,7 @@ fn pictures(session: &mut EditorSession) -> Result<Vec<Arc<Vec<u8>>>> {
 }
 
 fn fresh(edit: impl Fn(&str) -> String) -> Result<Vec<Arc<Vec<u8>>>> {
-    let (project, _) = atlas(edit)?;
+    let (project, _) = film(edit)?;
     pictures(&mut EditorSession::open(
         &project.path().join("composition.timeline"),
     )?)
@@ -51,8 +39,8 @@ fn fresh(edit: impl Fn(&str) -> String) -> Result<Vec<Arc<Vec<u8>>>> {
 
 fn slid(text: &str) -> String {
     text.replace(
-        "[0,56) V2 transmission\n[0,96) A1 assets/pings.wav  # opening cue\n",
-        "[0,96) A1 assets/pings.wav  # opening cue\n[8,64) V2 transmission\n",
+        "[0,56) V2 transmission.nothing\n[0,96) A1 assets/pings.wav  # opening cue\n",
+        "[0,96) A1 assets/pings.wav  # opening cue\n[8,64) V2 transmission.nothing\n",
     )
 }
 
@@ -62,7 +50,7 @@ fn revision(session: &EditorSession) -> u64 {
 
 #[test]
 fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()> {
-    let (project, original) = atlas(str::to_owned)?;
+    let (project, original) = film(str::to_owned)?;
     let master = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&master)?;
     session.dispatch(EditorCommand::Seek { frame: 42 })?;
@@ -73,19 +61,19 @@ fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()>
     session.dispatch(EditorCommand::Select {
         revision: 0,
         target: Some(serde_json::from_value(
-            json!({"kind": "placement", "occurrence": "V2:transmission@0"}),
+            json!({"kind": "placement", "occurrence": "V2:transmission.nothing@0"}),
         )?),
         targets: None,
     })?;
     let began = session.dispatch(EditorCommand::BeginPlacementMove {
         revision: 0,
-        occurrence: "V2:transmission@0".into(),
+        occurrence: "V2:transmission.nothing@0".into(),
         edge: None,
         mode: None,
     })?;
     assert_eq!(
         began["placementMove"],
-        json!({"kind": "slide", "occurrence": "V2:transmission@0", "track": "V2", "from": 0, "range": [0, 136]})
+        json!({"kind": "slide", "occurrence": "V2:transmission.nothing@0", "track": "V2", "from": 0, "range": [0, 136]})
     );
     let busy = session
         .dispatch(EditorCommand::Undo { revision: 0 })
@@ -112,18 +100,18 @@ fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()>
         json!({"picture": {"kind": "ranges", "ranges": [[5, 64]]}, "audio": {"kind": "none"}})
     );
     // The slide is a known change, so a host keeps every other filmstrip.
-    let span = json!([{"path": "V2:transmission@8", "ranges": [[8, 64]]}]);
+    let span = json!([{"path": "V2:transmission.nothing@8", "ranges": [[8, 64]]}]);
     assert_eq!(
         last["change"]["timeline"],
         json!({"kind": "known", "occurrences": span, "thumbnails": span})
     );
     assert_eq!(
         last["state"]["selection"],
-        json!({"kind": "placement", "occurrence": "V2:transmission@8"})
+        json!({"kind": "placement", "occurrence": "V2:transmission.nothing@8"})
     );
     assert_eq!(
         last["state"]["placementMove"]["occurrence"],
-        "V2:transmission@8"
+        "V2:transmission.nothing@8"
     );
     assert_eq!(pictures(&mut session)?, expected);
 
@@ -137,11 +125,11 @@ fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()>
         track: None,
     })?;
     let lifted = &hopped["state"]["placementMove"];
-    assert_eq!(lifted["occurrence"], "V3:transmission@100");
+    assert_eq!(lifted["occurrence"], "V3:transmission.nothing@100");
     assert_eq!(lifted["track"], "V3");
     assert_eq!(
         hopped["state"]["selection"]["occurrence"],
-        "V3:transmission@100"
+        "V3:transmission.nothing@100"
     );
     assert_eq!(hopped["change"]["timeline"]["kind"], "known");
     // A track that is named is taken as asked. The reader refuses the overlap
@@ -192,7 +180,7 @@ fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()>
     assert_eq!(undone["state"]["canUndo"], true);
     assert_eq!(
         undone["state"]["selection"],
-        json!({"kind": "placement", "occurrence": "V2:transmission@0"})
+        json!({"kind": "placement", "occurrence": "V2:transmission.nothing@0"})
     );
     assert_eq!(undone["state"]["dirty"], false);
     assert_eq!(pictures(&mut session)?, before);
@@ -214,7 +202,7 @@ fn an_overlay_slide_is_one_row_one_undo_step_and_survives_reopen() -> Result<()>
 
 #[test]
 fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> Result<()> {
-    let (project, original) = atlas(str::to_owned)?;
+    let (project, original) = film(str::to_owned)?;
     let master = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&master)?;
     let before = pictures(&mut session)?;
@@ -222,7 +210,7 @@ fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> 
     let unsupported = session
         .dispatch(EditorCommand::MovePlacement {
             revision: 0,
-            occurrence: "V1:survey@0".into(),
+            occurrence: "V1:survey.nothing@0".into(),
             start: Some(4),
             index: None,
             end: None,
@@ -304,14 +292,14 @@ fn a_sound_slide_changes_only_the_mix_and_a_cancelled_drag_changes_nothing() -> 
 
 #[test]
 fn an_external_write_during_a_drag_keeps_the_draft_and_the_way_back() -> Result<()> {
-    let (project, original) = atlas(str::to_owned)?;
+    let (project, original) = film(str::to_owned)?;
     let master = project.path().join("composition.timeline");
     // A host that keeps a draft until Save. A session that writes as it goes
     // takes the change in instead.
     let mut session = EditorSession::open_saving(&master, Saving::Manual)?;
     session.dispatch(EditorCommand::BeginPlacementMove {
         revision: 0,
-        occurrence: "V2:transmission@0".into(),
+        occurrence: "V2:transmission.nothing@0".into(),
         edge: None,
         mode: None,
     })?;
@@ -350,15 +338,15 @@ fn an_external_write_during_a_drag_keeps_the_draft_and_the_way_back() -> Result<
 
 fn reordered(text: &str) -> String {
     text.replace(
-        "[0,64) V1 survey\n[0,56) V2 transmission\n[0,96) A1 assets/pings.wav  # opening cue\n[64,128) V1 analysis\n",
-        "[0,64) V1 analysis\n[0,56) V2 transmission\n[0,96) A1 assets/pings.wav  # opening cue\n[64,128) V1 survey\n",
+        "[0,64) V1 survey.nothing\n[0,56) V2 transmission.nothing\n[0,96) A1 assets/pings.wav  # opening cue\n[64,128) V1 analysis\n",
+        "[0,64) V1 analysis\n[0,56) V2 transmission.nothing\n[0,96) A1 assets/pings.wav  # opening cue\n[64,128) V1 survey.nothing\n",
     )
 }
 
 #[test]
 fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_time() -> Result<()>
 {
-    let (project, original) = atlas(str::to_owned)?;
+    let (project, original) = film(str::to_owned)?;
     let master = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&master)?;
     session.dispatch(EditorCommand::Seek { frame: 42 })?;
@@ -375,7 +363,7 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
     session.dispatch(EditorCommand::Select {
         revision: 0,
         target: Some(serde_json::from_value(
-            json!({"kind": "placement", "occurrence": "V1:analysis@64/V1:sounding@0"}),
+            json!({"kind": "placement", "occurrence": "V1:analysis@64/V1:sounding.nothing@0"}),
         )?),
         targets: None,
     })?;
@@ -440,14 +428,13 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
     assert_eq!(front["state"]["scope"], "V1:analysis@0");
     assert_eq!(
         front["state"]["selection"],
-        json!({"kind": "placement", "occurrence": "V1:analysis@0/V1:sounding@0"})
+        json!({"kind": "placement", "occurrence": "V1:analysis@0/V1:sounding.nothing@0"})
     );
-    // Against the end position the middle slot holds the same survey without
-    // its camera cuts, so only the frames of the close camera differ there.
+    // The middle slot keeps the same sample of the shared survey scene.
     assert_eq!(
         front["change"]["damage"],
         json!({
-            "picture": {"kind": "ranges", "ranges": [[0, 64], [76, 112], [128, 192]]},
+            "picture": {"kind": "ranges", "ranges": [[0, 64], [128, 192]]},
             "audio": {"kind": "none"}
         })
     );
@@ -474,7 +461,7 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
     // From the first order only the two shots that traded places are named.
     let moved = json!([
         {"path": "V1:analysis@0", "ranges": [[0, 64]]},
-        {"path": "V1:survey@64", "ranges": [[64, 128]]},
+        {"path": "V1:survey.nothing@64", "ranges": [[64, 128]]},
     ]);
     assert_eq!(again["change"]["timeline"]["occurrences"], moved);
     assert_eq!(
@@ -488,19 +475,19 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
     assert_eq!(undone["state"]["scope"], "V1:analysis@64");
     assert_eq!(
         undone["state"]["selection"],
-        json!({"kind": "placement", "occurrence": "V1:analysis@64/V1:sounding@0"})
+        json!({"kind": "placement", "occurrence": "V1:analysis@64/V1:sounding.nothing@0"})
     );
     assert_eq!(pictures(&mut session)?, before);
     let redone = session.dispatch(EditorCommand::Redo { revision: 5 })?;
     assert_eq!(redone["state"]["scope"], "V1:analysis@0");
     assert_eq!(
         redone["state"]["selection"],
-        json!({"kind": "placement", "occurrence": "V1:analysis@0/V1:sounding@0"})
+        json!({"kind": "placement", "occurrence": "V1:analysis@0/V1:sounding.nothing@0"})
     );
     session.dispatch(EditorCommand::Save { revision: 6 })?;
     assert_eq!(fs::read_to_string(&master)?, reordered(&original));
 
-    // Two uses of one detail trade addresses in a single edit. The selection follows its shot.
+    // Two uses of one scene trade addresses. The selection and marker follow the row.
     session.dispatch(EditorCommand::EnterScope {
         revision: 6,
         scope: "root".into(),
@@ -508,13 +495,13 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
     session.dispatch(EditorCommand::Select {
         revision: 6,
         target: Some(serde_json::from_value(
-            json!({"kind": "placement", "occurrence": "V1:survey@128"}),
+            json!({"kind": "placement", "occurrence": "V1:survey.nothing@128"}),
         )?),
         targets: None,
     })?;
     let traded = session.dispatch(EditorCommand::MovePlacement {
         revision: 6,
-        occurrence: "V1:survey@128".into(),
+        occurrence: "V1:survey.nothing@128".into(),
         start: None,
         index: Some(1),
         end: None,
@@ -524,7 +511,14 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
     })?;
     assert_eq!(
         traded["state"]["selection"],
-        json!({"kind": "placement", "occurrence": "V1:survey@64"})
+        json!({"kind": "placement", "occurrence": "V1:survey.nothing@64"})
+    );
+    assert!(
+        session
+            .inspection()
+            .marker_occurrences
+            .iter()
+            .any(|cue| { cue.id == "reprise" && cue.occurrence == "V1:survey.nothing@64" })
     );
     // Taken back, the film on disk is the one before the trade.
     let undone = session.dispatch(EditorCommand::Undo {
@@ -532,7 +526,7 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
     })?;
     assert_eq!(
         undone["state"]["selection"],
-        json!({"kind": "placement", "occurrence": "V1:survey@128"})
+        json!({"kind": "placement", "occurrence": "V1:survey.nothing@128"})
     );
     drop(session);
     let mut reopened = EditorSession::open(&master)?;
@@ -542,12 +536,17 @@ fn a_shot_reorder_carries_its_nested_edit_and_leaves_overlays_and_sound_in_film_
 
 #[test]
 fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
-    let (project, original) = atlas(str::to_owned)?;
+    let (project, original) = film(str::to_owned)?;
     let master = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&master)?;
     session.dispatch(EditorCommand::Seek { frame: 20 })?;
     let before = pictures(&mut session)?;
-    let shorter = |text: &str| text.replace("[0,56) V2 transmission", "[0,40) V2 transmission");
+    let shorter = |text: &str| {
+        text.replace(
+            "[0,56) V2 transmission.nothing",
+            "[0,40) V2 transmission.nothing",
+        )
+    };
     let expected = fresh(shorter)?;
     assert_ne!(before, expected);
 
@@ -555,24 +554,24 @@ fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
     // nothing before its first frame, so this cut only rolls later.
     let cut = session.dispatch(EditorCommand::BeginPlacementMove {
         revision: 0,
-        occurrence: "V1:survey@0".into(),
+        occurrence: "V1:survey.nothing@0".into(),
         edge: Some(Edge::End),
         mode: Some(TrimMode::Roll),
     })?;
     assert_eq!(
         cut["placementMove"],
-        json!({"kind": "roll", "edge": "end", "occurrence": "V1:survey@0", "track": "V1", "from": 64, "range": [64, 127]})
+        json!({"kind": "roll", "edge": "end", "occurrence": "V1:survey.nothing@0", "track": "V1", "from": 64, "range": [64, 127]})
     );
     session.dispatch(EditorCommand::CancelPlacementMove { revision: 0 })?;
     let began = session.dispatch(EditorCommand::BeginPlacementMove {
         revision: 0,
-        occurrence: "V2:transmission@0".into(),
+        occurrence: "V2:transmission.nothing@0".into(),
         edge: Some(Edge::End),
         mode: None,
     })?;
     assert_eq!(
         began["placementMove"],
-        json!({"kind": "trim", "edge": "end", "occurrence": "V2:transmission@0", "track": "V2", "from": 56, "range": [1, 128]})
+        json!({"kind": "trim", "edge": "end", "occurrence": "V2:transmission.nothing@0", "track": "V2", "from": 56, "range": [1, 128]})
     );
     let trim = |session: &mut EditorSession, end| {
         session.dispatch(EditorCommand::UpdatePlacementMove {
@@ -591,7 +590,7 @@ fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
         cut["change"]["damage"],
         json!({"picture": {"kind": "ranges", "ranges": [[40, 56]]}, "audio": {"kind": "none"}})
     );
-    let span = |end| json!([{"path": "V2:transmission@0", "ranges": [[0, end]]}]);
+    let span = |end| json!([{"path": "V2:transmission.nothing@0", "ranges": [[0, end]]}]);
     assert_eq!(
         cut["change"]["timeline"],
         json!({"kind": "known", "occurrences": span(40), "thumbnails": []})
@@ -606,7 +605,7 @@ fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
         json!({
             "kind": "known",
             "occurrences": span(70),
-            "thumbnails": [{"path": "V2:transmission@0", "ranges": [[40, 70]]}],
+            "thumbnails": [{"path": "V2:transmission.nothing@0", "ranges": [[40, 70]]}],
         })
     );
     let blocked = trim(&mut session, 130).unwrap_err();
@@ -635,7 +634,7 @@ fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
     session.dispatch(EditorCommand::Seek { frame: 20 })?;
     let once = session.dispatch(EditorCommand::MovePlacement {
         revision: revision(&session),
-        occurrence: "V2:transmission@0".into(),
+        occurrence: "V2:transmission.nothing@0".into(),
         start: None,
         index: None,
         end: Some(40),
@@ -679,7 +678,7 @@ fn a_tail_trim_parks_on_the_edge_and_damages_only_the_tail() -> Result<()> {
 #[test]
 fn a_sound_cannot_be_trimmed_past_the_end_of_its_source() -> Result<()> {
     // The reprise reads the last 64 frames of an eight-second source.
-    let (project, _) = atlas(str::to_owned)?;
+    let (project, _) = film(str::to_owned)?;
     let mut session = EditorSession::open(&project.path().join("composition.timeline"))?;
     session.dispatch(EditorCommand::MovePlacement {
         revision: 0,
@@ -723,20 +722,20 @@ fn frame(session: &mut EditorSession, frame: u32) -> Result<Arc<Vec<u8>>> {
 
 #[test]
 fn a_front_trim_keeps_what_remains_on_its_film_frames() -> Result<()> {
-    let (project, original) = atlas(str::to_owned)?;
+    let (project, original) = film(str::to_owned)?;
     let index = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&index)?;
     let before = pictures(&mut session)?;
     let began = session.dispatch(EditorCommand::BeginPlacementMove {
         revision: 0,
-        occurrence: "V2:transmission@0".into(),
+        occurrence: "V2:transmission.nothing@0".into(),
         edge: Some(Edge::Start),
         mode: None,
     })?;
     // The badge has nothing before its first frame, so its start only moves later.
     assert_eq!(
         began["placementMove"],
-        json!({"kind": "trim", "edge": "start", "occurrence": "V2:transmission@0", "track": "V2", "from": 0, "range": [0, 55]})
+        json!({"kind": "trim", "edge": "start", "occurrence": "V2:transmission.nothing@0", "track": "V2", "from": 0, "range": [0, 55]})
     );
     let trimmed = session.dispatch(EditorCommand::UpdatePlacementMove {
         revision: 0,
@@ -749,7 +748,7 @@ fn a_front_trim_keeps_what_remains_on_its_film_frames() -> Result<()> {
     assert_eq!(trimmed["state"]["frame"], 8);
     assert_eq!(
         trimmed["state"]["placementMove"]["occurrence"],
-        "V2:transmission@8"
+        "V2:transmission.nothing@8"
     );
     assert_eq!(
         trimmed["change"]["damage"],
@@ -758,8 +757,8 @@ fn a_front_trim_keeps_what_remains_on_its_film_frames() -> Result<()> {
     assert_eq!(
         trimmed["change"]["timeline"],
         json!({"kind": "known",
-            "occurrences": [{"path": "V2:transmission@8", "ranges": [[8, 56]]}],
-            "thumbnails": [{"path": "V2:transmission@8", "ranges": [[8, 56]]}]})
+            "occurrences": [{"path": "V2:transmission.nothing@8", "ranges": [[8, 56]]}],
+            "thumbnails": [{"path": "V2:transmission.nothing@8", "ranges": [[8, 56]]}]})
     );
     session.dispatch(EditorCommand::FinishPlacementMove { revision: 1 })?;
     // Frame 4 lost the badge. Frame 42 shows it exactly as before: it did not slide.
@@ -770,8 +769,8 @@ fn a_front_trim_keeps_what_remains_on_its_film_frames() -> Result<()> {
     assert_eq!(
         fs::read_to_string(&index)?,
         original.replace(
-            "[0,56) V2 transmission\n[0,96) A1 assets/pings.wav  # opening cue\n",
-            "[0,96) A1 assets/pings.wav  # opening cue\n[8,56) V2 transmission in 8\n"
+            "[0,56) V2 transmission.nothing\n[0,96) A1 assets/pings.wav  # opening cue\n",
+            "[0,96) A1 assets/pings.wav  # opening cue\n[8,56) V2 transmission.nothing in 8\n"
         )
     );
     // Back out to where it began: one undo step for the drag.
@@ -783,7 +782,7 @@ fn a_front_trim_keeps_what_remains_on_its_film_frames() -> Result<()> {
 
 #[test]
 fn a_roll_moves_one_cut_and_a_shot_trims_into_a_gap() -> Result<()> {
-    let (project, original) = atlas(str::to_owned)?;
+    let (project, original) = film(str::to_owned)?;
     let index = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&index)?;
     let before = pictures(&mut session)?;
@@ -826,7 +825,7 @@ fn a_roll_moves_one_cut_and_a_shot_trims_into_a_gap() -> Result<()> {
     // The last shot has nothing after it. Its end trims into a gap, which is black.
     let ended = session.dispatch(EditorCommand::MovePlacement {
         revision: 1,
-        occurrence: "V1:survey@128".into(),
+        occurrence: "V1:survey.nothing@128".into(),
         start: None,
         index: None,
         end: Some(140),
@@ -839,13 +838,9 @@ fn a_roll_moves_one_cut_and_a_shot_trims_into_a_gap() -> Result<()> {
     assert!(frame(&mut session, 100)? == before[4]);
     session.dispatch(EditorCommand::Save { revision: 2 })?;
     let saved = fs::read_to_string(&index)?;
-    assert!(saved.contains("[0,70) V1 survey\n"), "{saved}");
+    assert!(saved.contains("[0,70) V1 survey.nothing\n"), "{saved}");
     assert!(saved.contains("[70,128) V1 analysis in 6\n"), "{saved}");
-    assert!(
-        saved.contains("[128,140) V1 survey\n  [0,12) CAM wide\n"),
-        "{saved}"
-    );
-    assert!(!saved.contains("CAM detail"), "{saved}");
+    assert!(saved.contains("[128,140) V1 survey.nothing\n"), "{saved}");
     // The film is as long as before: the badge and the cue still run to 192.
     assert_eq!(session.inspection().duration, 192);
 
@@ -859,14 +854,14 @@ fn a_roll_moves_one_cut_and_a_shot_trims_into_a_gap() -> Result<()> {
 
 #[test]
 fn one_edge_takes_a_plain_trim_a_ripple_or_a_roll_as_the_host_asks() -> Result<()> {
-    let (project, original) = atlas(str::to_owned)?;
+    let (project, original) = film(str::to_owned)?;
     let index = project.path().join("composition.timeline");
     let mut session = EditorSession::open(&index)?;
     let before = pictures(&mut session)?;
     let begin = |session: &mut EditorSession, mode| {
         session.dispatch(EditorCommand::BeginPlacementMove {
             revision: revision(session),
-            occurrence: "V1:survey@0".into(),
+            occurrence: "V1:survey.nothing@0".into(),
             edge: Some(Edge::End),
             mode,
         })
@@ -891,7 +886,7 @@ fn one_edge_takes_a_plain_trim_a_ripple_or_a_roll_as_the_host_asks() -> Result<(
     let plain = begin(&mut session, None)?;
     assert_eq!(
         plain["placementMove"],
-        json!({"kind": "trim", "edge": "end", "occurrence": "V1:survey@0", "track": "V1", "from": 64, "range": [1, 64]})
+        json!({"kind": "trim", "edge": "end", "occurrence": "V1:survey.nothing@0", "track": "V1", "from": 64, "range": [1, 64]})
     );
     to(&mut session, 56)?;
     assert!(frame(&mut session, 60)? != before[2]);
@@ -907,7 +902,7 @@ fn one_edge_takes_a_plain_trim_a_ripple_or_a_roll_as_the_host_asks() -> Result<(
     let ripple = begin(&mut session, Some(TrimMode::Ripple))?;
     assert_eq!(
         ripple["placementMove"],
-        json!({"kind": "ripple", "edge": "end", "occurrence": "V1:survey@0", "track": "V1", "from": 64, "range": [1, 192]})
+        json!({"kind": "ripple", "edge": "end", "occurrence": "V1:survey.nothing@0", "track": "V1", "from": 64, "range": [1, 192]})
     );
     let rippled = to(&mut session, 56)?;
     assert_eq!(rippled["state"]["frame"], 55);
@@ -924,15 +919,15 @@ fn one_edge_takes_a_plain_trim_a_ripple_or_a_roll_as_the_host_asks() -> Result<(
     })?;
     let saved = fs::read_to_string(&index)?;
     assert!(
-        saved.contains("[0,56) V1 survey\n[0,56) V2 transmission\n"),
+        saved.contains("[0,56) V1 survey.nothing\n[0,56) V2 transmission.nothing\n"),
         "{saved}"
     );
     assert!(
-        saved.contains("[56,120) V1 analysis\n[120,184) V1 survey\n"),
+        saved.contains("[56,120) V1 analysis\n[120,184) V1 survey.nothing\n"),
         "{saved}"
     );
     assert!(
-        saved.contains("[120,184) V2 transmission\n[120,184) A1 assets/pings.wav in 128\n"),
+        saved.contains("[120,184) V2 transmission.nothing\n[120,184) A1 assets/pings.wav in 128\n"),
         "{saved}"
     );
     // One undo returns the whole ripple.
@@ -966,9 +961,9 @@ fn one_edge_takes_a_plain_trim_a_ripple_or_a_roll_as_the_host_asks() -> Result<(
 
     // Only shots ripple or roll, and a roll needs a shot on the other side of the edge.
     for (occurrence, edge, mode) in [
-        ("V2:transmission@0", Edge::End, TrimMode::Ripple),
-        ("V2:transmission@0", Edge::Start, TrimMode::Roll),
-        ("V1:survey@0", Edge::Start, TrimMode::Roll),
+        ("V2:transmission.nothing@0", Edge::End, TrimMode::Ripple),
+        ("V2:transmission.nothing@0", Edge::Start, TrimMode::Roll),
+        ("V1:survey.nothing@0", Edge::Start, TrimMode::Roll),
     ] {
         let refused = session
             .dispatch(EditorCommand::BeginPlacementMove {

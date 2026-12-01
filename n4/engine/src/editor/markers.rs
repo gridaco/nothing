@@ -225,11 +225,11 @@ mod tests {
         let folder = tempfile::tempdir()?;
         fs::write(
             folder.path().join("composition.timeline"),
-            "composition fps 24/1 size 32x16\n[0,8) V1 plate\n",
+            "composition fps 24/1 size 32x16\n[0,8) V1 plate.nothing\n",
         )?;
         fs::write(
-            folder.path().join("plate.xml"),
-            r##"<sequence background="#123456"/>"##,
+            folder.path().join("plate.nothing"),
+            r##"<scene background="#123456ff"/>"##,
         )?;
         let mut editor = EditorSession::open(folder.path())?;
         let parked = editor.render(0, 0)?;

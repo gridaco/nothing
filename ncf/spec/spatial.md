@@ -5,6 +5,46 @@ coordinates of its parent. A single drawable owns its own transform. When
 several children move together, a group can own the shared transform and
 leave the children's coordinates editable.
 
+## Cameras
+
+A `scene` can declare one or more named `camera` children. Cameras consume no
+paint slot. Each `id` is nonempty, case-sensitive, and uses only ASCII
+letters, digits, underscores or hyphens. IDs are unique within the scene.
+With cameras present, the scene supplies a `camera` attribute naming its base
+view. A scene without cameras uses the identity view. Diagnose a missing
+base selector, a duplicate ID or a selector value that names no camera in
+the same scene. [Scene vocabulary](../docs/vocabulary.md)
+
+| Camera attribute | Default | Meaning |
+| --- | --- | --- |
+| `center-x`, `center-y` | Corresponding coordinate of viewport center | Point in scene coordinates framed at viewport center. |
+| `zoom` | `1` | Strictly positive magnification from scene units to viewport units. |
+| `roll` | `0` | Clockwise rotation of the camera axes in degrees. |
+
+The camera's numeric attributes take scalar property tracks on the scene's
+clock. Changing `scene.camera` takes held key segments with camera IDs as
+values. At an exact cut instant use the new camera. A track that releases its
+value returns to the next contributing track or the base selector. Moving
+the cut changes the selected view without retiming the scene's artwork or
+the cameras' own tracks. [Track evaluation](animation.md#evaluation)
+
+If `m` is the resolved viewport center, `c` is the sampled camera center,
+`z` is its zoom, and `R` is the clockwise y-down rotation defined below, a
+point `p` in scene coordinates is shown at `m + z × R(−roll) × (p − c)`.
+At +90 degrees of camera roll, a point right of the camera center appears
+above viewport center. Apply this map after local drawable transforms. The
+viewport clips the resulting artwork. An object beyond the untransformed
+viewport may come into view. The scene background fills the fixed viewport
+beneath the transformed artwork. Audio and scene time follow their existing
+rules. [Canvas and clock](README.md#canvas-and-clock)
+
+A referenced scene resolves its own viewport and camera at its mapped source
+time. Its placement transforms and masks that projected picture in the
+enclosing scene, which may have a camera of its own. Groups and inline
+sequences share the enclosing scene's view. This camera model covers 2D
+framing, pan, zoom and roll. Perspective and depth need a separate projection
+contract. [Source coordinates](sequences.md#source-coordinates)
+
 ## Groups
 
 A `group` is a drawable with zero or more ordered `shape`, `group`, or

@@ -375,7 +375,7 @@ mod tests {
     fn over_budget_edit_keeps_the_previous_parked_picture() -> Result<()> {
         let path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/projects/creator/frost.json");
-        let mut engine = crate::Engine::new(Project::load(&path)?)?;
+        let mut engine = crate::Engine::new(Project::load_fixture(&path)?)?;
         let before = engine.render(12)?;
         let mut next = engine.project().clone();
         next.size = [4096; 2];
@@ -397,7 +397,7 @@ mod tests {
     fn scratch_admission_uses_placed_mask_bounds_and_last_visible_sample() -> Result<()> {
         let path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/projects/creator/frost.json");
-        let mut project = Project::load(&path)?;
+        let mut project = Project::load_fixture(&path)?;
         project.size = [4096, 4096];
         let cache = PaintCache::default();
         let mut adjustment = json!({

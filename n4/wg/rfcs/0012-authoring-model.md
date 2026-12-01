@@ -11,15 +11,15 @@ Six findings block property editing and are marked **first**.
 | | Finding | Where |
 | --- | --- | --- |
 | **first** | There is no value or property type. Nine separate mechanisms hold keys, with three easing vocabularies. What can be keyed is an accident: a rectangle's `x` can, `position` cannot, and no colour can. | [Layer model](../../engine/src/graphics.rs), [channels](../../engine/src/render/channels.rs), [poses](../../engine/src/render/affine.rs), [path keys](../../engine/src/render/curve.rs) |
-| **first** | One property has several homes and names. Rotation is `transform.rotation_degrees` when constant and `channels.rotation` when keyed. A keyed position is another property, `translate-x`. Opacity has no constant form. | [XML reader](../../format/src/xml.rs) |
+| **first** | One property has several homes and names. Rotation is `transform.rotation_degrees` when constant and `channels.rotation` when keyed. A keyed position is another property, `translate-x`. Opacity has no constant form. | XML reader (`b95c2ded:n4/format/src/xml.rs`) |
 | **first** | The render model is a flat film that predates the format. The reader flattens the composition tree into shots, overlays and sounds. A composition is not a picture: it cannot sit on V2, be scaled or faded, or take an effect. | [Index reader](../../engine/src/project/composition.rs) |
 | **first** | A use carries only an interval, a track, a target and an in-point. Clip level, opacity, position, speed and fades have no home. | [Row grammar](../../engine/src/project/rows.rs) |
 | **first** | Nothing has identity. A row's address is `track:name@start` and changes on every move. A layer is a path of child indexes. | [Addresses](../../engine/src/inspect.rs) |
-| **first** | Three syntaxes and two layer vocabularies. XML is transcoded to JSON under other names and then read. Positions in the text are dropped, so nothing can be written back in place. | [XML reader](../../format/src/xml.rs) |
+| **first** | Three syntaxes and two layer vocabularies. XML is transcoded to JSON under other names and then read. Positions in the text are dropped, so nothing can be written back in place. | XML reader (`b95c2ded:n4/format/src/xml.rs`) |
 | | One struct holds every layer kind, and effects have four mechanisms. | [Layer model](../../engine/src/graphics.rs) |
 | | The same types are the file vocabulary, the render input and the cache key. | [Project model](../../engine/src/project.rs) |
 | | Time has several units and clocks. Rows and keys count frames, a sound detail counts samples at the engine's fixed 48 kHz, and a `<video>` reads another clock than its siblings. | [Sound clip](../../engine/src/export.rs) |
-| | The artwork XML borrows SVG names with other meanings. | [XML vocabulary](../../format/spec/sequence-xml.md) |
+| | The artwork XML borrows SVG names with other meanings. | XML vocabulary (`b95c2ded:n4/format/spec/sequence-xml.md`) |
 | | No file carries a version. | [Format](../../format/spec/project-format.md) |
 | | Every edit rereads and reparses the whole film. This is not measured on a long film. | [Editor session](../../engine/src/editor/mod.rs) |
 | | Colour is 8-bit sRGB bytes at every level, and text colour has no alpha. | [Layer model](../../engine/src/graphics.rs) |
@@ -291,15 +291,15 @@ The format of a film will change, and more than once. The decisions above say wh
 | The editor core | What a gesture or a typed value means, as edits | An editing rule changes |
 | The wire and the kit | A property's description and its typed value, and one field for each value type | A value type is added |
 
-- **The format is three functions.** `read` gives an artwork file as the model sees it. `apply` changes the text by a list of edits and leaves every other byte. `create` writes a new file. A new format replaces these and keeps their shape. They are a module and not a trait, because one format is read at a time. [Model](../../format/src/model.rs) · [Format](../../format/src/xml/authored.rs)
+- **The format is three functions.** `read` gives an artwork file as the model sees it. `apply` changes the text by a list of edits and leaves every other byte. `create` writes a new file. A new format replaces these and keeps their shape. They are a module and not a trait, because one format is read at a time. [Model](../../format/src/model.rs) · Format (`b95c2ded:n4/format/src/xml/authored.rs`)
 - **A property is a row of the table.** The editor names it by what it is. Its name is the name on the wire, in the pane and, today, in the file, as decision 6 says. Only the format writes that spelling, and a test holds the two names equal until a format chooses otherwise.
 - **The model holds typed values and the format owns their grammar.** `#rrggbbaa`, `120 80` and a scale written as one factor are the format's.
 - **What a file states is one of four things:** a written value, the default, keys, or a value held with a reason. A key is a frame of the layer's clock, a value of the property and an easing. The format decides what keys look like in the text, so the kind of key can change without the editor changing. Today a position's keys are two tracks counted from the position the layer states, and only the format knows it.
 - **An edit to keys names the whole list.** The editor says which keys a property has, and the format changes the text by the difference: a value or an easing of a key that stays, a key put in beside its neighbours, a key taken out. A format with another kind of key writes the same list its own way.
 - **An edit is also what history keeps and what is made again.** A session writes as it goes beside other writers of the same files. An edit names a layer and a value, so it can be made again on a file that changed underneath it, and taken back without taking back what someone else wrote. A copy of a file can do neither. A value cleared to its default is an edit for that reason. [Writing as it goes](../../spec/editor-session.md#writing-as-it-goes-beside-another-writer)
-- **The editor core never touches the text of artwork.** The gestures of E1, the removal of a layer and the file a drop creates go through edits. A check reads the source and fails when the editor spells a property or an element, or when anything but the format parses artwork. [Check](../../engine/tests/format_seam.rs)
+- **The editor core never touches the text of artwork.** The gestures of E1, the removal of a layer and the file a drop creates go through edits. A check reads the source and fails when the editor spells a property or an element, or when anything but the format parses artwork. Check (`b95c2ded:n4/engine/tests/format_seam.rs`)
 - **An address is the model's.** It is a layer's place among its siblings today and its id once the format writes one. Only the format turns it into a place in a text.
-- **Tests are split by what a change of format rewrites.** The tests beside the format compare bytes and are rewritten with it. The tests of the editor ask through its requests and open films that are files, which a converter reaches. [Films](../../engine/tests/films/README.md)
+- **Tests are split by what a change of format rewrites.** The tests beside the format compare bytes and are rewritten with it. The tests of the editor ask through its requests and open films that are files, which a converter reaches. Films (`b95c2ded:n4/engine/tests/films/README.md`)
 
 What this does not cover:
 
@@ -330,9 +330,9 @@ No decision is built on its own. Each lands inside a milestone that ends in some
 | Claim | Test |
 | --- | --- |
 | The transform rules hold | [0012-transform-check.py](0012-transform-check.py), and the same properties in Rust beside [the values and the reading back](../../engine/src/editor/transform.rs) |
-| An edit in the picture lands where the pointer is | [A headless edit](../../engine/tests/editor_transform.rs) on a turned child of a scaled group, compared with the matrix asked for |
+| An edit in the picture lands where the pointer is | A headless edit (`b95c2ded:n4/engine/tests/editor_transform.rs`) on a turned child of a scaled group, compared with the matrix asked for |
 | A converted film is the same film | Every frame of Signal Atlas before and after conversion |
-| A property edit changes only its value | The bytes of a detail before and after, outside the value. Checked in [the format module](../../format/src/xml/authored.rs) and [the writer under it](../../format/src/xml/site.rs). |
+| A property edit changes only its value | The bytes of a detail before and after, outside the value. Checked in the format module (`b95c2ded:n4/format/src/xml/authored.rs`) and [the writer under it](../../format/src/ncf/source.rs). |
 | An id survives a move | A selection held across a slide, a reorder and an outside edit |
 
 ## Questions to settle

@@ -183,7 +183,7 @@ impl<'a> Timeline<'a> {
             .new_from_data(
                 skia_safe::Data::new_copy(include_bytes!(concat!(
                     env!("CARGO_MANIFEST_DIR"),
-                    "/../examples/signal-atlas/assets/N4GridSans.ttf"
+                    "/../fixtures/fonts/N4GridSans.ttf"
                 ))),
                 None,
             )

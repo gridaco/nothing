@@ -262,23 +262,20 @@ mod tests {
     use std::fs;
 
     #[test]
-    fn single_file_thumbnail_owners_follow_paint_order_even_when_sorted_for_inspection()
-    -> Result<()> {
+    fn thumbnail_owners_follow_lane_paint_order_even_when_sorted_for_inspection() -> Result<()> {
         let temp = tempfile::tempdir()?;
-        let path = temp.path().join("film.json");
+        let path = temp.path();
+        fs::write(path.join("late.nothing"), "<scene/>")?;
+        fs::write(path.join("early.nothing"), "<scene/>")?;
         fs::write(
-            &path,
-            r#"{
-            "size":[64,32],"fps":[24,1],"shots":[{"duration":10,"background":{"color":[0,0,0]}}],
-            "overlays":[{"detail":"late","start":6,"duration":4,"graphics":[]},
-                        {"detail":"early","start":1,"duration":2,"graphics":[]}]
-        }"#,
+            path.join("composition.timeline"),
+            "composition fps 24/1 size 64x32\n[1,3) V3 early.nothing\n[6,10) V2 late.nothing\n",
         )?;
-        let doc = crate::AuthoringDocument::load(&path, None)?;
+        let doc = crate::AuthoringDocument::load(path, None)?;
         let inspection = doc.inspection()?;
         let mut paths = vec![String::new(); doc.project.overlays.len()];
         overlay_paths(&inspection.placements, &mut paths);
-        assert_eq!(paths, ["V2:overlay-1@6", "V2:overlay-2@1"]);
+        assert_eq!(paths, ["V2:late.nothing@6", "V3:early.nothing@1"]);
         Ok(())
     }
 
@@ -293,35 +290,35 @@ mod tests {
             concat!(
                 "composition fps 24/1 size 64x32\n",
                 "track V2 off\n",
-                "[0,2) V1 intro\n",
+                "[0,2) V1 intro.nothing\n",
                 "[2,6) V1 nested\n",
-                "[2,6) V2 outer\n",
+                "[2,6) V2 outer.nothing\n",
             ),
         )?;
         fs::create_dir(path.join("nested"))?;
         fs::write(
             path.join("nested/composition.timeline"),
-            "composition fps 24/1 size 64x32\n[0,4) V1 ../blue\n[0,4) V2 ../inner\n",
+            "composition fps 24/1 size 64x32\n[0,4) V1 ../blue.nothing\n[0,4) V2 ../inner.nothing\n",
         )?;
         fs::write(
-            folder.join("intro.xml"),
-            r##"<sequence background="#ffffff"/>"##,
+            folder.join("intro.nothing"),
+            r##"<scene background="#ffffffff"/>"##,
         )?;
         fs::write(
-            folder.join("blue.xml"),
-            r##"<sequence background="#0000ff"/>"##,
+            folder.join("blue.nothing"),
+            r##"<scene background="#0000ffff"/>"##,
         )?;
         fs::write(
-            folder.join("inner.xml"),
-            r##"<sequence><rect width="32" height="32" fill="#ff0000"/></sequence>"##,
+            folder.join("inner.nothing"),
+            r##"<scene><shape><rect width="32" height="32"/><fill><paint><solid color="#ff0000ff"/></paint></fill></shape></scene>"##,
         )?;
         fs::write(
-            folder.join("outer.xml"),
-            r##"<sequence><rect width="64" height="32" fill="#00ff00"/></sequence>"##,
+            folder.join("outer.nothing"),
+            r##"<scene><shape><rect width="64" height="32"/><fill><paint><solid color="#00ff00ff"/></paint></fill></shape></scene>"##,
         )?;
         let document = crate::AuthoringDocument::load(path, None)?;
         let inspection = document.inspection()?;
-        assert!(!inspection.placement("V2:outer@2").unwrap().enabled);
+        assert!(!inspection.placement("V2:outer.nothing@2").unwrap().enabled);
         let worker = ClipThumbnails::for_project(
             document.project,
             &inspection.placements,
@@ -348,12 +345,15 @@ mod tests {
         let red = [255, 0, 0];
         let green = [0, 255, 0];
         assert_eq!(colors(sample("V1:nested@2")?), [red, blue]);
-        assert_eq!(colors(sample("V1:nested@2/V1:blue@0")?), [blue, blue]);
         assert_eq!(
-            colors(sample("V1:nested@2/V2:inner@0")?),
+            colors(sample("V1:nested@2/V1:blue.nothing@0")?),
+            [blue, blue]
+        );
+        assert_eq!(
+            colors(sample("V1:nested@2/V2:inner.nothing@0")?),
             [red, [24, 24, 27]]
         );
-        assert_eq!(colors(sample("V2:outer@2")?), [green, green]);
+        assert_eq!(colors(sample("V2:outer.nothing@2")?), [green, green]);
         Ok(())
     }
 }

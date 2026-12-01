@@ -1,0 +1,35 @@
+<scene width="800" height="450" frame-rate="30">
+  <shape>
+    <polyline points="152,272 248,272 308,211 433,211 493,142 632,142"/>
+    <stroke stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+      <paint><solid color="#0F1B26FF"/></paint>
+    </stroke>
+    <stroke stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="18" value="0.36" ease="linear"/>
+          <key time="1.5s" value="1"/>
+        </animate>
+      </trim>
+      <paint><solid color="#55E0B8FF"/></paint>
+    </stroke>
+    <shape vertex="2">
+      <circle r="6"/>
+      <fill><paint><solid color="#162837FF"/></paint></fill>
+      <stroke stroke-width="2"><paint><solid color="#B2F1DEFF"/></paint></stroke>
+    </shape>
+    <shape along="0" orient="auto">
+      <polygon points="-9,-8 11,0 -9,8"/>
+      <fill>
+        <paint><solid color="#F39347FF"/></paint>
+        <paint><solid color="#F9DE6680"/></paint>
+      </fill>
+      <animate attributeName="along" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="18" value="0.36" ease="linear"/>
+        <key time="1.5s" value="1"/>
+      </animate>
+    </shape>
+  </shape>
+</scene>

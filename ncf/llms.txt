@@ -8,6 +8,8 @@ Write UTF-8 XML 1.0 with one unnamespaced `scene` root and case-sensitive ASCII 
 
 For a fixed canvas, give it a positive finite `width` and `height` together. Its origin is (0, 0). With both dimensions omitted the caller supplies the viewport. Set `background="#142838FF"` on the scene for a solid canvas, transparent by default. It follows the resolved viewport on resize. Animate `background` directly on the scene to change the color on its clock. Scene children draw over the background in source order.
 
+Declare a 2D view with `<camera id="close" center-x="120" center-y="64" zoom="2"/>` directly under a scene, then name it with `camera="close"` on the scene. Camera center maps to viewport center. Key the camera's numeric properties to move the view, or key `scene.camera` with `ease="hold"` to cut between named views. The view moves artwork inside the fixed viewport background. [Cameras](spec/spatial.md#cameras)
+
 A shape owns one geometry, an optional fill, and any number of strokes. A still rectangle with one fill can be a complete scene.
 
 ```xml

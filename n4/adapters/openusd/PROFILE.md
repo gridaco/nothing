@@ -26,7 +26,7 @@ cargo test --locked -p nothing-openusd --no-default-features
 
 The default `sdk` feature looks in `target/openusd-sdk` or the prefix selected by `OPENUSD_DIR`. With no local SDK it builds the stub. An explicit invalid prefix or `require-sdk` makes missing headers an error. Use `--no-default-features` to test the stub on a provisioned machine. The bridge exports `DEP_NOTHING_OPENUSD_LIBDIR` for dependent executables' runtime search paths.
 
-With the SDK and Metal, run `cargo test --locked -p n4-engine --test usd_asset` for accepted revisions, uploaded mesh reuse and failed reload behavior. [Engine import tests](../../engine/tests/usd_asset.rs)
+The adapter tests and standalone bundle qualification read USD assets directly. Authoring a USD placement in N4 requires NCF vocabulary for 3D scenes. [NCF follow-ups](../../wg/todos/ncf.md)
 
 ## Standalone macOS qualification
 
@@ -39,11 +39,11 @@ python3 adapters/openusd/tools/package_macos.py target/release/examples/inspect_
   target/openusd-sdk /tmp/nothing-usd-reader
 python3 adapters/openusd/tools/verify_macos_bundle.py /tmp/nothing-usd-reader \
   --sdk target/openusd-sdk \
-  --stage examples/field-unit/assets/field.usdc /World/Recorder 29928 229 10 0 \
+  --stage fixtures/usd/recorder-display.usdc /World/Recorder 29928 229 10 0 \
   --stage fixtures/usd/seam.generated.usdz /Card 2 1 1 1
 COPYFILE_DISABLE=1 tar -czf /tmp/nothing-usd-reader-macos-arm64.tar.gz -C /tmp nothing-usd-reader
 ```
 
 The verifier relocates the reader, checks links and signatures, denies access to development paths, file writes and network, and verifies import counts for composed USDA, USDC and textured USDZ. The [local receipt](verification/macos-arm64.json) records a same-machine run.
 
-On another Apple Silicon Mac, unpack the archive and run `./nothing-usd-reader/check-reader.sh` with the system shell and utilities. The [two-runner workflow](../../../.github/workflows/n4-usd-reader-macos.yml) automates a fresh-host check and compares the Field Unit import with the producing runner.
+On another Apple Silicon Mac, unpack the archive and run `./nothing-usd-reader/check-reader.sh` with the system shell and utilities. The [two-runner workflow](../../../.github/workflows/n4-usd-reader-macos.yml) automates a fresh-host check and compares the recorder display import with the producing runner.
