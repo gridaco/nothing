@@ -1,0 +1,9 @@
+<sequence background="#102030">
+  <!-- A plate with one value for every frame, and a mark that turns inside a group that starts late. -->
+  <rect name="Plate" position="40 30" width="80" height="40" fill="#ffba64"/>
+  <g name="Late" position="200 30" span="4 30">
+    <rect name="Mark" position="10 10" width="20" height="20" fill="#ff0000">
+      <animate attributeName="rotation"><key frame="0" value="0"/><key frame="12" value="90"/></animate>
+    </rect>
+  </g>
+</sequence>

@@ -1,0 +1,214 @@
+/*
+ * The media browser: a picture for each entry, skimmed by moving over it.
+ * A host sets the colours with the --n4-media-* properties.
+ */
+.n4-media {
+  --n4-media-accent: #aad2f5;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--n4-media-pane, #18181b);
+  color: var(--n4-media-text, #e4e4e7);
+  font: 12px system-ui, sans-serif;
+  user-select: none;
+}
+
+.n4-media-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding-inline: 12px;
+  font-weight: 600;
+}
+
+.n4-media-count {
+  color: var(--n4-media-muted, #a1a1aa);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.n4-media-list {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  padding-bottom: 12px;
+}
+
+.n4-media-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  padding: 8px 12px 6px;
+  background: var(--n4-media-pane, #18181b);
+  color: var(--n4-media-muted, #b4b4bc);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.n4-media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 12px 10px;
+  padding: 2px 12px 8px;
+}
+
+.n4-media-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.n4-media[data-dragging] .n4-media-item {
+  cursor: grabbing;
+}
+
+.n4-media-poster {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--n4-media-tile, #0f0f10);
+  box-shadow: inset 0 0 0 1px var(--n4-media-outline, rgb(255 255 255 / 6%));
+}
+
+.n4-media-item:hover .n4-media-poster {
+  box-shadow: inset 0 0 0 1px var(--n4-media-outline-hover, rgb(255 255 255 / 22%));
+}
+
+.n4-media-item:focus-visible,
+.n4-media-item[aria-selected="true"] .n4-media-poster {
+  outline: 1px solid var(--n4-media-accent);
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+
+.n4-media[data-dragging] .n4-media-item[data-source] .n4-media-poster {
+  box-shadow: inset 0 0 0 1px var(--n4-media-outline, rgb(255 255 255 / 6%));
+}
+
+.n4-media-picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.n4-media-item:not([data-picture="shown"]) .n4-media-picture {
+  visibility: hidden;
+}
+
+/* A sound has no picture. Its tile says what it is. */
+.n4-media-item[data-kind="sound"] .n4-media-poster {
+  background:
+    repeating-linear-gradient(90deg, transparent 0 3px, rgb(255 255 255 / 18%) 3px 4px) center / 100% 46% no-repeat,
+    var(--n4-media-sound, #2f6b3d);
+}
+
+/* Where the pointer is skimming, as a line over the picture. */
+.n4-media-skimmer {
+  position: absolute;
+  inset-block: 0;
+  left: var(--n4-media-skim, 0%);
+  width: 1px;
+  background: var(--n4-media-skimmer, #ff4f5e);
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.n4-media-item[data-skimming] .n4-media-skimmer {
+  visibility: visible;
+}
+
+.n4-media-length {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: rgb(0 0 0 / 62%);
+  color: #f4f4f5;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.n4-media-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.n4-media-detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--n4-media-muted, #a1a1aa);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.n4-media-detail:empty {
+  display: none;
+}
+
+.n4-media-empty {
+  padding: 12px;
+  color: var(--n4-media-muted, #a1a1aa);
+}
+
+/* The name of what is dragged, beside the pointer. */
+.n4-media-chip {
+  position: fixed;
+  z-index: 10;
+  max-width: 220px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 3px 8px;
+  border: 1px solid var(--n4-media-line, #52525b);
+  border-radius: 4px;
+  background: var(--n4-media-bar, #27272a);
+  color: var(--n4-media-text, #ededf0);
+  font: 12px system-ui, sans-serif;
+  pointer-events: none;
+  opacity: 0.75;
+}
+
+.n4-media-chip[data-over="true"] {
+  border-color: var(--n4-media-accent);
+  opacity: 1;
+}
+
+/* Where a picture dragged over the preview would lie. */
+.n4-media-ghost {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--n4-media-accent, #aad2f5);
+  background: color-mix(in srgb, var(--n4-media-accent, #aad2f5) 18%, transparent);
+  pointer-events: none;
+}
+
+/* A skimmed entry shown over the film's picture, fitted to the pane. */
+.n4-media-skim {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  pointer-events: none;
+}
+
+.n4-media-skim[hidden] {
+  display: none;
+}

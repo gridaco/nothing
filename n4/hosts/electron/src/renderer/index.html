@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>N4 Viewer</title>
+  <link rel="stylesheet" href="inter.css">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body class="viewer-layout">
+  <header class="viewer-toolbar" data-role="viewer-toolbar">
+    <h1 class="viewer-title">Opening project…</h1>
+    <div class="viewer-tools">
+      <div class="viewer-group" hidden data-role="editor-actions">
+        <button class="ui-button" data-size="icon" disabled data-role="undo" title="Undo" aria-label="Undo" aria-keyshortcuts="Meta+Z Control+Z"><i data-lucide="undo-2"></i></button>
+        <button class="ui-button" data-size="icon" disabled data-role="redo" title="Redo" aria-label="Redo" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y"><i data-lucide="redo-2"></i></button>
+        <button class="ui-button" data-variant="secondary" disabled data-role="save" title="Save project" aria-keyshortcuts="Meta+S Control+S"><i data-lucide="save"></i><span data-role="save-label">Save</span></button>
+      </div>
+      <div class="viewer-group">
+        <button class="ui-button" data-variant="outline" disabled data-role="reopen" title="Reload project from disk"><i data-lucide="rotate-cw"></i>Reload</button>
+        <button class="ui-button" data-variant="default" disabled data-role="export" title="Export the film"><i data-lucide="share"></i>Export</button>
+      </div>
+      <button type="button" class="ui-button" data-size="icon" data-variant="outline" data-role="assistant-toggle"
+        aria-label="Open Codex Assistant" title="Open Codex Assistant" hidden>
+        <img class="assistant-agent-symbol" src="agent-icons/openai.svg" width="18" height="18" alt="">
+      </button>
+    </div>
+  </header>
+  <aside id="media-panel" class="viewer-browser" hidden data-role="media-pane" aria-label="Media"></aside>
+  <div class="viewer-divider" hidden role="separator" tabindex="0" aria-label="Media width" aria-orientation="vertical" aria-controls="media-panel" data-role="media-divider"></div>
+  <section class="viewer-stage" aria-label="Viewer" data-role="viewer-stage">
+    <div class="viewer-stage-bar">
+      <span class="viewer-stage-name" data-role="stage-name"></span>
+      <select class="ui-native-select" data-role="zoom" disabled aria-label="Preview zoom" title="Preview zoom. Shift+1 fits the picture. Shift+0 shows it at true size." aria-keyshortcuts="Shift+1 Shift+0 Shift+Z">
+        <option value="fit">Fit</option>
+        <option value="0.25">25%</option>
+        <option value="0.5">50%</option>
+        <option value="1">100%</option>
+        <option value="2">200%</option>
+        <option value="4">400%</option>
+        <option value="8">800%</option>
+        <option value="other" hidden></option>
+      </select>
+    </div>
+    <main class="viewer-picture" data-role="preview-pane" aria-keyshortcuts="C V Escape">
+      <canvas data-role="preview" aria-label="Native film preview"></canvas>
+      <canvas class="viewer-hud" data-role="preview-hud" aria-hidden="true"></canvas>
+      <div class="viewer-comment-hint">Click a target or drag a region. <kbd>V</kbd> or <kbd>Esc</kbd> to exit.</div>
+    </main>
+    <div class="viewer-transport" aria-label="Transport" data-role="transport">
+      <button class="ui-button group" data-size="icon" data-role="play" disabled aria-keyshortcuts="Space" title="Play (Space)"><i data-lucide="play" class="group-data-[playing=true]:hidden"></i><i data-lucide="pause" class="hidden group-data-[playing=true]:block"></i><span class="sr-only">Play</span></button>
+      <output class="viewer-timecode" data-role="timecode" aria-live="off"></output>
+    </div>
+  </section>
+  <div class="viewer-divider" hidden role="separator" tabindex="0" aria-label="Inspector width" aria-orientation="vertical" aria-controls="properties-panel" data-role="properties-divider"></div>
+  <aside id="properties-panel" class="viewer-inspector" hidden data-role="properties-pane" aria-label="Inspector"></aside>
+  <div class="viewer-divider" role="separator" tabindex="0" aria-label="Timeline height" aria-orientation="horizontal" aria-controls="timeline-panel" data-role="timeline-divider"></div>
+  <div id="timeline-panel" class="viewer-timeline" data-role="timeline-root"></div>
+  <footer class="viewer-statusbar" data-role="status-bar">
+    <span role="status" class="viewer-status" aria-atomic="true"></span>
+  </footer>
+  <div class="viewer-comment-menu" popover="manual" data-editor-comment-ui role="menu" aria-label="Editor actions">
+    <button class="ui-button" data-role="editor-comment-action" type="button" role="menuitem">
+      <i data-lucide="message-square" aria-hidden="true"></i>Comment to Assistant
+    </button>
+  </div>
+  <div class="viewer-comment-overlay" popover="manual" data-role="editor-comment-overlay">
+    <div class="viewer-comment-region" data-role="editor-comment-region" hidden aria-hidden="true"></div>
+    <div class="viewer-comment-marker" data-role="editor-comment-marker" hidden aria-hidden="true">
+      <i data-lucide="message-square"></i>
+    </div>
+    <div class="viewer-comment" data-editor-comment-ui data-role="editor-comment" role="dialog" aria-label="Comment to Assistant" hidden>
+      <form class="viewer-comment-form">
+        <span class="sr-only" id="editor-comment-context" data-role="editor-comment-context"></span>
+        <textarea data-role="editor-comment-input" aria-label="Comment" aria-describedby="editor-comment-context"
+          placeholder="Add a comment…" rows="1"></textarea>
+        <button class="ui-button viewer-comment-send" type="submit" data-variant="default" data-role="editor-comment-send"
+          aria-label="Send comment" aria-keyshortcuts="Enter" title="Send comment (Enter)" disabled>
+          <i data-lucide="arrow-up" aria-hidden="true"></i>
+        </button>
+      </form>
+      <div class="viewer-comment-feedback">
+        <div class="viewer-comment-status" data-role="editor-comment-status" role="status" hidden></div>
+        <button class="ui-button" type="button" data-variant="outline" data-role="editor-comment-open" hidden>Open Assistant</button>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="renderer.js"></script>
+</body>
+</html>

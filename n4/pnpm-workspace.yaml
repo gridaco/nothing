@@ -1,0 +1,15 @@
+packages:
+  - web/editor-kit
+  - hosts/electron
+
+catalog:
+  electron: 45.5.0
+
+# The adapters run the user's CLI. Skip their optional copies of the CLI binaries.
+overrides:
+  '@openai/codex>@openai/codex-*:optional': '-'
+  '@anthropic-ai/claude-agent-sdk>@anthropic-ai/claude-agent-sdk-*:optional': '-'
+
+allowBuilds:
+  '@parcel/watcher': false
+  esbuild: true

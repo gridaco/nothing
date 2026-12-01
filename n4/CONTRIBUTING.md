@@ -1,0 +1,24 @@
+# Contributing to N4
+
+Work from the `spikes` branch. Build from the repository root on Apple Silicon macOS. Rustup uses the pinned toolchain in this checkout. Follow the [first-film setup](README.md#run-the-first-film) for native dependencies.
+
+Find planned work and record follow-ups in the [working-group backlog](wg/todos/README.md).
+
+## Make a change
+
+1. Find the owning component in the [repository topology](wg/topology.md) and read its [public contract](spec/README.md).
+2. Reproduce the behavior through its native entry point. Use a temporary copy or `.local/` for film experiments. Follow the [fixture and provenance policy](docs/assets.md) for redistributable inputs.
+3. Add a regression case for a bug and update the affected contract or guide. For a format change, document the compatibility impact and test the affected saved files.
+4. Report the commands and outcomes in the pull request. Include any device or optional SDK required. For performance results, record the workload, build profile, and device. For a bug report, identify the expected and observed behavior at a specific edit, frame, or interval.
+
+## Check your work
+
+Set up the [fixture dependencies](fixtures/README.md#prepare-fixtures) before running the editor suite.
+
+```sh
+cargo fmt --all --check
+cargo test --locked -p n4-format
+just editor-test
+```
+
+The format suite is CPU-only. The editor suite uses Metal without opening a window. For host changes, run `just host-test` and the relevant Electron test. For USD or Cycles changes, use the adapter qualification guides. [Test selection](docs/tests.md) · [Performance measurements](docs/performance.md)

@@ -1,0 +1,4 @@
+<sequence background="#102030">
+  <!-- The shot before the card, so the card does not start the film. -->
+  <rect name="Rule" position="40 88" width="240" height="4" fill="#ffffff"/>
+</sequence>

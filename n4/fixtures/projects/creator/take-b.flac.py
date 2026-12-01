@@ -1,0 +1,6 @@
+"""Synthesize take B with hum removal at frame 78."""
+from make_media import generate, take_stem
+
+
+if __name__ == "__main__":
+    generate(__file__, take_stem, 78)

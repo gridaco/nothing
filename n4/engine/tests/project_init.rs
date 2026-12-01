@@ -1,0 +1,92 @@
+use std::{fs, path::Path, process::Command};
+
+const FILES: &[(&str, &[u8])] = &[
+    (
+        "composition.timeline",
+        include_bytes!("../../templates/blank/composition.timeline"),
+    ),
+    ("main.xml", include_bytes!("../../templates/blank/main.xml")),
+    (
+        "AGENTS.md",
+        include_bytes!("../../templates/blank/AGENTS.md"),
+    ),
+    ("llms.txt", include_bytes!("../../templates/blank/llms.txt")),
+    (
+        "alpha.txt",
+        include_bytes!("../../templates/blank/alpha.txt"),
+    ),
+    (
+        ".agents/skills/n4-film/SKILL.md",
+        include_bytes!("../../skills/n4-film/SKILL.md"),
+    ),
+];
+
+fn assert_starter(project: &Path) {
+    for &(name, source) in FILES {
+        assert_eq!(fs::read(project.join(name)).unwrap(), source, "{name}");
+    }
+    assert!(!project.join("CLAUDE.md").exists());
+    assert!(!project.join(".claude").exists());
+    assert!(!project.join(".git").exists());
+}
+
+#[test]
+fn cli_creates_and_validates_an_offline_starter() {
+    let workspace = tempfile::tempdir().unwrap();
+    let project = workspace.path().join("new film");
+    let n4 = env!("CARGO_BIN_EXE_n4");
+    let output = Command::new(n4)
+        .arg("init")
+        .arg("new film")
+        .current_dir(workspace.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_starter(&project);
+
+    let output = Command::new(n4)
+        .arg("validate")
+        .arg(&project)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+
+    let repeat = Command::new(n4).arg("init").arg(&project).output().unwrap();
+    assert!(!repeat.status.success(), "{repeat:?}");
+    assert!(
+        String::from_utf8_lossy(&repeat.stderr).contains("composition.timeline already exists")
+    );
+    assert_starter(&project);
+}
+
+#[test]
+fn a_conflict_preserves_existing_files_and_leaves_no_partial_project() {
+    let project = tempfile::tempdir().unwrap();
+    let agents = project.path().join("AGENTS.md");
+    fs::write(&agents, "Existing project instructions").unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_n4"))
+        .arg("init")
+        .arg(project.path())
+        .output()
+        .unwrap();
+    assert!(!output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("AGENTS.md"));
+    assert_eq!(
+        fs::read_to_string(agents).unwrap(),
+        "Existing project instructions"
+    );
+    assert_eq!(fs::read_dir(project.path()).unwrap().count(), 1);
+}
+
+#[cfg(feature = "host-audio")]
+#[test]
+fn host_init_uses_the_same_starter_without_a_frame_pipe() {
+    let project = tempfile::tempdir().unwrap();
+    let output = Command::new(env!("CARGO_BIN_EXE_n4-host"))
+        .arg("--init")
+        .arg(project.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    assert_starter(project.path());
+}

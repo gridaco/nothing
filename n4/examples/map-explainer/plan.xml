@@ -1,0 +1,250 @@
+<sequence name="The plan of Saltmere" background="#d9c7a3" camera="mount">
+  <camera id="mount" center-x="1500" center-y="1000">
+    <animate attributeName="zoom">
+      <key frame="0" value="0.300"/>
+      <key frame="24" value="0.312"/>
+    </animate>
+  </camera>
+  <camera id="survey">
+    <animate attributeName="center-x">
+      <key frame="24" value="1500"/>
+      <key frame="78" value="1640"/>
+    </animate>
+    <animate attributeName="center-y">
+      <key frame="24" value="1000"/>
+      <key frame="78" value="1090"/>
+    </animate>
+    <animate attributeName="zoom">
+      <key frame="24" value="0.66"/>
+      <key frame="78" value="0.74"/>
+    </animate>
+  </camera>
+  <camera id="streets" center-x="1830">
+    <animate attributeName="center-y">
+      <key frame="78" value="1150" ease="hold"/>
+      <key frame="108" value="1150" ease="cubic(0.5 0 0.2 1)"/>
+      <key frame="124" value="1470"/>
+    </animate>
+    <animate attributeName="zoom">
+      <key frame="78" value="0.9" ease="cubic(0.1 0.8 0.2 1)"/>
+      <key frame="86" value="1"/>
+      <key frame="155" value="1.03"/>
+    </animate>
+  </camera>
+  <camera id="newtown">
+    <animate attributeName="center-x">
+      <key frame="156" value="1200"/>
+      <key frame="263" value="1160"/>
+    </animate>
+    <animate attributeName="center-y">
+      <key frame="156" value="640"/>
+      <key frame="263" value="610"/>
+    </animate>
+    <animate attributeName="zoom">
+      <key frame="156" value="0.80"/>
+      <key frame="263" value="0.90"/>
+    </animate>
+  </camera>
+
+  <transform-group name="Mounted print on the drafting table" span="0 24">
+    <image name="Drafting paper" source="assets/desk.jpg" position="-1700 -800" scale="5"/>
+    <rect name="Tape, upper left" position="-330 -250" pivot="260 70" rotation="-38" width="520" height="140" fill="#f1e8cbb8"/>
+    <rect name="Tape, lower right" position="2810 2110" pivot="260 70" rotation="-38" width="520" height="140" fill="#f1e8cbb8"/>
+    <rect name="Shadow" x="-96" y="-84" width="3220" height="2220" fill="#3a2a1a40"/>
+    <rect name="Binding" x="-110" y="-110" width="3220" height="2220" fill="#27384a"/>
+    <rect name="Mat" x="-76" y="-76" width="3152" height="2152" fill="#eadcbe"/>
+    <image name="The plan, at reading size" source="assets/plan-small.jpg" scale="3"/>
+  </transform-group>
+
+  <transform-group name="The plate" span="24 264">
+    <image name="Plan of Saltmere" source="assets/plan.jpg">
+      <source-blur sigma="26">
+        <animate attributeName="amount">
+          <key frame="0" value="1"/>
+          <key frame="4" value="0.96"/>
+          <key frame="9" value="0.5"/>
+          <key frame="14" value="0.1"/>
+          <key frame="18" value="0"/>
+        </animate>
+      </source-blur>
+      <source-blur sigma="16">
+        <animate attributeName="amount">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="54" value="1" ease="hold"/>
+          <key frame="132" value="0"/>
+        </animate>
+        <focus-band half-width="64" feather="300">
+          <animate attributeName="center-y">
+            <key frame="0" value="1195" ease="hold"/>
+            <key frame="84" value="1195" ease="cubic(0.5 0 0.2 1)"/>
+            <key frame="100" value="1520"/>
+          </animate>
+        </focus-band>
+      </source-blur>
+    </image>
+
+    <path name="Rope Walk · highlighter" span="54 132" d="M1650 1203 L1900 1186 L2030 1168"
+          fill="none" stroke="#f2d21a" stroke-width="50" blend="multiply">
+      <animate attributeName="stroke-end">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="8" value="0" ease="cubic(0.3 0 0.2 1)"/>
+        <key frame="22" value="1"/>
+      </animate>
+    </path>
+    <path name="Tanners Row · highlighter" span="54 132" d="M1580 1537 L1870 1524 L2005 1507"
+          fill="none" stroke="#f2d21a" stroke-width="50" blend="multiply">
+      <animate attributeName="stroke-end">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="48" value="0" ease="cubic(0.3 0 0.2 1)"/>
+        <key frame="62" value="1"/>
+      </animate>
+    </path>
+
+    <transform-group name="The New Town" position="430 300" rotation="-5" span="132 240">
+      <path name="Street 1" d="M0 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-start">
+          <key frame="0" value="1" ease="hold"/>
+          <key frame="6" value="1" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="22" value="0"/>
+        </animate>
+      </path>
+      <path name="Street 2" d="M115 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="20" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="46" value="1"/>
+        </animate>
+      </path>
+      <path name="Street 3" d="M230 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="8" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="28" value="1"/>
+        </animate>
+      </path>
+      <path name="Street 4" d="M345 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-start">
+          <key frame="0" value="1" ease="hold"/>
+          <key frame="22" value="1" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="52" value="0"/>
+        </animate>
+      </path>
+      <path name="Street 5" d="M460 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="10" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="34" value="1"/>
+        </animate>
+      </path>
+      <path name="Street 6" d="M575 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="24" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="42" value="1"/>
+        </animate>
+      </path>
+      <path name="Street 7" d="M690 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-start">
+          <key frame="0" value="1" ease="hold"/>
+          <key frame="12" value="1" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="40" value="0"/>
+        </animate>
+      </path>
+      <path name="Street 8" d="M805 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="26" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="48" value="1"/>
+        </animate>
+      </path>
+      <path name="Street 9" d="M920 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="14" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="30" value="1"/>
+        </animate>
+      </path>
+      <path name="Street 10" d="M1035 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-start">
+          <key frame="0" value="1" ease="hold"/>
+          <key frame="28" value="1" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="54" value="0"/>
+        </animate>
+      </path>
+      <path name="Street 11" d="M1150 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="16" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="36" value="1"/>
+        </animate>
+      </path>
+      <path name="Street 12" d="M1265 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="30" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="60" value="1"/>
+        </animate>
+      </path>
+      <path name="Street 13" d="M1380 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-start">
+          <key frame="0" value="1" ease="hold"/>
+          <key frame="18" value="1" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="42" value="0"/>
+        </animate>
+      </path>
+      <path name="Street 14" d="M1495 -14 V694" fill="none" stroke="#a23a28" stroke-width="6" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="6" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="24" value="1"/>
+        </animate>
+      </path>
+      <path name="First Avenue" d="M-14 0 H1509" fill="none" stroke="#a23a28" stroke-width="10" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="30" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="60" value="1"/>
+        </animate>
+      </path>
+      <path name="Second Avenue" d="M-14 170 H1509" fill="none" stroke="#a23a28" stroke-width="10" blend="multiply">
+        <animate attributeName="stroke-start">
+          <key frame="0" value="1" ease="hold"/>
+          <key frame="42" value="1" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="76" value="0"/>
+        </animate>
+      </path>
+      <path name="Third Avenue" d="M-14 340 H1509" fill="none" stroke="#a23a28" stroke-width="10" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="34" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="72" value="1"/>
+        </animate>
+      </path>
+      <path name="Fourth Avenue" d="M-14 510 H1509" fill="none" stroke="#a23a28" stroke-width="10" blend="multiply">
+        <animate attributeName="stroke-start">
+          <key frame="0" value="1" ease="hold"/>
+          <key frame="46" value="1" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="76" value="0"/>
+        </animate>
+      </path>
+      <path name="Fifth Avenue" d="M-14 680 H1509" fill="none" stroke="#a23a28" stroke-width="10" blend="multiply">
+        <animate attributeName="stroke-end">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="38" value="0" ease="cubic(0.3 0 0.2 1)"/>
+          <key frame="72" value="1"/>
+        </animate>
+      </path>
+      <text name="New Town title" position="0 -104" font="assets/Seshat.otf" size="58" width="1500" fill="#a23a28">
+        <copy>THE NEW TOWN, laid out 1811</copy>
+        <text-animator fill="#00000000"/>
+        <text-animator fill="#a23a28ff">
+          <animate attributeName="end">
+            <key frame="0" value="0" ease="hold"/>
+            <key frame="62" value="0"/>
+            <key frame="84" value="1"/>
+          </animate>
+        </text-animator>
+      </text>
+    </transform-group>
+  </transform-group>
+</sequence>

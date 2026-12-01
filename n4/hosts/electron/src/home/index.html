@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>N4 Editor</title>
+  <link rel="stylesheet" href="inter.css">
+  <link rel="stylesheet" href="home.css">
+</head>
+<body>
+  <main class="home">
+    <header class="home-header">
+      <h1>N4 Editor</h1>
+      <div class="home-actions">
+        <button type="button" class="ui-button" data-role="home-create" data-variant="default">
+          <i data-lucide="plus" aria-hidden="true"></i>
+          New Project
+        </button>
+        <button type="button" class="ui-button" data-role="home-open" data-variant="outline">
+          <i data-lucide="folder-open" aria-hidden="true"></i>
+          Open Project
+        </button>
+      </div>
+    </header>
+    <p class="home-error" data-role="home-error" role="alert" hidden></p>
+    <section class="home-recent" aria-labelledby="home-recent-title">
+      <h2 id="home-recent-title">Recent Projects</h2>
+      <p class="home-empty" data-role="home-empty" role="status">Loading recent projects…</p>
+      <ul class="home-list" data-role="home-recent" hidden></ul>
+    </section>
+  </main>
+  <script type="module" src="home.js"></script>
+</body>
+</html>
