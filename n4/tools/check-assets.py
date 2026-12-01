@@ -8,6 +8,8 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "docs/media.sha256"
+STARTER = ROOT / "templates/blank"
+STARTER_SKILL = STARTER / ".agents/skills/n4-film/SKILL.md"
 FORMATS = set("""
 .3ds .aac .aif .aiff .avi .avif .blend .bmp .csv .exr .fbx .flac .gif .glb .gltf
 .hdr .heic .jpeg .jpg .m4a .m4v .mkv .mov .mp3 .mp4 .obj .ogg .otf .pdf .png
@@ -23,6 +25,9 @@ def check_local_links(path, tracked, directories):
         if target.scheme or target.netloc or not target.path:
             continue
         resolved = (path.parent / unquote(target.path)).resolve()
+        # The project initializer installs this skill beside the copied guides.
+        if path.is_relative_to(STARTER) and resolved == STARTER_SKILL:
+            resolved = ROOT / "skills/n4-film/SKILL.md"
         if resolved.is_relative_to(ROOT):
             name = resolved.relative_to(ROOT).as_posix()
             if name in tracked or name in directories:
