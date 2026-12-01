@@ -1,0 +1,21 @@
+<sequence name="Print run" source="assets/ride.mp4">
+  <footage name="Ink on paper">
+    <filter source="effects/print.wgsl" />
+  </footage>
+  <g name="Clean plate">
+    <animate attributeName="opacity">
+      <key frame="0" value="1" />
+      <key frame="132" value="1" ease="cubic(0.65 0 0.18 1)" />
+      <key frame="153" value="0" />
+    </animate>
+    <footage name="Photograph" />
+    <text name="Headline" position="31 48" font="assets/Aileron-Black.otf" size="500" width="1300" fill="#ffffff" blend="destination-out">
+      <animate attributeName="opacity">
+        <key frame="0" value="0" />
+        <key frame="8" value="0" ease="cubic(0.15 0.75 0.2 1)" />
+        <key frame="18" value="1" />
+      </animate>
+      <copy>RIDE</copy>
+    </text>
+  </g>
+</sequence>

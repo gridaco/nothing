@@ -1,0 +1,493 @@
+@import "tailwindcss" source(none);
+@import "./mira.css";
+@import "../assistant/panel.css";
+@import "@n4/host-kit/timeline.css";
+@import "@n4/host-kit/media.css";
+@import "@n4/host-kit/properties.css";
+@source "./index.html";
+@source "./index.ts";
+@source "./marker-details.tsx";
+@source "./ui";
+@source "../assistant/index.html";
+@source "../assistant/elements";
+@source "../export/index.html";
+@source "../export/index.ts";
+
+/*
+ * An editor's window: a toolbar, the media browser and the inspector either
+ * side of the viewer, and the timeline under all three. Panes are flat, one
+ * colour, and parted by hairlines that can be dragged to resize them.
+ *
+ * The window follows the system's appearance, light or dark, with no setting
+ * of its own: a light window is light and a dark one dark. A scheme is a few
+ * greys. Pane and picture colors belong to the editor. The Mira tokens supply
+ * the controls and text in the DOM and in the timeline's canvas.
+ */
+@layer base {
+  :root {
+    color-scheme: dark;
+    --app-bg: #121212;
+    --app-picture: #0a0a0a;
+    --app-control: var(--secondary);
+    --app-control-hover: var(--secondary-hover);
+    --app-line: var(--border);
+    --app-text: var(--foreground);
+    --app-muted: var(--muted-foreground);
+    --app-accent: #3d8bfd;
+    --app-select: #f2c230;
+    --app-playhead: #ececec;
+    --app-skimmer: #ff4f5e;
+    --app-warning: #ffc46b;
+    --app-success: #6fd99a;
+  }
+
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --app-bg: #fbfbfb;
+      --app-picture: #efefef;
+      --app-accent: #0a6cf0;
+      --app-select: #d99e00;
+      --app-playhead: #1c1c1e;
+      --app-skimmer: #e5303f;
+      --app-warning: #a85400;
+      --app-success: #1d7f3e;
+    }
+  }
+
+  body {
+    background: var(--app-bg);
+    color: var(--app-text);
+    font: 12px/1.35 var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer components {
+  .viewer-layout {
+    --header-height: 44px;
+    --statusbar-height: 24px;
+    --divider-size: 1px;
+    --preview-min-height: 200px;
+    --timeline-min-height: 160px;
+    --media-min-width: 180px;
+    --inspector-min-width: 200px;
+    --stage-min-width: 360px;
+    display: grid;
+    height: 100dvh;
+    overflow: hidden;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows:
+      var(--header-height)
+      minmax(var(--preview-min-height), 1fr)
+      var(--divider-size)
+      clamp(
+        var(--timeline-min-height),
+        var(--timeline-height, 38dvh),
+        calc(100% - var(--header-height) - var(--statusbar-height) - var(--divider-size) - var(--preview-min-height))
+      )
+      var(--statusbar-height);
+  }
+
+  /* The browser and the inspector stand either side of the viewer when an editor is open. */
+  .viewer-layout:has(> [data-role="media-pane"]:not([hidden])) {
+    grid-template-columns:
+      clamp(
+        var(--media-min-width),
+        var(--media-width, 300px),
+        calc(100% - 2 * var(--divider-size) - var(--stage-min-width) - var(--inspector-min-width))
+      )
+      var(--divider-size)
+      minmax(var(--stage-min-width), 1fr)
+      var(--divider-size)
+      clamp(var(--inspector-min-width), var(--inspector-width, 250px), 40%);
+  }
+
+  .viewer-layout > [hidden] {
+    display: none !important;
+  }
+
+  .viewer-layout > [data-role="viewer-toolbar"] { grid-area: 1 / 1 / 2 / -1; }
+  .viewer-layout > [data-role="media-pane"] { grid-area: 2 / 1 / 3 / 2; }
+  .viewer-layout > [data-role="media-divider"] { grid-area: 2 / 2 / 3 / 3; }
+  .viewer-layout > [data-role="viewer-stage"] { grid-area: 2 / 1 / 3 / -1; }
+  .viewer-layout:has(> [data-role="media-pane"]:not([hidden])) > [data-role="viewer-stage"] { grid-area: 2 / 3 / 3 / 4; }
+  .viewer-layout > [data-role="properties-divider"] { grid-area: 2 / 4 / 3 / 5; }
+  .viewer-layout > [data-role="properties-pane"] { grid-area: 2 / 5 / 3 / 6; }
+  .viewer-layout > [data-role="timeline-divider"] { grid-area: 3 / 1 / 4 / -1; }
+  .viewer-layout > [data-role="timeline-root"] { grid-area: 4 / 1 / 5 / -1; }
+  .viewer-layout > [data-role="status-bar"] { grid-area: 5 / 1 / 6 / -1; }
+
+  .viewer-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding-inline: 12px;
+    background: var(--app-bg);
+    border-bottom: 1px solid var(--app-line);
+  }
+
+  .viewer-toolbar[data-window-chrome="inset"] {
+    padding-inline-start: 84px;
+    -webkit-app-region: drag;
+  }
+
+  .viewer-toolbar[data-window-chrome="inset"] :is(button, select) {
+    -webkit-app-region: no-drag;
+  }
+
+  .viewer-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 30%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .viewer-statusbar {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    padding-inline: 12px;
+    border-top: 1px solid var(--app-line);
+    background: var(--app-bg);
+    color: var(--app-muted);
+    font-size: 11px;
+  }
+
+  .viewer-status {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .viewer-status:is([data-level="warning"], [data-level="error"]) {
+    color: var(--app-warning);
+  }
+
+  .viewer-tools {
+    display: flex;
+    flex: none;
+    margin-inline-start: auto;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .viewer-group {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .viewer-group > .ui-button:not(:first-child) { border-start-start-radius: 0; border-end-start-radius: 0; }
+  .viewer-group > .ui-button:not(:last-child) { border-start-end-radius: 0; border-end-end-radius: 0; }
+
+  .viewer-browser,
+  .viewer-inspector {
+    min-width: 0;
+    min-height: 0;
+    background: var(--app-bg);
+  }
+
+  .viewer-stage {
+    display: grid;
+    grid-template-rows: 30px minmax(0, 1fr) 40px;
+    min-width: 0;
+    min-height: 0;
+    background: var(--app-bg);
+  }
+
+  .viewer-stage-bar,
+  .viewer-transport {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-inline: 10px;
+    background: var(--app-bg);
+  }
+
+  .viewer-stage-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--app-muted);
+  }
+
+  .viewer-picture {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--app-picture);
+  }
+
+  .viewer-hud {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .viewer-transport {
+    justify-content: center;
+    gap: 14px;
+    border-top: 1px solid var(--app-line);
+  }
+
+  .viewer-timecode {
+    min-width: 96px;
+    color: var(--app-text);
+    font: 500 17px/1 ui-monospace, "SF Mono", Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.02em;
+  }
+
+  .viewer-timeline {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* A hairline between panes, with room either side to take hold of it. */
+  .viewer-divider {
+    position: relative;
+    z-index: 2;
+    background: var(--app-line);
+    touch-action: none;
+  }
+
+  .viewer-divider[aria-orientation="horizontal"] { cursor: row-resize; }
+  .viewer-divider[aria-orientation="vertical"] { cursor: col-resize; }
+
+  .viewer-divider::after {
+    content: "";
+    position: absolute;
+    inset: -4px;
+  }
+
+  .viewer-divider:is(:hover, :focus-visible, [data-dragging]) {
+    background: var(--app-accent);
+  }
+
+  [data-role="editor-actions"][hidden] {
+    display: none;
+  }
+
+  /* A press anywhere in the pane starts a selection, also beside the picture. */
+  [data-role="preview-pane"]:has(> [data-role="preview"][data-editable]) {
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  :focus-visible,
+  [data-role="preview-pane"]:focus:not([data-n4-pointer-focus]) {
+    outline: 2px solid var(--app-accent);
+    outline-offset: -2px;
+  }
+
+  [data-role="preview-pane"][data-n4-pointer-focus]:focus {
+    outline: none;
+  }
+
+  .viewer-picture[data-comment-tool],
+  [data-comment-tool] canvas[data-role="timeline"],
+  [data-comment-tool] .n4-media-item {
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23161616' stroke='white' stroke-width='1.5' stroke-linejoin='round' d='M5 3.5h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5.5 4v-17a2 2 0 0 1 1.5-2Z'/%3E%3Cpath stroke='white' stroke-linecap='round' d='M8 8h8M8 12h6'/%3E%3C/svg%3E") 4 21, crosshair !important;
+  }
+
+  .viewer-comment-hint {
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+    display: none;
+    top: 10px;
+    left: 50%;
+    width: max-content;
+    transform: translateX(-50%);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    padding: 5px 9px;
+  }
+
+  [data-comment-tool] .viewer-comment-hint { display: block; }
+
+  .viewer-comment-overlay {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: visible;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .viewer-comment-region {
+    position: absolute;
+    border: 2px dashed var(--app-accent);
+    background: color-mix(in oklch, var(--app-accent) 10%, transparent);
+  }
+
+  .viewer-comment-region::before {
+    content: '';
+    position: absolute;
+    top: -2px;
+    left: -2px;
+    width: 10px;
+    height: 10px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: var(--app-accent);
+  }
+
+  .viewer-comment-marker {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    transform: translateY(-100%);
+    border-radius: 50% 50% 50% 3px;
+    background: var(--app-accent);
+    color: white;
+    box-shadow: 0 2px 8px #0004;
+  }
+
+  .viewer-comment-marker svg { width: 14px; height: 14px; }
+
+  .viewer-comment-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    color: var(--popover-foreground);
+  }
+
+  .viewer-comment-menu, .viewer-comment-form, .viewer-comment-feedback {
+    border: 1px solid var(--border);
+    background: var(--popover);
+    box-shadow: 0 6px 24px #0003, 0 1px 4px #0002;
+  }
+
+  .viewer-comment-menu { padding: 3px; border-radius: var(--radius); }
+  .viewer-comment-menu > button { gap: 6px; }
+
+  .viewer-comment {
+    position: absolute;
+    width: min(300px, calc(100vw - 12px));
+    overflow: visible;
+    background: transparent;
+    color: var(--popover-foreground);
+    pointer-events: auto;
+  }
+
+  .viewer-comment-form {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 4px 4px 4px 12px;
+    border-radius: 20px;
+  }
+
+  .viewer-comment-form:focus-within {
+    border-color: var(--app-accent);
+  }
+
+  .viewer-comment textarea {
+    flex: 1;
+    min-width: 0;
+    min-height: 30px;
+    max-height: 110px;
+    field-sizing: content;
+    resize: none;
+    padding: 6px 0;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .viewer-comment textarea:focus-visible { outline: none; }
+  .viewer-comment textarea::placeholder { color: var(--muted-foreground); }
+
+  .viewer-comment-send {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+  }
+
+  .viewer-comment-feedback {
+    display: grid;
+    justify-items: start;
+    gap: 6px;
+    margin-top: 4px;
+    padding: 6px 9px;
+    border-radius: var(--radius);
+  }
+
+  .viewer-comment-feedback:not(:has(> :not([hidden]))) { display: none; }
+  .viewer-comment-status { color: var(--app-warning); overflow-wrap: anywhere; }
+}
+
+/* The timeline and the browser draw in the same colours as the window. Unlayered, so they win over the kit's own. */
+.n4-timeline-surface {
+  --n4-timeline-accent: var(--app-accent);
+  --n4-timeline-background: var(--app-bg);
+  --n4-timeline-ruler: var(--app-bg);
+  --n4-timeline-tick: var(--app-line);
+  --n4-timeline-tick-text: var(--app-muted);
+  --n4-timeline-lane-line: var(--app-line);
+  --n4-timeline-shot: #3f5f99;
+  --n4-timeline-composition: #2f6f86;
+  --n4-timeline-overlay: #6a4c9c;
+  --n4-timeline-sound: #2f6b3d;
+  --n4-timeline-wave: #7fd48f;
+  --n4-timeline-clip-text: #f2f2f2;
+  --n4-timeline-selection: var(--app-select);
+  --n4-timeline-key: var(--app-muted);
+  --n4-timeline-range: var(--app-control);
+  --n4-timeline-playhead: var(--app-playhead);
+  --n4-timeline-skimmer: var(--app-skimmer);
+  --n4-timeline-panel: var(--app-bg);
+  --n4-timeline-control: var(--app-control);
+  --n4-timeline-control-hover: var(--app-control-hover);
+  --n4-timeline-line: var(--app-line);
+  --n4-timeline-text: var(--app-text);
+  --n4-timeline-muted: var(--app-muted);
+}
+
+/* The name dragged out of the browser follows the pointer outside it, so it takes the same colours. */
+.n4-media,
+.n4-media-chip {
+  --n4-media-accent: var(--app-accent);
+  --n4-media-pane: var(--app-bg);
+  --n4-media-bar: var(--app-bg);
+  --n4-media-text: var(--app-text);
+  --n4-media-muted: var(--app-muted);
+  --n4-media-tile: var(--app-picture);
+  --n4-media-outline: var(--app-line);
+  --n4-media-outline-hover: var(--app-muted);
+  --n4-media-line: var(--app-line);
+  --n4-media-skimmer: var(--app-skimmer);
+  --n4-media-sound: #2f6b3d;
+}
+
+.n4-properties {
+  --n4-properties-accent: var(--app-accent);
+  --n4-properties-key: var(--app-select);
+  --n4-properties-pane: var(--app-bg);
+  --n4-properties-text: var(--app-text);
+  --n4-properties-muted: var(--app-muted);
+  --n4-properties-control: var(--app-control);
+  --n4-properties-control-hover: var(--app-control-hover);
+  --n4-properties-line: var(--app-line);
+}

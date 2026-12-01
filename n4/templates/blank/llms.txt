@@ -1,0 +1,40 @@
+# N4 film
+
+> An N4 film is a folder with a timeline, XML artwork, and any local media it references.
+
+## Edit the film
+
+- [Project instructions](AGENTS.md)
+- [Timeline](composition.timeline)
+- [Starter sequence](main.xml)
+- [Authoring skill](.agents/skills/n4-film/SKILL.md)
+- [Alpha builds and project upgrades](alpha.txt)
+
+The timeline header sets the canvas size and frame rate. `[0,48) V1 main` places `main.xml` on Video 1 for frames 0 through 47. The sequence owns artwork and animation on its local clock. Asset paths are relative to the file that names them.
+
+## Review an edit
+
+With `n4` available on PATH, run these commands from this film folder. If `N4_BIN` names an absolute path to the executable, use that path in place of `n4`.
+
+```sh
+n4 validate .
+n4 inspect .
+review=$(mktemp -d)
+n4 render . --frames 0,24,47 --out "$review/frames"
+```
+
+Pick frames that show the changed timing or appearance. If the CLI is unavailable, review the same frames in the N4 viewer.
+
+## Inspect an editor comment
+
+Use the captured `projectFrame` and exact `occurrence` to find the intended use of a clip or layer. A placement's `project` interval is half-open. `timelineFrame` is the frame under a timeline click, and `sourceFrame` belongs to the media item. Picture points and `[left, top, width, height]` regions use pixels from the top-left corner of the film. A layer's `layers` path is an array of zero-based authored child indexes.
+
+From the film folder, use the captured occurrence and project frame in place of the example values below. If the editor supplies `N4_BIN`, use `"$N4_BIN"` in place of `n4`.
+
+```sh
+n4 inspect . --placement 'V1:main@0'
+review=$(mktemp -d)
+n4 render . --frames 24 --out "$review/frames"
+```
+
+The CLI reads the saved film. A separate `n4 editor .` session has its own revision from `getState`. If a captured occurrence no longer resolves after the film changes, use the captured file, track, and frame to investigate or ask for a fresh selection before editing.

@@ -1,0 +1,64 @@
+N4 alpha builds
+===============
+
+The Electron harness is for early users and contributors developing N4 or
+using it in internal video production. Project syntax, playback, rendering
+and export can change between builds. A film can open successfully and still
+look or sound different after an update.
+
+Treat each update as a manual compatibility check. A changelog or migration
+script may be available for a particular change. Keep a known-good copy of
+the film and its media until you have reviewed the new build.
+
+Before you update
+-----------------
+
+1. Record the last known-good N4 revision and copy the film for review.
+   Keep any media referenced from outside the film available at the same
+   relative paths. Use the copy in the viewer because editor changes save
+   as you work.
+2. Choose frames that cover the film's important cuts and animation. Save
+   what the old build shows at those frames and keep an approved export if
+   the edit depends on audio or timing.
+3. If the CLI is available, use the old executable before rebuilding.
+   For the blank starter, the commands below sample frames 0, 24 and 47.
+   Change the frame list to suit the film. Use a fresh review directory for
+   each build and keep its path with the revision you tested.
+
+       film="/absolute/path/to/film-copy"
+       frames="0,24,47"
+       review=$(mktemp -d)
+       n4 validate "$film"
+       n4 inspect "$film" > "$review/inspect.json"
+       n4 render "$film" --frames "$frames" --out "$review/frames"
+
+   If you use an executable at an absolute path, run that in place of n4.
+   When you need an audio and duration reference, use
+   `n4 export "$film" --out "$review/film.mp4"` as well.
+
+After you update
+----------------
+
+Pull and rebuild in the N4 checkout. Open the same review copy with
+`just editor "$film"` and repeat the checks with the rebuilt CLI if available.
+Use the same frames, media, render mode and export settings. Compare the
+timeline, cut positions, pictures and any audio cues against the old build.
+If you already updated, an approved earlier export can serve as the reference.
+Without a reference, you can confirm that the film opens and renders today.
+
+If it runs and the result matches, the film needs no migration.
+
+If something differs
+--------------------
+
+Ask an agent to work on the review copy. Give it the old and new revisions,
+the exact error or first mismatching frame or timecode, and the expected
+picture, timing or sound. Ask it to read the new checkout's format reference
+and inspect the timeline row, sequence or media reference involved. Use the
+changelog and any documented converter as clues when they cover the case.
+
+Make the smallest case-specific change that restores the intended result.
+Repeat the same validation and comparison, then record which files changed
+and what you verified. Review the migrated copy before adopting it for
+production. If the difference is unresolved, keep the known-good film and
+build for the shot or cut in question.

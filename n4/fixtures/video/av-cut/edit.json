@@ -1,0 +1,50 @@
+{
+  "size": [
+    640,
+    360
+  ],
+  "fps": [
+    30,
+    1
+  ],
+  "shots": [
+    {
+      "source": "scope.generated.mkv",
+      "source_in": 12,
+      "duration": 150
+    },
+    {
+      "source": "scope.generated.mkv",
+      "source_in": 180,
+      "duration": 150
+    }
+  ],
+  "title": {
+    "text": "A cut you can hear.",
+    "font": "../../fonts/N4GridSans.generated.ttf",
+    "font_size": 39,
+    "width": 580,
+    "position": [
+      28,
+      83
+    ],
+    "start": 5,
+    "fade_frames": 12
+  },
+  "audio": [
+    {
+      "source": "lead.generated.flac",
+      "start_sample": 180000,
+      "source_in_sample": 2377,
+      "samples": 144000,
+      "gain": 0.9
+    },
+    {
+      "source": "cues.generated.flac",
+      "start_sample": 0,
+      "source_in_sample": 1234,
+      "samples": 480000,
+      "gain": 0.8
+    }
+  ]
+}
