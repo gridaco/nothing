@@ -1,0 +1,11 @@
+<!-- Put text on the right, aligned right. The pin places the block. text-anchor aligns its lines. -->
+<scene width="640" height="360" background="#14202BFF">
+  <shape id="title" right="48" top="40">
+    <text text-anchor="end" font-family="PT Serif" font-size="40" line-height="48">Ship it&#xA;on the right</text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+  <shape id="tag" right="48" bottom="40">
+    <rect width="96" height="28" corner-radius="14"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+</scene>

@@ -1,0 +1,32 @@
+<scene width="1280" height="720" frame-rate="24" background="#F4F1EAFF">
+  <group id="bar" left="48" right="48" bottom="40" height="64">
+    <shape id="bg" left="0" right="0" top="0" bottom="0">
+      <rect corner-radius="12"/>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+    <shape id="brand" left="24" center-y="0">
+      <text font-family="PT Serif" font-size="24" font-weight="700">ncf</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <shape id="count" center-x="0" center-y="0">
+      <text font-family="PT Serif" font-size="18">3 / 12</text>
+      <fill><paint><solid color="#9FB3C8FF"/></paint></fill>
+    </shape>
+    <shape id="next" right="24" center-y="0">
+      <text font-family="PT Serif" font-size="18" font-weight="700">Next</text>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape id="dot" right="next.left 8" center-y="next">
+      <circle r="4"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="12" value="1"/>
+    </animate>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="20" ease="linear"/>
+      <key frame="12" value="0"/>
+    </animate>
+  </group>
+</scene>

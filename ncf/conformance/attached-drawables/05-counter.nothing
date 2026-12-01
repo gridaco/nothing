@@ -1,0 +1,25 @@
+<!-- Text is the one geometry whose size the author does not know. Here it is the host.
+     The unit names u="1" and no v, so it sits at the end of the number and stays on its baseline.
+     Changing the copy or the size moves the unit; the caption sits above the top-left corner. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="120" translate-y="230">
+    <text font-family="PT Serif" font-size="110" font-weight="700">8<animate attributeName="value" fill="freeze">
+        <key frame="0" value="8" ease="hold"/>
+        <key frame="10" value="64" ease="hold"/>
+        <key frame="20" value="512" ease="hold"/>
+        <key frame="30" value="4096"/>
+      </animate><animate attributeName="font-size" fill="freeze">
+        <key frame="40" value="110" ease="spline" keySplines="0.4 0 0.2 1"/>
+        <key frame="56" value="70"/>
+      </animate></text>
+    <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+    <shape u="1" translate-x="12">
+      <text font-family="PT Serif" font-size="44">km</text>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape u="0" v="0" translate-y="-10">
+      <text font-family="PT Serif" font-size="18">DISTANCE</text>
+      <fill><paint><solid color="#8A93A6FF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

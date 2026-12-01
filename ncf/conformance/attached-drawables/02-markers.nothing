@@ -1,0 +1,40 @@
+<!-- SVG's marker, written where it applies. Each vertex of the polyline carries a drawable.
+     Keying the points moves the line and everything on it. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape>
+    <polyline points="80,250 230,110 400,230 560,100">
+      <animate attributeName="points" fill="freeze">
+        <key frame="0" value="80,250 230,110 400,230 560,100" ease="spline" keySplines="0.4 0 0.2 1"/>
+        <key frame="30" value="80,180 250,260 380,90 560,200" ease="spline" keySplines="0.4 0 0.2 1"/>
+        <key frame="60" value="80,250 230,110 400,230 560,100"/>
+      </animate>
+    </polyline>
+    <stroke stroke-width="3">
+      <paint><solid color="#8A93A6FF"/></paint>
+    </stroke>
+    <shape vertex="0">
+      <circle r="7"/>
+      <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+    </shape>
+    <shape vertex="1">
+      <circle r="7"/>
+      <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+      <shape translate-y="-18">
+        <text text-anchor="middle" font-family="PT Serif" font-size="20">peak</text>
+        <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+      </shape>
+    </shape>
+    <shape vertex="1.5" orient="auto">
+      <rect x="-14" y="-3" width="28" height="6" corner-radius="3"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+    <shape vertex="2">
+      <circle r="7"/>
+      <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+    </shape>
+    <shape vertex="3" orient="auto">
+      <polygon points="-6,-11 16,0 -6,11"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

@@ -1,0 +1,24 @@
+<!-- The title is pinned to the right edge, then turned and scaled about the middle of its box.
+     The rule under it is pinned to the title's box and does not move while the title spins in. -->
+<scene width="640" height="360" background="#F4F1EAFF" frame-rate="24">
+  <shape id="title" right="48" top="60" pivot-x="50%" pivot-y="50%">
+    <text text-anchor="end" font-family="PT Serif" font-weight="700" font-size="48">Rotate</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="-90" ease="linear"/>
+      <key frame="24" value="0"/>
+    </animate>
+    <animate attributeName="scale-x" fill="freeze">
+      <key frame="0" value="0.5" ease="linear"/>
+      <key frame="24" value="1"/>
+    </animate>
+    <animate attributeName="scale-y" fill="freeze">
+      <key frame="0" value="0.5" ease="linear"/>
+      <key frame="24" value="1"/>
+    </animate>
+  </shape>
+  <shape id="under" right="title" top="title.bottom 8">
+    <rect width="120" height="6"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+</scene>

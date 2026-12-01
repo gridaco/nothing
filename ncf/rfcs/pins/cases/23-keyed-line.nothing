@@ -1,0 +1,28 @@
+<!-- A key can move a pin along its reference. The line interpolates as a share of the track,
+     so the same keys work at any width. -->
+<scene background="#14202BFF" frame-rate="24">
+  <shape id="track" left="40" right="40" center-y="0">
+    <rect height="6" corner-radius="3"/>
+    <fill><paint><solid color="#2B3B4AFF"/></paint></fill>
+  </shape>
+  <shape id="played" left="track" right="track.0%" center-y="track">
+    <rect height="6" corner-radius="3"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    <animate attributeName="right" fill="freeze">
+      <key frame="0" value="track.0%" ease="linear"/>
+      <key frame="48" value="track.100%"/>
+    </animate>
+  </shape>
+  <shape id="knob" center-x="track.left" center-y="track">
+    <circle r="10"/>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    <animate attributeName="center-x" fill="freeze">
+      <key frame="0" value="track.left" ease="linear"/>
+      <key frame="48" value="track.right"/>
+    </animate>
+  </shape>
+  <shape id="label" center-x="knob" bottom="knob.top 8">
+    <text text-anchor="middle" font-family="PT Serif" font-size="14">playhead</text>
+    <fill><paint><solid color="#9FB3C8FF"/></paint></fill>
+  </shape>
+</scene>

@@ -1,0 +1,6 @@
+# Written from the brief, after the author's scene. The author saw only the guide.
+frame 0: 0/0/0 origin 320 60          # 12 o'clock is three quarters round from the rightmost point
+frame 24: 0/0/0 origin 320 300        # half a turn in 24 frames
+frame 96: 0/0/0 origin 320 60         # two full turns
+frame 0: 0/0/1 origin 320 46          # the letter, through the group, 14 above the top point
+frame 0: 1 origin 616 336

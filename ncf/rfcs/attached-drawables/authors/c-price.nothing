@@ -1,0 +1,19 @@
+<scene width="640" height="360" frame-rate="24" background="#0B1020FF">
+  <shape translate-x="180" translate-y="220">
+    <shape u="0.5" v="0.5">
+      <circle r="90"/>
+      <fill><paint><solid color="#FF8A2BCC"/></paint></fill>
+      <filter><blur sigma="10"/></filter>
+    </shape>
+    <text x="0" y="0" font-family="PT Serif" font-size="96" font-weight="700">$49</text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    <shape u="1" translate-x="8">
+      <text x="0" y="0" font-family="PT Serif" font-size="32">/mo</text>
+      <fill><paint><solid color="#9CA3AFFF"/></paint></fill>
+    </shape>
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="12" value="1"/>
+    </animate>
+  </shape>
+</scene>

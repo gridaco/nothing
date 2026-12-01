@@ -1,0 +1,8 @@
+# Written from the brief, after the author's scene. The author saw only the guide.
+# Arithmetic metrics at 96 units: $49 is 172.8 wide, 76.8 above the baseline to 19.2 below.
+frame 0: paint 0/0 0 0/1              # the disc beneath the price, the suffix above
+frame 0: 0/0 origin 266.4 191.2       # the middle of the price's box
+frame 0: 0/1 origin 360.8 220         # after the price, 8 on, on its baseline
+edit: >$49< -> >$1,049<
+frame 0: 0/0 origin 352.8 191.2       # the copy is the only edit
+frame 0: 0/1 origin 533.6 220

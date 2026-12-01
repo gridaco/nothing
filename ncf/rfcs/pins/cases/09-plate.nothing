@@ -1,0 +1,14 @@
+<!-- A plate that fits its label. The plate paints first and is pinned to a later sibling,
+     so paint order and layout order stay independent. A negative gap is an outset. -->
+<scene width="640" height="200" background="#14202BFF" frame-rate="24">
+  <group id="chip" center-x="0" center-y="0">
+    <shape id="plate" left="label -20" right="label -20" top="label -10" bottom="label -10">
+      <rect corner-radius="30"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape id="label">
+      <text font-family="PT Serif" font-weight="700" font-size="32">Live<animate attributeName="value" fill="freeze"><key frame="0" value="Live" ease="hold"/><key frame="12" value="Live now"/></animate></text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

@@ -1,0 +1,21 @@
+<!-- The slot rule is the same for a group. With no size it becomes a frame as wide as the slot.
+     With a stated size it keeps that size and is centered. The band has no height, so down it is
+     placed by what it carries. -->
+<scene width="640" height="360" background="#F4F1EAFF">
+  <group id="band" left="40" right="40" top="40">
+    <shape id="fill" left="0" right="0">
+      <rect height="60" corner-radius="8"/>
+      <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+    </shape>
+    <shape id="end" right="12" center-y="fill">
+      <circle r="10"/>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+  </group>
+  <group id="fixed" width="200" height="100" left="0" right="0" top="band.bottom 20" bottom="0">
+    <shape id="box" left="0" right="0" top="0" bottom="0">
+      <rect corner-radius="8"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

@@ -1,0 +1,46 @@
+<scene background="#14202BFF" frame-rate="24">
+  <group id="hud" opacity="0.6">
+    <shape id="clock" right="24" top="24">
+      <text font-family="PT Serif" font-size="20">00:12</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <shape id="rec" right="clock.left 12" center-y="clock">
+      <circle r="6"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+  </group>
+  <shape id="track" left="40" right="40" center-y="parent">
+    <rect height="6" corner-radius="3"/>
+    <fill><paint><solid color="#2B3B4AFF"/></paint></fill>
+  </shape>
+  <shape id="played" left="track" right="track.left" center-y="track">
+    <rect height="6"/>
+    <animate attributeName="right" fill="freeze">
+      <key frame="0" value="track.left" ease="linear"/>
+      <key frame="48" value="track.right"/>
+    </animate>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+  <shape id="knob" center-x="played.right" center-y="track">
+    <circle r="10"/>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+  <shape id="caption" left="40" right="40" top="track.bottom 32">
+    <text font-family="PT Serif" font-size="18" line-height="26">This caption wraps to the space between the margins and everything below it moves down when it needs another line.</text>
+    <fill><paint><solid color="#9FB3C8FF"/></paint></fill>
+  </shape>
+  <shape id="rule" left="caption" right="caption.right" top="caption.bottom 12">
+    <rect height="2"/>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+  <group id="card" left="parent.center-x" right="40" top="40" bottom="track.top 40">
+    <shape id="bg" left="parent" right="parent" top="parent" bottom="parent">
+      <rect corner-radius="16"/>
+      <fill><paint><solid color="#1C2A36FF"/></paint></fill>
+    </shape>
+    <shape id="label" left="24" top="20">
+      <text font-family="PT Serif" font-size="28" font-weight="700">Half</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

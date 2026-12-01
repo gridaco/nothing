@@ -1,0 +1,7 @@
+at base
+  arrow.center-x == 300
+  arrow.width == 40
+  arrow.center-y == 180
+  badge.center-x == 320
+  badge.width == 200
+  badge.top == 24

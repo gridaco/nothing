@@ -1,0 +1,53 @@
+<!-- Pictures on an orbit. Each disc keys its own share of the ellipse, one lap, and a closed contour wraps.
+     Keying the ellipse's radius moves all six. Nothing here faces the tangent, so the letters stay upright.
+     A generator would write the six discs; the document stays explicit. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape>
+    <ellipse cx="320" cy="180" rx="230" ry="50">
+      <animate attributeName="ry" fill="freeze">
+        <key frame="0" value="50" ease="spline" keySplines="0.4 0 0.6 1"/>
+        <key frame="36" value="130" ease="spline" keySplines="0.4 0 0.6 1"/>
+        <key frame="72" value="50"/>
+      </animate>
+    </ellipse>
+    <stroke stroke-width="1.5">
+      <paint><solid color="#3A4254FF"/></paint>
+    </stroke>
+    <shape along="0">
+      <circle r="24"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+      <shape><text y="8" text-anchor="middle" font-family="PT Serif" font-size="24" font-weight="700">A</text><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+      <animate attributeName="along"><key frame="0" value="0" ease="linear"/><key frame="72" value="1"/></animate>
+    </shape>
+    <shape along="0.1667">
+      <circle r="24"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+      <shape><text y="8" text-anchor="middle" font-family="PT Serif" font-size="24" font-weight="700">B</text><fill><paint><solid color="#101216FF"/></paint></fill></shape>
+      <animate attributeName="along"><key frame="0" value="0.1667" ease="linear"/><key frame="72" value="1.1667"/></animate>
+    </shape>
+    <shape along="0.3333">
+      <circle r="24"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+      <shape><text y="8" text-anchor="middle" font-family="PT Serif" font-size="24" font-weight="700">C</text><fill><paint><solid color="#101216FF"/></paint></fill></shape>
+      <animate attributeName="along"><key frame="0" value="0.3333" ease="linear"/><key frame="72" value="1.3333"/></animate>
+    </shape>
+    <shape along="0.5">
+      <circle r="24"/>
+      <fill><paint><solid color="#4F8BFFFF"/></paint></fill>
+      <shape><text y="8" text-anchor="middle" font-family="PT Serif" font-size="24" font-weight="700">D</text><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+      <animate attributeName="along"><key frame="0" value="0.5" ease="linear"/><key frame="72" value="1.5"/></animate>
+    </shape>
+    <shape along="0.6667">
+      <circle r="24"/>
+      <fill><paint><solid color="#B57BFFFF"/></paint></fill>
+      <shape><text y="8" text-anchor="middle" font-family="PT Serif" font-size="24" font-weight="700">E</text><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+      <animate attributeName="along"><key frame="0" value="0.6667" ease="linear"/><key frame="72" value="1.6667"/></animate>
+    </shape>
+    <shape along="0.8333">
+      <circle r="24"/>
+      <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+      <shape><text y="8" text-anchor="middle" font-family="PT Serif" font-size="24" font-weight="700">F</text><fill><paint><solid color="#101216FF"/></paint></fill></shape>
+      <animate attributeName="along"><key frame="0" value="0.8333" ease="linear"/><key frame="72" value="1.8333"/></animate>
+    </shape>
+  </shape>
+</scene>

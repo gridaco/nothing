@@ -1,0 +1,25 @@
+<!-- Paint order is document order. A drawable written before the shape's geometry paints beneath the shape's own paint.
+     One written after it paints above. The host's opacity fades all three as one picture. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="200" translate-y="210">
+    <shape u="0.5" v="0.5">
+      <circle r="40">
+        <animate attributeName="r" fill="freeze">
+          <key frame="0" value="40" ease="spline" keySplines="0.2 0.8 0.2 1"/>
+          <key frame="30" value="110"/>
+        </animate>
+      </circle>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <text x="0" y="0" font-family="PT Serif" font-size="72" font-weight="700">Loud</text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    <shape u="1" v="0">
+      <circle r="12"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="16" value="1"/>
+    </animate>
+  </shape>
+</scene>

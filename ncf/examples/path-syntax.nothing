@@ -1,0 +1,25 @@
+<scene width="120" height="92" frame-rate="24">
+  <shape>
+    <rect x="8" y="8" width="84" height="36"/>
+    <fill><paint><solid color="#55E0B8FF"/></paint></fill>
+    <mask type="geometry">
+      <shape>
+        <!-- The second moveto coordinate pair draws a line. Smooth curves
+             reflect the previous control point, and the arc rounds the tip. -->
+        <path d="m12 32 8-12 h12 v-4 c4 0 8-4 12-4 s8 4 12 4 q4 0 8 4 t8 4 a8 8 0 018 8 L80 40 H12 z"/>
+      </shape>
+    </mask>
+  </shape>
+  <shape>
+    <path d="M2e1 80 a40 24 0 0180 0"/>
+    <stroke stroke-width="6" stroke-linecap="butt">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="24" value="1"/>
+        </animate>
+      </trim>
+      <paint><solid color="#FFFFFFFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

@@ -1,0 +1,9 @@
+# Written from the brief, after the author's scene. The author saw only the guide.
+frame 0: 0/0 origin 60 300
+frame 0: 0/0 angle -48.366            # facing the first stretch
+frame 24: 0/0 origin 220 120          # one stretch per 24 frames
+frame 24: 0/0 angle -5.246            # on the vertex, halfway through the turn
+frame 36: 0/0 origin 310 190
+frame 36: 0/1 origin 310 171.4        # the label rides the same point
+frame 36: 0/1 angle 0                 # and stays upright
+frame 72: 0/0 origin 580 80

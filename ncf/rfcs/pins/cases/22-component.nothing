@@ -1,0 +1,11 @@
+<!-- One scene, placed three times at three sizes. A placement of a scene that has no canvas follows
+     the same slot rule as a rectangle with no width. The middle placement is on screen for two
+     seconds only, and its neighbour stays where it is the whole time. -->
+<scene width="640" height="360" background="#F4F1EAFF" frame-rate="24">
+  <sequence id="wide" href="parts/badge-card.nothing" begin="0s" dur="4s" source-start="0s"
+            left="24" right="24" top="24" height="96"/>
+  <sequence id="small" href="parts/badge-card.nothing" begin="1s" dur="2s" source-start="0s"
+            left="24" width="180" top="wide.bottom 24" bottom="24"/>
+  <sequence id="rest" href="parts/badge-card.nothing" begin="0s" dur="4s" source-start="0s"
+            left="small.right 24" right="24" top="wide.bottom 24" bottom="24"/>
+</scene>

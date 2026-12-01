@@ -1,0 +1,21 @@
+frame 12: 0/0 origin 320 60
+frame 30: 0/0 origin 520 60           # frozen on its last key
+frame 0: 0/1 origin 220 40            # the base
+frame 6: 0/1 origin 320 40            # held
+frame 17: 0/1 origin 320 40
+frame 18: 0/1 origin 220 40           # released to the base
+diag: 0/2: u is keyed and has no base
+frame 0: 0/2 origin 120 40            # keyed with no base: reported, and the track is not used
+frame 18: 0/2 origin 120 40
+frame 6: 0/3 origin 220 80
+frame 6: 1/0 origin 200 270           # a quarter lap
+frame 30: 1/0 origin 200 270          # the same point on the second lap
+frame 72: 1/0 origin 250 220          # three laps done: released to the base
+frame 5: 2/0 origin 410 180
+frame 5: 2/0 angle 0
+frame 10: 2/0 origin 460 180          # on vertex 1, facing halfway through the turn
+frame 10: 2/0 angle 45
+frame 15: 2/0 origin 460 210
+frame 0: 2/1 origin 460 210
+frame 0: 2/1 angle 0
+frame 12: 2/1 angle 90                # orient switches with a held key

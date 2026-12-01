@@ -1,0 +1,22 @@
+<scene width="212" height="104" frame-rate="24">
+  <!-- The inset follows the panel geometry while its interior remains unpainted. -->
+  <shape>
+    <rect x="16" y="16" width="40" height="40" corner-top-left-radius="12"/>
+    <stroke stroke-width="2"><paint><solid color="#55E0B8FF"/></paint></stroke>
+    <box-shadow inset="true" dx="8" dy="0" sigma="0" spread="2" color="#B34FE9FF"/>
+  </shape>
+  <!-- The inner tint follows the linked image's alpha, which also casts a drop shadow. -->
+  <shape>
+    <rect x="100" y="8" width="80" height="40"/>
+    <fill><paint><image href="./linked-artwork/mark.svg"/></paint></fill>
+    <filter>
+      <inner-shadow dx="0" dy="0" sigma="0" color="#FF0000FF">
+        <animate attributeName="dx" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="24" value="12"/>
+        </animate>
+      </inner-shadow>
+      <drop-shadow dx="0" dy="44" sigma="0" color="#F9AB52FF"/>
+    </filter>
+  </shape>
+</scene>

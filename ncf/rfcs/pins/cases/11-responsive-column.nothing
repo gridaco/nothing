@@ -1,0 +1,24 @@
+<!-- One source, two viewports. The column stretches between the margins, the paragraph wraps to it,
+     and everything below is pinned to whatever height the wrap produced. The column has a width
+     (its slot) and no height: across, its children pin to it. Down, the heading is not pinned,
+     the rest hang from it, and the column's own top pin places them all. -->
+<scene background="#F4F1EAFF">
+  <group id="column" left="32" right="32" top="32">
+    <shape id="head" left="0">
+      <text font-family="PT Serif" font-weight="700" font-size="28">Release notes</text>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+    <shape id="body" left="0" right="0" top="head.bottom 12">
+      <text font-family="PT Serif" font-size="16" line-height="22">The quick brown fox jumps over the lazy dog and keeps running.</text>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+    <shape id="rule" left="0" right="0" top="body.bottom 12">
+      <rect height="2"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape id="foot" right="0" top="rule.bottom 8">
+      <text text-anchor="end" font-family="PT Serif" font-size="14">v1.0</text>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

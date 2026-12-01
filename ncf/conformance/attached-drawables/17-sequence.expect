@@ -1,0 +1,9 @@
+frame 6: 0/0 active 0                 # before its interval
+frame 12: 0/0 active 1
+frame 18: 0/0 origin 320 100
+frame 18: 0/0/0 origin 320 70         # parent 0.75 s is source 0.25 s: frame 6 of the bounce
+frame 30: 0/0 origin 440 180          # the placement's own key, in parent time
+frame 30: 0/0/0 origin 440 120
+frame 47: 0/0 active 1
+frame 48: 0/0 active 0                # the end is exclusive
+frame 0: 0/1/0 origin 560 260         # through the inline sequence to the polyline's bounds

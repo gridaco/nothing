@@ -1,0 +1,19 @@
+at frame 0
+  title.right == 592
+  title.top == 60
+  under.right == 592
+  under.top == title.bottom + 8
+  title.painted-center-x == title.center-x
+  title.painted-center-y == title.center-y
+  title.painted-width == title.height * 0.5
+  title.painted-height == title.width * 0.5
+at frame 12
+  title.right == 592
+  under.top == title.bottom + 8
+  title.painted-center-x == title.center-x
+  title.painted-center-y == title.center-y
+at frame 24
+  title.right == 592
+  under.top == title.bottom + 8
+  title.painted-width == title.width
+  title.painted-left == title.left

@@ -1,0 +1,6 @@
+# .nothing expanded authoring reference
+
+> Deferred. The compact authoring guide and working specifications are available today.
+
+- [Compact authoring guide](llms.txt)
+- [Working specifications](spec/README.md)

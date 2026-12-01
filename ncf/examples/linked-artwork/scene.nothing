@@ -1,0 +1,21 @@
+<scene width="160" height="64" frame-rate="24">
+  <shape>
+    <rect x="4" y="8" width="80" height="40"/>
+    <fill><paint><image href="./mark.svg"/></paint></fill>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="12" value="12" ease="linear"/>
+      <key frame="24" value="0"/>
+    </animate>
+  </shape>
+  <shape>
+    <rect x="96" y="8" width="48" height="48"/>
+    <fill><paint><solid color="#734CCBFF"/></paint></fill>
+    <mask type="alpha">
+      <shape>
+        <rect x="96" y="8" width="48" height="48"/>
+        <fill><paint><image href="./mark.svg"/></paint></fill>
+      </shape>
+    </mask>
+  </shape>
+</scene>

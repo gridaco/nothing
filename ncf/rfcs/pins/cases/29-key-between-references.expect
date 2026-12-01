@@ -1,0 +1,11 @@
+at frame 0
+  mark.left == one.left
+  mark.right == one.right
+  mark.top == one.bottom + 6
+at frame 6
+  mark.left == (one.left + two.left) / 2
+  mark.right == (one.right + two.right) / 2
+  mark.width == (one.width + two.width) / 2
+at frame 12
+  mark.left == two.left
+  mark.right == two.right

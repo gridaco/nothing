@@ -1,0 +1,5 @@
+# Written from the brief, after the author's scene. The author saw only the guide.
+frame 0: 1/0 origin 120 180           # the knob on the end of an empty bar, centered on its height
+frame 24: 1/0 origin 320 180
+frame 48: 1/0 origin 520 180
+frame 48: 1/1 origin 520 160          # the label ends at the bar's end, its baseline 12 above the top edge

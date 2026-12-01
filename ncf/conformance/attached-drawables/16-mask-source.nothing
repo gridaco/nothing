@@ -1,0 +1,43 @@
+<!-- A mask's source is written inside its owner, so it is attached like any other drawable there.
+     The iris opens from the middle of the word, whatever the word is. The second mask belongs to a group
+     and its source is attached to the card the group is in. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="60" translate-y="230">
+    <text x="0" y="0" font-family="PT Serif" font-size="80" font-weight="700">REVEAL</text>
+    <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+    <mask type="geometry">
+      <shape u="0.5" v="0.5">
+        <circle r="0">
+          <animate attributeName="r" fill="freeze">
+            <key frame="4" value="0" ease="spline" keySplines="0.4 0 0.2 1"/>
+            <key frame="40" value="230"/>
+          </animate>
+        </circle>
+      </shape>
+    </mask>
+  </shape>
+  <shape translate-x="440" translate-y="40">
+    <rect width="160" height="100" corner-radius="12"/>
+    <fill><paint><solid color="#1E2430FF"/></paint></fill>
+    <group>
+      <shape translate-x="16" translate-y="60">
+        <text x="0" y="0" font-family="PT Serif" font-size="30" font-weight="700">Northline</text>
+        <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+      </shape>
+      <mask type="geometry">
+        <shape u="1" v="1">
+          <rect x="-160" y="-100" width="0" height="100">
+            <animate attributeName="width" fill="freeze">
+              <key frame="10" value="0" ease="linear"/>
+              <key frame="40" value="160"/>
+            </animate>
+            <animate attributeName="x" fill="freeze">
+              <key frame="10" value="0" ease="linear"/>
+              <key frame="40" value="-160"/>
+            </animate>
+          </rect>
+        </shape>
+      </mask>
+    </group>
+  </shape>
+</scene>

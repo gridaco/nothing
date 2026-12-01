@@ -1,0 +1,10 @@
+at base
+  w1.left == 48
+  w2.left == w1.right + 24
+  w3.left == w2.right + 24
+  w2.baseline == w1.baseline
+  w3.baseline == 150
+  mono: w1.right == 278.4
+  mono: w2.left == 302.4
+  mono: w2.top == 118
+  mono: w3.right == 604.8

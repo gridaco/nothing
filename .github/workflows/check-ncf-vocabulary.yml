@@ -1,0 +1,28 @@
+name: Check NCF vocabulary
+on:
+  pull_request:
+    paths:
+      - 'ncf/**'
+      - '.github/workflows/check-ncf-vocabulary.yml'
+      - 'third_party/externals/fixtures'
+  push:
+    branches: [main]
+    paths:
+      - 'ncf/**'
+      - '.github/workflows/check-ncf-vocabulary.yml'
+      - 'third_party/externals/fixtures'
+
+jobs:
+  vocabulary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 ncf/tools/vocabulary.py --check
+      - run: python3 ncf/conformance/check_composition.py
+      - name: Set up shared fixtures
+        run: |
+          git submodule update --init --checkout third_party/externals/fixtures
+          bin/check-fixtures
+      - run: cargo test --locked -p ncf-preview
+      - run: cargo build --locked -p ncf-preview
+      - run: python3 ncf/conformance/check_attached_drawables.py target/debug/ncf-preview

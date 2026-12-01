@@ -1,0 +1,39 @@
+<!-- Figma's five horizontal constraints, each written as the pins that cause it. The frame's width
+     is keyed from 300 to 500. Nothing stores an x or a width that has to be kept in step. -->
+<scene width="640" height="240" background="#F4F1EAFF" frame-rate="24">
+  <group id="frame" left="20" top="20" width="300" height="200">
+    <animate attributeName="width" fill="freeze">
+      <key frame="0" value="300" ease="linear"/>
+      <key frame="24" value="500"/>
+    </animate>
+    <shape id="bg" left="0" right="0" top="0" bottom="0">
+      <rect corner-radius="8"/>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+    <!-- LEFT -->
+    <shape id="min" left="20" top="20">
+      <rect width="60" height="24"/>
+      <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+    </shape>
+    <!-- RIGHT -->
+    <shape id="max" right="20" top="20">
+      <rect width="60" height="24"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <!-- CENTER, drawn 30 left of the middle -->
+    <shape id="center" center-x="-30" top="64">
+      <rect width="60" height="24"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <!-- LEFT_RIGHT -->
+    <shape id="stretch" left="20" right="20" top="108">
+      <rect height="24"/>
+      <fill><paint><solid color="#29B765FF"/></paint></fill>
+    </shape>
+    <!-- SCALE -->
+    <shape id="scale" left="parent.10%" right="parent.60%" top="152">
+      <rect height="24"/>
+      <fill><paint><solid color="#B7A3FFFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

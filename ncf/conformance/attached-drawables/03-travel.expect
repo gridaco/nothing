@@ -1,0 +1,4 @@
+frame 0: 0/3 origin 60 290
+frame 48: 0/3 origin 590 80
+frame 12: 0/0 origin 60 290           # the last follower has not left yet
+frame 60: 0/0 origin 590 80

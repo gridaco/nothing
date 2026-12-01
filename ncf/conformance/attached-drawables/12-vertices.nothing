@@ -1,0 +1,97 @@
+<!-- Vertices are the points the author wrote: of a line, a polyline, a polygon, or the commands of a path.
+     A fraction is a share of the length of the stretch to the next vertex. A closed contour wraps.
+     On a whole vertex, a drawable that faces the contour faces halfway between arriving and leaving. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="40" translate-y="40">
+    <polyline points="0,0 100,0 100,50 0,50"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="0" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape vertex="1" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape vertex="3" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape vertex="1.5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+    <shape vertex="2.25" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="240" translate-y="40">
+    <polygon points="0,0 80,0 0,60"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="3" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape vertex="2.5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+    <shape vertex="-1" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="400" translate-y="40">
+    <path d="M 0 0 H 60 V 40 C 60 100 120 100 120 40"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="1" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape vertex="3">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape vertex="2.5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="40" translate-y="160">
+    <path d="M 0 0 L 60 0 L 60 60 L 0 60 Z"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="4" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape vertex="3.5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+    <shape vertex="5" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="160" translate-y="160">
+    <line x1="0" y1="0" x2="80" y2="0"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="1" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape vertex="0.25" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="300" translate-y="160">
+    <path d="M 0 0 L 60 0 L 0 0 Z"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="2.5">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

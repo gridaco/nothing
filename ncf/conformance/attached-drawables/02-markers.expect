@@ -1,0 +1,10 @@
+frame 0: 0/1 origin 230 110
+frame 30: 0/1 origin 250 260
+frame 0: 0/1/0 origin 230 92          # the label rides its dot
+frame 0: 0/2 origin 315 170           # halfway from vertex 1 to vertex 2
+frame 0: 0/2 angle 35.218
+frame 0: 0/4 origin 560 100
+frame 0: 0/4 angle -39.094
+edit: <shape vertex="3" orient="auto"> -> <shape vertex="2" orient="auto">
+frame 0: 0/4 origin 400 230           # move the arrowhead to the third point: one value changes
+frame 0: 0/4 angle -1.938             # halfway between arriving at 35.218 and leaving at -39.094

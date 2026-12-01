@@ -1,0 +1,72 @@
+<!-- A locator is an ordinary animated number: hold, linear and spline segments, repeats, and release to its base.
+     A keyed locator needs an authored base. The green dot has none: it is reported and its track is not used. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="120" translate-y="40">
+    <rect width="400" height="40" corner-radius="8"/>
+    <fill><paint><solid color="#1E2430FF"/></paint></fill>
+    <shape u="0" v="0.5">
+      <circle r="8"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+      <animate attributeName="u" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="24" value="1"/>
+      </animate>
+    </shape>
+    <shape u="0.25">
+      <circle r="6"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+      <animate attributeName="u">
+        <key frame="6" value="0.5" ease="hold"/>
+        <key frame="18" value="1"/>
+      </animate>
+    </shape>
+    <shape>
+      <circle r="6"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+      <animate attributeName="u">
+        <key frame="12" value="0" ease="linear"/>
+        <key frame="24" value="1"/>
+      </animate>
+    </shape>
+    <shape u="0" v="1">
+      <circle r="6"/>
+      <fill><paint><solid color="#4F8BFFFF"/></paint></fill>
+      <animate attributeName="u" fill="freeze">
+        <key frame="0" value="0" ease="spline" keySplines="0 0 1 1"/>
+        <key frame="24" value="1"/>
+      </animate>
+    </shape>
+  </shape>
+  <shape translate-x="200" translate-y="220">
+    <circle r="50"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0">
+      <circle r="8"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+      <animate attributeName="along" repeatCount="3">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="24" value="1"/>
+      </animate>
+    </shape>
+  </shape>
+  <shape translate-x="360" translate-y="180">
+    <polyline points="0,0 100,0 100,60 200,60"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="0" orient="auto">
+      <polygon points="-8,-7 10,0 -8,7"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+      <animate attributeName="vertex" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="30" value="3"/>
+      </animate>
+    </shape>
+    <shape along="0.5">
+      <polygon points="-8,-7 10,0 -8,7"/>
+      <fill><paint><solid color="#B57BFFFF"/></paint></fill>
+      <animate attributeName="orient" fill="freeze">
+        <key frame="0" value="none" ease="hold"/>
+        <key frame="12" value="auto"/>
+      </animate>
+    </shape>
+  </shape>
+</scene>

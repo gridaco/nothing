@@ -1,0 +1,46 @@
+
+# Numbers marked "published" are from ncf/conformance/composition-card.md in the Level 1 draft.
+viewport 320x200
+at frame 24
+  # published: the left stripe's left edge is 16 + 60 + 24 x 1 = 100, the right one's is 272
+  card/first/pic/stripe.painted-left == 100
+  card/second/pic/stripe.painted-left == 272
+  # published: the right aperture spans x = 176 to 304
+  card/second/mask.left == 176
+  card/second/mask.right == 304
+  card/first/mask.left == 16
+  card/first/mask.top == 16
+  # published: the caption centers at x = 160 on the baseline at 128, with a wrap width of 288
+  card/caption.center-x == 160
+  card/caption.baseline == 128
+  card/caption.inline-size == 288
+  # published: the progress line runs from x = 16 to the bend at (96, 174) and up to y = 134
+  card/progress.left == 16
+  card/progress.right == 96
+  card/progress.bottom == 174
+  card/progress.top == 134
+at frame 48
+  # published: with the lean complete, the tip at y = 134 has moved from x = 96 to 136
+  card/progress.painted-right == 136
+  card/progress.right == 96
+at frame 60
+  # published: at scale 0.9 about the pivot (160, 100), the left window's top-left is (30.4, 24.4)
+  card/first.painted-left == 30.4
+  card/first.painted-top == 24.4
+  card/first.left == 16
+
+# The same file on a canvas 400 wide. The draft: "The authored windows, caption anchor and pivot
+# keep their coordinates." With pins the right window keeps its margin, and the caption and pivot follow the middle.
+viewport 400x200
+at frame 24
+  card/first/mask.left == 16
+  card/second/mask.left == 256
+  card/second/mask.right == 384
+  card/second/pic/stripe.painted-left == 352
+  card/caption.center-x == 200
+  card/caption.inline-size == 368
+  card/progress.left == 16
+at frame 60
+  # the pivot is now (200, 100)
+  card/first.painted-left == 34.4
+  card/first.painted-top == 24.4

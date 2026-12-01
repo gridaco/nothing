@@ -1,0 +1,28 @@
+at frame 0
+  third.left == 64
+  third.bottom == 608
+  third/plate.left == third/bar.left
+  third/plate.right == third/copy.right + 32
+  third/plate.top == third/copy.top - 20
+  third/bar.right == third/copy.left - 24
+  third/bar.width == 8
+  third/bar.height == third/plate.height
+  third/copy/role.left == third/copy/name.left
+  third/copy/role.top == third/copy/name.bottom + 4
+  live.right == 1216
+  live.top == 56
+  show.center-y == live.center-y
+  track.width == 1152
+  played.width == 0
+  # the plate is laid out at full size and painted at zero width
+  third/plate.painted-width == 0
+at frame 30
+  third/plate.painted-width == third/plate.width
+  third/copy/name.painted-top == third/copy/name.top
+  played.right == track.left + track.width * 0.25
+at frame 60
+  third.left == 64
+  third.bottom == 608
+  third/plate.right == third/copy.right + 32
+  third/copy/role.left == third/copy/name.left
+  mono: third/copy.width == 345.6

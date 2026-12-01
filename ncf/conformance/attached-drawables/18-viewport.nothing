@@ -1,0 +1,16 @@
+<!-- A scene with no dimensions takes the viewport it is given, and the canvas is the host.
+     The same source places itself in any viewport. -->
+<scene frame-rate="24" background="#101216FF">
+  <shape u="1" v="1" translate-x="-24" translate-y="-24">
+    <text x="0" y="0" text-anchor="end" font-family="PT Serif" font-size="28">bottom right</text>
+    <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+  </shape>
+  <shape u="0.5" v="0.5">
+    <circle r="40"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+  <shape along="0.5">
+    <circle r="10"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+</scene>

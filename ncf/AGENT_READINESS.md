@@ -1,0 +1,32 @@
+# Agent readiness
+
+| Task                                | Evidence in this draft                                                                                                                                                                                                  |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Author a scene from a compact guide | The [guide](llms.txt) covers the document, graphics, property tracks and sequences. The [generated vocabulary](docs/vocabulary.md) lists spellings by owner.                                                            |
+| Find a property to patch            | The [fixed-viewport rectangle](conformance/rectangle.md) identifies the exact source bytes for a width edit. The [gradient and stroke cases](conformance/README.md) identify a key and expected samples after its edit. |
+| Check example spellings             | Run `python3 ncf/tools/vocabulary.py --check` from the repository root. It checks example vocabulary and table freshness.                                                                                         |
+| Check expected meaning              | The [graphics and timing cases](conformance/README.md) and [SVG exchange pair](conformance/rectangle.md) supply acceptance criteria.                                                                                    |
+
+Four independent authors used the compact attachment rules to build a progress bar, route, price label and dial. Across the four trials they answered 36 placement questions. Reproduce the 22 executable checks on their four scenes alongside the 235 assertions on the original 21 cases with `python3 ncf/conformance/check_attached_drawables.py target/debug/ncf-preview` after building the preview. The trials exercised the original guide entry. Future revisions can repeat the same briefs against the current guide. [Briefs, questions and authored scenes](rfcs/attached-drawables/authors/) · [Original trial record](rfcs/attached-drawables/README.md) · [Current guide](llms.txt)
+
+Run `python3 ncf/conformance/check_composition.py` to check both XML
+files in the [moving-card case](conformance/composition-card.md), including
+frame-addressed placements, the independent source slip and held copy edit. The script samples the
+fixture's values and checks the expected arithmetic.
+
+The [layer filters case](examples/layer-filters.nothing) exercises changing a single blur key and reordering source-image operations. The [inner shadows example](examples/inner-shadows.nothing) distinguishes rectangle geometry from an image’s painted alpha. [Filter contract](spec/filters.md)
+
+The [boolean cutout](conformance/cutout.nothing) keeps the word editable. Change its copy and compare the glyph holes, enclosed counters and overlaid line in the [pixel checks](conformance/check_preview.py).
+
+The [preview CLI](tools/ncf-preview/README.md) renders the moving card,
+rectangle and subtraction case to standalone SVG. The [pixel probes](conformance/check_preview.py)
+exercise edits through the actual command and an external SVG rasterizer, including sampling and editing one animated mask corner in the moving card.
+The [linked artwork case](examples/linked-artwork/scene.nothing) checks that replacing one external SVG updates both an animated placement and its use as an alpha mask.
+The [path syntax example](examples/path-syntax.nothing) exercises compact SVG 2
+commands in a geometry mask and an elliptical arc revealed by stroke trim.
+The cubic trim probe checks the endpoint at half the contour length and
+the change in coverage when an author switches from a butt cap to a round cap.
+The closed-rail probe checks the join where a translucent band crosses the
+seam and the butt caps at its two tips.
+Editor save/reopen, full canonical-specimen rendering, and round-trip SVG
+conversion still need implementation evidence.

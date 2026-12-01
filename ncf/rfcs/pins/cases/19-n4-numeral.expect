@@ -1,0 +1,13 @@
+at frame 0
+  major.left == 560
+  major.baseline == 700
+  dot.left == major.right + 34
+  dot.bottom == 699
+  minor.left == dot.right + 24
+  minor.baseline == 700
+  mono: major.right == 812
+at frame 24
+  major.left == 560
+  dot.left == major.right + 34
+  minor.baseline == 700
+  mono: major.right == 1064

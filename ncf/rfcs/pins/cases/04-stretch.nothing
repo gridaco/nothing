@@ -1,0 +1,20 @@
+<!-- Two edge pins make a slot. Geometry whose size is omitted takes the slot's size. -->
+<scene width="640" height="360" background="#F4F1EAFF">
+  <shape id="track" left="48" right="48" bottom="40">
+    <rect height="8" corner-radius="4"/>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="panel" left="48" right="parent.50% 8" top="40" bottom="track.top 24">
+    <rect corner-radius="12"/>
+    <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+  </shape>
+  <shape id="dot" left="parent.50% 8" right="48" top="40" bottom="track.top 24">
+    <ellipse/>
+    <fill><paint><solid color="#FF9EC7FF"/></paint></fill>
+  </shape>
+  <!-- The slot ends before it starts. The size is zero and nothing fails. -->
+  <shape id="none" left="400" right="400" top="0">
+    <rect height="4"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+</scene>

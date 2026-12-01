@@ -1,0 +1,19 @@
+<!-- A scene with no canvas of its own. Every pin inside resolves against the box a placement gives it. -->
+<scene background="#1C2A36FF" frame-rate="24">
+  <shape id="title" left="16" top="14">
+    <text font-family="PT Serif" font-weight="700" font-size="20">Build 144</text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+  <shape id="state" right="16" top="18">
+    <rect width="12" height="12" corner-radius="6"/>
+    <fill><paint><solid color="#29B765FF"/></paint></fill>
+  </shape>
+  <shape id="fit" left="16" right="16" top="title.bottom 8">
+    <text font-family="PT Serif" font-size="13" line-height="18">Sized by its placement, not by itself.</text>
+    <fill><paint><solid color="#9FB3C8FF"/></paint></fill>
+  </shape>
+  <shape id="bar" left="16" right="16" bottom="14">
+    <rect height="4" corner-radius="2"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+</scene>

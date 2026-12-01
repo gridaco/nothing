@@ -1,0 +1,11 @@
+at base
+  burst/core.center-x == burst/ring.center-x
+  burst/core.center-y == burst/ring.center-y
+  burst/tick.left == burst/core.right + 10
+  burst.left == burst/ring.left
+  burst.right == burst/tick.right
+  burst.width == 150
+  # the group is centered by its box, so the ring sits 5 left of the scene's middle
+  burst.center-x == 320
+  burst/core.center-x == 315
+  burst.center-y == 180

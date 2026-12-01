@@ -1,0 +1,14 @@
+at base
+  l.left == 40
+  l.right == 600
+  l.inline-size == 560
+  m.left == 40
+  m.right == 600
+  r.left == 40
+  r.right == 600
+  m.top == l.bottom + 16
+  narrow.left == 340
+  narrow.right == 600
+  narrow.inline-size == 260
+  mono: l.lines == 1
+  mono: narrow.lines == 3

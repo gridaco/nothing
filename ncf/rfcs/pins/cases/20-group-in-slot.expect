@@ -1,0 +1,13 @@
+at base
+  band.left == 40
+  band.right == 600
+  band.width == 560
+  band/fill.width == 560
+  band/end.right == 588
+  band.bottom == 100
+  fixed.width == 200
+  fixed.center-x == 320
+  fixed.height == 100
+  # centered in the vertical slot from 120 to 360
+  fixed.center-y == 240
+  fixed/box.width == 200

@@ -1,0 +1,11 @@
+at base
+  lead.baseline == 110
+  chip.left == lead.right + 24
+  # the word's baseline is the chip's, and it sits on the lead's
+  chip/word.baseline == 110
+  chip.baseline == 110
+  chip/plate.bottom == chip/word.bottom + 4
+  notes.top == lead.top
+  notes.baseline == notes/first.baseline
+  notes.last-baseline == notes/first.baseline + 22
+  tick.top == notes.last-baseline + 4

@@ -1,0 +1,8 @@
+# Arithmetic metrics at 46 units: Markers 193.2, carry 138, the 82.8, Pins 110.4.
+frame 0: 0/0 origin 267.2 200         # 60 + 193.2 + 14
+frame 7: 0/0 origin 267.2 200         # the first word is rising; the second has not moved
+frame 30: 0/0/0 origin 419.2 200
+frame 30: 0/0/0/0 origin 516 200
+frame 44: 0/0 origin 184.4 200        # the copy is shorter; the run closes up
+frame 44: 0/0/0/0 origin 433.2 200
+frame 60: 0/0 origin 267.2 200

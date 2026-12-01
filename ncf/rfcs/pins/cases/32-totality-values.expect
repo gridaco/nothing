@@ -1,0 +1,23 @@
+at frame 6
+  # halfway through the pivot track the box turns about its middle
+  f.painted-center-x == f.center-x
+  f.painted-center-y == f.center-y
+  a.left == 0
+  a.top == 20
+  b.left == 60
+  c.left == 120
+  c.baseline == 0
+  d.left == 180
+  d.width == 40
+  e.right == 390
+  f.left == 240
+  g.left == 300
+  h.left == 20
+  h.width == 40
+  diag: a: left='1e999': the gap is not a finite number
+  diag: b: left='50%': '50%' is not an id; the track is ignored
+  diag: c: baseline names a baseline of the parent, which has none
+  diag: d: width='auto' is not a finite number; it is read as omitted
+  diag: 'parent' is reserved or is not an id
+  diag: g: the track on 'left' is malformed
+  diag: h: a track on 'width' needs an authored width as its base

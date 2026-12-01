@@ -1,0 +1,236 @@
+# Level 1 conformance cases
+
+These cases give expected observations for implementers of the review draft.
+They cover document structure, sampled values, rendering, and source patches.
+Use a transparent destination for shape samples unless a case supplies a
+backdrop. Sample interiors away from antialiased edges. A diagnostic should
+identify the source owner and the violated rule.
+[Specifications](../spec/README.md) · [SVG rectangle exchange](rectangle.md) · [Canonical specimen](../examples/canonical-draft.nothing)
+
+Start with the [moving-card edit walkthrough](composition-card.md) to exercise
+framing, source time, editable text, independent strokes and group opacity in one shot.
+
+The [attached-drawable cases](attached-drawables/) pair each scene with a
+hand-derived `.expect` file. Positions and angles are in scene coordinates.
+An address such as `0/1` denotes the second drawable under the first scene
+drawable. `0/mask` denotes its mask source. A case can change the frame,
+caller viewport, or one source value before its next observation.
+
+```sh
+cargo build --locked -p ncf-preview
+python3 ncf/conformance/check_attached_drawables.py target/debug/ncf-preview
+```
+
+The runner reads transforms and paint order from the emitted SVG and checks
+reported diagnostics. It also exercises the [four authoring briefs](../rfcs/attached-drawables/authors/).
+Both font requests in these scenes bind to a purpose-built static font. At
+1,000 units per em its advance is 600, its `hhea` ascender is 800, and its
+descender is −200. The face requests OS/2 typographic metrics of 680 and
+−320, and its glyph ink runs from −50 to 600. Those distinct values expose
+which bounds the consumer used. Tests can predict exact positions with the preview's
+ordinary shaping and layout. The [font generator](attached-drawables/make_font.py)
+reproduces the committed face with fontTools.
+
+The [SVG preview probes](check_preview.py) render temporary edits to the
+moving card, [rectangle](rectangle.nothing) and [subtraction](cutout.nothing) through
+the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
+
+### SVG path data
+
+Render the [path syntax example](../examples/path-syntax.nothing) through the preview
+CLI at frames 0, 12, and 24. Replacing the mask's compact commands with
+equivalent absolute commands preserves its pixels. The same replacement
+preserves a trimmed stroke along that contour. The separate elliptical arc
+starts hidden, reaches its crest at frame 12, and reaches its far end at
+frame 24. Changing just the last trim key to 0.25 ends the stroke before the
+crest. An empty path contributes no paint. A bad arc flag, an incomplete
+group after valid commands, or a stray comma requires a diagnostic at the
+path. For an unrelated paint edit, the original `d` bytes survive. [Path contract](../spec/graphics.md#path-data)
+
+### Rounded rectangle edits
+
+In the [four-corner rectangle](../examples/rectangle-corners.nothing), clockwise radii
+are 0, 20, 40, and 10. At frame 0 the right edge limits their common factor
+to 48/60. At frame 24 the bottom edge limits it to 30/50. Frame 48 restores
+both the width and the opening pixels. The [moving card](composition-card.md)
+exercises a different edit by keying just the top-left radius of a mask.
+
+### Host metadata
+
+The [labeled card](../examples/host-labels/README.md) uses two host attributes.
+The SVG probe compares samples with their values present, renamed, or removed
+and checks a misspelling against the host's list.
+
+## Ownership and source edits
+
+| Input or edit                                                                                         | Expected observation                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open and save the canonical specimen without editing, including after a seek.                         | The saved bytes match the input.                                                                                                                                                               |
+| Change the first rectangle's width from 64 to 80 and reopen.                                          | Only that attribute value changes. Its height, shape translation track, fill, and position in scene order survive.                                                                             |
+| Select the subtraction's circular operand and change its `cx` from 48 to 80.                          | The hole moves right. At (48, 160) the original shape is transparent and the edited shape is blue. At (80, 160) the results are reversed. Only that operand's center changes in the source.    |
+| Starting with the original subtraction, set `translate-y="24"` on the circle's operand shape.         | The circle center in parent coordinates becomes (48, 184). The hole moves down within the fixed rectangle. At (48, 160) the enclosing fill is now visible. The circle's own `cy` is still 160. |
+| Add paint to the circular operand, then change the boolean's type from subtraction to intersection.   | Operand paint stays editable in both documents. The intersection paints the circular region using the enclosing fill.                                                                          |
+| Give one shape both a rectangle and an ellipse, or give a single `paint` both a solid and a gradient. | A diagnostic identifies the second geometry or paint value and the owner with excess children.                                                                                                 |
+| Give a shape two fills, then separately try one fill with two paints.                                 | The second fill causes a diagnostic. Both paints inside the single fill participate in document order.                                                                                         |
+| Give a mask two source shapes, or a boolean only one operand.                                         | The mask or boolean is diagnosed for the wrong number of children.                                                                                                                             |
+
+### Reorder or reparent
+
+- **Boolean operands.** In the [canonical specimen](../examples/canonical-draft.nothing)
+  at frame 0, the rectangle minus the circle paints (16, 160) blue and leaves
+  (48, 160) transparent. Swap the two operand shapes and the result is empty
+  because the circle lies entirely inside the rectangle. With `union`,
+  `intersection`, or `exclusion`, each operation produces the same region
+  in either order.
+- **Text operand.** In the [cutout scene](cutout.nothing), the card stays blue inside the enclosed centers of both O glyphs in `BOOK` and the glyph ink is transparent. Change only the text to `INK`. The holes follow the new glyphs, the blue card stays fixed, and the later white line crosses the entire word. Changing operand paint or opacity leaves the holes intact.
+- **Order among cutters.** Restore the rectangle as the first operand of
+  `subtraction` and append a third operand, a circle at (80, 160) with
+  radius 8. Exchange the two circle shapes. In both orders (48, 160) and
+  (80, 160) are clear, and (16, 160) is blue.
+- **Mask membership.** In the [moving card](../examples/composition-card.nothing)
+  at frame 24, move the left group's `mask` from before its `sequence`
+  to after it. The picture is identical. The stripe at (102, 32) is still
+  visible and the progress line outside the group still paints (64, 174)
+  mint. Now move the progress-line shape into the left group. The group's mask
+  ends at y = 88, so (64, 174) becomes transparent whether the new child
+  is placed before or after the mask. The right stripe at (274, 32) stays
+  visible throughout.
+
+### Ungroup a skewed rectangle
+
+Place a square at 45° inside a group scaled (2, 1). Ungroup it, retaining
+the rectangle geometry. A local rotation of about 26.565051°, X-skew of
+−36.869898°, and scale (1.581138830084, 1.264911064067) keep its picture
+fixed. Changing only the skew to zero makes its sides perpendicular again.
+The [preview probe](check_preview.py) compares both authored scenes and
+checks that removing the skew changes the picture.
+
+## Placement timing
+
+At 24 fps, `begin="48f" dur="12f"` and `begin="2s" dur="0.5s"` show
+the same picture on frames 48–59. Change only the authored rate to 30 fps.
+The first placement still occupies frames 48–59. The second occupies
+frames 60–74. At either authored rate, sample on a 60 fps output grid by
+passing `--time n/60s`; the first visible sample is 120 at 24 fps and 96
+at 30 fps for the frame-addressed placement. The start is inclusive and
+the end exclusive. [Placement contract](../spec/sequences.md#sequence)
+
+## Property animation cases
+
+These are expected outcomes for an implementation of the working spec.
+[Property animation](../spec/animation.md) · [Canonical specimen](../examples/canonical-draft.nothing)
+
+| Input                                                                                                                                                                              | Expected outcome                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| Sample the specimen's first shape at 24 fps, at frames 11, 12, 18, 24, then seek back to 18.                                                                                       | Translation values are 0, 40, 70, 100, and 70. The authored translation stays 0.                                  |
+| Set the specimen's animation to `repeatCount="2"` and `fill="remove"`. Sample at frames 24, 42, and 48.                                                                            | Translation is 0 at the repeat boundary, 70 during the second ramp, and the base value 0 at the end.              |
+| Author consecutive keys at frame 12 and time `0.5s` in a 30 fps scene. Change the authored rate to 24 fps.                                                                         | The keys initially resolve to 0.4s and 0.5s. The rate edit produces a diagnostic identifying the coincident keys. |
+| Place a 24 fps child scene at `begin="1s"` and `source-start="0s"` in a 30 fps parent. In the child, animate linearly from 0 at frame 0 to 24 at frame 24. Sample parent frame 31. | Child time is 1/30s. The value is 0.8 between child frames 0 and 1.                                               |
+| Sample the voice placement in the spec at 48 kHz, one sample after parent time 2s and again at 5s.                                                                                 | The first sample uses source time 10s + 1/48000s and gain 1/48000. At 5s the placement contributes silence.       |
+
+## Gradient animation
+
+The canonical specimen's circle has a linear gradient. Its middle stop owns
+an offset track from frame 0 to frame 12. Use that track for the offset case.
+For each other case, start from the same circle with its base values and
+apply only the indicated track over frames 0 to 24 with `fill="freeze"`.
+The cases also apply to a gradient used in a stroke.
+[Paint vocabulary](../spec/graphics.md#paint) · [Property types and exceptions](../spec/animation.md#property-types-and-exceptions)
+
+| Owner                | Property     | Keys (frames 0–24 unless specified)  | Expected outcome                                                                                                                                               |
+| -------------------- | ------------ | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Enclosing `shape`    | `opacity`    | `1` to `0`, linear                   | At frame 12 the composited shape has opacity 0.5. All stops retain their authored colors and offsets.                                                          |
+| Linear `gradient`    | `x2`         | `128` to `160`, linear               | The endpoint is 144 at frame 12. The circle's center and radius retain their base values.                                                                      |
+| Middle `stop`        | `offset`     | `0.4` to `0.65`, linear, frames 0–12 | At frames 0, 6, 12, 24, then 6 again, offsets are 0.4, 0.525, 0.65, 0.65, and 0.525. The outer stops stay at 0 and 1.                                          |
+| First `stop`         | `stop-color` | `#083344FF` to `#67E8F9FF`, hold     | The stop has the first color at frame 12 and the second at frame 24.                                                                                           |
+| First `stop`         | `stop-color` | `#FF000000` to `#0000FFFF`, linear   | At frame 12 straight RGBA is (0.5, 0, 0.5, 0.5). Its contribution on transparent black is (0.25, 0, 0.25, 0.5). The same keys on a solid give the same values. |
+| Enclosing `gradient` | `offset`     | `0` to `0.5`, linear                 | Diagnostic on the animation. Only the stop owns this offset.                                                                                                   |
+
+For the editor patch case, change the middle stop's frame-12 key value from
+`0.65` to `0.70`. Its frame-6 offset becomes 0.55. The source diff should
+contain only the changed key value. The base offset stays 0.4.
+
+## Spatial gradient sampling
+
+Use the unquantized paint value before compositing for these checks.
+[Gradient rules](../spec/graphics.md#paint)
+
+| Input and sample                                                                                                     | Expected observation                                                                                              |
+| -------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| A linear ramp from (0, 0) to (100, 0), with transparent red at 0 and opaque blue at 1. Sample (50, 0).               | Straight RGBA is (0.5, 0, 0.5, 0.5). Its premultiplied contribution on transparent black is (0.25, 0, 0.25, 0.5). |
+| Place opaque red at 0.6 and opaque blue at 0.4, in that order. Sample just before 0.6, exactly at 0.6, and beyond 1. | Red, blue, blue. The blue stop's effective position is 0.6 and its authored offset stays 0.4.                     |
+| Sample a gradient without stops, then insert one opaque green stop at 0.8.                                           | Initially the paint is transparent. With the stop, the paint is opaque green throughout.                          |
+| Evaluate the canonical circle's linear ramp at (104, 24) and the ellipse's radial ramp at (188, 24).                 | Both ramp coordinates are 0.5.                                                                                    |
+| Evaluate the canonical sweep at (256, 32) and the diamond at (40, 89).                                               | The sweep coordinate is 0.25. The diamond coordinate is 0.5.                                                      |
+
+## Paint stacks, strokes and mask coverage
+
+Use the last rectangle in the canonical specimen. Check interior samples away from antialiased edges. [Working contract](../spec/graphics.md#paint) · [Specimen](../examples/canonical-draft.nothing)
+
+| Edit or sample                                                                               | Expected result                                                                                           |
+| -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Sample the center, then reverse the two fill paints.                                         | Initially translucent orange covers opaque blue. After reversal the center is opaque blue.                |
+| Sample the top edge two units inside, at x = 232.                                            | The white inside stroke covers the fill. Both pass the circle mask at this point.                         |
+| Sample (194, 130), inside the rectangle and outside the circle.                              | The mask removes both fill and stroke.                                                                    |
+| Set the rectangle's width to 96.                                                           | The mask's center moves from (232, 152) to (240, 152) with a single width edit.                            |
+| Change the opaque black mask from alpha to luminance, then change its paint to opaque white. | Black hides the shape. White reveals it inside the circle.                                                |
+| Use geometry coverage and change the mask source paint to transparent.                       | Coverage still follows the circle.                                                                        |
+| Set the masked rectangle's opacity to 0.5 and sample it in isolation at (232, 130).          | The overlap of its opaque fill stack and opaque stroke has alpha 0.5. The mask admits both at this point. |
+| Translate that same rectangle 40 units to the right.                                         | Its mask travels with it. The sample originally visible at (232, 130) is now visible at (272, 130).       |
+| Give a horizontal open line an outside-aligned uniform stroke.                               | Its outline extends half the width on each side.                                                          |
+
+For a blend-mode check, use two opaque solid paints with encoded RGB
+channels (1, 0, 0) and (0, 0, 1) in a single fill. Set the upper paint
+to `multiply` and sample inside the fill. The result is black. Change
+only that paint's mode to `screen`. The same sample becomes magenta.
+Both results have alpha 1.
+
+For a luminance check, use a solid green mask source (`#00FF00FF`) with
+shape opacity 0.5 on a group of overlapping opaque rectangles. On a
+transparent canvas, an interior overlap sample has alpha 0.3576. Setting
+the mask type to `alpha` gives 0.5. With opaque mid-gray `#808080FF` and
+source opacity 1, luminance coverage is 128/255.
+
+For an image-fit check, paint a 40 × 40 rectangle with an 80 × 40 image
+using `xMidYMid slice`. Image columns 20 through 59 cover the visible
+rectangle at one local unit per source pixel. A missing file must identify
+the affected image paint in the diagnostic.
+
+## Multiple strokes on one contour
+
+Sample the road polyline in the canonical specimen. At frames 0, 6, and
+12, the dark casing is 12, 14, and 16 units wide. The light center is
+8 units wide throughout and covers the casing along the centerline.
+At frame 12 the second vertex moves from (240, 76) to (240, 88). Both
+strokes and the amber marker follow it. The marker faces halfway between
+the arriving and leaving segments. Seeking back to frame 6 restores the
+earlier bend, stroke width, and marker pose. [Attached drawables](../spec/attached-drawables.md)
+
+Change the casing's frame-12 width key from 16 to 20. The editor patches
+that key value alone. At frame 6 the casing is now 16 units wide. As a
+separate edit, reverse the two stroke elements. The opaque casing now
+covers the light center along the straight portions of the road.
+
+## A linked SVG with no intrinsic aspect ratio
+
+Use this SVG as an image paint on an 80 × 40 rectangle at the origin. Omit
+both root dimensions and the viewBox. An 8 × 8 red square occupies the top
+left, and the blue strip covers the rightmost eight columns.
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg">
+  <rect width="8" height="8" fill="red"/>
+  <rect x="90%" width="10%" height="100%" fill="blue"/>
+</svg>
+```
+
+In Chromium, the sampled SVG and an HTML image displaying the linked file
+at the same size match pixel for pixel. At (3, 3) the pixel is red and at
+(75, 36) it is blue. On a transparent canvas (3, 14) is clear.
+The resvg 0.44.0 CLI misses the red sample for this dimensionless source.
+The automated resvg probes use the [viewBox-based artwork](../examples/linked-artwork/mark.svg)
+to check aspect ratio, cropping, partial alpha and replacement.
+
+## Layer effects
+
+Render [layer filters](../examples/layer-filters.nothing) with the preview CLI. The [raster probes](check_preview.py) exercise rounded geometry shadows, transparent image pixels, repeated and reordered shadow steps, animated blur, and filtering before masking and opacity. The [inner shadows example](../examples/inner-shadows.nothing) checks the geometry inset and the alpha-preserving image operation.

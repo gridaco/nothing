@@ -1,0 +1,18 @@
+at frame 0
+  frame.width == 300
+  frame/min.left == frame.left + 20
+  frame/max.right == frame.right - 20
+  frame/center.center-x == frame.center-x - 30
+  frame/stretch.width == 260
+  frame/scale.left == frame.left + 30
+  frame/scale.width == 150
+at frame 24
+  frame.width == 500
+  frame/min.left == frame.left + 20
+  frame/min.width == 60
+  frame/max.right == frame.right - 20
+  frame/max.width == 60
+  frame/center.center-x == frame.center-x - 30
+  frame/stretch.width == 460
+  frame/scale.left == frame.left + 50
+  frame/scale.width == 250

@@ -1,0 +1,17 @@
+# One author wrote every pin on the geometry element. Each is reported and ignored,
+# so the words stack at the row's origin. Moving the pins to the shapes fixes all of it:
+# see c-sonnet-words-on-shape.
+at frame 6
+  row/w1.left == row/w2.left
+  row/w1.baseline == row/w2.baseline
+  rule.width == 0
+  diag: w1: left belongs on the shape, not on <text>
+  diag: w1: baseline belongs on the shape, not on <text>
+  diag: w2: left belongs on the shape, not on <text>
+  diag: w2: baseline belongs on the shape, not on <text>
+  diag: w3: left belongs on the shape, not on <text>
+  diag: w3: baseline belongs on the shape, not on <text>
+  diag: rule: left belongs on the shape, not on <rect>
+  diag: rule: right belongs on the shape, not on <rect>
+  diag: rule: top belongs on the shape, not on <rect>
+  diag: rule: rect width is omitted and no slot supplies it

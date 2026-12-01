@@ -1,0 +1,23 @@
+at frame 0
+  bar.left == 48
+  bar.right == 1232
+  bar.bottom == 680
+  bar.height == 64
+  bar/bg.left == bar.left
+  bar/bg.right == bar.right
+  bar/bg.height == 64
+  bar/brand.left == bar.left + 24
+  bar/brand.center-y == bar.center-y
+  bar/count.center-x == bar.center-x
+  bar/count.center-y == bar.center-y
+  bar/next.right == bar.right - 24
+  bar/dot.right == bar/next.left - 8
+  bar/dot.center-y == bar/next.center-y
+  bar.painted-top == bar.top + 20
+  bar/next.painted-top == bar/next.top + 20
+at frame 6
+  bar.bottom == 680
+  bar/next.right == bar.right - 24
+  bar.painted-top == bar.top + 10
+at frame 12
+  bar.painted-top == bar.top

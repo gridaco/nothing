@@ -1,0 +1,42 @@
+<!-- Gaps on x come from pins. Each word rises on its own translate-y. Layout never reads a transform,
+     so a word in flight does not push its neighbours and the line stays centered. -->
+<scene width="960" height="240" background="#16130FFF" frame-rate="24">
+  <group id="line" center-x="0">
+    <shape id="w1" translate-y="60" opacity="0">
+      <text y="150" font-family="PT Serif" font-weight="700" font-size="96">MAKE</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="0" value="60" ease="spline" keySplines="0.2 0.8 0.3 1"/>
+        <key frame="12" value="0"/>
+      </animate>
+      <animate attributeName="opacity" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="6" value="1"/>
+      </animate>
+    </shape>
+    <shape id="w2" left="w1.right 24" baseline="w1" translate-y="60" opacity="0">
+      <text font-family="PT Serif" font-weight="400" font-size="40">it</text>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="4" value="60" ease="spline" keySplines="0.2 0.8 0.3 1"/>
+        <key frame="16" value="0"/>
+      </animate>
+      <animate attributeName="opacity" fill="freeze">
+        <key frame="4" value="0" ease="linear"/>
+        <key frame="10" value="1"/>
+      </animate>
+    </shape>
+    <shape id="w3" left="w2.right 24" baseline="w1" translate-y="60" opacity="0">
+      <text font-family="PT Serif" font-weight="700" font-size="96">MOVE</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="8" value="60" ease="spline" keySplines="0.2 0.8 0.3 1"/>
+        <key frame="20" value="0"/>
+      </animate>
+      <animate attributeName="opacity" fill="freeze">
+        <key frame="8" value="0" ease="linear"/>
+        <key frame="14" value="1"/>
+      </animate>
+    </shape>
+  </group>
+</scene>

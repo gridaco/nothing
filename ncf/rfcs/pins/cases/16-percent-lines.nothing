@@ -1,0 +1,23 @@
+<!-- A line can be a share of the reference's extent. The same source keeps its proportions in any viewport. -->
+<scene background="#F4F1EAFF">
+  <shape id="a" center-x="parent.25%" center-y="0">
+    <circle r="12"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+  <shape id="b" center-x="parent.50%" center-y="0">
+    <circle r="12"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+  <shape id="c" center-x="parent.75%" center-y="0">
+    <circle r="12"/>
+    <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+  </shape>
+  <shape id="quarter" left="0" right="parent.25%" bottom="0">
+    <rect height="8"/>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="stem" left="a.50%" top="a.bottom 4">
+    <rect width="2" height="30"/>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+</scene>

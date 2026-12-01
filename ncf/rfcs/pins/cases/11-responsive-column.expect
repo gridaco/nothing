@@ -1,0 +1,24 @@
+viewport 640x360
+at base
+  column.left == 32
+  column.right == 608
+  column.top == 32
+  column/body.inline-size == 576
+  column/body.left == 32
+  column/body.top == column/head.bottom + 12
+  column/rule.top == column/body.bottom + 12
+  column/rule.width == 576
+  column/foot.right == 608
+  column/foot.top == column/rule.bottom + 8
+  column.bottom == column/foot.bottom
+  mono: column/body.lines == 2
+  mono: column/body.height == 38
+viewport 360x640
+at base
+  column.right == 328
+  column/body.inline-size == 296
+  column/rule.top == column/body.bottom + 12
+  column/rule.width == 296
+  column/foot.right == 328
+  mono: column/body.lines == 3
+  mono: column/body.height == 60

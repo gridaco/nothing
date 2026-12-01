@@ -1,0 +1,21 @@
+at time 1/2s
+  wide.left == 24
+  wide.width == 592
+  wide.height == 96
+  wide/bar.width == 560
+  wide/state.right == 600
+  wide/title.left == 40
+  small.width == 180
+  small.top == 144
+  small.bottom == 336
+  small/bar.width == 148
+  small/bar.bottom == 322
+  rest.left == small.right + 24
+  rest.right == 616
+  rest/state.right == 600
+  mono: wide/fit.lines == 1
+  mono: small/fit.lines == 3
+at time 3/2s
+  small.width == 180
+  rest.left == small.right + 24
+  rest/bar.width == 356

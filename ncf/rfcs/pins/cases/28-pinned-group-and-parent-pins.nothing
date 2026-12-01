@@ -1,0 +1,30 @@
+<!-- `parent` is always the nearest box that has a size. Pinning a group that has no size does not
+     change that for its children. The clock and the safe line stay on the canvas, the group's
+     pin has nothing to move, and that is reported. The badge is carried: it is pinned to nothing
+     but its own coordinates, so the second group's pins move it, while its rule stays on the canvas. -->
+<scene width="640" height="360" background="#14202BFF">
+  <group id="hud" top="10">
+    <shape id="clock" right="24" top="24">
+      <text text-anchor="end" font-family="PT Serif" font-size="20">00:12</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <shape id="safe" left="24" right="24" bottom="24">
+      <rect height="2"/>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+  </group>
+  <group id="tag" left="24" top="80">
+    <shape id="badge">
+      <rect width="96" height="28" corner-radius="14"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape id="word" center-x="badge" center-y="badge">
+      <text font-family="PT Serif" font-weight="700" font-size="16">LIVE</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <shape id="rule" left="24" right="24" top="parent.50%">
+      <rect height="2"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

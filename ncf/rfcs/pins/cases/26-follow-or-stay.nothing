@@ -1,0 +1,39 @@
+<!-- The property that carries a motion decides who feels it. A keyed pin or a keyed coordinate moves
+     the box, and the label pinned to it follows. A keyed translate moves the picture only, and the label stays. -->
+<scene width="640" height="240" background="#F4F1EAFF" frame-rate="24">
+  <shape id="a" left="80" top="50">
+    <circle r="16"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    <animate attributeName="left" fill="freeze">
+      <key frame="0" value="80" ease="linear"/>
+      <key frame="24" value="400"/>
+    </animate>
+  </shape>
+  <shape id="a_label" left="a.right 12" center-y="a">
+    <text font-family="PT Serif" font-size="18">follows</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="c">
+    <circle cx="96" cy="116" r="16"><animate attributeName="cx" fill="freeze">
+      <key frame="0" value="96" ease="linear"/>
+      <key frame="24" value="416"/>
+    </animate></circle>
+    <fill><paint><solid color="#29B765FF"/></paint></fill>
+  </shape>
+  <shape id="c_label" left="c.right 12" center-y="c">
+    <text font-family="PT Serif" font-size="18">follows</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <shape id="b" left="80" top="150">
+    <circle r="16"/>
+    <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="24" value="320"/>
+    </animate>
+  </shape>
+  <shape id="b_label" left="b.right 12" center-y="b">
+    <text font-family="PT Serif" font-size="18">stays</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+</scene>

@@ -1,0 +1,45 @@
+<!-- The brief's example: words in a run, gaps that follow the copy, and a stagger on y.
+     Each word is attached to the end of the word before it: u="1", and no v, so it shares the baseline.
+     The stagger keys the text's own y and the paint's alpha. Neither is inherited by the next word.
+     A key on the shape's translate-y, opacity or scale would carry every later word with it. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="60" translate-y="200">
+    <text y="36" font-family="PT Serif" font-size="46" font-weight="700">Markers<animate attributeName="y" fill="freeze">
+        <key frame="0" value="36" ease="spline" keySplines="0.2 0.8 0.2 1"/>
+        <key frame="14" value="0"/>
+      </animate><animate attributeName="value" fill="freeze">
+        <key frame="44" value="Pins" ease="hold"/>
+        <key frame="60" value="Markers"/>
+      </animate></text>
+    <fill><paint><solid color="#FFC23D00">
+      <animate attributeName="color" fill="freeze"><key frame="0" value="#FFC23D00" ease="linear"/><key frame="10" value="#FFC23DFF"/></animate>
+    </solid></paint></fill>
+    <shape u="1" translate-x="14">
+      <text y="36" font-family="PT Serif" font-size="46">carry<animate attributeName="y" fill="freeze">
+          <key frame="5" value="36" ease="spline" keySplines="0.2 0.8 0.2 1"/>
+          <key frame="19" value="0"/>
+        </animate></text>
+      <fill><paint><solid color="#F4F4F500">
+        <animate attributeName="color" fill="freeze"><key frame="5" value="#F4F4F500" ease="linear"/><key frame="15" value="#F4F4F5FF"/></animate>
+      </solid></paint></fill>
+      <shape u="1" translate-x="14">
+        <text y="36" font-family="PT Serif" font-size="46">the<animate attributeName="y" fill="freeze">
+            <key frame="10" value="36" ease="spline" keySplines="0.2 0.8 0.2 1"/>
+            <key frame="24" value="0"/>
+          </animate></text>
+        <fill><paint><solid color="#F4F4F500">
+          <animate attributeName="color" fill="freeze"><key frame="10" value="#F4F4F500" ease="linear"/><key frame="20" value="#F4F4F5FF"/></animate>
+        </solid></paint></fill>
+        <shape u="1" translate-x="14">
+          <text y="36" font-family="PT Serif" font-size="46">line<animate attributeName="y" fill="freeze">
+              <key frame="15" value="36" ease="spline" keySplines="0.2 0.8 0.2 1"/>
+              <key frame="29" value="0"/>
+            </animate></text>
+          <fill><paint><solid color="#F4F4F500">
+            <animate attributeName="color" fill="freeze"><key frame="15" value="#F4F4F500" ease="linear"/><key frame="25" value="#F4F4F5FF"/></animate>
+          </solid></paint></fill>
+        </shape>
+      </shape>
+    </shape>
+  </shape>
+</scene>

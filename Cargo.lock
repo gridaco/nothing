@@ -232,6 +232,9 @@ name = "arrayvec"
 version = "0.7.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7c02d123df017efcdfbd739ef81735b36c5ba83ec3c59c80a9d7ecc718f92e50"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "as-raw-xcb-connection"
@@ -3015,6 +3018,7 @@ checksum = "ce9729cc38c18d86123ab736fd2e7151763ba226ac2490ec092d1dd148825e32"
 dependencies = [
  "arrayvec",
  "euclid",
+ "serde",
  "smallvec",
 ]
 
@@ -3109,6 +3113,17 @@ name = "linebender_resource_handle"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d4a5ff6bcca6c4867b1c4fd4ef63e4db7436ef363e0ad7531d1558856bae64f4"
+
+[[package]]
+name = "linesweeper"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "adc21d1be43970d5ab6672e2286dfb17decf345dcef6d198abc9bfeb98bced2d"
+dependencies = [
+ "arrayvec",
+ "kurbo 0.12.0",
+ "polycool",
+]
 
 [[package]]
 name = "linux-raw-sys"
@@ -3371,6 +3386,25 @@ dependencies = [
  "schannel",
  "security-framework",
  "security-framework-sys",
+ "tempfile",
+]
+
+[[package]]
+name = "ncf-preview"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "clap",
+ "icu_segmenter",
+ "kurbo 0.12.0",
+ "linesweeper",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "png",
+ "roxmltree",
+ "rustybuzz",
+ "svgtypes",
  "tempfile",
 ]
 
@@ -5196,6 +5230,9 @@ name = "smallvec"
 version = "1.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "67b1b7a3b5fe4f1376887184045fcf45c69e92af734b7aaddc05fb777b6fbd03"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "smithay-client-toolkit"

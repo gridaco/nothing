@@ -1,0 +1,28 @@
+<!-- A group offers the baselines of the text inside it: the highest first baseline and the lowest
+     last one. A chip made of a plate and a word can therefore sit on a sentence's baseline. -->
+<scene width="640" height="200" background="#F4F1EAFF">
+  <shape id="lead" left="40" baseline="110">
+    <text font-family="PT Serif" font-size="40">Status</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <group id="chip" left="lead.right 24" baseline="lead">
+    <shape id="plate" left="word -12" right="word -12" top="word -4" bottom="word -4">
+      <rect corner-radius="8"/>
+      <fill><paint><solid color="#29B765FF"/></paint></fill>
+    </shape>
+    <shape id="word">
+      <text font-family="PT Serif" font-weight="700" font-size="24">READY</text>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+  </group>
+  <group id="notes" left="chip.right 32" top="lead">
+    <shape id="first">
+      <text font-family="PT Serif" font-size="16" line-height="22">two lines of&#xA;smaller copy</text>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+  </group>
+  <shape id="tick" left="notes" top="notes.last-baseline 4">
+    <rect width="24" height="2"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+</scene>

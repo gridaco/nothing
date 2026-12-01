@@ -1,0 +1,64 @@
+<!-- More wrong input. None of it stops the resolver, and none of it produces a number that is not finite. -->
+<scene width="400" height="240" background="#F4F1EAFF" frame-rate="24">
+  <!-- A gap that is not finite. -->
+  <shape id="a" left="1e999" top="20">
+    <rect width="40" height="40"/>
+    <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+  </shape>
+  <!-- A key that is not a pin: the track is ignored and the base stands. -->
+  <shape id="b" left="60" top="20">
+    <rect width="40" height="40"/>
+    <fill><paint><solid color="#29B765FF"/></paint></fill>
+    <animate attributeName="left" fill="freeze">
+      <key frame="0" value="60" ease="linear"/>
+      <key frame="10" value="50%"/>
+    </animate>
+  </shape>
+  <!-- The parent has no baseline to name. -->
+  <shape id="c" left="120" baseline="parent.baseline">
+    <text font-family="PT Serif" font-size="20">c</text>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+  </shape>
+  <!-- A size that is not a number is read as omitted, so the group hugs its child. -->
+  <group id="d" width="auto" left="180" top="20">
+    <shape id="in">
+      <rect width="40" height="40"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </group>
+  <!-- `parent` is reserved, so no pin can name this sibling. The pin below reads the scene's right edge. -->
+  <shape id="parent" top="100">
+    <rect x="20" width="40" height="40"/>
+    <fill><paint><solid color="#B7A3FFFF"/></paint></fill>
+  </shape>
+  <shape id="e" right="parent.right 10" top="100">
+    <rect width="40" height="40"/>
+    <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+  </shape>
+  <!-- A pivot keyed between two shares of the box. -->
+  <shape id="f" left="240" top="20" pivot-x="0%" pivot-y="50%" rotate="90">
+    <rect width="40" height="20"/>
+    <fill><paint><solid color="#16130FFF"/></paint></fill>
+    <animate attributeName="pivot-x" fill="freeze">
+      <key frame="0" value="0%" ease="linear"/>
+      <key frame="12" value="100%"/>
+    </animate>
+  </shape>
+  <!-- A track cannot give a size to something that states none: whether a size is stated is structure. -->
+  <group id="h" left="20" top="170">
+    <animate attributeName="width" fill="freeze">
+      <key frame="0" value="100" ease="linear"/>
+      <key frame="12" value="300"/>
+    </animate>
+    <shape id="in">
+      <rect width="40" height="40"/>
+      <fill><paint><solid color="#29B765FF"/></paint></fill>
+    </shape>
+  </group>
+  <!-- A track with one key. -->
+  <shape id="g" left="300" top="100">
+    <rect width="40" height="40"/>
+    <fill><paint><solid color="#3D9DFFFF"/></paint></fill>
+    <animate attributeName="left"><key frame="0" value="10"/></animate>
+  </shape>
+</scene>

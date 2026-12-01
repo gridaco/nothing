@@ -1,0 +1,57 @@
+
+<!-- The Level 1 draft's moving card (ncf/examples/composition-card.nothing), restated with pins.
+     The original places its windows with translate and its mask, caption and pivot with canvas
+     coordinates. Its own walkthrough ends: "Automatic fitting ... would require an additional
+     layout rule." Here the canvas is the caller's, and the same file is checked at 320 and at 400 wide. -->
+<scene background="#F4F1EAFF" frame-rate="24">
+  <group id="card" left="0" right="0" top="0" bottom="0" pivot-x="50%" pivot-y="50%">
+    <group id="first" left="16" top="16" width="128" height="72">
+      <mask type="geometry">
+        <shape left="0" right="0" top="0" bottom="0">
+          <rect corner-radius="8"/>
+        </shape>
+      </mask>
+      <sequence id="pic" href="parts/card-picture.nothing" begin="0s" dur="3s" source-start="0s"/>
+    </group>
+    <group id="second" right="16" top="16" width="128" height="72">
+      <mask type="geometry">
+        <shape left="0" right="0" top="0" bottom="0">
+          <rect/>
+        </shape>
+      </mask>
+      <sequence id="pic" href="parts/card-picture.nothing" begin="0s" dur="3s" source-start="1s">
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="24" value="-12"/>
+        </animate>
+      </sequence>
+    </group>
+    <shape id="caption" left="16" right="16" baseline="128">
+      <text text-anchor="middle" font-family="PT Serif" font-size="24" line-height="30">Status <span font-weight="700">READY<animate attributeName="value" fill="freeze">
+          <key frame="0" value="READY" ease="hold"/>
+          <key frame="24" value="WAIT"/>
+        </animate></span>.</text>
+      <fill><paint><solid color="#182C38FF"/></paint></fill>
+    </shape>
+    <shape id="progress" left="16" bottom="26" pivot-y="100%">
+      <polyline points="0,40 80,40 80,0"/>
+      <stroke stroke-width="10"><paint><solid color="#687882FF"/></paint></stroke>
+      <animate attributeName="skew-x" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="48" value="-45"/>
+      </animate>
+    </shape>
+    <animate attributeName="scale-x" fill="freeze">
+      <key frame="48" value="1" ease="linear"/>
+      <key frame="72" value="0.8"/>
+    </animate>
+    <animate attributeName="scale-y" fill="freeze">
+      <key frame="48" value="1" ease="linear"/>
+      <key frame="72" value="0.8"/>
+    </animate>
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="48" value="1" ease="linear"/>
+      <key frame="72" value="0"/>
+    </animate>
+  </group>
+</scene>

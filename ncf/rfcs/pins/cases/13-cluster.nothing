@@ -1,0 +1,18 @@
+<!-- A pinned group without a size is placed as one, by the box of the children it carries.
+     Its children pin to each other. None of them pins to the parent. -->
+<scene width="640" height="360" background="#F4F1EAFF">
+  <group id="burst" center-x="0" center-y="0">
+    <shape id="ring">
+      <circle r="70"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape id="core" center-x="ring" center-y="ring">
+      <circle r="40"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape id="tick" left="core.right 10" center-y="core">
+      <rect width="30" height="4"/>
+      <fill><paint><solid color="#16130FFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

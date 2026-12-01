@@ -1,0 +1,127 @@
+# .nothing
+
+**[Read the Level 1 specification](spec/README.md)** for the first review draft, or start with the [compact authoring guide](llms.txt).
+
+To see an authored frame, run the [Rust SVG preview CLI](tools/ncf-preview/README.md).
+It samples a scene at an explicit time and emits a standalone SVG. The
+[moving card](examples/composition-card.nothing) exercises editable text,
+mask ownership, source timing and group opacity in one preview. In the [animated route](conformance/attached-drawables/02-markers.nothing), each marker stays on its authored vertex as the line changes shape. [Attached drawables](spec/attached-drawables.md)
+
+`.nothing` (dot-nothing) is the canonical text scene format for the Nothing
+graphics engine. Internally, NCF stands for Nothing Canonical Format.
+The format aims to serve 2D animation and video production in the way
+OpenUSD serves 3D scene description. Authors should be able to animate a
+scene and apply the same shader to any primitive.
+
+Level 1 represents visual instructions with styles and component instances
+already flattened into editable elements. Agents can patch those elements
+directly in text, and designers can reach the same properties through a
+visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides this review draft.
+
+**Source-preserving round-trip editing** is a primary design goal. Authors
+can work directly in the text or through a visual editor. The editor should
+trace a selected property back to its original source and patch it in place.
+Opening and saving a file without edits should preserve every byte. Dragging
+a rectangle's right edge should change only the `width` value on its
+`<rect>` line. Reopening the saved file should reproduce the edited width.
+
+**Authoring intent lives physically beside the property it describes.**
+This is why the format favors flat, explicit syntax. A gradient stop carries
+its base offset on `<stop>` and its offset animation directly inside that same
+`<stop>`. Dragging the stop at an existing key changes that key's value.
+We will review the draft for constructs that make it difficult to
+locate an authored value or that force a local edit to rewrite unrelated text.
+
+The text exposes the visual intermediate representation directly. A shape owns
+one geometry, an optional fill, and any number of strokes. Each fill or stroke can contain multiple paints
+in drawing order. [Paint and mask semantics](spec/graphics.md#paint)
+
+**Authoring is non-destructive.** A shape owns its geometry
+and paint. An artist can turn a rectangle into an ellipse by changing the
+geometry of the same shape. To add a gradient, the artist authors it directly
+inside the fill or stroke that uses it. Its stops stay editable on that shape.
+Boolean geometry also retains its operands. An artist can move a circular
+cutout by editing the circle inside the subtraction. Nesting also identifies
+what a mask affects. A group owns its mask, so an editor can reorder the
+group's layers and keep the same mask on the group. [Boolean geometry](spec/graphics.md#boolean-geometry) · [Mask ownership](spec/spatial.md#compositing-and-coverage)
+
+This ownership matters in animation and video production. A shot can keep
+following the same shape as its geometry changes, and a color edit can stay
+local to that shot's artwork. Managing shared design-system styles belongs
+at a higher layer.
+
+For video production, the working draft uses `sequence` to place footage, audio,
+and editable graphics on a shared timeline. A shot can itself be placed inside another
+scene as a compound clip. Author cuts in scene frames or exact seconds and source in-points in exact seconds. Sampling the parent at an explicit time determines
+the local time for each nested composition, its animations, and its sound.
+[Audio, video, and nested sequences](spec/sequences.md)
+
+Appearance, geometry, and sound properties are animatable by default.
+The property type determines how its values change between keys. Authors can place
+keys on frames at the scene's declared rate or at exact instants in seconds.
+Picture and audio use the same interpolation rules, so an audio fade can be
+sampled between picture frames. [Property animation](spec/animation.md)
+
+Review each primitive against the animation model. Identify which element
+owns each property, what a key can store, and what value a sample between
+keys should produce. Test an edit to the primitive itself as well as a
+change to its enclosing shape. [Gradient animation cases](conformance/README.md#gradient-animation)
+
+**Common image effects have editable owners.** A drawable can run blur, drop shadows and inner shadows in sequence. A rectangle can draw independent outer and inset shadows from its geometry. [Effects contract](spec/filters.md) · [Runnable example](examples/layer-filters.nothing)
+
+Other production techniques
+give us cases to test. An editor might offer a typewriter preset, while the
+document records the editable text, the affected units, and how their
+properties change over time. A new core operation should have a meaning
+that can be specified independently of any particular effect.
+
+The first milestone is conversion in both directions between SVG and `.nothing`,
+starting with a [fixed-viewport rectangle and its expected edit](conformance/rectangle.md). Variants share an element when their
+structure, meaning, and rules agree and the shared form is practical to edit.
+For example, every gradient uses `<gradient>`, with its geometry selected by
+`type`. Within that structure, the format uses SVG spellings wherever the
+semantics match. In the long term, the format aims to represent any SVG
+document and to support 3D scenes. [Working draft](spec/README.md)
+
+Paths use the same `d` command strings as SVG 2, including compact syntax, relative commands, and elliptical arcs. [Path contract](spec/graphics.md#path-data) · [Runnable example](examples/path-syntax.nothing)
+
+The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
+to the draft and tracks property-level gaps and round-trip losses.
+
+**The format describes the shot an editor consumes.** An editor can derive
+caption timing from speech or offer a pan preset. The saved document carries
+the copy, span keys, source timing, transforms, and coverage needed to
+reproduce the authored shot at any requested instant. Prepared footage is
+a valid source when the artist's edit concerns its placement.
+
+The [linked artwork example](examples/linked-artwork/scene.nothing) uses one external SVG for a moving picture and an alpha mask. Both placements use ordinary image paint.
+
+The [moving card](examples/composition-card.nothing) is the review example. Its shared picture source has an animated scene background that follows its viewport. Its left aperture rounds one corner while three others retain their shared radius.
+Slip one panel by six frames, replace a word in the caption, or reveal one
+of two strokes. Then scale and fade them together. Each edit has a distinct
+source owner and an [expected result](conformance/composition-card.md).
+The next open design questions include layout-derived text choreography and
+portable host-defined effects. [Milestone checklist](TODO.md#planned-milestones)
+
+## File names
+
+`.nothing` names the Level 1 text form. Naming for binary and packaged forms
+is deferred. The earlier `.n0.xml` dialect has its own tools and fixtures.
+[Migration and fixture provenance](docs/n0-xml-migration.md)
+
+## Layout
+
+| Directory                               | Contents                                             |
+| --------------------------------------- | ---------------------------------------------------- |
+| [`spec/`](spec/README.md)               | Format specifications and draft contracts            |
+| [`docs/`](docs/README.md)               | Design rationale and supporting documentation        |
+| [`rfcs/`](rfcs/README.md)               | Idea-stage proposals for discussion                  |
+| [`conformance/`](conformance/README.md) | Tests of observable format behavior                  |
+| [`fixtures/`](fixtures/README.md)       | Shared inputs and expected outputs used by the tests |
+| [`examples/`](examples/README.md)       | Sample documents for readers and authors             |
+
+## Start here
+
+- Contributor workflow and repository instructions. [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md)
+- Compact authoring guide, deferred expanded reference, and readiness evidence. [llms.txt](llms.txt) · [llms-full.txt](llms-full.txt) · [AGENT_READINESS.md](AGENT_READINESS.md)
+- Issue tracking, change history, and release procedures. [ISSUES.md](ISSUES.md) · [CHANGELOG.md](CHANGELOG.md) · [RELEASING.md](RELEASING.md)

@@ -1,0 +1,79 @@
+<!-- Everything that is reported. A reported locator is not used: the drawable stays at its parent's origin.
+     A value outside an open contour is reported and the nearest end is used. -->
+<scene frame-rate="24" width="640" height="360" background="#101216FF">
+  <shape translate-x="40" translate-y="60">
+    <polyline points="0,0 100,0 100,80"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape vertex="1" u="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape along="1.5">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape vertex="7">
+      <circle r="8"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape u="wide" v="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape along="1e999">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape along="0.5" orient="reverse">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="240" translate-y="60">
+    <rect width="100" height="80"/>
+    <fill><paint><solid color="#1E2430FF"/></paint></fill>
+    <shape vertex="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape u="1" v="1" orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+    <shape orient="auto">
+      <polygon points="-6,-5 8,0 -6,5"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="440" translate-y="100">
+    <text x="0" y="0" font-family="PT Serif" font-size="40">word</text>
+    <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
+    <shape along="0.5">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="40" translate-y="220">
+    <path d="M 0 0 L 60 0 M 100 40 L 160 40"/>
+    <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
+    <shape along="0.5">
+      <circle r="5"/>
+      <fill><paint><solid color="#FF5A36FF"/></paint></fill>
+    </shape>
+    <shape u="1" v="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="300" translate-y="220">
+    <boolean type="union">
+      <shape><rect width="60" height="60"/></shape>
+      <shape u="1" translate-x="30" translate-y="30"><rect width="60" height="60"/></shape>
+    </boolean>
+    <fill><paint><solid color="#1E2430FF"/></paint></fill>
+    <shape u="1" v="1">
+      <circle r="5"/>
+      <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

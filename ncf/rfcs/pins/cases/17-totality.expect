@@ -1,0 +1,21 @@
+at base
+  a.left == 0
+  b.left == 60
+  c.left == 0
+  c.top == 100
+  d.left == 100
+  e.left == 200
+  f.left == 300
+  f.width == 0
+  g.left == 320
+  h.left == 0
+  h.top == 150
+  g.top == 20
+  diag: a: left is part of a cycle
+  diag: b: left is part of a cycle
+  diag: 'ghost', which is not a sibling
+  diag: cannot use the other axis's line
+  diag: center-x is ignored because left already places this axis
+  diag: rect width is omitted and no slot supplies it
+  diag: expected '[reference] [gap]'
+  diag: left belongs on the shape, not on <rect>

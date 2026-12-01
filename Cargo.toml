@@ -19,6 +19,7 @@ members = [
   "crates/rframe",
   "crates/textlayout",
   "crates/websem",
+  "ncf/tools/ncf-preview",
 ]
 
 # Inherited only by crates that opt in via `.workspace = true` (currently n0).

@@ -1,0 +1,22 @@
+diag: 3/0: the point is not finite
+diag: polyline points has a number that is not finite
+diag: path data is malformed
+diag: 6/0: along needs a host with one contour
+diag: 7/operand0: drawables inside an operand are not drawn
+frame 0: 0/0 origin 240 100
+frame 10: 0/0 origin 140 40           # the polyline now has two points: the nearest end
+frame 10: diag 0/0: vertex is outside the open contour
+frame 0: 1/0 origin 320 60            # a host of one point: every locator gives that point
+frame 0: 1/1 origin 320 60
+frame 0: 1/1 angle 0                  # with no direction to face
+frame 0: 1/2 origin 320 60
+frame 0: 2/0 origin 400 60            # two points in one place: a contour with no length
+frame 0: 2/0 angle 0
+frame 0: 3/0 origin 40 160            # the whole locator is dropped, v included
+frame 0: 4/0 origin 200 160           # the point list draws nothing: the origin
+frame 0: 5/0 origin 300 160           # the path is rejected as a whole
+frame 0: 6/0 origin 400 160           # a command after Z starts a second subpath
+frame 0: 6/1 origin 480 240           # bounds still cover both
+frame 0: 7/0 origin 100 300           # the union is 60 wide: the circle inside the operand added nothing
+frame 0: 8/0 origin 200 310           # a rectangle with no width keeps its bounds
+frame 0: 8/1 origin 200 285           # and its contour: a quarter of 100 is 25 down the right edge

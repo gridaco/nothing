@@ -1,0 +1,29 @@
+diag: 7/0: along is outside the open contour
+frame 0: 0/0 origin 40 40             # a rectangle starts at its top-left corner and runs clockwise
+frame 0: 0/0 angle 0                  # along faces the way the contour leaves the point: along the top
+frame 0: 0/1 origin 90 40
+frame 0: 0/1 angle 0
+frame 0: 0/2 origin 140 40
+frame 0: 0/2 angle 90                 # on the corner, already facing down the right edge
+frame 0: 0/3 origin 140 100
+frame 0: 0/3 angle 180
+frame 0: 0/4 origin 120 40            # 1.25 is a quarter of the second lap
+frame 0: 0/5 origin 140 100           # -0.5 counts back half a lap
+frame 0: 1/0 origin 220 40            # a rounded rectangle starts after its top-left arc
+frame 0: 1/1 origin 250 40
+frame 0: 2/0 origin 440 80            # a circle starts at its rightmost point
+frame 0: 2/0 angle 90                 # and runs clockwise: down the screen first
+frame 0: 2/1 origin 400 120
+frame 0: 2/1 angle 180
+frame 0: 2/2 origin 360 80
+frame 0: 2/2 angle -90
+frame 0: 3/0 origin 600 80
+frame 0: 3/1 origin 480 80
+frame 0: 4/0 origin 70 200
+frame 0: 4/0 angle 53.130
+frame 0: 5/0 origin 160 220           # a polygon includes its return to the first point
+frame 0: 5/0 angle -90
+frame 0: 5/1 origin 160 190
+frame 0: 5/1 angle -90
+frame 0: 6/0 origin 364 208           # a closed path includes its closing stretch
+frame 0: 7/0 origin 440 160           # a path that returns to its start without Z is open: the end is used
