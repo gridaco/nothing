@@ -200,7 +200,7 @@ impl Host {
                 Placement::checked(Point::new(x, y), degrees, false)
             }
             Outline::Directed(directed) => {
-                let contour = directed.as_ref().map_err(|_| NONFINITE)?;
+                let contour = directed.as_ref().map_err(|reason| *reason)?;
                 let (share, clamped) = normalize(value, 1.0, contour.closed);
                 contour.at(share * contour.measure.length, false, clamped)
             }
@@ -215,7 +215,7 @@ impl Host {
             Outline::Empty => return Ok(Placement::default()),
             Outline::Unavailable => return Err("vertex needs a host with one contour"),
             Outline::Rounded(_) => return Err("the host has no vertices"),
-            Outline::Directed(directed) => directed.as_ref().map_err(|_| NONFINITE)?,
+            Outline::Directed(directed) => directed.as_ref().map_err(|reason| *reason)?,
         };
         if contour.vertices.is_empty() {
             return Err("the host has no vertices");
@@ -496,6 +496,14 @@ mod tests {
         assert_eq!(line.uv(Some(0.5), None).unwrap().point, Point::ORIGIN);
         assert_eq!(line.uv(Some(1.), None).unwrap().point.x, 1e308);
         assert!(matches!(line.uv(Some(2.), None), Err(NONFINITE)));
+        // The one-unit last stretch cannot occupy a distinct distance after
+        // 1e20 units. Its bounds still resolve independently.
+        let mixed = path_host("M0 0 H1e20 V1");
+        assert!(matches!(
+            mixed.along(1.),
+            Err("contour stretches exceed preview precision")
+        ));
+        assert_eq!(mixed.uv(None, Some(1.)).unwrap().point.y, 1.);
     }
 
     #[test]

@@ -132,6 +132,9 @@ impl MeasuredContour {
             };
             let length = measure.arclen(accuracy);
             if length > 0.0 {
+                if offset + length == offset {
+                    return Err("contour stretches exceed preview precision");
+                }
                 segments.push(MeasuredSegment {
                     element,
                     offset,

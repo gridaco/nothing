@@ -70,7 +70,7 @@ geometries, sweep and diamond gradients, and crossing boolean contours are outsi
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.n0a)
 currently reports its sweep gradient. Migration examples use earlier dialects.
 
-An unsupported sampled operation reports its source file and XML location.
+The preview reports a contour whose successive arc lengths exceed its numeric precision. Its host bounds can still place a drawable with `u` and `v`. An unsupported sampled operation reports its source file and XML location.
 The CLI finishes sampling before replacing an output file. The exported
 SVG contains one visual sample. The [Level 1 specification](../../spec/README.md)
 defines the editable source.
