@@ -5,6 +5,7 @@ use kurbo::BezPath;
 use roxmltree::Node;
 use std::fmt::Write;
 
+pub(crate) mod attachment;
 mod boolean;
 mod box_shadow;
 pub(crate) mod path;
@@ -21,15 +22,10 @@ fn elements<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
         .filter(|child| child.is_element() && child.tag_name().name() != "animate")
 }
 
-fn geometry<'a, 'i>(shape: Node<'a, 'i>) -> Node<'a, 'i> {
+pub(crate) fn geometry<'a, 'i>(shape: Node<'a, 'i>) -> Node<'a, 'i> {
     // Document validation checks the cardinality before lowering.
     elements(shape)
-        .find(|n| {
-            !matches!(
-                n.tag_name().name(),
-                "fill" | "stroke" | "mask" | "filter" | "box-shadow"
-            )
-        })
+        .find(|n| crate::schema::GEOMETRIES.contains(&crate::tag(*n)))
         .unwrap()
 }
 
@@ -71,10 +67,7 @@ pub(crate) fn color_css(c: [f64; 4]) -> String {
 
 fn solid_stack(ctx: &Context, owner: Node) -> Result<[f64; 4]> {
     let mut dst = [0.0; 4];
-    for (index, paint) in elements(owner)
-        .filter(|n| n.has_tag_name("paint"))
-        .enumerate()
-    {
+    for paint in elements(owner).filter(|n| n.has_tag_name("paint")) {
         let source = elements(paint)
             .next()
             .ok_or_else(|| ctx.error(paint, "paint needs a value"))?;
@@ -83,12 +76,6 @@ fn solid_stack(ctx: &Context, owner: Node) -> Result<[f64; 4]> {
         }
         let src = ctx.color(source, "color")?;
         let mode = value(ctx, paint, "blend-mode", "normal")?;
-        if index == 0 && mode != "normal" {
-            return Err(ctx.error(
-                paint,
-                "preview only supports normal blending onto the preceding drawing operation",
-            ));
-        }
         let alpha = src[3] + dst[3] * (1.0 - src[3]);
         for c in 0..3 {
             let blend = match mode.as_str() {
@@ -106,16 +93,30 @@ fn solid_stack(ctx: &Context, owner: Node) -> Result<[f64; 4]> {
     Ok(dst)
 }
 
+// Paint coverage is applied once. The bottom paint supplies the mode of the
+// assembled stack against earlier operations inside the drawable's isolation.
+fn stack_blend(ctx: &Context, owner: Node) -> Result<String> {
+    let bottom = elements(owner).find(|n| n.has_tag_name("paint")).unwrap();
+    let mode = value(ctx, bottom, "blend-mode", "normal")?;
+    match mode.as_str() {
+        "normal" => Ok(String::new()),
+        "multiply" | "screen" => Ok(format!(r#" style="mix-blend-mode:{mode}""#)),
+        _ => Err(ctx.error(bottom, "unknown paint blend mode")),
+    }
+}
+
 pub(crate) fn fill(ctx: &mut Context, node: Node) -> Result<String> {
     let color = solid_stack(ctx, node)?;
+    let blend = stack_blend(ctx, node)?;
     Ok(format!(
-        "fill=\"{}\" fill-opacity=\"{}\"",
+        "fill=\"{}\" fill-opacity=\"{}\"{blend}",
         color_css(color),
         color[3]
     ))
 }
 
 fn paint(ctx: &mut Context, owner: Node, defs: &mut String, channel: &str) -> Result<String> {
+    let blend = stack_blend(ctx, owner)?;
     let paints: Vec<_> = elements(owner)
         .filter(|n| n.has_tag_name("paint"))
         .collect();
@@ -124,9 +125,6 @@ fn paint(ctx: &mut Context, owner: Node, defs: &mut String, channel: &str) -> Re
             .next()
             .ok_or_else(|| ctx.error(*entry, "paint needs a value"))?;
         if source.has_tag_name("gradient") {
-            if value(ctx, *entry, "blend-mode", "normal")? != "normal" {
-                return Err(ctx.error(*entry, "preview requires normal blending for a gradient"));
-            }
             let id = ctx.id();
             let kind = value(ctx, source, "type", "")?;
             let tag = match kind.as_str() {
@@ -177,12 +175,12 @@ fn paint(ctx: &mut Context, owner: Node, defs: &mut String, channel: &str) -> Re
                 .unwrap();
             }
             write!(defs, "</{tag}>").unwrap();
-            return Ok(format!("{channel}=\"url(#{id})\""));
+            return Ok(format!("{channel}=\"url(#{id})\"{blend}"));
         }
     }
     let c = solid_stack(ctx, owner)?;
     Ok(format!(
-        "{channel}=\"{}\" {channel}-opacity=\"{}\"",
+        "{channel}=\"{}\" {channel}-opacity=\"{}\"{blend}",
         color_css(c),
         c[3]
     ))
@@ -270,8 +268,8 @@ impl Contour {
         }
     }
     fn rectangle(ctx: &Context, node: Node) -> Result<Self> {
-        let x = ctx.required(node, "x")?;
-        let y = ctx.required(node, "y")?;
+        let x = ctx.scalar(node, "x", 0.0)?;
+        let y = ctx.scalar(node, "y", 0.0)?;
         let width = nonnegative(ctx, node, "width")?;
         let height = nonnegative(ctx, node, "height")?;
         let uniform = ctx.scalar(node, "corner-radius", 0.0)?;
@@ -319,51 +317,49 @@ impl Contour {
 }
 
 fn parsed_path(ctx: &Context, node: Node) -> Result<Contour> {
-    ctx.sample
-        .discrete(node, "d", "", |data| {
-            // svgtypes accepts legacy trailing decimal points and may consume a
-            // trailing list comma. Both are errors in authored SVG 2 path data.
-            for (index, byte) in data.bytes().enumerate() {
-                let rest = &data.as_bytes()[index + 1..];
-                if byte == b'.' && !rest.first().is_some_and(u8::is_ascii_digit) {
-                    return Err(format!(
-                        "invalid path data: expected a digit after '.' at byte {index}"
-                    ));
-                }
-                if byte == b',' {
-                    let next = rest.iter().find(|b| !b.is_ascii_whitespace());
-                    if !next.is_some_and(|b| matches!(b, b'0'..=b'9' | b'+' | b'-' | b'.')) {
-                        return Err(format!(
-                            "invalid path data: expected a number after ',' at byte {index}"
-                        ));
-                    }
-                }
-            }
-            let curve = path::curve(data)?;
-            let closed = matches!(curve.elements().last(), Some(kurbo::PathEl::ClosePath))
-                && !trim::has_multiple_subpaths(&curve);
-            Ok(Contour {
-                path: data.to_owned(),
-                closed,
-                trim_curve: Some(curve),
-                boundary: None,
-            })
-        })
-        .map_err(|e| ctx.error(node, &e))
+    let data = ctx
+        .sample
+        .path_data(node)
+        .map_err(|e| ctx.error(node, &e))?;
+    let curve = path::curve(&data).map_err(|e| ctx.error(node, &e))?;
+    let closed = matches!(curve.elements().last(), Some(kurbo::PathEl::ClosePath))
+        && !trim::has_multiple_subpaths(&curve);
+    Ok(Contour {
+        path: data,
+        closed,
+        trim_curve: Some(curve),
+        boundary: None,
+    })
 }
 
 fn contour(ctx: &mut Context, node: Node) -> Result<Contour> {
+    match sampled_contour(ctx, node) {
+        Ok(geometry) => Ok(geometry),
+        Err(error) => {
+            ctx.report_invalid_geometry(node, error)?;
+            Ok(Contour::polygon(Vec::new(), false))
+        }
+    }
+}
+
+fn sampled_contour(ctx: &mut Context, node: Node) -> Result<Contour> {
     let n = |name| ctx.required(node, name);
     let nn = |name| nonnegative(ctx, node, name);
+    let coordinate = |name| ctx.scalar(node, name, 0.0);
     match node.tag_name().name() {
         "rect" => Contour::rectangle(ctx, node),
         "circle" => {
             let r = nn("r")?;
-            Ok(Contour::simple(Boundary::Oval(n("cx")?, n("cy")?, r, r)))
+            Ok(Contour::simple(Boundary::Oval(
+                coordinate("cx")?,
+                coordinate("cy")?,
+                r,
+                r,
+            )))
         }
         "ellipse" => Ok(Contour::simple(Boundary::Oval(
-            n("cx")?,
-            n("cy")?,
+            coordinate("cx")?,
+            coordinate("cy")?,
             nn("rx")?,
             nn("ry")?,
         ))),
@@ -372,23 +368,7 @@ fn contour(ctx: &mut Context, node: Node) -> Result<Contour> {
             false,
         )),
         "polygon" | "polyline" => {
-            let data = value(ctx, node, "points", "")?;
-            let mut points = Vec::new();
-            for word in data.split_whitespace() {
-                let (x, y) = word
-                    .split_once(',')
-                    .ok_or_else(|| ctx.error(node, "expected x,y point pairs"))?;
-                let number = |v: &str| {
-                    v.parse::<f64>()
-                        .ok()
-                        .filter(|v| v.is_finite())
-                        .ok_or_else(|| ctx.error(node, "invalid point coordinate"))
-                };
-                points.push((number(x)?, number(y)?));
-            }
-            if points.is_empty() {
-                return Err(ctx.error(node, "expected point pairs"));
-            }
+            let points = ctx.sample.points(node).map_err(|e| ctx.error(node, &e))?;
             Ok(Contour::polygon(points, node.has_tag_name("polygon")))
         }
         "path" => parsed_path(ctx, node),
@@ -408,12 +388,15 @@ fn trim_path(ctx: &Context, contour: &Contour, node: Node) -> Result<String> {
             .trim(&contour.path, start, end)
             .map_err(|message| ctx.error(node, message));
     }
-    let curve = contour.trim_curve.as_ref().ok_or_else(|| {
-        ctx.error(
-            node,
-            "preview trims lines, polylines, polygons, rectangles and single-subpath SVG paths",
-        )
-    })?;
+    let oval;
+    let curve = match (&contour.trim_curve, contour.boundary) {
+        (Some(curve), _) => curve,
+        (None, Some(Boundary::Oval(cx, cy, rx, ry))) => {
+            oval = path::ellipse(cx, cy, rx, ry).map_err(|e| ctx.error(node, &e))?;
+            &oval
+        }
+        _ => return Err(ctx.error(node, "trim requires one directed source contour")),
+    };
     if !trim::has_multiple_subpaths(curve) && trim::covers_full_turn(start, end) {
         return Ok(contour.path.clone());
     }
@@ -434,13 +417,10 @@ fn draw_fill(
             Some(Boundary::Rect(x, y, width, height)) => (x, y, width, height),
             _ => return Err(ctx.error(image, "image fill preview requires rectangle geometry")),
         };
-        let entry = image.parent_element().unwrap();
-        if elements(fill).count() != 1 || value(ctx, entry, "blend-mode", "normal")? != "normal" {
-            return Err(ctx.error(
-                image,
-                "image fill preview requires one normally blended paint",
-            ));
+        if elements(fill).count() != 1 {
+            return Err(ctx.error(image, "image fill preview requires one paint"));
         }
+        let blend = stack_blend(ctx, fill)?;
         if value(ctx, image, "preserveAspectRatio", "xMidYMid slice")? != "xMidYMid slice" {
             return Err(ctx.error(image, "image fill preview requires xMidYMid slice"));
         }
@@ -462,7 +442,7 @@ fn draw_fill(
         };
         let data = STANDARD.encode(bytes);
         return Ok(format!(
-            r#"<image x="{x}" y="{y}" width="{width}" height="{height}" preserveAspectRatio="xMidYMid slice" overflow="hidden" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:{media_type};base64,{data}"{clip}/>"#
+            r#"<image x="{x}" y="{y}" width="{width}" height="{height}" preserveAspectRatio="xMidYMid slice" overflow="hidden" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:{media_type};base64,{data}"{clip}{blend}/>"#
         ));
     }
     let attrs = paint(ctx, fill, defs, "fill")?;
@@ -567,10 +547,16 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
 
 // Painted coverage can vary outside the original contour. Size the SVG
 // mask from the complete rendered source in the owner's coordinates.
-fn painted_mask(ctx: &mut Context, kind: &str, source: Node, content: &str) -> Result<String> {
+fn painted_mask(
+    ctx: &mut Context,
+    kind: &str,
+    source: Node,
+    content: &str,
+    host: &attachment::Host,
+) -> Result<String> {
     use crate::render::filters::{region_attributes, source_bounds};
 
-    let picture = ctx.drawable(source)?;
+    let picture = ctx.drawable(source, host)?;
     let Some(bounds) = source_bounds(&picture).map_err(|message| ctx.error(source, &message))?
     else {
         return Ok(String::new());
@@ -588,15 +574,25 @@ fn painted_mask(ctx: &mut Context, kind: &str, source: Node, content: &str) -> R
     ))
 }
 
-pub(crate) fn mask(ctx: &mut Context, node: Node, content: &str) -> Result<String> {
+pub(crate) fn mask(
+    ctx: &mut Context,
+    node: Node,
+    content: &str,
+    host: &attachment::Host,
+) -> Result<String> {
     let kind = value(ctx, node, "type", "")?;
     let source = elements(node)
         .find(|e| e.has_tag_name("shape"))
         .ok_or_else(|| ctx.error(node, "mask requires a source shape"))?;
     if matches!(kind.as_str(), "alpha" | "luminance")
-        && elements(source).any(|e| matches!(e.tag_name().name(), "filter" | "box-shadow"))
+        && elements(source).any(|e| {
+            matches!(
+                e.tag_name().name(),
+                "filter" | "box-shadow" | "shape" | "group" | "sequence" | "text"
+            )
+        })
     {
-        return painted_mask(ctx, &kind, source, content);
+        return painted_mask(ctx, &kind, source, content, host);
     }
     let source_geometry = geometry(source);
     let geometry = if kind == "geometry" && source_geometry.has_tag_name("text") {
@@ -625,7 +621,7 @@ pub(crate) fn mask(ctx: &mut Context, node: Node, content: &str) -> Result<Strin
             }
             let color = match elements(source).find(|e| e.has_tag_name("fill")) {
                 Some(fill) if fill.descendants().any(|n| n.has_tag_name("image")) => {
-                    return painted_mask(ctx, &kind, source, content);
+                    return painted_mask(ctx, &kind, source, content, host);
                 }
                 Some(fill) => solid_stack(ctx, fill)?,
                 None => [0.0; 4],
@@ -639,10 +635,10 @@ pub(crate) fn mask(ctx: &mut Context, node: Node, content: &str) -> Result<Strin
         }
         _ => return Err(ctx.error(node, "unknown mask type")),
     };
-    let transform = ctx.transform(source)?;
+    let (transform, inspect) = ctx.placed_transform(source, host)?;
     let id = ctx.id();
     Ok(format!(
-        "<defs><clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\"><path transform=\"{transform}\" clip-rule=\"nonzero\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#{id})\" opacity=\"{coverage}\">{content}</g>",
+        "<defs><clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\"><path{inspect} transform=\"{transform}\" clip-rule=\"nonzero\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#{id})\" opacity=\"{coverage}\">{content}</g>",
         geometry.path
     ))
 }

@@ -5,7 +5,7 @@
 To see an authored frame, run the [Rust SVG preview CLI](tools/n0a-preview/README.md).
 It samples a scene at an explicit time and emits a standalone SVG. The
 [moving card](examples/composition-card.n0a) exercises editable text,
-mask ownership, source timing and group opacity in one preview.
+mask ownership, source timing and group opacity in one preview. In the [animated route](conformance/attached-drawables/02-markers.n0a), each marker stays on its authored vertex as the line changes shape. [Attached drawables](spec/attached-drawables.md)
 
 `.n0a` is the proposed canonical text format for Grida documents. Its goal is
 to serve 2D animation and video production in the way OpenUSD serves 3D scene

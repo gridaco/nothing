@@ -156,6 +156,30 @@ impl RoundedRect {
         path
     }
 
+    /// Use exactly the same straight sides and circular arcs as stroke trim.
+    pub(super) fn attachment(self, share: f64) -> Result<(Point, f64), &'static str> {
+        let perimeter: f64 = self.segments().map(Segment::length).sum();
+        if !perimeter.is_finite() {
+            return Err("the point is not finite");
+        }
+        let distance = share * perimeter;
+        let mut offset = 0.0;
+        for segment in self.segments() {
+            let length = segment.length();
+            if distance < offset + length {
+                let t = (distance - offset) / length;
+                return Ok((segment.point(t), segment.direction(t)));
+            }
+            offset += length;
+        }
+        // A share just short of one can round to a full perimeter.
+        let first = self
+            .segments()
+            .find(|s| s.length() > 0.0)
+            .ok_or("the point is not finite")?;
+        Ok((first.start, first.direction(0.0)))
+    }
+
     pub(super) fn trim(self, path: &str, start: f64, end: f64) -> Result<String, &'static str> {
         if start >= end || path.is_empty() {
             return Ok(String::new());
@@ -196,6 +220,16 @@ impl RoundedRect {
 }
 
 impl Segment {
+    fn direction(self, t: f64) -> f64 {
+        let (dx, dy) = match self.arc {
+            Some((_, _, (dx, dy))) => {
+                let (sin, cos) = (t * FRAC_PI_2).sin_cos();
+                (-dx * sin - dy * cos, dx * cos - dy * sin)
+            }
+            None => (self.end.0 - self.start.0, self.end.1 - self.start.1),
+        };
+        dy.atan2(dx).to_degrees()
+    }
     fn length(self) -> f64 {
         match self.arc {
             Some((radius, ..)) => radius * FRAC_PI_2,

@@ -36,12 +36,12 @@ seconds on the owning timeline. [Property animation](animation.md)
 
 Each `shape` has exactly one geometry child. Geometry and paint use the
 same local coordinates, with x increasing to the right and y increasing down.
-The shape contributes one drawable to its enclosing scene, group, or inline sequence.
+The shape contributes one drawable to its enclosing scene, shape, group, or inline sequence.
 A shape under a boolean or mask contributes to its owner in the role given below.
 
 | Owner      | Graphics children                                                                    | Meaning of order                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `shape`    | One geometry, zero or one `fill`, zero or more `stroke` siblings, outer rectangle shadows, optional `filter` and `mask` | Box shadows precede fill and strokes. Filter the assembled picture before masking. |
+| `shape`    | One geometry, zero or one `fill`, zero or more `stroke` siblings, rectangle shadows, attached drawables, optional `filter` and `mask` | An attachment before the geometry paints beneath the host’s own appearance. One after it paints above. [Paint order](attached-drawables.md#order-and-compositing) |
 | `boolean`  | Two or more operand shapes                                                           | The first operand supplies the starting region for subtraction.                                                    |
 | `fill`     | One or more `paint` children                                                         | Later paints cover earlier paints within this operation.                                                           |
 | `stroke`   | One or more `paint` children and zero or one `trim`                                  | Paints stack in authored order on the selected stroke region.                                                      |
@@ -68,11 +68,11 @@ starts another independent drawing operation.
 | `text`     | Editable copy, spans, and their laid-out glyph geometry. [Text and layout](text.md) |
 
 Supply the geometry fields listed above in local units. The document-wide
-lexical and viewport rules apply. Rectangle dimensions and circle or ellipse
-radii are nonnegative. A zero dimension or radius yields empty geometry.
+lexical and viewport rules apply. On a rectangle, omitted `x` and `y` default to zero independently. On a circle or ellipse, the same applies to `cx` and `cy`. Rectangle dimensions and circle or ellipse
+radii are nonnegative. A zero dimension or radius gives zero filled area. Attachments can still measure degenerate bounds or a contour. [Hosts at their limits](attached-drawables.md#what-a-geometry-offers)
 An SVG importer resolves omitted geometry values or relative lengths using
 their SVG meanings. Author point lists as ordered `x,y` pairs separated
-by whitespace. The single-contour examples use straight segments between
+by whitespace. An empty list has no bounds or contour. The single-contour examples use straight segments between
 successive points. [SVG shapes](https://www.w3.org/TR/SVG2/shapes.html)
 
 ### Path data
@@ -304,12 +304,12 @@ in the parent's local coordinates. The declaration occupies no drawing slot.
 Moving it among the same parent's children preserves the result. Moving it
 to a different eligible parent changes which content receives its coverage.
 Apply the mask once to the assembled picture. On a shape this includes
-the fill and every stroke. Outside the source, coverage is zero.
+the fill, every stroke and all attached pictures. Outside the source, coverage is zero.
 
 - `type="geometry"` takes the filled interior of the source geometry with
   its local transform. It admits simple closed contours, the glyph region
   of text, and closed regions produced by the admitted boolean operations.
-  Skip the source's paint, strokes, box shadows, filter, opacity and own mask. [Letter matte and cutout](text.md#a-letter-as-a-matte-or-cutout)
+  Skip the source’s attachments, paint, strokes, box shadows, filter, opacity and own mask. Its own locator and transform still place the geometry. [Letter matte and cutout](text.md#a-letter-as-a-matte-or-cutout)
 - `type="alpha"` uses the rendered source alpha. Opaque black and opaque
   white both reveal the owner.
 - `type="luminance"` samples the composited source in encoded sRGB. For
@@ -330,7 +330,7 @@ remain open. [Spatial composition](spatial.md) · [Renderer precedents and remai
 
 1. Sample the shape, its geometry, paint, and mask properties at the owning
    composition's time. Base evaluation uses their authored values.
-2. Resolve the geometry. Draw its outer box shadows, fill, inset box shadows, and strokes in that order. Run its [source filter](filters.md) on the assembled image.
+2. Resolve the host geometry once. Paint attached drawables that precede its geometry element. Draw the host’s outer box shadows, fill, inset shadows and strokes, then the remaining attachments. Run its [source filter](filters.md) on the assembled image. [Attachment order](attached-drawables.md#order-and-compositing)
 3. Apply the sampled mask coverage and the shape's `opacity` to the completed
    appearance. Opacity ranges from 0 to 1 and defaults to 1. Where opaque
    fill and stroke overlap on a transparent destination, a shape opacity

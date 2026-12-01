@@ -21,6 +21,29 @@ A shape owns one geometry, an optional fill, and any number of strokes. A still 
 
 To widen the rectangle, edit its `rect.width`. Editing `scene.width` changes the canvas. Flatten shared styles and component overrides into locally owned values when writing a scene. Preserve unrelated source bytes when patching it. A save with no edits preserves the original bytes.
 
+## Attach a drawable to a shape
+
+Nest a `shape`, `group` or `sequence` beside a shape’s geometry. The nearest enclosing shape provides the host geometry. At scene level the host is the resolved canvas. A plain group and an inline sequence pass the host through. A referenced scene supplies its own canvas.
+
+```xml
+<shape>
+  <polyline points="20,80 120,20 200,80"/>
+  <stroke stroke-width="3"><paint><solid color="#8493A6FF"/></paint></stroke>
+  <shape vertex="2" orient="auto">
+    <polygon points="-8,-5 4,0 -8,5"/>
+    <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+  </shape>
+</shape>
+```
+
+The arrow follows the last segment. Change the line’s last point and the arrow follows it. Change `vertex="2"` to `vertex="1"` and the arrow moves to the bend. Choose one locator kind per drawable.
+
+- **Bounds.** `u="1" v="0"` selects the top-right corner before paint or transforms. Each axis is independent. An omitted axis stays at the parent’s coordinate zero. A single-line text host at `x="0" y="0"` with default start alignment and LTR direction can place a caret at its end with `u="1"`. An authored `inline-size` gives the box its width.
+- **Contour.** `along="0.5"` selects half the local contour length using the stroke trim’s measure. Closed contours wrap across laps. Key `along` to move a drawable over its host.
+- **Vertex.** `vertex="1.5"` is halfway by length from the second authored point to the third. Lines, point lists and single-subpath paths supply vertices. Inserting a point renumbers later indices.
+
+Give each keyed locator an authored base. Use `orient="auto"` on a contour or vertex to face the path. A whole vertex bisects the corner. The offset from `translate-x` and `translate-y` turns with this frame. A mask source can use a locator. Boolean operands supply the geometry itself and cannot attach. A drawable before the geometry paints beneath its host, one after the geometry paints above it. The host’s filter, mask and opacity apply once to the assembled picture. [Placement, limits and diagnostics](spec/attached-drawables.md) · [Editable cases](conformance/attached-drawables/)
+
 ## Animate one owned value
 
 Give a timed scene a frame rate. Place an animation directly on the element that owns the property you want to change. Here a gradient owns the stops, and one stop owns a track.
@@ -92,7 +115,7 @@ A shape, group or sequence may own one `mask`. The mask's parent supplies the co
 
 Put `animate` directly inside the element that owns the property. Its `attributeName` names that property. Give each track at least two keys in strictly increasing time. Each key has a `value` and exactly one address, such as `frame="12"` or `time="0.5s"`. Changing a scene from 24 to 30 fps moves frame 12 from 0.5s to 0.4s. The time address stays at 0.5s. Preserve the original address when editing a value. A timed scene declares a positive integer or rational frame rate, such as `24` or `30000/1001`.
 
-Give every key except the last an outgoing `ease`. Finite scalars and colors support `hold`, `linear`, and `spline` (with `keySplines="x1 y1 x2 y2"` and controls in [0,1]). Color keys interpolate straight encoded sRGB channels and alpha independently, retaining intermediate precision. Use holds for discrete values and structured values without defined continuous interpolation. Child order, resource references, placement timing, canvas dimensions, and the scene clock are outside property animation.
+Give every key except the last an outgoing `ease`. Finite scalars and colors support `hold`, `linear`, and `spline` (with `keySplines="x1 y1 x2 y2"` and controls in [0,1]). Color keys interpolate straight encoded sRGB channels and alpha independently, retaining intermediate precision. Interpolate equal-length `points` lists by coordinate and matching `d` commands by parameter. To change topology, use a hold. Discrete values also use holds. Child order, resource references, placement timing, canvas dimensions, and the scene clock are outside property animation.
 
 Base evaluation uses the authored value or its specified default. Supply any required base attribute even when its owner carries a track. Before the first key a track contributes nothing. The interval from first to last key is one iteration. A positive integer `repeatCount` defaults to 1. At an interior repeat boundary the first key takes effect. After the final iteration, `fill="freeze"` on the animation holds the last value. The default `remove` releases the property. If tracks on one property overlap, the contributing track with the latest start wins. Equal starts use the later declaration.
 
@@ -102,7 +125,7 @@ Base evaluation uses the authored value or its specified default. Supply any req
 <sequence href="./voice.wav" begin="2s" dur="3s" source-start="10s"/>
 ```
 
-Place a sequence inside a scene, group or inline sequence. Supply one source, either a relative `href` to audio, video, or a scene, or inline content. Both forms require `begin`, positive `dur`, and `source-start` in exact seconds, including fractions such as `1/48000s`. The example plays from parent time 2s up to 5s, exclusive. Source time equals `source-start + (parent time - begin)`.
+Place a sequence inside a scene, shape, group or inline sequence. Supply one source, either a relative `href` to audio, video, or a scene, or inline content. Both forms require `begin`, positive `dur`, and `source-start` in exact seconds, including fractions such as `1/48000s`. The example plays from parent time 2s up to 5s, exclusive. Source time equals `source-start + (parent time - begin)`.
 
 Choose the source around the intended edit. For a backdrop that moves or swaps as one piece, keep its editable artwork in a scene and place that scene once. An edit to the shot then targets the placement, and an edit to the artwork targets the shapes in its source.
 

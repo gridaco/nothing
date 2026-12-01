@@ -18,6 +18,8 @@ uses authored base values. Rendering a placement requires a sample time.
 Use `--viewport 320x200` to supply dimensions for a scene that omits them.
 Omitting `-o` writes the complete SVG to standard output.
 
+Sample the [animated route](../../conformance/attached-drawables/02-markers.n0a) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
+
 The default font environment binds PT Serif weights 400 and 700 to the
 repository's [fixture faces](../../../fixtures/fonts/PT_Serif/).
 To add or override a binding, pass `--font 'Family@400=path/to/font.ttf'`
@@ -43,7 +45,7 @@ exact rational clocks. It paints each scene’s sampled RGBA background over its
 and alpha or luminance masks with uniform or image-filled sources. It supports the basic
 geometries, SVG 2 path data, solid paint stacks, single user-space linear or
 radial gradients and sibling strokes. A stroke can trim
-a line, polyline, polygon, rectangle or single-subpath path by
+a line, polyline, polygon, rectangle, circle, ellipse or single-subpath path by
 local arc length. On a closed contour, `<trim start="0.875" end="1.125"/>`
 draws a single band through the seam with a join there and a cap at each tip.
 Editing a Bézier control point recomputes the cut at the
@@ -64,7 +66,7 @@ The text profile shapes horizontal left-to-right printable ASCII with
 tab and LF, using the bound static fonts. It supports held copy, nested
 span styles and solid fills, line wrapping and anchoring. Broader script
 coverage, strokes on text, decoded audio or video, other image paint formats or
-geometries, sweep and diamond gradients, crossing boolean contours, and trims on circle and ellipse primitives are outside the
+geometries, sweep and diamond gradients, and crossing boolean contours are outside the
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.n0a)
 currently reports its sweep gradient. Migration examples use earlier dialects.
 
@@ -77,6 +79,8 @@ defines the editable source.
 
 ```sh
 cargo test -p n0a-preview
+cargo build -p n0a-preview
+python3 n0-format/conformance/check_attached_drawables.py target/debug/n0a-preview
 ```
 
 For pixel probes, build the binary, then run the following with the

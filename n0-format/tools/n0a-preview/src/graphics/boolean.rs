@@ -9,7 +9,7 @@ pub(super) fn contour(ctx: &mut Context, node: Node) -> Result<Contour> {
     region(ctx, node).map(region_contour)
 }
 
-fn region(ctx: &mut Context, node: Node) -> Result<BezPath> {
+pub(super) fn region(ctx: &mut Context, node: Node) -> Result<BezPath> {
     let op = match value(ctx, node, "type", "")?.as_str() {
         "union" => BinaryOp::Union,
         "intersection" => BinaryOp::Intersection,
@@ -44,6 +44,12 @@ fn region_contour(region: BezPath) -> Contour {
 }
 
 fn operand_region(ctx: &mut Context, operand: Node) -> Result<BezPath> {
+    if crate::render::attachments::takes_locator(operand) {
+        ctx.report(operand, "an operand of a boolean takes no locator")?;
+    }
+    if elements(operand).any(|child| matches!(crate::tag(child), "shape" | "group" | "sequence")) {
+        ctx.report(operand, "drawables inside an operand are not drawn")?;
+    }
     let source = geometry(operand);
     let region = match source.tag_name().name() {
         "text" => glyph_region(ctx, source)?,

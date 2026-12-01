@@ -16,6 +16,8 @@ Render the moving card with `cargo run -p n0a-preview -- n0-format/examples/comp
 - [Canonical scene](canonical-draft.n0a). A 320 × 224 scene at 24 fps with editable geometry, all four gradient types, an animated stop, two independently sized strokes on one road, circle and letter cutouts, image paint, and a mask. Compare the road at frames 0, 6, and 12. [Expected samples](../conformance/README.md)
 - [Nested graphic](graphic.n0a). The canonical scene places this graphic at 2 seconds. Its inline sequence makes the rectangle visible from 2.5 seconds up to 5 seconds in the parent. When opened independently, it uses the caller's viewport. [Sequence rules](../spec/sequences.md)
 
+The [animated route](../conformance/attached-drawables/02-markers.n0a), [text caret](../conformance/attached-drawables/20-caret.n0a) and [responsive card](../conformance/attached-drawables/04-card.n0a) double as runnable examples of [attached drawables](../spec/attached-drawables.md). Each has a sibling `.expect` file with positions to check after a seek or source edit.
+
 ## Migration examples
 
 The other `.n0a` files are seeds in the original Draft 0 and Version 3 XML

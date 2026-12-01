@@ -1,7 +1,7 @@
 kind	owner	name	values	meaning
 element	document	scene		Document root with a canvas and, for a timed scene, an authored frame rate.
-element	scene group sequence boolean mask	shape		Editable drawable with one geometry.
-element	scene group sequence	group		Ordered drawables with a shared spatial transform and the enclosing clock.
+element	scene group sequence shape boolean mask	shape		Editable drawable with one geometry.
+element	scene group sequence shape	group		Ordered drawables with a shared spatial transform and the enclosing clock.
 element	shape	text		Glyph geometry from editable horizontal text.
 element	text span	span		An authored text range with optional local styling and held copy.
 element	shape	rect		Rectangle from its top-left corner and dimensions.
@@ -26,19 +26,24 @@ element	filter	drop-shadow		Composite the previous image over a tinted, offset b
 element	filter	inner-shadow		Tint the previous image inside its alpha silhouette, preserving alpha.
 element	shape	box-shadow		Independent outer or inset shadow of the rectangle geometry.
 element	shape group sequence	mask		Apply coverage from one source shape.
-element	scene group sequence	sequence		Place referenced media, a scene, or inline content in time.
+element	scene group sequence shape	sequence		Place referenced media, a scene, or inline content in time.
 element	property owner	animate		Key one animatable property on the enclosing element.
 element	animate	key		Assign a typed value at a frame or exact time.
 attribute	scene	width height		Positive finite canvas dimensions supplied together. Omit both to use the caller's viewport.
 attribute	scene	background		Solid viewport background as #RRGGBBAA. Defaults to transparent black.
 attribute	scene	frame-rate		Positive integer or rational frames per second.
+attribute	shape group sequence	u		Share of host bounds on the horizontal axis. An omitted axis stays at the parent origin.
+attribute	shape group sequence	v		Share of host bounds on the vertical axis. An omitted axis stays at the parent origin.
+attribute	shape group sequence	along		Share of directed contour length. Closed contours wrap across laps.
+attribute	shape group sequence	vertex		Authored vertex index from zero. A fraction measures distance along the following segment.
+attribute	shape group sequence	orient	none auto	Contour facing for along or vertex. Defaults to none. Changes with held keys.
 attribute	shape group sequence	translate-x translate-y		Horizontal and vertical translation in parent coordinates. Each defaults to zero.
 attribute	shape group sequence	opacity		Opacity of the composited picture, from zero to one.
 attribute	shape group sequence	pivot-x pivot-y		Center of scaling, skew and rotation in local units, default zero per axis.
 attribute	shape group sequence	scale-x scale-y		Local-axis scale factor, default one per axis.
 attribute	shape group sequence	skew-x		Horizontal shear in degrees after local scale, strictly between -90 and 90. Defaults to zero.
 attribute	shape group sequence	rotate		Rotation in degrees, clockwise in default scene coordinates.
-attribute	text	x y		Horizontal anchor and alphabetic baseline of the first line.
+attribute	text	x y		Horizontal anchor and alphabetic baseline of the first line, default zero per axis.
 attribute	text span	font-family		Family name in the supplied font environment.
 attribute	text span	font-size		Positive font size in local units.
 attribute	text span	font-weight		Exact integer weight from 1 to 1000.
@@ -47,7 +52,7 @@ attribute	text	direction	ltr rtl	Paragraph base direction.
 attribute	text	inline-size		Positive available width for line wrapping in local units.
 attribute	text	line-height		Positive baseline step in local units.
 attribute	trim	start end		Required positions in local contour lengths. Open contours use [0, 1]. Closed contours use unwrapped positions.
-attribute	rect	x y		Top-left coordinates.
+attribute	rect	x y		Top-left coordinates, default zero per axis.
 attribute	rect	width height		Rectangle dimensions in local units.
 attribute	rect	corner-radius		Shared nonnegative circular radius in local units, default zero.
 attribute	rect	corner-top-left-radius corner-top-right-radius corner-bottom-right-radius corner-bottom-left-radius		Nonnegative radius of this local corner. Defaults to the sampled shared radius.

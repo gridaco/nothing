@@ -1,6 +1,6 @@
 use std::f64::consts::{FRAC_PI_2, TAU};
 
-use kurbo::{BezPath, PathEl, Point, Vec2};
+use kurbo::{Affine, BezPath, PathEl, Point, Vec2};
 use svgtypes::{PathParser, PathSegment};
 
 const PRECISION: &str = "path geometry exceeds preview precision";
@@ -13,6 +13,29 @@ enum Control {
 }
 
 pub(crate) fn curve(data: &str) -> Result<BezPath, String> {
+    parse(data, |_| {})
+}
+
+pub(super) fn ellipse(cx: f64, cy: f64, rx: f64, ry: f64) -> Result<BezPath, String> {
+    // Construct in unit coordinates. A diameter can exceed f64 even when
+    // the center, both radii, and every actual point of the ellipse fit.
+    let unit = curve("M1 0 A1 1 0 1 1 -1 0 A1 1 0 1 1 1 0 Z")?;
+    let result = Affine::new([rx, 0., 0., ry, cx, cy]) * unit;
+    result
+        .is_finite()
+        .then_some(result)
+        .ok_or_else(|| PRECISION.into())
+}
+
+/// Each authored endpoint names a vertex. An arc may lower to many cubics or
+/// none at all; its endpoint still contributes exactly one authored vertex.
+pub(super) fn curve_with_vertices(data: &str) -> Result<(BezPath, Vec<usize>), String> {
+    let mut vertices = Vec::new();
+    let path = parse(data, |index| vertices.push(index))?;
+    Ok((path, vertices))
+}
+
+fn parse(data: &str, mut vertex: impl FnMut(usize)) -> Result<BezPath, String> {
     let mut path = BezPath::new();
     let mut current = Point::ORIGIN;
     let mut start = current;
@@ -103,6 +126,7 @@ pub(crate) fn curve(data: &str) -> Result<BezPath, String> {
                     sweep,
                 )?;
                 current = end;
+                vertex(path.elements().len() - 1);
                 continue;
             }
             PathSegment::ClosePath { .. } => {
@@ -111,6 +135,9 @@ pub(crate) fn curve(data: &str) -> Result<BezPath, String> {
             }
         };
         push(&mut path, element)?;
+        if !closed {
+            vertex(path.elements().len() - 1);
+        }
         current = match element {
             PathEl::MoveTo(p)
             | PathEl::LineTo(p)
@@ -169,7 +196,7 @@ fn append_arc(
     };
     let half = rotate(half, -sin, cos);
     let chord = Vec2::new(half.x / radii.x, half.y / radii.y);
-    let length = chord.hypot();
+    let length = chord.x.hypot(chord.y);
     if !length.is_finite() || length == 0.0 {
         return Err(PRECISION);
     }

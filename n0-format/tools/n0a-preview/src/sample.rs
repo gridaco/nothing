@@ -6,6 +6,8 @@ use num_traits::{Signed, ToPrimitive};
 use roxmltree::Node;
 use std::fmt::Display;
 
+mod geometry;
+
 pub type Time = BigRational;
 type Result<T> = std::result::Result<T, String>;
 
@@ -226,6 +228,7 @@ impl Sample {
         base: T,
         parse: impl Fn(&str) -> Result<T>,
         interpolate: Option<Interpolate<T>>,
+        compatible: fn(&T, &T) -> bool,
     ) -> Result<T> {
         let mut result = base;
         let mut priority = None;
@@ -268,6 +271,15 @@ impl Sample {
                     .attribute("value")
                     .ok_or_else(|| at(key, "missing value"))?;
                 let value = parse(raw).map_err(|e| at(key, format!("{name}: {e}")))?;
+                if let Some(previous) = keys.last()
+                    && !matches!(previous.ease, Ease::Hold)
+                    && !compatible(&previous.value, &value)
+                {
+                    return Err(at(
+                        key,
+                        format!("{name}: continuous keys need matching structure"),
+                    ));
+                }
                 let ease = if children.peek().is_some() {
                     Ease::parse(key, interpolate.is_some()).map_err(|e| at(key, e))?
                 } else {
@@ -320,6 +332,35 @@ impl Sample {
         self.scalar_checked(owner, name, default, |v| valid_scalar(owner, name, v))
     }
 
+    /// A malformed locator value is recoverable at the sample that uses it.
+    /// Keep it on the track until selection, so a bad future key does not
+    /// displace an otherwise valid attachment today. Structural track errors
+    /// still reject the animation.
+    pub(crate) fn locator_number(
+        &self,
+        owner: Node,
+        name: &str,
+        base: &str,
+    ) -> Result<Result<f64>> {
+        let number = |raw: &str| {
+            finite(raw).map_err(|_| format!(r#"{name}="{raw}" is not a finite number"#))
+        };
+        self.property(
+            owner,
+            name,
+            number(base),
+            |key| Ok(number(key)),
+            Some(|a, b, u| {
+                Ok(lerp(
+                    *a.as_ref().map_err(Clone::clone)?,
+                    *b.as_ref().map_err(Clone::clone)?,
+                    u,
+                ))
+            }),
+            |_, _| true,
+        )
+    }
+
     pub fn scalar_checked(
         &self,
         owner: Node,
@@ -340,7 +381,14 @@ impl Sample {
             None => validate(default.ok_or_else(|| at(owner, format!("missing {name}")))?)
                 .map_err(|e| at(owner, e))?,
         };
-        self.property(owner, name, base, parse, Some(|a, b, u| lerp(*a, *b, u)))
+        self.property(
+            owner,
+            name,
+            base,
+            parse,
+            Some(|a, b, u| lerp(*a, *b, u)),
+            |_, _| true,
+        )
     }
 
     pub fn color(&self, owner: Node, name: &str) -> Result<[f64; 4]> {
@@ -355,6 +403,7 @@ impl Sample {
             base,
             parse_color,
             Some(|a, b, u| std::array::from_fn(|i| lerp(a[i], b[i], u))),
+            |_, _| true,
         )
     }
 
@@ -370,7 +419,7 @@ impl Sample {
         parse: impl Fn(&str) -> Result<T>,
     ) -> Result<T> {
         let base = parse(owner.attribute(name).unwrap_or(default))?;
-        self.property(owner, name, base, parse, None)
+        self.property(owner, name, base, parse, None, |_, _| true)
     }
 }
 

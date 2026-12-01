@@ -7,8 +7,8 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | Owner | Spelling | Named values | Meaning |
 | --- | --- | --- | --- |
 | document | `scene` |  | Document root with a canvas and, for a timed scene, an authored frame rate. |
-| `scene`, `group`, `sequence`, `boolean`, `mask` | `shape` |  | Editable drawable with one geometry. |
-| `scene`, `group`, `sequence` | `group` |  | Ordered drawables with a shared spatial transform and the enclosing clock. |
+| `scene`, `group`, `sequence`, `shape`, `boolean`, `mask` | `shape` |  | Editable drawable with one geometry. |
+| `scene`, `group`, `sequence`, `shape` | `group` |  | Ordered drawables with a shared spatial transform and the enclosing clock. |
 | `shape` | `text` |  | Glyph geometry from editable horizontal text. |
 | `text`, `span` | `span` |  | An authored text range with optional local styling and held copy. |
 | `shape` | `rect` |  | Rectangle from its top-left corner and dimensions. |
@@ -33,7 +33,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `filter` | `inner-shadow` |  | Tint the previous image inside its alpha silhouette, preserving alpha. |
 | `shape` | `box-shadow` |  | Independent outer or inset shadow of the rectangle geometry. |
 | `shape`, `group`, `sequence` | `mask` |  | Apply coverage from one source shape. |
-| `scene`, `group`, `sequence` | `sequence` |  | Place referenced media, a scene, or inline content in time. |
+| `scene`, `group`, `sequence`, `shape` | `sequence` |  | Place referenced media, a scene, or inline content in time. |
 | property owner | `animate` |  | Key one animatable property on the enclosing element. |
 | `animate` | `key` |  | Assign a typed value at a frame or exact time. |
 
@@ -44,13 +44,18 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `scene` | `width`, `height` |  | Positive finite canvas dimensions supplied together. Omit both to use the caller's viewport. |
 | `scene` | `background` |  | Solid viewport background as #RRGGBBAA. Defaults to transparent black. |
 | `scene` | `frame-rate` |  | Positive integer or rational frames per second. |
+| `shape`, `group`, `sequence` | `u` |  | Share of host bounds on the horizontal axis. An omitted axis stays at the parent origin. |
+| `shape`, `group`, `sequence` | `v` |  | Share of host bounds on the vertical axis. An omitted axis stays at the parent origin. |
+| `shape`, `group`, `sequence` | `along` |  | Share of directed contour length. Closed contours wrap across laps. |
+| `shape`, `group`, `sequence` | `vertex` |  | Authored vertex index from zero. A fraction measures distance along the following segment. |
+| `shape`, `group`, `sequence` | `orient` | `none`, `auto` | Contour facing for along or vertex. Defaults to none. Changes with held keys. |
 | `shape`, `group`, `sequence` | `translate-x`, `translate-y` |  | Horizontal and vertical translation in parent coordinates. Each defaults to zero. |
 | `shape`, `group`, `sequence` | `opacity` |  | Opacity of the composited picture, from zero to one. |
 | `shape`, `group`, `sequence` | `pivot-x`, `pivot-y` |  | Center of scaling, skew and rotation in local units, default zero per axis. |
 | `shape`, `group`, `sequence` | `scale-x`, `scale-y` |  | Local-axis scale factor, default one per axis. |
 | `shape`, `group`, `sequence` | `skew-x` |  | Horizontal shear in degrees after local scale, strictly between -90 and 90. Defaults to zero. |
 | `shape`, `group`, `sequence` | `rotate` |  | Rotation in degrees, clockwise in default scene coordinates. |
-| `text` | `x`, `y` |  | Horizontal anchor and alphabetic baseline of the first line. |
+| `text` | `x`, `y` |  | Horizontal anchor and alphabetic baseline of the first line, default zero per axis. |
 | `text`, `span` | `font-family` |  | Family name in the supplied font environment. |
 | `text`, `span` | `font-size` |  | Positive font size in local units. |
 | `text`, `span` | `font-weight` |  | Exact integer weight from 1 to 1000. |
@@ -59,7 +64,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `text` | `inline-size` |  | Positive available width for line wrapping in local units. |
 | `text` | `line-height` |  | Positive baseline step in local units. |
 | `trim` | `start`, `end` |  | Required positions in local contour lengths. Open contours use [0, 1]. Closed contours use unwrapped positions. |
-| `rect` | `x`, `y` |  | Top-left coordinates. |
+| `rect` | `x`, `y` |  | Top-left coordinates, default zero per axis. |
 | `rect` | `width`, `height` |  | Rectangle dimensions in local units. |
 | `rect` | `corner-radius` |  | Shared nonnegative circular radius in local units, default zero. |
 | `rect` | `corner-top-left-radius`, `corner-top-right-radius`, `corner-bottom-right-radius`, `corner-bottom-left-radius` |  | Nonnegative radius of this local corner. Defaults to the sampled shared radius. |

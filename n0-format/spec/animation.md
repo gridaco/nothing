@@ -127,10 +127,9 @@ The property type supplies the interpolation rule.
   a key. Examples include a boolean operation, a font face request or
   weight, and the logical string `value` of a text or span with no child
   spans. Its base is the literal copy in that owner. [Text](text.md)
-- **Structured values.** A hold can switch between complete valid values.
-  Continuous interpolation needs a rule matching their parts, such as path
-  commands and their parameters. A segment requesting interpolation without
-  a defined rule requires a diagnostic.
+- **Point lists.** For a linear or spline segment, endpoints must contain the same number of `x,y` pairs. Interpolate each corresponding coordinate with the segment’s eased fraction. A held key can replace the whole list and change its length.
+- **Path data.** Expand implicit repetitions, including the line segments after a move. Continuous endpoints must have the same sequence of commands and coordinate modes. Treat `Z` and `z` alike. Interpolate corresponding parameters numerically. For arc flags, interpolate 0 and 1 and treat any nonzero result as true. A hold can switch between any two valid paths. Report an incompatible continuous interval at the key. Sample the resulting geometry before resolving strokes, masks or attachments. [SVG 2 path interpolation](https://www.w3.org/TR/SVG2/paths.html#TheDProperty)
+- **Other structured values.** A hold can switch between valid values. A continuous segment needs a specified interpolation rule.
 
 Child insertion, removal, and reordering are edits to the document tree.
 Scene dimensions (`width`, `height`) and `frame-rate` are document settings.

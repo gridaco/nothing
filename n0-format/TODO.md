@@ -24,7 +24,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/n0a.md)
 - [ ] Multi-contour alignment, per-side widths and variable-width profiles.
 - [ ] Fill rules for compound and self-intersecting paths (nonzero and even-odd).
 - [ ] Alternate ordering of fill and stroke beyond fill-first compositing.
-- [ ] Path markers at the start, intermediate vertices, and end of a path. [Attached drawables](rfcs/attached-drawables/README.md) proposes them as drawables written inside the path's shape.
+- [x] Place a drawable at an authored vertex and orient it to the path. [Attached drawables](spec/attached-drawables.md) · [Marker interchange](docs/svg-crosswalk.md)
 - [ ] Tiled pattern paint.
 - [ ] User-authored shader paint across primitives.
 
@@ -38,13 +38,13 @@ Open topics for the canonical draft. [Current vocabulary](spec/n0a.md)
 
 ## Layout
 
-- [ ] **Review attached drawables.** A drawable written inside a shape sits on a point of its host's geometry. Eleven calls were made while writing the chapter, among them that groups pass through and that position against the geometry element sets paint order. [RFC](rfcs/attached-drawables/README.md) · [Decisions for review](rfcs/attached-drawables/README.md#decisions-for-review) · [gridaco/nothing#146](https://github.com/gridaco/nothing/issues/146)
-- [ ] **Size from a host.** A plate behind a word and an underline as wide as it need two points of the host, and a locator gives one. [Outside the chapter](rfcs/attached-drawables/spec.md#outside-this-chapter) · [Pins, deferred](rfcs/pins/README.md) · [gridaco/nothing#147](https://github.com/gridaco/nothing/issues/147)
+- [x] **Attached drawables.** A nested shape, group or placement can follow bounds, a directed contour or an authored vertex. [Specification](spec/attached-drawables.md) · [Decision record](rfcs/attached-drawables/README.md) · [gridaco/nothing#146](https://github.com/gridaco/nothing/issues/146)
+- [ ] **Size from a host.** A plate behind a word and an underline as wide as it need two points of the host, and a locator gives one. [Outside the chapter](spec/attached-drawables.md#outside-this-chapter) · [Pins, deferred](rfcs/pins/README.md) · [gridaco/nothing#147](https://github.com/gridaco/nothing/issues/147)
 - [ ] **Words that run without nesting.** Chained attachments carry a transform or an opacity down the chain.
 - [ ] **Upright attachment.** Following a point without taking the host's rotation would let one key on a host spin an orbit.
 - [ ] **The end of a text's last line.** A unit after a wrapped number needs it. Only the first baseline is reachable, as the shape's origin.
-- [ ] **The font table for ascent and descent.** A text's box uses them, and the draft does not say which table gives them.
-- [ ] **The resolver in `n0a-preview`.** Run it against the RFC's [cases](rfcs/attached-drawables/cases/) and expectation files unchanged, with the arithmetic text measurer for the exact numbers.
+- [x] **Text attachment metrics.** Measure the root face’s horizontal ascent and descent and the laid-out line advances. [Text bounds](spec/text.md#attachment-bounds)
+- [x] **Preview attachments.** Exercise the sampled SVG and source diagnostics against the [original scenes and expectations](conformance/attached-drawables/).
 
 ## Animation
 

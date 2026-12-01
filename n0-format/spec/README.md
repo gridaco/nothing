@@ -15,6 +15,7 @@ contents evaluate. A rule marked open identifies a limit of this draft.
 | [Image effects](filters.md) | Ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
+| [Attached drawables](attached-drawables.md) | Placement on bounds, a contour or a vertex, host ownership, facing and paint order |
 | [Spatial composition](spatial.md) | Groups, local coordinates, pivots, mask ownership, and composited opacity                                         |
 | [Text](text.md)                   | Editable copy, styled spans, font input, line layout, and replacement keys                                        |
 | [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
@@ -104,7 +105,7 @@ grammars. Resolve names on their owning element. For example, `fill` on
 A scene owns zero or more shapes, groups, and sequence placements in drawing order.
 Start with the sampled scene background and silence. Resolve at Base to inspect
 authored properties, or at an explicit instant to obtain animated values.
-Each group passes the enclosing time to its children. For each active
+A nested drawable can take its position from its host’s sampled geometry. Each group passes the enclosing time to its children. For each active
 placement, map parent time to source time before resolving its contents.
 Resolve text and its font inputs before using glyph geometry. Each stroke
 can select part of the shared contour. Apply each drawable's local mask
@@ -158,7 +159,7 @@ exercises copy replacement, source slip, framing, stroke trim, and group opacity
 | -------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Content and geometry       | Basic shapes, per-corner rectangle radii, paths and editable boolean geometry                                     | Standalone images, further path and shape coverage                                       |
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
-| Structure and placement    | Spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
+| Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
 | Appearance and compositing | Local masks, isolated opacity, ordered paints and filters, blur and shadows     | Layer blend modes, general filters and host-defined shaders                              |
 | Geometry modifiers         | Independent strokes and stroke-local trim on a single contour                         | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md)      |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |

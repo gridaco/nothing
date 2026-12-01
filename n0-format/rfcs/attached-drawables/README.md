@@ -1,13 +1,13 @@
 # Attached drawables
 
-**Status — Proposed for review, 2026-12-01.** The layout primitive chosen for N0A Level 1, written as a chapter. Discussion and the ingest task: [gridaco/nothing#146](https://github.com/gridaco/nothing/issues/146). A drawable written inside a shape is attached to that shape's geometry, and one locator names the point where its origin sits. There are no ids and no references. It follows SVG's marker and extends it to bounds, to distance along a contour, and to text as a host.
+**Promoted into the Level 1 review draft on 2026-12-01.** This directory preserves the proposal, experiments and review behind the [normative chapter](../../spec/attached-drawables.md). Decision: [gridaco/nothing#146](https://github.com/gridaco/nothing/issues/146). A drawable written inside a shape is attached to that shape's geometry, and one locator names the point where its origin sits. There are no ids and no references. It follows SVG's marker and extends it to bounds, to distance along a contour, and to text as a host.
 
 | Read | For |
 | --- | --- |
-| [spec.md](spec.md) | The chapter: hosts, locators, placement, paint order, animation, what is reported, vocabulary, SVG interchange |
+| [Level 1 chapter](../../spec/attached-drawables.md) | The chapter: hosts, locators, placement, paint order, animation, what is reported, vocabulary, SVG interchange |
 | [guide.md](guide.md) | The same rules in about 900 words, as they would be taught in `llms.txt` |
 | [precedents.md](precedents.md) | SVG marker, CSS motion path, After Effects nulls on paths, Blender, CAD constraints, Illustrator's pattern brush |
-| [cases/](cases/) | 21 scenes, each with expectations a second implementation can read |
+| [cases/](../../conformance/attached-drawables/) | 21 scenes, each with expectations a second implementation can read |
 | [authors/](authors/) | Scenes and answers from authors who saw only the guide |
 | [engine/](engine/) | A disposable resolver, renderer, case runner and property fuzzer |
 | [pictures/](pictures/) | Five cases drawn as an inspector would show them |
@@ -50,27 +50,27 @@ The properties are: every document resolves and stays finite; seeking gives the 
 
 | Case | What it shows |
 | --- | --- |
-| [01 road arrow](cases/01-road-arrow.n0a) | An arrowhead rides the end of a trimmed stripe on the draft's own road, with the same two keys |
-| [02 markers](cases/02-markers.n0a) | A drawable on each vertex of a polyline whose points are keyed |
-| [03 travel](cases/03-travel.n0a) | Travel along a curve, facing it, with followers |
-| [04 card](cases/04-card.n0a) | A badge, footer and handle on a card whose size is keyed |
-| [05 counter](cases/05-counter.n0a) | A unit follows a number whose copy and size change |
-| [06 orbit](cases/06-orbit.n0a) | Six discs lap an ellipse whose radius is keyed |
-| [07 stagger chain](cases/07-stagger-chain.n0a) | A run of words, each attached to the one before |
-| [08 reported](cases/08-reported.n0a) | Every diagnostic and its result |
-| [09 groups](cases/09-groups.n0a) | Groups pass through; grouping moves nothing |
-| [10 paint order](cases/10-paint-order.n0a) | A glow beneath its host, a badge above, one fade |
-| [11 contours](cases/11-contours.n0a) | Start and direction of every geometry's contour, and facing at corners |
-| [12 vertices](cases/12-vertices.n0a) | Vertices of lines, polylines, polygons and paths; fractions; wrapping |
-| [13 bounds](cases/13-bounds.n0a) | Bounds of every geometry, text included, and a geometry with no points |
-| [14 transforms](cases/14-transforms.n0a) | The composition order, with the draft's worked numbers |
-| [15 keyed locators](cases/15-keyed-locators.n0a) | Hold, linear, spline, repeat, release, and a track with no base |
-| [16 mask source](cases/16-mask-source.n0a) | An iris that opens from the middle of a word |
-| [17 sequence](cases/17-sequence.n0a) | An attached placement, parent time and source time |
-| [18 viewport](cases/18-viewport.n0a) | A scene with no dimensions places itself in any viewport |
-| [19 nested hosts](cases/19-nested-hosts.n0a) | Three levels of attachment |
-| [20 caret](cases/20-caret.n0a) | A caret at the end of a line being typed |
-| [21 limits](cases/21-limits.n0a) | A report that appears at a key, hosts of one point, values that cannot be placed, rejected geometry |
+| [01 road arrow](../../conformance/attached-drawables/01-road-arrow.n0a) | An arrowhead rides the end of a trimmed stripe on the draft's own road, with the same two keys |
+| [02 markers](../../conformance/attached-drawables/02-markers.n0a) | A drawable on each vertex of a polyline whose points are keyed |
+| [03 travel](../../conformance/attached-drawables/03-travel.n0a) | Travel along a curve, facing it, with followers |
+| [04 card](../../conformance/attached-drawables/04-card.n0a) | A badge, footer and handle on a card whose size is keyed |
+| [05 counter](../../conformance/attached-drawables/05-counter.n0a) | A unit follows a number whose copy and size change |
+| [06 orbit](../../conformance/attached-drawables/06-orbit.n0a) | Six discs lap an ellipse whose radius is keyed |
+| [07 stagger chain](../../conformance/attached-drawables/07-stagger-chain.n0a) | A run of words, each attached to the one before |
+| [08 reported](../../conformance/attached-drawables/08-reported.n0a) | Every diagnostic and its result |
+| [09 groups](../../conformance/attached-drawables/09-groups.n0a) | Groups pass through; grouping moves nothing |
+| [10 paint order](../../conformance/attached-drawables/10-paint-order.n0a) | A glow beneath its host, a badge above, one fade |
+| [11 contours](../../conformance/attached-drawables/11-contours.n0a) | Start and direction of every geometry's contour, and facing at corners |
+| [12 vertices](../../conformance/attached-drawables/12-vertices.n0a) | Vertices of lines, polylines, polygons and paths; fractions; wrapping |
+| [13 bounds](../../conformance/attached-drawables/13-bounds.n0a) | Bounds of every geometry, text included, and a geometry with no points |
+| [14 transforms](../../conformance/attached-drawables/14-transforms.n0a) | The composition order, with the draft's worked numbers |
+| [15 keyed locators](../../conformance/attached-drawables/15-keyed-locators.n0a) | Hold, linear, spline, repeat, release, and a track with no base |
+| [16 mask source](../../conformance/attached-drawables/16-mask-source.n0a) | An iris that opens from the middle of a word |
+| [17 sequence](../../conformance/attached-drawables/17-sequence.n0a) | An attached placement, parent time and source time |
+| [18 viewport](../../conformance/attached-drawables/18-viewport.n0a) | A scene with no dimensions places itself in any viewport |
+| [19 nested hosts](../../conformance/attached-drawables/19-nested-hosts.n0a) | Three levels of attachment |
+| [20 caret](../../conformance/attached-drawables/20-caret.n0a) | A caret at the end of a line being typed |
+| [21 limits](../../conformance/attached-drawables/21-limits.n0a) | A report that appears at a key, hosts of one point, values that cannot be placed, rejected geometry |
 
 `--render` draws each case as an inspector would show it: the host's contour and bounds, its vertices, the point each locator names, the offset and the facing. The pictures land in `out/`, which is not committed. The five below are kept in [pictures/](pictures/), written by the last command above.
 
@@ -80,9 +80,9 @@ The properties are: every document resolves and stays finite; seeking gives the 
 ![An iris mask that opens from the middle of a word](pictures/16-mask-source.webp)
 ![A caret at the end of a line being typed](pictures/20-caret.webp)
 
-## Decisions for review
+## Accepted decisions
 
-The model was chosen on 2026-12-01. Writing it as a chapter needed these further decisions. Each is in the spec's [decision table](spec.md#design-evidence) with its alternative.
+The model was chosen on 2026-12-01. Writing it as a chapter needed these further decisions. Each is in the spec's [decision table](../../spec/attached-drawables.md#design-evidence) with its alternative.
 
 1. **Groups pass through.** The first sketch reported a locator inside a group. Grouping is the commonest structural edit and must not move anything. Case 09 and the grouping property hold it.
 2. **Position against the geometry element sets beneath or above.** The first sketch always painted attachments above.
@@ -120,4 +120,4 @@ Sibling relations, which are the pin proposal. Size from a host. A flat run of w
 
 ## What the resolver does not read
 
-Elliptical arcs in path data, per-corner radii, the bounds of a boolean other than a union, shaped or right-to-left text, alpha and luminance masks, filters and referenced sources. It recurses once per level of nesting, so a tree several hundred levels deep exceeds Python's limit. A coordinate near the limit of a double overflows in ordinary transform arithmetic, which is the draft's matter and not this chapter's. The draft leaves interpolation of `points` and `d` open, and the resolver mixes two values of the same shape number by number.
+Elliptical arcs in path data, per-corner radii, the bounds of a boolean other than a union, shaped or right-to-left text, alpha and luminance masks, filters and referenced sources. It recurses once per level of nesting, so a tree several hundred levels deep exceeds Python's limit. A coordinate near the limit of a double overflows in ordinary transform arithmetic, which is the draft's matter and not this chapter's. The prototype mixes similarly shaped numeric strings. The [animation chapter](../../spec/animation.md#property-types-and-exceptions) specifies the typed interpolation used by Level 1.

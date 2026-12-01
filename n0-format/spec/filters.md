@@ -16,7 +16,7 @@ A shape, group or sequence can own one optional `filter`. Its children form an o
 </shape>
 ```
 
-For a shape, assemble outer box shadows, fill, inset box shadows and strokes, in that order. For a group, assemble its children on transparency. For an active sequence, obtain its sampled picture. Filter the resulting image in the owner's local coordinates, apply the owner's mask and opacity once, then transform and composite into the parent. A filter can extend pixels outside the original geometry. The scene viewport and any enclosing clips still apply. On a referenced sequence, the source scene clips its own picture before the placement filters it. Sound is independent of these operations. [Spatial composition](spatial.md#compositing-and-coverage) · [Sequence clocks](sequences.md)
+For a shape, start with attached drawables written before the geometry. Assemble outer box shadows, fill, inset box shadows and strokes, then the attachments written after the geometry. [Attachment order](attached-drawables.md#order-and-compositing) For a group, assemble its children on transparency. For an active sequence, obtain its sampled picture. Filter the resulting image in the owner's local coordinates, apply the owner's mask and opacity once, then transform and composite into the parent. A filter can extend pixels outside the original geometry. The scene viewport and any enclosing clips still apply. On a referenced sequence, the source scene clips its own picture before the placement filters it. Sound is independent of these operations. [Spatial composition](spatial.md#compositing-and-coverage) · [Sequence clocks](sequences.md)
 
 ## Operations
 

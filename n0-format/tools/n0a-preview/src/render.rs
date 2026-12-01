@@ -1,5 +1,7 @@
 use crate::{
-    graphics, positive,
+    graphics,
+    graphics::attachment::Host,
+    positive,
     sample::{self, Sample, Time},
     schema,
     text::Fonts,
@@ -7,11 +9,19 @@ use crate::{
 use num_traits::Zero;
 use roxmltree::{Document, Node};
 use std::{
+    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
 
+pub(crate) mod attachments;
 pub(crate) mod filters;
+
+#[derive(Default)]
+pub(crate) struct Options {
+    pub best_effort: bool,
+    pub inspect_attachments: bool,
+}
 
 pub(crate) fn tag<'input>(node: Node<'_, 'input>) -> &'input str {
     node.tag_name().name()
@@ -33,7 +43,12 @@ struct Output {
     // Nested source documents share SVG identifiers and one reference stack.
     next_id: usize,
     sources: Vec<PathBuf>,
+    // A referenced scene starts its own addresses. Prefix them by the placement
+    // so two instances in one inspected SVG can be distinguished.
+    inspection_prefix: String,
     destination: Option<PathBuf>,
+    options: Options,
+    reported: HashSet<String>,
 }
 
 pub(crate) struct Context<'a> {
@@ -47,6 +62,58 @@ pub(crate) struct Context<'a> {
 impl Context<'_> {
     pub(crate) fn error(&self, node: Node, message: &str) -> String {
         format!("{}: {message}", location(self.path, node))
+    }
+    pub(crate) fn report(&mut self, node: Node, message: &str) -> Result<(), String> {
+        let message = self.error(node, &format!("{}: {message}", attachments::address(node)));
+        if !self.output.options.best_effort {
+            return Err(message);
+        }
+        if self.output.reported.insert(message.clone()) {
+            eprintln!("{message}");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn report_invalid_geometry(
+        &mut self,
+        source: Node,
+        error: String,
+    ) -> Result<(), String> {
+        let kind = tag(source);
+        if !self.output.options.best_effort || !matches!(kind, "path" | "polygon" | "polyline") {
+            return Err(error);
+        }
+        let message = match kind {
+            "path" => "path data is malformed".to_owned(),
+            _ if error.contains("finite") => {
+                format!("{kind} points has a number that is not finite")
+            }
+            _ => format!("{kind} points is malformed"),
+        };
+        self.report(source, &format!("{message}; it draws nothing ({error})"))
+    }
+
+    fn inspection(&self, node: Node, point: kurbo::Point, active: bool) -> String {
+        if !self.output.options.inspect_attachments {
+            return String::new();
+        }
+        format!(
+            r#" data-n0a-address="{}{}" data-n0a-point="{} {}" data-n0a-active="{active}""#,
+            self.output.inspection_prefix,
+            attachments::address(node),
+            point.x,
+            point.y,
+        )
+    }
+
+    pub(crate) fn placed_transform(
+        &mut self,
+        node: Node,
+        host: &Host,
+    ) -> Result<(String, String), String> {
+        let frame = self.locate(node, host)?;
+        let transform = frame.apply(self.transform(node)?);
+        Ok((transform, self.inspection(node, frame.point, true)))
     }
     pub(crate) fn read_image(&self, image: Node) -> Result<(&'static str, Vec<u8>), String> {
         let href = image.attribute("href").unwrap(); // Required by the schema.
@@ -170,25 +237,53 @@ impl Context<'_> {
                 color[3]
             );
         }
-        picture.push_str(&self.children(root)?);
+        picture.push_str(&self.children(root, &Host::scene(self.viewport.0, self.viewport.1))?);
         Ok(picture)
     }
 
-    fn children(&mut self, node: Node) -> Result<String, String> {
+    fn children(&mut self, node: Node, host: &Host) -> Result<String, String> {
         let mut result = String::new();
         for child in node.children().filter(Node::is_element) {
             if matches!(tag(child), "shape" | "group" | "sequence") {
-                result.push_str(&self.drawable(child)?);
+                result.push_str(&self.drawable(child, host)?);
             }
         }
         Ok(result)
     }
-    pub(crate) fn drawable(&mut self, node: Node) -> Result<String, String> {
+    pub(crate) fn drawable(&mut self, node: Node, parent_host: &Host) -> Result<String, String> {
+        // A host is sampled in its own clock. Its measured geometry is immutable
+        // while a nested sequence temporarily advances or slips the child clock.
+        let own_host;
+        let host = if node.has_tag_name("shape") {
+            let source = graphics::geometry(node);
+            own_host = if !attachments::needs_host(node) {
+                Host::empty()
+            } else if source.has_tag_name("text") {
+                Host::bounds_only(Some(crate::text::attachment_bounds(self, source)?))
+            } else {
+                match Host::geometry(self, source) {
+                    Ok(host) => host,
+                    Err(e) => {
+                        self.report_invalid_geometry(source, e)?;
+                        Host::empty()
+                    }
+                }
+            };
+            &own_host
+        } else {
+            parent_host
+        };
         let mut body = match tag(node) {
-            "group" => self.children(node)?,
-            "shape" => graphics::shape(self, node)?,
-            "sequence" => match self.sequence(node)? {
+            "group" => self.children(node, host)?,
+            "shape" => self.shape_with_attachments(node, host)?,
+            "sequence" => match self.sequence(node, host)? {
                 Some(picture) => picture,
+                None if self.output.options.inspect_attachments => {
+                    return Ok(format!(
+                        "<g{}/>",
+                        self.inspection(node, kurbo::Point::ORIGIN, false)
+                    ));
+                }
                 None => return Ok(String::new()),
             },
             _ => return Err(self.error(node, "expected drawable")),
@@ -197,18 +292,41 @@ impl Context<'_> {
             body = filters::render(self, filter, body)?;
         }
         if let Some(mask) = node.children().find(|n| n.has_tag_name("mask")) {
-            body = graphics::mask(self, mask, &body)?;
+            body = graphics::mask(self, mask, &body, host)?;
         }
-        let transform = self.transform(node)?;
+        let (transform, inspect) = self.placed_transform(node, parent_host)?;
         let opacity = self.scalar(node, "opacity", 1.)?;
         if !(0.0..=1.0).contains(&opacity) {
             return Err(self.error(node, "opacity outside [0,1]"));
         }
         Ok(format!(
-            r#"<g transform="{transform}" opacity="{opacity}">{body}</g>"#
+            r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">{body}</g>"#
         ))
     }
-    fn sequence(&mut self, node: Node) -> Result<Option<String>, String> {
+
+    fn shape_with_attachments(&mut self, node: Node, host: &Host) -> Result<String, String> {
+        let geometry = graphics::geometry(node);
+        let mut picture = String::new();
+        for child in node.children().filter(Node::is_element) {
+            if child == geometry {
+                let own = graphics::shape(self, node)?;
+                if self.output.options.inspect_attachments {
+                    picture.push_str(&format!(
+                        r#"<g data-n0a-paint="{}{}">{own}</g>"#,
+                        self.output.inspection_prefix,
+                        attachments::address(node)
+                    ));
+                } else {
+                    picture.push_str(&own);
+                }
+            } else if attachments::drawable(child) {
+                picture.push_str(&self.drawable(child, host)?);
+            }
+        }
+        Ok(picture)
+    }
+
+    fn sequence(&mut self, node: Node, host: &Host) -> Result<Option<String>, String> {
         let clock = |name| {
             sample::seconds(node.attribute(name).unwrap_or(""))
                 .map_err(|e| self.error(node, &format!("{name}: {e}")))
@@ -240,18 +358,27 @@ impl Context<'_> {
                 return Err(self.error(node, "preview accepts local relative .n0a references only"));
             }
             let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
+            let prefix_len = self.output.inspection_prefix.len();
+            if self.output.options.inspect_attachments {
+                self.output
+                    .inspection_prefix
+                    .push_str(&attachments::address(node));
+                self.output.inspection_prefix.push_str("/source/");
+            }
             let inner = render_file(
                 &path,
                 Address::Time(source_time),
                 Some(self.viewport),
                 self.fonts,
                 self.output,
-            )
-            .map_err(|e| self.error(node, &format!("source {href:?}: {e}")))?;
-            return Ok(Some(inner));
+            );
+            self.output.inspection_prefix.truncate(prefix_len);
+            return inner
+                .map(Some)
+                .map_err(|e| self.error(node, &format!("source {href:?}: {e}")));
         }
         let parent_time = self.sample.time.replace(source_time);
-        let body = self.children(node);
+        let body = self.children(node, host);
         self.sample.time = parent_time;
         body.map(Some)
     }
@@ -342,9 +469,11 @@ pub(crate) fn preview(
     viewport: Option<(f64, f64)>,
     fonts: &Fonts,
     destination: Option<PathBuf>,
+    options: Options,
 ) -> Result<String, String> {
     let mut output = Output {
         destination,
+        options,
         ..Output::default()
     };
     render_file(path, address, viewport, fonts, &mut output)

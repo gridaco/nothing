@@ -46,7 +46,7 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
     vocab
 });
 
-const GEOMETRIES: &[&str] = &[
+pub(crate) const GEOMETRIES: &[&str] = &[
     "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "boolean",
 ];
 
@@ -69,7 +69,11 @@ fn check_node(n: Node) -> Result<(), String> {
             }
             continue;
         };
-        if !choices.is_empty() && !choices.split_whitespace().any(|v| v == a.value()) {
+        // Orientation has a specified, sample-local fallback and diagnostic.
+        if name != "orient"
+            && !choices.is_empty()
+            && !choices.split_whitespace().any(|v| v == a.value())
+        {
             return Err(format!("invalid {name}={:?}", a.value()));
         }
     }
@@ -153,6 +157,7 @@ fn check_node(n: Node) -> Result<(), String> {
             let target = track.attribute("attributeName").unwrap_or("");
             let owner = track.parent_element().map(tag).unwrap_or("");
             if let Some(choices) = VOCAB.attributes.get(&(owner, target))
+                && target != "orient"
                 && !choices.is_empty()
                 && !choices
                     .split_whitespace()
@@ -168,13 +173,13 @@ fn check_node(n: Node) -> Result<(), String> {
         check_count(count("mask") <= 1, "expected at most one mask")?;
     }
     let required: &[&str] = match kind {
-        "rect" => &["x", "y", "width", "height"],
-        "circle" => &["cx", "cy", "r"],
-        "ellipse" => &["cx", "cy", "rx", "ry"],
+        "rect" => &["width", "height"],
+        "circle" => &["r"],
+        "ellipse" => &["rx", "ry"],
         "line" => &["x1", "y1", "x2", "y2"],
         "polyline" | "polygon" => &["points"],
         "path" => &["d"],
-        "text" => &["x", "y", "font-family", "font-size"],
+        "text" => &["font-family", "font-size"],
         "boolean" | "mask" | "gradient" => &["type"],
         "trim" => &["start", "end"],
         "stroke" => &["stroke-width"],

@@ -1,4 +1,4 @@
-use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg};
+use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, TranslateScale};
 
 /// Integrate to a tolerance of 1e-10 of the contour's longest control-box
 /// dimension. Invert distance to parameter to 1e-10 of each cut segment's
@@ -50,70 +50,155 @@ pub(super) fn extract(path: &BezPath, start: f64, end: f64) -> Result<BezPath, &
     if covers_full_turn(start, end) {
         return Ok(path.clone()); // Keep Z and its seam join, including on a zero-length contour.
     }
-    let bounds = path.control_box();
-    let extent = bounds.width().max(bounds.height());
-    if !extent.is_finite() {
-        return Err("contour dimensions exceed preview precision");
-    }
-    let accuracy = (extent * RELATIVE_ACCURACY).max(f64::MIN_POSITIVE);
-    let mut total = 0.0;
-    let mut measured = Vec::new();
-    for segment in path.segments() {
-        // Degree elevation preserves t, including for a quadratic with
-        // coincident controls whose analytic arclength is ill-conditioned.
-        let measure = match segment {
-            PathSeg::Quad(q) => PathSeg::Cubic(q.raise()),
-            _ => segment,
-        };
-        let length = measure.arclen(accuracy);
-        let offset = total;
-        total += length;
-        if !total.is_finite() {
-            return Err("contour length exceeds preview precision");
-        }
-        if length > 0.0 {
-            measured.push((offset, length, measure, segment));
-        }
-    }
+    let measured = MeasuredContour::new(path)?;
     let mut selected = BezPath::new();
     for (from, to) in turn_ranges(start, end) {
         if from < to {
-            append_range(&mut selected, &measured, from * total, to * total)?;
+            append_range(
+                &mut selected,
+                &measured,
+                from * measured.length,
+                to * measured.length,
+            )?;
         }
     }
     Ok(selected)
 }
 
+/// One local arc-length measure for both stroke cuts and attachment points.
+pub(super) struct MeasuredContour {
+    pub(super) segments: Vec<MeasuredSegment>,
+    pub(super) length: f64,
+    pub(super) to_local: TranslateScale,
+}
+
+pub(super) struct MeasuredSegment {
+    pub(super) element: usize,
+    pub(super) offset: f64,
+    pub(super) length: f64,
+    pub(super) curve: PathSeg,
+    measure: PathSeg,
+}
+
+impl MeasuredContour {
+    // The caller has established that there is at most one subpath.
+    pub(super) fn new(path: &BezPath) -> Result<Self, &'static str> {
+        let bounds = path.control_box();
+        if !path.is_finite() {
+            return Err("contour dimensions exceed preview precision");
+        }
+        let scale = numerical_scale(
+            bounds
+                .x0
+                .abs()
+                .max(bounds.x1.abs())
+                .max(bounds.y0.abs())
+                .max(bounds.y1.abs()),
+        );
+        let to_local = TranslateScale::scale(1.0 / scale);
+        let normalized;
+        let path = if scale == 1.0 {
+            path
+        } else {
+            normalized = TranslateScale::scale(scale) * path;
+            // Widely separated scales may exceed the dynamic range of one
+            // measure. Refuse a lossy conversion instead of dropping a segment.
+            if !normalized
+                .iter()
+                .zip(path.iter())
+                .all(|(a, b)| to_local * a == b)
+            {
+                return Err("contour dimensions exceed preview precision");
+            }
+            &normalized
+        };
+        let bounds = path.control_box();
+        let extent = bounds.width().max(bounds.height());
+        if !extent.is_finite() {
+            return Err("contour dimensions exceed preview precision");
+        }
+        let accuracy = (extent * RELATIVE_ACCURACY).max(f64::MIN_POSITIVE);
+        let mut segments = Vec::new();
+        let mut offset = 0.0;
+        for element in 1..path.elements().len() {
+            let Some(curve) = path.get_seg(element) else {
+                continue;
+            };
+            // Degree elevation preserves t, including for a quadratic with
+            // coincident controls whose analytic arclength is ill-conditioned.
+            let measure = match curve {
+                PathSeg::Quad(q) => PathSeg::Cubic(q.raise()),
+                _ => curve,
+            };
+            let length = measure.arclen(accuracy);
+            if length > 0.0 {
+                segments.push(MeasuredSegment {
+                    element,
+                    offset,
+                    length,
+                    curve,
+                    measure,
+                });
+            }
+            offset += length;
+            if !offset.is_finite() {
+                return Err("contour length exceeds preview precision");
+            }
+        }
+        Ok(Self {
+            segments,
+            length: offset,
+            to_local,
+        })
+    }
+}
+
+/// Keep Bézier differences, squared speeds and extrema equations away from
+/// overflow and underflow. A power of two preserves each control exactly.
+pub(super) fn numerical_scale(magnitude: f64) -> f64 {
+    if !magnitude.is_finite() || magnitude == 0.0 || (1e-60..=1e60).contains(&magnitude) {
+        1.0
+    } else {
+        2.0_f64.powi(-magnitude.log2().floor().clamp(-1022.0, 1023.0) as i32)
+    }
+}
+
+impl MeasuredSegment {
+    pub(super) fn parameter(&self, distance: f64) -> f64 {
+        if distance <= self.offset {
+            0.0
+        } else if distance >= self.offset + self.length {
+            1.0
+        } else {
+            let accuracy = (self.length * RELATIVE_ACCURACY).max(f64::MIN_POSITIVE);
+            self.measure
+                .inv_arclen(distance - self.offset, accuracy)
+                .clamp(0.0, 1.0)
+        }
+    }
+}
+
 fn append_range(
     selected: &mut BezPath,
-    measured: &[(f64, f64, PathSeg, PathSeg)],
+    measured: &MeasuredContour,
     start: f64,
     end: f64,
 ) -> Result<(), &'static str> {
-    for &(offset, length, measure, segment) in measured {
-        let next = offset + length;
+    for entry in &measured.segments {
+        let offset = entry.offset;
+        let next = offset + entry.length;
         let left = start.max(offset);
         let right = end.min(next);
         if left >= right {
             continue;
         }
-        let parameter = |distance| {
-            if distance == offset {
-                0.0
-            } else if distance == next {
-                1.0
-            } else {
-                let accuracy = (length * RELATIVE_ACCURACY).max(f64::MIN_POSITIVE);
-                measure
-                    .inv_arclen(distance - offset, accuracy)
-                    .clamp(0.0, 1.0)
-            }
-        };
+        let segment = entry.curve;
         let part = if left == offset && right == next {
             segment
         } else {
-            segment.subsegment(parameter(left)..parameter(right))
+            segment.subsegment(entry.parameter(left)..entry.parameter(right))
         };
+        let part = measured.to_local * part;
         if !part.is_finite() {
             return Err("trimmed coordinates exceed preview precision");
         }

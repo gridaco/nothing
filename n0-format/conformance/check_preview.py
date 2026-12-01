@@ -186,6 +186,101 @@ def check_layer_filters(render, directory):
     assert render(masked, "--frame", "0").tobytes() == crop.tobytes()
 
 
+def check_attachments(render, directory):
+    scene = ET.fromstring("""
+        <scene width="64" height="48">
+          <shape opacity="0.5">
+            <shape u="0" v="0" translate-x="-4"><rect width="14" height="12"/>
+              <fill><paint><solid color="#00FF00FF"/></paint></fill></shape>
+            <rect x="10" y="10" width="20" height="12"/>
+            <shape u="1" v="0" translate-x="-6"><rect width="14" height="12"/>
+              <fill><paint><solid color="#0000FFFF"/></paint></fill></shape>
+            <fill><paint><solid color="#FF0000FF"/></paint></fill>
+          </shape>
+        </scene>
+    """)
+    # Opacity covers the assembled surface once, including both overlaps.
+    image = render(scene)
+    for x, rgb in [(8, (0, 255, 0)), (12, (255, 0, 0)), (26, (0, 0, 255)), (34, (0, 0, 255))]:
+        assert image.getpixel((x, 15)) == (*rgb, 128), (x, image.getpixel((x, 15)))
+    assert render(scene, "--inspect-attachments").tobytes() == image.tobytes()
+
+    host = scene.find("shape")
+    # The bottom paint's mode sees the green attachment beneath the red fill.
+    # The siblings outside this host do not form part of its backdrop.
+    paint = host.find("fill/paint")
+    paint.set("blend-mode", "multiply")
+    scene.set("background", "#0000FFFF")
+    host.set("opacity", "1")
+    blended = render(scene)
+    assert blended.getpixel((12, 15)) == (0, 0, 0, 255)
+    assert blended.getpixel((22, 15)) == (255, 0, 0, 255)
+    assert render(scene, "--inspect-attachments").tobytes() == blended.tobytes()
+    # An opaque white upper paint replaces red inside the stack. Applying the
+    # bottom multiply once to the assembled white turns it green over green.
+    # Blending both paints separately onto the attachment would leave it white.
+    top = ET.fromstring('<paint><solid color="#FFFFFFFF"/></paint>')
+    host.find("fill").append(top)
+    stacked = render(scene)
+    assert stacked.getpixel((12, 15)) == (0, 255, 0, 255)
+    assert stacked.getpixel((22, 15)) == (255, 255, 255, 255)
+    host.find("fill").remove(top)
+    del paint.attrib["blend-mode"]
+    del scene.attrib["background"]
+    for child in host.findall("shape"):
+        host.remove(child)
+    del host.attrib["opacity"]
+    mask = ET.fromstring("""
+        <mask><shape u="0.5" v="0">
+          <rect width="4" height="12"/>
+          <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+          <shape u="1" v="0"><rect width="4" height="12"/>
+            <fill><paint><solid color="#000000FF"/></paint></fill></shape>
+        </shape></mask>
+    """)
+    host.append(mask)
+    for kind, expected_attached_alpha in [("geometry", 0), ("alpha", 255), ("luminance", 0)]:
+        mask.set("type", kind)
+        image = render(scene)
+        assert image.getpixel((18, 15))[3] == 0
+        assert image.getpixel((22, 15))[3] == 255
+        assert image.getpixel((26, 15))[3] == expected_attached_alpha, kind
+
+    # A referenced scene starts with its own canvas as the nearest host.
+    source = ET.fromstring("""
+        <scene width="8" height="12"><shape u="0.5" v="0.5">
+          <rect width="4" height="4"/><fill><paint><solid color="#0000FFFF"/></paint></fill>
+        </shape></scene>
+    """)
+    ET.ElementTree(source).write(directory / "attachment-source.n0a", encoding="utf-8")
+    host.remove(mask)
+    scene.set("frame-rate", "24")
+    ET.SubElement(host, "sequence", {"u": "0.5", "v": "0", "begin": "0s", "dur": "1s",
+                                     "source-start": "0s", "href": "attachment-source.n0a"})
+    image = render(scene, "--frame", "0")
+    assert image.getpixel((25, 17)) == (0, 0, 255, 255)
+    assert image.getpixel((22, 17)) == (255, 0, 0, 255)
+
+    # Inline content has a slipped clock, but its host's bounds were sampled
+    # in the parent. At frame zero the host is 20 wide and the child's u is 1.
+    slip = ET.fromstring("""
+        <scene width="64" height="16" frame-rate="24"><shape>
+          <rect width="20" height="16"><animate attributeName="width" fill="freeze">
+            <key frame="0" value="20" ease="hold"/><key frame="8" value="40"/>
+          </animate></rect>
+          <sequence begin="0s" dur="1s" source-start="1/2s">
+            <shape u="0"><animate attributeName="u" fill="freeze">
+              <key frame="0" value="0" ease="hold"/><key frame="8" value="1"/>
+            </animate><rect width="4" height="16"/>
+              <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+            </shape>
+          </sequence></shape></scene>
+    """)
+    early, late = (render(slip, "--frame", str(f)) for f in (0, 12))
+    assert (early.getpixel((22, 8))[3], early.getpixel((42, 8))[3]) == (255, 0)
+    assert (late.getpixel((22, 8))[3], late.getpixel((42, 8))[3]) == (0, 255)
+
+
 def check_inner_shadows(render):
     scene = ET.parse(EXAMPLES / "inner-shadows.n0a").getroot()
     start, middle, end = (render(scene, "--frame", str(frame)) for frame in (0, 12, 24))
@@ -448,6 +543,7 @@ def check(binary, directory):
 
     check_layer_filters(render, directory)
     check_inner_shadows(render)
+    check_attachments(render, directory)
 
     # A caller-sized scene colors its entire viewport underneath its artwork.
     canvas = ET.fromstring("""
@@ -866,4 +962,4 @@ if __name__ == "__main__":
         sys.exit("usage: python3 check_preview.py PATH_TO_N0A_PREVIEW")
     with TemporaryDirectory() as tmp:
         check(Path(sys.argv[1]).resolve(), Path(tmp))
-    print("Inner shadows, layer filters, canvas background, rectangle corners, skewed ungroup, animated skew, linked SVG picture and mask, PNG fill, text and circle cutouts, mask membership, source slip, caption reflow, SVG path syntax, straight, cubic, elliptic arc and seam-crossing trim, cap and fade probes passed.")
+    print("Attached drawable order, isolation, masks and referenced scenes, inner shadows, layer filters, canvas background, rectangle corners, skewed ungroup, animated skew, linked SVG picture and mask, PNG fill, text and circle cutouts, mask membership, source slip, caption reflow, SVG path syntax, straight, cubic, elliptic arc and seam-crossing trim, cap and fade probes passed.")

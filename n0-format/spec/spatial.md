@@ -9,7 +9,7 @@ leave the children's coordinates editable.
 
 A `group` is a drawable with zero or more ordered `shape`, `group`, or
 `sequence` children. It can occur directly under a scene, another group,
-or an inline sequence. Later drawable children paint over earlier ones.
+a host shape, or an inline sequence. Later drawable children paint over earlier ones.
 A group also admits its own property animations, at most one source filter and at most one mask.
 Those children describe the group and occupy no drawing slots.
 
@@ -36,7 +36,9 @@ defaults.
 | `rotate`                     | 0       | Angle in degrees, positive clockwise in the default y-down coordinate system.            |
 | `opacity`                    | 1       | Multiplier in [0, 1] on the completed visual result.                                     |
 
-For a local point `v`, pivot `p`, translation `d`, diagonal scale `S`,
+A locator places this local map at the sampled point of the nearest host. With `orient="auto"` the host tangent turns the entire map, including its translation. [Attached drawable placement](attached-drawables.md#placing-an-attached-drawable)
+
+For an ordinary local transform with local point `v`, pivot `p`, translation `d`, diagonal scale `S`,
 horizontal shear `K`, and rotation `R`, the point in the parent is
 `d + p + R × K × S × (v − p)`. For angle θ, K maps (x, y) to
 (x + tan(θ) × y, y), with θ converted from degrees. Apply scale, then
@@ -67,7 +69,7 @@ cannot be expressed on one drawable with a finite shear.
 ## Compositing and coverage
 
 At each sample a drawable produces a local image on transparent black. A
-shape paints its fill and strokes in their defined order. A group composites
+shape assembles attachments below its geometry, its own appearance, then attachments above it. A group composites
 its visual children in source order. A placement obtains an image from its
 active source. Each drawable's internal paint blending therefore starts
 within that drawable's own result. A paint's bottom blend mode can see

@@ -32,6 +32,12 @@ struct Args {
     /// Bind an exact static face: 'Family@400=path.ttf'. Repeat per face.
     #[arg(long = "font", value_name = "FAMILY@WEIGHT=FILE")]
     fonts: Vec<String>,
+    /// Report attachment errors on stderr and use their specified fallback.
+    #[arg(long)]
+    best_effort: bool,
+    /// Annotate SVG drawables with their source address and sampled attachment point.
+    #[arg(long)]
+    inspect_attachments: bool,
 }
 
 fn positive(s: &str) -> Result<f64, String> {
@@ -112,7 +118,18 @@ fn run(args: Args) -> Result<(), String> {
     } else {
         Address::Base
     };
-    let mut svg = render::preview(&args.input, address, args.viewport, &fonts, destination)?;
+    let options = render::Options {
+        best_effort: args.best_effort,
+        inspect_attachments: args.inspect_attachments,
+    };
+    let mut svg = render::preview(
+        &args.input,
+        address,
+        args.viewport,
+        &fonts,
+        destination,
+        options,
+    )?;
     svg.push('\n');
     if let Some(path) = args.output {
         let dir = path

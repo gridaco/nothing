@@ -1,6 +1,6 @@
 use crate::{Context, graphics};
 use icu_segmenter::LineSegmenter;
-use kurbo::{Affine, BezPath};
+use kurbo::{Affine, BezPath, Rect};
 use roxmltree::Node;
 use rustybuzz::{
     Direction, Face, UnicodeBuffer,
@@ -102,7 +102,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
         node: Node<'a, 'input>,
         parent: Option<Style>,
         paint: bool,
-    ) -> Result<(), String> {
+    ) -> Result<Style, String> {
         let inherited = parent.map(|s| &ctx.fonts.entries[s.face]);
         let family = ctx.string(node, "font-family", inherited.map_or("", |e| e.0.as_str()))?;
         let weight = ctx.string(
@@ -138,7 +138,8 @@ impl<'a, 'input> Paragraph<'a, 'input> {
                 .filter_map(|n| n.text())
                 .collect();
             let sampled = ctx.string(node, "value", &base)?;
-            return self.append(ctx, node, &sampled, style);
+            self.append(ctx, node, &sampled, style)?;
+            return Ok(style);
         }
         for child in node.children() {
             if child.is_text() {
@@ -147,7 +148,7 @@ impl<'a, 'input> Paragraph<'a, 'input> {
                 self.collect(ctx, child, Some(style), paint)?;
             }
         }
-        Ok(())
+        Ok(style)
     }
 
     fn run_at(&self, pos: usize) -> usize {
@@ -336,6 +337,7 @@ struct PositionedGlyph {
 #[derive(Default)]
 struct Layout {
     glyphs: Vec<PositionedGlyph>,
+    bounds: Rect,
     paints: Vec<String>,
 }
 
@@ -350,8 +352,8 @@ fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> 
     if ctx.string(text, "direction", "ltr")? != "ltr" {
         return Err(ctx.error(text, "preview supports horizontal LTR text"));
     }
-    let x = ctx.required(text, "x")?;
-    let y = ctx.required(text, "y")?;
+    let x = ctx.scalar(text, "x", 0.)?;
+    let y = ctx.scalar(text, "y", 0.)?;
     let size = ctx.required(text, "font-size")?;
     let step = ctx.scalar(text, "line-height", 1.2 * size)?;
     let width = text
@@ -378,7 +380,7 @@ fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> 
             None => "fill=\"none\"".to_string(),
         });
     }
-    paragraph.collect(ctx, text, None, paint)?;
+    let root_style = paragraph.collect(ctx, text, None, paint)?;
     let faces: Vec<_> = ctx
         .fonts
         .entries
@@ -386,7 +388,20 @@ fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> 
         .map(|e| Face::from_slice(&e.2, 0).unwrap())
         .collect();
     let mut positioned = Vec::new();
-    for (line_number, line) in paragraph.lines(&faces, width).into_iter().enumerate() {
+    let lines = paragraph.lines(&faces, width);
+    let box_width = width.unwrap_or_else(|| lines.iter().map(|line| line.width).fold(0., f64::max));
+    let face = &faces[root_style.face];
+    let units = size / f64::from(face.units_per_em());
+    let metrics = face.tables().hhea;
+    let left = x - box_width * alignment;
+    let last_baseline = y + (lines.len() - 1) as f64 * step;
+    let bounds = Rect::new(
+        left,
+        y - f64::from(metrics.ascender) * units,
+        left + box_width,
+        last_baseline - f64::from(metrics.descender) * units,
+    );
+    for (line_number, line) in lines.into_iter().enumerate() {
         let left = x - line.width * alignment;
         let baseline = y + line_number as f64 * step;
         if !left.is_finite() || !baseline.is_finite() {
@@ -435,8 +450,13 @@ fn layout(ctx: &mut Context, text: Node, paint: bool) -> Result<Layout, String> 
     }
     Ok(Layout {
         glyphs: positioned,
+        bounds,
         paints: paragraph.paints,
     })
+}
+
+pub(crate) fn attachment_bounds(ctx: &mut Context, text: Node) -> Result<Rect, String> {
+    Ok(layout(ctx, text, false)?.bounds)
 }
 
 pub(crate) fn glyph_geometry(ctx: &mut Context, text: Node) -> Result<Vec<BezPath>, String> {
@@ -465,7 +485,7 @@ pub(crate) fn render(ctx: &mut Context, text: Node) -> Result<String, String> {
     if shape.children().any(|n| n.has_tag_name("stroke")) {
         return Err(ctx.error(shape, "text strokes are outside the preview profile"));
     }
-    let Layout { glyphs, paints } = layout(ctx, text, true)?;
+    let Layout { glyphs, paints, .. } = layout(ctx, text, true)?;
     let mut inks: Vec<_> = paints.iter().map(|_| Ink::new()).collect();
     for glyph in glyphs {
         let PositionedGlyph {
@@ -543,6 +563,7 @@ mod tests {
             None,
             &crate::font_environment(&[], None)?,
             None,
+            Default::default(),
         )
     }
 

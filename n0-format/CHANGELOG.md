@@ -4,6 +4,8 @@ Records changes to the format and its public tooling.
 
 ## [Unreleased]
 
+- Promoted [attached drawables](spec/attached-drawables.md) to the Level 1 draft. `u`, `v`, `along`, `vertex` and `orient` now have core meanings on `shape`, `group` and `sequence`. Hosts that used these unqualified spellings for render-neutral metadata can move their fields into their own XML namespace. Rectangles, circles, ellipses and text can omit their origin coordinates, which default to zero per axis. The chapter binds text bounds to horizontal font metrics and resolves point-list and path-data animation before locating children. [Animation](spec/animation.md#property-types-and-exceptions)
+
 - Clarified text as an editable geometry operand in all four boolean operations. The preview uses the bound font outlines and preserves glyph counters. [Boolean cutouts](conformance/cutout.n0a)
 
 - Added `inner-shadow` to source filters and `inset="true"` to rectangle box shadows. Previously unqualified `inset` metadata was render-neutral. It is now a core boolean on `box-shadow`; hosts can namespace unrelated metadata. [Inner shadows example](examples/inner-shadows.n0a)

@@ -24,3 +24,5 @@ jobs:
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
       - run: cargo test --locked -p n0a-preview
+      - run: cargo build --locked -p n0a-preview
+      - run: python3 n0-format/conformance/check_attached_drawables.py target/debug/n0a-preview

@@ -36,7 +36,7 @@ sys.path.insert(0, HERE)
 import sketch as S          # noqa: E402
 from measure import Mono    # noqa: E402
 
-CASES = os.path.normpath(os.path.join(HERE, "../cases"))
+CASES = os.path.normpath(os.path.join(HERE, "../../../conformance/attached-drawables"))
 OUT = os.path.normpath(os.path.join(HERE, "../out"))
 
 

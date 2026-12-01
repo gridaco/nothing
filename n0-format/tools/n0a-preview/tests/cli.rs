@@ -285,6 +285,40 @@ fn mask_declaration_can_move_past_its_content() {
 }
 
 #[test]
+fn locator_errors_follow_the_sampled_value() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("locator.n0a");
+    let scene = r#"<scene width="80" height="32" frame-rate="24">
+      <shape u="0.5"><rect width="4" height="4"/>
+        <animate attributeName="u" fill="freeze">
+          <key frame="10" value="0.25" ease="hold"/><key frame="20" value="bad"/>
+        </animate>
+      </shape></scene>"#;
+    let inspect = |frame: &str, x: &str, invalid: bool| {
+        let sample = cli(&file)
+            .args(["--frame", frame, "--inspect-attachments", "--best-effort"])
+            .output()
+            .unwrap();
+        assert!(sample.status.success());
+        let svg = String::from_utf8(sample.stdout).unwrap();
+        assert!(svg.contains(&format!(r#"data-n0a-point="{x} 0""#)));
+        let report = String::from_utf8(sample.stderr).unwrap();
+        assert_eq!(
+            invalid,
+            report.contains(r#"u="bad" is not a finite number"#),
+            "{report}"
+        );
+    };
+    fs::write(&file, scene).unwrap();
+    inspect("0", "40", false);
+    inspect("10", "20", false);
+    inspect("20", "0", true);
+    fs::write(&file, scene.replace(r#"u="0.5""#, r#"u="bad""#)).unwrap();
+    inspect("0", "0", true);
+    inspect("10", "20", false);
+}
+
+#[test]
 fn card_frame_matches_exact_time_and_resolves_source_files() {
     let card = specimen("examples/composition-card.n0a");
     let svg = svg_output(&card, &["--frame", "24"]);
@@ -697,4 +731,41 @@ fn boolean_refuses_an_authored_path_with_ambiguous_winding() {
         !output.status.success() && error.contains("winding rule"),
         "{error}"
     );
+}
+
+#[test]
+fn path_morph_places_its_marker_on_the_same_sampled_endpoint() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("morph.n0a");
+    let xml = r##"<scene width="80" height="80" frame-rate="24">
+      <shape><path d="M0 0L10 10"><animate attributeName="d" fill="freeze">
+        <key frame="0" value="M0 0 10 10" ease="linear"/>
+        <key frame="24" value="M0 0L30 50"/>
+      </animate></path>
+      <stroke stroke-width="1"><paint><solid color="#FFFFFFFF"/></paint></stroke>
+      <shape vertex="1"><circle r="2"/></shape></shape></scene>"##;
+    fs::write(&file, xml).unwrap();
+    let output = svg_output(&file, &["--frame", "12", "--inspect-attachments"]);
+    let svg = Document::parse(&output).unwrap();
+    let rail = svg
+        .descendants()
+        .find(|n| n.attribute("stroke-width") == Some("1"))
+        .unwrap();
+    let data = BezPath::from_svg(rail.attribute("d").unwrap()).unwrap();
+    assert_eq!(data.iter().last(), Some(PathEl::LineTo((20., 30.).into())));
+    let marker = svg
+        .descendants()
+        .find(|n| n.attribute("data-n0a-address") == Some("0/0"))
+        .unwrap();
+    assert!(
+        marker
+            .attribute("transform")
+            .unwrap()
+            .starts_with("translate(20 30)")
+    );
+
+    fs::write(&file, xml.replace("M0 0L30 50", "M0 0Q20 30 30 50")).unwrap();
+    let rejected = cli(&file).args(["--frame", "12"]).output().unwrap();
+    assert!(!rejected.status.success());
+    assert!(String::from_utf8_lossy(&rejected.stderr).contains("matching structure"));
 }

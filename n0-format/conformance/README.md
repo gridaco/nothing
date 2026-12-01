@@ -10,6 +10,27 @@ identify the source owner and the violated rule.
 Start with the [moving-card edit walkthrough](composition-card.md) to exercise
 framing, source time, editable text, independent strokes and group opacity in one shot.
 
+The [attached-drawable cases](attached-drawables/) pair each scene with a
+hand-derived `.expect` file. Positions and angles are in scene coordinates.
+An address such as `0/1` denotes the second drawable under the first scene
+drawable. `0/mask` denotes its mask source. A case can change the frame,
+caller viewport, or one source value before its next observation.
+
+```sh
+cargo build --locked -p n0a-preview
+python3 n0-format/conformance/check_attached_drawables.py target/debug/n0a-preview
+```
+
+The runner reads transforms and paint order from the emitted SVG and checks
+reported diagnostics. It also exercises the [four authoring briefs](../rfcs/attached-drawables/authors/).
+Both font requests in these scenes bind to a purpose-built static font. At
+1,000 units per em its advance is 600, its `hhea` ascender is 800, and its
+descender is −200. The face requests OS/2 typographic metrics of 680 and
+−320, and its glyph ink runs from −50 to 600. Those distinct values expose
+which bounds the consumer used. Tests can predict exact positions with the preview's
+ordinary shaping and layout. The [font generator](attached-drawables/make_font.py)
+reproduces the committed face with fontTools.
+
 The [SVG preview probes](check_preview.py) render temporary edits to the
 moving card, [rectangle](rectangle.n0a) and [subtraction](cutout.n0a) through
 the Rust CLI. [Run the checks](../tools/n0a-preview/README.md#checks)

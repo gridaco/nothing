@@ -8,7 +8,7 @@ independent. [Document contract](README.md) · [Spatial composition](spatial.md)
 ## Sequence
 
 A `sequence` places content on its parent's timeline. It is a timed child
-of a scene, group, or inline sequence. Each placement has exactly one source.
+of a scene, shape, group, or inline sequence. Each placement has exactly one source.
 
 | Form       | Source                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -19,7 +19,7 @@ Placing a composition inside another composition creates a **compound clip**.
 Either form admits property animations, one optional filter and one optional mask on the
 placement. The placement's properties, filter operations, and the shape inside its mask use
 the enclosing composition's time and frame rate. Inline drawable children
-and a referenced scene's contents use mapped source time. Slipping the
+and a referenced scene’s contents use mapped source time. An inline sequence passes the enclosing geometry host through to its children. Those children read the host geometry at the host’s own sample. A referenced scene establishes a fresh host at its resolved viewport. [Attached drawables](attached-drawables.md#hosts) Slipping the
 source leaves an aperture keyed on the placement at its original key times.
 The parent positions and trims it as one item. The child retains its editable
 contents and local timeline. Each placement of the same source has independent
