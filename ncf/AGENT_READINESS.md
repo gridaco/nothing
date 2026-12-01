@@ -11,7 +11,7 @@ Four independent authors used the compact attachment rules to build a progress b
 
 Run `python3 ncf/conformance/check_composition.py` to check both XML
 files in the [moving-card case](conformance/composition-card.md), including
-the independent source slip and held copy edit. The script samples the
+frame-addressed placements, the independent source slip and held copy edit. The script samples the
 fixture's values and checks the expected arithmetic.
 
 The [layer filters case](examples/layer-filters.nothing) exercises changing a single blur key and reordering source-image operations. The [inner shadows example](examples/inner-shadows.nothing) distinguishes rectangle geometry from an image’s painted alpha. [Filter contract](spec/filters.md)

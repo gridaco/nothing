@@ -40,6 +40,12 @@ def seconds(clock):
     return Fraction(clock[:-1])
 
 
+def placement_time(clock, rate):
+    if clock.endswith("f"):
+        return int(clock[:-1]) / rate
+    return seconds(clock)
+
+
 def stripe_positions(scene, picture, frame):
     board = scene.find("group")
     rate = Fraction(scene.attrib["frame-rate"])
@@ -51,8 +57,8 @@ def stripe_positions(scene, picture, frame):
     for window in board.findall("group"):
         clip = window.find("sequence")
         assert (EXAMPLES / clip.attrib["href"]).resolve() == EXAMPLES / "card-picture.nothing"
-        begin = seconds(clip.attrib["begin"])
-        assert begin <= time < begin + seconds(clip.attrib["dur"])
+        begin = placement_time(clip.attrib["begin"], rate)
+        assert begin <= time < begin + placement_time(clip.attrib["dur"], rate)
         source_frame = source_rate * (seconds(clip.attrib["source-start"]) + time - begin)
         x = Fraction(rect.attrib["x"]) + scalar(stripe, "translate-x", source_frame, "0")
         x += scalar(clip, "translate-x", frame, "0")

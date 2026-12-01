@@ -93,7 +93,8 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `stop` | `offset` |  | Position on the ramp, from zero to one. |
 | `stop` | `stop-color` |  | Eight-digit hexadecimal RGBA at this stop. |
 | `mask` | `type` | `geometry`, `alpha`, `luminance` | How the source shape supplies coverage. |
-| `sequence` | `begin`, `dur`, `source-start` |  | Placement start, duration, and source in-point in exact seconds. |
+| `sequence` | `begin`, `dur` |  | Placement start and positive duration, each in integer frames (f) at the enclosing scene rate or exact seconds (s). |
+| `sequence` | `source-start` |  | Source in-point in exact seconds (s). |
 | `sequence` | `gain` |  | Linear audio amplitude multiplier, default 1. |
 | `animate` | `attributeName` |  | Name of the property on the parent element. |
 | `animate` | `fill` | `remove`, `freeze` | Release the property or retain the final value. Default remove. |

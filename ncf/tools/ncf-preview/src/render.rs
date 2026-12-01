@@ -328,12 +328,14 @@ impl Context<'_> {
 
     fn sequence(&mut self, node: Node, host: &Host) -> Result<Option<String>, String> {
         let clock = |name| {
-            sample::seconds(node.attribute(name).unwrap_or(""))
+            self.sample
+                .placement_time(node.attribute(name).unwrap_or(""))
                 .map_err(|e| self.error(node, &format!("{name}: {e}")))
         };
         let begin = clock("begin")?;
         let dur = clock("dur")?;
-        let start = clock("source-start")?;
+        let start = sample::seconds(node.attribute("source-start").unwrap_or(""))
+            .map_err(|e| self.error(node, &format!("source-start: {e}")))?;
         if dur <= Time::zero() {
             return Err(self.error(node, "dur must be positive"));
         }

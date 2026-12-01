@@ -4,6 +4,8 @@ Records changes to the format and its public tooling.
 
 ## [Unreleased]
 
+- Sequence starts and durations accept integer frames such as `48f` and `12f` at the enclosing scene’s authored rate. Existing seconds values keep their meaning. Source in-points continue to use exact seconds. [Sequence timing](spec/sequences.md#sequence)
+
 - Adopted `.nothing` as the canonical text extension. The preview tool is now `ncf-preview`. The [legacy XML corpus](docs/n0-xml-migration.md#fixture-provenance) retains the originals of the duplicate migration examples.
 
 - Promoted [attached drawables](spec/attached-drawables.md) to the Level 1 draft. `u`, `v`, `along`, `vertex` and `orient` now have core meanings on `shape`, `group` and `sequence`. Hosts that used these unqualified spellings for render-neutral metadata can move their fields into their own XML namespace. Rectangles, circles, ellipses and text can omit their origin coordinates, which default to zero per axis. The chapter binds text bounds to horizontal font metrics and resolves point-list and path-data animation before locating children. [Animation](spec/animation.md#property-types-and-exceptions)

@@ -105,6 +105,16 @@ fixed. Changing only the skew to zero makes its sides perpendicular again.
 The [preview probe](check_preview.py) compares both authored scenes and
 checks that removing the skew changes the picture.
 
+## Placement timing
+
+At 24 fps, `begin="48f" dur="12f"` and `begin="2s" dur="0.5s"` show
+the same picture on frames 48–59. Change only the authored rate to 30 fps.
+The first placement still occupies frames 48–59. The second occupies
+frames 60–74. At either authored rate, sample on a 60 fps output grid by
+passing `--time n/60s`; the first visible sample is 120 at 24 fps and 96
+at 30 fps for the frame-addressed placement. The start is inclusive and
+the end exclusive. [Placement contract](../spec/sequences.md#sequence)
+
 ## Property animation cases
 
 These are expected outcomes for an implementation of the working spec.

@@ -125,7 +125,7 @@ Base evaluation uses the authored value or its specified default. Supply any req
 <sequence href="./voice.wav" begin="2s" dur="3s" source-start="10s"/>
 ```
 
-Place a sequence inside a scene, shape, group or inline sequence. Supply one source, either a relative `href` to audio, video, or a scene, or inline content. Both forms require `begin`, positive `dur`, and `source-start` in exact seconds, including fractions such as `1/48000s`. The example plays from parent time 2s up to 5s, exclusive. Source time equals `source-start + (parent time - begin)`.
+Place a sequence inside a scene, shape, group or inline sequence. Supply one source, either a relative `href` to audio, video, or a scene, or inline content. Both forms require `begin`, positive `dur`, and `source-start`. Write a frame-based cut as `begin="48f" dur="12f"`. Each of these two attributes independently accepts an integer count of frames at the enclosing scene’s authored rate or exact seconds. Preserve each unit on save. The source in-point uses exact seconds, including fractions such as `1/48000s`. The example plays from parent time 2s up to 5s, exclusive. Source time equals `source-start + (parent time - begin)`.
 
 Choose the source around the intended edit. For a backdrop that moves or swaps as one piece, keep its editable artwork in a scene and place that scene once. An edit to the shot then targets the placement, and an edit to the artwork targets the shapes in its source.
 

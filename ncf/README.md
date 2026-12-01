@@ -52,7 +52,7 @@ at a higher layer.
 
 For video production, the working draft uses `sequence` to place footage, audio,
 and editable graphics on a shared timeline. A shot can itself be placed inside another
-scene as a compound clip. Sampling the parent at an explicit time determines
+scene as a compound clip. Author cuts in scene frames or exact seconds and source in-points in exact seconds. Sampling the parent at an explicit time determines
 the local time for each nested composition, its animations, and its sound.
 [Audio, video, and nested sequences](spec/sequences.md)
 

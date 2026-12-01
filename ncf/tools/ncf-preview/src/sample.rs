@@ -210,6 +210,16 @@ struct Key<T> {
 type Interpolate<T> = fn(&T, &T, f64) -> T;
 
 impl Sample {
+    pub fn placement_time(&self, value: &str) -> Result<Time> {
+        if let Some(frames) = value.strip_suffix('f') {
+            return frame_time(
+                frames,
+                self.rate.as_ref().ok_or("placement needs a frame-rate")?,
+            );
+        }
+        seconds(value)
+    }
+
     fn key_time(&self, key: Node) -> Result<Time> {
         match (key.attribute("frame"), key.attribute("time")) {
             (Some(frame), None) => frame_time(

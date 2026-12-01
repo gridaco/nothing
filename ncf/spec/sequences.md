@@ -32,9 +32,21 @@ requires a diagnostic on the placement.
 | `dur`              | Positive duration in parent time                                     |
 | `source-start`     | Instant on the source's local timeline at the start of the placement |
 
-Time attributes express exact seconds with an `s` suffix. Integers, decimals,
-and integer fractions with a positive denominator are valid, including
-`0s`, `0.5s`, and `1/48000s`. Preserve fractional instants through nesting.
+All three attributes accept exact seconds with an `s` suffix, including
+`0s`, `0.5s`, and integer fractions such as `1/48000s` with a positive denominator.
+`begin` and `dur` also accept an integer frame count followed by `f`. Each
+attribute chooses its unit independently. A frame count `n` resolves to
+`n / R` seconds at the authored rate `R` of the scene containing that
+sequence. Inline sequences inherit this rate. Placements inside a
+referenced scene use that scene’s rate. Preserve exact instants through nesting.
+
+For example, `begin="48f" dur="12f"` places a clip on parent frames
+48 through 59. At 24 fps this is the interval [2s, 2.5s). Editing the scene
+to 30 fps gives [1.6s, 2s). A clip authored with `begin="2s" dur="0.5s"`
+stays at [2s, 2.5s) through that edit. Writers preserve each authored unit.
+Changing only the export rate changes the sample grid and preserves the cut.
+`source-start` always uses seconds so an in-point can address the same
+source picture or audio sample across parent rate edits.
 
 ## Resolving a composition at time t
 
@@ -151,7 +163,7 @@ half-second is transparent. The rectangle stays editable in its own file.
 
 ```xml
 <scene frame-rate="24">
-  <sequence begin="0.5s" dur="2.5s" source-start="0s">
+  <sequence begin="12f" dur="60f" source-start="0s">
     <shape>
       <rect x="32" y="32" width="160" height="12"/>
       <fill>

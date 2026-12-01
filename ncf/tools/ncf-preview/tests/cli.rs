@@ -418,6 +418,65 @@ fn error_locates_bad_owner_and_preserves_requested_output() {
 }
 
 #[test]
+fn nested_placement_frames_use_each_declaring_scene_rate() {
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().join("shot.nothing");
+    fs::copy(
+        specimen("examples/graphic.nothing"),
+        dir.path().join("graphic.nothing"),
+    )
+    .unwrap();
+    fs::write(
+        &parent,
+        r#"<scene width="224" height="64" frame-rate="30000/1001">
+        <sequence href="graphic.nothing" begin="1f" dur="3s" source-start="1/4s"/>
+    </scene>"#,
+    )
+    .unwrap();
+
+    // The graphic's 24 fps inline placement occupies [12f, 72f).
+    // Its first picture is 1/4s after frame 1 of the parent.
+    for (instant, visible) in [
+        ("8500/30000s", false),
+        ("8501/30000s", true),
+        ("83500/30000s", true),
+        ("83501/30000s", false),
+    ] {
+        let svg = svg_output(&parent, &["--time", instant]);
+        assert_eq!(svg.contains(r##"fill="#3366ff""##), visible, "{instant}");
+    }
+}
+
+#[test]
+fn placement_units_reject_fractional_frames_and_frame_source_offsets() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shot.nothing");
+    for (begin, dur, start, message) in [
+        ("1/2f", "1s", "0s", "begin: expected an integer"),
+        ("0s", "1.5f", "0s", "dur: expected an integer"),
+        ("0f", "0f", "0s", "dur must be positive"),
+        ("0s", "-1f", "0s", "dur must be positive"),
+        ("0s", "1s", "2f", "source-start: expected seconds"),
+    ] {
+        fs::write(
+            &path,
+            format!(
+                r#"<scene width="8" height="8" frame-rate="24">
+            <sequence begin="{begin}" dur="{dur}" source-start="{start}"/>
+        </scene>"#
+            ),
+        )
+        .unwrap();
+        let output = cli(&path).args(["--frame", "0"]).output().unwrap();
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && error.contains(message),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn cyclic_placement_reports_referencing_owner() {
     let dir = tempfile::tempdir().unwrap();
     let a = dir.path().join("a.nothing");

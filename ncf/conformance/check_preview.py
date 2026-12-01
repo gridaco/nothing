@@ -530,6 +530,29 @@ def check_boolean_text(render, cutout, normal):
     assert len(overlap) > 20
 
 
+def check_placement_units(render):
+    scene = ET.fromstring("""
+        <scene width="2" height="1" frame-rate="24">
+          <sequence begin="48f" dur="12f" source-start="0s">
+            <shape><rect width="1" height="1"/>
+              <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+            </shape>
+          </sequence>
+        </scene>
+    """)
+    seconds_clip = deepcopy(scene.find("sequence"))
+    seconds_clip.attrib.update({"begin": "2s", "dur": "0.5s", "translate-x": "1"})
+    scene.append(seconds_clip)
+    for rate, frame_start, frame_end in [(24, 120, 150), (30, 96, 120)]:
+        scene.set("frame-rate", str(rate))
+        # Render the boundary samples on an independent 60 fps grid.
+        for boundary in {frame_start, frame_end, 120, 150}:
+            for n in [boundary - 1, boundary]:
+                picture = render(scene, "--time", f"{n}/60s")
+                expected = [frame_start <= n < frame_end, 120 <= n < 150]
+                assert list(picture.getchannel("A").getdata()) == [255 * v for v in expected], (rate, n)
+
+
 def check(binary, directory):
     def render(scene, *clock):
         source = directory / "case.nothing"
@@ -541,6 +564,7 @@ def check(binary, directory):
         with Image.open(png) as image:
             return image.convert("RGBA")
 
+    check_placement_units(render)
     check_layer_filters(render, directory)
     check_inner_shadows(render)
     check_attachments(render, directory)

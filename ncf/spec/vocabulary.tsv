@@ -81,7 +81,8 @@ attribute	gradient	gradientUnits	userSpaceOnUse	Local coordinates for linear and
 attribute	stop	offset		Position on the ramp, from zero to one.
 attribute	stop	stop-color		Eight-digit hexadecimal RGBA at this stop.
 attribute	mask	type	geometry alpha luminance	How the source shape supplies coverage.
-attribute	sequence	begin dur source-start		Placement start, duration, and source in-point in exact seconds.
+attribute	sequence	begin dur		Placement start and positive duration, each in integer frames (f) at the enclosing scene rate or exact seconds (s).
+attribute	sequence	source-start		Source in-point in exact seconds (s).
 attribute	sequence	gain		Linear audio amplitude multiplier, default 1.
 attribute	animate	attributeName		Name of the property on the parent element.
 attribute	animate	fill	remove freeze	Release the property or retain the final value. Default remove.
