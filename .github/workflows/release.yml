@@ -1,0 +1,16 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  placeholder:
+    name: Release setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    environment: release
+    steps:
+      - name: Report release status
+        run: echo "Release packaging and publishing are not configured yet."
