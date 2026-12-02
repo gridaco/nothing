@@ -9,7 +9,8 @@ use sdl2::{
     video::WindowContext,
 };
 use skia_safe::{
-    AlphaType, Canvas, Color, ColorType, Font, FontMgr, ImageInfo, Paint, Rect, Typeface, surfaces,
+    AlphaType, Canvas, Color, ColorType, Font, FontMgr, FontStyle, ImageInfo, Paint, Rect,
+    Typeface, surfaces,
 };
 use std::{collections::BTreeMap, sync::Arc};
 
@@ -179,15 +180,11 @@ impl<'a> Timeline<'a> {
     pub fn new(creator: &'a TextureCreator<WindowContext>, project: &Project) -> Result<Self> {
         let total = project.duration()?;
         ensure!(total > 0, "timeline requires at least one frame");
-        let face = FontMgr::new()
-            .new_from_data(
-                skia_safe::Data::new_copy(include_bytes!(concat!(
-                    env!("CARGO_MANIFEST_DIR"),
-                    "/../fixtures/fonts/N4GridSans.ttf"
-                ))),
-                None,
-            )
-            .context("load timeline UI font")?;
+        let fonts = FontMgr::new();
+        let face = fonts
+            .match_family_style("Arial", FontStyle::normal())
+            .or_else(|| fonts.legacy_make_typeface(None, FontStyle::normal()))
+            .context("resolve an installed timeline UI font")?;
         let small = Font::new(face.clone(), 10.5);
         let mut start = 0;
         let mut shots = Vec::new();
