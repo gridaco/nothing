@@ -164,8 +164,11 @@ pub fn layer_exists(project: &Project, inspection: &Inspection, layer: &LayerRef
     {
         return !layer.layers.is_empty()
             && n4_format::ncf::node_at(&scene.document().xml(), &layer.layers).is_ok_and(|node| {
-                node.is_element()
-                    && matches!(node.tag_name().name(), "shape" | "group" | "sequence")
+                matches!(
+                    node.tag_name().name(),
+                    "shape" | "group" | "sequence" | "plane"
+                ) || (node.has_tag_name("camera")
+                    && node.attribute("projection") == Some("perspective"))
             });
     }
     layer_source(project, inspection, layer).is_some()

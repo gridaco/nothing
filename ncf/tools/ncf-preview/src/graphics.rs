@@ -582,7 +582,7 @@ fn painted_mask(
     ctx: &mut Context,
     kind: &str,
     source: Node,
-    content: &str,
+    content: Option<&str>,
     host: &attachment::Host,
 ) -> Result<String> {
     use crate::render::filters::{region_attributes, source_bounds};
@@ -599,6 +599,9 @@ fn painted_mask(
         return Ok(String::new());
     }
     let area = region_attributes(bounds);
+    let Some(content) = content else {
+        return Ok(format!(r#"<rect {area} fill="white"/>"#));
+    };
     let id = ctx.id();
     Ok(format!(
         r#"<defs><mask id="{id}" maskUnits="userSpaceOnUse" maskContentUnits="userSpaceOnUse" {area} mask-type="{kind}" color-interpolation="sRGB">{picture}</mask></defs><g mask="url(#{id})">{content}</g>"#,
@@ -609,6 +612,23 @@ pub(crate) fn mask(
     ctx: &mut Context,
     node: Node,
     content: &str,
+    host: &attachment::Host,
+) -> Result<String> {
+    mask_content(ctx, node, Some(content), host)
+}
+
+pub(crate) fn mask_measurement(
+    ctx: &mut Context,
+    node: Node,
+    host: &attachment::Host,
+) -> Result<String> {
+    mask_content(ctx, node, None, host)
+}
+
+fn mask_content(
+    ctx: &mut Context,
+    node: Node,
+    content: Option<&str>,
     host: &attachment::Host,
 ) -> Result<String> {
     let kind = value(ctx, node, "type", "")?;
@@ -667,6 +687,12 @@ pub(crate) fn mask(
         _ => return Err(ctx.error(node, "unknown mask type")),
     };
     let (transform, inspect) = ctx.placed_transform(source, host)?;
+    let Some(content) = content else {
+        return Ok(format!(
+            r#"<path transform="{transform}" d="{}" fill="white" opacity="{coverage}"/>"#,
+            geometry.path
+        ));
+    };
     let id = ctx.id();
     Ok(format!(
         "<defs><clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\"><path{inspect} transform=\"{transform}\" clip-rule=\"{}\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#{id})\" opacity=\"{coverage}\">{content}</g>",

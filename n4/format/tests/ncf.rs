@@ -211,6 +211,121 @@ fn camera_declarations_and_each_selection_are_validated() -> anyhow::Result<()> 
 }
 
 #[test]
+fn perspective_scene_validates_the_focus_pull_fixture() -> anyhow::Result<()> {
+    let source = include_str!("../../../ncf/conformance/cameras/perspective-focus.nothing");
+    NcfDocument::parse("perspective-focus.nothing", source.into())?.validate()
+}
+
+#[test]
+fn perspective_validation_checks_field_ownership_and_optics() -> anyhow::Result<()> {
+    for (camera, expected) in [
+        ("projection='orthographic'", "invalid projection"),
+        (
+            "focus-distance='1000'",
+            "focus-distance requires a perspective camera",
+        ),
+        (
+            "projection='perspective' zoom='2'",
+            "zoom requires a 2D camera",
+        ),
+        (
+            "projection='perspective' focal-length-mm='0'",
+            "invalid focal-length-mm",
+        ),
+        (
+            "projection='perspective' sensor-width-mm='-2'",
+            "invalid sensor-width-mm",
+        ),
+        (
+            "projection='perspective' focus-distance='0'",
+            "invalid focus-distance",
+        ),
+        (
+            "projection='perspective' clip-near='0'",
+            "invalid clip-near",
+        ),
+        (
+            "projection='perspective' clip-near='1' clip-far='1'",
+            "clip-far must exceed clip-near",
+        ),
+        ("projection='perspective' f-stop='-2'", "invalid f-stop"),
+    ] {
+        let source = format!("<scene camera='shot'><camera id='shot' {camera}/></scene>");
+        let document = NcfDocument::parse("optics.nothing", source)?;
+        let actual = format!("{:#}", document.validate().unwrap_err());
+        assert!(
+            actual.contains(expected),
+            "expected {expected:?} in {actual:?}"
+        );
+    }
+    for (source, expected) in [
+        (
+            "<scene camera='shot' meters-per-unit='0'><camera id='shot' projection='perspective'/></scene>",
+            "invalid meters-per-unit",
+        ),
+        (
+            "<scene meters-per-unit='0.001'/>",
+            "meters-per-unit requires a perspective scene",
+        ),
+        (
+            "<scene camera='shot'><camera id='shot' projection='perspective'/><camera id='wide'/></scene>",
+            "cannot mix 2D and perspective",
+        ),
+        (
+            "<scene><plane/></scene>",
+            "a plane requires a perspective camera",
+        ),
+        (
+            "<scene camera='shot'><camera id='shot' projection='perspective'/><shape><rect width='1' height='1'/></shape></scene>",
+            "perspective artwork must belong to a plane",
+        ),
+        (
+            "<scene camera='shot' frame-rate='24'><camera id='shot' projection='perspective'><animate attributeName='projection'><key frame='0' value='perspective' ease='hold'/><key frame='4' value='2d'/></animate></camera></scene>",
+            "invalid animation target camera.projection",
+        ),
+        (
+            "<scene camera='shot' frame-rate='24'><camera id='shot' projection='perspective'/><animate attributeName='meters-per-unit'><key frame='0' value='0.001' ease='linear'/><key frame='4' value='0.002'/></animate></scene>",
+            "invalid animation target scene.meters-per-unit",
+        ),
+        (
+            "<scene camera='shot' frame-rate='24'><camera id='shot'><animate attributeName='focus-distance'><key frame='0' value='1000' ease='linear'/><key frame='4' value='1300'/></animate></camera></scene>",
+            "focus-distance requires a perspective camera",
+        ),
+    ] {
+        let document = NcfDocument::parse("optics.nothing", source.into())?;
+        let actual = format!("{:#}", document.validate().unwrap_err());
+        assert!(
+            actual.contains(expected),
+            "expected {expected:?} in {actual:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_mixed_zero_f_stop_segment_requires_hold_in_either_direction() -> anyhow::Result<()> {
+    for (from, to) in [(0.0, 2.8), (2.8, 0.0)] {
+        let source = format!(
+            "<scene camera='shot' frame-rate='24'><camera id='shot' projection='perspective'>
+               <animate attributeName='f-stop'>
+                 <key frame='0' value='{from}' ease='linear'/>
+                 <key frame='4' value='{to}'/>
+               </animate>
+             </camera></scene>"
+        );
+        let held = source.replace("linear", "hold");
+        let document = NcfDocument::parse("optics.nothing", source)?;
+        let actual = format!("{:#}", document.validate().unwrap_err());
+        assert!(
+            actual.contains("a segment between zero and positive f-stop requires hold easing"),
+            "{actual}"
+        );
+        NcfDocument::parse("optics.nothing", held)?.validate()?;
+    }
+    Ok(())
+}
+
+#[test]
 fn the_canonical_rectangle_keeps_every_unedited_byte() -> anyhow::Result<()> {
     let source = include_str!("../../../ncf/conformance/rectangle.nothing");
     let rectangle = NcfDocument::parse("rectangle.nothing", source.into())?;

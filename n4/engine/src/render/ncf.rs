@@ -6,6 +6,11 @@ mod fonts;
 mod geometry;
 mod media;
 mod paint;
+mod spatial;
+#[cfg(feature = "skia-gpu")]
+mod spatial_gpu;
+#[cfg(feature = "host-audio")]
+mod spatial_pick;
 mod text;
 
 use crate::{
@@ -247,6 +252,7 @@ struct SceneFile {
     images: BTreeMap<String, paint::Picture>,
     media: BTreeMap<String, Arc<media::Picture>>,
     reads_backdrop: bool,
+    spatial: bool,
     still: bool,
     static_prefix: usize,
 }
@@ -301,6 +307,8 @@ impl Scene {
 
     #[cfg(feature = "host-audio")]
     pub(crate) fn retains_layer(&self, next: &Self, path: &[usize]) -> bool {
+        let selectable =
+            |n: Element| is_drawable(n) || n.has_tag_name("plane") || n.has_tag_name("camera");
         let before = self.document();
         let after = next.document();
         if before.path() != after.path() || path.is_empty() {
@@ -308,23 +316,21 @@ impl Scene {
         }
         let before_xml = before.xml();
         if before.source() == after.source() {
-            return ncf::node_at(&before_xml, path).is_ok_and(is_drawable);
+            return ncf::node_at(&before_xml, path).is_ok_and(selectable);
         }
         let after_xml = after.xml();
         let (mut before, mut after) = (before_xml.root_element(), after_xml.root_element());
         for &index in path {
             let (Some(old), Some(new)) = (
-                elements(before)
-                    .nth(index)
-                    .filter(|&node| is_drawable(node)),
-                elements(after).nth(index).filter(|&node| is_drawable(node)),
+                elements(before).nth(index).filter(|&node| selectable(node)),
+                elements(after).nth(index).filter(|&node| selectable(node)),
             ) else {
                 return false;
             };
             let authored = picture_tokens(old);
             let unique = |parent| {
                 elements(parent)
-                    .filter(|&node| is_drawable(node) && picture_tokens(node) == authored)
+                    .filter(|&node| selectable(node) && picture_tokens(node) == authored)
                     .take(2)
                     .count()
                     == 1
@@ -453,6 +459,9 @@ impl Scene {
     /// too. A patched referenced scene may be reached from an earlier sibling.
     /// The ordinary static prefix already stops before any such sequence.
     pub(super) fn held_prefix(&self, patch: &ArtworkPatch) -> usize {
+        if self.file.spatial {
+            return 0;
+        }
         if self
             .file
             .references
@@ -619,6 +628,9 @@ impl Scene {
         standalone: bool,
         pose: Option<&ArtworkPatch>,
     ) -> Result<Option<EditorPose>> {
+        if self.file.spatial {
+            return Ok(None);
+        }
         self.editor_scene(viewport, time, standalone, pose, |ctx, root, view| {
             selected(
                 ctx,
@@ -652,6 +664,9 @@ impl Scene {
         standalone: bool,
         replacement: Option<&str>,
     ) -> Result<Option<EditorText>> {
+        if self.file.spatial {
+            return Ok(None);
+        }
         self.editor_scene(viewport, time, standalone, None, |ctx, root, view| {
             selected(ctx, root, elements, view, |ctx, owner, _, matrix, _| {
                 if !owner.has_tag_name("shape") {
@@ -737,6 +752,7 @@ impl Preparation<'_> {
         let rate;
         let picture_source;
         let reads_backdrop;
+        let spatial;
         let still;
         let static_prefix;
         {
@@ -748,13 +764,21 @@ impl Preparation<'_> {
             reads_backdrop = root
                 .descendants()
                 .any(|node| node.has_tag_name("backdrop-filter"));
+            spatial = elements(root).any(|node| {
+                node.has_tag_name("camera")
+                    && matches!(
+                        node.attribute("projection"),
+                        Some("perspective" | "orthographic")
+                    )
+            });
             still = !time_dependent(root);
             // A varying scene background or camera would change the pixels of
             // even unanimated drawables. Keep the cached prefix in output space.
-            static_prefix = if elements(root).any(|child| {
-                child.has_tag_name("animate")
-                    || child.has_tag_name("camera") && time_dependent(child)
-            }) {
+            static_prefix = if spatial
+                || elements(root).any(|child| {
+                    child.has_tag_name("animate")
+                        || child.has_tag_name("camera") && time_dependent(child)
+                }) {
                 0
             } else {
                 elements(root)
@@ -822,6 +846,7 @@ impl Preparation<'_> {
             images,
             media,
             reads_backdrop,
+            spatial,
             still,
             static_prefix,
         });
@@ -1080,6 +1105,13 @@ fn draw_scene(
     let state = canvas.save();
     let result = (|| {
         canvas.clip_rect(bounds, ClipOp::Intersect, true);
+        if file.spatial {
+            ensure!(
+                drawables == (0..usize::MAX),
+                "a spatial scene needs all of its planes"
+            );
+            return spatial::draw(canvas, &ctx, root);
+        }
         if drawables.start == 0 {
             let background = ctx.color(root, "background")?;
             if background.a > 0. {
@@ -1122,7 +1154,8 @@ fn draw_reference(
             ctx.pose,
         )
     };
-    if !file.reads_backdrop {
+    // The spatial branch already produces one isolated viewport picture.
+    if file.spatial || !file.reads_backdrop {
         return draw(canvas);
     }
 
@@ -1516,6 +1549,10 @@ impl Picker {
         };
         let xml = file.doc.xml();
         let root = xml.root_element();
+        if file.spatial {
+            spatial_pick::pick(self, &ctx, root, &area)?;
+            return Ok(ctx.color(root, "background")?.a > 0.);
+        }
         let inverse = ctx
             .camera_view(root)?
             .invert()
@@ -1733,7 +1770,6 @@ fn selected<T>(
     visit(ctx, node, world, matrix, source.as_ref())
 }
 
-#[cfg(feature = "host-audio")]
 fn drawable_bounds(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<Rect>> {
     let mut bounds = Rect::default();
     let geometry = node
@@ -1827,6 +1863,191 @@ mod tests {
             &mut |_| unreachable!(),
             &mut |_| {},
         )
+    }
+
+    #[cfg(feature = "host-audio")]
+    #[test]
+    fn perspective_picks_on_the_central_ray_in_depth_order() -> Result<()> {
+        let scene = source(
+            r##"<scene width="100" height="100" camera="shot">
+            <camera id="shot" projection="perspective" position-x="0" position-y="0" position-z="0" clip-near="10"/>
+            <plane translate-z="-100" rotate-y="30"><shape><rect x="-8" y="-8" width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
+            <plane translate-z="-200"><shape><rect x="-20" y="-20" width="40" height="40"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
+            <plane translate-z="-5"><shape><rect x="-8" y="-8" width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
+        </scene>"##,
+        )?;
+        for query in [
+            PickArea::Point(Point::new(50., 50.)),
+            PickArea::Region(SkPath::rect(Rect::from_xywh(49., 49., 2., 2.), None)),
+        ] {
+            assert_eq!(
+                scene.pick([100, 100], &ncf::frame_time(0, 24, 1), true, query, false)?,
+                vec![vec![1, 0], vec![2, 0]]
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn perspective_focus_tracks_preserve_framing_and_swap_sharp_stripes() -> Result<()> {
+        let scene = source(
+            r##"<scene width="120" height="60" frame-rate="24" camera="shot"
+                       meters-per-unit="0.001" background="#000000FF">
+              <camera id="shot" projection="perspective"
+                      position-x="0" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36" f-stop="1" focus-distance="100">
+                <animate attributeName="focus-distance" fill="freeze">
+                  <key frame="0" value="100" ease="linear"/>
+                  <key frame="24" value="200"/>
+                </animate>
+              </camera>
+              <plane translate-x="-20" translate-z="-100">
+                <shape>
+                  <rect x="-1.5" y="-15" width="3" height="30"/>
+                  <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                </shape>
+              </plane>
+              <plane translate-x="40" translate-z="-200">
+                <shape>
+                  <rect x="-3" y="-30" width="6" height="60"/>
+                  <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                </shape>
+              </plane>
+            </scene>"##,
+        )?;
+        let reader = RefCell::new(VideoReader::default());
+        let draw = |frame| {
+            scene.paint_frame(
+                [120, 60],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )
+        };
+        let far = draw(24)?;
+        let near = draw(0)?;
+        let midpoint = draw(12)?;
+        assert!(pixel(&near, 36, 30)[0] > 245);
+        assert!(pixel(&far, 84, 30)[0] > 245);
+        assert!(pixel(&near, 84, 30)[0] < 225);
+        assert!(pixel(&far, 36, 30)[0] < 225);
+        assert_eq!(pixel(&near, 39, 30), [0, 0, 0, 255]);
+        assert_eq!(pixel(&far, 87, 30), [0, 0, 0, 255]);
+        assert!(pixel(&midpoint, 39, 30)[0] > 0);
+        assert!(pixel(&midpoint, 82, 30)[0] > 0);
+        assert_eq!(scene.static_prefix(), 0);
+        assert_eq!(scene.held_prefix(&ArtworkPatch::default()), 0);
+        assert_eq!(draw(24)?.rgba, far.rgba);
+        Ok(())
+    }
+
+    #[test]
+    fn perspective_planes_clip_and_exchange_visibility_across_the_picture() -> Result<()> {
+        let scene = source(
+            r##"<scene width="80" height="40" camera="shot" background="#000000FF">
+              <camera id="shot" projection="perspective"
+                      position-x="0" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36"
+                      clip-near="10" clip-far="24"/>
+              <plane translate-z="-20">
+                <shape>
+                  <rect x="-100" y="-100" width="200" height="200"/>
+                  <fill><paint><solid color="#0000FFFF"/></paint></fill>
+                </shape>
+              </plane>
+              <plane translate-z="-20" rotate-y="45">
+                <shape>
+                  <rect x="-100" y="-100" width="200" height="200"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+              </plane>
+              <plane translate-z="-7">
+                <shape>
+                  <rect x="-100" y="-100" width="200" height="200"/>
+                  <fill><paint><solid color="#00FF00FF"/></paint></fill>
+                </shape>
+              </plane>
+            </scene>"##,
+        )?;
+        let raster = scene.paint_frame(
+            [80, 40],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 12, 20), [255, 0, 0, 255]);
+        assert_eq!(pixel(&raster, 62, 20), [0, 0, 255, 255]);
+        Ok(())
+    }
+
+    #[test]
+    fn perspective_finite_artwork_stays_sharp_on_a_plane_extending_to_the_horizon() -> Result<()> {
+        let scene = source(
+            r##"<scene width="600" height="600" camera="shot">
+              <camera id="shot" projection="perspective"
+                      position-x="0" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36"
+                      focus-distance="1000" f-stop="4"/>
+              <plane translate-z="-1000" rotate-y="80">
+                <shape>
+                  <rect x="-120" y="-1" width="240" height="2"/>
+                  <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                </shape>
+              </plane>
+            </scene>"##,
+        )?;
+        let raster = scene.paint_frame(
+            [600, 600],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        assert!(pixel(&raster, 300, 299)[3] > 100);
+        assert_eq!(pixel(&raster, 300, 297)[3], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn perspective_backdrop_preserves_paint_outside_the_camera_viewport() -> Result<()> {
+        let render = |camera_x| {
+            source(&format!(
+                r##"<scene width="64" height="32" camera="shot">
+                  <camera id="shot" projection="perspective"
+                          position-x="{camera_x}" position-y="0" position-z="0"
+                          focal-length-mm="36" sensor-width-mm="36"/>
+                  <plane translate-z="-64">
+                    <shape>
+                      <rect x="-16" y="-20" width="14" height="40"/>
+                      <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                    </shape>
+                    <group scale-x="2">
+                      <shape><rect y="-15" width="16" height="30"/>
+                        <backdrop-filter><blur sigma="2"/></backdrop-filter>
+                      </shape>
+                    </group>
+                  </plane>
+                </scene>"##,
+            ))?
+            .paint_frame(
+                [64, 32],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+        };
+        let centered = pixel(&render(0)?, 32, 16);
+        let edge = pixel(&render(32)?, 0, 16);
+        assert!(centered[3] > 16);
+        assert_eq!(edge, centered);
+        Ok(())
     }
 
     #[cfg(feature = "host-audio")]
@@ -2223,6 +2444,57 @@ mod tests {
         assert_eq!(pixel(&picture, 6, 2), [0, 255, 0, 255]);
         assert_eq!(pixel(&picture, 10, 6), [255, 0, 0, 255]);
         assert_eq!(pixel(&picture, 14, 2), [0, 0, 255, 255]);
+        Ok(())
+    }
+
+    #[test]
+    fn referenced_perspective_scene_resolves_the_cut_at_its_in_point() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        std::fs::write(
+            folder.path().join("child.nothing"),
+            r##"<scene width="16" height="8" frame-rate="24" camera="first" background="#00FF00FF">
+              <animate attributeName="camera" fill="freeze">
+                <key frame="0" value="first" ease="hold"/>
+                <key frame="12" value="second"/>
+              </animate>
+              <camera id="first" projection="perspective" position-x="0" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36"/>
+              <camera id="second" projection="perspective" position-x="4" position-y="0" position-z="0"
+                      focal-length-mm="36" sensor-width-mm="36"/>
+              <plane translate-z="-16">
+                <shape>
+                  <rect x="-2" y="-2" width="4" height="4"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+              </plane>
+            </scene>"##,
+        )?;
+        let parent = NcfDocument::parse(
+            folder.path().join("parent.nothing"),
+            r##"<scene width="24" height="16" frame-rate="24" background="#0000FFFF">
+              <sequence href="child.nothing" begin="0f" dur="1f" source-start="0.5s"
+                        translate-x="4" translate-y="4"/>
+            </scene>"##
+                .to_owned(),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(parent),
+            Arc::default(),
+            &mut |path| NcfDocument::open(path).map(Arc::new),
+            &mut |_| {},
+        )?;
+        let picture = scene.paint_frame(
+            [24, 16],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        assert!(pixel(&picture, 8, 8)[0] > 225);
+        assert_eq!(pixel(&picture, 12, 8), [0, 255, 0, 255]);
+        assert_eq!(pixel(&picture, 3, 4), [0, 0, 255, 255]);
+        assert_eq!(pixel(&picture, 20, 4), [0, 0, 255, 255]);
         Ok(())
     }
 

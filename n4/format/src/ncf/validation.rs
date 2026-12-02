@@ -96,6 +96,7 @@ pub(super) fn validate(document: &Document, path: &Path) -> Result<()> {
 
 fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
     let mut cameras = HashSet::new();
+    let mut spatial = None;
     for camera in scene.children().filter(|node| node.has_tag_name("camera")) {
         let id = camera.attribute("id").expect("validated camera ID");
         ensure!(
@@ -103,6 +104,37 @@ fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
             "{}: duplicate camera ID {id:?}",
             location(path, camera)
         );
+        let perspective = camera.attribute("projection") == Some("perspective");
+        if let Some(spatial) = spatial {
+            ensure!(
+                spatial == perspective,
+                "{}: cannot mix 2D and perspective cameras in one scene",
+                location(path, camera)
+            );
+        }
+        spatial = Some(perspective);
+        validate_camera_fields(camera, perspective).with_context(|| location(path, camera))?;
+    }
+    let spatial = spatial.unwrap_or(false);
+    ensure!(
+        spatial || !scene.has_attribute("meters-per-unit"),
+        "{}: meters-per-unit requires a perspective scene",
+        location(path, scene)
+    );
+    for child in scene.children().filter(Node::is_element) {
+        match child.tag_name().name() {
+            "plane" => ensure!(
+                spatial,
+                "{}: a plane requires a perspective camera",
+                location(path, child)
+            ),
+            "shape" | "group" | "sequence" => ensure!(
+                !spatial,
+                "{}: perspective artwork must belong to a plane",
+                location(path, child)
+            ),
+            _ => (),
+        }
     }
     let validate_selector = |node, id| {
         ensure!(
@@ -128,6 +160,35 @@ fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
             let id = key.attribute("value").expect("validated camera key value");
             validate_selector(key, id)?;
         }
+    }
+    Ok(())
+}
+
+fn validate_camera_field(field: &str, perspective: bool) -> Result<()> {
+    match field {
+        "center-x" | "center-y" | "zoom" => {
+            ensure!(!perspective, "{field} requires a 2D camera")
+        }
+        "position-x" | "position-y" | "position-z" | "rotate-x" | "rotate-y" | "clip-near"
+        | "clip-far" | "focal-length-mm" | "sensor-width-mm" | "f-stop" | "focus-distance" => {
+            ensure!(perspective, "{field} requires a perspective camera")
+        }
+        _ => (),
+    }
+    Ok(())
+}
+
+fn validate_camera_fields(camera: Node, perspective: bool) -> Result<()> {
+    for attribute in camera
+        .attributes()
+        .filter(|attr| attr.namespace().is_none())
+    {
+        validate_camera_field(attribute.name(), perspective)?;
+    }
+    if perspective {
+        let near = finite(camera.attribute("clip-near").unwrap_or("0.1"))?;
+        let far = finite(camera.attribute("clip-far").unwrap_or("100000"))?;
+        ensure!(near < far, "clip-far must exceed clip-near");
     }
     Ok(())
 }
@@ -213,12 +274,17 @@ fn validate_node(node: Node) -> Result<()> {
                 !matches!(owner, "animate" | "key")
                     && !matches!(target, "href" | "begin" | "dur" | "source-start")
                     && (owner != "scene" || matches!(target, "background" | "camera"))
-                    && (owner != "camera"
-                        || matches!(target, "center-x" | "center-y" | "zoom" | "roll"))
+                    && (owner != "camera" || !matches!(target, "id" | "projection"))
                     && (vocab.attributes.contains_key(&(owner, target))
                         || vocab.properties.contains_key(&(owner, target))),
                 "invalid animation target {owner}.{target}"
             );
+            if let Some(camera) = parent.filter(|parent| parent.has_tag_name("camera")) {
+                validate_camera_field(
+                    target,
+                    camera.attribute("projection") == Some("perspective"),
+                )?;
+            }
             if target == "value" {
                 ensure!(
                     !parent
@@ -245,6 +311,16 @@ fn validate_node(node: Node) -> Result<()> {
                 .unwrap_or("");
             let value = node.attribute("value").context("missing key value")?;
             validate_value(target_kind, target, value, choices)?;
+            if target == "f-stop"
+                && node.attribute("ease") != Some("hold")
+                && let Some(next) = node.next_sibling_element()
+            {
+                let next_value = next.attribute("value").context("missing next key value")?;
+                ensure!(
+                    (finite(value)? == 0.0) == (finite(next_value)? == 0.0),
+                    "a segment between zero and positive f-stop requires hold easing"
+                );
+            }
             if !choices.is_empty()
                 || matches!(
                     target,
@@ -349,8 +425,21 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         | "center-y"
         | "zoom"
         | "roll"
+        | "meters-per-unit"
+        | "position-x"
+        | "position-y"
+        | "position-z"
+        | "rotate-x"
+        | "rotate-y"
+        | "clip-near"
+        | "clip-far"
+        | "focal-length-mm"
+        | "sensor-width-mm"
+        | "f-stop"
+        | "focus-distance"
         | "translate-x"
         | "translate-y"
+        | "translate-z"
         | "pivot-x"
         | "pivot-y"
         | "scale-x"

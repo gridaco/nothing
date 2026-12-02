@@ -58,6 +58,9 @@ and alpha or luminance masks with uniform or image-filled sources. It supports t
 geometries, SVG 2 path data, solid paint stacks, single user-space linear or
 radial gradients and sibling strokes. Scenes can select named 2D cameras, and a
 referenced scene projects its picture before its enclosing placement.
+
+The perspective focus trial samples perspective-only camera sets and held cuts between them. Root artwork is authored in planes, with shape, group and sequence children. The preview samples plane tilt and position, camera pose, clip depths, and lens tracks. It embeds the composited picture as a PNG inside the SVG. Plane textures and aperture integration are finite-resolution approximations. The attachment inspection flag annotates the vector output of 2D scenes. [Run the focus trial](../../conformance/README.md#perspective-focus-pull) · [Trial authoring fields](../../rfcs/spatial-cameras.md)
+
 A stroke can trim
 a line, polyline, polygon, rectangle, circle, ellipse or path by
 local arc length across all its authored contours. On a single closed contour, `<trim start="0.875" end="1.125"/>`
@@ -115,3 +118,4 @@ The probe edits temporary copies of the scenes and checks the rendered
 rectangle, PNG crop and transparency, cutout, mask membership, source slip,
 caption ink, trim and fade.
 The cubic probe checks a half-length cut and its butt and round caps.
+The Rust CLI suite checks perspective focus at three frames and exercises diagnostics for invalid spatial inputs.

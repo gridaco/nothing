@@ -84,6 +84,52 @@ fn pose_properties() -> impl Iterator<Item = NumberProperty> {
         })
 }
 
+fn spatial_properties(
+    owner: Node<'_, '_>,
+    viewport: [f64; 2],
+) -> Option<impl Iterator<Item = (NumberProperty, &'static str)>> {
+    let properties: &[(&'static str, f64, &'static str)] = match owner.tag_name().name() {
+        "camera" if owner.attribute("projection") == Some("perspective") => &[
+            ("position-x", 0., "Transform"),
+            ("position-y", 0., "Transform"),
+            ("position-z", 1000., "Transform"),
+            ("rotate-x", 0., "Transform"),
+            ("rotate-y", 0., "Transform"),
+            ("roll", 0., "Transform"),
+            ("clip-near", 0.1, "Optics"),
+            ("clip-far", 100000., "Optics"),
+            ("focal-length-mm", 50., "Optics"),
+            ("sensor-width-mm", 36., "Optics"),
+            ("f-stop", 0., "Optics"),
+            ("focus-distance", 1000., "Optics"),
+        ],
+        "plane" => &[
+            ("translate-x", 0., "Transform"),
+            ("translate-y", 0., "Transform"),
+            ("translate-z", 0., "Transform"),
+            ("rotate-x", 0., "Transform"),
+            ("rotate-y", 0., "Transform"),
+            ("rotate", 0., "Transform"),
+        ],
+        _ => return None,
+    };
+    Some(properties.iter().map(move |&(name, default, group)| {
+        let default = match name {
+            "position-x" => viewport[0] / 2.,
+            "position-y" => viewport[1] / 2.,
+            _ => default,
+        };
+        (
+            NumberProperty {
+                name,
+                default: Some(default),
+                range: None,
+            },
+            group,
+        )
+    }))
+}
+
 fn is_animated(owner: Node<'_, '_>, name: &str) -> bool {
     owner.children().any(|child| {
         child.has_tag_name("animate") && child.attribute("attributeName") == Some(name)
@@ -104,9 +150,13 @@ fn describe(
     clock: &animation::Clock,
     frame: u32,
 ) -> Result<PropertyState, EditorError> {
-    let unit = match (group, property.name) {
-        ("Geometry", _) | (_, "translate-x" | "translate-y" | "pivot-x" | "pivot-y") => Some("px"),
-        (_, "rotate" | "skew-x") => Some("deg"),
+    let unit = match (owner.tag_name().name(), group, property.name) {
+        (_, _, "focal-length-mm" | "sensor-width-mm") => Some("mm"),
+        (_, _, "rotate" | "skew-x" | "rotate-x" | "rotate-y" | "roll") => Some("deg"),
+        ("plane", _, _) => None,
+        (_, "Geometry", _) | (_, _, "translate-x" | "translate-y" | "pivot-x" | "pivot-y") => {
+            Some("px")
+        }
         _ => None,
     };
     let tracks = animation::track_count(owner, property.name);
@@ -219,8 +269,14 @@ pub(super) fn top_drawable_index(root: Node<'_, '_>, element_index: usize) -> us
 fn numeric_target<'a, 'input>(
     owner: Node<'a, 'input>,
     name: &str,
+    viewport: [f64; 2],
 ) -> Result<(Node<'a, 'input>, NumberProperty), EditorError> {
-    if name == OPACITY.name {
+    if let Some(mut properties) = spatial_properties(owner, viewport) {
+        properties
+            .find(|(property, _)| property.name == name)
+            .map(|(property, _)| (owner, property))
+            .ok_or_else(|| unknown_property(name))
+    } else if name == OPACITY.name {
         Ok((owner, OPACITY))
     } else if let Some(property) = pose_properties().find(|property| property.name == name) {
         Ok((owner, property))
@@ -229,11 +285,12 @@ fn numeric_target<'a, 'input>(
     {
         Ok((geometry, property))
     } else {
-        Err(EditorError::new(
-            "unknownProperty",
-            format!("this NCF layer has no {name}"),
-        ))
+        Err(unknown_property(name))
     }
+}
+
+fn unknown_property(name: &str) -> EditorError {
+    EditorError::new("unknownProperty", format!("this NCF layer has no {name}"))
 }
 
 fn edit_number(
@@ -343,6 +400,13 @@ impl EditorSession {
         self.viewer.snapshot.document.ncf_source(key)
     }
 
+    fn ncf_viewport(&self, document: &NcfDocument) -> Result<[f64; 2], EditorError> {
+        document
+            .viewport()
+            .map(|viewport| viewport.unwrap_or(self.project().size.map(f64::from)))
+            .map_err(EditorError::operation)
+    }
+
     pub(super) fn ncf_properties(
         &self,
         layer: &LayerRef,
@@ -353,6 +417,16 @@ impl EditorSession {
             let xml = document.xml();
             let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
             let clock = self.ncf_clock(layer, owner)?;
+            if let Some(fields) = spatial_properties(owner, self.ncf_viewport(document)?) {
+                let properties = fields
+                    .map(|(property, group)| describe(owner, &property, group, &clock, frame))
+                    .collect::<Result<_, _>>()?;
+                return Ok(LayerProperties {
+                    layer: layer.clone(),
+                    kind: LayerKind::Group,
+                    properties,
+                });
+            }
             let mut properties = pose_properties()
                 .map(|property| describe(owner, &property, "Transform", &clock, frame))
                 .collect::<Result<Vec<_>, _>>()?;
@@ -394,7 +468,7 @@ impl EditorSession {
         if name == "copy" {
             edit_copy(document, &layer.layers, owner, wire)
         } else {
-            let (target, property) = numeric_target(owner, name)?;
+            let (target, property) = numeric_target(owner, name, self.ncf_viewport(document)?)?;
             let address = if target == owner {
                 layer.layers.clone()
             } else {

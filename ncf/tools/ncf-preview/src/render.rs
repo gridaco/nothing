@@ -18,6 +18,7 @@ use std::{
 pub(crate) mod attachments;
 mod backdrop;
 pub(crate) mod filters;
+mod spatial;
 
 #[derive(Default)]
 pub(crate) struct Options {
@@ -57,7 +58,9 @@ pub(crate) struct Context<'a> {
     path: &'a Path,
     pub(super) sample: Sample,
     viewport: (f64, f64),
+    backdrop_viewport: (f64, f64),
     scope_to_viewport: Option<Affine>,
+    measuring_plane: bool,
     pub(crate) fonts: &'a Fonts,
     output: &'a mut Output,
 }
@@ -238,6 +241,16 @@ impl Context<'_> {
     }
     fn scene(&mut self, root: Node) -> Result<String, String> {
         let color = self.color(root, "background")?;
+        let camera = self.active_camera(root)?;
+        if let Some(spatial::Camera::Spatial(camera)) = camera {
+            return self.spatial_scene(root, camera, color);
+        }
+        if let Some(plane) = root.children().find(|n| n.has_tag_name("plane")) {
+            return Err(self.error(plane, "a plane requires a spatial camera"));
+        }
+        if root.has_attribute("meters-per-unit") {
+            return Err(self.error(root, "meters-per-unit requires a spatial scene"));
+        }
         let mut picture = String::new();
         if color[3] > 0.0 {
             let (w, h) = self.viewport;
@@ -247,9 +260,8 @@ impl Context<'_> {
                 color[3]
             );
         }
-        let camera = self.camera_transform(root)?;
         let host = Host::scene(self.viewport.0, self.viewport.1);
-        if let Some(transform) = camera {
+        if let Some(spatial::Camera::Planar(transform)) = camera {
             let mut contents = String::new();
             if self.scope_to_viewport.is_some() {
                 let projection = backdrop::affine(&transform)?;
@@ -270,10 +282,18 @@ impl Context<'_> {
         Ok(picture)
     }
 
-    fn camera_transform(&self, root: Node) -> Result<Option<String>, String> {
+    fn active_camera<'a, 'i>(
+        &self,
+        root: Node<'a, 'i>,
+    ) -> Result<Option<spatial::Camera<'a, 'i>>, String> {
         let (w, h) = self.viewport;
         let (mid_x, mid_y) = (w / 2., h / 2.);
         let mut cameras = HashMap::new();
+        let mut spatial_scene = None;
+        let source = Sample {
+            time: None,
+            rate: self.sample.rate.clone(),
+        };
         for node in root.children().filter(|n| n.has_tag_name("camera")) {
             let id = node.attribute("id").expect("camera id was checked");
             if id.is_empty()
@@ -286,14 +306,30 @@ impl Context<'_> {
             if cameras.contains_key(id) {
                 return Err(self.error(node, &format!("duplicate camera id {id:?}")));
             }
-            let x = self.scalar(node, "center-x", mid_x)?;
-            let y = self.scalar(node, "center-y", mid_y)?;
-            let zoom = self
-                .sample
-                .scalar_checked(node, "zoom", Some(1.), |v| v > 0.)
-                .map_err(|e| self.error(node, &e))?;
-            let roll = self.scalar(node, "roll", 0.)?;
-            cameras.insert(id, (x, y, zoom, roll));
+            let projection = node.attribute("projection").unwrap_or("2d");
+            let spatial = projection != "2d";
+            if spatial_scene.is_some_and(|previous| previous != spatial) {
+                return Err(self.error(node, "a scene cannot mix 2d and spatial cameras"));
+            }
+            spatial_scene = Some(spatial);
+            self.validate_camera_fields(node, projection)?;
+            let camera = if spatial {
+                self.spatial_camera(root, node, &source)?;
+                spatial::Camera::Spatial(node)
+            } else {
+                let x = self.scalar(node, "center-x", mid_x)?;
+                let y = self.scalar(node, "center-y", mid_y)?;
+                let zoom = self
+                    .sample
+                    .scalar_checked(node, "zoom", Some(1.), |v| v > 0.)
+                    .map_err(|e| self.error(node, &e))?;
+                let roll = self.scalar(node, "roll", 0.)?;
+                spatial::Camera::Planar(format!(
+                    "translate({mid_x} {mid_y}) scale({zoom}) rotate({}) translate({} {})",
+                    -roll, -x, -y
+                ))
+            };
+            cameras.insert(id, camera);
         }
         let selector_is_keyed = root.children().any(|child| {
             child.has_tag_name("animate") && child.attribute("attributeName") == Some("camera")
@@ -304,19 +340,15 @@ impl Context<'_> {
             }
             return Err(self.error(root, "named cameras require an authored scene camera"));
         };
-        let (x, y, zoom, roll) = self
-            .sample
+        self.sample
             .discrete(root, "camera", base, |id| {
                 cameras
                     .get(id)
-                    .copied()
+                    .cloned()
                     .ok_or_else(|| format!("unknown camera {id:?}"))
             })
-            .map_err(|e| self.error(root, &e))?;
-        Ok(Some(format!(
-            "translate({mid_x} {mid_y}) scale({zoom}) rotate({}) translate({} {})",
-            -roll, -x, -y
-        )))
+            .map(Some)
+            .map_err(|e| self.error(root, &e))
     }
 
     fn children(&mut self, node: Node, host: &Host) -> Result<String, String> {
@@ -454,7 +486,7 @@ impl Context<'_> {
             && owner.determinant() != 0.0
         {
             let mut frame = backdrop::Frame {
-                viewport: self.viewport,
+                viewport: self.backdrop_viewport,
                 parent,
                 local,
                 sigma,
@@ -525,6 +557,17 @@ impl Context<'_> {
         }
         if let Some(mask) = mask {
             body = self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &body, host))?;
+        }
+        if self.measuring_plane && sigma > 0.0 && opacity > 0.0 {
+            // Include the region a backdrop can modify in the plane's raster bounds.
+            let coverage = if tag(node) == "shape" {
+                graphics::geometry_coverage(self, node)?
+            } else if let Some(mask) = mask {
+                graphics::mask_measurement(self, mask, host)?
+            } else {
+                String::new()
+            };
+            body.push_str(&coverage);
         }
         picture.push_str(&format!(
             r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">{body}</g>"#
@@ -695,10 +738,12 @@ fn render_file(
         path,
         sample: Sample { time, rate },
         viewport: dims,
+        backdrop_viewport: dims,
         scope_to_viewport: doc
             .descendants()
             .any(needs_destination)
             .then_some(Affine::IDENTITY),
+        measuring_plane: false,
         fonts,
         output,
     }

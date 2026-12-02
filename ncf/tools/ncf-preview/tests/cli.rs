@@ -69,6 +69,201 @@ fn preview_requires_nothing_sources_and_protects_existing_scene_files() {
     assert_eq!(fs::read_to_string(destination).unwrap(), still);
 }
 
+#[test]
+fn spatial_preview_diagnoses_camera_owners_and_interpolation() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("spatial.nothing");
+    for (source, message) in [
+        (
+            r#"<camera id="shot" f-stop="2.8"/>"#,
+            "f-stop is invalid for a 2d camera",
+        ),
+        (
+            r#"<camera id="shot"/><plane/>"#,
+            "a plane requires a spatial camera",
+        ),
+        (
+            r#"<camera id="shot" projection="perspective"/><camera id="flat"/>"#,
+            "cannot mix 2d and spatial cameras",
+        ),
+        (
+            r#"<camera id="shot" projection="perspective">
+                  <animate attributeName="f-stop">
+                    <key frame="0" value="0" ease="linear"/>
+                    <key frame="2" value="2.8"/>
+                  </animate>
+                </camera>"#,
+            "positive f-stop values requires hold",
+        ),
+        (
+            r#"<camera id="shot" projection="perspective" clip-far="2">
+                  <animate attributeName="clip-near">
+                    <key frame="0" value="1" ease="linear"/>
+                    <key frame="2" value="5"/>
+                  </animate>
+                </camera>"#,
+            "clip",
+        ),
+    ] {
+        fs::write(
+            &file,
+            format!(
+                r#"<scene width="16" height="16" frame-rate="24" camera="shot">{source}</scene>"#
+            ),
+        )
+        .unwrap();
+        let output = cli(&file).args(["--frame", "1"]).output().unwrap();
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(message), "{stderr}");
+    }
+}
+
+#[test]
+fn spatial_preview_validates_unselected_camera_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("spatial.nothing");
+    for (camera, message) in [
+        (
+            r#"<camera id="other" projection="perspective" focus-distance="-1"/>"#,
+            "focus-distance",
+        ),
+        (
+            r#"<camera id="other" projection="perspective" clip-near="10" clip-far="5"/>"#,
+            "clip-far must exceed clip-near",
+        ),
+        (
+            r#"<camera id="other" projection="perspective">
+                  <animate attributeName="f-stop">
+                    <key frame="0" value="0" ease="linear"/>
+                    <key frame="2" value="2.8"/>
+                  </animate>
+                </camera>"#,
+            "positive f-stop values requires hold",
+        ),
+    ] {
+        fs::write(
+            &file,
+            format!(
+                r#"<scene width="16" height="16" frame-rate="24" camera="shot">
+                     <camera id="shot" projection="perspective"/>
+                     {camera}
+                   </scene>"#
+            ),
+        )
+        .unwrap();
+        let output = cli(&file).args(["--frame", "1"]).output().unwrap();
+        assert!(!output.status.success());
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains(message), "{stderr}");
+    }
+}
+
+#[test]
+fn proposed_orthographic_width_remains_opaque_in_preview() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("spatial.nothing");
+    for projection in ["2d", "perspective"] {
+        let source = format!(
+            r#"<scene width="16" height="16" camera="shot"><camera id="shot" projection="{projection}"/></scene>"#
+        );
+        fs::write(&file, &source).unwrap();
+        let original = svg_output(&file, &[]);
+        fs::write(&file, source.replace("/>", r#" view-width="host data"/>"#)).unwrap();
+        assert_eq!(svg_output(&file, &[]), original);
+    }
+}
+
+fn perspective_picture(svg: &str) -> resvg::tiny_skia::Pixmap {
+    let doc = Document::parse(svg).unwrap();
+    let image = doc.root_element().first_element_child().unwrap();
+    let bytes = STANDARD
+        .decode(
+            image
+                .attribute("href")
+                .unwrap()
+                .strip_prefix("data:image/png;base64,")
+                .unwrap(),
+        )
+        .unwrap();
+    resvg::tiny_skia::Pixmap::decode_png(&bytes).unwrap()
+}
+
+#[test]
+fn perspective_backdrop_blur_extends_past_ordinary_plane_ink() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("backdrop.nothing");
+    for adjustment in [
+        r#"<shape>
+             <rect x="10" y="10" width="80" height="80"/>
+             <backdrop-filter><blur sigma="6"/></backdrop-filter>
+           </shape>"#,
+        r#"<group>
+             <mask type="geometry">
+               <shape><rect x="10" y="10" width="80" height="80"/></shape>
+             </mask>
+             <backdrop-filter><blur sigma="6"/></backdrop-filter>
+           </group>"#,
+    ] {
+        fs::write(
+            &file,
+            format!(
+                r##"<scene width="100" height="100" camera="shot">
+                     <camera id="shot" projection="perspective" focal-length-mm="36" position-z="100"/>
+                     <plane>
+                       <shape>
+                         <rect x="45" y="45" width="10" height="10"/>
+                         <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                       </shape>
+                       {adjustment}
+                     </plane>
+                   </scene>"##
+            ),
+        )
+        .unwrap();
+        let picture = perspective_picture(&svg_output(&file, &[]));
+        let alpha = |x| picture.pixel(x, 50).unwrap().alpha();
+        assert!(
+            (26..=40).contains(&alpha(40)),
+            "{adjustment}: {}",
+            alpha(40)
+        );
+        assert_eq!(alpha(15), 0, "{adjustment}");
+    }
+}
+
+#[test]
+fn perspective_focus_moves_the_sharp_mark_without_shifting_the_picture() {
+    let source = specimen("conformance/cameras/perspective-focus.nothing");
+    let centers = [360.0, 1040.713, 1564.339];
+    for (sharp, frame) in ["0", "12", "24"].into_iter().enumerate() {
+        let svg = svg_output(&source, &["--frame", frame]);
+        let pixmap = perspective_picture(&svg);
+        for (index, center) in centers.into_iter().enumerate() {
+            let mut peak = 0;
+            let mut brightness = 0.0;
+            let mut moment = 0.0;
+            let from = center as u32 - 15;
+            for x in from..from + 31 {
+                let p = pixmap.pixel(x, 540).unwrap();
+                let light = p.red().saturating_sub(16);
+                peak = peak.max(light);
+                brightness += f64::from(light);
+                moment += f64::from(light) * (f64::from(x) + 0.5);
+            }
+            assert!(
+                (moment / brightness - center).abs() < 0.65,
+                "frame {frame}, mark {index}"
+            );
+            if index == sharp {
+                assert!(peak > 235, "frame {frame}, sharp peak {peak}");
+            } else {
+                assert!(peak < 230, "frame {frame}, defocused peak {peak}");
+            }
+        }
+    }
+}
+
 const SQUARE: &str = "M16 16 L48 16 L48 48 L16 48 Z";
 
 fn write_trim_scene(file: &Path, contour: &str, trim: &str) {

@@ -11,6 +11,14 @@ pub(super) struct Host {
 }
 
 impl Host {
+    pub(super) fn plane() -> Self {
+        Self {
+            bounds: None,
+            path: None,
+            vertices: false,
+        }
+    }
+
     pub(super) fn scene(bounds: Rect) -> Self {
         Self {
             bounds: Some(bounds),

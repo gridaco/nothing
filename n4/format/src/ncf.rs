@@ -1,6 +1,8 @@
 //! Authored NCF source and its byte-local edit boundary.
 mod animation;
 mod author;
+#[path = "../../../ncf/shared/perspective.rs"]
+pub mod perspective;
 mod sample;
 mod time;
 mod validation;

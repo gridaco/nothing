@@ -1,15 +1,18 @@
-# .nothing Level 1 draft vocabulary
+# .nothing draft vocabulary
 
 Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives the owning element and its local spellings. For a value such as a color, number, path, or resource reference, the Meaning column describes the value grammar. The [specifications](../spec/README.md) define cardinality, defaults, and evaluation.
+
+Spatial trial rows list candidate spellings accepted by the runnable perspective subset. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Focus trial](../conformance/README.md#perspective-focus-pull)
 
 ## Elements
 
 | Owner | Spelling | Named values | Meaning |
 | --- | --- | --- | --- |
 | document | `scene` |  | Document root with a canvas and, for a timed scene, an authored frame rate. |
-| `scene` | `camera` |  | A named 2D view of the scene's artwork. |
-| `scene`, `group`, `sequence`, `shape`, `boolean`, `mask` | `shape` |  | Editable drawable with one geometry. |
-| `scene`, `group`, `sequence`, `shape` | `group` |  | Ordered drawables with a shared spatial transform and the enclosing clock. |
+| `scene` | `camera` |  | A named view of the scene's artwork. |
+| `scene` | `plane` |  | Spatial trial. A transformed 2D paint scope in a perspective scene. |
+| `scene`, `plane`, `group`, `sequence`, `shape`, `boolean`, `mask` | `shape` |  | Editable drawable with one geometry. |
+| `scene`, `plane`, `group`, `sequence`, `shape` | `group` |  | Ordered drawables with a shared spatial transform and the enclosing clock. |
 | `shape` | `text` |  | Glyph geometry from editable horizontal text. |
 | `text`, `span` | `span` |  | An authored text range with optional local styling and held copy. |
 | `shape` | `rect` |  | Rectangle from its top-left corner and dimensions. |
@@ -35,7 +38,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `filter` | `inner-shadow` |  | Tint the previous image inside its alpha silhouette, preserving alpha. |
 | `shape` | `box-shadow` |  | Independent outer or inset shadow of the rectangle geometry. |
 | `shape`, `group`, `sequence` | `mask` |  | Apply coverage from one source shape. |
-| `scene`, `group`, `sequence`, `shape` | `sequence` |  | Place referenced media, a scene, or inline content in time. |
+| `scene`, `plane`, `group`, `sequence`, `shape` | `sequence` |  | Place referenced media, a scene, or inline content in time. |
 | property owner | `animate` |  | Key one animatable property on the enclosing element. |
 | `animate` | `key` |  | Assign a typed value at a frame or exact time. |
 
@@ -47,21 +50,30 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `scene` | `background` |  | Solid viewport background as #RRGGBBAA. Defaults to transparent black. |
 | `scene` | `frame-rate` |  | Positive integer or rational frames per second. |
 | `scene` | `camera` |  | ID of the base camera. Mandatory when the scene declares cameras. |
+| `scene` | `meters-per-unit` |  | Spatial trial. Positive static scale in meters per scene unit, default 0.001. |
 | `camera` | `id` |  | Unique, case-sensitive ID among this scene's cameras. |
+| `camera` | `projection` | `2d`, `perspective` | Spatial trial. Static type of view. Defaults to 2d. |
 | `camera` | `center-x`, `center-y` |  | Scene point framed at viewport center. Missing axes default to the corresponding viewport center coordinate. |
 | `camera` | `zoom` |  | Positive factor, default one. Larger values enlarge artwork in the viewport. |
 | `camera` | `roll` |  | Clockwise camera angle in degrees, default zero. |
+| `camera` | `position-x`, `position-y`, `position-z` |  | Spatial trial. Perspective optical center in scene units. |
+| `camera`, `plane` | `rotate-x`, `rotate-y` |  | Spatial trial. Signed orientation angles in degrees, default zero. |
+| `camera` | `clip-near`, `clip-far` |  | Spatial trial. Positive perspective axial clip limits in scene units. |
+| `camera` | `focal-length-mm`, `sensor-width-mm` |  | Spatial trial. Positive perspective focal length and active sensor width in millimeters. |
+| `camera` | `f-stop` |  | Spatial trial. Nonnegative f-number. Zero selects pinhole rendering. Zero-to-positive and positive-to-zero segments use hold. |
+| `camera` | `focus-distance` |  | Spatial trial. Positive axial focus distance in scene units. |
 | `shape`, `group`, `sequence` | `u` |  | Share of host bounds on the horizontal axis. An omitted axis stays at the parent origin. |
 | `shape`, `group`, `sequence` | `v` |  | Share of host bounds on the vertical axis. An omitted axis stays at the parent origin. |
 | `shape`, `group`, `sequence` | `along` |  | Share of directed contour length. Closed contours wrap across laps. |
 | `shape`, `group`, `sequence` | `vertex` |  | Authored vertex index from zero. A fraction measures distance along the following segment. |
 | `shape`, `group`, `sequence` | `orient` | `none`, `auto` | Contour facing for along or vertex. Defaults to none. Changes with held keys. |
-| `shape`, `group`, `sequence` | `translate-x`, `translate-y` |  | Horizontal and vertical translation in parent coordinates. Each defaults to zero. |
+| `shape`, `group`, `sequence`, `plane` | `translate-x`, `translate-y` |  | Horizontal and vertical translation in parent coordinates. Each defaults to zero. |
+| `plane` | `translate-z` |  | Spatial trial. Depth-axis translation, default zero. |
 | `shape`, `group`, `sequence` | `opacity` |  | Opacity of the composited picture, from zero to one. |
 | `shape`, `group`, `sequence` | `pivot-x`, `pivot-y` |  | Center of scaling, skew and rotation in local units, default zero per axis. |
 | `shape`, `group`, `sequence` | `scale-x`, `scale-y` |  | Local-axis scale factor, default one per axis. |
 | `shape`, `group`, `sequence` | `skew-x` |  | Horizontal shear in degrees after local scale, strictly between -90 and 90. Defaults to zero. |
-| `shape`, `group`, `sequence` | `rotate` |  | Rotation in degrees, clockwise in default scene coordinates. |
+| `shape`, `group`, `sequence`, `plane` | `rotate` |  | Rotation in degrees, clockwise in default scene coordinates. |
 | `text` | `x`, `y` |  | Horizontal anchor and alphabetic baseline of the first line, default zero per axis. |
 | `text`, `span` | `font-family` |  | One requested family name resolved by the host. |
 | `text`, `span` | `font-size` |  | Positive font size in local units. |

@@ -181,11 +181,18 @@ pub(super) fn ncf_layers(parent: roxmltree::Node<'_, '_>, path: &mut Vec<usize>)
         .enumerate()
         .filter_map(|(index, node)| {
             let kind = node.tag_name().name();
-            if !matches!(kind, "shape" | "group" | "sequence") {
+            let perspective_camera =
+                kind == "camera" && node.attribute("projection") == Some("perspective");
+            if !perspective_camera && !matches!(kind, "shape" | "group" | "sequence" | "plane") {
                 return None;
             }
             path.push(index);
-            let mut layer = Layer::new(kind, kind, 0, None);
+            let label = if perspective_camera {
+                node.attribute("id").unwrap_or(kind)
+            } else {
+                kind
+            };
+            let mut layer = Layer::new(label, kind, 0, None);
             layer.authored_path = Some(path.clone());
             layer.children = ncf_layers(node, path);
             if kind == "sequence" {

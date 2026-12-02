@@ -8,6 +8,7 @@
 | [Tide Table](tide-table/README.md) | Change high water and watch the readout and buoy follow the surface. Give the buoy a different drift by editing its own bounds locator. |
 | [Night Glass](night-glass/README.md) | Focus the light behind the frosted coating, retime its reflection, or edit the word cut through the glass. |
 | [Signal Atlas](signal-atlas/README.md) | Reframe a reprise of shared artwork in a full three-shot edit with nested timing, portable type, and a soundtrack. |
+| [UI Assembly](ui-assembly/README.md) | Cut between three perspective cameras and pull focus from the incoming strokes to the junction label on a tilted plane. |
 
 Run `just projects` to list the catalog, `just example-assets` to prepare Signal Atlas, and `just examples-check` to validate all projects. Use `cp -RL` for a self-contained copy under `.local/examples/` and open it with `just editor PATH`. The font links resolve to [shared fixtures](../fixtures/fonts/README.md).
 

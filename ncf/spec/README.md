@@ -21,6 +21,8 @@ contents evaluate. A rule marked open identifies a limit of this draft.
 | [Text](text.md)                   | Editable copy, styled spans, font input, line layout, and replacement keys                                        |
 | [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
 
+Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
+
 ## A complete document
 
 ```xml

@@ -17,13 +17,17 @@ def code_list(words):
 
 def render(rows):
     lines = [
-        "# .nothing Level 1 draft vocabulary",
+        "# .nothing draft vocabulary",
         "",
         "Generated from the [keyword inventory](../spec/vocabulary.tsv). "
         "Each row gives the owning element and its local spellings. "
         "For a value such as a color, number, path, or resource reference, "
         "the Meaning column describes the value grammar. "
         "The [specifications](../spec/README.md) define cardinality, defaults, and evaluation.",
+        "",
+        "Spatial trial rows list candidate spellings accepted by the runnable perspective subset. "
+        "[Scene camera RFC](../rfcs/spatial-cameras.md) · "
+        "[Focus trial](../conformance/README.md#perspective-focus-pull)",
     ]
     for kind, heading in [("element", "Elements"), ("attribute", "Attributes"),
                           ("property", "Animation targets with no XML attribute")]:
@@ -85,7 +89,8 @@ def check_spellings(rows, documents, extra_host_names):
                 if child.tag == "animate":
                     name = child.get("attributeName")
                     if ((node.tag, name) not in target_names
-                            or (node.tag == "scene" and name != "background")):
+                            or (node.tag == "scene" and name not in {"background", "camera"})
+                            or (node.tag == "camera" and name in {"id", "projection"})):
                         raise SystemExit(f"{path}: unlisted animation target {node.tag}.{name}")
                 elif node.tag not in parents.get(child.tag, ()):
                     raise SystemExit(f"{path}: unlisted child {child.tag} of {node.tag}")

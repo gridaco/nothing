@@ -1,0 +1,217 @@
+<scene width="1920" height="1080" frame-rate="24" camera="strand-detail" meters-per-unit="0.001" background="#101012FF" xmlns:label="urn:n4:example-label">
+  <animate attributeName="camera" fill="freeze">
+    <key frame="0" value="strand-detail" ease="hold"/>
+    <key frame="24" value="travel" ease="hold"/>
+    <key frame="58" value="junction-detail"/>
+  </animate>
+
+  <camera id="strand-detail" projection="perspective" position-x="-270" position-y="126" position-z="-1018" roll="6"
+          focal-length-mm="64" sensor-width-mm="36" f-stop="4" focus-distance="378">
+    <animate attributeName="position-x" fill="freeze">
+      <key frame="0" value="-270" ease="linear"/>
+      <key frame="23" value="-259"/>
+    </animate>
+  </camera>
+  <camera id="travel" projection="perspective" position-x="-220" position-y="95" position-z="-210" roll="4"
+          focal-length-mm="56" sensor-width-mm="36" f-stop="2" focus-distance="1157.49">
+    <animate attributeName="position-x" fill="freeze">
+      <key frame="0" value="-220" ease="spline" keySplines="0.34 0.07 0.40 1"/>
+      <key frame="80" value="145"/>
+    </animate>
+    <animate attributeName="position-y" fill="freeze">
+      <key frame="0" value="95" ease="spline" keySplines="0.33 0.03 0.45 1"/>
+      <key frame="57" value="-75"/>
+    </animate>
+    <animate attributeName="focal-length-mm" fill="freeze">
+      <key frame="0" value="56" ease="spline" keySplines="0.46 0 0.49 1"/>
+      <key frame="80" value="50"/>
+    </animate>
+    <animate attributeName="roll" fill="freeze">
+      <key frame="0" value="4" ease="spline" keySplines="0.4 0 0.55 1"/>
+      <key frame="74" value="0"/>
+    </animate>
+    <animate attributeName="position-z" fill="freeze">
+      <key frame="0" value="-210" ease="spline" keySplines="0.46 0 0.49 1"/>
+      <key frame="61" value="0"/>
+    </animate>
+    <animate attributeName="focus-distance" fill="freeze">
+      <key frame="0" value="1157.49" ease="spline" keySplines="0.45 0 0.45 1"/>
+      <key frame="61" value="2238.25"/>
+    </animate>
+  </camera>
+
+  <camera id="junction-detail" projection="perspective" position-x="277" position-y="-178" position-z="-1740" roll="3"
+          focal-length-mm="65" sensor-width-mm="36" f-stop="4" focus-distance="399">
+    <animate attributeName="focus-distance" fill="freeze">
+      <key frame="58" value="399" ease="spline" keySplines="0.25 0 0.35 1"/>
+      <key frame="80" value="536"/>
+    </animate>
+  </camera>
+
+  <plane translate-z="-1800" rotate-y="55">
+    <group translate-x="-950" translate-y="-630">
+      <shape label:name="Field">
+        <rect x="-750" y="-1350" width="5200" height="3800"/>
+        <fill><paint>
+          <gradient type="linear" gradientUnits="userSpaceOnUse" x1="180" y1="90" x2="1680" y2="920">
+            <stop offset="0" stop-color="#09090BFF"/>
+            <stop offset="0.6" stop-color="#121215FF"/>
+            <stop offset="1" stop-color="#1B1C20FF"/>
+          </gradient>
+        </paint></fill>
+      </shape>
+
+      <shape label:name="FX-118">
+        <path d="M135 245 H437.75 A32 32 0 0 1 460.37 254.37 L600.63 394.63 A32 32 0 0 0 623.25 404 H1443.75 A32 32 0 0 1 1466.37 413.37 L1485 432"/>
+        <stroke stroke-width="4.2" stroke-linecap="round">
+          <trim start="0" end="0.38">
+            <animate attributeName="end" fill="freeze">
+              <key frame="5" value="0.38" ease="spline" keySplines="0.35 0.12 0.55 1"/>
+              <key frame="78" value="1"/>
+            </animate>
+          </trim>
+          <paint><solid color="#79787AB0"/></paint>
+        </stroke>
+        <group along="0" orient="auto">
+          <shape>
+            <rect x="-6" y="-6" width="12" height="12" corner-radius="1"/>
+            <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
+          </shape>
+          <shape>
+            <text x="14" y="-10" font-family="Menlo" font-size="17">FX-118</text>
+            <fill><paint><solid color="#CAC9C5FF"/></paint></fill>
+          </shape>
+        </group>
+      </shape>
+
+      <shape label:name="SH-026">
+        <path d="M676 252 H786.75 A32 32 0 0 1 809.37 261.37 L926.63 378.63 A32 32 0 0 0 949.25 388 H1427.75 A32 32 0 0 1 1450.37 397.37 L1485 432"/>
+        <stroke stroke-width="2.5" stroke-linecap="round">
+          <trim start="0" end="0.14">
+            <animate attributeName="end" fill="freeze">
+              <key frame="11" value="0.14" ease="spline" keySplines="0.35 0.12 0.55 1"/>
+              <key frame="65" value="1"/>
+            </animate>
+          </trim>
+          <paint><solid color="#96949BD9"/></paint>
+        </stroke>
+        <group along="0" orient="auto">
+          <shape>
+            <rect x="-6" y="-6" width="12" height="12" corner-radius="1"/>
+            <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
+          </shape>
+          <shape>
+            <text x="14" y="-10" font-family="Menlo" font-size="17">SH-026</text>
+            <fill><paint><solid color="#CAC9C5FF"/></paint></fill>
+          </shape>
+        </group>
+      </shape>
+
+      <shape label:name="Peripheral strand 2">
+        <path d="M-210 710 H16.75 A32 32 0 0 0 39.37 700.63 L230.63 509.37 A32 32 0 0 1 253.25 500 H1403.75 A32 32 0 0 0 1426.37 490.63 L1485 432"/>
+        <stroke stroke-width="4.8" stroke-linecap="round">
+          <trim start="0" end="0.46">
+            <animate attributeName="end" fill="freeze">
+              <key frame="0" value="0.46" ease="spline" keySplines="0.35 0.12 0.55 1"/>
+              <key frame="73" value="1"/>
+            </animate>
+          </trim>
+          <paint><solid color="#55565CFF"/></paint>
+        </stroke>
+      </shape>
+
+      <shape label:name="MX-054">
+        <path d="M264 507 H432.75 A32 32 0 0 0 455.37 497.63 L479.63 473.37 A32 32 0 0 1 502.25 464 H1439.75 A32 32 0 0 0 1462.37 454.63 L1485 432"/>
+        <stroke stroke-width="2.1" stroke-linecap="round">
+          <trim start="0" end="0.19">
+            <animate attributeName="end" fill="freeze">
+              <key frame="3" value="0.19" ease="spline" keySplines="0.35 0.12 0.55 1"/>
+              <key frame="68" value="1"/>
+            </animate>
+          </trim>
+          <paint><solid color="#AFAEB2E8"/></paint>
+        </stroke>
+        <group along="0" orient="auto">
+          <shape>
+            <rect x="-6" y="-6" width="12" height="12" corner-radius="1"/>
+            <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
+          </shape>
+          <shape>
+            <text x="14" y="-10" font-family="Menlo" font-size="17">MX-054</text>
+            <fill><paint><solid color="#CAC9C5FF"/></paint></fill>
+          </shape>
+        </group>
+      </shape>
+
+      <shape label:name="Peripheral strand 4">
+        <path d="M-120 1032 H26.75 A32 32 0 0 0 49.37 1022.63 L388.63 683.37 A32 32 0 0 1 411.25 674 H796.75 A32 32 0 0 0 819.37 664.63 L958.63 525.37 A32 32 0 0 1 981.25 516 H1387.75 A32 32 0 0 0 1410.37 506.63 L1485 432"/>
+        <stroke stroke-width="5.4" stroke-linecap="round">
+          <trim start="0" end="0.53">
+            <animate attributeName="end" fill="freeze">
+              <key frame="0" value="0.53" ease="spline" keySplines="0.35 0.12 0.55 1"/>
+              <key frame="83" value="1"/>
+            </animate>
+          </trim>
+          <paint><solid color="#45464AFF"/></paint>
+        </stroke>
+      </shape>
+
+      <shape label:name="TK-083">
+        <path d="M781 819 H863.75 A32 32 0 0 0 886.37 809.63 L1190.63 505.37 A32 32 0 0 1 1213.25 496 H1407.75 A32 32 0 0 0 1430.37 486.63 L1485 432"/>
+        <stroke stroke-width="1.6" stroke-linecap="round">
+          <trim start="0" end="0.08">
+            <animate attributeName="end" fill="freeze">
+              <key frame="12" value="0.08" ease="spline" keySplines="0.35 0.12 0.55 1"/>
+              <key frame="86" value="1"/>
+            </animate>
+          </trim>
+          <paint><solid color="#AEACAFDB"/></paint>
+        </stroke>
+        <group along="0" orient="auto">
+          <shape>
+            <rect x="-6" y="-6" width="12" height="12" corner-radius="1"/>
+            <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
+          </shape>
+          <shape>
+            <text x="14" y="-10" font-family="Menlo" font-size="17">TK-083</text>
+            <fill><paint><solid color="#CAC9C5FF"/></paint></fill>
+          </shape>
+        </group>
+      </shape>
+
+      <shape label:name="SQ-014">
+        <path d="M422 779 H524.75 A32 32 0 0 0 547.37 769.63 L827.63 489.37 A32 32 0 0 1 850.25 480 H1423.75 A32 32 0 0 0 1446.37 470.63 L1485 432"/>
+        <stroke stroke-width="1.65" stroke-linecap="round">
+          <trim start="0" end="0.12">
+            <animate attributeName="end" fill="freeze">
+              <key frame="0" value="0.12" ease="spline" keySplines="0.35 0.12 0.55 1"/>
+              <key frame="61" value="1"/>
+            </animate>
+          </trim>
+          <paint><solid color="#E5E3DBFF"/></paint>
+        </stroke>
+        <group along="0" orient="auto">
+          <shape>
+            <rect x="-6" y="-6" width="12" height="12" corner-radius="1"/>
+            <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
+          </shape>
+          <shape>
+            <text x="14" y="-10" font-family="Menlo" font-size="17">SQ-014</text>
+            <fill><paint><solid color="#CAC9C5FF"/></paint></fill>
+          </shape>
+        </group>
+      </shape>
+
+      <group label:name="Sequence junction" translate-x="1485" translate-y="432">
+        <shape>
+          <rect x="-9" y="-9" width="18" height="18" corner-radius="2"/>
+          <fill><paint><solid color="#F3F0E9FF"/></paint></fill>
+        </shape>
+        <shape>
+          <text x="22" y="6" font-family="Menlo" font-size="21">SEQ / 01</text>
+          <fill><paint><solid color="#E2E0DAFF"/></paint></fill>
+        </shape>
+      </group>
+    </group>
+  </plane>
+</scene>

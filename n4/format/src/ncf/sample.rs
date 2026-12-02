@@ -147,7 +147,7 @@ type Interpolation<T> = fn(&T, &T, f64) -> T;
 
 impl Sample<'_> {
     /// Resolve camera selection in the scene clock, with defaults from the resolved viewport.
-    pub fn camera(&self, scene: Node, viewport: [f64; 2]) -> Result<Option<CameraView>> {
+    fn selected_camera<'n, 'd>(&self, scene: Node<'n, 'd>) -> Result<Option<Node<'n, 'd>>> {
         let cameras = || scene.children().filter(|node| node.has_tag_name("camera"));
         if cameras().next().is_none() && !scene.has_attribute("camera") {
             return Ok(None);
@@ -160,6 +160,59 @@ impl Sample<'_> {
                 .find(|node| node.attribute("id") == Some(id))
                 .with_context(|| format!("unknown camera {id:?}"))
         })?;
+        Ok(Some(selected))
+    }
+
+    pub fn perspective_camera(
+        &self,
+        scene: Node,
+        viewport: [f64; 2],
+    ) -> Result<Option<super::perspective::Camera>> {
+        let Some(c) = self.selected_camera(scene)? else {
+            return Ok(None);
+        };
+        if c.attribute("projection") != Some("perspective") {
+            return Ok(None);
+        }
+        let val = |name, base| self.scalar(c, name, Some(base));
+        let camera = super::perspective::Camera {
+            position: [
+                val("position-x", viewport[0] / 2.)?,
+                val("position-y", viewport[1] / 2.)?,
+                val("position-z", 1000.)?,
+            ],
+            rotation: [val("rotate-x", 0.)?, val("rotate-y", 0.)?, val("roll", 0.)?],
+            focal_length_mm: val("focal-length-mm", 50.)?,
+            sensor_width_mm: val("sensor-width-mm", 36.)?,
+            f_stop: val("f-stop", 0.)?,
+            focus_distance: val("focus-distance", 1000.)?,
+            meters_per_unit: self.scalar(scene, "meters-per-unit", Some(0.001))?,
+            clip_near: val("clip-near", 0.1)?,
+            clip_far: val("clip-far", 100000.)?,
+        };
+        located(c, || camera.validate().map_err(anyhow::Error::msg))?;
+        Ok(Some(camera))
+    }
+
+    pub fn plane_pose(&self, plane: Node) -> Result<super::perspective::PlanePose> {
+        let val = |name| self.scalar(plane, name, Some(0.));
+        Ok(super::perspective::PlanePose {
+            translation: [
+                val("translate-x")?,
+                val("translate-y")?,
+                val("translate-z")?,
+            ],
+            rotation: [val("rotate-x")?, val("rotate-y")?, val("rotate")?],
+        })
+    }
+
+    pub fn camera(&self, scene: Node, viewport: [f64; 2]) -> Result<Option<CameraView>> {
+        let Some(selected) = self.selected_camera(scene)? else {
+            return Ok(None);
+        };
+        if selected.attribute("projection") == Some("perspective") {
+            return Ok(None);
+        }
         Ok(Some(CameraView {
             center: [
                 self.scalar(selected, "center-x", Some(viewport[0] / 2.0))?,
@@ -301,7 +354,8 @@ impl Sample<'_> {
 pub(super) fn valid_scalar(owner: &str, name: &str, value: f64) -> bool {
     match name {
         "opacity" | "offset" => (0.0..=1.0).contains(&value),
-        "font-size" | "line-height" | "inline-size" | "zoom" => value > 0.0,
+        "font-size" | "line-height" | "inline-size" | "zoom" | "meters-per-unit" | "clip-near"
+        | "clip-far" | "focal-length-mm" | "sensor-width-mm" | "focus-distance" => value > 0.0,
         "skew-x" => value > -90.0 && value < 90.0,
         "stroke-miterlimit" => value >= 1.0,
         "r" | "rx" | "ry" if owner == "gradient" => value > 0.0,
@@ -311,6 +365,7 @@ pub(super) fn valid_scalar(owner: &str, name: &str, value: f64) -> bool {
         | "rx"
         | "ry"
         | "gain"
+        | "f-stop"
         | "stroke-width"
         | "sigma"
         | "corner-radius"

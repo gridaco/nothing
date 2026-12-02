@@ -8,6 +8,8 @@ use skia_safe::{
     color_filters, image_filters, shaders,
 };
 
+pub(super) const SUPPORT_SIGMAS: f32 = 4.;
+
 /// Keep the replacement layers open while the owner draws its ordinary source.
 pub(super) fn begin(
     canvas: &Canvas,
@@ -117,7 +119,7 @@ fn blur_geometry(
 
 fn clip_blur_neighborhood(canvas: &Canvas, path: &Path, sigma: f32) {
     let local = canvas.local_to_device();
-    let support = 4. * sigma;
+    let support = SUPPORT_SIGMAS * sigma;
     let bounds = path.bounds().with_outset((support, support));
     let bounds = local.to_m33().map_rect(bounds).0.with_outset((4., 4.));
     if bounds.is_finite() {

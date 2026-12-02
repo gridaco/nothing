@@ -76,6 +76,75 @@ fn scene() -> Result<(tempfile::TempDir, PathBuf)> {
 }
 
 #[test]
+fn spatial_inspector_lists_planes_and_saves_lens_edits() -> Result<()> {
+    let source = include_str!("../../../ncf/conformance/cameras/perspective-focus.nothing");
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("focus.nothing");
+    fs::write(&path, source)?;
+    let mut session = EditorSession::open_saving(&path, Saving::Manual)?;
+    let placement = session.inspection().placement("V1:scene@0").unwrap();
+    let layers = &session.inspection().definitions[placement.definition.as_ref().unwrap()].layers;
+    let [camera, plane] = layers.as_slice() else {
+        panic!("expected camera and plane rows, found {layers:?}");
+    };
+    assert_eq!(camera.name, "shot");
+    assert_eq!(camera.kind, "camera");
+    assert_eq!(camera.authored_path, Some(vec![0]));
+    assert_eq!(plane.kind, "plane");
+    assert_eq!(plane.children.len(), 3);
+    assert_eq!(plane.children[0].authored_path, Some(vec![1, 0]));
+
+    let selected = json!({"kind":"layer","occurrence":"V1:scene@0","layers":[0]});
+    run(
+        &mut session,
+        json!({"op":"select","revision":0,"target":selected}),
+    )?;
+    let props = |session: &mut EditorSession, revision| -> Result<Value> {
+        Ok(run(
+            session,
+            json!({"op":"properties","revision":revision,"frame":12,"layer":layer(0)}),
+        )?["layers"][0]["properties"]
+            .clone())
+    };
+    let optics = props(&mut session, 0)?;
+    let focus = field(&optics, "focus-distance");
+    assert_eq!(focus["state"], "keyed");
+    assert_eq!(focus["value"], 1150.);
+    assert_eq!(focus["keys"][0]["frame"], 0);
+    assert_eq!(focus["keys"][1]["frame"], 24);
+    assert_eq!(field(&optics, "focal-length-mm")["unit"], "mm");
+    assert_eq!(field(&optics, "clip-near")["value"], 0.1);
+
+    run(&mut session, set(0, 0, "f-stop", json!(5.6)))?;
+    run(
+        &mut session,
+        json!({"op":"setProperty","revision":1,"frame":12,"layer":layer(0),
+               "property":"focus-distance","value":1100}),
+    )?;
+    let optics = props(&mut session, 2)?;
+    let focus = field(&optics, "focus-distance");
+    assert_eq!(focus["keys"].as_array().unwrap().len(), 3);
+    assert_eq!(focus["keys"][1]["frame"], 12);
+    assert_eq!(focus["value"], 1100.);
+    assert_eq!(field(&optics, "f-stop")["value"], 5.6);
+    assert_eq!(fs::read_to_string(&path)?, source);
+    run(&mut session, json!({"op":"save","revision":2}))?;
+
+    let saved = fs::read_to_string(&path)?;
+    assert!(saved.contains("f-stop=\"5.6\""));
+    assert_eq!(
+        saved.split_once("<plane").unwrap().1,
+        source.split_once("<plane").unwrap().1
+    );
+    let mut reopened = EditorSession::open_saving(&path, Saving::Manual)?;
+    assert_eq!(
+        field(&props(&mut reopened, 0)?, "focus-distance")["value"],
+        1100.
+    );
+    Ok(())
+}
+
+#[test]
 fn native_property_commands_edit_ncf_pose_and_plain_copy_without_rewriting_other_source()
 -> Result<()> {
     let (_dir, path) = scene()?;

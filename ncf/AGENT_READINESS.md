@@ -21,7 +21,7 @@ frame-addressed placements, the independent source slip and held copy edit. The 
 fixture's values and checks the expected arithmetic.
 
 The [camera fixtures](conformance/cameras/) give interior pixel witnesses for
-named cuts, pan, zoom, roll, and a referenced scene with its own camera.
+named cuts, pan, zoom, roll, and a referenced scene with its own camera. The standalone preview tests the perspective trial at frames 0, 12, and 24. Each frame sharpens a different mark, with all three projected centers held in place. N4 also tests focus-key insertion, save and reopen, projected picking, and the change in defocus diameter at a different f-number. [Editor checks](../n4/engine/tests/ncf_properties.rs) · [Optical measurements](../n4/format/tests/perspective_optics.rs) · [Focus trial and checks](conformance/README.md#perspective-focus-pull)
 
 The [backdrop panel](conformance/backdrop/panel.nothing) pairs a geometry-bounded blur with a source shadow and independently editable tint.
 

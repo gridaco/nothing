@@ -95,7 +95,7 @@ impl Planner<'_> {
         for node in parent.children().filter(Node::is_element) {
             let located = || ncf::location(document.path(), node);
             match node.tag_name().name() {
-                "group" | "shape" => self.children(document, node, clock, rate)?,
+                "group" | "shape" | "plane" => self.children(document, node, clock, rate)?,
                 "sequence" => self
                     .sequence(
                         document,
@@ -290,6 +290,36 @@ mod tests {
                 source_in_sample: 4,
                 samples: 3,
                 gain: 0.125,
+                enabled: false,
+            }]
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn a_perspective_plane_keeps_its_audio_on_the_enclosing_clock() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let tone = directory.path().join("tone.wav");
+        wav(&tone, 4000)?;
+        let document = NcfDocument::parse(
+            directory.path().join("master.nothing"),
+            r#"<scene width="32" height="18" frame-rate="24" camera="shot">
+  <camera id="shot" projection="perspective"/>
+  <plane translate-z="1200">
+    <sequence href="tone.wav" begin="1f" dur="1f" source-start="0s"/>
+  </plane>
+</scene>"#
+                .into(),
+        )?;
+        document.validate()?;
+        assert_eq!(
+            clips(&document, window(), &mut |_| unreachable!())?,
+            vec![AudioClip {
+                source: tone,
+                start_sample: 6000,
+                source_in_sample: 0,
+                samples: 2000,
+                gain: 1.,
                 enabled: false,
             }]
         );

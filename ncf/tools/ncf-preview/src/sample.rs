@@ -285,10 +285,12 @@ impl Sample {
                     && !matches!(previous.ease, Ease::Hold)
                     && !compatible(&previous.value, &value)
                 {
-                    return Err(at(
-                        key,
-                        format!("{name}: continuous keys need matching structure"),
-                    ));
+                    let reason = if name == "f-stop" {
+                        "a segment between zero and positive f-stop values requires hold"
+                    } else {
+                        "continuous keys need matching structure"
+                    };
+                    return Err(at(key, format!("{name}: {reason}")));
                 }
                 let ease = if children.peek().is_some() {
                     Ease::parse(key, interpolate.is_some()).map_err(|e| at(key, e))?
@@ -378,6 +380,37 @@ impl Sample {
         default: Option<f64>,
         valid: impl Fn(f64) -> bool,
     ) -> Result<f64> {
+        self.scalar_track(owner, name, default, valid, |_, _| true)
+    }
+
+    pub(crate) fn spatial_scalar(
+        &self,
+        owner: Node,
+        name: &str,
+        default: f64,
+        valid: impl Fn(f64) -> bool,
+    ) -> Result<f64> {
+        let compatible: fn(&f64, &f64) -> bool = if name == "f-stop" {
+            |a, b| (*a == 0.0) == (*b == 0.0)
+        } else {
+            |_, _| true
+        };
+        let value = self.scalar_track(owner, name, Some(default), &valid, compatible)?;
+        if value.is_finite() && valid(value) {
+            Ok(value)
+        } else {
+            Err(at(owner, format!("invalid sampled {name} value {value}")))
+        }
+    }
+
+    fn scalar_track(
+        &self,
+        owner: Node,
+        name: &str,
+        default: Option<f64>,
+        valid: impl Fn(f64) -> bool,
+        compatible: fn(&f64, &f64) -> bool,
+    ) -> Result<f64> {
         let validate = |v: f64| {
             if v.is_finite() && valid(v) {
                 Ok(v)
@@ -397,7 +430,7 @@ impl Sample {
             base,
             |s, _| parse(s),
             Some(|a, b, u| lerp(*a, *b, u)),
-            |_, _| true,
+            compatible,
         )
     }
 

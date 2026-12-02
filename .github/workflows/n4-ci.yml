@@ -20,6 +20,7 @@ on:
       - "ncf/conformance/rectangle.nothing"
       - "ncf/examples/path-syntax.nothing"
       - "ncf/spec/vocabulary.tsv"
+      - "ncf/shared/perspective.rs"
       - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
   pull_request:
@@ -40,6 +41,7 @@ on:
       - "ncf/conformance/rectangle.nothing"
       - "ncf/examples/path-syntax.nothing"
       - "ncf/spec/vocabulary.tsv"
+      - "ncf/shared/perspective.rs"
       - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
   workflow_dispatch:

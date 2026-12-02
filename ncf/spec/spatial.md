@@ -42,8 +42,8 @@ A referenced scene resolves its own viewport and camera at its mapped source
 time. Its placement transforms and masks that projected picture in the
 enclosing scene, which may have a camera of its own. Groups and inline
 sequences share the enclosing scene's view. This camera model covers 2D
-framing, pan, zoom and roll. Perspective and depth need a separate projection
-contract. [Source coordinates](sequences.md#source-coordinates)
+framing, pan, zoom and roll. Perspective and depth use the projection proposed
+in the scene camera RFC and the separately ratified optical behavior. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Perspective camera optics](perspective-camera-optics.md) · [Source coordinates](sequences.md#source-coordinates)
 
 ## Groups
 

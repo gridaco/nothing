@@ -55,6 +55,17 @@ Removing the base selector, introducing an unknown key value, declaring an
 ID twice, or changing a zoom to zero requires a source diagnostic.
 [Camera contract](../spec/spatial.md#cameras)
 
+### Perspective focus pull
+
+The [perspective fixture](cameras/perspective-focus.nothing) places three editable marks on one stationary tilted plane. Run the standalone preview from the repository root. Repeat with frames 12 and 24 to see the focus move from the near mark to the middle and then the far mark.
+
+```sh
+cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- \
+  ncf/conformance/cameras/perspective-focus.nothing --frame 0 -o ncf/target/focus-0.svg
+```
+
+All three centers stay at y = 540 and approximately x = 360.00, 1040.71 and 1564.34. The preview CLI test checks each center within 0.65 pixels and confirms that the mark on the focus plane has the highest peak intensity at each frame. The optical reference gives the ideal point diameters. [Run the preview tests](../tools/ncf-preview/README.md#checks) · [Optical checks](../rfcs/spatial-camera-focus.md#checks-for-this-example)
+
 ### SVG path data
 
 Render the [path syntax example](../examples/path-syntax.nothing) through the preview
