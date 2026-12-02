@@ -12,7 +12,7 @@ N4 authoring now uses the current scene grammar on each dated build.
 | Source edits and no-op save | The rectangle and source-edit table require byte identity for no-op and a value-only patch for rectangle width. [Rectangle](../../../ncf/conformance/rectangle.nothing) · [Editing observations](../../../ncf/conformance/README.md#ownership-and-source-edits) |
 | Nested clocks and attachments | The moving card records sampled cuts and mask membership. The sequence attachment case reports the transformed poses and the limit cases report diagnostics. [Moving card](../../../ncf/conformance/composition-card.md) · [Sequence attachment expectations](../../../ncf/conformance/attached-drawables/17-sequence.expect) · [Attachment limits](../../../ncf/conformance/attached-drawables/21-limits.expect) |
 | Current compositing | The draft isolates drawable results, uses source-over to place each result, and defines paint-stack multiply and screen in encoded sRGB. Source blur samples its owner's assembled picture. [Spatial order](../../../ncf/spec/spatial.md) · [Paint stacks](../../../ncf/spec/graphics.md#paint) · [Filter probes](../../../ncf/conformance/check_preview.py) |
-| Current paths | The path example checks equivalent SVG commands in masks and a single-contour trim. The draft requires a diagnostic for trim on multiple subpaths. [Example](../../../ncf/examples/path-syntax.nothing) · [Trim contract](../../../ncf/spec/contour-trim.md#directed-contour-and-distance) |
+| Current paths | The path example checks equivalent SVG commands in masks and a single-contour trim. Compound paths now use the total drawn length in authored order. [Example](../../../ncf/examples/path-syntax.nothing) · [Trim contract](../../../ncf/spec/contour-trim.md#directed-contour-and-distance) |
 | Font binding | N4 supplies the document's exact family-and-weight map. The wrapped-caption check moves the project with its bound arithmetic face. [Typeface contract](../../../ncf/spec/text.md#typeface-and-paragraph) · [Fixture face](../../../ncf/conformance/attached-drawables/arithmetic.ttf) |
 
 The 2026-12-02 backdrop promotion extends that baseline. Its fixtures cover independent panel and shadow edits, reference and placement scopes, and the camera-scaled kernel at a translucent viewport edge. [Pixel expectations](../../../ncf/conformance/README.md#layer-effects) · [Native cutover tests](../../engine/tests/ncf_cutover.rs)
@@ -23,9 +23,7 @@ On 2026-12-02 Level 1 adopted host-resolved font requests and cluster fallback. 
 
 Level 1 paths use SVG winding rules across fills, geometry masks and boolean operands. [Pixel fixture](../../../ncf/conformance/compound-path.nothing)
 
-## Open format decisions
-
-- **Compound-path trim.** Specify trim across authored disconnected contours, including how moves, closes, endpoints and caps participate. The reveal fixture must cross a move without drawing a bridge. [Nothing #149](https://github.com/gridaco/nothing/issues/149)
+One trim spans the drawn lengths of all authored subpaths and preserves pen lifts and closing joins. [Trim fixture](../../../ncf/conformance/compound-trim.nothing) · [Format review](https://github.com/gridaco/nothing/issues/149)
 
 ## Work after the authoring cutover
 

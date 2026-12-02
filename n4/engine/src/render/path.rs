@@ -302,33 +302,55 @@ impl MeasuredPath {
     }
 
     fn segment(&self, [start, end]: [f32; 2]) -> Result<SkPath> {
-        let start = f64::from(start) * self.length;
-        let end = f64::from(end) * self.length;
-        let mut offset = 0.;
-        let mut builder = PathBuilder::new();
-        for contour in &self.contours {
-            let length = contour.length();
-            let next = offset + f64::from(length);
-            if end <= offset {
-                break;
-            }
-            if start < next {
-                let a = (start - offset).max(0.) as f32;
-                let b = (end - offset).min(f64::from(length)) as f32;
-                if a < b {
-                    ensure!(
-                        contour.get_segment(a, b, &mut builder, true),
-                        "could not extract stroke interval"
-                    );
-                    if a == 0. && b == length && contour.is_closed() {
-                        builder.close();
-                    }
+        segment_contours(&self.contours, self.length, [start, end].map(f64::from))
+    }
+}
+
+/// Extract a normalized interval of the total drawn length in contour order.
+pub(super) fn segment_contours(
+    contours: &[ContourMeasure],
+    total: f64,
+    [start, end]: [f64; 2],
+) -> Result<SkPath> {
+    if total == 0. {
+        return Ok(SkPath::new());
+    }
+    let mut offset = 0.;
+    let mut builder = PathBuilder::new();
+    for contour in contours {
+        let length = contour.length();
+        let next = offset + f64::from(length);
+        // Compare in normalized units so an endpoint at a contour boundary
+        // cannot create a tiny fragment through multiplication roundoff.
+        let from = offset / total;
+        let to = next / total;
+        if end <= from {
+            break;
+        }
+        if start < to {
+            let a = if start <= from {
+                0.
+            } else {
+                (start * total - offset) as f32
+            };
+            let b = if end >= to {
+                length
+            } else {
+                (end * total - offset) as f32
+            };
+            if a < b {
+                ensure!(
+                    contour.get_segment(a, b, &mut builder, true),
+                    "could not extract stroke interval"
+                );
+                if start <= from && end >= to && contour.is_closed() {
+                    builder.close();
                 }
             }
-            offset = next;
         }
-        Ok(builder.detach())
+        offset = next;
     }
+    Ok(builder.detach())
 }
 
 fn geometry_bounds(geometry: &SkPath) -> Result<Rect> {

@@ -7,6 +7,8 @@
 | Check example spellings             | Run `python3 ncf/tools/vocabulary.py --check` from the repository root. It checks example vocabulary and table freshness.                                                                                         |
 | Check expected meaning              | The [graphics and timing cases](conformance/README.md) and [SVG exchange pair](conformance/rectangle.md) supply acceptance criteria.                                                                                    |
 
+The [compound-trim case](conformance/compound-trim.nothing) checks a pen lift, round caps and the completed join of a closed loop.
+
 The [compound-path case](conformance/compound-path.nothing) exercises a discrete `fill-rule` edit across painted geometry, a mask and a boolean operand in both renderers.
 
 The [font resolution cases](conformance/fonts/README.md) compare a mixed-script caption to explicitly styled copy. The SVG preview and native N4 CLI exercise family substitution and coverage fallback. The native editor also checks byte-preserving save and reopen with a missing family, followed by exact pixel recovery when its binding returns.

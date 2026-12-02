@@ -41,26 +41,99 @@ pub(super) fn has_multiple_subpaths(path: &BezPath) -> bool {
 }
 
 pub(super) fn extract(path: &BezPath, start: f64, end: f64) -> Result<BezPath, &'static str> {
-    if has_multiple_subpaths(path) {
-        return Err("trim requires a single subpath");
-    }
     if start >= end {
         return Ok(BezPath::new());
     }
     if covers_full_turn(start, end) {
         return Ok(path.clone()); // Keep Z and its seam join, including on a zero-length contour.
     }
+    if has_multiple_subpaths(path) {
+        return extract_compound(path, start, end);
+    }
     let measured = MeasuredContour::new(path)?;
     let mut selected = BezPath::new();
+    let mut move_to_start = true;
     for (from, to) in turn_ranges(start, end) {
         if from < to {
             append_range(
                 &mut selected,
+                &mut move_to_start,
                 &measured,
                 from * measured.length,
                 to * measured.length,
             )?;
         }
+    }
+    Ok(selected)
+}
+
+fn extract_compound(path: &BezPath, start: f64, end: f64) -> Result<BezPath, &'static str> {
+    // The SVG parser inserts a move before any command following Z, so each
+    // slice also has its own implicit closing segment in the length measure.
+    let mut contours = Vec::new();
+    let mut common_scale: f64 = 0.0;
+    let elements = path.elements();
+    let mut origins = elements
+        .iter()
+        .enumerate()
+        .filter_map(|(i, element)| matches!(element, PathEl::MoveTo(_)).then_some(i))
+        .chain(std::iter::once(elements.len()))
+        .peekable();
+    while let Some(from) = origins.next() {
+        let Some(&to) = origins.peek() else { break };
+        let subpath = BezPath::from_vec(elements[from..to].to_vec());
+        let measured = MeasuredContour::new(&subpath)?;
+        if measured.length > 0.0 {
+            let scale = measured.to_local.scale;
+            common_scale = common_scale.max(scale);
+            contours.push((subpath, measured));
+        }
+    }
+
+    // Each contour was normalized independently for integration. Convert to
+    // one common unit before accumulating so the weights are local distances.
+    let mut total = 0.0;
+    let mut offsets = Vec::with_capacity(contours.len());
+    for (_, measured) in &contours {
+        let length = measured.length * (measured.to_local.scale / common_scale);
+        let next = total + length;
+        if !next.is_finite() || next == total {
+            return Err("contour stretches exceed preview precision");
+        }
+        offsets.push((total, next, length));
+        total = next;
+    }
+
+    let mut selected = BezPath::new();
+    for ((subpath, measured), (offset, next, length)) in contours.into_iter().zip(offsets) {
+        let from = offset / total;
+        let to = next / total;
+        if end <= from || start >= to {
+            continue;
+        }
+        if start <= from && end >= to {
+            for element in subpath {
+                selected.push(element);
+            }
+            continue;
+        }
+        let distance = |position: f64| {
+            if position <= from {
+                0.0
+            } else if position >= to {
+                measured.length
+            } else {
+                ((position * total - offset) / length) * measured.length
+            }
+        };
+        let mut move_to_start = true;
+        append_range(
+            &mut selected,
+            &mut move_to_start,
+            &measured,
+            distance(start),
+            distance(end),
+        )?;
     }
     Ok(selected)
 }
@@ -183,6 +256,7 @@ impl MeasuredSegment {
 
 fn append_range(
     selected: &mut BezPath,
+    move_to_start: &mut bool,
     measured: &MeasuredContour,
     start: f64,
     end: f64,
@@ -205,8 +279,9 @@ fn append_range(
         if !part.is_finite() {
             return Err("trimmed coordinates exceed preview precision");
         }
-        if selected.elements().is_empty() {
+        if *move_to_start {
             selected.move_to(part.start());
+            *move_to_start = false;
         }
         selected.push(part.as_path_el()); // Interior joins share the same subpath.
     }
@@ -292,15 +367,22 @@ mod tests {
     }
 
     #[test]
-    fn multiple_subpaths_refuse_even_when_the_interval_is_full_or_empty() {
-        for data in ["M0 0 L5 5 M1 2 L3 4", "M0 0 L5 5 Z L8 2"] {
-            let path = BezPath::from_svg(data).unwrap();
-            for (start, end) in [(0.0, 0.0), (0.1, 0.7), (0.0, 1.0)] {
-                assert_eq!(
-                    extract(&path, start, end),
-                    Err("trim requires a single subpath")
-                );
-            }
-        }
+    fn compound_measure_weights_contours_in_the_same_local_units() {
+        let path = BezPath::from_svg("M0 1e80 L100 1e80 M0 0 L300 0").unwrap();
+        let cut = extract(&path, 0.125, 0.625).unwrap();
+        assert_eq!(
+            cut,
+            BezPath::from_svg("M50 1e80 L100 1e80 M0 0 L150 0").unwrap()
+        );
+    }
+
+    #[test]
+    fn compound_measure_handles_totals_larger_than_f64() {
+        let path = BezPath::from_svg("M0 0 L1e308 0 M0 1 L1e308 1").unwrap();
+        let cut = extract(&path, 0.25, 0.75).unwrap();
+        assert_eq!(
+            cut,
+            BezPath::from_svg("M5e307 0 L1e308 0 M0 1 L5e307 1").unwrap()
+        );
     }
 }

@@ -1,0 +1,36 @@
+<scene width="96" height="64" frame-rate="24">
+  <!-- 48 units before the pen lift and 16 after it. -->
+  <shape>
+    <path d="M8 10h48 M72 10h16"/>
+    <stroke stroke-width="6" stroke-linecap="round">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="8" value="1"/>
+        </animate>
+      </trim>
+      <paint><solid color="#FFFFFFFF"/></paint>
+    </stroke>
+  </shape>
+  <!-- The square's fourth edge is its close command. -->
+  <shape>
+    <path d="M8 30h12v12h-12z M72 30h16"/>
+    <stroke stroke-width="6" stroke-linecap="butt" stroke-linejoin="miter">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="8" value="1"/>
+        </animate>
+      </trim>
+      <paint><solid color="#FFFFFFFF"/></paint>
+    </stroke>
+  </shape>
+  <!-- A moving window would paint these two tips at this sample. -->
+  <shape>
+    <path d="M8 55h48 M72 55h16"/>
+    <stroke stroke-width="6" stroke-linecap="round">
+      <trim start="0.625" end="0.875"/>
+      <paint><solid color="#FFFFFFFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

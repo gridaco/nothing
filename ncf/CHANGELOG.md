@@ -4,6 +4,8 @@ Records changes to the format and its public tooling.
 
 ## [Unreleased]
 
+- 2026-12-02. A stroke can reveal a compound path in authored order with one pair of trim keys. [Contour trim](spec/contour-trim.md#paths-with-several-subpaths)
+
 - 2026-12-02. Level 1 paths accept the SVG winding rules for paints, geometry masks and boolean operands. Unqualified `fill-rule` now has a core meaning on paths. [Path contract](spec/graphics.md#path-data)
 
 - 2026-12-02. Promoted host font resolution and cluster fallback for Level 1. Existing family and weight requests retain their spelling. [Fonts](spec/fonts.md)

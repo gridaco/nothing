@@ -164,7 +164,7 @@ exercises copy replacement, source slip, framing, stroke trim, and group opacity
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
 | Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
 | Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
-| Geometry modifiers         | Independent strokes and stroke-local trim on a single contour                         | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md)      |
+| Geometry modifiers         | Independent strokes and whole-path trim across authored contours                         | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md)      |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these

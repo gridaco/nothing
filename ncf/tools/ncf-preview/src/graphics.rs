@@ -405,8 +405,13 @@ fn sampled_contour(ctx: &mut Context, node: Node) -> Result<Contour> {
 }
 
 fn trim_path(ctx: &Context, contour: &Contour, node: Node) -> Result<String> {
-    let start = ctx.trim_endpoint(node, "start", contour.closed)?;
-    let end = ctx.trim_endpoint(node, "end", contour.closed)?;
+    let compound = contour
+        .trim_curve
+        .as_ref()
+        .is_some_and(trim::has_multiple_subpaths);
+    let wraps = contour.closed && !compound;
+    let start = ctx.trim_endpoint(node, "start", wraps)?;
+    let end = ctx.trim_endpoint(node, "end", wraps)?;
     if let Some(Boundary::RoundedRect(rect)) = contour.boundary {
         return rect
             .trim(&contour.path, start, end)
@@ -421,7 +426,7 @@ fn trim_path(ctx: &Context, contour: &Contour, node: Node) -> Result<String> {
         }
         _ => return Err(ctx.error(node, "trim requires one directed source contour")),
     };
-    if !trim::has_multiple_subpaths(curve) && trim::covers_full_turn(start, end) {
+    if trim::covers_full_turn(start, end) {
         return Ok(contour.path.clone());
     }
     trim::extract(curve, start, end)

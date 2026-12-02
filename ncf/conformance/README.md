@@ -1,5 +1,7 @@
 # Level 1 conformance cases
 
+The [compound-trim scene](compound-trim.nothing) has two animated paths of length 64. Both reach a pen lift at frame 6 of 8. The top stroke finishes its first line with a round cap and the second stroke finishes its square with a miter join. Neither starts the next line until after frame 6. The bottom stroke selects the last eight units before a lift and the first eight after it.
+
 The [compound-path scene](compound-path.nothing) repeats two same-direction rectangles as painted geometry, a geometry mask and an intersection operand. Sample (12,12), (36,12) and (60,12). The centers are white at base and frame 0, and transparent at frame 1. The outer bands stay white.
 
 [Font resolution cases](fonts/README.md) exercise missing families, glyph fallback, source preservation and relocated font environments.

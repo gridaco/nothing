@@ -70,7 +70,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `text` | `direction` | `ltr`, `rtl` | Paragraph base direction. |
 | `text` | `inline-size` |  | Positive available width for line wrapping in local units. |
 | `text` | `line-height` |  | Positive baseline step in local units. |
-| `trim` | `start`, `end` |  | Required positions in local contour lengths. Open contours use [0, 1]. Closed contours use unwrapped positions. |
+| `trim` | `start`, `end` |  | Required positions in total drawn local path lengths. Open and compound paths use [0, 1]. A single closed contour accepts unwrapped laps. |
 | `rect` | `x`, `y` |  | Top-left coordinates, default zero per axis. |
 | `rect` | `width`, `height` |  | Rectangle dimensions in local units. |
 | `rect` | `corner-radius` |  | Shared nonnegative circular radius in local units, default zero. |

@@ -11,6 +11,7 @@ pub(super) struct Geometry<'a, 'input> {
     pub(super) fills: Vec<(Path, Element<'a, 'input>)>,
     pub(super) kind: &'input str,
     pub(super) is_open: bool,
+    pub(super) is_compound: bool,
     pub(super) host_bounds: Option<Rect>,
 }
 
@@ -41,6 +42,7 @@ pub(super) fn resolve<'a, 'input>(
     let kind = node.tag_name().name();
     let mut is_open = matches!(kind, "line" | "polyline");
     let mut host_bounds = None;
+    let mut is_compound = false;
     let path = match kind {
         "rect" => {
             let (bounds, radii) = rectangle(ctx, node)?;
@@ -52,6 +54,7 @@ pub(super) fn resolve<'a, 'input>(
                     fills: Vec::new(),
                     kind,
                     is_open,
+                    is_compound,
                     host_bounds,
                 });
             }
@@ -97,6 +100,14 @@ pub(super) fn resolve<'a, 'input>(
                 Path::new()
             } else {
                 let path = super::super::path::parse_geometry(&data)?;
+                // Inspect validated path data before Skia coalesces move-only contours.
+                // After the initial move, another move or a nonfinal close starts a subpath.
+                let commands = data.trim();
+                let body = commands.strip_suffix(['Z', 'z']).unwrap_or(commands);
+                is_compound = body
+                    .bytes()
+                    .skip(1)
+                    .any(|b| matches!(b, b'M' | b'm' | b'Z' | b'z'));
                 is_open = ContourMeasureIter::new(&path, false, None).any(|c| !c.is_closed());
                 let rule = match ctx.string(node, "fill-rule", "nonzero")?.as_str() {
                     "nonzero" => skia_safe::PathFillType::Winding,
@@ -119,6 +130,7 @@ pub(super) fn resolve<'a, 'input>(
                 fills: text.fills,
                 kind,
                 is_open,
+                is_compound,
                 host_bounds: Some(text.bounds),
             });
         }
@@ -139,17 +151,9 @@ pub(super) fn resolve<'a, 'input>(
         fills: Vec::new(),
         kind,
         is_open,
+        is_compound,
         host_bounds,
     })
-}
-
-pub(super) fn compound(path: &Path) -> bool {
-    path.verbs()
-        .iter()
-        .filter(|&&verb| verb == PathVerb::Move)
-        .take(2)
-        .count()
-        > 1
 }
 
 pub(super) fn rectangle(
@@ -239,6 +243,9 @@ pub(super) fn stroke(
 ) -> Result<Path> {
     let width = ctx.required(node, "stroke-width")?;
     ensure!(width >= 0., "stroke-width must be nonnegative");
+    let trimmed = super::child(node, "trim")
+        .map(|trim| trim_path(ctx, trim, geometry))
+        .transpose()?;
     if width == 0. || geometry.path.is_empty() {
         return Ok(Path::new());
     }
@@ -269,9 +276,6 @@ pub(super) fn stroke(
             "inside and outside stroke alignment require one simple closed contour"
         );
     }
-    let trimmed = super::child(node, "trim")
-        .map(|trim| trim_path(ctx, trim, geometry))
-        .transpose()?;
     let path = trimmed.as_ref().unwrap_or(&geometry.path);
     if path.is_empty() {
         return Ok(Path::new());
@@ -315,47 +319,77 @@ fn trim_path(
         "{}",
         ctx.error(node, "trim requires a directed contour")
     );
-    ensure!(
-        geometry.kind != "path" || !compound(&geometry.path),
-        "{}",
-        ctx.error(node, "compound-path trim is outside NCF Level 1")
-    );
     let mut contours = ContourMeasureIter::new(&geometry.path, false, Some(4.));
-    let Some(contour) = contours.next() else {
-        return Ok(Path::new());
-    };
-    ensure!(
-        contours.next().is_none(),
-        "{}",
-        ctx.error(node, "compound-path trim is outside NCF Level 1")
-    );
-    let start = ctx.required(node, "start")?;
-    let end = ctx.required(node, "end")?;
-    let range = end - start;
-    if !contour.is_closed() {
-        ensure!(
-            (0. ..=1.).contains(&start) && (0. ..=1.).contains(&end),
-            "{}",
-            ctx.error(node, "open-contour trim must be in [0, 1]")
+    let is_compound = geometry.is_compound;
+    let single = if is_compound { None } else { contours.next() };
+    let closed = !is_compound
+        && single.as_ref().map_or_else(
+            || {
+                if geometry.kind == "path" {
+                    geometry.path.verbs().last() == Some(&PathVerb::Close)
+                } else {
+                    !geometry.is_open
+                }
+            },
+            |contour| contour.is_closed(),
         );
-    }
+    let read = |name| {
+        ctx.sample
+            .scalar_checked(node, name, None, |value| {
+                closed || (0. ..=1.).contains(&value)
+            })
+            .with_context(|| {
+                let domain = if closed { "finite" } else { "in [0, 1]" };
+                ctx.error(node, format!("trim {name} must be {domain}"))
+            })
+    };
+    let start = read("start")?;
+    let end = read("end")?;
+    let range = end - start;
     if range <= 0. {
         return Ok(Path::new());
     }
-    if range >= 1. {
+    if covers_full_turn(start, end) {
         return Ok(geometry.path.clone());
     }
-    let start = if contour.is_closed() {
-        start.rem_euclid(1.)
-    } else {
-        start
+    if is_compound {
+        let contours: Vec<_> = contours.collect();
+        let total = contours.iter().map(|c| f64::from(c.length())).sum::<f64>();
+        ensure!(total.is_finite(), "nonfinite measured path length");
+        return super::super::path::segment_contours(&contours, total, [start, end]);
+    }
+    let Some(contour) = single else {
+        return Ok(Path::new());
     };
+    let start = if closed { start.rem_euclid(1.) } else { start };
     let end = start + range;
-    let length = contour.length();
+    let length = f64::from(contour.length());
     let mut path = PathBuilder::new();
-    let began = contour.get_segment(start * length, end.min(1.) * length, &mut path, true);
+    let from = (start * length) as f32;
+    let to = (end.min(1.) * length) as f32;
+    let began = from < to && contour.get_segment(from, to, &mut path, true);
     if end > 1. {
-        let _ = contour.get_segment(0., (end - 1.) * length, &mut path, !began);
+        let to = ((end - 1.) * length) as f32;
+        if to > 0. {
+            let _ = contour.get_segment(0., to, &mut path, !began);
+        }
     }
     Ok(path.detach())
+}
+
+// Compare lap endpoints before rounding their difference (e.g. 0.4 to 1.4).
+fn covers_full_turn(start: f64, end: f64) -> bool {
+    if start < 0. && end > 0. {
+        return end - start >= 1.;
+    }
+    let (inner, outer) = if end <= 0. {
+        (-end, -start)
+    } else {
+        (start, end)
+    };
+    if outer.fract() == 0. {
+        inner <= outer - 1.
+    } else {
+        outer >= inner + 1.
+    }
 }

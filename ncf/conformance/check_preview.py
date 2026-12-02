@@ -771,6 +771,19 @@ def check(binary, directory):
         with Image.open(png) as image:
             return image.convert("RGBA")
 
+    trim = ET.parse(HERE / "compound-trim.nothing").getroot()
+    for frame in (7, 0, 5, 6, 8, 6):
+        sample = render(trim, "--frame", str(frame))
+        probes = [
+            (8, 10, frame > 0), (56, 10, frame >= 6), (64, 10, False),
+            (72, 10, frame > 6), (79, 10, frame > 6), (86, 10, frame == 8),
+            (6, 28, frame >= 6), (72, 30, frame > 6),
+            (38, 55, False), (47, 55, True), (57, 55, True),
+            (64, 55, False), (70, 55, True), (81, 55, True), (86, 55, False),
+        ]
+        for x, y, covered in probes:
+            assert sample.getpixel((x, y))[3] == (255 if covered else 0), (frame, x, y)
+
     compound = ET.parse(HERE / "compound-path.nothing").getroot()
     for args, filled in [((), True), (("--frame", "1"), False), (("--frame", "0"), True)]:
         sample = render(compound, *args)

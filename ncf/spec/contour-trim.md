@@ -2,7 +2,7 @@
 
 A stroke may own one `trim` with explicit `start` and `end` attributes.
 Both are independently animatable, finite positions measured in lengths
-of the shape's sampled contour in local coordinates. The stroke paints
+of the shape's sampled path in local coordinates. The stroke paints
 the selected part using its own width, caps,
 joins, alignment, and paint stack. A stroke with no trim follows the whole
 contour. All paints in the stroke share the trim.
@@ -51,20 +51,24 @@ or control points change. Apply the owner's spatial transform after stroking.
 | `polygon`           | Follow the authored vertices and include the return segment to the first vertex.                                              |
 | `rect`              | Start at (x + used top-left radius, y), traverse the top edge to the right, and continue clockwise through the corner arcs.                                        |
 | `circle`, `ellipse` | Start at the rightmost point and travel clockwise in the local x-right, y-down coordinate system.                             |
-| `path`              | Follow one subpath from its initial move, in command order. For a closed contour, include the final close segment in its length. |
+| `path`              | Follow the authored subpaths in command order. Include each closing edge in the drawn length. |
 
-This profile supports one contour with the directions above. Diagnose a
-trim on a path with several subpaths, a boolean result, or text geometry.
-Those inputs would require a rule for choosing, ordering, and orienting
-their contours. Stroke trimming leaves the geometry used by fills, masks,
-boolean operands, and sibling strokes intact. [Shape and stroke contract](graphics.md#paint)
+### Paths with several subpaths
+
+One stroke owns one interval across the total drawn length of its path. Visit each subpath in authored order. A move starts a new contour and consumes zero distance. A close contributes the distance back to that contour’s start. A drawing command immediately after a close begins another contour at that same point.
+
+For a compound path, both trim positions must lie in [0, 1], including when every contour closes. Intersect the selected interval with each contour’s distance range. Emit each positive-length overlap as a separate stroked piece. At a pen lift, retain both exposed caps and draw no bridge. An endpoint exactly at the lift gives the next contour zero coverage, even with round caps. A fully selected closed contour keeps its closing join. A full [0, 1] interval paints the ordinary stroke. In a proper subinterval, zero-length contours contribute neither distance nor ink.
+
+For example, if a signature’s name measures 60 units and its underline measures 40, `<trim start="0" end="0.7"/>` draws the whole name and 10 units of the underline. Moving the underline farther away preserves the reveal timing. To animate the two marks independently, author separate shapes and put a trim on each stroke. [Pen-lift and closed-loop fixture](../conformance/compound-trim.nothing)
+
+Diagnose trim on text and boolean geometry, whose generated contours have no authored traversal order. Stroke trimming leaves the geometry used by fills, masks, boolean operands, and sibling strokes intact. [Shape and stroke contract](graphics.md#paint)
 
 ## Coverage
 
 - On an open contour both positions must be in [0, 1]. Diagnose an
   out-of-range base or key at its authored location. The full interval
   from 0 to 1 paints the ordinary open stroke, including its endpoint caps.
-- On a closed contour both positions are unwrapped. Integer values mark
+- On a single closed contour both positions are unwrapped. Integer values mark
   successive visits to the seam, with one unit per lap. Negative positions
   count back from the authored origin. Sample both tracks in these coordinates
   before wrapping. A path that returns to its start with a line or curve

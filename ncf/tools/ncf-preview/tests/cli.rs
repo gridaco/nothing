@@ -175,7 +175,7 @@ fn closed_trim_samples_the_head_before_wrapping() {
 }
 
 #[test]
-fn an_open_trim_diagnoses_unbounded_base_values_and_future_keys() {
+fn open_and_compound_trims_diagnose_unbounded_base_values_and_future_keys() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("trim.nothing");
     // Returning to the first point geometrically does not close this contour.
@@ -191,12 +191,14 @@ fn an_open_trim_diagnoses_unbounded_base_values_and_future_keys() {
             "<key>",
         ),
     ] {
-        write_trim_scene(&file, open, trim);
-        let result = cli(&file).args(["--frame", "0"]).output().unwrap();
-        let stderr = String::from_utf8(result.stderr).unwrap();
-        assert!(!result.status.success(), "{trim}");
-        assert!(result.stdout.is_empty());
-        assert!(stderr.contains(owner), "{stderr}");
+        for path in [open, "M2 2 H10 Z M20 20 H30 Z"] {
+            write_trim_scene(&file, path, trim);
+            let result = cli(&file).args(["--frame", "0"]).output().unwrap();
+            let stderr = String::from_utf8(result.stderr).unwrap();
+            assert!(!result.status.success(), "{path} with {trim}");
+            assert!(result.stdout.is_empty());
+            assert!(stderr.contains(owner), "{stderr}");
+        }
     }
 }
 
@@ -716,16 +718,40 @@ fn malformed_paths_reject_the_whole_sample_including_bad_future_keys() {
 }
 
 #[test]
-fn relative_compound_paths_draw_but_still_require_single_subpath_trim() {
+fn compound_trim_measures_across_move_and_close_in_source_order() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("compound.nothing");
-    let data = "m2 2h4z m8 0h4z";
+    // Lengths are 32, 8, 0, and 24. The draw after Z starts at the
+    // origin of the closed contour, and moves have no measured length.
+    let data = "m2 2h16z v8 m20 20h0 m4 0h24";
     write_trim_scene(&file, data, "");
     assert!(svg_output(&file, &[]).contains(data));
+    for (start, end, expected) in [
+        ("0", "0.5", "M2 2 L18 2 Z"),
+        ("0.375", "0.75", "M10 2 L2 2 M2 2 L2 10 M26 30 L34 30"),
+        ("0.5", "0.625", "M2 2 L2 10"),
+        ("0.625", "0.75", "M26 30 L34 30"),
+    ] {
+        write_trim_scene(
+            &file,
+            data,
+            &format!(r#"<trim start="{start}" end="{end}"/>"#),
+        );
+        assert_eq!(
+            stroke_paths(&file, &[]),
+            vec![BezPath::from_svg(expected).unwrap()]
+        );
+    }
+    for (start, end) in [("0.5", "0.5"), ("0.75", "0.25")] {
+        write_trim_scene(
+            &file,
+            data,
+            &format!(r#"<trim start="{start}" end="{end}"/>"#),
+        );
+        assert!(stroke_paths(&file, &[]).is_empty());
+    }
     write_trim_scene(&file, data, r#"<trim start="0" end="1"/>"#);
-    let output = cli(&file).output().unwrap();
-    assert!(!output.status.success());
-    assert!(String::from_utf8_lossy(&output.stderr).contains("single subpath"));
+    assert!(svg_output(&file, &[]).contains(data));
 }
 
 #[test]

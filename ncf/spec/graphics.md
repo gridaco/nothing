@@ -89,7 +89,7 @@ A path owns its interior through the optional `fill-rule` attribute. Use the SVG
 
 For fill coverage, implicitly close each open subpath. This closure contributes only to the interior. Strokes follow the authored commands. A closed path used as a geometry mask or boolean operand supplies the same sampled interior, even when it has no paint. The closed-contour requirement in those two roles applies to each drawn subpath. [Compound-path fixture](../conformance/compound-path.nothing)
 
-A path can have multiple subpaths. The [fill operation](#paint) receives the whole path, and [contour trim](contour-trim.md) selects a distance interval on a single-subpath path. [Structured animation rules](animation.md#property-types-and-exceptions) apply to `d` values.
+A path can have multiple subpaths. The [fill operation](#paint) receives the whole path, and [contour trim](contour-trim.md) selects one interval across the drawn lengths of its subpaths in authored order. [Structured animation rules](animation.md#property-types-and-exceptions) apply to `d` values.
 
 ### Rectangle corners
 

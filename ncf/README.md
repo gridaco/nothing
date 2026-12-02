@@ -18,6 +18,8 @@ already flattened into editable elements. Agents can patch those elements
 directly in text, and designers can reach the same properties through a
 visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides this review draft.
 
+One stroke can reveal all contours of a path in drawing order. [Compound trim](spec/contour-trim.md#paths-with-several-subpaths)
+
 A compound path can use the same authored winding rule for its paint, a geometry mask, or a boolean operand. [Path data](spec/graphics.md#path-data)
 
 Level 1 text requests a family and weight. The host resolves those requests and supplies fallback faces. [Fonts](spec/fonts.md) · [Editable text](spec/text.md)

@@ -2124,6 +2124,71 @@ mod tests {
     }
 
     #[test]
+    fn compound_trim_preserves_pen_lifts_and_closing_joins() -> Result<()> {
+        let scene = fixture("conformance/compound-trim.nothing", &[])?;
+        for frame in [7, 0, 5, 6, 8, 6] {
+            let raster = scene.paint_frame(
+                [96, 64],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            for (x, y, covered) in [
+                (8, 10, frame > 0),
+                (56, 10, frame >= 6),
+                (64, 10, false),
+                (72, 10, frame > 6),
+                (79, 10, frame > 6),
+                (86, 10, frame == 8),
+                (6, 28, frame >= 6),
+                (72, 30, frame > 6),
+                (38, 55, false),
+                (47, 55, true),
+                (57, 55, true),
+                (64, 55, false),
+                (70, 55, true),
+                (81, 55, true),
+                (86, 55, false),
+            ] {
+                assert_eq!(
+                    pixel(&raster, x, y)[3],
+                    if covered { 255 } else { 0 },
+                    "frame {frame} at ({x}, {y})"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn trim_keeps_the_seam_join_only_for_a_complete_contour() -> Result<()> {
+        for (path, start, end, probe, alpha) in [
+            ("M8 10h16v4h-16z M40 10h40", "0", "0.4999999999", (6, 8), 0),
+            ("M8 10h16v4h-16z M40 10h40", "0", "0.5", (6, 8), 255),
+            ("M8 10h16v4h-16z", "0.4", "1.4", (25, 8), 255),
+        ] {
+            let raster = source(&format!(
+                r##"<scene width="96" height="24"><shape>
+              <path d="{path}"/><stroke stroke-width="6" stroke-linecap="butt">
+              <trim start="{start}" end="{end}"/><paint><solid color="#FFFFFFFF"/></paint>
+              </stroke></shape></scene>"##
+            ))?
+            .paint_frame(
+                [96, 24],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            assert_eq!(pixel(&raster, probe.0, probe.1)[3], alpha, "{start}..{end}");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn compound_path_winding_controls_fill_mask_and_boolean() -> Result<()> {
         let scene = fixture("conformance/compound-path.nothing", &[])?;
         for frame in [1, 0, 1] {
@@ -2661,6 +2726,53 @@ mod tests {
             )?;
             let observed = [(31, 64), (51, 56), (88, 64)].map(|(x, y)| pixel(&raster, x, y)[3]);
             assert_eq!(observed, expected, "frame {frame}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn compound_trim_checks_base_and_unsampled_keys_at_their_source() -> Result<()> {
+        for (path, end, keys, invalid) in [
+            (
+                "M 1 1 H 7 Z M 12 1 H 18 Z",
+                "1.1",
+                "",
+                "<trim>: invalid end",
+            ),
+            ("M 0 0 M 1 1 H 7 Z", "1.1", "", "<trim>: invalid end"),
+            ("M 1 1 H 7 Z Z", "1.1", "", "<trim>: invalid end"),
+            (
+                "M 1 1 H 7 Z M 12 1 H 18 Z",
+                "1",
+                r#"<animate attributeName="end">
+                    <key frame="12" value="0.5" ease="hold"/>
+                    <key frame="24" value="-0.1"/>
+                </animate>"#,
+                "<key>: invalid end",
+            ),
+        ] {
+            let scene = source(&format!(
+                r##"<scene width="24" height="16" frame-rate="24">
+                    <shape><path d="{path}"/>
+                        <stroke stroke-width="0">
+                            <trim start="0" end="{end}">{keys}</trim>
+                            <paint><solid color="#FFFFFFFF"/></paint>
+                        </stroke>
+                    </shape>
+                </scene>"##
+            ))?;
+            let result = scene.paint_frame(
+                [24, 16],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            );
+            let error = result
+                .err()
+                .context("expected an invalid trim diagnostic")?;
+            assert!(format!("{error:#}").contains(invalid), "{error:#}");
         }
         Ok(())
     }

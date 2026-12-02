@@ -105,7 +105,7 @@ Across a gradient, interpolate the encoded sRGB channels and alpha separately be
 
 For a road, put a 12-unit dark stroke and an 8-unit light stroke on one polyline, in that order. They share the bend. To add a highlight of the same width to the light stroke, add a second paint inside it. To widen the casing, edit the dark stroke's width.
 
-To reveal just the light stroke, put `<trim start="0" end="1"/>` inside that stroke and animate its `end`. Both endpoints use the contour's local arc length as one unit. Open contours require values in [0, 1]. Closed contours accept unwrapped positions, including negatives. For example, `<trim start="0.875" end="1.125"/>` paints one continuous band across the seam. Key the head on `end` and the tail on `start`. A span of at least one lap paints the closed stroke once. Equal or crossed endpoints give empty coverage. Only the ends of a partial interval get caps. This profile covers single-contour basic shapes and single-subpath paths. [Contour trim](spec/contour-trim.md)
+To reveal just the light stroke, put `<trim start="0" end="1"/>` inside that stroke and animate its `end`. Both endpoints use the contour's local arc length as one unit. For open and compound paths use [0, 1]. A single closed contour accepts unwrapped positions, including negatives. For example, `<trim start="0.875" end="1.125"/>` paints one continuous band across the seam. Key the head on `end` and the tail on `start`. A span of at least one lap paints the closed stroke once. Equal or crossed endpoints give empty coverage. On a compound path, measure all drawn subpaths in order. Moves consume zero distance. Each selected piece keeps its own caps or closing join. [Contour trim](spec/contour-trim.md)
 
 ## Position and composite the result
 

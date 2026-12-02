@@ -20,9 +20,8 @@ impl Host {
     }
 
     pub(super) fn shape(geometry: &geometry::Geometry<'_, '_>) -> Self {
-        let path = (!matches!(geometry.kind, "boolean" | "text")
-            && !geometry::compound(&geometry.path))
-        .then(|| geometry.path.clone());
+        let path = (!matches!(geometry.kind, "boolean" | "text") && !geometry.is_compound)
+            .then(|| geometry.path.clone());
         Self {
             bounds: geometry.host_bounds,
             path,

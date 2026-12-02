@@ -59,8 +59,8 @@ geometries, SVG 2 path data, solid paint stacks, single user-space linear or
 radial gradients and sibling strokes. Scenes can select named 2D cameras, and a
 referenced scene projects its picture before its enclosing placement.
 A stroke can trim
-a line, polyline, polygon, rectangle, circle, ellipse or single-subpath path by
-local arc length. On a closed contour, `<trim start="0.875" end="1.125"/>`
+a line, polyline, polygon, rectangle, circle, ellipse or path by
+local arc length across all its authored contours. On a single closed contour, `<trim start="0.875" end="1.125"/>`
 draws a single band through the seam with a join there and a cap at each tip.
 Editing a Bézier control point recomputes the cut at the
 sampled distance. The [path syntax example](../../examples/path-syntax.nothing)
