@@ -127,6 +127,165 @@ fn render_caption(project: &Path, output: &Path) -> Result<(Vec<u8>, String)> {
 }
 
 #[test]
+fn project_font_report_groups_authored_sites_and_preserves_source() -> Result<()> {
+    const INDEX: &str = "composition fps 24/1 size 48x40\n[0,1) V1 nested\n[1,2) V1 nested\n";
+    const NESTED: &str = "composition fps 24/1 size 48x40\ntrack V2 off\n[0,1) V1 wrapper.nothing\n[0,1) V2 caption.nothing\n";
+    const WRAPPER: &str = r#"<scene width="48" height="40" frame-rate="24">
+  <sequence href="caption.nothing" begin="0f" dur="1f" source-start="0s"/>
+</scene>"#;
+    const CAPTION: &str = r##"<scene width="48" height="40" frame-rate="24">
+  <shape>
+    <text x="4" y="18" font-size="10" font-family="Absent Caption">A<span font-weight="700">A</span></text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+  <shape>
+    <text x="4" y="32" font-size="10" font-family="NCF Arithmetic" font-weight="900">A<animate attributeName="font-weight">
+      <key frame="0" value="850" ease="hold"/>
+      <key frame="1" value="700"/>
+    </animate></text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+</scene>"##;
+    const ARITHMETIC: &str = r#"{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"}"#;
+    const CAPTION_FACE: &str =
+        r#"{"family":"Absent Caption","weight":400,"path":"arithmetic.ttf"}"#;
+
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    let nested = root.join("nested");
+    fs::create_dir(&nested)?;
+    fs::write(root.join("composition.timeline"), INDEX)?;
+    fs::write(nested.join("composition.timeline"), NESTED)?;
+    fs::write(nested.join("wrapper.nothing"), WRAPPER)?;
+    fs::write(nested.join("caption.nothing"), CAPTION)?;
+    fs::write(root.join("arithmetic.ttf"), FONT)?;
+    let manifest = root.join("ncf-fonts.json");
+    fs::write(&manifest, format!("[{ARITHMETIC}]"))?;
+
+    let font_report = || -> Result<Value> {
+        let output = Command::new(env!("CARGO_BIN_EXE_n4"))
+            .arg("fonts")
+            .arg(root)
+            .output()?;
+        let stderr = String::from_utf8(output.stderr)?;
+        ensure!(output.status.success(), "fonts: {stderr}");
+        assert!(stderr.is_empty(), "{stderr}");
+        Ok(serde_json::from_slice(&output.stdout)?)
+    };
+    let report = font_report()?;
+    let families = report["missingFamilies"]
+        .as_array()
+        .context("missingFamilies")?;
+    assert_eq!(families.len(), 1, "{report}");
+    assert_eq!(families[0]["family"], "Absent Caption");
+    let uses = families[0]["uses"].as_array().context("uses")?;
+    assert_eq!(uses.len(), 2, "{report}");
+    for (site, (element, weight)) in uses.iter().zip([("text", 400), ("span", 700)]) {
+        assert_eq!(site["file"], "nested/caption.nothing");
+        assert_eq!(site["line"], 3);
+        assert!(site["column"].as_u64().is_some_and(|column| column > 0));
+        assert_eq!(site["element"], element);
+        assert_eq!(site["weight"], weight);
+        assert_eq!(site["substitute"], "NCF Arithmetic");
+    }
+
+    let validation = Command::new(env!("CARGO_BIN_EXE_n4"))
+        .arg("validate")
+        .arg(root)
+        .output()?;
+    let stderr = String::from_utf8(validation.stderr)?;
+    ensure!(validation.status.success(), "validate: {stderr}");
+    assert_eq!(stderr.matches("missing font family").count(), 1, "{stderr}");
+    let validated: Value = serde_json::from_slice(&validation.stdout)?;
+    assert_eq!(validated["missingFamilies"], report["missingFamilies"]);
+    assert!(validated["details"].is_array());
+    assert!(validated["detail_files"].is_object());
+
+    let output = Command::new(env!("CARGO_BIN_EXE_n4"))
+        .arg("render")
+        .arg(root)
+        .args(["--frames", "0,1", "--out"])
+        .arg(root.join("frames"))
+        .output()?;
+    let stderr = String::from_utf8(output.stderr)?;
+    ensure!(output.status.success(), "render: {stderr}");
+    assert_eq!(stderr.matches("missing font family").count(), 1, "{stderr}");
+    assert!(stderr.contains("Absent Caption"), "{stderr}");
+    assert!(stderr.contains("nested/caption.nothing:3:"), "{stderr}");
+    assert!(stderr.contains("NCF Arithmetic"), "{stderr}");
+    assert!(stderr.contains("(1 more)"), "{stderr}");
+    assert!(!stderr.contains("missing glyph"), "{stderr}");
+
+    let thumbnail = root.join("thumbnail.png");
+    let output = Command::new(env!("CARGO_BIN_EXE_n4"))
+        .arg("thumbnail")
+        .arg(root)
+        .args(["--frame", "0", "--width", "48", "--out"])
+        .arg(&thumbnail)
+        .output()?;
+    let stderr = String::from_utf8(output.stderr)?;
+    ensure!(output.status.success(), "thumbnail: {stderr}");
+    assert_eq!(stderr.matches("missing font family").count(), 1, "{stderr}");
+    assert!(
+        read_png(&thumbnail)?
+            .chunks_exact(4)
+            .any(|pixel| pixel[0] > 0)
+    );
+
+    let movie = root.join("film.mp4");
+    let output = Command::new(env!("CARGO_BIN_EXE_n4"))
+        .arg("export")
+        .arg(root)
+        .arg("--out")
+        .arg(&movie)
+        .output()?;
+    let stderr = String::from_utf8(output.stderr)?;
+    ensure!(output.status.success(), "export: {stderr}");
+    assert_eq!(stderr.matches("missing font family").count(), 1, "{stderr}");
+    assert!(movie.metadata()?.len() > 0);
+
+    fs::write(&manifest, format!("[{ARITHMETIC},{CAPTION_FACE}]"))?;
+    assert_eq!(font_report()?, json!({"missingFamilies": []}));
+    assert_eq!(
+        fs::read(nested.join("caption.nothing"))?,
+        CAPTION.as_bytes()
+    );
+    assert_eq!(
+        fs::read(nested.join("wrapper.nothing"))?,
+        WRAPPER.as_bytes()
+    );
+    assert_eq!(
+        fs::read(nested.join("composition.timeline"))?,
+        NESTED.as_bytes()
+    );
+    assert_eq!(
+        fs::read(root.join("composition.timeline"))?,
+        INDEX.as_bytes()
+    );
+
+    // Font inspection should still work if the movie would fail media preflight.
+    fs::write(root.join("unavailable.mov"), b"not a movie")?;
+    fs::write(
+        root.join("composition.timeline"),
+        format!("{INDEX}[2,3) V1 unavailable.mov\n"),
+    )?;
+    assert_eq!(font_report()?, json!({"missingFamilies": []}));
+    fs::remove_file(root.join("unavailable.mov"))?;
+    fs::write(&manifest, format!("[{ARITHMETIC}]"))?;
+    fs::write(
+        nested.join("caption.nothing"),
+        CAPTION.replace(
+            "</scene>",
+            r#"<shape><rect width="12" height="12"/>
+<fill><paint><image href="offline.png"/></paint></fill></shape>
+</scene>"#,
+        ),
+    )?;
+    assert_eq!(font_report()?, report);
+    Ok(())
+}
+
+#[test]
 fn pinned_caption_fallback_survives_save_reopen_and_project_move() -> Result<()> {
     const CAPTION: &str = include_str!("../../../ncf/conformance/fonts/caption.nothing");
     const TIMELINE: &str = "composition fps 24/1 size 120x80\n[0,1) V1 artwork/caption.nothing\n";

@@ -143,6 +143,13 @@ The same mapped cut contributes to playback and export. Place movies with
 soundtracks directly on timeline picture and sound rows while NCF soundtrack
 sampling is pending. [Canonical audio and video timing](../../../ncf/spec/sequences.md)
 
+Media and image references inside a scene are relative to that scene file. Named
+2D views and their cuts belong to the scene. A wrapper scene can frame a
+shared artwork source differently for one editorial use.
+[NCF camera contract](../../../ncf/spec/spatial.md#cameras)
+
+### Font resolution
+
 NCF text requests a family and weight. With no font manifest, N4 uses the host’s
 installed fonts. For reproducible output, place `ncf-fonts.json` beside the
 opened `composition.timeline` or standalone master. Its array is the complete
@@ -161,10 +168,29 @@ authored scene. [NCF fonts](../../../ncf/spec/fonts.md)
 [{"family":"Caption Sans","weight":400,"path":"assets/caption.ttf","face-index":0}]
 ```
 
-Media and image references inside a scene are relative to that scene file. Named
-2D views and their cuts belong to the scene. A wrapper scene can frame a
-shared artwork source differently for one editorial use.
-[NCF camera contract](../../../ncf/spec/spatial.md#cameras)
+### Inspect missing font families
+
+Run `n4 fonts <project>` with a project directory, `composition.timeline`, or
+a standalone `.nothing` file. It reads the authored sources and their font
+bindings. It works with offline footage and images and requires no GPU.
+When all requested families resolve, stdout contains `{"missingFamilies":[]}`.
+A missing family is recoverable if the resolver can supply a substitute.
+
+Each missing family has a `uses` list with the project-relative file, one-based
+line and column, and XML element. A base text or span request includes its
+effective weight and substitute family. An explicit family animation key has
+`null` for both fields because its sampled weight can vary. The list includes
+disabled placements and keys outside visible cuts. Placing one scene repeatedly
+reports each authored site once. Nearest-weight matches and successful glyph
+fallback are ordinary font resolution.
+
+The Rust API exposes the same inventory through `FontReport::load(path)`.
+An open `AuthoringDocument` already holds the result for its revision through
+`font_report()`. The `n4 validate` JSON receipt includes `missingFamilies`.
+`n4 render`, `n4 thumbnail`, and `n4 export` print one warning per missing
+family and continue with the resolved substitute. A broken pinned face or a
+text request with no usable face produces an error. Missing-glyph diagnostics
+identify uncovered text during shaping.
 
 ## Tools
 

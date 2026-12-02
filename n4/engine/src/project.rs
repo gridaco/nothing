@@ -1,4 +1,5 @@
 //! Resolve authored NCF scenes and editorial timelines into a native render project.
+use crate::font_report::AuthoredFontReport;
 use crate::graphics::{Content, Graphic, VideoClip};
 use crate::project_watch::InputOwner;
 use anyhow::{Context, Result, ensure};
@@ -39,6 +40,7 @@ pub type Drafts = BTreeMap<PathBuf, std::sync::Arc<[u8]>>;
 #[derive(Clone)]
 pub struct AuthoringDocument {
     pub project: Project,
+    fonts: AuthoredFontReport,
     layout: crate::inspect::Layout,
     details: BTreeMap<String, DetailFile>,
     /// The movies and sounds that rows name directly, by their path from the
@@ -72,6 +74,16 @@ impl AuthoringDocument {
     /// Validate and resolve an optional unsaved detail in the context of every placement.
     pub fn load(path: &Path, candidate: Option<(&str, &[u8])>) -> Result<Self> {
         Self::load_observed(path, candidate, None, &mut |_, _| {})
+    }
+
+    /// Open a standalone NCF scene with a separate picture sampling grid.
+    pub fn load_at_rate(path: &Path, rate: FrameRate) -> Result<Self> {
+        Self::load_with_sampling_rate(path, None, None, Some(rate), &mut |_, _| {})
+    }
+
+    /// Inspect authored font requests, including scenes on disabled tracks.
+    pub fn font_report(&self) -> Result<&crate::FontReport> {
+        self.fonts.report()
     }
 
     /// Report each direct input before consulting it.
@@ -189,6 +201,7 @@ impl AuthoringDocument {
             name: name.clone(),
             fps: self.project.fps,
             duration: self.project.duration()?,
+            font_report: self.font_report()?.clone(),
             placements: placements.clone(),
             definitions,
             marker_occurrences: vec![],
@@ -225,6 +238,38 @@ impl AuthoringDocument {
         preflight_title(&self.project, None)?;
         crate::graphics::validate_document_artwork(&self.project)
     }
+}
+
+pub(crate) fn load_font_report(path: &Path) -> Result<crate::FontReport> {
+    use crate::{font_report::FontReportBuilder, render::ncf::AuthoredFonts};
+    use n4_format::fonts::FontBindings;
+
+    let entry = Project::entry_path(path);
+    let root = entry.parent().context("project needs a parent directory")?;
+    let sources = if Project::is_composition(&entry) {
+        let bytes = std::fs::read(&entry).with_context(|| format!("read {}", entry.display()))?;
+        composition::font_roots(root, &bytes)?
+    } else {
+        ensure!(
+            Project::is_ncf(&entry),
+            "open a composition.timeline or .nothing scene, got {}",
+            entry.display()
+        );
+        BTreeSet::from([entry.clone()])
+    };
+    // An empty film uses no NCF source and does not consult the font manifest.
+    if sources.is_empty() {
+        return Ok(crate::FontReport::default());
+    }
+    let fonts = AuthoredFonts::new(Arc::new(FontBindings::load(root, &mut |_| {})?))?;
+    let mut report = FontReportBuilder::new(root);
+    let mut load = |path: &Path| rows::read_ncf_source(&normalize(path), None, None);
+    for source in sources {
+        if !report.has_visited(&source) {
+            fonts.collect(load(&source)?, &mut load, &mut report)?;
+        }
+    }
+    Ok(report.finish())
 }
 
 /// Exact rational frames per second, stored as [numerator, denominator] in this fixture.
@@ -498,14 +543,7 @@ impl Project {
 
     /// Open a standalone NCF scene with a separate picture sampling grid.
     pub fn load_at_rate(path: &Path, rate: FrameRate) -> Result<Self> {
-        Ok(AuthoringDocument::load_with_sampling_rate(
-            path,
-            None,
-            None,
-            Some(rate),
-            &mut |_, _| {},
-        )?
-        .project)
+        Ok(AuthoringDocument::load_at_rate(path, rate)?.project)
     }
 
     pub fn duration(&self) -> Result<u32> {

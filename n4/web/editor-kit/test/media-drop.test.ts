@@ -66,6 +66,7 @@ test('a picture over the preview is outlined at its own size about the pointer',
 
 const film: Inspection = {
   name: 'Edit', fps: [24, 1], duration: 96,
+  fontReport: { missingFamilies: [] },
   placements: [
     { path: 'V1:card@0', name: 'card', track: 'V1', definition: 'card', local: [0, 24], project: [0, 24] },
     { path: 'V2:badge@4', name: 'badge', track: 'V2', definition: 'badge', local: [4, 20], project: [4, 20] },

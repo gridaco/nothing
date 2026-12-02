@@ -65,10 +65,8 @@ pub(super) fn standalone(
         path.display()
     );
     let mut dependency = |path: &Path| observe(path, InputOwner::Shot(0));
-    let fonts = FontBindings::load(
-        path.parent().context("scene needs a parent directory")?,
-        &mut dependency,
-    )?;
+    let root = path.parent().context("scene needs a parent directory")?;
+    let fonts = FontBindings::load(root, &mut dependency)?;
     let mut references = BTreeMap::new();
     let scene = Arc::new(Scene::prepare(
         Arc::clone(&document),
@@ -130,6 +128,7 @@ pub(super) fn standalone(
     };
     Ok(AuthoringDocument {
         project,
+        fonts: crate::font_report::AuthoredFontReport::collect(root, [&scene]),
         layout: Layout {
             name: key.clone(),
             placements: vec![placement],

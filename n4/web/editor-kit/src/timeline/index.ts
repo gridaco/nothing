@@ -1,4 +1,4 @@
-import type { EditorState, EditorTarget, MarkerSpan, PlacementDestination, PlacementEdge, RevisionChange, TimelineMarker, TrimMode } from '../client/types.ts';
+import type { EditorState, EditorTarget, FontReport, MarkerSpan, PlacementDestination, PlacementEdge, RevisionChange, TimelineMarker, TrimMode } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 
 export { formatElapsedTime, timelineTicks } from './time.ts';
@@ -9,6 +9,7 @@ export interface Inspection {
   name: string;
   duration: number;
   fps: [number, number];
+  fontReport: FontReport;
   placements: Placement[];
   markerOccurrences?: TimelineMarker[];
   /** A placed composition is a definition too: it has a length and rows on its own clock. */

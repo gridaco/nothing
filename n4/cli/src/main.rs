@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
-use n4_engine::{AuthoringDocument, Engine, FrameRate, Project, init_project};
+use n4_engine::{AuthoringDocument, Engine, FontReport, FrameRate, Project, init_project};
 #[cfg(feature = "host-audio")]
 use std::io::BufRead;
 use std::{
@@ -27,6 +27,8 @@ enum Command {
         #[arg(long)]
         placement: Option<String>,
     },
+    /// Report missing font families used by the authored project.
+    Fonts { project: PathBuf },
     /// Check an authored document and its assets. Supply a pending detail in its authored format on stdin.
     Validate {
         project: PathBuf,
@@ -102,9 +104,43 @@ fn parse_rate(text: &str) -> Result<FrameRate> {
 }
 
 fn load_project(path: &Path, fps: Option<FrameRate>) -> Result<Project> {
-    match fps {
-        Some(fps) => Project::load_at_rate(path, fps),
-        None => Project::load(path),
+    let document = match fps {
+        Some(fps) => AuthoringDocument::load_at_rate(path, fps)?,
+        None => AuthoringDocument::load(path, None)?,
+    };
+    warn_missing_families(document.font_report()?);
+    Ok(document.project)
+}
+
+fn warn_missing_families(report: &FontReport) {
+    let mut stderr = std::io::stderr().lock();
+    for missing in &report.missing_families {
+        let Some((site, remaining)) = missing.uses.split_first() else {
+            continue;
+        };
+        let weight = site
+            .weight
+            .map(|weight| format!(" at weight {weight}"))
+            .unwrap_or_default();
+        let substitute = site
+            .substitute
+            .as_ref()
+            .map(|family| format!(", using substitute {family:?}"))
+            .unwrap_or_default();
+        let additional = if remaining.is_empty() {
+            String::new()
+        } else {
+            format!(" ({} more)", remaining.len())
+        };
+        let _ = writeln!(
+            stderr,
+            "warning: missing font family {:?} at {}:{}:{} <{}>{weight}{substitute}{additional}",
+            missing.family,
+            site.file.display(),
+            site.line,
+            site.column,
+            site.element,
+        );
     }
 }
 
@@ -164,13 +200,21 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Inspect { project, placement } => inspect_document(&project, placement.as_deref()),
+        Command::Fonts { project } => {
+            let report = FontReport::load(&project)?;
+            println!("{}", serde_json::to_string(&report)?);
+            Ok(())
+        }
         Command::Validate { project, detail } => {
             let validate = || -> Result<_> {
                 let doc = authoring(&project, detail.as_deref())?;
+                let report = doc.font_report()?;
+                warn_missing_families(report);
                 doc.validate_assets()?;
                 Ok(serde_json::json!({
                     "details": doc.detail_ids().collect::<Vec<_>>(),
                     "detail_files": doc.detail_files(),
+                    "missingFamilies": report.missing_families,
                 }))
             };
             let receipt = validate().with_context(|| match detail {
@@ -216,7 +260,8 @@ fn main() -> Result<()> {
             width,
             out,
         } => {
-            let filmstrip = n4_engine::preview::Filmstrip::open(Project::load(&project)?, width)?;
+            let filmstrip =
+                n4_engine::preview::Filmstrip::open(load_project(&project, None)?, width)?;
             let image = filmstrip.wait(filmstrip.request(frame))?;
             save_png(&out, image.size, &image.rgba)?;
             let receipt = match image.source {

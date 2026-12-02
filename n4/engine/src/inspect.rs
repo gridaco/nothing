@@ -32,6 +32,8 @@ pub struct Inspection {
     pub name: String,
     pub fps: FrameRate,
     pub duration: u32,
+    #[serde(rename = "fontReport")]
+    pub font_report: crate::FontReport,
     pub placements: Vec<Placement>,
     pub definitions: BTreeMap<String, Definition>,
     #[serde(rename = "markerOccurrences", skip_serializing_if = "Vec::is_empty")]

@@ -10,6 +10,7 @@ mod text;
 
 use crate::{
     MAX_SURFACE_DIMENSION,
+    font_report::FontReportBuilder,
     graphics::{Blend, Content, Graphic, Raster, SampleTime},
     media::{IndexedVideo, VideoReader},
     project::{FrameRate, normalize},
@@ -40,6 +41,81 @@ pub struct Scene {
     file: Arc<SceneFile>,
     fonts: Arc<fonts::FontEnvironment>,
     media: Vec<Arc<media::Picture>>,
+}
+
+/// Inspect authored requests against one project font environment before opening its media.
+pub(crate) struct AuthoredFonts {
+    fonts: fonts::FontEnvironment,
+}
+
+impl AuthoredFonts {
+    pub(crate) fn new(bindings: Arc<FontBindings>) -> Result<Self> {
+        Ok(Self {
+            fonts: fonts::FontEnvironment::new(bindings)?,
+        })
+    }
+
+    pub(crate) fn collect(
+        &self,
+        document: Arc<NcfDocument>,
+        load: &mut dyn FnMut(&Path) -> Result<Arc<NcfDocument>>,
+        report: &mut FontReportBuilder,
+    ) -> Result<()> {
+        self.collect_file(&document, load, report, &mut BTreeSet::new())
+    }
+
+    fn collect_file(
+        &self,
+        document: &NcfDocument,
+        load: &mut dyn FnMut(&Path) -> Result<Arc<NcfDocument>>,
+        report: &mut FontReportBuilder,
+        stack: &mut BTreeSet<PathBuf>,
+    ) -> Result<()> {
+        let key = normalize(document.path());
+        if !report.visit_file(&key) {
+            return Ok(());
+        }
+        enter_reference(stack, &key, document.path())?;
+        document.validate()?;
+        let xml = document.xml();
+        let root = xml.root_element();
+        let rate = ncf::scene_rate(root)?;
+        text::collect_missing_fonts(
+            document,
+            root,
+            Sample {
+                time: None,
+                rate: rate.as_ref(),
+            },
+            &self.fonts,
+            report,
+        )?;
+        for node in root
+            .descendants()
+            .filter(|node| node.has_tag_name("sequence"))
+        {
+            let Some(href) = node.attribute("href") else {
+                continue;
+            };
+            let path = reference_path(document, node, href)?;
+            if is_ncf(&path) {
+                ensure!(
+                    !stack.contains(&path),
+                    "{}: recursive NCF scene reference to {}",
+                    ncf::location(document.path(), node),
+                    path.display()
+                );
+                if report.has_visited(&path) {
+                    continue;
+                }
+                let child = load(&path).with_context(|| ncf::location(document.path(), node))?;
+                self.collect_file(&child, load, report, stack)
+                    .with_context(|| ncf::location(document.path(), node))?;
+            }
+        }
+        stack.remove(&key);
+        Ok(())
+    }
 }
 
 #[cfg(feature = "host-audio")]
@@ -269,25 +345,57 @@ impl Scene {
             if !visited.insert(file.doc.path()) {
                 continue;
             }
+            self.visit_base_text(file, text::validate_base_fonts)?;
+            pending.extend(file.references.values().map(AsRef::as_ref));
+        }
+        Ok(())
+    }
+
+    /// Inventory authored font requests without sampling frames or constructing a picture.
+    pub(crate) fn collect_missing_fonts(&self, report: &mut FontReportBuilder) -> Result<()> {
+        let mut pending = vec![self.file.as_ref()];
+        while let Some(file) = pending.pop() {
+            if !report.visit_file(file.doc.path()) {
+                continue;
+            }
             let xml = file.doc.xml();
-            let viewport = file.viewport.unwrap_or([1., 1.]);
-            let host = attach::Host::scene(view_rect(viewport)?);
-            let ctx = PictureContext {
-                file,
-                fonts: &self.fonts,
-                sample: Sample {
+            text::collect_missing_fonts(
+                &file.doc,
+                xml.root_element(),
+                Sample {
                     time: None,
                     rate: file.rate.as_ref(),
                 },
-                viewport,
-                host: &host,
-                reader: None,
-                pose: None,
-            };
-            for node in xml.descendants().filter(|node| node.has_tag_name("text")) {
-                text::validate_base_fonts(&ctx, node)?;
-            }
+                &self.fonts,
+                report,
+            )?;
             pending.extend(file.references.values().map(AsRef::as_ref));
+        }
+        Ok(())
+    }
+
+    fn visit_base_text(
+        &self,
+        file: &SceneFile,
+        mut visit: impl FnMut(&PictureContext<'_>, Element<'_, '_>) -> Result<()>,
+    ) -> Result<()> {
+        let xml = file.doc.xml();
+        let viewport = file.viewport.unwrap_or([1., 1.]);
+        let host = attach::Host::scene(view_rect(viewport)?);
+        let ctx = PictureContext {
+            file,
+            fonts: &self.fonts,
+            sample: Sample {
+                time: None,
+                rate: file.rate.as_ref(),
+            },
+            viewport,
+            host: &host,
+            reader: None,
+            pose: None,
+        };
+        for node in xml.descendants().filter(|node| node.has_tag_name("text")) {
+            visit(&ctx, node)?;
         }
         Ok(())
     }
@@ -619,16 +727,7 @@ impl Preparation<'_> {
         if let Some(file) = self.loaded.get(&key) {
             return Ok(Arc::clone(file));
         }
-        ensure!(
-            self.stack.insert(key.clone()),
-            "{}: recursive NCF scene reference",
-            doc.path().display()
-        );
-        ensure!(
-            self.stack.len() <= 128,
-            "{}: NCF reference nesting exceeds 128 scenes",
-            doc.path().display()
-        );
+        enter_reference(&mut self.stack, &key, doc.path())?;
         doc.validate()?;
         let mut references = BTreeMap::new();
         let mut images = BTreeMap::new();
@@ -678,10 +777,7 @@ impl Preparation<'_> {
                 if !matches!(name, "sequence" | "image") {
                     continue;
                 }
-                let path = normalize(
-                    &doc.resolve_reference(href)
-                        .with_context(|| ncf::location(doc.path(), node))?,
-                );
+                let path = reference_path(&doc, node, href)?;
                 (self.observe)(&path);
                 if name == "sequence" && is_ncf(&path) {
                     if !references.contains_key(href) {
@@ -781,6 +877,27 @@ fn picture_tokens(root: Element<'_, '_>) -> Vec<PictureToken> {
 
 fn canonical_path(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_owned())
+}
+
+fn enter_reference(stack: &mut BTreeSet<PathBuf>, key: &Path, path: &Path) -> Result<()> {
+    ensure!(
+        stack.insert(key.to_owned()),
+        "{}: recursive NCF scene reference",
+        path.display()
+    );
+    ensure!(
+        stack.len() <= 128,
+        "{}: NCF reference nesting exceeds 128 scenes",
+        path.display()
+    );
+    Ok(())
+}
+
+fn reference_path(document: &NcfDocument, node: Element<'_, '_>, href: &str) -> Result<PathBuf> {
+    document
+        .resolve_reference(href)
+        .map(|path| normalize(&path))
+        .with_context(|| ncf::location(document.path(), node))
 }
 
 fn is_ncf(path: &Path) -> bool {
@@ -1817,7 +1934,7 @@ mod tests {
     }
 
     #[test]
-    fn font_preflight_reports_its_authored_site() -> Result<()> {
+    fn font_inventory_reports_base_overrides_and_animated_family_keys() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
         std::fs::write(
@@ -1829,10 +1946,18 @@ mod tests {
             r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#,
         )?;
         let document = NcfDocument::parse(
-            PathBuf::from("test.nothing"),
-            r#"<scene width="20" height="20">
-            <shape><text font-family="Missing Typeface" font-size="12">A</text></shape>
-            </scene>"#
+            root.join("test.nothing"),
+            r#"<scene width="20" height="20" frame-rate="24">
+<shape>
+<text font-family="Missing Typeface" font-size="12">A<span>B</span>
+<span font-weight="700">C</span><span font-family="NCF Arithmetic" font-weight="700">D</span>
+<animate attributeName="font-family">
+<key frame="0" value="NCF Arithmetic" ease="hold"/>
+<key frame="1" value="Animated Typeface"/>
+</animate>
+</text>
+</shape>
+</scene>"#
                 .to_owned(),
         )?;
         let scene = Scene::prepare(
@@ -1841,15 +1966,108 @@ mod tests {
             &mut |_| unreachable!(),
             &mut |_| {},
         )?;
-        scene.validate_fonts()?;
-        let warnings = scene.fonts.warnings();
-        assert_eq!(warnings.len(), 1, "{warnings:?}");
-        let warning = &warnings[0];
-        assert!(warning.contains("test.nothing:2:"), "{warning}");
-        assert!(
-            warning.contains("<text>: missing font family \"Missing Typeface\" at weight 400"),
-            "{warning}"
+        let mut builder = FontReportBuilder::new(root);
+        scene.collect_missing_fonts(&mut builder)?;
+        let report = builder.finish();
+        assert_eq!(report.missing_families.len(), 2);
+        let animated = &report.missing_families[0];
+        assert_eq!(animated.family, "Animated Typeface");
+        assert_eq!(
+            animated.uses,
+            [crate::font_report::FontUse {
+                file: "test.nothing".into(),
+                line: 7,
+                column: 1,
+                element: "key".into(),
+                weight: None,
+                substitute: None,
+            }]
         );
+        let base = &report.missing_families[1];
+        assert_eq!(base.family, "Missing Typeface");
+        assert_eq!(base.uses.len(), 2);
+        for (site, line, element, weight) in [
+            (&base.uses[0], 3, "text", 400),
+            (&base.uses[1], 4, "span", 700),
+        ] {
+            assert_eq!(site.file, Path::new("test.nothing"));
+            assert_eq!((site.line, site.column), (line, 1));
+            assert_eq!(site.element, element);
+            assert_eq!(site.weight, Some(weight));
+            assert_eq!(site.substitute.as_deref(), Some("NCF Arithmetic"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn source_font_inventory_reads_scenes_and_skips_media() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        std::fs::write(
+            root.join("arithmetic.ttf"),
+            include_bytes!("../../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
+        )?;
+        std::fs::write(
+            root.join("ncf-fonts.json"),
+            r#"[{"family":"Bound","weight":400,"path":"arithmetic.ttf"}]"#,
+        )?;
+        let fonts = AuthoredFonts::new(Arc::new(FontBindings::load(root, &mut |_| {})?))?;
+        let scene = Arc::new(NcfDocument::parse(
+            root.join("master.nothing"),
+            r#"<scene width="20" height="20" frame-rate="24">
+<sequence href="./child.nothing" begin="0f" dur="1f" source-start="0s"/>
+<sequence href="sub/../child.nothing" begin="0f" dur="1f" source-start="0s"/>
+<sequence href="missing.mp4" begin="0f" dur="1f" source-start="0s"/>
+<shape><rect width="20" height="20"/><fill><paint><image href="missing.png"/></paint></fill></shape>
+</scene>"#
+                .into(),
+        )?);
+        let child = root.join("child.nothing");
+        std::fs::write(
+            &child,
+            r#"<scene><shape><text font-family="Missing" font-size="12">A</text></shape></scene>"#,
+        )?;
+        let mut builder = FontReportBuilder::new(root);
+        let reads = std::cell::Cell::new(0);
+        let mut load = |path: &Path| {
+            assert_eq!(path, child);
+            reads.set(reads.get() + 1);
+            NcfDocument::open(path).map(Arc::new)
+        };
+        fonts.collect(Arc::clone(&scene), &mut load, &mut builder)?;
+        assert_eq!(reads.get(), 1);
+        let report = builder.finish();
+        assert_eq!(report.missing_families[0].family, "Missing");
+        assert_eq!(report.missing_families[0].uses.len(), 1);
+        assert_eq!(
+            report.missing_families[0].uses[0].file,
+            Path::new("child.nothing")
+        );
+
+        std::fs::remove_file(&child)?;
+        let error = fonts
+            .collect(
+                Arc::clone(&scene),
+                &mut load,
+                &mut FontReportBuilder::new(root),
+            )
+            .unwrap_err();
+        let error = format!("{error:#}");
+        assert!(error.contains("master.nothing:2:1 <sequence>"), "{error}");
+        assert!(error.contains("child.nothing"), "{error}");
+
+        std::fs::write(
+            &child,
+            r#"<scene frame-rate="24">
+<sequence href="./master.nothing" begin="0f" dur="1f" source-start="0s"/>
+</scene>"#,
+        )?;
+        let error = fonts
+            .collect(scene, &mut load, &mut FontReportBuilder::new(root))
+            .unwrap_err();
+        let error = format!("{error:#}");
+        assert!(error.contains("recursive NCF scene reference"), "{error}");
+        assert!(error.contains("child.nothing:2:1 <sequence>"), "{error}");
         Ok(())
     }
 

@@ -3,6 +3,7 @@ pub mod camera;
 #[cfg(feature = "host-audio")]
 pub mod editor;
 pub mod export;
+mod font_report;
 pub mod graphics;
 #[cfg(feature = "host-audio")]
 pub mod host;
@@ -35,6 +36,7 @@ use std::sync::{
     atomic::{AtomicU64, Ordering},
 };
 
+pub use font_report::{FontReport, FontUse, MissingFontFamily};
 pub use plan::{CameraSelection, FrameRequest, OverlayFrameRequest, VideoFrameRequest};
 pub use project::{
     AuthoringDocument, Background, Backplate, FrameRate, GraphicsPlacement, Lane, OccurrenceRanges,

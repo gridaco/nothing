@@ -53,6 +53,12 @@ In the scratch film, change the arrow's upper paint in `route.nothing` from `#F9
 
 Run `just watch-project /path/to/film 24` in another terminal for the same events as JSON. Use **File → Reload Project from Disk** to retry a candidate. [Host protocol](../../spec/host-protocol.md#live-project-reload)
 
+When a requested font family is missing, click the missing-font count in the
+toolbar to see its authored locations and the substitute used for each base text
+or span. To restore the intended face, install it locally or repair the project’s
+`ncf-fonts.json` if it uses pinned fonts. Reload the project to check again.
+The count disappears once every family resolves.
+
 ## Try the Assistant
 
 With a film open, click the agent icon in the toolbar. The icon starts on **Codex** and follows your last agent choice. The Assistant stays above the viewer while the editor and inspector are available. Closing the Assistant window hides it. Click the toolbar icon to return.

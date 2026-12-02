@@ -28,7 +28,7 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | Operation | Arguments and result |
 | --- | --- |
 | `getState` | Return the session state, including `sessionId`, `revision`, `hudVersion`, `frame`, `scope`, `selection`, `selectionSource`, `hud` and the tracks in scope. |
-| `inspect` | Return the working revision's placements and shared definitions. |
+| `inspect` | Return the working revision's placements, shared definitions, and `fontReport` with the authored uses of each missing family. |
 | `seek` | Set the playhead to a project `frame`. Return state. |
 | `enterScope` | Supply `revision` and `scope`. Use `root` or the occurrence of a placed composition. Return state. |
 | `hitTest` | Supply `revision`, `frame` and `point` as `[x,y]`. Return hits ordered front to back and report unsupported coverage when it can obstruct the answer. A clear point over exposed implicit shot footage returns its `fallbackPlacement`. With `pixel`, the size of one screen pixel in picture pixels, the point comes from a pointer and a near miss of a slender layer still picks it. Without it the point is exact. `selectAt`, `hoverAt` and `beginMarquee` take `pixel` too. |

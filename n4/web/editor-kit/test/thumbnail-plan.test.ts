@@ -10,7 +10,7 @@ function clip(path: string, start: number, end: number): Placement {
 
 function timeline(placements: Placement[], start: number) {
   const c = new TimelineController(
-    { name: 'Film', duration: 800, fps: [30, 1], placements, definitions: {} },
+    { name: 'Film', duration: 800, fps: [30, 1], placements, definitions: {}, fontReport: { missingFamilies: [] } },
     () => {},
   );
   c.resize(970, 300); // 760 px of timeline, 80 frames visible.

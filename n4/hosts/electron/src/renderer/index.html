@@ -11,9 +11,13 @@
   <link rel="stylesheet" href="viewer.css">
 </head>
 <body class="viewer-layout">
-  <header class="viewer-toolbar" data-role="viewer-toolbar">
+  <header class="viewer-toolbar" data-role="viewer-toolbar" tabindex="-1">
     <h1 class="sr-only">Opening project…</h1>
     <div class="viewer-tools">
+      <button type="button" class="ui-button viewer-missing-fonts" data-variant="outline" data-role="missing-fonts"
+        aria-haspopup="dialog" aria-controls="missing-font-details" hidden>
+        <i data-lucide="triangle-alert"></i><span></span>
+      </button>
       <button class="ui-button" data-variant="default" disabled data-role="export" title="Export the film"><i data-lucide="share"></i>Export</button>
       <button type="button" class="ui-button" data-size="icon" data-variant="outline" data-role="assistant-toggle"
         aria-label="Open Codex Assistant" title="Open Codex Assistant" hidden>
@@ -62,6 +66,14 @@
     </div>
     <div class="viewer-timeline-content" data-role="timeline-root"></div>
   </section>
+  <dialog id="missing-font-details" class="viewer-font-dialog" data-role="missing-font-details"
+    aria-labelledby="missing-font-title" role="dialog">
+    <div class="viewer-font-header">
+      <h2 id="missing-font-title">Missing fonts</h2>
+      <button class="ui-button" type="button" data-variant="outline" data-role="missing-font-close" autofocus>Close</button>
+    </div>
+    <ul class="viewer-font-list"></ul>
+  </dialog>
   <div id="viewer-notifications"></div>
   <div class="viewer-comment-menu" popover="manual" data-editor-comment-ui role="menu" aria-label="Editor actions">
     <button class="ui-button" data-role="editor-comment-action" type="button" role="menuitem">

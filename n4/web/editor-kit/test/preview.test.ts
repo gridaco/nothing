@@ -9,7 +9,7 @@ function picture(frame: number, revision: number, generation = 1): Picture {
 }
 function document(revision: number): ViewerDocument {
   return { sessionId: 'test', revision, size: [1, 1], waveforms: {}, snapshot: {
-    name: 'test', fps: [30, 1], duration: 100, placements: [], definitions: {},
+    name: 'test', fps: [30, 1], duration: 100, placements: [], definitions: {}, fontReport: { missingFamilies: [] },
   } };
 }
 function rig() {

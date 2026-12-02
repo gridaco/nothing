@@ -17,6 +17,7 @@ const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 async function compare(project, frame) {
   const session = await NativeSession.open(bin, project);
   try {
+    assert.deepEqual(session.document.snapshot.fontReport, {missingFamilies: []});
     const reference = join(temp, 'ref-' + frame);
     execFileSync(cli, ['render', project, '--frames', String(frame), '--out', reference]);
     const png = readdirSync(reference).find(name => name.endsWith('.png'));
@@ -43,23 +44,74 @@ async function compare(project, frame) {
       writeFileSync(file, '<scene>');
       await assert.rejects(session.reopen());
       assert.equal(session.document.revision, revision);
+      assert.deepEqual(session.document.snapshot.fontReport, {missingFamilies: []});
       assert.equal(digest((await session.seek(frame, 5)).rgba), digest(expected));
-      const changed = original.replace('background="#eeebdeff"', 'background="#126547ff"');
+      const changed = original.replace('background="#eeebdeff"', 'background="#126547ff"')
+        .replace('</scene>', '<shape><text font-family="N4 Host Contract Missing Caption" font-size="12">1</text></shape></scene>');
       assert.notEqual(changed, original);
       writeFileSync(file, changed);
       const {parked} = await session.reopen(frame);
       assert.ok(session.document.revision > revision);
+      const report = JSON.parse(execFileSync(cli, ['fonts', project], {encoding: 'utf8'}));
+      assert.equal(report.missingFamilies[0]?.family, 'N4 Host Contract Missing Caption');
+      assert.deepEqual(session.document.snapshot.fontReport, report);
       assert.equal(parked.frame, frame);
       assert.equal(parked.revision, session.document.revision);
       const updated = await session.seek(frame, 6);
       assert.equal(updated.revision, session.document.revision);
       assert.notEqual(digest(updated.rgba), digest(expected));
       assert.equal(digest(parked.rgba), digest(updated.rgba));
+      writeFileSync(file, '<scene>');
+      await assert.rejects(session.reopen(frame));
+      assert.equal(session.document.revision, updated.revision);
+      assert.deepEqual(session.document.snapshot.fontReport, report);
+      writeFileSync(file, changed);
     }
     console.log(JSON.stringify({project: session.document.snapshot.name, frame,
       size: [picture.width, picture.height], rgbaSha256: digest(expected), checkedReload: true}));
   } finally {
     await session.close();
+    await session.close();
+  }
+}
+
+async function checkEditableReport(project) {
+  const wrapper = join(temp, 'manual-host');
+  const executable = "'" + bin.replaceAll("'", "'\\''") + "'";
+  writeFileSync(wrapper, `#!/bin/sh\nshift\nexec ${executable} --editor --manual-save "$@"\n`, {mode: 0o700});
+  const session = await NativeSession.open(wrapper, project, undefined, {editor: true});
+  try {
+    const report = session.document.snapshot.fontReport;
+    assert.equal(report.missingFamilies[0]?.family, 'N4 Host Contract Missing Caption');
+    const inspect = await session.editor({op: 'inspect'});
+    assert.deepEqual(inspect.result?.fontReport, report);
+
+    const marker = await session.editor({
+      op: 'addMarker', revision: session.document.revision, scope: 'root',
+      span: {kind: 'point', at: {kind: 'frames', frame: 42}}, label: 'Caption',
+    });
+    assert.ok(marker.metadata, JSON.stringify(marker.error));
+    assert.deepEqual(marker.metadata.snapshot.fontReport, report);
+    assert.deepEqual(session.document.snapshot.fontReport, report);
+
+    const occurrence = session.document.snapshot.placements.find(place => place.track === 'V1').path;
+    const removal = await session.editor({
+      op: 'remove', revision: session.document.revision,
+      targets: [{kind: 'layer', occurrence, layers: [1]}],
+    });
+    assert.ok(removal.transition, JSON.stringify(removal.error));
+    assert.equal(removal.result.state.dirty, true);
+    assert.deepEqual(removal.transition.snapshot.fontReport, {missingFamilies: []});
+    assert.deepEqual(session.document.snapshot.fontReport, {missingFamilies: []});
+
+    const undo = await session.editor({op: 'undo', revision: session.document.revision});
+    assert.ok(undo.transition, JSON.stringify(undo.error));
+    assert.deepEqual(session.document.snapshot.fontReport, report);
+    const redo = await session.editor({op: 'redo', revision: session.document.revision});
+    assert.ok(redo.transition, JSON.stringify(redo.error));
+    assert.deepEqual(session.document.snapshot.fontReport, {missingFamilies: []});
+    assert.deepEqual(JSON.parse(execFileSync(cli, ['fonts', project], {encoding: 'utf8'})), report);
+  } finally {
     await session.close();
   }
 }
@@ -73,6 +125,7 @@ try {
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i',
     'sine=frequency=440:sample_rate=48000:duration=4', '-ac', '2', join(temp, 'bed.wav')]);
   await compare(temp, 42);
+  await checkEditableReport(temp);
 } finally {
   rmSync(temp, {recursive: true, force: true});
 }

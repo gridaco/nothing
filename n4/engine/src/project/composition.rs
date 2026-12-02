@@ -102,6 +102,7 @@ struct Reader<'a> {
     /// Unsaved text of other indexes, which replaces their files on disk.
     drafts: Option<&'a Drafts>,
     observe: &'a mut dyn FnMut(&Path),
+    check_media: bool,
     project: Project,
     indexes: Vec<Index>,
     loaded: HashMap<PathBuf, usize>,
@@ -109,7 +110,45 @@ struct Reader<'a> {
     open: Vec<PathBuf>,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
+    fn open(
+        directory: &Path,
+        draft: &'a [u8],
+        drafts: Option<&'a Drafts>,
+        observe: &'a mut dyn FnMut(&Path),
+        check_media: bool,
+    ) -> Result<(Self, usize)> {
+        let root = normalize(directory);
+        let first = lines(std::str::from_utf8(draft)?)
+            .next()
+            .context("the index is empty")?;
+        let header =
+            composition_header(first.code).with_context(|| format!("line {}", first.number))?;
+        let project = Project {
+            fps: FrameRate(header.fps.0, header.fps.1),
+            size: header.size,
+            shots: vec![],
+            overlays: vec![],
+            title: Title::default(),
+            audio: vec![],
+            graphics: vec![],
+            exposure: None,
+        };
+        let mut reader = Self {
+            root: root.clone(),
+            draft: Some(draft),
+            drafts,
+            observe,
+            check_media,
+            project,
+            indexes: Vec::new(),
+            loaded: HashMap::new(),
+            open: Vec::new(),
+        };
+        let opened = reader.load(&root)?;
+        Ok((reader, opened))
+    }
+
     fn load(&mut self, dir: &Path) -> Result<usize> {
         if let Some(at) = self.open.iter().position(|open| open == dir) {
             let chain: Vec<_> = self.open[at..]
@@ -188,7 +227,7 @@ impl Reader<'_> {
             } else if row.media {
                 (self.observe)(&base);
                 ensure!(
-                    base.is_file(),
+                    !self.check_media || base.is_file(),
                     "line {number}: no media file at {}",
                     base.display()
                 );
@@ -242,6 +281,20 @@ impl Reader<'_> {
         );
         Ok(Target::Composition(child))
     }
+}
+
+pub(super) fn font_roots(directory: &Path, source: &[u8]) -> Result<BTreeSet<PathBuf>> {
+    let mut ignore = |_: &Path| {};
+    let (reader, _) = Reader::open(directory, source, None, &mut ignore, false)?;
+    Ok(reader
+        .indexes
+        .iter()
+        .flat_map(|index| &index.rows)
+        .filter_map(|row| match &row.target {
+            Target::Ncf(key) => Some(normalize(&reader.root.join(key))),
+            _ => None,
+        })
+        .collect())
 }
 
 /// Turns the tree of indexes into the flat film the engine renders.
@@ -519,34 +572,9 @@ pub(super) fn read(
     candidate: Option<(&str, &[u8])>,
     observe: &mut dyn FnMut(&Path),
 ) -> Result<AuthoringDocument> {
-    let root = normalize(directory);
-    let first = lines(std::str::from_utf8(draft)?)
-        .next()
-        .context("the index is empty")?;
-    let header =
-        composition_header(first.code).with_context(|| format!("line {}", first.number))?;
-    let project = Project {
-        fps: FrameRate(header.fps.0, header.fps.1),
-        size: header.size,
-        shots: vec![],
-        overlays: vec![],
-        title: Title::default(),
-        audio: vec![],
-        graphics: vec![],
-        exposure: None,
-    };
-    let mut reader = Reader {
-        root: root.clone(),
-        draft: Some(draft),
-        drafts,
-        observe,
-        project,
-        indexes: Vec::new(),
-        loaded: HashMap::new(),
-        open: Vec::new(),
-    };
-    let opened = reader.load(&root)?;
+    let (reader, opened) = Reader::open(directory, draft, drafts, observe, true)?;
     let Reader {
+        root,
         project,
         indexes,
         observe,
@@ -628,6 +656,7 @@ pub(super) fn read(
     }
     Ok(AuthoringDocument {
         project: film.project,
+        fonts: crate::font_report::AuthoredFontReport::collect(&root, film.ncf_scenes.values()),
         details: film.details,
         media: film.media,
         compositions,

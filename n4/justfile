@@ -61,6 +61,7 @@ electron-editor-test: host-build
     @pnpm exec electron hosts/electron/test/electron-hud-continuity.cjs
     @pnpm exec electron hosts/electron/test/electron-keys.cjs
     @pnpm exec electron hosts/electron/test/electron-text-edit.cjs
+    @pnpm exec electron hosts/electron/test/electron-missing-fonts.cjs
 
 # Check frame retention outside a trimmed placement edge and marker-only edits.
 test-invalidation:

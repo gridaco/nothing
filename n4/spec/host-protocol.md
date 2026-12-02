@@ -8,6 +8,15 @@ A host opens one project per `n4-host` process. It can request playback and insp
 
 Send one JSON object per line on stdin with an unsigned integer `id` and an `op`. Each stdout reply echoes the ID and reports `ok`. A failure includes an `error` string and can include a structured `editorError`. Notifications can arrive between replies. Inspect with `{"id":1,"op":"inspect"}`. The reply includes `protocol: 6`, `sessionId` and `revision`. Revision numbers are scoped to a session.
 
+Each editable and read-only inspection includes `snapshot.fontReport.missingFamilies`,
+an array grouped by authored family. It is empty when every family resolves.
+Replace the report with each accepted revision’s inspection, including unsaved
+edits, marker-only commits, undo, and reload. A rejected edit or reload leaves
+the last accepted report available. The report covers the whole project at any
+playhead position. The editor’s `inspect` command includes the same
+`fontReport` in its result.
+[Font report fields and source locations](../format/spec/project-format.md#inspect-missing-font-families)
+
 A picture reply identifies its frame, revision, generation, dimensions, and byte count. Read the corresponding tightly packed RGBA8 bytes from inherited file descriptor 3 in reply order. A newer seek can supersede a pending one. Clients use transport generations to reject stale work. During playback, the client requests `next`, submits a returned picture, and acknowledges its frame and generation with `presented` before the next picture can leave the engine. [Client contract tests](../web/editor-kit/test/client.test.ts) · [Sidecar and CLI pixel comparison](../web/editor-kit/test/native-contract.mjs)
 
 An `editor` interaction can return `result.feedback` with the resulting state and `change: null`. A rejection has `kind: "rejection"`, a stable `code`, and a display-ready `message`. Read feedback from the originating reply. The host owns presentation and dismissal. Command failures continue to use `editorError`. [Editor contract](editor-session.md)

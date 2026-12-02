@@ -1,6 +1,6 @@
 use super::{Element, PictureContext};
 use anyhow::{Context, Result, ensure};
-use n4_format::fonts::FontBindings;
+use n4_format::{fonts::FontBindings, ncf};
 use rustybuzz::{Face, Variation, ttf_parser::Tag};
 use skia_safe::{
     FontMgr, FontStyle, Typeface,
@@ -9,11 +9,12 @@ use skia_safe::{
 use std::{
     collections::{BTreeSet, HashMap},
     hash::{Hash, Hasher},
+    path::Path,
     sync::{Arc, Mutex},
 };
 
 pub(super) struct ResolvedFace {
-    family: String,
+    pub(super) family: String,
     bytes: Arc<[u8]>,
     index: u32,
     variations: Vec<Variation>,
@@ -152,83 +153,76 @@ impl FontEnvironment {
         }
     }
 
-    #[cfg(test)]
-    pub(super) fn warnings(&self) -> Vec<String> {
-        self.warnings.lock().unwrap().iter().cloned().collect()
+    fn matched_face(&self, family: &str, weight: u16) -> Option<Arc<ResolvedFace>> {
+        match &self.sources {
+            Sources::Pinned(faces) => faces
+                .iter()
+                .filter(|entry| entry.family == family)
+                .min_by_key(|entry| entry.weight.abs_diff(weight))
+                .map(|entry| Arc::clone(&entry.face)),
+            Sources::Installed(installed) => {
+                let mut installed = installed.lock().unwrap();
+                let key = (family.to_owned(), weight);
+                if let Some(face) = installed.requests.get(&key) {
+                    return face.clone();
+                }
+                let face = FONT_MANAGER
+                    .with(|manager| manager.match_family_style(family, style(weight)))
+                    .and_then(|face| installed.face(face));
+                installed.requests.insert(key, face.clone());
+                face
+            }
+        }
+    }
+
+    pub(super) fn has_family(&self, family: &str) -> bool {
+        // The host matches the nearest available weight within a family.
+        self.matched_face(family, 400).is_some()
+    }
+
+    fn substitute(&self, weight: u16) -> Option<Arc<ResolvedFace>> {
+        match &self.sources {
+            Sources::Pinned(faces) => faces.first().map(|entry| Arc::clone(&entry.face)),
+            Sources::Installed(installed) => {
+                let mut installed = installed.lock().unwrap();
+                if let Some(face) = installed.substitutes.get(&weight) {
+                    return face.clone();
+                }
+                let face = FONT_MANAGER.with(|manager| {
+                    manager
+                        .legacy_make_typeface(None, style(weight))
+                        .and_then(|face| installed.face(face))
+                        .or_else(|| {
+                            (0..manager.count_families()).find_map(|index| {
+                                let family = manager.family_name(index);
+                                let face = manager.match_family_style(family, style(weight))?;
+                                installed.face(face)
+                            })
+                        })
+                });
+                installed.substitutes.insert(weight, face.clone());
+                face
+            }
+        }
     }
 
     pub(super) fn primary(
         &self,
-        ctx: &PictureContext<'_>,
+        path: &Path,
         owner: Element<'_, '_>,
         family: &str,
         weight: u16,
-    ) -> Result<Arc<ResolvedFace>> {
-        let (matched, substitute) = match &self.sources {
-            Sources::Pinned(faces) => {
-                let matched = faces
-                    .iter()
-                    .filter(|entry| entry.family == family)
-                    .min_by_key(|entry| entry.weight.abs_diff(weight));
-                (
-                    matched.map(|entry| Arc::clone(&entry.face)),
-                    faces.first().map(|entry| Arc::clone(&entry.face)),
-                )
-            }
-            Sources::Installed(installed) => {
-                let mut installed = installed.lock().unwrap();
-                let key = (family.to_owned(), weight);
-                let matched = match installed.requests.get(&key) {
-                    Some(face) => face.clone(),
-                    None => {
-                        let face = FONT_MANAGER
-                            .with(|manager| manager.match_family_style(family, style(weight)));
-                        let face = face.and_then(|face| installed.face(face));
-                        installed.requests.insert(key, face.clone());
-                        face
-                    }
-                };
-                let substitute = if matched.is_some() {
-                    None
-                } else if let Some(face) = installed.substitutes.get(&weight) {
-                    face.clone()
-                } else {
-                    let face = FONT_MANAGER.with(|manager| {
-                        manager
-                            .legacy_make_typeface(None, style(weight))
-                            .and_then(|face| installed.face(face))
-                            .or_else(|| {
-                                (0..manager.count_families()).find_map(|index| {
-                                    let family = manager.family_name(index);
-                                    let face = manager.match_family_style(family, style(weight))?;
-                                    installed.face(face)
-                                })
-                            })
-                    });
-                    installed.substitutes.insert(weight, face.clone());
-                    face
-                };
-                (matched, substitute)
-            }
-        };
-        if let Some(face) = matched {
-            return Ok(face);
+    ) -> Result<(Arc<ResolvedFace>, bool)> {
+        if let Some(face) = self.matched_face(family, weight) {
+            return Ok((face, false));
         }
-        let face = substitute.with_context(|| {
-            ctx.error(
-                owner,
-                format!("empty font environment for {family:?} at weight {weight}"),
+        let face = self.substitute(weight).with_context(|| {
+            format!(
+                "{}: empty font environment for {family:?} at weight {weight}",
+                ncf::location(path, owner)
             )
         })?;
-        self.warn(
-            ctx,
-            owner,
-            format!(
-                "missing font family {family:?} at weight {weight}; using substitute {:?}",
-                face.family
-            ),
-        );
-        Ok(face)
+        Ok((face, true))
     }
 
     pub(super) fn fallback(

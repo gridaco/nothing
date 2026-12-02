@@ -16,7 +16,7 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
       import { createInterface } from 'node:readline';
       import { writeSync } from 'node:fs';
       const doc={sessionId:'test',revision:0,size:[1,1],protocol:6,waveforms:{},
-        snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{}}};
+        snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{},fontReport:{missingFamilies:[]}}};
       for await (const line of createInterface({ input:process.stdin })) {
         const {op,id,frame,generation,command,gesture,after,measure}=JSON.parse(line);
         function send(fields) { console.log(JSON.stringify({ id,ok:true,...fields })); }
@@ -45,6 +45,16 @@ test('malformed host inspection fails before opening', async () => {
   await fake("doc.snapshot.placements.push({name:'missing ranges'});send(doc)", async path => {
     await assert.rejects(NativeSession.open(process.execPath,path), /inspection/);
   });
+});
+test('host inspection requires a font report with valid use sites', async () => {
+  for (const setup of [
+    'delete doc.snapshot.fontReport',
+    "doc.snapshot.fontReport.missingFamilies = [{family:'Caption',uses:[{file:'card.nothing'}]}]",
+  ]) {
+    await fake(`${setup};send(doc)`, async path => {
+      await assert.rejects(NativeSession.open(process.execPath, path), /inspection/);
+    });
+  }
 });
 test('truncated payload rejects a pending seek and releases the worker', async () => {
   await fake(`if(op==='inspect')send(doc);

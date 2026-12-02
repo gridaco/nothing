@@ -67,10 +67,21 @@ function layer(value: unknown): boolean {
       t.keys.every(k => object(k) && Number.isSafeInteger(k.frame) && Number.isFinite(k.value)));
 }
 
+function fontReport(value: unknown): boolean {
+  return object(value) && Array.isArray(value.missingFamilies) && value.missingFamilies.every(family =>
+    object(family) && typeof family.family === 'string' && Array.isArray(family.uses) && family.uses.every(site =>
+      object(site) && typeof site.file === 'string' && typeof site.element === 'string' &&
+      Number.isSafeInteger(site.line) && Number(site.line) > 0 &&
+      Number.isSafeInteger(site.column) && Number(site.column) > 0 &&
+      (site.weight === null || Number.isSafeInteger(site.weight)) &&
+      (site.substitute === null || typeof site.substitute === 'string')));
+}
+
 function document(fields: Json): ViewerDocument {
   const { size, snapshot, waveforms } = fields;
   if (fields.protocol !== 6 || typeof fields.sessionId !== 'string' || !fields.sessionId || !Array.isArray(size) || size.length !== 2 ||
       !object(snapshot) || !Array.isArray(snapshot.fps) || snapshot.fps.length !== 2 ||
+      !fontReport(snapshot.fontReport) ||
       !Array.isArray(snapshot.placements) || !snapshot.placements.every(placement) || !object(snapshot.definitions) ||
       (snapshot.markerOccurrences !== undefined &&
         !(Array.isArray(snapshot.markerOccurrences) && snapshot.markerOccurrences.every(timelineMarker))) ||
@@ -344,7 +355,7 @@ function validateEditorResult(
       break;
     case 'inspect':
       valid = result.duration === doc.snapshot.duration && Array.isArray(result.placements) &&
-        result.placements.every(placement) && object(result.definitions);
+        result.placements.every(placement) && object(result.definitions) && fontReport(result.fontReport);
       break;
     case 'render':
       valid = result.revision === doc.revision && result.frame === command.frame && Array.isArray(result.pixels);

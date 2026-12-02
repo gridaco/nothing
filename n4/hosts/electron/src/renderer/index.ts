@@ -1,9 +1,9 @@
-import type { EditorState, MediaItem, MediaPicture, ViewerBridge } from '@n4/host-kit/types';
+import type { EditorState, MediaItem, MediaPicture, ViewerBridge, ViewerDocument } from '@n4/host-kit/types';
 import { mountViewer } from '@n4/host-kit/viewer';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
 import { magneticEditing, rulerHeight, trackEditing } from '@n4/host-kit/timeline';
-import { ArrowUp, BookmarkPlus, createIcons, MessageSquare, Share } from 'lucide';
+import { ArrowUp, BookmarkPlus, createIcons, MessageSquare, Share, TriangleAlert } from 'lucide';
 import { toast } from 'sonner';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -12,6 +12,7 @@ import type { ViewerMenuAction, ViewerMenuState } from '../main/menu.ts';
 import { createCommentCapture } from './editor-comment-capture.ts';
 import { mountEditorComments } from './editor-comments.ts';
 import { mountMarkerDetails } from './marker-details.tsx';
+import { mountMissingFonts } from './missing-fonts.ts';
 import { mountPanelDivider } from './panel-divider.ts';
 import { mountPreviewZoom, type ZoomState } from './preview-zoom.tsx';
 import { mountScopeTabs } from './scope-tabs.tsx';
@@ -32,8 +33,9 @@ declare global {
 }
 const bridge = window.n4Viewer;
 const params = new URL(location.href).searchParams;
+const toolbar = document.querySelector<HTMLElement>('[data-role=viewer-toolbar]')!;
 if (params.get('insetTitleBar') === '1') {
-  document.querySelector<HTMLElement>('[data-role=viewer-toolbar]')!.dataset.windowChrome = 'inset';
+  toolbar.dataset.windowChrome = 'inset';
 }
 const play = document.querySelector<HTMLButtonElement>('[data-role=play]')!;
 const playLabel = play.querySelector('span')!;
@@ -103,6 +105,11 @@ async function mount() {
   let previewZoom: ReturnType<typeof mountPreviewZoom> | undefined;
   let menuState: ViewerMenuState | undefined;
   let documentProblem: string | undefined;
+  const showMissingFonts = mountMissingFonts(toolbar, document.querySelector<HTMLDialogElement>('[data-role=missing-font-details]')!);
+  function showDocument(doc: ViewerDocument) {
+    title.textContent = doc.snapshot.name;
+    showMissingFonts(doc);
+  }
   function updateEditorControls() {
     previewCanvas.toggleAttribute('data-editable', !!editorState);
     const edit = mounted && !refreshing && !!editorState && !editorState.conflict && !editorState.textEdit;
@@ -157,15 +164,13 @@ async function mount() {
       zoomState = state;
       previewZoom?.show(state);
     },
-    onRefresh(doc) {
-      title.textContent = doc.snapshot.name;
-    },
+    onRefresh: showDocument,
     onEditorFeedback: feedback => report(feedback.message, 'warning'),
     // An edit dropped because the film changed outside under it is told, and is no failure.
     onNotice: text => report(text, 'warning'),
     onError: diagnostic,
   });
-  title.textContent = viewer.document.snapshot.name;
+  showDocument(viewer.document);
   const disposeTabs = mountScopeTabs(scopeTabs, previewPane, viewer.timeline, () => viewer.document.snapshot);
   window.addEventListener('pagehide', disposeTabs, { once: true });
   const transport = timelinePanel.querySelector<HTMLElement>('[data-role=transport]')!;
@@ -186,7 +191,7 @@ async function mount() {
   actions?.classList.add('viewer-timeline-actions');
   const disposeTimer = mountTimelineTimer(timer, viewer.timeline, viewer.seek, text => report(text, 'warning'), actions ?? undefined);
   window.addEventListener('pagehide', disposeTimer, { once: true });
-  createIcons({ icons: { ArrowUp, BookmarkPlus, MessageSquare, Share }, attrs: { 'aria-hidden': 'true' } });
+  createIcons({ icons: { ArrowUp, BookmarkPlus, MessageSquare, Share, TriangleAlert }, attrs: { 'aria-hidden': 'true' } });
   mounted = true;
   setRefreshing(refreshing);
   play.onclick = () => { if (viewer.playing) viewer.pause(); else void viewer.play(); };
@@ -293,7 +298,8 @@ async function mount() {
   }
   function transportKey(event: KeyboardEvent) {
     if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey || typesText(event.target) ||
-        event.target === assistantButton || (event.target instanceof Element && event.target.closest('[data-editor-comment-ui], [data-role=canvas-tools], [data-role=timeline-timer], [role=dialog], [role=tab], #viewer-notifications'))) return;
+        event.target === assistantButton ||
+        (event.target instanceof Element && event.target.closest('[data-editor-comment-ui], [data-role=canvas-tools], [data-role=timeline-timer], [data-role=missing-fonts], [role=dialog], [role=tab], #viewer-notifications'))) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.type === 'keydown' && !event.repeat) play.click();

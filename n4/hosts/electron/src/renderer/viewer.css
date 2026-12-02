@@ -149,6 +149,45 @@
     gap: 10px;
   }
 
+  .viewer-missing-fonts[hidden] { display: none; }
+  .viewer-missing-fonts svg { color: var(--app-warning); }
+
+  .viewer-font-dialog {
+    position: fixed;
+    inset: 0;
+    width: min(28rem, calc(100% - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    overflow: auto;
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    overflow-wrap: anywhere;
+  }
+
+  .viewer-font-dialog::backdrop { background: rgb(0 0 0 / 50%); }
+
+  .viewer-font-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+  }
+
+  .viewer-font-header h2 { font-size: 0.875rem; font-weight: 600; }
+
+  .viewer-font-list > li {
+    margin-block-start: 0.75rem;
+    padding-block-start: 0.75rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .viewer-font-list h3 { font-weight: 600; }
+  .viewer-font-list ul { color: var(--muted-foreground); }
+  .viewer-font-list ul li { margin-block-start: 0.375rem; }
+
   .viewer-browser,
   .viewer-inspector {
     min-width: 0;

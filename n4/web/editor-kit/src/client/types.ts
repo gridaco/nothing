@@ -1,5 +1,18 @@
 import type { Inspection } from '../timeline/index.ts';
 
+export interface FontReport {
+  missingFamilies: { family: string; uses: FontUse[] }[];
+}
+
+export interface FontUse {
+  file: string;
+  line: number;
+  column: number;
+  element: string;
+  weight: number | null;
+  substitute: string | null;
+}
+
 export interface ViewerDocument {
   /** Revisions can only be compared within the producing native session. */
   sessionId: string;

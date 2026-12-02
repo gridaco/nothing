@@ -7,6 +7,7 @@ import type { EditorState, EditorTarget, RevisionChange, TimelineChange } from '
 const doc: Inspection = {
   name: 'Edit',
   fps: [24000, 1001],
+  fontReport: { missingFamilies: [] },
   duration: 150,
   placements: [
     {
@@ -515,7 +516,7 @@ test('a pressed shot lifts, the others make room, and it drops into the nearest 
   const shot = (name: string, start: number, end: number) =>
     ({ path: `V1:${name}@${start}`, name, track: 'V1', local: [start, end], project: [start, end] }) as Inspection['placements'][number];
   const film = (...placements: Inspection['placements']): Inspection =>
-    ({ name: 'Film', fps: [30, 1], duration: 150, definitions: {}, placements });
+    ({ name: 'Film', fps: [30, 1], duration: 150, definitions: {}, placements, fontReport: { missingFamilies: [] } });
   const state: EditorState = {
     sessionId: 'session', revision: 0, hudVersion: 0, frame: 0, scope: 'root',
     selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
@@ -773,7 +774,7 @@ test('an edge trims, ripples or rolls as the editing model says, and a slide lan
   const clip = (track: string, name: string, start: number, end: number) =>
     ({ path: `${track}:${name}@${start}`, name, track, local: [start, end], project: [start, end] }) as Inspection['placements'][number];
   // `a` and `b` touch. A gap lies between `b` and `c`. Two badges share V2, and V3 has a note.
-  const film: Inspection = { name: 'Film', fps: [30, 1], duration: 150, definitions: {}, placements: [
+  const film: Inspection = { name: 'Film', fps: [30, 1], duration: 150, definitions: {}, fontReport: { missingFamilies: [] }, placements: [
     clip('V1', 'a', 0, 30), clip('V1', 'b', 30, 90), clip('V1', 'c', 100, 150),
     clip('V2', 'badge', 20, 60), clip('V2', 'mark', 80, 120), clip('V3', 'note', 0, 10),
   ] };

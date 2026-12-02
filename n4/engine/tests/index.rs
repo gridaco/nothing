@@ -1,5 +1,7 @@
 use anyhow::Result;
-use n4_engine::{AuthoringDocument, Engine, FrameRate, Project, export::sample_boundary};
+use n4_engine::{
+    AuthoringDocument, Engine, FontReport, FrameRate, Project, export::sample_boundary,
+};
 use serde_json::json;
 use std::{fs, path::Path};
 
@@ -19,6 +21,151 @@ fn fixtures(dir: &Path) -> Result<()> {
     // These tests inspect routing before opening the media decoder.
     fs::write(dir.join("street.mov"), [])?;
     fs::write(dir.join("music.wav"), [])?;
+    Ok(())
+}
+
+#[test]
+fn font_report_covers_disabled_placements_and_deduplicates_referenced_sources() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    index(
+        root,
+        HEADER,
+        "track V2 off\n[0,2) V1 intro.nothing\n[0,2) V2 child.nothing\n[2,4) V1 intro.nothing\n[2,4) V2 hidden.nothing\n[4,6) V1 nested\n",
+    )?;
+    index(
+        &root.join("nested"),
+        HEADER,
+        "[0,2) V1 ../intro.nothing\n[2,4) V1 clipped.nothing\n",
+    )?;
+    fs::write(
+        root.join("intro.nothing"),
+        r#"<scene frame-rate="24"><sequence href="child.nothing" begin="0s" dur="1s" source-start="0s"/></scene>"#,
+    )?;
+    for (file, family) in [
+        ("child.nothing", "Shared"),
+        ("hidden.nothing", "Hidden"),
+        ("nested/clipped.nothing", "Clipped"),
+    ] {
+        fs::write(
+            root.join(file),
+            format!(
+                r#"<scene><shape><text font-family="{family}" font-size="12">1</text></shape></scene>"#
+            ),
+        )?;
+    }
+    fs::write(
+        root.join("arithmetic.ttf"),
+        include_bytes!("../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
+    )?;
+    let manifest = root.join("ncf-fonts.json");
+    fs::write(
+        &manifest,
+        r#"[{"family":"Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#,
+    )?;
+    let original = AuthoringDocument::load(root, None)?;
+    assert_eq!(&FontReport::load(root)?, original.font_report()?);
+    let missing = &original.font_report()?.missing_families;
+    assert_eq!(missing.len(), 3);
+    assert_eq!(missing[0].family, "Clipped");
+    assert_eq!(missing[0].uses.len(), 1);
+    assert_eq!(missing[0].uses[0].file, Path::new("nested/clipped.nothing"));
+    assert_eq!(missing[1].family, "Hidden");
+    assert_eq!(missing[1].uses.len(), 1);
+    assert_eq!(missing[1].uses[0].file, Path::new("hidden.nothing"));
+    assert_eq!(missing[2].family, "Shared");
+    assert_eq!(missing[2].uses.len(), 1);
+    assert_eq!(missing[2].uses[0].file, Path::new("child.nothing"));
+    assert_eq!(missing[2].uses[0].substitute.as_deref(), Some("Arithmetic"));
+
+    let candidate = AuthoringDocument::load(
+        root,
+        Some((
+            "child.nothing",
+            br#"<scene><shape><text font-family="Arithmetic" font-size="12">1</text></shape></scene>"#,
+        )),
+    )?;
+    assert_eq!(candidate.font_report()?.missing_families, missing[..2]);
+    assert_eq!(FontReport::load(root)?.missing_families, *missing);
+
+    fs::write(
+        &manifest,
+        r#"[{"family":"Shared","weight":400,"path":"arithmetic.ttf"}]"#,
+    )?;
+    let reopened = AuthoringDocument::load(root, None)?;
+    let reopened_missing = &reopened.font_report()?.missing_families;
+    assert_eq!(reopened_missing.len(), 2);
+    assert_eq!(reopened_missing[0].family, "Clipped");
+    assert_eq!(reopened_missing[1].family, "Hidden");
+    assert_eq!(missing.len(), 3);
+    Ok(())
+}
+
+#[test]
+fn explicit_font_report_works_with_absent_timeline_and_ncf_footage() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    index(root, HEADER, "[0,2) V1 absent.mp4\n[2,4) V1 film\n")?;
+    index(&root.join("film"), HEADER, "[0,2) V1 master.nothing\n")?;
+    let master = root.join("film/master.nothing");
+    fs::write(
+        &master,
+        r#"<scene width="64" height="36" frame-rate="24">
+<sequence href="absent.mp4" begin="0s" dur="1s" source-start="0s"/>
+<sequence href="child.nothing" begin="0s" dur="1s" source-start="0s"/>
+<shape><rect width="1" height="1"/><fill><paint><image href="absent.png"/></paint></fill></shape>
+</scene>"#,
+    )?;
+    fs::write(
+        root.join("film/child.nothing"),
+        r#"<scene><shape><text font-family="Missing Example Face" font-size="12">1</text></shape></scene>"#,
+    )?;
+    fs::write(
+        root.join("arithmetic.ttf"),
+        include_bytes!("../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
+    )?;
+    let manifest = r#"[{"family":"Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#;
+    fs::write(root.join("ncf-fonts.json"), manifest)?;
+    fs::copy(
+        root.join("arithmetic.ttf"),
+        root.join("film/arithmetic.ttf"),
+    )?;
+    fs::write(
+        root.join("film/ncf-fonts.json"),
+        manifest.replace("Arithmetic", "Standalone Arithmetic"),
+    )?;
+
+    for (project, child, substitute) in [
+        (root, Path::new("film/child.nothing"), "Arithmetic"),
+        (
+            master.as_path(),
+            Path::new("child.nothing"),
+            "Standalone Arithmetic",
+        ),
+    ] {
+        assert!(AuthoringDocument::load(project, None).is_err());
+        let report = FontReport::load(project)?;
+        assert_eq!(report.missing_families.len(), 1);
+        let family = &report.missing_families[0];
+        assert_eq!(family.family, "Missing Example Face");
+        assert_eq!(family.uses.len(), 1);
+        assert_eq!(family.uses[0].file, child);
+        assert_eq!(family.uses[0].substitute.as_deref(), Some(substitute));
+    }
+    Ok(())
+}
+
+#[test]
+fn media_only_composition_ignores_an_unused_font_manifest() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    index(root, HEADER, "[0,2) V1 footage.mp4\n")?;
+    fs::write(root.join("footage.mp4"), [])?;
+    fs::write(root.join("ncf-fonts.json"), "invalid")?;
+
+    let doc = AuthoringDocument::load(root, None)?;
+    assert_eq!(doc.font_report()?, &FontReport::default());
+    assert_eq!(FontReport::load(root)?, FontReport::default());
     Ok(())
 }
 
