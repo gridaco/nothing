@@ -65,15 +65,18 @@
     --preview-min-height: 200px;
     --timeline-min-height: 160px;
     --side-panel-width: 250px;
+    /* The timeline column includes its hairline, as do the side-panel footprints. */
+    --side-panel-content-width: calc(var(--side-panel-width) - var(--divider-size));
     --media-min-width: 180px;
     --inspector-min-width: 200px;
     --stage-min-width: 360px;
+    --stage-column-min-width: min(var(--stage-min-width), calc(100% - 2 * var(--side-panel-width)));
     display: grid;
     height: 100dvh;
     overflow: hidden;
     grid-template-columns:
       var(--media-column, 0px) var(--media-divider-column, 0px)
-      minmax(var(--stage-min-width), 1fr)
+      minmax(var(--stage-column-min-width), 1fr)
       var(--inspector-divider-column, 0px) var(--inspector-column, 0px);
     grid-template-rows:
       var(--header-height)
@@ -90,14 +93,18 @@
   .viewer-layout:has(> [data-role="media-pane"]:not([hidden])) {
     --media-column: clamp(
       var(--media-min-width),
-      var(--media-width, var(--side-panel-width)),
-      calc(100% - 2 * var(--divider-size) - var(--stage-min-width) - var(--inspector-min-width))
+      var(--media-width, var(--side-panel-content-width)),
+      calc(100% - 2 * var(--divider-size) - var(--stage-column-min-width) - var(--inspector-min-width))
     );
     --media-divider-column: var(--divider-size);
   }
 
   .viewer-layout:has(> [data-role="properties-pane"]:not([hidden])) {
-    --inspector-column: clamp(var(--inspector-min-width), var(--inspector-width, var(--side-panel-width)), 40%);
+    --inspector-column: clamp(
+      var(--inspector-min-width),
+      var(--inspector-width, var(--side-panel-content-width)),
+      max(var(--side-panel-content-width), 40%)
+    );
     --inspector-divider-column: var(--divider-size);
   }
 

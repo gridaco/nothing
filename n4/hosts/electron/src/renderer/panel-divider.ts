@@ -1,11 +1,13 @@
 /**
  * Resizes a pane by dragging the hairline beside it, or with the arrow keys
  * once it has focus. CSS keeps every pane within the window; this only sets
- * the size asked for, and remembers it for the next window.
+ * the size asked for and can remember it for the next window.
  */
 export interface PanelDivider {
   /** The custom property on the layout that holds the size, such as `--media-width`. */
   property: string;
+  /** Restore the last requested size when opening another window. */
+  remember?: boolean;
   /** The pane the size belongs to. */
   pane: HTMLElement;
   /** Width for a vertical divider, height for a horizontal one. */
@@ -29,7 +31,7 @@ function stored(key: string) {
 }
 
 export function mountPanelDivider(layout: HTMLElement, divider: HTMLElement, panel: PanelDivider) {
-  const key = 'n4.layout' + panel.property;
+  const key = panel.remember ? 'n4.layout' + panel.property : undefined;
   const size = () => panel.axis === 'width' ? panel.pane.clientWidth : panel.pane.clientHeight;
   let drag: { id: number; at: number; size: number } | undefined;
 
@@ -39,16 +41,16 @@ export function mountPanelDivider(layout: HTMLElement, divider: HTMLElement, pan
     divider.setAttribute('aria-valuenow', String(Math.round(size())));
   }
 
-  function resize(next: number, remember = true) {
+  function resize(next: number) {
     const clamped = Math.round(Math.min(panel.max(), Math.max(panel.min(), next)));
     layout.style.setProperty(panel.property, clamped + 'px');
-    if (remember) {
+    if (key) {
       try { localStorage.setItem(key, String(clamped)); } catch { /* A window without storage forgets. */ }
     }
     updateAccessibleSize();
   }
 
-  const earlier = stored(key);
+  const earlier = key ? stored(key) : undefined;
   if (earlier !== undefined) layout.style.setProperty(panel.property, earlier + 'px');
 
   const lifetime = new AbortController();

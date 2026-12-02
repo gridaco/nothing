@@ -61,7 +61,7 @@ timelinePanel.style.setProperty('--timeline-ruler-height', rulerHeight + 'px');
 // The timeline takes what the picture can spare, and the browser and the inspector what the viewer can spare.
 const dividers = [
   mountPanelDivider(layout, document.querySelector<HTMLElement>('[data-role=timeline-divider]')!, {
-    property: '--timeline-height', pane: timelinePanel, axis: 'height', after: true,
+    property: '--timeline-height', pane: timelinePanel, axis: 'height', after: true, remember: true,
     min: () => lengthOf('--timeline-min-height'),
     max: () => Math.max(lengthOf('--timeline-min-height'), timelinePanel.clientHeight + stage.clientHeight - lengthOf('--preview-min-height')),
   }),
