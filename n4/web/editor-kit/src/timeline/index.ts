@@ -324,6 +324,7 @@ export class TimelineController {
   private span: number;
   private width = 800;
   private height = 260;
+  private readonly gutterWidth: number | undefined;
   private scroll = 0;
   private rowsHeight = 0;
   private listeners = new Set<() => void>();
@@ -357,11 +358,13 @@ export class TimelineController {
     onSeek: (intent: SeekIntent) => void,
     onSkim?: (frame: number | null) => void,
     editor?: TimelineEditorActions,
+    gutterWidth?: number,
   ) {
     this.snapshot = snapshot;
     this.sendSeek = onSeek;
     this.sendSkim = onSkim;
     this.editor = editor;
+    this.gutterWidth = Number.isFinite(gutterWidth) ? gutterWidth : undefined;
     this.span = snapshot.duration;
     this.index();
   }
@@ -656,7 +659,9 @@ export class TimelineController {
   }
 
   private get gutter() {
-    return Math.min(210, Math.floor(this.width * 0.31));
+    return this.gutterWidth === undefined
+      ? Math.min(210, Math.floor(this.width * 0.31))
+      : clamp(this.gutterWidth, 0, this.width - 1);
   }
 
   private get last() {

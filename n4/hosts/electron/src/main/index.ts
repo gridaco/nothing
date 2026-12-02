@@ -9,11 +9,13 @@ import { AssistantWindow } from './assistant-window.ts';
 import { ExportWindow } from './export-window.ts';
 import { followAppearance, windowBackground } from './appearance.ts';
 import { openHome, type ProjectIntent } from './home-window.ts';
+import { bindViewerMenu, installApplicationMenu } from './menu.ts';
 import { RecentProjects } from './recent-projects.ts';
 
 app.setName('N4 Viewer');
 app.on('window-all-closed', () => app.quit());
 void app.whenReady().then(async () => {
+  installApplicationMenu();
   const args = process.argv.slice(process.defaultApp ? 2 : 1);
   const executable = process.env.N4_HOST_BIN ?? (app.isPackaged ?
     join(process.resourcesPath, 'native', 'n4-host') : resolve(__dirname, '../../../target/debug/n4-host'));
@@ -125,6 +127,8 @@ async function openProject(project: string, {
   home?.once('closed', closePendingEditor);
   win.once('closed', () => startup?.resolve('The editor window closed before the project opened.'));
   contents.once('render-process-gone', () => startup?.resolve('The editor stopped while opening the project.'));
+  bindViewerMenu(win, event => !closing && !!event.senderFrame &&
+    event.senderFrame === contents.mainFrame && event.senderFrame.url === url.href);
   let initialized = false;
   contents.ipc.on('n4.viewer.initialized', (event, error: unknown) => {
     if (initialized || closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||

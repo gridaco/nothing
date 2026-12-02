@@ -40,6 +40,10 @@ async function verify(win) {
   await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   const js = expression => wc.executeJavaScript(expression);
   const role = name => `document.querySelector('[data-role=${name}]')`;
+  const undo = () => {
+    const modifiers = [process.platform === 'darwin' ? 'meta' : 'control'];
+    for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Z', modifiers });
+  };
   const preview = role('preview');
   const toggle = "document.querySelector('[data-property=x] [data-role=key]')";
   const field = "document.querySelector('[data-property=x] input')";
@@ -59,7 +63,7 @@ async function verify(win) {
     throw Error(description + '\n' + JSON.stringify({
       state: await state(),
       key: await js(`${toggle}?.dataset.key`),
-      status: await js("document.querySelector('[role=status]')?.textContent"),
+      status: await js("document.querySelector('#viewer-notifications')?.textContent"),
     }));
   }
   async function currentProperty(revision, frame = 12) {
@@ -115,7 +119,7 @@ async function verify(win) {
   assert.equal((await currentProperty(before + 3)).value, 28,
     'Removing one of two keys did not retain the other value');
   assert.deepEqual(await pixel(55), red);
-  await js(`${role('undo')}.click()`);
+  undo();
   await written(before + 4, 'on', 'Undo did not restore the removed key and track');
   assert.equal(bytes(), adjusted);
 
@@ -132,7 +136,7 @@ async function verify(win) {
     [before + 7, 'on', seeded],
     [before + 8, 'none', original],
   ]) {
-    await js(`${role('undo')}.click()`);
+    undo();
     await written(revision, keyState, 'Undo did not restore the prior key state');
     assert.equal(bytes(), expected);
   }

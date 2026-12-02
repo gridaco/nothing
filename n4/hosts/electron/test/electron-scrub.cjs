@@ -32,7 +32,7 @@ async function exercise(win) {
       if (await js(expression)) return;
       await sleep(50);
     }
-    throw Error(message + ': ' + await js("JSON.stringify({status: document.querySelector('[role=status]')?.textContent, visibility: document.visibilityState, timeline: document.querySelector('canvas[data-role=timeline]')?.dataset, movie: document.querySelector('canvas[data-role=preview]')?.dataset, play: document.querySelector('[data-role=play]')?.textContent})"));
+    throw Error(message + ': ' + await js("JSON.stringify({status: document.querySelector('#viewer-notifications')?.textContent, visibility: document.visibilityState, timeline: document.querySelector('canvas[data-role=timeline]')?.dataset, movie: document.querySelector('canvas[data-role=preview]')?.dataset, play: document.querySelector('[data-role=play]')?.textContent})"));
   }
   // Wait for the initial parked picture and fitted ruler. No test-only seek API.
   let ready = false;

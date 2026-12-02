@@ -2,13 +2,21 @@ import type { EditorState, MediaItem, MediaPicture, ViewerBridge } from '@n4/hos
 import { mountViewer } from '@n4/host-kit/viewer';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
-import { formatElapsedTime, magneticEditing, trackEditing } from '@n4/host-kit/timeline';
-import { ArrowUp, createIcons, MessageSquare, Pause, Play, Redo2, RotateCw, Save, Share, Undo2 } from 'lucide';
+import { magneticEditing, rulerHeight, trackEditing } from '@n4/host-kit/timeline';
+import { ArrowUp, BookmarkPlus, createIcons, MessageSquare, Share } from 'lucide';
+import { toast } from 'sonner';
+import { createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { assistantAgentIcons, assistantAgentNames, type AssistantAgent, type AssistantLauncher } from '../assistant/types.ts';
+import type { ViewerMenuAction, ViewerMenuState } from '../main/menu.ts';
 import { createCommentCapture } from './editor-comment-capture.ts';
 import { mountEditorComments } from './editor-comments.ts';
 import { mountMarkerDetails } from './marker-details.tsx';
 import { mountPanelDivider } from './panel-divider.ts';
+import { mountPreviewZoom, type ZoomState } from './preview-zoom.tsx';
+import { mountScopeTabs } from './scope-tabs.tsx';
+import { mountTimelineTimer } from './timeline-timer.tsx';
+import { Toaster } from './ui/sonner.tsx';
 
 declare global {
   interface Window {
@@ -16,6 +24,10 @@ declare global {
     openN4Export(): Promise<void>;
     reportN4ViewerStartup(error?: string): void;
     n4AssistantLauncher: AssistantLauncher;
+    n4ViewerMenu: {
+      update(state: ViewerMenuState): void;
+      subscribe(listener: (action: ViewerMenuAction) => void): () => void;
+    };
   }
 }
 const bridge = window.n4Viewer;
@@ -25,22 +37,15 @@ if (params.get('insetTitleBar') === '1') {
 }
 const play = document.querySelector<HTMLButtonElement>('[data-role=play]')!;
 const playLabel = play.querySelector('span')!;
-const stageName = document.querySelector<HTMLElement>('[data-role=stage-name]')!;
-const reopen = document.querySelector<HTMLButtonElement>('[data-role=reopen]')!;
+const skimName = document.querySelector<HTMLElement>('[data-role=skim-name]')!;
+const scopeTabs = document.querySelector<HTMLElement>('[data-role=scope-tabs]')!;
+const canvasTools = document.querySelector<HTMLElement>('[data-role=canvas-tools]')!;
 const exportButton = document.querySelector<HTMLButtonElement>('[data-role=export]')!;
-const status = document.querySelector<HTMLElement>('[data-role=status-bar] [role=status]')!;
 const title = document.querySelector<HTMLElement>('h1')!;
-const timecode = document.querySelector<HTMLOutputElement>('[data-role=timecode]')!;
 const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview]')!;
 const previewPane = document.querySelector<HTMLElement>('[data-role=preview-pane]')!;
-const zoom = document.querySelector<HTMLSelectElement>('[data-role=zoom]')!;
-const otherZoom = zoom.querySelector<HTMLOptionElement>('option[value=other]')!;
 const hudCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview-hud]')!;
-const editorActions = document.querySelector<HTMLElement>('[data-role=editor-actions]')!;
-const undo = document.querySelector<HTMLButtonElement>('[data-role=undo]')!;
-const redo = document.querySelector<HTMLButtonElement>('[data-role=redo]')!;
-const save = document.querySelector<HTMLButtonElement>('[data-role=save]')!;
-const saveLabel = save.querySelector<HTMLElement>('[data-role=save-label]')!;
+const timelinePanel = document.querySelector<HTMLElement>('[data-role=timeline-panel]')!;
 const timelineRoot = document.querySelector<HTMLElement>('[data-role=timeline-root]')!;
 const mediaRoot = document.querySelector<HTMLElement>('[data-role=media-pane]')!;
 const mediaDivider = document.querySelector<HTMLElement>('[data-role=media-divider]')!;
@@ -50,12 +55,13 @@ const propertiesDivider = document.querySelector<HTMLElement>('[data-role=proper
 const stage = document.querySelector<HTMLElement>('[data-role=viewer-stage]')!;
 const layout = document.body;
 const lengthOf = (property: string) => parseFloat(getComputedStyle(layout).getPropertyValue(property));
+timelinePanel.style.setProperty('--timeline-ruler-height', rulerHeight + 'px');
 // The timeline takes what the picture can spare, and the browser and the inspector what the viewer can spare.
 const dividers = [
   mountPanelDivider(layout, document.querySelector<HTMLElement>('[data-role=timeline-divider]')!, {
-    property: '--timeline-height', pane: timelineRoot, axis: 'height', after: true,
+    property: '--timeline-height', pane: timelinePanel, axis: 'height', after: true,
     min: () => lengthOf('--timeline-min-height'),
-    max: () => Math.max(lengthOf('--timeline-min-height'), timelineRoot.clientHeight + stage.clientHeight - lengthOf('--preview-min-height')),
+    max: () => Math.max(lengthOf('--timeline-min-height'), timelinePanel.clientHeight + stage.clientHeight - lengthOf('--preview-min-height')),
   }),
   mountPanelDivider(layout, mediaDivider, {
     property: '--media-width', pane: mediaRoot, axis: 'width', after: false,
@@ -68,35 +74,20 @@ const dividers = [
     max: () => Math.max(lengthOf('--inspector-min-width'), propertiesRoot.clientWidth + stage.clientWidth - lengthOf('--stage-min-width')),
   }),
 ];
-type StatusMessage = { text: string; level: 'info' | 'warning' | 'error' };
-const STATUS_DURATION_MS = 6000;
-let documentStatus: StatusMessage | undefined;
-let transientStatus: StatusMessage | undefined;
-let statusTimeout: number | undefined;
+const notifications = createRoot(document.querySelector<HTMLElement>('#viewer-notifications')!);
+const toastOffset = { top: 56, right: 12 };
+notifications.render(createElement(Toaster, {
+  position: 'top-right', offset: toastOffset, mobileOffset: toastOffset, duration: 6000, closeButton: true,
+}));
 window.addEventListener('pagehide', () => {
   for (const dispose of dividers) dispose();
-  window.clearTimeout(statusTimeout);
+  notifications.unmount();
 }, { once: true });
 
-function renderStatus() {
-  const current = transientStatus ?? documentStatus;
-  const text = current?.text ?? '';
-  if (status.textContent !== text) status.textContent = text;
-  if (status.title !== text) status.title = text;
-  if (status.dataset.level !== current?.level) {
-    if (current) status.dataset.level = current.level;
-    else delete status.dataset.level;
-  }
+function report(message: string, level: 'success' | 'warning' | 'error') {
+  toast[level](message, { id: level + ':' + message });
 }
-function report(text: string, level: StatusMessage['level'] = 'info') {
-  transientStatus = { text, level };
-  renderStatus();
-  window.clearTimeout(statusTimeout);
-  statusTimeout = window.setTimeout(() => {
-    transientStatus = undefined;
-    renderStatus();
-  }, STATUS_DURATION_MS);
-}
+
 function messageOf(error: unknown) {
   return error instanceof Error ? error.message : String(error);
 }
@@ -104,37 +95,40 @@ function diagnostic(error: unknown) {
   report(messageOf(error), 'error');
 }
 
-let skimmed = false;
 async function mount() {
-  createIcons({ icons: { ArrowUp, MessageSquare, Pause, Play, Redo2, RotateCw, Save, Share, Undo2 }, attrs: { 'aria-hidden': 'true' } });
   let refreshing = false;
   let editorState: EditorState | undefined;
+  let mounted = false;
+  let zoomState: ZoomState | undefined;
+  let previewZoom: ReturnType<typeof mountPreviewZoom> | undefined;
+  let menuState: ViewerMenuState | undefined;
+  let documentProblem: string | undefined;
   function updateEditorControls() {
-    editorActions.hidden = !editorState;
     previewCanvas.toggleAttribute('data-editable', !!editorState);
-    undo.disabled = refreshing || !editorState?.canUndo || editorState.conflict;
-    redo.disabled = refreshing || !editorState?.canRedo || editorState.conflict;
-    // A session that writes as it goes has nothing to save by hand. The button says
-    // so, and is pressed only to try a write again that did not happen.
-    const auto = !!editorState?.autosave;
-    const failed = auto && !!editorState?.unsaved;
-    save.dataset.saving = !auto ? 'manual' : failed ? 'unsaved' : 'saved';
-    saveLabel.textContent = !auto ? 'Save' : failed ? 'Not saved' : 'Saved';
-    save.title = !auto ? 'Save project' : failed ? editorState!.unsaved! : 'Every edit is saved as it is made';
-    save.disabled = refreshing || !editorState?.dirty || editorState.conflict || (auto && !failed);
-    if (editorState?.conflict) {
-      documentStatus = { text: 'The project changed on disk while you had unsaved edits.', level: 'error' };
-    } else if (editorState?.unsaved) {
-      documentStatus = { text: 'Could not save the project. ' + editorState.unsaved, level: 'error' };
-    } else {
-      documentStatus = undefined;
+    const edit = mounted && !refreshing && !!editorState && !editorState.conflict && !editorState.textEdit;
+    const next = {
+      undo: edit && !!editorState?.canUndo,
+      redo: edit && !!editorState?.canRedo,
+      save: edit && !!editorState?.dirty && (!editorState.autosave || !!editorState.unsaved),
+      reopen: mounted && !refreshing,
+    };
+    if (!menuState || next.undo !== menuState.undo || next.redo !== menuState.redo ||
+        next.save !== menuState.save || next.reopen !== menuState.reopen) {
+      menuState = next;
+      window.n4ViewerMenu.update(next);
     }
-    renderStatus();
+    const problem = editorState?.conflict
+      ? 'The project changed on disk while you had unsaved edits.'
+      : editorState?.unsaved && 'Could not save the project. ' + editorState.unsaved;
+    if (problem !== documentProblem) {
+      documentProblem = problem;
+      if (problem) toast.error(problem, { id: 'document-problem', duration: Infinity });
+      else toast.dismiss('document-problem');
+    }
   }
   function setRefreshing(active: boolean) {
     refreshing = active;
     play.disabled = active;
-    reopen.disabled = active;
     exportButton.disabled = active;
     updateEditorControls();
   }
@@ -142,10 +136,10 @@ async function mount() {
     preview: previewCanvas,
     hud: hudCanvas,
     timeline: timelineRoot,
+    timelineGutterWidth: lengthOf('--side-panel-width'),
     mountMarkerDetails,
     frame: Number(params.get('frame')) || 0,
     editing: params.get('editing') === 'tracks' ? trackEditing : magneticEditing,
-    onPicture(frame, _running, doc) { timecode.textContent = formatElapsedTime(frame, doc.snapshot.fps); },
     onTransformPreviewTiming: params.has('measureTransformPreview') ? timing => {
       previewCanvas.dispatchEvent(new CustomEvent('n4.transformTiming', { detail: timing }));
     } : undefined,
@@ -159,32 +153,46 @@ async function mount() {
       editorState = state;
       updateEditorControls();
     },
-    onZoom({ level, fitted }) {
-      // A level reached by a pinch is not in the list. Show it without offering it.
-      const listed = [...zoom.options].find(option => Number(option.value) === level);
-      otherZoom.textContent = Math.round(level * 100) + '%';
-      zoom.value = fitted ? 'fit' : listed ? listed.value : 'other';
-      zoom.dataset.level = String(level);
+    onZoom(state) {
+      zoomState = state;
+      previewZoom?.show(state);
     },
     onRefresh(doc) {
       title.textContent = doc.snapshot.name;
-      if (!skimmed) stageName.textContent = doc.snapshot.name;
     },
     onEditorFeedback: feedback => report(feedback.message, 'warning'),
     // An edit dropped because the film changed outside under it is told, and is no failure.
     onNotice: text => report(text, 'warning'),
     onError: diagnostic,
   });
-  title.textContent = stageName.textContent = viewer.document.snapshot.name;
+  title.textContent = viewer.document.snapshot.name;
+  const disposeTabs = mountScopeTabs(scopeTabs, previewPane, viewer.timeline, () => viewer.document.snapshot);
+  window.addEventListener('pagehide', disposeTabs, { once: true });
+  const transport = timelinePanel.querySelector<HTMLElement>('[data-role=transport]')!;
+  const actions = timelineRoot.querySelector<HTMLElement>('.n4-timeline-actions');
+  const timer = transport.querySelector<HTMLElement>('[data-role=timeline-timer]')!;
+
+  // The kit owns marker creation and its in-flight guard. Move its action into the host toolbar.
+  const addMarker = actions?.querySelector<HTMLButtonElement>('[data-role=add-marker]');
+  if (addMarker && !addMarker.hidden) {
+    const icon = document.createElement('i');
+    icon.dataset.lucide = 'bookmark-plus';
+    addMarker.className = 'ui-button';
+    addMarker.dataset.size = 'icon';
+    addMarker.setAttribute('aria-keyshortcuts', 'M');
+    addMarker.replaceChildren(icon);
+    canvasTools.append(addMarker);
+  }
+  actions?.classList.add('viewer-timeline-actions');
+  const disposeTimer = mountTimelineTimer(timer, viewer.timeline, viewer.seek, text => report(text, 'warning'), actions ?? undefined);
+  window.addEventListener('pagehide', disposeTimer, { once: true });
+  createIcons({ icons: { ArrowUp, BookmarkPlus, MessageSquare, Share }, attrs: { 'aria-hidden': 'true' } });
+  mounted = true;
   setRefreshing(refreshing);
   play.onclick = () => { if (viewer.playing) viewer.pause(); else void viewer.play(); };
-  zoom.disabled = false;
-  zoom.onchange = () => {
-    if (zoom.value === 'fit') viewer.zoom.fit();
-    else if (zoom.value !== 'other') viewer.zoom.to(Number(zoom.value));
-    // Leave the keyboard with the film, so Space still plays.
-    zoom.blur();
-  };
+  previewZoom = mountPreviewZoom(propertiesRoot.querySelector<HTMLElement>('[data-role=preview-zoom]')!, viewer.zoom);
+  if (zoomState) previewZoom.show(zoomState);
+  window.addEventListener('pagehide', previewZoom.dispose, { once: true });
   let mediaPane: ReturnType<typeof mountMediaPane> | undefined;
   if (viewer.media) {
     // The kit lists what the film can place and decides what a drag means. This only gives it room.
@@ -194,18 +202,19 @@ async function mount() {
     const named: MediaSource = Object.assign(Object.create(source) as MediaSource, {
       show(item: MediaItem | null, picture: MediaPicture | null) {
         source.show?.(item, picture);
-        skimmed = !!(item && picture);
-        stageName.textContent = skimmed ? item!.name : viewer.document.snapshot.name;
+        skimName.textContent = item && picture ? item.name : '';
+        skimName.hidden = !skimName.textContent;
       },
     });
     const media = mountMediaPane(mediaRoot, named, diagnostic);
     mediaPane = media;
     window.addEventListener('pagehide', () => media.dispose(), { once: true });
   }
+  propertiesRoot.hidden = propertiesDivider.hidden = false;
   if (viewer.properties) {
     // The kit lists what the selected layer has and draws a field for each. This only gives it room.
-    propertiesRoot.hidden = propertiesDivider.hidden = false;
-    const properties = mountPropertiesPane(propertiesRoot, viewer.properties, diagnostic);
+    const content = propertiesRoot.querySelector<HTMLElement>('[data-role=properties-content]')!;
+    const properties = mountPropertiesPane(content, viewer.properties, diagnostic);
     window.addEventListener('pagehide', () => properties.dispose(), { once: true });
   }
   if (viewer.editor) {
@@ -232,22 +241,40 @@ async function mount() {
       });
       window.addEventListener('pagehide', dispose, { once: true });
     }
-    undo.onclick = () => { void viewer.editor!.undo().catch(diagnostic); };
-    redo.onclick = () => { void viewer.editor!.redo().catch(diagnostic); };
-    save.onclick = () => { void viewer.editor!.save().then(() => report('Saved'), diagnostic); };
   }
-  document.addEventListener('keydown', event => {
-    // Canvas text keeps its own undo until it is committed as one document edit.
-    if (viewer.editor && !event.defaultPrevented && !event.isComposing && !editorState?.textEdit &&
-        (event.metaKey || event.ctrlKey) && !event.repeat) {
-      const key = event.key.toLowerCase();
-      const action = key === 's' ? save : key === 'y' || (key === 'z' && event.shiftKey) ? redo : key === 'z' ? undo : undefined;
-      if (action) {
-        event.preventDefault();
-        action.click();
-        return;
-      }
+  function runMenuAction(action: ViewerMenuAction) {
+    if (!menuState?.[action]) return;
+    if (action === 'reopen') {
+      void viewer.reopen().catch(diagnostic);
+    } else if (viewer.editor) {
+      const result = viewer.editor[action]();
+      if (action === 'save') void result.then(() => report('Saved', 'success'), diagnostic);
+      else void result.catch(diagnostic);
     }
+  }
+  const unsubscribeMenu = window.n4ViewerMenu.subscribe(runMenuAction);
+  window.addEventListener('pagehide', unsubscribeMenu, { once: true });
+  document.addEventListener('keydown', event => {
+    // Canvas text handles its own history before the document sees the event.
+    if (event.defaultPrevented || event.isComposing || event.altKey ||
+        !(event.metaKey || event.ctrlKey) || event.repeat) return;
+    const action = event.code === 'KeyS' && !event.shiftKey ? 'save' :
+      event.code === 'KeyR' && !event.shiftKey ? 'reopen' :
+      typesText(event.target) ? undefined :
+      event.code === 'KeyZ' ? (event.shiftKey ? 'redo' : 'undo') :
+      event.code === 'KeyY' && !event.shiftKey ? 'redo' : undefined;
+    if (action) {
+      event.preventDefault();
+      runMenuAction(action);
+    }
+  });
+  document.addEventListener('keydown', event => {
+    if (!addMarker || addMarker.hidden || event.defaultPrevented || event.isComposing || event.code !== 'KeyM' ||
+        event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || editorState?.textEdit || typesText(event.target) ||
+        !(event.target instanceof Element) || timelineRoot.contains(event.target) ||
+        event.target.closest('[role=dialog], [data-editor-comment-ui]')) return;
+    event.preventDefault();
+    if (!event.repeat) addMarker.click();
   });
   // Shift+1 and Shift+Z fit the picture. Shift+0 shows it at true size.
   window.addEventListener('keydown', event => {
@@ -257,8 +284,7 @@ async function mount() {
     else return;
     event.preventDefault();
   });
-  // Space plays and pauses wherever the focus is, except where it types a space.
-  // A focused button would otherwise take it as a click.
+  // Space controls playback except in text fields and controls that use it for activation.
   function typesText(target: EventTarget | null) {
     if (!(target instanceof HTMLElement)) return false;
     if (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
@@ -267,15 +293,37 @@ async function mount() {
   }
   function transportKey(event: KeyboardEvent) {
     if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey || typesText(event.target) ||
-        event.target === assistantButton || (event.target instanceof Element && event.target.closest('[data-editor-comment-ui]'))) return;
+        event.target === assistantButton || (event.target instanceof Element && event.target.closest('[data-editor-comment-ui], [data-role=canvas-tools], [data-role=timeline-timer], [role=dialog], [role=tab], #viewer-notifications'))) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.type === 'keydown' && !event.repeat) play.click();
   }
+  // Chromium can switch pointer focus to :focus-visible when a playback shortcut is pressed.
+  // Keep the focus itself for timeline stepping and canvas nudges.
+  let pointerTarget: Node | undefined;
+  let pointerFocus: HTMLElement | undefined;
+  function updatePointerFocus() {
+    const focused = document.activeElement;
+    const next = focused instanceof HTMLElement && pointerTarget && focused.contains(pointerTarget) &&
+      !focused.matches('input, textarea, select') && !focused.isContentEditable ? focused : undefined;
+    if (next === pointerFocus) return;
+    pointerFocus?.removeAttribute('data-viewer-pointer-focus');
+    pointerFocus = next;
+    pointerFocus?.setAttribute('data-viewer-pointer-focus', '');
+  }
+  window.addEventListener('pointerdown', event => {
+    pointerTarget = event.target instanceof Node ? event.target : undefined;
+    updatePointerFocus();
+  }, { capture: true });
+  window.addEventListener('focusin', updatePointerFocus, { capture: true });
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Tab') return;
+    pointerTarget = undefined;
+    updatePointerFocus();
+  }, { capture: true });
   window.addEventListener('keydown', transportKey, { capture: true });
   window.addEventListener('keyup', transportKey, { capture: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) viewer.pause(); });
-  reopen.onclick = () => { void viewer.reopen().catch(diagnostic); };
   exportButton.onclick = async () => {
     viewer.pause();
     try { await window.openN4Export(); } catch (error) { diagnostic(error); }
@@ -284,8 +332,7 @@ async function mount() {
   window.reportN4ViewerStartup();
 }
 void mount().catch(error => {
-  transientStatus = undefined;
-  documentStatus = { text: messageOf(error), level: 'error' };
-  renderStatus();
-  window.reportN4ViewerStartup(documentStatus.text);
+  const message = messageOf(error);
+  toast.error(message, { duration: Infinity });
+  window.reportN4ViewerStartup(message);
 });

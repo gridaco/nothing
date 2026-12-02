@@ -5,6 +5,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Export Video</title>
+  <script src="system-appearance.js"></script>
   <link rel="stylesheet" href="inter.css">
   <link rel="stylesheet" href="viewer.css">
 </head>
@@ -39,7 +40,7 @@
     </dl>
     <div class="min-h-0 flex-1 space-y-2 overflow-auto">
       <div id="export-meter" class="flex items-center gap-3" hidden>
-        <progress data-role="export-progress" aria-label="Export progress" class="h-1.5 min-w-0 flex-1 accent-(--app-accent)" hidden></progress>
+        <div id="export-progress" class="min-w-0 flex-1"></div>
         <span data-role="export-percent" aria-hidden="true" class="w-9 shrink-0 text-right text-xs text-muted-foreground tabular-nums"></span>
       </div>
       <p role="status" class="wrap-anywhere text-xs leading-4 text-muted-foreground data-[level=error]:text-(--app-warning) data-[level=success]:text-(--app-success)"></p>

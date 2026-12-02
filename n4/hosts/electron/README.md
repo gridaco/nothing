@@ -20,8 +20,8 @@ If the version check fails with `ENOEXEC` while switching pnpm versions on macOS
 
 | Task | Controls |
 | --- | --- |
-| Review a cut | Drag the ruler or playhead to scrub. Hover across the paused timeline to skim. Space plays from the skimmed or parked frame. Double-click a placement to enter its timeline and press Escape to return. |
-| Inspect the picture | Choose Fit or 100% from the zoom menu. Pinch or use Command/Control-wheel to zoom around the pointer. Wheel or middle-drag to pan. Shift+1 or Shift+Z fits the pane and Shift+0 shows one screen pixel per picture pixel. |
+| Review a cut | Drag the ruler or playhead to scrub. Hover across the paused timeline to skim. Pinch over the timeline to zoom. Space plays from the skimmed or parked frame. Enter a time in the timer to jump to it, or open Timeline properties to use frames, view the active duration, or find a marker. Double-click a composition to open its preview tab. Switch tabs to change the editing scope, or press Escape to return to the parent timeline. |
+| Inspect the picture | Choose Fit or 100% from the Inspector zoom menu. Pinch or use Command/Control-wheel to zoom around the pointer. Wheel or middle-drag to pan. Shift+1 or Shift+Z fits the pane and Shift+0 shows one screen pixel per picture pixel. |
 | Browse media | Skim a browser entry to preview its source. Drop an entry on the timeline to place it. |
 | Export | Click **Export**, choose a new filename, and follow progress or cancel in the export window. The sidecar exports the accepted revision to H.264/AAC MP4. |
 
@@ -35,14 +35,14 @@ cp -R examples/route-card "$trial/film"
 just editor "$trial/film" --frame=24
 ```
 
-Click inside the rounded map plate near its upper-left edge. Its outline identifies the selected artwork. Change its width in the inspector, then try **Undo** and **Redo**. The save indicator reports the write result and lets you retry a failed save or resolve a file conflict.
+Click inside the rounded map plate near its upper-left edge. Its outline identifies the selected artwork. Change its width in the inspector, then try **Edit → Undo** and **Edit → Redo**. Notifications report save failures and file conflicts. Use **File → Save** to retry a failed save.
 
 | Edit | Gesture |
 | --- | --- |
 | Select artwork | Click a shape in the picture to inspect the authored scene element. |
 | Change a value | Use the inspector for supported geometry and opacity fields. Edit other paint, animation and text properties in the `.nothing` source. |
 | Move or trim a clip | Drag an overlay or sound along its lane. Drag a Video 1 shot to reorder it. Drag a shared cut to roll it. A shot edge ripples by default. Option/Alt trims it in place. |
-| Mark a cue or a range | Click **+ Marker** or press M to mark the playhead. If the playhead is over the selected clip, the marker goes on that clip. Otherwise it goes on the ruler. Double-click to add a note or edit its timing. Drag to move it, Option/Alt-drag a point to give it a range, or drag the range's right edge to resize it. Click to jump to a marker. Double-click a projected cue to open its timeline. |
+| Mark a cue or a range | Click **Add Marker** in the floating toolbar or press M to mark the playhead. If the playhead is over the selected clip, the marker goes on that clip. Otherwise it goes on the ruler. Double-click to add a note or edit its timing. Drag to move it, Option/Alt-drag a point to give it a range, or drag the range's right edge to resize it. Click to jump to a marker. Double-click a projected cue to open its timeline. |
 | Insert or remove | A media drop on Video 1 inserts at the nearest cut. Option overwrites. Delete closes up a selected shot and Shift-Delete leaves a gap. Start with `--editing=tracks` to default to overwrite, in-place trim and gap deletion. |
 
 Editing a shared scene updates both uses of the route. Trimming one placement edits only that timeline row. [Editor contract](../../spec/editor-session.md) · [NCF editor gaps](../../wg/todos/ncf.md)
@@ -51,7 +51,7 @@ Editing a shared scene updates both uses of the route. Trimming one placement ed
 
 In the scratch film, change the arrow's upper paint in `route.nothing` from `#F9DE6680` to `#F5B8FF80` in another editor and save. Compare the first and second uses at frames 24 and 76. A malformed edit reports a diagnostic and the previous accepted revision stays available.
 
-Run `just watch-project /path/to/film 24` in another terminal for the same events as JSON. Use **Reload** to retry a candidate. [Host protocol](../../spec/host-protocol.md#live-project-reload)
+Run `just watch-project /path/to/film 24` in another terminal for the same events as JSON. Use **File → Reload Project from Disk** to retry a candidate. [Host protocol](../../spec/host-protocol.md#live-project-reload)
 
 ## Try the Assistant
 
@@ -90,7 +90,9 @@ The comment composer shares a host overlay with the point marker or dashed regio
 
 From `n4/`, `just host-build` builds the native sidecar and bundles main, preload and renderer. For UI edits, run `pnpm run watch` and, in another terminal, `pnpm start examples/route-card`. Reload the window after renderer changes and relaunch Electron after main or preload changes.
 
-The viewer and Export windows share the [Mira theme](src/renderer/mira.css) from shadcn preset `b1D0dv73`. Use its `ui-button` and `ui-native-select` classes with native HTML controls. The Electron build bundles Inter Variable and its license with the window assets. The editor kit receives its palette through the host stylesheet.
+The Electron package uses [shadcn/ui](https://ui.shadcn.com/docs) with Base UI Mira Neutral. Its `components.json` points to the generated components and global stylesheet. From `n4/`, add components with `pnpm --filter n4-viewer-harness exec shadcn add <component>`. Keep app wiring outside `src/renderer/ui`.
+
+The viewer and welcome stylesheets import `src/styles/globals.css`. Electron loads Inter Variable from its packaged font stylesheet and follows macOS or the system appearance by setting the generated theme's `dark` class. Static HTML controls use the shared Mira classes. The editor kit receives its palette through the host stylesheet.
 
 The build copies the pinned Codex ACP entry point and bundles the pinned Claude ACP entry point into `dist/assistant-adapters` with their notices. The macOS packager includes this directory. For adapter development, `N4_CODEX_ACP` and `N4_CLAUDE_ACP` accept an absolute path to an alternate executable.
 

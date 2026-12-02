@@ -8,12 +8,18 @@
     "@agentclientprotocol/sdk": "2.12.0",
     "@assistant-ui/react": "0.15.38",
     "@assistant-ui/react-markdown": "0.14.26",
+    "@base-ui/react": "1.9.0",
     "@n4/host-kit": "workspace:*",
-    "@radix-ui/react-dialog": "1.3.1",
+    "class-variance-authority": "0.7.1",
+    "cn": "0.5.2",
     "lucide": "1.80.0",
+    "lucide-react": "1.84.0",
+    "next-themes": "0.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "remark-gfm": "4.0.1"
+    "remark-gfm": "4.0.1",
+    "sonner": "2.0.8",
+    "tw-animate-css": "1.4.0"
   },
   "devDependencies": {
     "@agentclientprotocol/claude-agent-acp": "0.113.0",
@@ -22,6 +28,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "electron": "catalog:",
+    "shadcn": "4.23.1",
     "tailwindcss": "4.3.5"
   }
 }

@@ -1,5 +1,6 @@
-@import "tailwindcss" source(none);
+@import "../styles/globals.css";
 @import "../renderer/mira.css";
+@source ".";
 
 @layer base {
   :root {

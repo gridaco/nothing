@@ -1,5 +1,5 @@
 // Run with pnpm exec electron hosts/electron/test/electron-ncf.cjs.
-const { app } = require('electron');
+const { app, Menu } = require('electron');
 const assert = require('node:assert/strict');
 const { mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
@@ -79,6 +79,11 @@ async function verify(win) {
     throw Error(message);
   }
   await waitFor(() => js(`${preview}?.dataset.frame === '0'`), 'NCF preview did not arrive');
+  const undo = async () => {
+    const item = Menu.getApplicationMenu().getMenuItemById('undo');
+    await waitFor(() => item.enabled, 'Undo should be enabled in the Edit menu');
+    item.click({}, win, wc);
+  };
   const point = await js(`(() => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
     return { x: Math.round(box.left + 70 * box.width / canvas.width),
@@ -102,7 +107,7 @@ async function verify(win) {
     const details = await js(`window.n4Viewer.editor({op:'getState'}).then(reply => ({
       result: reply.result,
       field: ${width}?.value,
-      status: document.querySelector('[role=status]')?.textContent,
+      status: document.querySelector('#viewer-notifications')?.textContent,
     }))`);
     throw Error(`${error.message}\n${JSON.stringify(details)}\n${readFileSync(artwork, 'utf8')}`);
   });
@@ -146,7 +151,7 @@ async function verify(win) {
   const moved = readFileSync(artwork, 'utf8');
   assert.match(moved, /host:label='Badge'/);
   assert.equal(readFileSync(master, 'utf8'), index);
-  await js(`document.querySelector('[data-role=undo]').click()`);
+  await undo();
   await waitFor(() => readFileSync(artwork, 'utf8') === edited, 'Undo did not restore the pre-drag NCF source');
 
   // Exercise a real grip over several native replies. The first response can
@@ -258,13 +263,15 @@ async function verify(win) {
   assert.equal(readFileSync(artwork, 'utf8').replace(/ (?:translate|scale)-[xy]=(['"])[^'"]*\1/g, ''), edited,
     'Resize altered bytes outside the NCF pose');
   assert.equal(readFileSync(master, 'utf8'), index);
-  await js(`document.querySelector('[data-role=undo]').click()`);
+  await undo();
   await waitFor(() => readFileSync(artwork, 'utf8') === edited, 'One undo did not restore the pre-resize source');
   await waitFor(() => js(`Number(${preview}.dataset.revision) === ${beforeResize.revision + 2}`),
     'The pre-resize picture did not return');
   assert.deepEqual(await sampleColors(172), [white, white], 'Undo left enlarged pixels');
 
-  await js("document.querySelector('[data-timeline-action=fit]').click()");
+  await js(`${timeline}.dispatchEvent(new WheelEvent('wheel', {
+    bubbles: true, cancelable: true, ctrlKey: true, deltaY: 640,
+  }))`);
   await waitFor(() => js(`${timeline}.dataset.thumbnailsReady === 'true'`),
     'The timeline did not settle before the trim');
   const plot = await js(`${timeline}.getBoundingClientRect().toJSON()`);
@@ -291,7 +298,7 @@ async function verify(win) {
   await waitFor(() => readFileSync(master, 'utf8') === index.replace('[36,60)', '[36,56)'),
     'The harness did not save the second occurrence trim');
   assert.equal(readFileSync(artwork, 'utf8'), edited);
-  await js(`document.querySelector('[data-role=undo]').click()`);
+  await undo();
   await waitFor(() => readFileSync(master, 'utf8') === index, 'Undo did not restore the trim');
   assert.equal(readFileSync(artwork, 'utf8'), edited);
   await waitFor(() => js(`${timeline}.dataset.thumbnailsReady === 'true'`), 'Filmstrips did not settle after undo');

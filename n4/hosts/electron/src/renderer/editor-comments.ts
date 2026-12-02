@@ -1,3 +1,4 @@
+import { mountCanvasToolSwitch } from './canvas-tool-switch.tsx';
 import type { MediaItem } from '@n4/host-kit/types';
 import { editorCommentLabel, maxEditorCommentLength, type AssistantLauncher, type EditorComment } from '../assistant/types.ts';
 import { mountCommentOverlay } from './editor-comment-overlay.ts';
@@ -31,6 +32,7 @@ const containsPoint = (box: DOMRect, [x, y]: Point) => x >= box.left && x < box.
 export function mountEditorComments<Anchor extends { bounds: DOMRect }>(options: CommentOptions<Anchor>) {
   const { preview, timeline, media, assistant } = options;
   const get = <T extends HTMLElement>(role: string) => document.querySelector<T>(`[data-role=${role}]`)!;
+  const toolbar = get('canvas-tools');
   const action = get<HTMLButtonElement>('editor-comment-action');
   const menu = action.parentElement!;
   const abort = new AbortController();
@@ -168,8 +170,12 @@ export function mountEditorComments<Anchor extends { bounds: DOMRect }>(options:
   function setTool(enabled: boolean) {
     releaseGesture();
     tool = enabled;
+    toolSwitch.show(enabled);
     for (const pane of Object.values(panes)) pane.toggleAttribute('data-comment-tool', enabled);
   }
+
+  const toolSwitch = mountCanvasToolSwitch(get('canvas-tool-switch'), setTool);
+  toolbar.hidden = false;
 
   document.addEventListener('contextmenu', event => {
     if (event.defaultPrevented || sending || options.editingText() || options.typesText(event.target)) return;
@@ -348,7 +354,13 @@ export function mountEditorComments<Anchor extends { bounds: DOMRect }>(options:
     }
   }, { signal });
 
-  return () => { abort.abort(); setTool(false); };
+  return () => {
+    abort.abort();
+    releaseGesture();
+    for (const pane of Object.values(panes)) pane.removeAttribute('data-comment-tool');
+    toolSwitch.dispose();
+    toolbar.hidden = true;
+  };
 }
 
 function messageOf(error: unknown) {

@@ -214,7 +214,7 @@ async function run(win) {
   } catch (error) {
     const status = await js(`(async () => ({
       canvas: { ...${preview}.dataset }, focused: document.hasFocus(),
-      status: document.querySelector('[role=status]')?.textContent,
+      status: document.querySelector('#viewer-notifications')?.textContent,
       inputs: window.transformTrace?.inputs.slice(-4),
       pictures: window.transformTrace?.pictures.slice(-4),
       state: await window.n4Viewer.editor({op:'getState'}).then(reply => reply.result, () => undefined)

@@ -75,7 +75,7 @@ async function verify(win) {
     throw Error(description + '\n' + JSON.stringify({
       state: await state(),
       focus: await js('document.activeElement?.dataset.role'),
-      status: await js("document.querySelector('[role=status]')?.textContent"),
+      status: await js("document.querySelector('#viewer-notifications')?.textContent"),
     }));
   }
 
@@ -141,6 +141,13 @@ async function verify(win) {
   assert.notEqual(tentative, accepted);
   assert.equal(bytes(), original, 'Typed copy reached disk before commit');
 
+  key('Z', [meta]);
+  await inspect(current => current.revision === before && current.textEdit?.text === initialCopy,
+    'Undo should stay in the active canvas text edit');
+  key('Z', [meta, 'shift']);
+  await inspect(current => current.revision === before && current.textEdit?.text === 'A & B',
+    'Redo should stay in the active canvas text edit');
+
   key('Return', [meta]);
   const committed = await inspect(current => !current.textEdit && current.revision === before + 1 && !current.dirty,
     'Command-Enter did not commit one revision');
@@ -150,7 +157,7 @@ async function verify(win) {
     !${preview}.dataset.previewSequence`), 'The committed picture did not replace the draft');
   assert.equal(await picture(), tentative, 'The accepted picture changed on release');
 
-  await js(`${role('undo')}.click()`);
+  key('Z', [meta]);
   const undone = await inspect(current => current.revision === committed.revision + 1 && !current.dirty,
     'One undo did not restore the original scene');
   await wait(() => bytes() === original, 'Undo did not restore the exact source bytes');

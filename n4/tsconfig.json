@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
+    "paths": { "@/*": ["./hosts/electron/src/*"] },
     "allowImportingTsExtensions": true,
     "lib": [
       "ES2024",

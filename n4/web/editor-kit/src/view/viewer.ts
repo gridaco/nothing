@@ -67,6 +67,8 @@ export interface ViewerOptions {
   /** A canvas that covers the same pane. The outline is drawn on it in screen pixels. */
   hud?: HTMLCanvasElement;
   timeline: HTMLElement;
+  /** Fixed track-label column width in CSS pixels. */
+  timelineGutterWidth?: number;
   mountMarkerDetails?: MountMarkerDetails;
   frame?: number;
   onPicture?: (frame: number, playing: boolean, document: ViewerDocument) => void;
@@ -303,6 +305,7 @@ function mountDocument(
           .catch(options.onError).then(showKeys);
       },
     },
+    options.timelineGutterWidth,
   );
   const preview = mountPreview(options.preview, bridge, doc, {
     picture(frame, running, revision) {

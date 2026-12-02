@@ -118,8 +118,12 @@ try {
   const second = sidecars()[0];
   process.kill(second, 'SIGKILL');
   await until(()=>sidecars().length === 0);
-  await evaluate("document.querySelector('[data-role=reopen]').click()");
-  await until(async () => sidecars().length === 1 && await evaluate(shown + " && Number(document.querySelector('[data-role=preview]').dataset.revision) > 0"));
+  // A stopped sidecar needs a new viewer session. Reload the whole window, as View → Force Reload does.
+  await cdp('Page.reload', { ignoreCache: true });
+  await until(async () => {
+    try { return sidecars().length === 1 && await evaluate(shown); }
+    catch { return false; }
+  });
   const finalPid = sidecars()[0];
   await cdp('Target.closeTarget',{targetId:page.targetId});
   await exited;

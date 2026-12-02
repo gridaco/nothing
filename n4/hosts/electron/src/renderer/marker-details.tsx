@@ -1,8 +1,10 @@
 import type { MarkerDetails, MountMarkerDetails } from '@n4/host-kit/viewer';
 import { useRef, useState, type FormEvent } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Button } from './ui/button.tsx';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTitle } from './ui/dialog.tsx';
-import { Input, Textarea } from './ui/fields.tsx';
+import { Input } from './ui/input.tsx';
+import { Textarea } from './ui/textarea.tsx';
 
 function MarkerDialog({details, opener}: {details: MarkerDetails; opener: HTMLElement | null}) {
   const [open, setOpen] = useState(true);
@@ -35,23 +37,16 @@ function MarkerDialog({details, opener}: {details: MarkerDetails; opener: HTMLEl
       <DialogContent
         data-role="marker-details"
         aria-describedby={undefined}
-        onOpenAutoFocus={event => {
-          event.preventDefault();
-          note.current?.focus();
-          note.current?.select();
-        }}
-        onCloseAutoFocus={event => {
-          if (!opener?.isConnected) return;
-          event.preventDefault();
-          opener.focus({preventScroll: true});
-        }}
+        className="max-h-[calc(100dvh-2rem)] overflow-auto"
+        initialFocus={note}
+        finalFocus={() => opener?.isConnected ? opener : undefined}
         onKeyDown={event => event.stopPropagation()}
       >
         <DialogTitle>Edit marker</DialogTitle>
         <form className="grid gap-3" onSubmit={submit}>
           <label className="grid gap-1 text-xs font-medium">
             Note
-            <Textarea ref={note} name="label" rows={2} placeholder="Add a note…" defaultValue={details.label} />
+            <Textarea onFocus={event => event.currentTarget.select()} ref={note} name="label" rows={2} placeholder="Add a note…" defaultValue={details.label} />
           </label>
           <details className="rounded-md border border-border px-2 py-1.5">
             <summary className="cursor-pointer text-xs font-medium">
@@ -65,8 +60,8 @@ function MarkerDialog({details, opener}: {details: MarkerDetails; opener: HTMLEl
           </details>
           {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
           <DialogFooter>
-            <DialogClose asChild><button type="button" className="ui-button" data-variant="outline">Cancel</button></DialogClose>
-            <button type="submit" className="ui-button" data-variant="default" disabled={saving}>Save</button>
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <Button type="submit" disabled={saving}>Save</Button>
           </DialogFooter>
         </form>
       </DialogContent>

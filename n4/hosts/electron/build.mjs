@@ -14,6 +14,7 @@ const tailwind = resolve(dirname(tailwindPackage), require(tailwindPackage).bin.
 await mkdir(out, { recursive: true });
 
 const bundles = [
+  ['styles/system-appearance.ts', 'system-appearance.js', 'browser', 'iife'],
   ['main/index.ts', 'main.cjs', 'node', 'cjs'],
   ['preload/index.ts', 'preload.cjs', 'node', 'cjs'],
   ['renderer/index.ts', 'renderer.js', 'browser', 'esm'],
@@ -45,6 +46,7 @@ await Promise.all([
     assetNames: 'fonts/[name]-[hash]',
   }),
   copyFile(require.resolve('@fontsource-variable/inter/LICENSE'), `${out}/inter-OFL.txt`),
+  copyFile(resolve(dirname(require.resolve('sonner')), '../LICENSE.md'), `${out}/sonner-LICENSE.md`),
   copyFile(`${src}/assistant/elements/LICENSE`, `${out}/assistant-ui-elements-LICENSE.txt`),
   cp(`${src}/assistant/agent-icons`, `${out}/agent-icons`, { recursive: true }),
   copyFile(`${src}/renderer/index.html`, `${out}/index.html`),
