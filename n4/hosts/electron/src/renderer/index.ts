@@ -142,26 +142,31 @@ async function mount() {
   const session = await Editor.open(bridge);
   showDocument(session.document);
   const unsubscribeDocument = session.subscribe(showDocument);
-  window.addEventListener('pagehide', () => {
+  const unsubscribeState = session.subscribeState(() => {
+    const active = session.state.playing;
+    if (play.dataset.playing === String(active)) return;
+    playLabel.textContent = active ? 'Pause' : 'Play';
+    play.dataset.playing = String(active);
+    play.title = active ? 'Pause (Space)' : 'Play (Space)';
+  });
+  const closeSession = () => {
     unsubscribeDocument();
-    void session.close().catch(() => {});
-  }, { once: true });
-  const viewer = await session.mountViewer({
+    unsubscribeState();
+    return session.close().catch(() => {});
+  };
+  window.addEventListener('pagehide', () => { void closeSession(); }, { once: true });
+  async function closeOnMountError(error: unknown): Promise<never> {
+    await closeSession();
+    throw error;
+  }
+  const preview = await session.mountPreview({
     preview: previewCanvas,
     hud: hudCanvas,
-    timeline: timelineRoot,
-    timelineGutterWidth: lengthOf('--side-panel-width'),
-    mountMarkerDetails,
     frame: Number(params.get('frame')) || 0,
     editing: params.get('editing') === 'tracks' ? trackEditing : magneticEditing,
     onTransformPreviewTiming: params.has('measureTransformPreview') ? timing => {
       previewCanvas.dispatchEvent(new CustomEvent('n4.transformTiming', { detail: timing }));
     } : undefined,
-    onPlayback(active) {
-      playLabel.textContent = active ? 'Pause' : 'Play';
-      play.dataset.playing = String(active);
-      play.title = active ? 'Pause (Space)' : 'Play (Space)';
-    },
     onRefreshing: setRefreshing,
     onEditorState(state) {
       editorState = state;
@@ -175,11 +180,13 @@ async function mount() {
     // An edit dropped because the film changed outside under it is told, and is no failure.
     onNotice: text => report(text, 'warning'),
     onError: diagnostic,
-  }).catch(async error => {
-    await session.close().catch(() => {});
-    throw error;
-  });
-  const disposeTabs = mountScopeTabs(scopeTabs, previewPane, viewer.timeline, () => viewer.document.snapshot);
+  }).catch(closeOnMountError);
+  const timeline = await session.mountTimeline({
+    timeline: timelineRoot,
+    timelineGutterWidth: lengthOf('--side-panel-width'),
+    mountMarkerDetails,
+  }).catch(closeOnMountError);
+  const disposeTabs = mountScopeTabs(scopeTabs, previewPane, timeline, () => session.document.snapshot);
   window.addEventListener('pagehide', disposeTabs, { once: true });
   const transport = timelinePanel.querySelector<HTMLElement>('[data-role=transport]')!;
   const actions = timelineRoot.querySelector<HTMLElement>('.n4-timeline-actions');
@@ -197,21 +204,27 @@ async function mount() {
     canvasTools.append(addMarker);
   }
   actions?.classList.add('viewer-timeline-actions');
-  const disposeTimer = mountTimelineTimer(timer, viewer.timeline, viewer.seek, text => report(text, 'warning'), actions ?? undefined);
-  window.addEventListener('pagehide', disposeTimer, { once: true });
+  const disposeTimer = mountTimelineTimer(timer, timeline, frame => session.seek(frame), text => report(text, 'warning'), actions ?? undefined);
+  window.addEventListener('pagehide', () => {
+    disposeTimer();
+    addMarker?.remove();
+  }, { once: true });
   createIcons({ icons: { ArrowUp, BookmarkPlus, MessageSquare, Share, TriangleAlert }, attrs: { 'aria-hidden': 'true' } });
   mounted = true;
   setRefreshing(refreshing);
-  play.onclick = () => { if (viewer.playing) viewer.pause(); else void viewer.play(); };
-  previewZoom = mountPreviewZoom(propertiesRoot.querySelector<HTMLElement>('[data-role=preview-zoom]')!, viewer.zoom);
+  play.onclick = () => {
+    if (session.state.playing) session.pause();
+    else void session.play().catch(diagnostic);
+  };
+  previewZoom = mountPreviewZoom(propertiesRoot.querySelector<HTMLElement>('[data-role=preview-zoom]')!, preview.zoom);
   if (zoomState) previewZoom.show(zoomState);
   window.addEventListener('pagehide', previewZoom.dispose, { once: true });
   let mediaPane: ReturnType<typeof mountMediaPane> | undefined;
-  if (viewer.media) {
+  if (preview.media) {
     // The kit lists what the film can place and decides what a drag means. This only gives it room.
     mediaRoot.hidden = mediaDivider.hidden = false;
     // The viewer names what it shows: the film, or the entry being skimmed.
-    const source = viewer.media;
+    const source = preview.media;
     const named: MediaSource = Object.assign(Object.create(source) as MediaSource, {
       show(item: MediaItem | null, picture: MediaPicture | null) {
         source.show?.(item, picture);
@@ -224,13 +237,13 @@ async function mount() {
     window.addEventListener('pagehide', () => media.dispose(), { once: true });
   }
   propertiesRoot.hidden = propertiesDivider.hidden = false;
-  if (viewer.properties) {
+  if (preview.properties) {
     // The kit lists what the selected layer has and draws a field for each. This only gives it room.
     const content = propertiesRoot.querySelector<HTMLElement>('[data-role=properties-content]')!;
-    const properties = mountPropertiesPane(content, viewer.properties, diagnostic);
+    const properties = mountPropertiesPane(content, preview.properties, diagnostic);
     window.addEventListener('pagehide', () => properties.dispose(), { once: true });
   }
-  if (viewer.editor) {
+  if (session.document.editable) {
     const launcher = window.n4AssistantLauncher;
     const icon = assistantButton.querySelector('img')!;
     const showAgent = (agent: AssistantAgent) => {
@@ -243,12 +256,12 @@ async function mount() {
     void launcher.preferredAgent().then(showAgent).catch(diagnostic);
     assistantButton.hidden = false;
     assistantButton.onclick = () => { void launcher.open().catch(diagnostic); };
-    if (viewer.inspect) {
+    if (preview.inspect) {
       const dispose = mountEditorComments({
-        ...createCommentCapture(viewer.inspect, viewer.timeline),
+        ...createCommentCapture(preview.inspect, timeline),
         preview: previewPane, picture: previewCanvas, timeline: timelineRoot, media: mediaRoot, assistant: launcher,
         mediaContext: at => mediaPane?.itemAt(at),
-        preparePreview() { if (viewer.playing) viewer.pause(); },
+        preparePreview() { if (session.state.playing) session.pause(); },
         editingText: () => !!editorState?.textEdit, typesText,
         notice: text => report(text, 'warning'),
       });
@@ -258,9 +271,9 @@ async function mount() {
   function runMenuAction(action: ViewerMenuAction) {
     if (!menuState?.[action]) return;
     if (action === 'reopen') {
-      void viewer.reopen().catch(diagnostic);
-    } else if (viewer.editor) {
-      const result = viewer.editor[action]();
+      void preview.reopen().catch(diagnostic);
+    } else {
+      const result = session[action]();
       if (action === 'save') void result.then(() => report('Saved', 'success'), diagnostic);
       else void result.catch(diagnostic);
     }
@@ -292,8 +305,8 @@ async function mount() {
   // Shift+1 and Shift+Z fit the picture. Shift+0 shows it at true size.
   window.addEventListener('keydown', event => {
     if (!event.shiftKey || event.metaKey || event.ctrlKey || event.altKey || event.repeat || typesText(event.target)) return;
-    if (event.code === 'Digit1' || event.code === 'KeyZ') viewer.zoom.fit();
-    else if (event.code === 'Digit0') viewer.zoom.to(1);
+    if (event.code === 'Digit1' || event.code === 'KeyZ') preview.zoom.fit();
+    else if (event.code === 'Digit0') preview.zoom.to(1);
     else return;
     event.preventDefault();
   });
@@ -337,9 +350,9 @@ async function mount() {
   }, { capture: true });
   window.addEventListener('keydown', transportKey, { capture: true });
   window.addEventListener('keyup', transportKey, { capture: true });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) viewer.pause(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) session.pause(); });
   exportButton.onclick = async () => {
-    viewer.pause();
+    session.pause();
     try { await window.openN4Export(); } catch (error) { diagnostic(error); }
   };
   window.reportN4ViewerStartup();

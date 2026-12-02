@@ -29,34 +29,59 @@ import '@n4/host-kit/timeline.css';
 
 const editor = await Editor.open(window.film);
 showDocument(editor.document);
-const unsubscribe = editor.subscribe(showDocument);
-const viewer = await editor.mountViewer({
-  preview: previewCanvas, hud: overlayCanvas, timeline: timelineContainer,
-  frame: 42, onError: showDiagnostic,
+const unsubscribeDocument = editor.subscribe(showDocument);
+const preview = await editor.mountPreview({
+  preview: previewCanvas, hud: overlayCanvas, frame: 42, onError: showDiagnostic,
 });
-viewer.seek(76);
+await editor.mountTimeline({ timeline: timelineContainer });
+showControls(editor.state);
+const unsubscribeState = editor.subscribeState(showControls);
+editor.seek(76);
 
-// Replacing the UI keeps the project, history and parked frame.
-await editor.unmountViewer();
-// Later, when the host closes the document:
-unsubscribe();
+// The preview and session stay active without a timeline.
+await editor.unmountTimeline();
+preview.zoom.fit();
+await editor.mountTimeline({ timeline: timelineContainer });
+
+// When the host closes the document:
+unsubscribeState();
+unsubscribeDocument();
 await editor.close();
 ```
 
 Use one Editor per project grant. Opening an Editor inspects the film without a
-canvas or a timeline. Subscriptions report accepted documents. File-change hints
-received without a mounted view are reconciled on the next mount. A remount
-uses the parked frame unless it supplies an explicit frame. Await unmount before
-reusing its surfaces. Closing an Editor also releases a worker when its bridge
-supports close. The Main binding still owns admission and is responsible for
-revoking the grant on navigation or window close. The existing standalone
-`mountViewer(bridge, options)` API continues to dispose only its view.
+canvas or a timeline. `subscribe` reports accepted document revisions. File
+changes received without a mounted preview are reconciled on the next mount.
+The Main binding owns admission and revokes the grant on navigation or window
+close. Closing an Editor releases its worker when its bridge supports close.
 
-Size and position the preview canvas's parent and set `overflow: hidden`. The optional HUD canvas covers the same pane. Give the timeline container a height. Use `viewer.zoom.fit()`, `viewer.zoom.to(1)`, `viewer.play()` and `viewer.pause()` for the surrounding controls. Await `editor.unmountViewer()` before reusing the view's surfaces and `disposeBinding()` when replacing the project grant. [Parent integration test](test/parent-consumer.mjs) · [Harness renderer](../../hosts/electron/src/renderer/index.ts)
+Read `editor.state` and call session commands after mounting a preview.
+`subscribeState` reports changes to the playhead, playback, and undo/redo
+availability, including history changes within a single document revision.
+`seek(frame)` schedules the exact picture and `pause()` stops playback at the
+parked frame. `play()` resolves when that playback ends or is interrupted.
+`undo()`, `redo()`, and `save()` await the shared edit queue and reject for
+read-only films. These commands use the preview even while the timeline is absent.
+
+Size and position the preview canvas's parent and set `overflow: hidden`.
+The optional HUD canvas covers the same pane. Give the timeline container a
+height. Mount one timeline at a time. Await `unmountTimeline()` before
+replacing its container or mounting again. An unfinished timeline drag
+cancels, a scrub parks the last requested frame, and a released edit settles
+normally. Playback and accepted changes continue to update the session while
+the timeline is absent. The replacement timeline reads the current session
+state when it attaches.
+
+Use `editor.mountViewer(options)` to mount both surfaces together.
+`editor.unmountViewer()` disposes both surfaces while keeping the session and
+its parked frame. A new preview uses that frame unless it supplies one.
+The standalone `mountViewer(bridge, options)` API disposes its own surfaces.
+Call `disposeBinding()` when replacing the project grant.
+[Parent integration test](test/parent-consumer.mjs) · [Harness renderer](../../hosts/electron/src/renderer/index.ts)
 
 To offer export, pass a `chooseExportPath` save-dialog callback to `bindViewer`. Main can then call `startExport(revision)`, `exportStatus()` and `cancelExport()` on the returned binding. [Export window](../../hosts/electron/src/main/export-window.ts)
 
-Editable viewers expose `viewer.inspect` for read-only document state, a snapshot of the accepted preview and its coordinate mapping, and preview or timeline hit testing. A host can retain the preview snapshot across a gesture and use `isCurrent()` to check its document revision later. The media pane's `itemAt()` reports the item and source frame shown at a client position. The Electron host uses these reads to assemble its own comment attachments. [Electron capture](../../hosts/electron/src/renderer/editor-comment-capture.ts)
+Editable previews expose `preview.inspect` for read-only document state, a snapshot of the accepted preview and its coordinate mapping, and preview or timeline hit testing. A host can retain the preview snapshot across a gesture and use `isCurrent()` to check its document revision later. The media pane's `itemAt()` reports the item and source frame shown at a client position. The Electron host uses these reads to assemble its own comment attachments. [Electron capture](../../hosts/electron/src/renderer/editor-comment-capture.ts)
 
 ## Timeline gestures
 

@@ -110,11 +110,11 @@ function mountNativeMarkerDetails(root: HTMLElement, signal: AbortSignal) {
     save.disabled = true;
     try {
       await request.save({label: label.value, start: start.value, end: end.value});
-      dialog.close();
+      if (!signal.aborted) dialog.close();
     } catch (reason) {
-      error.textContent = reason instanceof Error ? reason.message : String(reason);
+      if (!signal.aborted) error.textContent = reason instanceof Error ? reason.message : String(reason);
     } finally {
-      save.disabled = false;
+      if (!signal.aborted) save.disabled = false;
     }
   }, {signal});
   return (details: MarkerDetails) => {
@@ -175,6 +175,13 @@ export function mountMarkers(
   } | undefined;
 
   const showDetails = mountDetails(root, signal);
+  signal.addEventListener('abort', () => {
+    // A host may have moved the marker action into its own toolbar.
+    add.remove();
+    if (held?.button.element.hasPointerCapture(held.pointer))
+      held.button.element.releasePointerCapture(held.pointer);
+    finish();
+  }, { once: true });
   function open(marker: TimelineMarker) {
     if (!controller.canEditMarkers) return;
     if (marker.projected) {
@@ -188,6 +195,7 @@ export function mountMarkers(
       start: showTime(at),
       end,
       async save(fields) {
+        if (signal.aborted) return;
         const current = controller.markers.find(candidate => !candidate.projected &&
           candidate.file === marker.file && candidate.id === marker.id);
         if (!current || !sameNote(current, marker)) {
@@ -209,10 +217,10 @@ export function mountMarkers(
     try {
       await controller.addMarkerAtPlayhead();
     } catch (reason) {
-      onError(reason);
+      if (!signal.aborted) onError(reason);
     } finally {
       adding = false;
-      add.removeAttribute('aria-busy');
+      if (!signal.aborted) add.removeAttribute('aria-busy');
     }
   }
 
@@ -290,7 +298,7 @@ export function mountMarkers(
         : original.kind === 'point'
           ? {kind: 'point', at: shift(original.at)}
           : {kind: 'range', start: shift(original.start), end: shift(original.end)};
-      void controller.setMarker(marker, span, marker.label ?? undefined)?.catch(onError);
+      void controller.setMarker(marker, span, marker.label ?? undefined)?.catch(reason => { if (!signal.aborted) onError(reason); });
     } catch (reason) {
       onError(reason);
     }
@@ -342,11 +350,11 @@ export function mountMarkers(
           element.append(caption, edge);
           button = {element, marker, caption, range: view.scope, row: top, ignoreClick: false, clicks: 0};
           const entry = button;
-          element.addEventListener('pointerdown', event => begin(event, entry));
-          element.addEventListener('pointermove', move);
-          element.addEventListener('pointerup', event => finish(event, true));
-          element.addEventListener('pointercancel', event => finish(event));
-          element.addEventListener('lostpointercapture', event => finish(event));
+          element.addEventListener('pointerdown', event => begin(event, entry), { signal });
+          element.addEventListener('pointermove', move, { signal });
+          element.addEventListener('pointerup', event => finish(event, true), { signal });
+          element.addEventListener('pointercancel', event => finish(event), { signal });
+          element.addEventListener('lostpointercapture', event => finish(event), { signal });
           element.addEventListener('click', event => {
             if (entry.ignoreClick && event.detail !== 0) {
               entry.ignoreClick = false;
@@ -354,20 +362,20 @@ export function mountMarkers(
             }
             entry.clicks = event.detail === 1 ? 1 : event.detail === 2 && entry.clicks === 1 ? 2 : 0;
             controller.selectMarker(entry.marker);
-          });
+          }, { signal });
           element.addEventListener('dblclick', event => {
             if (entry.clicks === 2 || event.detail === 0) open(entry.marker);
-          });
+          }, { signal });
           element.addEventListener('keydown', event => {
             if (event.key !== 'F2' && event.key !== 'Enter') return;
             event.preventDefault();
             open(entry.marker);
-          });
+          }, { signal });
           element.addEventListener('contextmenu', event => {
             event.preventDefault();
             event.stopPropagation();
             open(entry.marker);
-          });
+          }, { signal });
           buttons.set(key, button);
           overlay.append(element);
         }

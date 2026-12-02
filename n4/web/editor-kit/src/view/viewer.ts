@@ -1,10 +1,10 @@
-// Browser entry for a parent that wants both N4 surfaces in its own layout.
+// Browser entry for a parent mounting N4 editor surfaces in its own layout.
 import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, MediaDrop, MediaItem, MediaPicture, Picture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Hit, type Placement } from '../timeline/index.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
-import { mountTimeline, type OwnSlide } from './timeline.ts';
+import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
 import type { MountMarkerDetails } from './timeline-markers.ts';
 export type { MarkerDetails, MountMarkerDetails } from './timeline-markers.ts';
 import { mountEditorHud } from './editor-hud.ts';
@@ -57,7 +57,7 @@ export interface TransformPreviewTiming {
   canvasSubmitMs: number;
 }
 
-export interface ViewerOptions {
+export interface PreviewOptions {
   /**
    * The canvas that shows the film. The viewer places it inside its parent
    * element, which is the pane the picture is zoomed and panned in. The pane
@@ -66,10 +66,6 @@ export interface ViewerOptions {
   preview: HTMLCanvasElement;
   /** A canvas that covers the same pane. The outline is drawn on it in screen pixels. */
   hud?: HTMLCanvasElement;
-  timeline: HTMLElement;
-  /** Fixed track-label column width in CSS pixels. */
-  timelineGutterWidth?: number;
-  mountMarkerDetails?: MountMarkerDetails;
   frame?: number;
   onPicture?: (frame: number, playing: boolean, document: ViewerDocument) => void;
   onPlayback?: (playing: boolean) => void;
@@ -89,6 +85,22 @@ export interface ViewerOptions {
   /** Something a person should be told that is no failure. Without this it goes to `onError`. */
   onNotice?: (text: string) => void;
   onError: PreviewEvents['error'];
+}
+
+export interface TimelineOptions {
+  timeline: HTMLElement;
+  /** Fixed track-label column width in CSS pixels. */
+  timelineGutterWidth?: number;
+  mountMarkerDetails?: MountMarkerDetails;
+}
+
+export interface ViewerOptions extends PreviewOptions, TimelineOptions {}
+
+export interface EditorCommandState {
+  readonly frame: number;
+  readonly playing: boolean;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
 }
 
 export async function mountViewer(bridge: ViewerBridge, options: ViewerOptions) {
@@ -130,6 +142,7 @@ export class Editor {
   private closing?: Promise<void>;
   private unsubscribe?: () => void;
   private readonly listeners = new Set<(document: ViewerDocument) => void>();
+  private readonly stateListeners = new Set<(state: EditorCommandState) => void>();
 
   private constructor(bridge: ViewerBridge) {
     this.bridge = bridge;
@@ -159,6 +172,41 @@ export class Editor {
     return () => { this.listeners.delete(listener); };
   }
 
+  /** Current playhead and command availability. Read after mounting a preview. */
+  get state(): EditorCommandState { return this.requireMounted().readState(); }
+
+  /** Observe changes to command state, including changes without a document revision. */
+  subscribeState(listener: (state: EditorCommandState) => void) {
+    this.requireOpen();
+    this.stateListeners.add(listener);
+    return () => { this.stateListeners.delete(listener); };
+  }
+
+  /** Set the playhead and schedule an exact picture for the mounted preview. */
+  seek(frame: number) { this.requireMounted().viewer.seek(frame); }
+
+  /** Play on the current preview. Resolves when playback ends or is interrupted. */
+  async play() { await this.requireMounted().viewer.play(); }
+
+  /** Stop playback and park the playhead. */
+  pause() { this.requireMounted().viewer.pause(); }
+
+  async undo() { await this.requireEditable().undo(); }
+  async redo() { await this.requireEditable().redo(); }
+  async save() { await this.requireEditable().save(); }
+
+  private requireMounted() {
+    this.requireOpen();
+    if (!this.attached) throw new Error('Editor has no mounted preview');
+    return this.attached;
+  }
+
+  private requireEditable() {
+    const actions = this.requireMounted().viewer.editor;
+    if (!actions) throw new Error('Editor document is read-only');
+    return actions;
+  }
+
   private accept(document: ViewerDocument) {
     const previous = this.accepted;
     if (document.sessionId === previous.sessionId && document.revision <= previous.revision) return;
@@ -183,8 +231,26 @@ export class Editor {
     }, () => {});
   }
 
-  /** Mount the existing preview and timeline; a prior view must have been detached. */
-  mountViewer(options: ViewerOptions) {
+  /** Mount the existing preview and timeline; a prior preview must have been detached. */
+  async mountViewer(options: ViewerOptions) { return (await this.attach(options)).viewer; }
+
+  /** Mount N4's preview. The timeline may be mounted separately. */
+  async mountPreview(options: PreviewOptions) { return (await this.attach(options)).preview; }
+
+  /** Attach N4's timeline to the mounted preview's session. Only one timeline may be attached. */
+  mountTimeline(options: TimelineOptions) {
+    return this.enqueue(() => this.requireMounted().attachTimeline(options));
+  }
+
+  /** Remove the timeline and settle its pending edits. Playback on the preview can continue. */
+  unmountTimeline() {
+    return this.enqueue(async () => {
+      this.requireOpen();
+      await this.attached?.detachTimeline();
+    });
+  }
+
+  private attach(options: PreviewOptions & Partial<TimelineOptions>) {
     return this.enqueue(async () => {
       this.requireOpen();
       if (this.attached) throw new Error('Editor already has a mounted viewer');
@@ -198,7 +264,10 @@ export class Editor {
           this.accept(document);
           options.onRefresh?.(document, change);
         },
-      }, this.accepted, state);
+      }, this.accepted, state, undefined, state => {
+        if (this.attached === mounted && !this.closing)
+          for (const listener of this.stateListeners) listener(state);
+      });
       if (this.closing) {
         await mounted.dispose();
         this.requireOpen();
@@ -206,7 +275,7 @@ export class Editor {
       this.attached = mounted;
       mounted.viewer.dispose = () => { void this.enqueue(() => this.detach(mounted)).catch(options.onError); };
       if (this.inputVersion !== this.reconciledVersion) this.reconcile(mounted);
-      return mounted.viewer;
+      return mounted;
     });
   }
 
@@ -238,6 +307,7 @@ export class Editor {
         this.unsubscribe?.();
       } finally {
         this.listeners.clear();
+        this.stateListeners.clear();
         const detached = this.detach();
         // Release the connection while draining the view and any pending mount.
         // The native close deadline can then interrupt requests waiting on the worker.
@@ -272,15 +342,25 @@ function mayReplacePreview(request: ViewerEditorCommand, state: EditorState) {
 let viewportPointerSequence = 0;
 
 function mountDocument(
-  bridge: ViewerBridge, options: ViewerOptions, initial: ViewerDocument,
+  bridge: ViewerBridge, options: PreviewOptions & Partial<TimelineOptions>, initial: ViewerDocument,
   startingEditor?: EditorState, unsubscribe?: () => void,
+  onCommandState?: (state: EditorCommandState) => void,
 ) {
   let doc = initial;
   let pictureRevision = initial.revision;
   let editor = startingEditor;
   let publishedEditor: EditorState | undefined;
   let playing = false;
+  let seeking = false;
+  let refreshing = false;
   let disposed = false;
+  type TimelineAttachment = {
+    element: HTMLElement;
+    view: ReturnType<typeof mountTimelineView>;
+    abort: AbortController;
+  };
+  let attachment: TimelineAttachment | undefined;
+  let bindTimelineDrop: ((attachment: TimelineAttachment) => void) | undefined;
   let editing = false;
   let deferredSeek: number | undefined;
   let displayedFrame: number | undefined;
@@ -443,8 +523,28 @@ function mountDocument(
           .catch(options.onError).then(showKeys);
       },
     },
-    options.timelineGutterWidth,
   );
+  function readState(): EditorCommandState {
+    return { frame: timeline.cursor, playing, canUndo: editor?.canUndo ?? false, canRedo: editor?.canRedo ?? false };
+  }
+  let publishedState: EditorCommandState | undefined;
+  let publishing = false;
+  function publishState() {
+    if (!onCommandState || publishing || disposed) return;
+    // Installing a native result can change both the controller and history.
+    publishing = true;
+    queueMicrotask(() => {
+      publishing = false;
+      if (disposed) return;
+      const state = readState();
+      if (publishedState?.frame === state.frame && publishedState.playing === state.playing &&
+          publishedState.canUndo === state.canUndo && publishedState.canRedo === state.canRedo) return;
+      publishedState = Object.freeze(state);
+      onCommandState(publishedState);
+    });
+  }
+  if (onCommandState)
+    abort.signal.addEventListener('abort', timeline.subscribe(publishState), { once: true });
   const preview = mountPreview(options.preview, bridge, doc, {
     picture(frame, running, revision) {
       displayedFrame = frame;
@@ -458,14 +558,16 @@ function mountDocument(
     playback(active, startFrame) {
       playing = active;
       if (active) publishPropertyPreview(undefined);
-      if (!disposed) view.setPlaying(active);
+      attachment?.view.setPlaying(active);
       if (startFrame !== undefined) timeline.setPlaybackFrame(startFrame);
+      publishState();
       timeline.setSkimmingEnabled(!active && !reload.busy && !editing && !editor?.textEdit);
       refreshHud();
       options.onPlayback?.(active);
     },
     seeking(active) {
-      view.setSeeking(active);
+      seeking = active;
+      attachment?.view.setSeeking(active);
     },
     error(error) {
       // Accepting a reload can supersede a seek from the previous revision.
@@ -484,7 +586,24 @@ function mountDocument(
     },
   });
   timeline.editing = options.editing ?? magneticEditing;
-  const view = mountTimeline(options.timeline, timeline, media(doc), options.onError, options.mountMarkerDetails);
+  function attachTimeline({ timeline: element, timelineGutterWidth, mountMarkerDetails }: TimelineOptions) {
+    if (attachment) throw new Error('Editor already has a mounted timeline');
+    timeline.setGutterWidth(timelineGutterWidth);
+    const view = mountTimelineView(element, timeline, media(doc), options.onError, mountMarkerDetails,
+      { playing, seeking, refreshing });
+    attachment = { element, view, abort: new AbortController() };
+    bindTimelineDrop?.(attachment);
+    return timeline;
+  }
+
+  async function detachTimeline() {
+    const prior = attachment;
+    if (!prior) return;
+    attachment = undefined;
+    prior.abort.abort();
+    const settling = prior.view.dispose();
+    if (!disposed) await Promise.all([settling, editorQueue]);
+  }
 
   let hudSubject: { state: EditorState; key: string | undefined; selected: boolean } | undefined;
   function refreshHud() {
@@ -525,6 +644,7 @@ function mountDocument(
     acceptTextView(state, installed);
     if (!lead.grab) showCursor(state.textEdit ? 'text' : handleCursor(state.handle));
     timeline.setEditorState(state, { keepPlayhead });
+    publishState();
     options.onEditorState?.(state);
     refreshHud();
     // A layer has other values after an edit, and another layer has its own.
@@ -756,7 +876,8 @@ function mountDocument(
     // One busy span covers a whole drag, so controls do not flicker on every step.
     const busy = reload.busy || editing || slide.path !== undefined || lead.grab !== undefined || scrubs > 0;
     if (reload.busy) publishPropertyPreview(undefined);
-    view.setRefreshing(busy);
+    refreshing = busy;
+    attachment?.view.setRefreshing(busy);
     if (busy) preview.pause();
     timeline.setSkimmingEnabled(!busy && !playing && !editor?.textEdit);
     if (!busy && textView) receiveTextPicture(textView);
@@ -770,6 +891,7 @@ function mountDocument(
   }
 
   function requestSeek(frame: number, phase: 'scrub' | 'exact') {
+    if (disposed) return;
     if (editor?.textEdit) {
       deferredSeek = frame;
       if (!finishingText) void finishText(true).catch(options.onError);
@@ -832,7 +954,7 @@ function mountDocument(
     viewport.setPicture(doc.size);
     if (state) acceptState(state, { installed: true, finalValues });
     layout();
-    view.setMedia(media(doc), transition?.timeline, carried, own);
+    attachment?.view.setMedia(media(doc), transition?.timeline, carried, own);
     if (!state && deferredSeek === undefined && timeline.cursor !== parked.frame) deferredSeek = timeline.cursor;
     preview.replace(doc, parked);
     // A reload can follow files that came or went.
@@ -1567,10 +1689,11 @@ function mountDocument(
     pane.append(box);
     signal.addEventListener('abort', () => box.remove(), { once: true });
     // One question to the engine at a time, and only the latest is worth an answer.
-    let shown: string | undefined;
-    let refused: string | undefined;
+    type Landing = { key: string; item: MediaItem; drop: MediaDrop; attachment?: TimelineAttachment };
+    let shown: Landing | undefined;
+    let refused = false;
     let asking = false;
-    let wanted: { key: string; item: MediaItem; drop: MediaDrop } | undefined;
+    let wanted: Landing | undefined;
     type Pointer = { clientX: number; clientY: number };
     function inside(element: HTMLElement, { clientX, clientY }: Pointer) {
       const area = element.getBoundingClientRect();
@@ -1580,10 +1703,13 @@ function mountDocument(
     function aim(item: MediaItem, pointer: Pointer, alternate: boolean) {
       if (reload.busy || editing || slide.path !== undefined || lead.grab) return;
       const model = timeline.editing;
-      const spot = inside(options.timeline, pointer) ? timeline.dropAt(view.point(pointer).x, view.point(pointer).y) : null;
-      if (spot) {
-        const drop = trackDrop(item, spot, alternate ? model.dropAlternate : model.drop);
-        return { drop, ghosts: guessedLanding(item, drop, spot, timeline.insertCut(spot.film), timeline.fps) };
+      if (attachment && inside(attachment.element, pointer)) {
+        const { x, y } = attachment.view.point(pointer);
+        const spot = timeline.dropAt(x, y);
+        if (spot) {
+          const drop = trackDrop(item, spot, alternate ? model.dropAlternate : model.drop);
+          return { drop, attachment, ghosts: guessedLanding(item, drop, spot, timeline.insertCut(spot.film), timeline.fps) };
+        }
       }
       if (!inside(pane, pointer) || displayedFrame === undefined) return;
       // Over the picture it starts at the frame shown, in the scope the timeline shows.
@@ -1594,28 +1720,30 @@ function mountDocument(
       return { drop, picture: pictureBox(item, point, doc.size) };
     }
     function clear() {
-      shown = refused = wanted = undefined;
+      shown = wanted = undefined;
+      refused = false;
       box.hidden = true;
-      view.setGhosts([]);
+      attachment?.view.setGhosts([]);
     }
     async function ask() {
       if (asking || !wanted || !bridge.editor) return;
-      const { key, item, drop } = wanted;
+      const asked = wanted;
+      const { item, drop } = asked;
       wanted = undefined;
       asking = true;
       try {
         const reply = await bridge.editor({op: 'landMedia', revision: doc.revision, ...drop});
-        if (shown !== key) return;
+        if (disposed || shown !== asked) return;
         if ('error' in reply) {
           // A stale revision says nothing about the drop. Anything else says it cannot go there.
           if (reply.error.code !== 'staleRevision') {
-            refused = key;
+            refused = true;
             box.hidden = true;
-            view.setGhosts([]);
+            asked.attachment?.view.setGhosts([]);
           }
-        } else if (drop.track !== undefined) view.setGhosts(landedGhosts(item, reply.result, timeline.scopeZero));
+        } else asked.attachment?.view.setGhosts(landedGhosts(item, reply.result, timeline.scopeZero));
       } catch (error) {
-        options.onError(error);
+        if (!disposed && shown === asked) options.onError(error);
       } finally {
         asking = false;
         void ask();
@@ -1628,23 +1756,23 @@ function mountDocument(
         return false;
       }
       const key = JSON.stringify(aimed.drop);
+      const changed = key !== shown?.key || aimed.attachment !== shown?.attachment;
+      if (changed) refused = false;
       if (aimed.picture) {
         const scale = viewport.scale, [left, top] = viewport.origin;
         box.style.left = left + aimed.picture.left * scale + 'px';
         box.style.top = top + aimed.picture.top * scale + 'px';
         box.style.width = aimed.picture.width * scale + 'px';
         box.style.height = aimed.picture.height * scale + 'px';
-        box.hidden = refused === key;
-        view.setGhosts([]);
+        box.hidden = refused;
+        attachment?.view.setGhosts([]);
       } else box.hidden = true;
-      if (key !== shown) {
-        shown = key;
-        refused = undefined;
-        if (aimed.ghosts) view.setGhosts(aimed.ghosts);
-        wanted = { key, item, drop: aimed.drop };
+      if (changed) {
+        if (aimed.ghosts) aimed.attachment?.view.setGhosts(aimed.ghosts);
+        shown = wanted = { key, item, drop: aimed.drop, attachment: aimed.attachment };
         void ask();
       }
-      return refused !== key;
+      return !refused;
     }
     async function drop(item: MediaItem, pointer: Pointer, alternate: boolean) {
       const aimed = aim(item, pointer, alternate);
@@ -1670,7 +1798,7 @@ function mountDocument(
     // Files dragged in from outside the window. What they are is not known
     // until they are let go, so only that they can be dropped is shown.
     const fromOutside = (event: DragEvent) => event.dataTransfer?.types.includes('Files') === true;
-    for (const zone of [pane, options.timeline]) {
+    function bindDrop(zone: HTMLElement, signal: AbortSignal) {
       zone.addEventListener('dragover', event => {
         if (!fromOutside(event)) return;
         event.preventDefault();
@@ -1682,9 +1810,17 @@ function mountDocument(
         const files = [...event.dataTransfer!.files].map(file => bridge.pathForFile?.(file) ?? '').filter(Boolean);
         const pointer = { clientX: event.clientX, clientY: event.clientY }, alternate = event.altKey;
         // Every file is brought in, and the first is placed where they were let go.
-        void importFiles(files).then(items => items[0] && drop(items[0], pointer, alternate)).catch(options.onError);
+        void importFiles(files).then(items => {
+          if (!signal.aborted && items[0]) return drop(items[0], pointer, alternate);
+        }).catch(error => { if (!signal.aborted) options.onError(error); });
       }, { signal });
     }
+    bindDrop(pane, signal);
+    bindTimelineDrop = mounted => {
+      const { signal } = mounted.abort;
+      bindDrop(mounted.element, signal);
+      signal.addEventListener('abort', () => { if (shown?.attachment === mounted) clear(); }, { once: true });
+    };
     // An entry skimmed in the media pane shows over the film, as a browser
     // clip shows in the viewer. Letting go of it shows the film again.
     const skim = document.createElement('canvas');
@@ -1854,8 +1990,8 @@ function mountDocument(
       },
       timelineAt([clientX, clientY]) {
         const document = acceptedDocument();
-        if (!document || timeline.dragging) return;
-        const { x, y } = view.point({ clientX, clientY });
+        if (!document || !attachment || timeline.dragging) return;
+        const { x, y } = attachment.view.point({ clientX, clientY });
         const hit = timeline.hitTest(x, y);
         if (hit) return { document, hit, frame: timeline.frameAt(x) };
       },
@@ -1877,7 +2013,7 @@ function mountDocument(
     unsubscribe?.();
     const refreshing = reload.dispose();
     const stopping = preview.dispose();
-    view.dispose();
+    const timelineRemoved = detachTimeline();
     const edits = editorQueue.then(async () => {
       await pointer;
       if (!owner) return;
@@ -1893,24 +2029,15 @@ function mountDocument(
         }
       }
     }).catch(() => {});
-    return disposal = Promise.all([edits, refreshing, stopping]).then(() => {});
+    return disposal = Promise.all([edits, refreshing, stopping, timelineRemoved]).then(() => {});
   }
 
+  if (options.timeline) {
+    try { attachTimeline({ ...options, timeline: options.timeline }); }
+    catch (error) { void dispose(); throw error; }
+  }
   seek(options.frame ?? 0);
-  const viewer = {
-    get document() { return doc; },
-    get playing() { return playing; },
-    timeline,
-    seek,
-    async play() {
-      if (editor?.textEdit) await finishText(true).catch(options.onError);
-      if (!reload.busy && !editing && !lead.grab && !editor?.textEdit)
-        await preview.play(timeline.cursor, timeline.skimFrame ?? undefined);
-    },
-    pause() {
-      preview.pause();
-      timeline.clearSkim();
-    },
+  const previewView = {
     reopen: () => reload.refresh(),
     /** Zoom of the preview. A level of one shows the picture at true size. */
     zoom: {
@@ -1926,6 +2053,22 @@ function mountDocument(
     properties: propertySource,
     /** Read accepted edit and view state without changing the film or selection. */
     inspect: editor ? inspectView() : undefined,
+  };
+  const viewer = {
+    ...previewView,
+    get document() { return doc; },
+    get playing() { return playing; },
+    timeline,
+    seek,
+    async play() {
+      if (editor?.textEdit) await finishText(true).catch(options.onError);
+      if (!reload.busy && !editing && !lead.grab && !editor?.textEdit)
+        await preview.play(timeline.cursor, timeline.skimFrame ?? undefined);
+    },
+    pause() {
+      preview.pause();
+      timeline.clearSkim();
+    },
     editor: editor && {
       undo: () => runEditor(revision => ({op: 'undo', revision})),
       /** What Delete does. `alternate` is what Shift-Delete does. */
@@ -1936,5 +2079,6 @@ function mountDocument(
     },
     dispose() { void dispose(); },
   };
-  return { viewer, dispose, externalChange: () => reload.changed() };
+  return { viewer, preview: previewView, readState, attachTimeline, detachTimeline, dispose,
+    externalChange: () => reload.changed() };
 }

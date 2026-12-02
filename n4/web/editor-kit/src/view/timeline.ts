@@ -72,8 +72,11 @@ export function mountTimeline(
   initial: TimelineMedia = {},
   onError: (error: unknown) => void = console.error,
   mountMarkerDetails?: MountMarkerDetails,
+  presentation?: { refreshing: boolean; playing: boolean; seeking: boolean },
 ) {
-  const controls = createTimelineControls(controller);
+  const abort = new AbortController();
+  const { signal } = abort;
+  const controls = createTimelineControls(controller, signal);
   const { root, plot, canvas, handle } = controls;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('The timeline requires a 2D canvas');
@@ -93,13 +96,9 @@ export function mountTimeline(
   let thumbnails = planThumbnails(controller.layout());
   let pending = thumbnails.wanted.values();
   let busy = false;
-  let refreshing = false;
-  let playing = false;
-  let seeking = false;
+  let { refreshing = false, playing = false, seeking = false } = presentation ?? {};
   const bitmaps = new ThumbnailCache<HTMLCanvasElement>(thumbnailCacheLimit);
   const band = mountMarquee(plot);
-  const abort = new AbortController();
-  const signal = abort.signal;
   const markers = mountMarkers(root, plot, controller, signal, onError, mountMarkerDetails);
 
   function invalidate() {
@@ -520,12 +519,13 @@ export function mountTimeline(
       controller.clearSkim();
       if (drag?.target.hasPointerCapture(drag.pointer))
         drag.target.releasePointerCapture(drag.pointer);
-      controller.cancelDrag();
+      const settling = controller.cancelDrag();
       cancelAnimationFrame(raf);
       bitmaps.clear();
       drag = null;
       band.dispose();
       root.remove();
+      return settling;
     },
   };
 }

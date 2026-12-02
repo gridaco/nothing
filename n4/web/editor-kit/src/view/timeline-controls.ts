@@ -41,7 +41,7 @@ function icon(paths: string[]) {
   return svg;
 }
 
-export function createTimelineControls(controller: TimelineController) {
+export function createTimelineControls(controller: TimelineController, signal: AbortSignal) {
   const root = element('div', 'surface');
   const header = element('div', 'header');
   const breadcrumb = element('div', 'breadcrumb');
@@ -67,7 +67,7 @@ export function createTimelineControls(controller: TimelineController) {
   function bindAction(button: HTMLButtonElement, action: TimelineAction) {
     button.type = 'button';
     button.dataset.timelineAction = action;
-    button.onclick = () => controller.navigate(action);
+    button.addEventListener('click', () => controller.navigate(action), { signal });
   }
   bindAction(up, 'up');
   const buttons = new Map<TimelineAction, HTMLButtonElement>();
@@ -137,7 +137,7 @@ export function createTimelineControls(controller: TimelineController) {
     cue.addEventListener('animationend', () => {
       cue.remove();
       if (changeCue === cue) changeCue = undefined;
-    }, { once: true });
+    }, { once: true, signal });
     plot.insertBefore(cue, skimmer);
   }
 
@@ -165,7 +165,7 @@ export function createTimelineControls(controller: TimelineController) {
       if (!toggle) {
         toggle = element('button', 'track-toggle', 'timeline-track-toggle');
         toggle.type = 'button';
-        toggle.onclick = () => controller.toggleTrack(lane.id);
+        toggle.addEventListener('click', () => controller.toggleTrack(lane.id), { signal });
         toggles.set(lane.id, toggle);
         trackControls.append(toggle);
       }
@@ -203,7 +203,7 @@ export function createTimelineControls(controller: TimelineController) {
       if (!button) {
         button = element('button', 'row', 'timeline-row');
         button.type = 'button';
-        button.onclick = () => controller.selectRow(row.id);
+        button.addEventListener('click', () => controller.selectRow(row.id), { signal });
         rows.set(row.id, button);
       }
       // Keep focused buttons in place. Reinsert only when the order changes.

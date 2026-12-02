@@ -325,7 +325,7 @@ export class TimelineController {
   private span: number;
   private width = 800;
   private height = 260;
-  private readonly gutterWidth: number | undefined;
+  private gutterWidth: number | undefined;
   private scroll = 0;
   private rowsHeight = 0;
   private listeners = new Set<() => void>();
@@ -646,6 +646,14 @@ export class TimelineController {
         children.some(child => child.path === id);
       if (!keep) this.selection = null;
     }
+    this.changed();
+  }
+
+  /** Set the fixed track-label width, or return to a width based on the layout. */
+  setGutterWidth(width?: number) {
+    const gutter = Number.isFinite(width) ? width : undefined;
+    if (gutter === this.gutterWidth) return;
+    this.gutterWidth = gutter;
     this.changed();
   }
 
@@ -1444,12 +1452,12 @@ export class TimelineController {
       move.shown = this.slots(move, this.lane(move.current)).starts[move.target];
     }
     const settled = commit ? this.editor!.finishPlacementMove() : this.editor!.cancelPlacementMove();
-    void Promise.resolve(settled).catch(() => {}).then(() => {
+    this.changed();
+    return Promise.resolve(settled).catch(() => {}).then(() => {
       if (this.move !== move) return;
       this.move = undefined;
       this.changed();
     });
-    this.changed();
   }
 
   private clearClipClicks() {
@@ -1478,15 +1486,16 @@ export class TimelineController {
       this.band = undefined;
       this.changed();
     }
-    if (this.pressed) this.endMove(false);
+    const settling = this.pressed ? this.endMove(false) : undefined;
     if (this.keyDrag && !this.keyDrag.sent) {
       this.keyDrag = undefined;
       this.changed();
     }
     if (this.drag) {
       this.drag = false;
-      this.changed(false);
+      this.seek(this.cursor, 'exact');
     }
+    return settling;
   }
 
   pointerUp(x?: number, y?: number, time = performance.now()) {
