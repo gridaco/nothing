@@ -20,6 +20,8 @@ export function exposeViewer(name = 'n4Viewer') {
       return () => { listeners.delete(listener); };
     },
     inspect: () => ipcRenderer.invoke('n4.viewer.inspect'),
+    inspectCurrent: () => ipcRenderer.invoke('n4.viewer.inspectCurrent'),
+    close: () => ipcRenderer.invoke('n4.viewer.close'),
     reopen: frame => ipcRenderer.invoke('n4.viewer.reopen', ...(frame === undefined ? [] : [frame])),
     seek: (f, g, previewOnly) => ipcRenderer.invoke(
       'n4.viewer.seek', f, g, ...(previewOnly === undefined ? [] : [previewOnly]),

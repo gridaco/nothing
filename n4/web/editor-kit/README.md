@@ -24,17 +24,35 @@ exposeViewer('film');
 
 ```ts
 // Renderer
-import { mountViewer } from '@n4/host-kit/viewer';
+import { Editor } from '@n4/host-kit/viewer';
 import '@n4/host-kit/timeline.css';
 
-const viewer = await mountViewer(window.film, {
+const editor = await Editor.open(window.film);
+showDocument(editor.document);
+const unsubscribe = editor.subscribe(showDocument);
+const viewer = await editor.mountViewer({
   preview: previewCanvas, hud: overlayCanvas, timeline: timelineContainer,
   frame: 42, onError: showDiagnostic,
 });
 viewer.seek(76);
+
+// Replacing the UI keeps the project, history and parked frame.
+await editor.unmountViewer();
+// Later, when the host closes the document:
+unsubscribe();
+await editor.close();
 ```
 
-Size and position the preview canvas's parent and set `overflow: hidden`. The optional HUD canvas covers the same pane. Give the timeline container a height. Use `viewer.zoom.fit()`, `viewer.zoom.to(1)`, `viewer.play()` and `viewer.pause()` for the surrounding controls. Call `viewer.dispose()` on unmount and `await disposeBinding()` when replacing the project grant. [Parent integration test](test/parent-consumer.mjs) · [Harness renderer](../../hosts/electron/src/renderer/index.ts)
+Use one Editor per project grant. Opening an Editor inspects the film without a
+canvas or a timeline. Subscriptions report accepted documents. File-change hints
+received without a mounted view are reconciled on the next mount. A remount
+uses the parked frame unless it supplies an explicit frame. Await unmount before
+reusing its surfaces. Closing an Editor also releases a worker when its bridge
+supports close. The Main binding still owns admission and is responsible for
+revoking the grant on navigation or window close. The existing standalone
+`mountViewer(bridge, options)` API continues to dispose only its view.
+
+Size and position the preview canvas's parent and set `overflow: hidden`. The optional HUD canvas covers the same pane. Give the timeline container a height. Use `viewer.zoom.fit()`, `viewer.zoom.to(1)`, `viewer.play()` and `viewer.pause()` for the surrounding controls. Await `editor.unmountViewer()` before reusing the view's surfaces and `disposeBinding()` when replacing the project grant. [Parent integration test](test/parent-consumer.mjs) · [Harness renderer](../../hosts/electron/src/renderer/index.ts)
 
 To offer export, pass a `chooseExportPath` save-dialog callback to `bindViewer`. Main can then call `startExport(revision)`, `exportStatus()` and `cancelExport()` on the returned binding. [Export window](../../hosts/electron/src/main/export-window.ts)
 

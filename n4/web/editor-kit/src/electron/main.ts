@@ -51,7 +51,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     return session;
   }
 
-  const operations = ['inspect', 'seek', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
+  const operations = ['inspect', 'inspectCurrent', 'close', 'seek', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
     contents.ipc.handle('n4.viewer.' + op, async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
@@ -85,6 +85,8 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
         throw new Error('Invalid viewer arguments');
       }
       if (disposal) throw new Error('Viewer document closed');
+      if (op === 'close') return release();
+      if (op === 'inspectCurrent') return activeSession?.inspectCurrent();
       if (!opening) {
         if (op !== 'inspect' && op !== 'reopen') throw new Error('Viewer process stopped. Reopen the project.');
         childLifetime = new AbortController();

@@ -98,19 +98,157 @@ export async function mountViewer(bridge: ViewerBridge, options: ViewerOptions) 
   const unsubscribe = bridge.onProjectChange?.(() => onChange());
   try {
     const initial = await bridge.inspect();
-    let editor: EditorState | undefined;
-    if (initial.editable && bridge.editor) {
-      const response = await bridge.editor({op: 'getState'});
-      if ('error' in response) throw new Error(response.error.message);
-      editor = response.result;
-    }
-    const { viewer, externalChange } = mountDocument(bridge, options, initial, editor, unsubscribe);
+    const state = await readEditorState(bridge, initial);
+    const { viewer, externalChange } = mountDocument(bridge, options, initial, state, unsubscribe);
     onChange = externalChange;
     if (changedWhileOpening) externalChange();
     return viewer;
   } catch (error) {
     unsubscribe?.();
     throw error;
+  }
+}
+
+async function readEditorState(bridge: ViewerBridge, document: ViewerDocument) {
+  if (!document.editable || !bridge.editor) return;
+  const response = await bridge.editor({ op: 'getState' });
+  if ('error' in response) throw new Error(response.error.message);
+  return response.result;
+}
+
+type MountedDocument = ReturnType<typeof mountDocument>;
+
+/** One document on a host-granted connection, with an optional mounted view. */
+export class Editor {
+  private readonly bridge: ViewerBridge;
+  private accepted!: ViewerDocument;
+  private attached?: MountedDocument;
+  private parked?: number;
+  private inputVersion = 0;
+  private reconciledVersion = 0;
+  private tail = Promise.resolve();
+  private closing?: Promise<void>;
+  private unsubscribe?: () => void;
+  private readonly listeners = new Set<(document: ViewerDocument) => void>();
+
+  private constructor(bridge: ViewerBridge) {
+    this.bridge = bridge;
+    this.unsubscribe = bridge.onProjectChange?.(() => {
+      this.inputVersion++;
+      if (this.attached) this.reconcile(this.attached);
+    });
+  }
+
+  static async open(bridge: ViewerBridge) {
+    const editor = new Editor(bridge);
+    try {
+      editor.accepted = await bridge.inspect();
+      return editor;
+    } catch (error) {
+      editor.unsubscribe?.();
+      throw error;
+    }
+  }
+
+  get document() { return this.accepted; }
+
+  /** Observe subsequent accepted documents. Read document for the current value. */
+  subscribe(listener: (document: ViewerDocument) => void) {
+    this.requireOpen();
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  private accept(document: ViewerDocument) {
+    const previous = this.accepted;
+    if (document.sessionId === previous.sessionId && document.revision <= previous.revision) return;
+    this.accepted = document;
+    for (const listener of this.listeners) listener(document);
+  }
+
+  private requireOpen() {
+    if (this.closing) throw new Error('Editor is closed');
+  }
+
+  private enqueue<T>(run: () => T | Promise<T>) {
+    const next = this.tail.then(run);
+    this.tail = next.then(() => {}, () => {});
+    return next;
+  }
+
+  private reconcile(mounted: MountedDocument) {
+    const version = this.inputVersion;
+    void mounted.externalChange()?.then(() => {
+      if (this.attached === mounted) this.reconciledVersion = Math.max(this.reconciledVersion, version);
+    }, () => {});
+  }
+
+  /** Mount the existing preview and timeline; a prior view must have been detached. */
+  mountViewer(options: ViewerOptions) {
+    return this.enqueue(async () => {
+      this.requireOpen();
+      if (this.attached) throw new Error('Editor already has a mounted viewer');
+
+      const state = await readEditorState(this.bridge, this.accepted);
+      this.requireOpen();
+      const mounted = mountDocument(this.bridge, {
+        ...options,
+        frame: options.frame ?? this.parked ?? state?.frame,
+        onRefresh: (document, change) => {
+          this.accept(document);
+          options.onRefresh?.(document, change);
+        },
+      }, this.accepted, state);
+      if (this.closing) {
+        await mounted.dispose();
+        this.requireOpen();
+      }
+      this.attached = mounted;
+      mounted.viewer.dispose = () => { void this.enqueue(() => this.detach(mounted)).catch(options.onError); };
+      if (this.inputVersion !== this.reconciledVersion) this.reconcile(mounted);
+      return mounted.viewer;
+    });
+  }
+
+  private async detach(mounted = this.attached) {
+    if (!mounted || mounted !== this.attached) return;
+    this.parked = mounted.viewer.timeline.cursor;
+    this.attached = undefined;
+    await mounted.dispose();
+    // A command issued before detachment can have committed in the worker.
+    // Checking for that commit must not reopen a stopped Electron session.
+    if (!this.closing) {
+      const document = await (this.bridge.inspectCurrent ? this.bridge.inspectCurrent() : this.bridge.inspect());
+      if (document && !this.closing) this.accept(document);
+    }
+  }
+
+  /** Detach the view and settle its outstanding edits before another mount. */
+  unmountViewer(): Promise<void> {
+    return this.enqueue(() => this.detach());
+  }
+
+  /** Release the view, document subscription and, when supported, the connection. */
+  close(): Promise<void> {
+    if (this.closing) return this.closing;
+    const completion = Promise.withResolvers<void>();
+    this.closing = completion.promise;
+    const finish = async () => {
+      try {
+        this.unsubscribe?.();
+      } finally {
+        this.listeners.clear();
+        const detached = this.detach();
+        // Release the connection while draining the view and any pending mount.
+        // The native close deadline can then interrupt requests waiting on the worker.
+        const released = Promise.resolve().then(() => this.bridge.close?.());
+        const settled = await Promise.allSettled([this.tail, detached, released]);
+        const failure = settled.find(result => result.status === 'rejected');
+        if (failure) throw failure.reason;
+      }
+    };
+    void finish().then(completion.resolve, completion.reject);
+    return completion.promise;
   }
 }
 
@@ -195,7 +333,7 @@ function mountDocument(
   const lead: { grab?: TransformState; base?: Matrix; estimate?: Matrix } = {};
   let acceptViewportState: ((state: EditorState, installed: boolean) => void) | undefined;
   let refreshPointer: (() => void) | undefined;
-  let disposePointer: (() => void) | undefined;
+  let disposePointer: (() => Promise<void> | undefined) | undefined;
   const hud = editor && options.hud && bridge.hud ? mountEditorHud(options.hud, bridge, options.onError) : undefined;
   const abort = new AbortController();
   const surface = options.preview;
@@ -1365,7 +1503,7 @@ function mountDocument(
       if (!held || !bridge.editor) return;
       close(held, false);
       // A request already handed off can settle after this presenter is disposed.
-      void editorQueue.then(async () => {
+      return editorQueue.then(async () => {
         const current = await bridge.editor!({ op: 'getState' });
         if ('result' in current && current.result.sessionId === held.session &&
             current.result.viewportGesture?.pointer === held.pointer) {
@@ -1724,6 +1862,40 @@ function mountDocument(
     };
   }
 
+  let disposal: Promise<void> | undefined;
+  function dispose() {
+    if (disposal) return disposal;
+    disposed = true;
+    const owner = editor;
+    const moving = slide.path !== undefined;
+    const scrubbing = scrubs > 0;
+    const pointer = disposePointer?.();
+    clearTextPointer?.();
+    textEdit?.dispose();
+    abort.abort();
+    hud?.dispose();
+    unsubscribe?.();
+    const refreshing = reload.dispose();
+    const stopping = preview.dispose();
+    view.dispose();
+    const edits = editorQueue.then(async () => {
+      await pointer;
+      if (!owner) return;
+      if (owner.textEdit) await discardTextEdit(owner);
+      if ((moving || scrubbing) && bridge.editor) {
+        const current = await bridge.editor({ op: 'getState' });
+        if ('result' in current && current.result.sessionId === owner.sessionId) {
+          const state = current.result;
+          if (moving && state.placementMove)
+            await bridge.editor({ op: 'cancelPlacementMove', revision: state.revision });
+          else if (scrubbing)
+            await bridge.editor({ op: 'endRun', revision: state.revision });
+        }
+      }
+    }).catch(() => {});
+    return disposal = Promise.all([edits, refreshing, stopping]).then(() => {});
+  }
+
   seek(options.frame ?? 0);
   const viewer = {
     get document() { return doc; },
@@ -1762,21 +1934,7 @@ function mountDocument(
       // A save writes the artwork a drop created, which can then be placed again.
       save: () => runEditor(revision => ({op: 'save', revision})).then(mediaChanged),
     },
-    dispose() {
-      if (disposed) return;
-      disposePointer?.();
-      clearTextPointer?.();
-      textEdit?.dispose();
-      const owner = editor;
-      if (owner?.textEdit) void editorQueue.then(() => discardTextEdit(owner)).catch(() => {});
-      disposed = true;
-      abort.abort();
-      hud?.dispose();
-      unsubscribe?.();
-      reload.dispose();
-      preview.dispose();
-      view.dispose();
-    },
+    dispose() { void dispose(); },
   };
-  return { viewer, externalChange: () => reload.changed() };
+  return { viewer, dispose, externalChange: () => reload.changed() };
 }

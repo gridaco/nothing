@@ -1,5 +1,5 @@
 import type { EditorState, MediaItem, MediaPicture, ViewerBridge, ViewerDocument } from '@n4/host-kit/types';
-import { mountViewer } from '@n4/host-kit/viewer';
+import { Editor } from '@n4/host-kit/viewer';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
 import { magneticEditing, rulerHeight, trackEditing } from '@n4/host-kit/timeline';
@@ -139,7 +139,14 @@ async function mount() {
     exportButton.disabled = active;
     updateEditorControls();
   }
-  const viewer = await mountViewer(bridge, {
+  const session = await Editor.open(bridge);
+  showDocument(session.document);
+  const unsubscribeDocument = session.subscribe(showDocument);
+  window.addEventListener('pagehide', () => {
+    unsubscribeDocument();
+    void session.close().catch(() => {});
+  }, { once: true });
+  const viewer = await session.mountViewer({
     preview: previewCanvas,
     hud: hudCanvas,
     timeline: timelineRoot,
@@ -164,13 +171,14 @@ async function mount() {
       zoomState = state;
       previewZoom?.show(state);
     },
-    onRefresh: showDocument,
     onEditorFeedback: feedback => report(feedback.message, 'warning'),
     // An edit dropped because the film changed outside under it is told, and is no failure.
     onNotice: text => report(text, 'warning'),
     onError: diagnostic,
+  }).catch(async error => {
+    await session.close().catch(() => {});
+    throw error;
   });
-  showDocument(viewer.document);
   const disposeTabs = mountScopeTabs(scopeTabs, previewPane, viewer.timeline, () => viewer.document.snapshot);
   window.addEventListener('pagehide', disposeTabs, { once: true });
   const transport = timelinePanel.querySelector<HTMLElement>('[data-role=transport]')!;
@@ -334,7 +342,6 @@ async function mount() {
     viewer.pause();
     try { await window.openN4Export(); } catch (error) { diagnostic(error); }
   };
-  window.addEventListener('pagehide', () => viewer.dispose(), { once: true });
   window.reportN4ViewerStartup();
 }
 void mount().catch(error => {

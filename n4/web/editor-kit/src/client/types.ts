@@ -611,6 +611,10 @@ export interface ViewerBridge {
   /** Disk inputs have settled. Only a successful reopen advances the revision. */
   onProjectChange?(listener: () => void): () => void;
   inspect(): Promise<ViewerDocument>;
+  /** Read the accepted document without opening a new session. */
+  inspectCurrent?(): Promise<ViewerDocument | undefined>;
+  /** Release the active session. The host may keep the underlying project grant. */
+  close?(): Promise<void>;
   seek(frame: number, generation: number, previewOnly?: boolean): Promise<Picture>;
   /** Optionally sample a single occurrence at its project frame. */
   thumbnail(frame: number, generation: number, placement?: string): Promise<Picture | null>;

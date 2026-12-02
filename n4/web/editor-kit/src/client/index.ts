@@ -522,6 +522,7 @@ export class NativeSession implements ViewerBridge {
   }
 
   async inspect() { return document((await this.request('inspect')).fields); }
+  async inspectCurrent() { return this.stopped || this.closing ? undefined : this.document; }
   /** Native work counters for a headless benchmark of the accepted revision. */
   async stats() {
     const { fields } = await this.request('stats');

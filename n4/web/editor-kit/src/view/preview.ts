@@ -33,6 +33,7 @@ export class PreviewController {
   private acceptedPicture?: Picture;
   private showingTentative = false;
   private playing = false;
+  private stopping?: Promise<void>;
   private disposed = false;
 
   constructor(bridge: ViewerBridge, doc: ViewerDocument, events: PreviewEvents,
@@ -184,7 +185,7 @@ export class PreviewController {
     this.invalidateSeeks();
     if (!this.playing) return;
     this.playing = false; this.events.playback(false);
-    void this.bridge.pause(this.advance()).catch(error => {
+    this.stopping = this.bridge.pause(this.advance()).catch(error => {
       if (!this.disposed) this.events.error(error);
     });
   }
@@ -223,6 +224,7 @@ export class PreviewController {
     this.stop();
     this.parkedPicture = undefined;
     this.acceptedPicture = undefined;
+    return this.stopping;
   }
 }
 

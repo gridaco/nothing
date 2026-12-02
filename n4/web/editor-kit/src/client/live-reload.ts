@@ -36,6 +36,7 @@ export class LiveReload<T> {
     if (!this.running) void this.refresh().catch(error => {
       if (!this.disposed) this.onError(error);
     });
+    return this.running;
   }
 
   refresh(): Promise<T> {
@@ -68,5 +69,6 @@ export class LiveReload<T> {
   dispose() {
     this.disposed = true;
     this.dirty = false;
+    return this.running?.then(() => {}, () => {});
   }
 }
