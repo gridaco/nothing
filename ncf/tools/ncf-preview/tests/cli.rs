@@ -813,7 +813,7 @@ fn inset_shadow_switches_paint_phase_on_a_held_key() {
 }
 
 #[test]
-fn boolean_refuses_an_authored_path_with_ambiguous_winding() {
+fn boolean_accepts_a_twice_wound_path_with_the_default_rule() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("winding.nothing");
     fs::write(
@@ -826,10 +826,7 @@ fn boolean_refuses_an_authored_path_with_ambiguous_winding() {
     .unwrap();
     let output = cli(&file).output().unwrap();
     let error = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        !output.status.success() && error.contains("winding rule"),
-        "{error}"
-    );
+    assert!(output.status.success(), "{error}");
 }
 
 #[test]

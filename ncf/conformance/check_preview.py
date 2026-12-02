@@ -771,6 +771,20 @@ def check(binary, directory):
         with Image.open(png) as image:
             return image.convert("RGBA")
 
+    compound = ET.parse(HERE / "compound-path.nothing").getroot()
+    for args, filled in [((), True), (("--frame", "1"), False), (("--frame", "0"), True)]:
+        sample = render(compound, *args)
+        for x in (0, 24, 48):
+            assert sample.getpixel((x + 4, 12)) == (255,) * 4
+            assert sample.getpixel((x + 12, 12))[3] == (255 if filled else 0)
+
+    # Reversing only the inner contour cuts the same hole under either rule.
+    for path in compound.iter("path"):
+        path.set("d", path.get("d").replace("M8 8H16V16H8Z", "M8 8V16H16V8Z"))
+    nonzero = render(compound)
+    assert nonzero.tobytes() == render(compound, "--frame", "1").tobytes()
+    assert all(nonzero.getpixel((x, 12))[3] == 0 for x in (12, 36, 60))
+
     check_font_resolution(render)
     check_placement_units(render)
     check_cameras(render, binary, directory)

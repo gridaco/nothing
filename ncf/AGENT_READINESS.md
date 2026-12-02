@@ -7,6 +7,8 @@
 | Check example spellings             | Run `python3 ncf/tools/vocabulary.py --check` from the repository root. It checks example vocabulary and table freshness.                                                                                         |
 | Check expected meaning              | The [graphics and timing cases](conformance/README.md) and [SVG exchange pair](conformance/rectangle.md) supply acceptance criteria.                                                                                    |
 
+The [compound-path case](conformance/compound-path.nothing) exercises a discrete `fill-rule` edit across painted geometry, a mask and a boolean operand in both renderers.
+
 The [font resolution cases](conformance/fonts/README.md) compare a mixed-script caption to explicitly styled copy. The SVG preview and native N4 CLI exercise family substitution and coverage fallback. The native editor also checks byte-preserving save and reopen with a missing family, followed by exact pixel recovery when its binding returns.
 
 Four independent authors used the compact attachment rules to build a progress bar, route, price label and dial. Across the four trials they answered 36 placement questions. Reproduce the 22 executable checks on their four scenes alongside the 235 assertions on the original 21 cases with `python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview` after building the preview. The trials exercised the original guide entry. Future revisions can repeat the same briefs against the current guide. [Briefs, questions and authored scenes](rfcs/attached-drawables/authors/) · [Original trial record](rfcs/attached-drawables/README.md) · [Current guide](llms.txt)

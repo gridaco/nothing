@@ -59,16 +59,6 @@ fn operand_region(ctx: &mut Context, operand: Node) -> Result<BezPath> {
             if contour.path.trim().is_empty() {
                 BezPath::new()
             } else {
-                if source.has_tag_name("path")
-                    && contour
-                        .trim_curve
-                        .as_ref()
-                        .is_some_and(super::trim::has_multiple_subpaths)
-                {
-                    return Err(
-                        ctx.error(source, "boolean requires a single-subpath operand contour")
-                    );
-                }
                 if !contour.closed {
                     return Err(ctx.error(source, "boolean requires a closed operand contour"));
                 }
@@ -105,8 +95,6 @@ fn operand_region(ctx: &mut Context, operand: Node) -> Result<BezPath> {
         return Ok(BezPath::new());
     }
     if matches!(source.tag_name().name(), "path" | "polygon") && !region.is_empty() {
-        // These operands have no authored winding rule yet. If the two
-        // common rules disagree anywhere, their filled region is ambiguous.
         let bounds = region.bounding_box();
         let extent = [bounds.x0, bounds.x1, bounds.y0, bounds.y1]
             .into_iter()
@@ -115,6 +103,20 @@ fn operand_region(ctx: &mut Context, operand: Node) -> Result<BezPath> {
         let tolerance = (extent * (64.0 * f64::EPSILON)).max(1e-6);
         let topology = linesweeper::topology::Topology::from_path(&region, tolerance)
             .map_err(|_| ctx.error(source, "boolean requires a closed operand contour"))?;
+        if source.has_tag_name("path") {
+            let evenodd = super::fill_rule(ctx, source)? == "evenodd";
+            let filled = topology.contours(|winding| {
+                if evenodd {
+                    winding % 2 != 0
+                } else {
+                    winding != 0
+                }
+            });
+            return Ok(filled
+                .contours()
+                .flat_map(|contour| contour.path.iter())
+                .collect());
+        }
         let ambiguous = topology.contours(|winding| winding != 0 && winding % 2 == 0);
         if ambiguous.contours().next().is_some() {
             return Err(ctx.error(source, "boolean operand needs an explicit winding rule"));

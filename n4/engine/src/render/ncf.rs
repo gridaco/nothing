@@ -1320,14 +1320,6 @@ fn geometry_path(ctx: &PictureContext<'_>, shape: Element<'_, '_>) -> Result<SkP
         "{}",
         ctx.error(shape, "a geometry mask requires a closed region")
     );
-    ensure!(
-        geometry.kind != "path" || !geometry::compound(&geometry.path),
-        "{}",
-        ctx.error(
-            shape,
-            "compound path coverage as a geometry mask is outside NCF Level 1"
-        )
-    );
     geometry
         .path
         .try_make_transform(&matrix)
@@ -2128,6 +2120,29 @@ mod tests {
 
         let sheared = render(r#"skew-x="45""#)?;
         assert!(pixel(&sheared, 36, 36)[0] > 2 * pixel(&sheared, 27, 36)[0]);
+        Ok(())
+    }
+
+    #[test]
+    fn compound_path_winding_controls_fill_mask_and_boolean() -> Result<()> {
+        let scene = fixture("conformance/compound-path.nothing", &[])?;
+        for frame in [1, 0, 1] {
+            let raster = scene.paint_frame(
+                [72, 24],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            for x in [0, 24, 48] {
+                assert_eq!(pixel(&raster, x + 4, 12), [255; 4]);
+                assert_eq!(
+                    pixel(&raster, x + 12, 12),
+                    if frame == 0 { [255; 4] } else { [0; 4] }
+                );
+            }
+        }
         Ok(())
     }
 

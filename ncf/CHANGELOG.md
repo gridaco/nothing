@@ -4,6 +4,8 @@ Records changes to the format and its public tooling.
 
 ## [Unreleased]
 
+- 2026-12-02. Level 1 paths accept the SVG winding rules for paints, geometry masks and boolean operands. Unqualified `fill-rule` now has a core meaning on paths. [Path contract](spec/graphics.md#path-data)
+
 - 2026-12-02. Promoted host font resolution and cluster fallback for Level 1. Existing family and weight requests retain their spelling. [Fonts](spec/fonts.md)
 
 - 2026-12-02. Promoted drawable multiply, screen and pass-through scopes with stable isolation during source-filter animation. [Compositing](spec/spatial.md#compositing-and-coverage)

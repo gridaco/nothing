@@ -1,5 +1,7 @@
 # Level 1 conformance cases
 
+The [compound-path scene](compound-path.nothing) repeats two same-direction rectangles as painted geometry, a geometry mask and an intersection operand. Sample (12,12), (36,12) and (60,12). The centers are white at base and frame 0, and transparent at frame 1. The outer bands stay white.
+
 [Font resolution cases](fonts/README.md) exercise missing families, glyph fallback, source preservation and relocated font environments.
 
 These cases give expected observations for implementers of the review draft.

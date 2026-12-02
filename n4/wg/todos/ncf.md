@@ -21,14 +21,11 @@ The 2026-12-02 layer blending contract adds drawable multiply and screen, group 
 
 On 2026-12-02 Level 1 adopted host-resolved font requests and cluster fallback. N4 resolves installed fonts for standalone authoring and uses an ordered, closed collection for projects with pinned fonts. The native CLI checks mixed-script and combining-mark fallback, missing-family save/reopen, and pixel identity after moving a pinned project. [Fonts](../../../ncf/spec/fonts.md)
 
+Level 1 paths use SVG winding rules across fills, geometry masks and boolean operands. [Pixel fixture](../../../ncf/conformance/compound-path.nothing)
+
 ## Open format decisions
 
-- **Compound paths.** Define the default fill rule and alternate rule for
-  the filled path, geometry masks and boolean operands. Specify trim across
-  authored disconnected contours, including how moves, closes, endpoints
-  and caps participate. The required fixtures distinguish a same-direction
-  counter and verify no bridge across a move. The existing A/B images are
-  discussion evidence. [Nothing #149](https://github.com/gridaco/nothing/issues/149)
+- **Compound-path trim.** Specify trim across authored disconnected contours, including how moves, closes, endpoints and caps participate. The reveal fixture must cross a move without drawing a bridge. [Nothing #149](https://github.com/gridaco/nothing/issues/149)
 
 ## Work after the authoring cutover
 

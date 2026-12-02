@@ -85,7 +85,8 @@ The text profile shapes horizontal left-to-right Unicode text in script runs.
 It supports extended grapheme clusters, held copy, nested span styles and solid
 fills, line wrapping and anchoring. Right-to-left and bidirectional layout,
 explicit variable-font instances, strokes on text, decoded audio or video, other image paint formats or
-geometries, sweep and diamond gradients, and crossing boolean contours are outside the
+geometries, sweep and diamond gradients, and boolean polygon operands whose winding
+and parity interiors differ are outside the
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.nothing)
 currently reports its sweep gradient.
 

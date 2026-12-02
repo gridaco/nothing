@@ -80,6 +80,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 | `ellipse`, `gradient` | `rx`, `ry` |  | Ellipse or diamond gradient radii. |
 | `line`, `gradient` | `x1`, `y1`, `x2`, `y2` |  | Endpoints of a line or linear gradient. |
 | `polyline`, `polygon` | `points` |  | Ordered coordinate pairs. |
+| `path` | `fill-rule` | `nonzero`, `evenodd` | Winding rule for the path interior. Defaults to nonzero. Held keys. |
 | `path` | `d` |  | SVG 2 XML path data, including absolute and relative commands, implicit repetitions, and elliptical arcs. |
 | `boolean` | `type` | `union`, `intersection`, `subtraction`, `exclusion` | Operation on operand regions in document order. |
 | `stroke` | `stroke-width` |  | Width of this stroke in local units. |

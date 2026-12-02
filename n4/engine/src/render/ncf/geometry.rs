@@ -98,7 +98,15 @@ pub(super) fn resolve<'a, 'input>(
             } else {
                 let path = super::super::path::parse_geometry(&data)?;
                 is_open = ContourMeasureIter::new(&path, false, None).any(|c| !c.is_closed());
-                path
+                let rule = match ctx.string(node, "fill-rule", "nonzero")?.as_str() {
+                    "nonzero" => skia_safe::PathFillType::Winding,
+                    "evenodd" => skia_safe::PathFillType::EvenOdd,
+                    rule => bail!(
+                        "{}",
+                        ctx.error(node, format!("unknown path fill-rule {rule}"))
+                    ),
+                };
+                path.with_fill_type(rule)
             }
         }
         "boolean" => boolean(ctx, node)?,
@@ -206,14 +214,6 @@ fn boolean(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Path> {
             !source.is_open,
             "{}",
             ctx.error(geometry, "an open contour cannot be a boolean operand")
-        );
-        ensure!(
-            source.kind != "path" || !compound(&source.path),
-            "{}",
-            ctx.error(
-                geometry,
-                "compound path coverage as a boolean operand is outside NCF Level 1"
-            )
         );
         let Some(matrix) = super::transform(ctx, shape)? else {
             return Ok(Path::new());

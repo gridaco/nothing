@@ -85,6 +85,10 @@ Apply SVG's comma and whitespace rules, including adjacent numbers when their to
 
 Consume the entire attribute. An invalid command, separator, flag, incomplete argument group or non-finite number requires a diagnostic at the path's source location. Reject the malformed value as a whole. Keep the authored spelling, separators and command case when saving an unrelated edit.
 
+A path owns its interior through the optional `fill-rule` attribute. Use the SVG winding rules across all subpaths together. The default `nonzero` includes points whose signed winding number is nonzero. Under `evenodd`, a point is inside when a ray from it to the exterior crosses the path an odd number of times. Two nested contours drawn in the same direction therefore have a filled center under `nonzero` and a hole under `evenodd`. Reversing the inner contour makes a hole under both rules. These definitions include self-intersections. A path owns one rule for every paint in its fill, with hold keys for animation. Diagnose any other value. [SVG winding rules](https://www.w3.org/TR/SVG2/painting.html#FillRuleProperty)
+
+For fill coverage, implicitly close each open subpath. This closure contributes only to the interior. Strokes follow the authored commands. A closed path used as a geometry mask or boolean operand supplies the same sampled interior, even when it has no paint. The closed-contour requirement in those two roles applies to each drawn subpath. [Compound-path fixture](../conformance/compound-path.nothing)
+
 A path can have multiple subpaths. The [fill operation](#paint) receives the whole path, and [contour trim](contour-trim.md) selects a distance interval on a single-subpath path. [Structured animation rules](animation.md#property-types-and-exceptions) apply to `d` values.
 
 ### Rectangle corners
@@ -188,7 +192,7 @@ subtraction would retain only the glyph ink outside the rectangle.
 
 The same operand model admits simple closed contours and nested boolean
 results. How an open contour or the expanded outline of an operand's stroke could supply a
-boolean region remains open, as do winding rules for self-intersecting paths.
+boolean region remains open. Closed compound paths supply the interior defined by their sampled `fill-rule`.
 
 ## Paint
 
@@ -307,7 +311,8 @@ Apply the mask once to the assembled picture. On a shape this includes
 the fill, every stroke and all attached pictures. Outside the source, coverage is zero.
 
 - `type="geometry"` takes the filled interior of the source geometry with
-  its local transform. It admits simple closed contours, the glyph region
+  its local transform. It admits simple closed contours, closed compound
+  paths with their sampled `fill-rule`, the glyph region
   of text, and closed regions produced by the admitted boolean operations.
   Skip the source’s attachments, paint, strokes, box shadows, source and backdrop filters, opacity and own mask. Its own locator and transform still place the geometry. [Letter matte and cutout](text.md#a-letter-as-a-matte-or-cutout)
 - `type="alpha"` uses the rendered source alpha. Opaque black and opaque

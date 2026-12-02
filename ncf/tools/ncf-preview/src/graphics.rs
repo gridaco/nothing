@@ -29,6 +29,14 @@ pub(crate) fn geometry<'a, 'i>(shape: Node<'a, 'i>) -> Node<'a, 'i> {
         .unwrap()
 }
 
+fn fill_rule(ctx: &Context, source: Node) -> Result<String> {
+    if source.has_tag_name("path") {
+        value(ctx, source, "fill-rule", "nonzero")
+    } else {
+        Ok("nonzero".into())
+    }
+}
+
 pub(crate) fn geometry_coverage(ctx: &mut Context, shape: Node) -> Result<String> {
     let source = geometry(shape);
     let geometry = if source.has_tag_name("text") {
@@ -37,7 +45,8 @@ pub(crate) fn geometry_coverage(ctx: &mut Context, shape: Node) -> Result<String
         contour(ctx, source)?
     };
     Ok(format!(
-        r#"<path fill="white" fill-rule="nonzero" d="{}"/>"#,
+        r#"<path fill="white" fill-rule="{}" d="{}"/>"#,
+        fill_rule(ctx, source)?,
         geometry.path
     ))
 }
@@ -335,8 +344,10 @@ fn parsed_path(ctx: &Context, node: Node) -> Result<Contour> {
         .path_data(node)
         .map_err(|e| ctx.error(node, &e))?;
     let curve = path::curve(&data).map_err(|e| ctx.error(node, &e))?;
-    let closed = matches!(curve.elements().last(), Some(kurbo::PathEl::ClosePath))
-        && !trim::has_multiple_subpaths(&curve);
+    let closed = curve
+        .elements()
+        .split(|element| matches!(element, kurbo::PathEl::MoveTo(_)))
+        .all(|subpath| matches!(subpath.last(), None | Some(kurbo::PathEl::ClosePath)));
     Ok(Contour {
         path: data,
         closed,
@@ -422,6 +433,7 @@ fn draw_fill(
     ctx: &mut Context,
     fill: Node,
     geometry: &Contour,
+    rule: &str,
     defs: &mut String,
 ) -> Result<String> {
     if let Some(image) = fill.descendants().find(|n| n.has_tag_name("image")) {
@@ -460,7 +472,7 @@ fn draw_fill(
     }
     let attrs = paint(ctx, fill, defs, "fill")?;
     Ok(format!(
-        r#"<path d="{}" fill-rule="nonzero" {attrs}/>"#,
+        r#"<path d="{}" fill-rule="{rule}" {attrs}/>"#,
         geometry.path
     ))
 }
@@ -479,6 +491,7 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
         return crate::text::render(ctx, source);
     }
     let geometry = contour(ctx, source)?;
+    let rule = fill_rule(ctx, source)?;
     let mut body = String::new();
     let mut defs = String::new();
     let mut inset_shadows = String::new();
@@ -492,7 +505,7 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
         box_shadow::draw(ctx, shadow, &geometry, inset, &mut defs, output)?;
     }
     if let Some(fill) = elements(node).find(|e| e.has_tag_name("fill")) {
-        body.push_str(&draw_fill(ctx, fill, &geometry, &mut defs)?);
+        body.push_str(&draw_fill(ctx, fill, &geometry, &rule, &mut defs)?);
     }
     body.push_str(&inset_shadows);
     for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
@@ -540,7 +553,7 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
             let id = ctx.id();
             write!(
                 defs,
-                "<clipPath id=\"{id}\"><path d=\"{}\"/></clipPath>",
+                "<clipPath id=\"{id}\"><path clip-rule=\"{rule}\" d=\"{}\"/></clipPath>",
                 geometry.path
             )
             .unwrap();
@@ -651,7 +664,8 @@ pub(crate) fn mask(
     let (transform, inspect) = ctx.placed_transform(source, host)?;
     let id = ctx.id();
     Ok(format!(
-        "<defs><clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\"><path{inspect} transform=\"{transform}\" clip-rule=\"nonzero\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#{id})\" opacity=\"{coverage}\">{content}</g>",
+        "<defs><clipPath id=\"{id}\" clipPathUnits=\"userSpaceOnUse\"><path{inspect} transform=\"{transform}\" clip-rule=\"{}\" d=\"{}\"/></clipPath></defs><g clip-path=\"url(#{id})\" opacity=\"{coverage}\">{content}</g>",
+        fill_rule(ctx, source_geometry)?,
         geometry.path
     ))
 }

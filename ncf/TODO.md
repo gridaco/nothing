@@ -22,7 +22,8 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 - [ ] Dash lengths and offset, and joins beyond miter, round and bevel.
 - [ ] Multi-contour alignment, per-side widths and variable-width profiles.
-- [ ] Fill rules for compound and self-intersecting paths (nonzero and even-odd).
+- [x] Compound and self-intersecting paths use `nonzero` or `evenodd` for fill, mask and boolean coverage. [Path contract](spec/graphics.md#path-data)
+- [ ] Define how stroke trim crosses disconnected subpaths. [Contour trim](spec/contour-trim.md)
 - [ ] Alternate ordering of fill and stroke beyond fill-first compositing.
 - [x] Place a drawable at an authored vertex and orient it to the path. [Attached drawables](spec/attached-drawables.md) · [Marker interchange](docs/svg-crosswalk.md)
 - [ ] Tiled pattern paint.

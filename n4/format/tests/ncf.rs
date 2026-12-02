@@ -561,3 +561,24 @@ fn drawable_blend_modes_follow_owner_and_hold_rules() -> anyhow::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn path_fill_rule_edits_preserve_the_curve_and_host_attributes() -> anyhow::Result<()> {
+    let source = r#"<scene xmlns:h="urn:test"><shape><path h:label='Ring' d='M0 0H4V4Z' fill-rule='nonzero'/></shape></scene>"#;
+    let doc = NcfDocument::parse("ring.nothing", source.into())?;
+    doc.validate()?;
+    let edited = doc.edit_attributes(&[0, 0], &[("fill-rule", "evenodd")])?;
+    edited.validate()?;
+    assert_eq!(edited.source(), source.replace("nonzero", "evenodd"));
+    for invalid in [
+        source.replace("nonzero", "parity"),
+        source.replace("<shape>", "<shape fill-rule='evenodd'>"),
+    ] {
+        assert!(
+            NcfDocument::parse("ring.nothing", invalid)?
+                .validate()
+                .is_err()
+        );
+    }
+    Ok(())
+}
