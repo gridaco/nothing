@@ -113,6 +113,71 @@ pub(super) struct Extras<'a> {
     pub envelope: Option<&'a [[f64; 2]; 4]>,
     pub alignment: &'a [Option<SnapGuide>],
     pub measurement: Option<Measurements>,
+    pub points: PointMarks,
+}
+
+#[derive(Default)]
+pub(super) struct PointMarks {
+    pub pivot: Option<[f64; 2]>,
+    pub anchor: Option<[f64; 2]>,
+    pub active_pivot: bool,
+}
+
+impl PointMarks {
+    const ROOM: f64 = 10.;
+
+    fn visible(&self, view: &View) -> Self {
+        let visible = |point: &[f64; 2]| {
+            let room = Self::ROOM * view.density;
+            view.place(*point)
+                .into_iter()
+                .zip(view.size)
+                .all(|(v, size)| v >= -room && v <= f64::from(size) + room)
+        };
+        let pivot = self.pivot.filter(visible);
+        let anchor = self.anchor.filter(visible).filter(|point| {
+            pivot.is_none_or(|pivot| {
+                (pivot[0] - point[0]).hypot(pivot[1] - point[1]) * view.scale > 0.5
+            })
+        });
+        Self {
+            pivot,
+            anchor,
+            active_pivot: self.active_pivot,
+        }
+    }
+
+    fn draw(&self, raster: &Canvas, view: &View) {
+        let density = view.density as f32;
+        let mut paint = Paint::default();
+        paint.set_anti_alias(true);
+        if let Some(point) = self.pivot {
+            let [x, y] = view.place(point).map(|n| n as f32);
+            let r = (if self.active_pivot { 7. } else { 5. }) * density;
+            paint.set_style(paint::Style::Stroke);
+            for (color, width) in [(Color::WHITE, 3.), (SELECTION_COLOR, 1.25)] {
+                paint.set_color(color);
+                paint.set_stroke_width(width * density);
+                raster.draw_line((x - r, y), (x + r, y), &paint);
+                raster.draw_line((x, y - r), (x, y + r), &paint);
+                if self.active_pivot {
+                    raster.draw_circle((x, y), r, &paint);
+                }
+            }
+        }
+        if let Some(point) = self.anchor {
+            let [x, y] = view.place(point);
+            let r = 5. * view.density;
+            let diamond = polygon(&[[x - r, y], [x, y - r], [x + r, y], [x, y + r]], true);
+            paint.set_style(paint::Style::Stroke);
+            paint.set_stroke_width(2. * density);
+            paint.set_color(Color::WHITE);
+            raster.draw_path(&diamond, &paint);
+            paint.set_style(paint::Style::Fill);
+            paint.set_color(Color::from_rgb(169, 82, 0));
+            raster.draw_path(&diamond, &paint);
+        }
+    }
 }
 
 /// A selected layer shows its box and the marks of its kind. A hovered layer
@@ -134,6 +199,7 @@ pub(super) fn render_selection(
         .filter(|_| extras.measurement.is_none())
         .and_then(LayerGeometry::visible_outline);
     let handles = handles.filter(|_| selected.clone().next().is_some());
+    let points = extras.points.visible(view);
     let meter = size_meter::for_selection(geometries, extras.envelope, view);
     let spacing = extras
         .measurement
@@ -145,6 +211,8 @@ pub(super) fn render_selection(
         .chain(extras.envelope.into_iter().flatten())
         .chain(handles.into_iter().flatten())
         .copied()
+        .chain(points.pivot)
+        .chain(points.anchor)
         .chain(
             extras
                 .alignment
@@ -168,7 +236,14 @@ pub(super) fn render_selection(
     let mut origin = [0; 2];
     let mut size = [0; 2];
     // Leave room for the outline and its antialiasing, then clip to the surface.
-    let room = (if handles.is_some() { Handles::ROOM } else { 4. } * view.density).ceil();
+    let room = (if points.pivot.is_some() || points.anchor.is_some() {
+        PointMarks::ROOM
+    } else if handles.is_some() {
+        Handles::ROOM
+    } else {
+        4.
+    } * view.density)
+        .ceil();
     for axis in 0..2 {
         let limit = f64::from(view.size[axis]);
         let start = (low[axis].floor() - room).clamp(0., limit) as u32;
@@ -205,6 +280,7 @@ pub(super) fn render_selection(
     if let Some(meter) = meter {
         meter.draw(raster);
     }
+    points.draw(raster, view);
 
     let row_bytes = size[0] as usize * 4;
     let mut rgba = vec![0; row_bytes * size[1] as usize];
@@ -684,6 +760,39 @@ mod tests {
         assert_eq!(surface_pixel(&image, 125, 33), [0; 4]);
         assert_eq!(surface_pixel(&image, 154, 70), red);
         assert_eq!(surface_pixel(&image, 88, 45), red);
+        Ok(())
+    }
+
+    #[test]
+    fn point_marks_keep_their_screen_size_and_merge_when_coincident() -> Result<()> {
+        let mark = [24., 24.];
+        let render = |scale, anchor| {
+            render_selection(
+                &[],
+                None,
+                None,
+                Extras {
+                    points: PointMarks {
+                        pivot: Some(mark),
+                        anchor,
+                        active_pivot: false,
+                    },
+                    ..Extras::default()
+                },
+                &View {
+                    scale,
+                    ..View::picture([120, 120])
+                },
+            )
+        };
+        let plain = render(1., None)?.unwrap();
+        let zoomed = render(3., None)?.unwrap();
+        let coincident = render(3., Some(mark))?.unwrap();
+        assert_eq!(plain.size, zoomed.size);
+        assert_eq!(plain.rgba, zoomed.rgba);
+        assert_eq!(coincident.rgba, zoomed.rgba);
+        let separate = render(3., Some([29., 24.]))?.unwrap();
+        assert_eq!(surface_pixel(&separate, 87, 72), [169, 82, 0, 255]);
         Ok(())
     }
 }

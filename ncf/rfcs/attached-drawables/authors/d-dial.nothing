@@ -18,7 +18,7 @@
     </group>
   </shape>
   <shape u="1" v="1" translate-x="-24" translate-y="-24">
-    <rect offset-x="-4" offset-y="-4" width="8" height="8"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="-4" offset-y="-4" width="8" height="8"/>
     <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
   </shape>
 </scene>

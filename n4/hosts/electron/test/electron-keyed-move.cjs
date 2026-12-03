@@ -12,7 +12,7 @@ const artwork = join(project, 'card.nothing');
 const source = `<scene width='320' height='240' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:n4:fixture'>
   <!-- Keep the units and unrelated authored bytes. -->
   <shape translate-x='20' translate-y='30' host:label='Keyed card'>
-    <rect offset-x='128' offset-y='6' width='72' height='56'/>
+    <rect anchor-u='0' anchor-v='0' offset-x='128' offset-y='6' width='72' height='56'/>
     <fill><paint><solid color='#FF0000FF'/></paint></fill>
     <animate attributeName='translate-x' fill='freeze'>
       <key frame='0' value='20' ease='linear'/>

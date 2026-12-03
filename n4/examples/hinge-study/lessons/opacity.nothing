@@ -1,0 +1,38 @@
+<scene width="520" height="338" frame-rate="24">
+  <!-- excerpt -->
+  <group opacity="1">
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="24" value="1" ease="linear"/>
+      <key frame="132" value="0.5"/>
+    </animate>
+  <!-- /excerpt -->
+    <shape translate-x="102" translate-y="151">
+      <circle r="54"/>
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    </shape>
+    <shape translate-x="151" translate-y="186">
+      <circle r="54"/>
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    </shape>
+  </group>
+  <!-- excerpt -->
+  <shape translate-x="354" translate-y="151" opacity="1">
+    <animate attributeName="opacity" fill="freeze">
+  <!-- /excerpt -->
+      <key frame="24" value="1" ease="linear"/>
+      <key frame="132" value="0.5"/>
+    </animate>
+    <circle r="54"/>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+  </shape>
+  <!-- excerpt -->
+  <shape translate-x="403" translate-y="186" opacity="1">
+    <animate attributeName="opacity" fill="freeze">
+  <!-- /excerpt -->
+      <key frame="24" value="1" ease="linear"/>
+      <key frame="132" value="0.5"/>
+    </animate>
+    <circle r="54"/>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+  </shape>
+</scene>

@@ -16,14 +16,14 @@ A shape owns one geometry, an optional fill, and any number of strokes. A still 
 
 ```xml
 <scene width="64" height="48">
-  <shape translate-x="8" translate-y="8">
+  <shape translate-x="32" translate-y="24">
     <rect width="48" height="32"/>
     <fill><paint><solid color="#3366FFFF"/></paint></fill>
   </shape>
 </scene>
 ```
 
-To widen the rectangle, edit its `rect.width`. Editing `scene.width` changes the canvas. Flatten shared styles and component overrides into locally owned values when writing a scene. Preserve unrelated source bytes when patching it. A save with no edits preserves the original bytes.
+To widen the rectangle around (32, 24), edit only `rect.width`. Set `rotate` on the shape to spin around the same point. Editing `scene.width` changes the canvas. Flatten shared styles and component overrides into locally owned values when writing a scene. Preserve unrelated source bytes when patching it. A save with no edits preserves the original bytes.
 
 ## Attach a drawable to a shape
 
@@ -79,7 +79,7 @@ The middle stop is at 0.525 at frame 6. Drag it to 70% at the existing frame-12 
 ## Choose geometry
 
 - Coordinates increase rightward and downward. Size a `rect` with `width` and `height`, a `circle` with `r`, or an `ellipse` with `rx` and `ry`.
-- On these three geometries, `anchor-u` and `anchor-v` select a point as fractions of the geometry's own width and height. A rectangle defaults to its top left (0, 0). Circles and ellipses default to their center (0.5, 0.5). Any finite fraction is valid, including values outside [0, 1]. The selected point lands at (`offset-x`, `offset-y`) in the drawable's local coordinates. Each offset is a signed finite length and defaults to zero. For example, `<rect width="40" height="16" anchor-u="1" offset-x="-8"/>` keeps the right edge eight units left of the origin as the width changes. Key any of the four fields directly on the geometry. To move the whole drawable, translate its `shape`. To place a child at the host's right midpoint, put `u="1" v="0.5"` on the child drawable. [Boxed geometry](spec/boxed-geometry.md) · [Expected samples](conformance/boxed-geometry/)
+- On these three geometries, `anchor-u` and `anchor-v` select a point as fractions of the geometry's own width and height. All three default to center (0.5, 0.5), independently on each axis. Set only `anchor-u="0"` to keep the left edge fixed through a width edit. Any finite fraction is valid, including values outside [0, 1]. The selected point lands at (`offset-x`, `offset-y`) in the drawable's local coordinates. Each offset is a signed finite length and defaults to zero. For example, `<rect width="40" height="16" anchor-u="1" offset-x="-8"/>` keeps the right edge eight units left of the origin as the width changes. Key any of the four fields directly on the geometry. To move the whole drawable, translate its `shape`. To place a child at the host's right midpoint, put `u="1" v="0.5"` on the child drawable. [Boxed geometry](spec/boxed-geometry.md) · [Expected samples](conformance/boxed-geometry/)
 - A `line` takes endpoints in `x1 y1 x2 y2`. A `polyline` or `polygon` takes coordinate pairs in `points`.
 - For a `path`, put the raw SVG 2 command string in `d`. Use uppercase or lowercase `M L H V C S Q T A Z`, repeated argument groups, or compact separators as in SVG. For example, `<path d="M8 8h24v24H8z"/>` makes a closed square. Put `fill-rule="evenodd"` on the path for alternating holes. The default is `nonzero`. Closed paths use the same interior in geometry masks and boolean operands. An empty value gives empty geometry. A malformed value produces a diagnostic for the whole attribute. [Path contract](spec/graphics.md#path-data) · [Runnable example](examples/path-syntax.nothing)
 - Round a rectangle with `corner-radius="12"`. Override any corner with `corner-top-left-radius`, `corner-top-right-radius`, `corner-bottom-right-radius`, or `corner-bottom-left-radius`. An explicit zero keeps that corner square. Key a corner directly on the rectangle. If adjacent corners overlap, all four used radii shrink proportionally while the source values stay editable. [Rectangle corners](spec/graphics.md#rectangle-corners)
@@ -113,6 +113,8 @@ To reveal just the light stroke, put `<trim start="0" end="1"/>` inside that str
 
 ## Position and composite the result
 
+A drawable's local origin is (0, 0). The default rectangle is centered there, so changing only its shape's `rotate` turns it in place. A group can place its origin at a hinge and carry its children around it. Editing a child's size leaves the group's pivot in place. [Placement, registration and pivot](spec/boxed-geometry.md#what-follows-an-edit)
+
 A `group` holds ordered shapes, groups, and placements. Its children share the enclosing clock. A shape, group, or sequence can scale on local axes (`scale-x`, `scale-y`, default 1), then shear horizontally (`skew-x` in degrees, strictly between −90 and 90), then rotate clockwise in degrees (`rotate`), about an explicit local pivot (`pivot-x`, `pivot-y`), then translate along parent axes (`translate-x`, `translate-y`). Pivot, skew, rotation and translation default to zero. Key the group's `opacity` (0 to 1, default 1) to fade overlapping children together.
 
 A shape, group or sequence may own one `mask`. The mask's parent supplies the content. The shape directly inside the mask supplies coverage in the owner's local coordinates. Put the mask anywhere among the owner's children. Its `type` selects the source's filled interior (`geometry`), rendered alpha (`alpha`), or luminance times alpha (`luminance`). Apply mask and opacity once to the assembled picture, then map it into the parent. Put the mask on a parent group and pan its child for a stationary window. Put the mask on the moving placement to carry it along. [Spatial composition](spec/spatial.md)
@@ -139,7 +141,7 @@ Resolve a reference from its declaring file. A movie starts at its native displa
 
 ## Draft scope
 
-For the first SVG interchange case, give both scenes the same fixed viewport. With the default top-left anchor, map the SVG rectangle's `x` and `y` to NCF `offset-x` and `offset-y` on the rectangle and keep its `width` and `height`. An opaque SVG `#RRGGBB` color acquires the alpha byte `FF` in NCF. [Rectangle exchange pair](conformance/rectangle.md)
+For the first SVG interchange case, give both scenes the same fixed viewport. Write `anchor-u="0" anchor-v="0"` and map the SVG rectangle's `x` and `y` to NCF `offset-x` and `offset-y` on the rectangle and keep its `width` and `height`. An opaque SVG `#RRGGBB` color acquires the alpha byte `FF` in NCF. [Rectangle exchange pair](conformance/rectangle.md)
 
 Plain groups pass through. Set blend-mode="normal" on a group to isolate its children, or blend-mode="multiply" to multiply its assembled result. A nonempty source filter always assembles its source on transparency, including at zero sigma. For a blur or an alpha-based shadow, put `blur`, `drop-shadow`, or `inner-shadow` children inside one `filter` on the shape, group or sequence. They run top to bottom and may repeat. To shadow a rectangle independently of its paint, put `box-shadow` directly under its shape. Use `sigma` for Gaussian softness, `dx` and `dy` for offset, and `spread` for box shadows. Use `inset="true"` on a box shadow to shade the interior above the fill. Use `inner-shadow` in a filter to shade the input alpha and preserve transparent holes. For frosted glass, put `<backdrop-filter><blur sigma="4"/></backdrop-filter>` on the panel shape. Its geometry bounds the effect even without fill. Give a group or sequence an explicit mask to bound its backdrop blur. [Image effects](spec/filters.md)
 

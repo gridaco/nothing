@@ -285,15 +285,7 @@ impl EditorSession {
         point: [f64; 2],
         pixel: f64,
     ) -> Result<(Option<Target>, bool), EditorError> {
-        let hit = geometry::viewport_hit(
-            self.project(),
-            self.inspection(),
-            self.geometry_assets(),
-            frame,
-            point,
-            pixel,
-        )
-        .map_err(EditorError::operation)?;
+        let hit = self.point_hits(frame, point, Some(pixel), geometry::PickOrder::Target)?;
         let target = hit
             .hits
             .into_iter()

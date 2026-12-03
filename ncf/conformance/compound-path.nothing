@@ -19,11 +19,11 @@
         </path>
       </shape>
     </mask>
-    <shape><rect width="24" height="24"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+    <shape><rect anchor-u="0" anchor-v="0" width="24" height="24"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
   </group>
   <shape translate-x="48">
     <boolean type="intersection">
-      <shape><rect width="24" height="24"/></shape>
+      <shape><rect anchor-u="0" anchor-v="0" width="24" height="24"/></shape>
       <shape>
         <path d="M2 2H22V22H2Z M8 8H16V16H8Z">
           <animate attributeName="fill-rule" fill="freeze">

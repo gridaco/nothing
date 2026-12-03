@@ -4,7 +4,7 @@ A shape, group or sequence can own one optional `filter`. Its children form an o
 
 ```xml
 <shape>
-  <rect offset-x="16" offset-y="12" width="64" height="40" corner-radius="6"/>
+  <rect anchor-u="0" anchor-v="0" offset-x="16" offset-y="12" width="64" height="40" corner-radius="6"/>
   <box-shadow dx="0" dy="5" spread="1" sigma="3" color="#00000060"/>
   <fill><paint><image href="./mark.svg"/></paint></fill>
   <box-shadow inset="true" dx="1" dy="2" sigma="1" color="#20103060"/>

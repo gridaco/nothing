@@ -2,7 +2,7 @@
      and that axis then stays at the origin. Text has the box its lines occupy. -->
 <scene frame-rate="24" width="640" height="360" background="#101216FF">
   <shape translate-x="30" translate-y="30">
-    <rect offset-x="10" offset-y="20" width="100" height="50"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="10" offset-y="20" width="100" height="50"/>
     <fill><paint><solid color="#1E2430FF"/></paint></fill>
     <stroke stroke-width="10"><paint><solid color="#3A4254FF"/></paint></stroke>
     <shape u="1" v="1">
@@ -112,8 +112,8 @@
   </shape>
   <shape translate-x="500" translate-y="250">
     <boolean type="union">
-      <shape><rect width="60" height="60"/></shape>
-      <shape translate-x="30" translate-y="30"><rect width="60" height="60"/></shape>
+      <shape><rect anchor-u="0" anchor-v="0" width="60" height="60"/></shape>
+      <shape translate-x="30" translate-y="30"><rect anchor-u="0" anchor-v="0" width="60" height="60"/></shape>
     </boolean>
     <fill><paint><solid color="#1E2430FF"/></paint></fill>
     <shape u="1" v="1">

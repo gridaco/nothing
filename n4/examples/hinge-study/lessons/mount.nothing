@@ -1,0 +1,50 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape>
+    <rect offset-x="135" offset-y="201" width="146" height="32"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <rect offset-x="373" offset-y="201" width="146" height="32"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+
+  <!-- excerpt -->
+  <shape translate-x="135" translate-y="201">
+    <rect width="146" height="32"/>
+  <!-- /excerpt -->
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="24" value="0" ease="linear"/>
+      <key frame="132" value="-55"/>
+    </animate>
+    <shape u="1" v="0.5" translate-x="-14">
+      <rect width="12" height="6" corner-radius="3"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <circle r="7"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+      <stroke stroke-width="2"><paint><solid color="#000000FF"/></paint></stroke>
+    </shape>
+  </shape>
+
+  <!-- excerpt -->
+  <shape translate-x="300" translate-y="201">
+    <rect width="146" height="32" anchor-u="0"/>
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="24" value="0" ease="linear"/>
+      <key frame="132" value="-55"/>
+    </animate>
+  <!-- /excerpt -->
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    <shape u="1" v="0.5" translate-x="-14">
+      <rect width="12" height="6" corner-radius="3"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <circle r="7"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+      <stroke stroke-width="2"><paint><solid color="#000000FF"/></paint></stroke>
+    </shape>
+  </shape>
+</scene>

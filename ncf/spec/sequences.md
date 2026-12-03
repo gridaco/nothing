@@ -165,7 +165,7 @@ half-second is transparent. The rectangle stays editable in its own file.
 <scene frame-rate="24">
   <sequence begin="12f" dur="60f" source-start="0s">
     <shape>
-      <rect offset-x="32" offset-y="32" width="160" height="12"/>
+      <rect anchor-u="0" anchor-v="0" offset-x="32" offset-y="32" width="160" height="12"/>
       <fill>
         <paint>
           <solid color="#3366FFFF"/>

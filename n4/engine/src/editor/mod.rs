@@ -7,6 +7,7 @@ pub mod hud;
 mod markers;
 mod media;
 mod ncf;
+mod points;
 mod preview;
 mod properties;
 mod remove;
@@ -19,6 +20,7 @@ pub use boxed_resize::ResizeMode;
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 pub use handles::{Handle, HandleKind, TransformPropertyValues, TransformState};
 pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
+pub use points::{PointControl, PointControls, PointTool};
 pub use properties::{KeyState, LayerProperties, PropertyList, PropertyState};
 pub use text_edit::{TextAction, TextEditState};
 pub use viewport::{Input as ViewportInput, State as ViewportGestureState};
@@ -79,6 +81,17 @@ pub enum EditorCommand {
     SetResizeMode {
         revision: u64,
         mode: ResizeMode,
+    },
+    SetPointTool {
+        revision: u64,
+        tool: Option<PointTool>,
+    },
+    CenterPivot {
+        revision: u64,
+    },
+    SetGeometryAnchor {
+        revision: u64,
+        anchor: [f64; 2],
     },
     Inspect,
     Seek {
@@ -488,6 +501,10 @@ pub struct EditorState {
     pub transform: Option<TransformState>,
     pub resize_mode: ResizeMode,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub point_tool: Option<PointTool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub point_controls: Option<PointControls>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub text_edit: Option<TextEditState>,
     /// What the pointer would hold of the selected layer where it last hovered.
     pub handle: Option<Handle>,
@@ -861,6 +878,7 @@ pub struct EditorSession {
     viewport_tap: Option<viewport::Tap>,
     transform: Option<handles::Gesture>,
     resize_mode: ResizeMode,
+    point_tool: Option<PointTool>,
     text_edit: Option<text_edit::TextEdit>,
     handle: Option<Handle>,
     hover: Option<(u32, LayerRef)>,
@@ -915,6 +933,7 @@ impl EditorSession {
             viewport_tap: None,
             transform: None,
             resize_mode: ResizeMode::Scale,
+            point_tool: None,
             text_edit: None,
             handle: None,
             hover: None,
@@ -943,6 +962,7 @@ impl EditorSession {
         let undo = self.history.peek(Direction::Undo);
         let redo = self.history.peek(Direction::Redo);
         let replaces_preview = |step: Option<&Step<DocumentStep, Bookmark>>| matches!(step, Some(Step::Document(step, _)) if step.replaces_preview());
+        let point_controls = self.point_controls(self.frame);
         EditorState {
             session_id: self.session_id.clone(),
             revision: self.viewer.snapshot.revision,
@@ -959,6 +979,8 @@ impl EditorSession {
             placement_move: self.placement_move.as_ref().map(|m| m.state.clone()),
             transform: self.transform.as_ref().map(handles::Gesture::state),
             resize_mode: self.resize_mode,
+            point_tool: self.point_tool_at(point_controls),
+            point_controls,
             text_edit: self.text_edit.as_ref().map(text_edit::TextEdit::state),
             handle: self.handle.clone(),
             tracks: self.tracks(&self.scope),
@@ -1085,6 +1107,8 @@ impl EditorSession {
         });
         let pixel = view.density / view.scale;
         let controls = self.transform_chrome(frame, pixel);
+        let points = self.point_controls(frame);
+        let tool = self.point_tool_at(points);
         hud::render_selection(
             &geometry,
             hover.as_ref(),
@@ -1098,6 +1122,16 @@ impl EditorSession {
                     .as_ref()
                     .map_or(&[][..], |held| held.guides(frame)),
                 measurement,
+                points: points
+                    .map(|points| hud::PointMarks {
+                        pivot: points.pivot.map(|pivot| pivot.point),
+                        active_pivot: tool == Some(PointTool::Pivot),
+                        anchor: points
+                            .geometry_anchor
+                            .filter(|_| tool == Some(PointTool::GeometryAnchor))
+                            .map(|anchor| anchor.point),
+                    })
+                    .unwrap_or_default(),
             },
             &view,
         )
@@ -1268,6 +1302,7 @@ impl EditorSession {
     fn replace_selection(&mut self, targets: Vec<Target>) {
         if targets != self.selections {
             self.selections = targets;
+            self.point_tool = None;
             if let Some((_, layer)) = &self.hover
                 && self.layer_selected(layer)
             {
@@ -1284,20 +1319,22 @@ impl EditorSession {
         })
     }
 
-    fn hit_test(
+    fn point_hits(
         &self,
         frame: u32,
         point: [f64; 2],
         pixel: Option<f64>,
+        order: geometry::PickOrder,
     ) -> Result<HitTest, EditorError> {
         self.frame_in_project(frame)?;
-        geometry::hit_test(
+        geometry::point_hits(
             self.project(),
             self.inspection(),
             self.geometry_assets(),
             frame,
             point,
             screen_pixel(pixel)?,
+            order,
         )
         .map_err(EditorError::operation)
     }
@@ -1308,7 +1345,7 @@ impl EditorSession {
         point: [f64; 2],
         pixel: Option<f64>,
     ) -> Result<(), EditorError> {
-        let hit = self.hit_test(frame, point, pixel)?;
+        let hit = self.point_hits(frame, point, pixel, geometry::PickOrder::Target)?;
         if hit.hits.is_empty() && hit.indeterminate {
             return Err(EditorError::new(
                 "indeterminateHit",
@@ -2626,7 +2663,7 @@ impl EditorSession {
                 pixel,
             } => {
                 self.check_revision(revision)?;
-                encode(self.hit_test(frame, point, pixel)?)
+                encode(self.point_hits(frame, point, pixel, geometry::PickOrder::All)?)
             }
             EditorCommand::SelectAt {
                 revision,
@@ -2841,6 +2878,25 @@ impl EditorSession {
                     self.hud_version += 1;
                 }
                 encode(self.state())
+            }
+            EditorCommand::SetPointTool { revision, tool } => {
+                self.check_revision(revision)?;
+                if self.point_tool != tool {
+                    self.reset_viewport_input();
+                    self.point_tool = tool;
+                    self.hud_version += 1;
+                }
+                encode(self.state())
+            }
+            EditorCommand::CenterPivot { revision } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.center_pivot()?)
+            }
+            EditorCommand::SetGeometryAnchor { revision, anchor } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.set_geometry_anchor(anchor)?)
             }
             EditorCommand::HandleAt {
                 revision,

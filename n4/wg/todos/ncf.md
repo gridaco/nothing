@@ -27,6 +27,11 @@ One trim spans the drawn lengths of all authored subpaths and preserves pen lift
 
 ## Work after the authoring cutover
 
+- [x] Document rotation, geometry registration and a fixed group hinge in the
+  [NCF guide](../../../ncf/llms.txt) and
+  [N4 authoring skill](../../skills/n4-film/SKILL.md#place-and-turn-artwork).
+  The [ratified defaults](../../../ncf/rfcs/centered-rectangles.md) apply to source edits.
+  Bounds-relative pivots remain under [format review](https://github.com/gridaco/nothing/issues/161).
 - Qualify remaining paint and geometry cases, including diamond gradients,
   structured path and point interpolation, elliptic arc vertices and SVG
   image sizing. Qualify bidirectional text, non-Latin shaping and variable

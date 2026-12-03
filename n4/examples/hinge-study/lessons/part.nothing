@@ -1,0 +1,19 @@
+<scene width="208" height="64" frame-rate="24">
+  <shape translate-x="104" translate-y="32">
+    <rect width="200" height="48" corner-radius="6"/>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M32 32h144 M32 17v4 M68 18v3 M104 16v5 M140 18v3 M176 17v4"/>
+    <stroke stroke-width="3"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <shape translate-x="32" translate-y="32">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="72" value="32" ease="linear"/>
+      <key frame="132" value="176"/>
+    </animate>
+    <circle r="9"/>
+    <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+</scene>

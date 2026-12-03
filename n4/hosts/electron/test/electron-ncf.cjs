@@ -11,7 +11,7 @@ const master = join(root, 'composition.timeline');
 const artwork = join(root, 'card.nothing');
 const index = 'composition fps 24/1 size 320x180\n[0,72) V1 plate.nothing\n[0,24) V2 card.nothing\n[36,60) V2 card.nothing in 4\n';
 const scene = `<scene width='320' height='180' xmlns:host='urn:n4:fixture'>
-  <shape host:label='Badge'><rect offset-x='36' offset-y='30' width='96' height='60'/>
+  <shape host:label='Badge'><rect anchor-u='0' anchor-v='0' offset-x='36' offset-y='30' width='96' height='60'/>
     <fill><paint><solid color='#FF0000FF'/></paint></fill>
   </shape>
 </scene>\n`;
@@ -97,6 +97,7 @@ async function verify(win) {
     const field = ${width}; field.focus(); field.select(); return document.activeElement === field;
   })()`), true, 'The property field did not accept focus');
   await wc.insertText('120');
+  await waitFor(() => js(`${width}?.value === '120'`), 'The Width field did not receive the typed number');
   await js(`${width}.blur()`);
   const edited = scene.replace("width='96'", "width='120'");
   await waitFor(async () => {

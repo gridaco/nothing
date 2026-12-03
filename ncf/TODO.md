@@ -10,6 +10,8 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Geometry and drawable content
 
+- [x] **Centered boxed primitives.** Rectangles, circles and ellipses default to center registration. Either axis can select a fixed edge. [Ratified decision](rfcs/centered-rectangles.md)
+- [ ] **Bounds-relative pivots (deferred).** Decide which local box a percentage would measure and how that reference changes over time. [Pivot proposal #161](https://github.com/gridaco/nothing/issues/161)
 - [ ] **Text choreography.** Decide how to select generated graphemes, words or lines after reflow. Authored spans already follow their copy. Test complex shaping, SVG interchange and actual editor saves. [Deferred RFC](rfcs/text-animator.md) · [Text study](docs/text.md)
 - [ ] **Text on a path (later).** Define a curved baseline and animatable offset for a text object. Track SVG inline path switching as an interchange case. [Layout questions](docs/text.md#future-layout-on-a-path)
 - [ ] **Native-size image placement (deferred).** Study asset replacement and intrinsic sizing before revisiting a standalone image drawable. [Deferred RFC](rfcs/native-size-images.md)

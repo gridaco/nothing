@@ -1,0 +1,33 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape>
+    <rect offset-x="130" offset-y="109" width="116" height="44" corner-radius="7"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M130 109H374V229 M121 109H139 M130 100V118 M365 229H383 M374 220V238"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+
+  <!-- excerpt -->
+  <shape translate-x="130" translate-y="109">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="24" value="130" ease="linear"/>
+      <key frame="78" value="374"/>
+    </animate>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="78" value="109" ease="linear"/>
+      <key frame="132" value="229"/>
+    </animate>
+  <!-- /excerpt -->
+    <rect width="116" height="44" corner-radius="7"/>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    <shape>
+      <circle r="7"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+    <shape u="1" v="0.5" translate-x="-17">
+      <rect width="14" height="6" corner-radius="3"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

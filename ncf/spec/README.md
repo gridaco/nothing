@@ -28,18 +28,17 @@ Level 1 defines the 2D camera. A separate perspective trial exercises the ratifi
 
 ```xml
 <scene width="64" height="64">
-  <shape translate-x="8" translate-y="8">
+  <shape translate-x="28" translate-y="28">
     <rect width="40" height="40"/>
     <fill><paint><solid color="#CD6843FF"/></paint></fill>
   </shape>
 </scene>
 ```
 
-This still has a transparent 64 × 64 canvas. The rectangle starts eight units
-from the left and top. A second fill paint would cover the same rectangle.
+This still has a transparent 64 × 64 canvas. The rectangle is centered at (28, 28), with its upper-left corner at (8, 8). A second fill paint would cover the same rectangle.
 A sibling stroke would follow its contour. Changing the canvas width and
 changing the rectangle width are distinct edits. To move the entire shape
-by a further (4, 8), set `translate-x="12" translate-y="16"` on the shape. Its paints
+by a further (4, 8), set `translate-x="32" translate-y="36"` on the shape. Its paints
 and mask follow it. Each axis is an independently keyable scalar, with the
 same translation semantics as the two components of SVG translation.
 [SVG coordinate systems](https://www.w3.org/TR/SVG2/coords.html#TransformProperty)

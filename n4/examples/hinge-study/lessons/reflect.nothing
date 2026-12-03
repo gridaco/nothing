@@ -1,0 +1,24 @@
+<scene width="520" height="338" frame-rate="24">
+  <group translate-x="260" translate-y="169">
+    <shape>
+      <path d="M0 -110V110 M-8 -110H8 M-8 110H8"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <!-- excerpt -->
+    <shape>
+      <animate attributeName="scale-x" fill="freeze">
+        <key frame="24" value="1" ease="linear"/>
+        <key frame="68" value="0" ease="hold"/>
+        <key frame="88" value="0" ease="linear"/>
+        <key frame="132" value="-1"/>
+      </animate>
+      <path d="M-92 -29H22V-62L100 0 22 62V29H-92Z"/>
+    <!-- /excerpt -->
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+      <shape translate-x="-67">
+        <rect width="10" height="36" corner-radius="3"/>
+        <fill><paint><solid color="#659CFFFF"/></paint></fill>
+      </shape>
+    </shape>
+  </group>
+</scene>

@@ -351,6 +351,28 @@
     touch-action: none;
   }
 
+  .n4-transform-tools > :is(button, select) {
+    min-height: 24px;
+    padding: 0 7px;
+    border: 1px solid var(--app-line);
+    border-radius: 5px;
+    background: var(--app-control);
+    color: var(--app-text);
+    cursor: default;
+  }
+
+  .n4-transform-tools > :is(button, select):enabled:hover {
+    background: var(--app-control-hover);
+  }
+
+  .n4-transform-tools > button[aria-pressed="true"] {
+    border-color: var(--app-accent);
+  }
+
+  .n4-transform-tools > :disabled {
+    color: var(--app-muted);
+  }
+
   :focus-visible,
   [data-role="preview-pane"]:focus:not([data-n4-pointer-focus]) {
     outline: 2px solid var(--app-accent);

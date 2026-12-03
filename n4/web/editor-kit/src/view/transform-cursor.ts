@@ -31,6 +31,7 @@ function projectedAngle([x, y]: EditorHandle['edge'], [a, b, c, d]: Matrix): num
 export function handleCursor(handle: EditorHandle | null | undefined, pose?: Matrix): string {
   if (!handle) return '';
   if (handle.kind === 'move') return 'move';
+  if (handle.kind === 'editPivot') return 'crosshair';
   const angle = pose ? projectedAngle(handle.edge, pose) : handle.angle;
   const direction = Number.isFinite(angle) ? angle : handle.angle;
   // The straight arrow sits along the resize axis. The curved arrow is

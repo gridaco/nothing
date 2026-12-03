@@ -473,7 +473,7 @@ mod tests {
             &project,
             r#"<scene width="32" height="16" frame-rate="24">
                 <sequence begin="0f" dur="8f" source-start="0s">
-                    <shape><rect width="32" height="16"/>
+                    <shape><rect anchor-u="0" anchor-v="0" width="32" height="16"/>
                     <fill><paint><image href="mark.svg"/></paint></fill></shape>
                 </sequence>
             </scene>"#,
@@ -560,7 +560,7 @@ mod tests {
         let card = folder.join("tag.nothing");
         let plate = folder.join("plate.nothing");
         fs::write(&plate, r##"<scene background="#123456FF"/>"##)?;
-        let art = r##"<scene><shape><rect width="32" height="16"/>
+        let art = r##"<scene><shape><rect anchor-u="0" anchor-v="0" width="32" height="16"/>
             <fill><paint><solid color="#FF0000FF"/></paint></fill></shape></scene>"##;
         fs::write(&card, art)?;
         let mut viewer = Viewer::open(project, 0)?;
@@ -594,7 +594,7 @@ mod tests {
             r##"<scene background="#000000FF"/>"##,
         )?;
         let mark = folder.join("mark.nothing");
-        let original = r##"<scene><shape translate-x="0"><rect width="8" height="8"/>
+        let original = r##"<scene><shape translate-x="0"><rect anchor-u="0" anchor-v="0" width="8" height="8"/>
             <fill><paint><solid color="#FF0000FF"/></paint></fill></shape></scene>"##;
         fs::write(&mark, original)?;
         let mut viewer = Viewer::open(folder, 0)?;

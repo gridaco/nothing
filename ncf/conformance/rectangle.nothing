@@ -1,7 +1,7 @@
 <scene width="64" height="64">
   <shape>
     <!-- Preserve the other 40 when editing the right edge. -->
-    <rect offset-x="8" offset-y="8" width='40' height="40"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="8" offset-y="8" width='40' height="40"/>
     <fill><paint><solid color="#CD6843FF"/></paint></fill>
   </shape>
 </scene>

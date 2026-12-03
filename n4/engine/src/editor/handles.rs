@@ -1,9 +1,9 @@
 //! Picture-space transform gestures and NCF pose writeback.
 use super::{
-    Bookmark, EditResult, EditorError, EditorSession, EditorState, LayerRef, Target,
+    Bookmark, EditResult, EditorError, EditorSession, EditorState, LayerRef, PointTool, Target,
     boxed_resize::{BoxedResize, ResizeMode},
     geometry,
-    ncf::{KeyedMove, NcfDocuments, PoseWrite, top_drawable_index},
+    ncf::{KeyedMove, NcfDocuments, PoseWrite, points::PivotEdit, top_drawable_index},
     preview::ArtworkPreview,
     screen_pixel,
     transform::{Affine, Values},
@@ -27,6 +27,7 @@ pub enum HandleKind {
     Rotate,
     Scale,
     ResizeGeometry,
+    EditPivot,
 }
 
 /// What a pointer would hold at a point of the picture.
@@ -208,6 +209,14 @@ fn same_branch(parent: &Subject, child: &Subject) -> bool {
 }
 
 impl Subjects {
+    fn rotation_center(&self) -> [f64; 2] {
+        self.bounds.picture_point(if self.members.len() == 1 {
+            self.members[0].values.pivot
+        } else {
+            self.bounds.anchor([0; 2])
+        })
+    }
+
     fn new(members: Vec<Subject>) -> Option<Self> {
         let mut effective = Vec::new();
         for member in members {
@@ -275,6 +284,7 @@ pub(super) struct Gesture {
     state: TransformState,
     selection: Option<Subjects>,
     boxed: Option<BoxedResize>,
+    pivot_edit: Option<PivotEdit>,
     before: Bookmark,
     pose: Arc<ArtworkPatch>,
     turned: f64,
@@ -376,7 +386,7 @@ impl Gesture {
                 };
                 Affine::rotation(angle, state.center)
             }
-            HandleKind::ResizeGeometry => return None,
+            HandleKind::ResizeGeometry | HandleKind::EditPivot => return None,
             HandleKind::Scale => {
                 let resized = ResizeDrag {
                     matrix: state.matrix?,
@@ -490,6 +500,17 @@ impl EditorSession {
             .is_some_and(|selection| selection.capabilities.translate)
     }
 
+    pub(super) fn shared_rotation_center(&self, frame: u32) -> Option<[f64; 2]> {
+        if let Some(held) = self.transform.as_ref().filter(|held| held.frame == frame) {
+            let selection = held.selection.as_ref()?;
+            return Some({
+                Affine::from_rows(held.state.preview_matrix).apply(selection.rotation_center())
+            });
+        }
+        let selection = self.transform_selection(frame, false)?;
+        Some(selection.rotation_center())
+    }
+
     pub(super) fn transform_chrome(&self, frame: u32, pixel: f64) -> Option<SelectionChrome> {
         if self.resize_mode != ResizeMode::Scale
             && let Some(geometry) = self.boxed_resize(
@@ -505,24 +526,27 @@ impl EditorSession {
             });
         }
         let sampled;
-        let (selection, bounds) =
-            if let Some(gesture) = self.transform.as_ref().filter(|held| held.frame == frame) {
-                let selection = gesture.selection.as_ref()?;
-                let bounds = selection.bounds;
-                let picture = Affine::from_rows(gesture.state.preview_matrix);
-                (
-                    selection,
-                    TransformBox::new(
-                        bounds.local_bounds(),
-                        picture
-                            .after(Affine::from_rows(bounds.local_to_picture()))
-                            .rows(),
-                    ),
-                )
-            } else {
-                sampled = self.transform_selection(frame, false)?;
-                (&sampled, sampled.bounds)
-            };
+        let (selection, bounds) = if let Some(gesture) = self
+            .transform
+            .as_ref()
+            .filter(|held| held.frame == frame && held.pivot_edit.is_none())
+        {
+            let selection = gesture.selection.as_ref()?;
+            let bounds = selection.bounds;
+            let picture = Affine::from_rows(gesture.state.preview_matrix);
+            (
+                selection,
+                TransformBox::new(
+                    bounds.local_bounds(),
+                    picture
+                        .after(Affine::from_rows(bounds.local_to_picture()))
+                        .rows(),
+                ),
+            )
+        } else {
+            sampled = self.transform_selection(frame, false)?;
+            (&sampled, sampled.bounds)
+        };
         Some(SelectionChrome {
             envelope: (selection.members.len() > 1).then(|| bounds.quad()),
             corners: (self.resize_mode == ResizeMode::Scale)
@@ -541,6 +565,16 @@ impl EditorSession {
         self.frame_in_project(frame)?;
         point_is_finite(point)?;
         let pixel = screen_pixel(pixel)?.unwrap_or(1.);
+        if self.point_tool == Some(PointTool::Pivot)
+            && let Ok(edit) = self.pivot_edit(frame)
+            && (point[0] - edit.center[0]).hypot(point[1] - edit.center[1]) <= 9. * pixel
+        {
+            return Ok(Some(Handle {
+                kind: HandleKind::EditPivot,
+                edge: [0; 2],
+                angle: 0.,
+            }));
+        }
         if let Some(handle) = self
             .boxed_resize(frame, None)
             .and_then(|geometry| geometry.handle(point, pixel))
@@ -609,9 +643,26 @@ impl EditorSession {
         before: Bookmark,
         snap_pixel: Option<f64>,
     ) -> bool {
+        let pivot_edit;
         let (selection, boxed, bounds, values, center, layer, layers) = if handle.kind
-            == HandleKind::ResizeGeometry
+            == HandleKind::EditPivot
         {
+            let Ok(target) = self.pivot_edit(frame) else {
+                return false;
+            };
+            let result = (
+                None,
+                None,
+                target.bounds,
+                target.values,
+                target.center,
+                target.layer.clone(),
+                vec![],
+            );
+            pivot_edit = Some(target);
+            result
+        } else if handle.kind == HandleKind::ResizeGeometry {
+            pivot_edit = None;
             let Some(boxed) = self.boxed_resize(frame, None) else {
                 return false;
             };
@@ -621,6 +672,7 @@ impl EditorSession {
             let (bounds, values, layer) = (boxed.bounds(), boxed.values, boxed.layer.clone());
             (None, Some(boxed), bounds, values, center, layer, vec![])
         } else {
+            pivot_edit = None;
             let Some(selection) = self.transform_selection(frame, handle.kind == HandleKind::Move)
             else {
                 return false;
@@ -631,11 +683,7 @@ impl EditorSession {
             let first = &selection.members[0];
             let (bounds, values, layer) = (selection.bounds, first.values, first.layer.clone());
             let multiple = selection.members.len() > 1;
-            let center = bounds.picture_point(if multiple {
-                bounds.anchor([0; 2])
-            } else {
-                values.pivot
-            });
+            let center = selection.rotation_center();
             let layers = if multiple {
                 selection
                     .members
@@ -655,10 +703,11 @@ impl EditorSession {
             layers,
             kind: handle.kind,
             edge: handle.edge,
-            matrix: boxed
-                .as_ref()
-                .is_none_or(|shape| !shape.is_projected())
-                .then(|| bounds.local_to_picture()),
+            matrix: (boxed.as_ref().is_none_or(|shape| !shape.is_projected())
+                && pivot_edit
+                    .as_ref()
+                    .is_none_or(|target| !target.world.has_perspective()))
+            .then(|| bounds.local_to_picture()),
             from: point,
             center,
             rotation_start: (handle.kind == HandleKind::Rotate).then_some(if multiple {
@@ -691,6 +740,7 @@ impl EditorSession {
             state,
             selection,
             boxed,
+            pivot_edit,
             before,
             pose: Arc::default(),
             turned: 0.,
@@ -810,6 +860,23 @@ impl EditorSession {
         point_is_finite(point)?;
         let mut gesture = self.transform.take().ok_or_else(no_gesture)?;
         let update = (|| {
+            if let Some(target) = &gesture.pivot_edit {
+                let delta = std::array::from_fn(|i| point[i] - gesture.state.from[i]);
+                let edit = target.drag(delta)?;
+                let previous = gesture.state.preview_values.first();
+                if previous.map(|edit| &edit.values) != Some(&edit.values)
+                    && (previous.is_some() || !edit.values.is_empty())
+                {
+                    gesture.pose = Arc::new(target.patch(&edit));
+                    gesture.state.preview_values = (!edit.values.is_empty())
+                        .then_some(edit)
+                        .into_iter()
+                        .collect();
+                    gesture.state.sequence += 1;
+                    self.hud_version += 1;
+                }
+                return Ok(());
+            }
             if let Some(boxed) = &gesture.boxed {
                 let delta = std::array::from_fn(|i| point[i] - gesture.state.from[i]);
                 let Ok(edit) = boxed.edit(gesture.state.edge, delta, constrain, centered) else {
@@ -899,10 +966,19 @@ impl EditorSession {
             .as_ref()
             .map(|boxed| {
                 if boxed.time.is_some() {
-                    PoseWrite::ResizeAtPlayhead
+                    PoseWrite::GuardedAtPlayhead
                 } else {
                     PoseWrite::Base
                 }
+            })
+            .or_else(|| {
+                gesture.pivot_edit.as_ref().map(|target| {
+                    if target.time.is_some() {
+                        PoseWrite::GuardedAtPlayhead
+                    } else {
+                        PoseWrite::Base
+                    }
+                })
             })
             .or_else(|| gesture.keyed_move_time().map(|_| PoseWrite::MoveAtPlayhead));
         let draft = match (write, gesture.state.preview_values.as_slice()) {

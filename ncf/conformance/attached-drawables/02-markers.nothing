@@ -25,7 +25,7 @@
       </shape>
     </shape>
     <shape vertex="1.5" orient="auto">
-      <rect offset-x="-14" offset-y="-3" width="28" height="6" corner-radius="3"/>
+      <rect anchor-u="0" anchor-v="0" offset-x="-14" offset-y="-3" width="28" height="6" corner-radius="3"/>
       <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
     </shape>
     <shape vertex="2">

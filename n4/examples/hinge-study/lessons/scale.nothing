@@ -1,0 +1,26 @@
+<scene width="520" height="338" frame-rate="24">
+  <group translate-x="260" translate-y="169">
+    <shape>
+      <rect width="176" height="104" corner-radius="10"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <!-- excerpt -->
+    <shape>
+      <animate attributeName="scale-x" fill="freeze">
+        <key frame="24" value="1" ease="linear"/>
+        <key frame="132" value="1.75"/>
+      </animate>
+      <animate attributeName="scale-y" fill="freeze">
+        <key frame="24" value="1" ease="linear"/>
+        <key frame="132" value="0.6"/>
+      </animate>
+    <!-- /excerpt -->
+      <rect width="176" height="104" corner-radius="10"/>
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+      <shape translate-x="36">
+        <circle r="22"/>
+        <fill><paint><solid color="#659CFFFF"/></paint></fill>
+      </shape>
+    </shape>
+  </group>
+</scene>

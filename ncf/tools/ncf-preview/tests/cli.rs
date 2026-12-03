@@ -195,12 +195,12 @@ fn perspective_backdrop_blur_extends_past_ordinary_plane_ink() {
     let file = dir.path().join("backdrop.nothing");
     for adjustment in [
         r#"<shape>
-             <rect offset-x="10" offset-y="10" width="80" height="80"/>
+             <rect offset-x="50" offset-y="50" width="80" height="80"/>
              <backdrop-filter><blur sigma="6"/></backdrop-filter>
            </shape>"#,
         r#"<group>
              <mask type="geometry">
-               <shape><rect offset-x="10" offset-y="10" width="80" height="80"/></shape>
+               <shape><rect offset-x="50" offset-y="50" width="80" height="80"/></shape>
              </mask>
              <backdrop-filter><blur sigma="6"/></backdrop-filter>
            </group>"#,
@@ -212,7 +212,7 @@ fn perspective_backdrop_blur_extends_past_ordinary_plane_ink() {
                      <camera id="shot" projection="perspective" focal-length-mm="36" position-z="100"/>
                      <plane>
                        <shape>
-                         <rect offset-x="45" offset-y="45" width="10" height="10"/>
+                         <rect offset-x="50" offset-y="50" width="10" height="10"/>
                          <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                        </shape>
                        {adjustment}
@@ -466,6 +466,38 @@ fn boxed_geometry_picture(svg: &str) -> resvg::tiny_skia::Pixmap {
 }
 
 #[test]
+fn rectangle_rotates_and_grows_about_its_placed_center() {
+    let input = specimen("conformance/boxed-geometry/centered-rectangle.nothing");
+    assert_eq!(
+        svg_output(&input, &[]),
+        svg_output(&input, &["--frame", "0"])
+    );
+    for (frame, primary) in [
+        ("0", (26..38, 20..28)),
+        ("4", (28..36, 18..30)),
+        ("8", (28..36, 14..34)),
+    ] {
+        let picture = boxed_geometry_picture(&svg_output(&input, &["--frame", frame]));
+        assert_eq!((picture.width(), picture.height()), (80, 56));
+        let boxes = [primary, (56..66, 8..14), (56..66, 21..27), (51..61, 40..46)];
+        for y in 0..picture.height() {
+            for x in 0..picture.width() {
+                let covered = boxes
+                    .iter()
+                    .any(|(xs, ys)| xs.contains(&x) && ys.contains(&y));
+                let value = if covered { 255 } else { 0 };
+                let pixel = picture.pixel(x, y).unwrap();
+                assert_eq!(
+                    [pixel.red(), pixel.green(), pixel.blue(), pixel.alpha()],
+                    [value; 4],
+                    "frame {frame}, pixel ({x}, {y})"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn boxed_rectangle_clearance_follows_the_sampled_width() {
     let input = specimen("conformance/boxed-geometry/clearance.nothing");
     let base = svg_output(&input, &[]);
@@ -569,13 +601,13 @@ fn boxed_geometry_diagnoses_legacy_names_wrong_owners_and_invalid_scalars() {
     fs::write(
         &input,
         r##"<scene xmlns:h="urn:host" width="32" height="32">
-          <shape><rect width="4" height="8" h:x="16" h:anchor-u="0.5" h:offset-y="10"/>
+          <shape><rect width="4" height="8" h:x="16" h:anchor-u="0" h:offset-y="10"/>
             <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
           </shape>
         </scene>"##,
     )
     .unwrap();
-    assert!(svg_output(&input, &[]).contains(r#"d="M0 0L4 0L4 8L0 8Z""#));
+    assert!(svg_output(&input, &[]).contains(r#"d="M-2 -4L2 -4L2 4L-2 4Z""#));
 }
 
 #[test]
@@ -584,7 +616,7 @@ fn boxed_registration_rejects_nonfinite_resolved_bounds() {
     let input = dir.path().join("overflow.nothing");
     for geometry in [
         r#"<rect width="1e200" height="8" anchor-u="1e200"/>"#,
-        r#"<rect width="1e308" height="8" offset-x="1e308" corner-radius="2"/>"#,
+        r#"<rect width="1e308" height="8" anchor-u="0" offset-x="1e308" corner-radius="2"/>"#,
         r#"<ellipse rx="8" ry="1e200" anchor-v="1e200"/>"#,
     ] {
         fs::write(
@@ -661,7 +693,7 @@ fn mask_declaration_can_move_past_its_content() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mask.nothing");
     let mask = r#"<mask type="geometry"><shape><circle anchor-u="0" offset-x="2" offset-y="10" r="8"/></shape></mask>"#;
-    let shape = r##"<shape><rect offset-x="0" offset-y="0" width="20" height="20"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>"##;
+    let shape = r##"<shape><rect anchor-u="0" anchor-v="0" width="20" height="20"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>"##;
     let wrap = |first, last| {
         format!(r#"<scene width="20" height="20"><group>{first}{last}</group></scene>"#)
     };
@@ -864,7 +896,7 @@ fn inactive_placement_can_be_sampled_without_its_picture_or_mask() {
         &path,
         r#"<scene width="8" height="8" frame-rate="24">
       <sequence href="footage.mp4" begin="2s" dur="1s" source-start="0s">
-        <mask type="alpha"><shape><rect offset-x="0" offset-y="0" width="8" height="8"/>
+        <mask type="alpha"><shape><rect anchor-u="0" anchor-v="0" width="8" height="8"/>
           <fill><paint><image href="alpha.png"/></paint></fill>
         </shape></mask>
       </sequence>
@@ -1171,7 +1203,7 @@ fn inset_shadow_switches_paint_phase_on_a_held_key() {
         format!(
             r##"
         <scene width="32" height="32" frame-rate="24"><shape>
-          <rect offset-x="8" offset-y="8" width="16" height="16"/>
+          <rect offset-x="16" offset-y="16" width="16" height="16"/>
           <box-shadow dx="4" inset="{inset}" color="#206080FF">{track}</box-shadow>
           <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
         </shape></scene>"##
@@ -1200,7 +1232,7 @@ fn boolean_accepts_a_twice_wound_path_with_the_default_rule() {
         &file,
         r#"<scene width="20" height="20"><shape><boolean type="union">
       <shape><path d="M1 1H9V9H1V1H9V9H1Z"/></shape>
-      <shape><rect offset-x="10" offset-y="10" width="5" height="5"/></shape>
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="10" offset-y="10" width="5" height="5"/></shape>
     </boolean></shape></scene>"#,
     )
     .unwrap();

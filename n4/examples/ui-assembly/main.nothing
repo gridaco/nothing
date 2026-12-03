@@ -51,7 +51,7 @@
   <plane translate-z="-1800" rotate-y="55">
     <group translate-x="-950" translate-y="-630">
       <shape label:name="Field">
-        <rect offset-x="-750" offset-y="-1350" width="5200" height="3800"/>
+        <rect anchor-u="0" anchor-v="0" offset-x="-750" offset-y="-1350" width="5200" height="3800"/>
         <fill><paint>
           <gradient type="linear" gradientUnits="userSpaceOnUse" x1="180" y1="90" x2="1680" y2="920">
             <stop offset="0" stop-color="#09090BFF"/>
@@ -74,7 +74,7 @@
         </stroke>
         <group along="0" orient="auto">
           <shape>
-            <rect offset-x="-6" offset-y="-6" width="12" height="12" corner-radius="1"/>
+            <rect width="12" height="12" corner-radius="1"/>
             <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
           </shape>
           <shape>
@@ -97,7 +97,7 @@
         </stroke>
         <group along="0" orient="auto">
           <shape>
-            <rect offset-x="-6" offset-y="-6" width="12" height="12" corner-radius="1"/>
+            <rect width="12" height="12" corner-radius="1"/>
             <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
           </shape>
           <shape>
@@ -133,7 +133,7 @@
         </stroke>
         <group along="0" orient="auto">
           <shape>
-            <rect offset-x="-6" offset-y="-6" width="12" height="12" corner-radius="1"/>
+            <rect width="12" height="12" corner-radius="1"/>
             <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
           </shape>
           <shape>
@@ -169,7 +169,7 @@
         </stroke>
         <group along="0" orient="auto">
           <shape>
-            <rect offset-x="-6" offset-y="-6" width="12" height="12" corner-radius="1"/>
+            <rect width="12" height="12" corner-radius="1"/>
             <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
           </shape>
           <shape>
@@ -192,7 +192,7 @@
         </stroke>
         <group along="0" orient="auto">
           <shape>
-            <rect offset-x="-6" offset-y="-6" width="12" height="12" corner-radius="1"/>
+            <rect width="12" height="12" corner-radius="1"/>
             <fill><paint><solid color="#E6E5DFFF"/></paint></fill>
           </shape>
           <shape>
@@ -204,7 +204,7 @@
 
       <group label:name="Sequence junction" translate-x="1485" translate-y="432">
         <shape>
-          <rect offset-x="-9" offset-y="-9" width="18" height="18" corner-radius="2"/>
+          <rect width="18" height="18" corner-radius="2"/>
           <fill><paint><solid color="#F3F0E9FF"/></paint></fill>
         </shape>
         <shape>

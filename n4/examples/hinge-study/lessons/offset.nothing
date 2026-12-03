@@ -1,0 +1,37 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape>
+    <rect offset-x="196" offset-y="137" width="128" height="48" corner-radius="7"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M196 137L324 201 M316 201H332 M324 193V209"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+
+  <!-- excerpt -->
+  <shape translate-x="196" translate-y="137">
+    <rect width="128" height="48" corner-radius="7">
+      <animate attributeName="offset-x" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="132" value="128"/>
+      </animate>
+  <!-- /excerpt -->
+      <animate attributeName="offset-y" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="132" value="64"/>
+      </animate>
+    </rect>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    <!-- excerpt -->
+    <shape>
+      <circle r="8"/>
+    <!-- /excerpt -->
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+      <stroke stroke-width="2"><paint><solid color="#000000FF"/></paint></stroke>
+    </shape>
+    <shape u="1" v="0.5" translate-x="-17">
+      <rect width="14" height="6" corner-radius="3"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

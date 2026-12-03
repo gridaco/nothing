@@ -51,7 +51,7 @@ export function gestureMatrix(state: TransformState, point: Point, constrain = f
     const cos = Math.cos(angle), sin = Math.sin(angle);
     return [cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy];
   }
-  if (!state.matrix || state.kind === 'resizeGeometry') return IDENTITY;
+  if (!state.matrix || state.kind === 'resizeGeometry' || state.kind === 'editPivot') return IDENTITY;
   const world = fromRows(state.matrix), back = inverse(world);
   if (!back) return IDENTITY;
   const now = apply(back, point), began = apply(back, state.from);

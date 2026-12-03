@@ -7,7 +7,7 @@
 | Check example spellings             | Run `python3 ncf/tools/vocabulary.py --check` from the repository root. It checks example vocabulary and table freshness.                                                                                         |
 | Check expected meaning              | The [graphics and timing cases](conformance/README.md) and [SVG exchange pair](conformance/rectangle.md) supply acceptance criteria.                                                                                    |
 
-For a rectangle, circle or ellipse, the compact guide shows how to register and offset its geometry within the drawable. The clearance and rotated-ellipse cases give hand-calculated edge and center positions for checking animation, attachment and a single-key edit. Both readers implement the geometry contract. The vocabulary check covers spellings and ownership. [Boxed geometry](spec/boxed-geometry.md) · [Scenes and expected samples](conformance/boxed-geometry/)
+For a rectangle, circle or ellipse, the compact guide shows how to register and offset its geometry within the drawable. The centered-rectangle case isolates rotation, a width change and each omitted registration axis. The clearance and rotated-ellipse cases give hand-calculated edge and center positions for checking animation, attachment and a single-key edit. Both readers implement the geometry contract. The vocabulary check covers spellings and ownership. [Boxed geometry](spec/boxed-geometry.md) · [Scenes and expected samples](conformance/boxed-geometry/)
 
 The [compound-trim case](conformance/compound-trim.nothing) checks a pen lift, round caps and the completed join of a closed loop.
 

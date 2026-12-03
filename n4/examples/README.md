@@ -5,6 +5,7 @@
 | Example | Edit to try |
 | --- | --- |
 | [Route Card](route-card/README.md) | Reroute a polyline and watch its vertex waypoint and contour-following arrow update in both timeline uses. Run `just demo` to play it. |
+| [Hinge Study](hinge-study/README.md) | Scrub the animated NCF transform reference. Change a mount, spin a child on an orbiting arm, or slip one copy of a shared part. Each chapter shows the XML that drives it. |
 | [Tide Table](tide-table/README.md) | Change high water and watch the readout and buoy follow the surface. Give the buoy a different drift by editing its own bounds locator. |
 | [Night Glass](night-glass/README.md) | Focus the light behind the frosted coating, retime its reflection, or edit the word cut through the glass. |
 | [Signal Atlas](signal-atlas/README.md) | Reframe a reprise of shared artwork in a full three-shot edit with nested timing, portable type, and a soundtrack. |

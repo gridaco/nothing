@@ -83,7 +83,7 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `text` | `inline-size` |  | Positive available width for line wrapping in local units. |
 | `text` | `line-height` |  | Positive baseline step in local units. |
 | `trim` | `start`, `end` |  | Required positions in total drawn local path lengths. Open and compound paths use [0, 1]. A single closed contour accepts unwrapped laps. |
-| `rect`, `circle`, `ellipse` | `anchor-u`, `anchor-v` |  | Independently animatable signed finite fractions of the geometry's unpainted width and height. Each axis defaults to 0 on rect and 0.5 on circle and ellipse. Fractions outside [0, 1] extrapolate. |
+| `rect`, `circle`, `ellipse` | `anchor-u`, `anchor-v` |  | Independently animatable signed finite fractions of the geometry's unpainted width and height. Each omitted axis defaults to 0.5 (center) on all three geometries. Fractions outside [0, 1] extrapolate. |
 | `rect`, `circle`, `ellipse` | `offset-x`, `offset-y` |  | Independently animatable signed finite coordinates of the selected anchor in drawable-local units. Each axis defaults to zero. |
 | `rect` | `width`, `height` |  | Rectangle dimensions in local units. |
 | `rect` | `corner-radius` |  | Shared nonnegative circular radius in local units, default zero. |

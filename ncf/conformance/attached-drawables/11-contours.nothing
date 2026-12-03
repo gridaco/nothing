@@ -2,7 +2,7 @@
      Every arrow faces the way the contour leaves its point. -->
 <scene frame-rate="24" width="640" height="360" background="#101216FF">
   <shape translate-x="40" translate-y="40">
-    <rect width="100" height="60"/>
+    <rect anchor-u="0" anchor-v="0" width="100" height="60"/>
     <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
     <shape along="0" orient="auto">
       <polygon points="-6,-5 8,0 -6,5"/>
@@ -30,7 +30,7 @@
     </shape>
   </shape>
   <shape translate-x="200" translate-y="40">
-    <rect width="100" height="60" corner-radius="20"/>
+    <rect anchor-u="0" anchor-v="0" width="100" height="60" corner-radius="20"/>
     <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
     <shape along="0" orient="auto">
       <polygon points="-6,-5 8,0 -6,5"/>

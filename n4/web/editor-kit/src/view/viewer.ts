@@ -1,5 +1,5 @@
 // Browser entry for a parent mounting N4 editor surfaces in its own layout.
-import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, MediaDrop, MediaItem, MediaPicture, Picture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, ResizeMode, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
+import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, MediaDrop, MediaItem, MediaPicture, Picture, PlacementDestination, PointTool, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, ResizeMode, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Hit, type Placement } from '../timeline/index.ts';
@@ -14,7 +14,7 @@ import { handleCursor } from './transform-cursor.ts';
 import { after, fromRows, gestureMatrix, inverse, type Matrix } from './transform-preview.ts';
 import { guessedLanding, landedGhosts, pictureBox, trackDrop } from './media-drop.ts';
 import type { MediaSource } from './media-pane.ts';
-import type { PropertyPreview, PropertyRun, PropertySource } from './properties-pane.ts';
+import type { PropertyPointControls, PropertyPreview, PropertyRun, PropertySource } from './properties-pane.ts';
 import { labelOf } from './property-fields.ts';
 import { inTextBounds, mountTextEdit } from './text-edit.ts';
 
@@ -327,7 +327,8 @@ type ViewerEditorCommand = Extract<EditorCommand, {
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'viewportInput' | 'nudgeSelection' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
     'removeKey' | 'setEasing' | 'placeMedia' | 'remove' | 'addMarker' | 'setMarker' |
-    'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit' | 'setResizeMode'
+    'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit' | 'setResizeMode' |
+    'setPointTool' | 'centerPivot' | 'setGeometryAnchor'
 }>;
 
 function mayReplacePreview(request: ViewerEditorCommand, state: EditorState) {
@@ -373,6 +374,7 @@ function mountDocument(
   /** Told when the selection, a value of a layer or the playhead under a keyed value may have changed. */
   const propertyListeners = new Set<() => void>();
   const propertyPreviewListeners = new Set<(preview: PropertyPreview | undefined) => void>();
+  const pointControlsListeners = new Set<(controls: PropertyPointControls) => void>();
   let propertiesOf: string | undefined;
   let propertyPreview: (PropertyPreview & { of: string; gesture?: number; sequence?: number }) | undefined;
   let cancelledPropertyPointer: number | undefined;
@@ -422,7 +424,20 @@ function mountDocument(
   const pane: HTMLElement = parent;
   const resizeMode = editor && bridge.editor ? document.createElement('select') : undefined;
   const resizeInterval = resizeMode ? document.createElement('output') : undefined;
-  if (resizeMode && resizeInterval) {
+  const editPivot = resizeMode ? document.createElement('button') : undefined;
+  if (resizeMode && resizeInterval && editPivot) {
+    const tools = document.createElement('div');
+    tools.className = 'n4-transform-tools';
+    Object.assign(tools.style, { position: 'absolute', right: '8px', top: '8px', zIndex: '3',
+      display: 'flex', gap: '6px', alignItems: 'center' });
+    editPivot.type = 'button';
+    editPivot.className = 'n4-edit-pivot';
+    editPivot.textContent = 'Edit pivot';
+    editPivot.dataset.role = 'edit-pivot';
+    editPivot.hidden = true;
+    editPivot.addEventListener('click', () => {
+      void setPointTool(editor?.pointTool === 'pivot' ? undefined : 'pivot').catch(options.onError);
+    }, { signal: abort.signal });
     resizeInterval.className = 'n4-resize-interval';
     resizeInterval.setAttribute('aria-live', 'polite');
     Object.assign(resizeInterval.style, {
@@ -433,7 +448,6 @@ function mountDocument(
     resizeMode.dataset.role = 'resize-mode';
     resizeMode.setAttribute('aria-label', 'Resize tool and time scope');
     resizeMode.className = 'n4-resize-mode';
-    Object.assign(resizeMode.style, { position: 'absolute', right: '8px', top: '8px', zIndex: '3' });
     for (const [value, label] of [
       ['scale', 'Scale'],
       ['geometryAtPlayhead', 'Resize geometry at playhead'],
@@ -446,7 +460,7 @@ function mountDocument(
     }
     resizeMode.value = editor?.resizeMode ?? 'scale';
     for (const type of ['pointerdown', 'wheel'] as const)
-      resizeMode.addEventListener(type, event => event.stopPropagation(), { signal: abort.signal });
+      tools.addEventListener(type, event => event.stopPropagation(), { signal: abort.signal });
     resizeMode.addEventListener('change', () => {
       const mode = resizeMode.value as ResizeMode;
       void runEditor(revision => {
@@ -460,9 +474,10 @@ function mountDocument(
         options.onError(error);
       });
     }, { signal: abort.signal });
-    pane.append(resizeMode, resizeInterval);
+    tools.append(editPivot, resizeMode);
+    pane.append(tools, resizeInterval);
     abort.signal.addEventListener('abort', () => {
-      resizeMode.remove();
+      tools.remove();
       resizeInterval.remove();
     }, { once: true });
   }
@@ -598,6 +613,7 @@ function mountDocument(
       if (running) timeline.setPlaybackFrame(frame);
       refreshHud();
       if (!running) refreshPointer?.();
+      if (!running) publishPointControls();
       followPlayhead();
       options.onPicture?.(frame, running, doc);
     },
@@ -609,11 +625,13 @@ function mountDocument(
       publishState();
       timeline.setSkimmingEnabled(!active && !reload.busy && !editing && !editor?.textEdit);
       refreshHud();
+      publishPointControls();
       options.onPlayback?.(active);
     },
     seeking(active) {
       seeking = active;
       attachment?.view.setSeeking(active);
+      publishPointControls();
     },
     error(error) {
       // Accepting a reload can supersede a seek from the previous revision.
@@ -705,8 +723,50 @@ function mountDocument(
     const shown = JSON.stringify([state.sessionId, state.revision, state.scope, state.selections]);
     const changed = shown !== propertiesOf;
     propertiesOf = shown;
+    publishPointControls();
     showPropertyPreview(state, shown, installed, finalValues);
     if (changed) propertiesChanged();
+  }
+
+  function propertyPointControls(): PropertyPointControls {
+    const parked = editor?.frame === displayedFrame && editor?.frame === timeline.cursor &&
+      editor?.revision === displayedRevision;
+    return {
+      selection: editor?.selection ?? null,
+      controls: editor?.pointControls,
+      tool: editor?.pointTool,
+      busy: !parked || playing || seeking || refreshing ||
+        Boolean(editor?.viewportGesture || editor?.transform || editor?.textEdit || editor?.placementMove),
+    };
+  }
+
+  function publishPointControls() {
+    const state = propertyPointControls();
+    const pivot = state.controls?.pivot;
+    if (editPivot) {
+      editPivot.hidden = !pivot;
+      editPivot.disabled = !pivot?.editable || state.busy;
+      editPivot.title = pivot?.reason ?? 'Move the pivot without moving the artwork';
+      editPivot.setAttribute('aria-pressed', String(state.tool === 'pivot'));
+    }
+    for (const listener of pointControlsListeners) listener(state);
+  }
+
+  function runPointCommand(
+    command: (revision: number) => Extract<ViewerEditorCommand, { op: 'setPointTool' | 'centerPivot' | 'setGeometryAnchor' }>,
+    changesPicture = false,
+  ) {
+    const pressed = editor;
+    return runEditor(revision => {
+      if (!pressed || !editor || editor.sessionId !== pressed.sessionId || editor.scope !== pressed.scope ||
+          !sameEditorTarget(editor.selection, pressed.selection) || editor.frame !== pressed.frame ||
+          (changesPicture && propertyPointControls().busy)) return;
+      return command(revision);
+    }, changesPicture);
+  }
+
+  function setPointTool(tool?: PointTool) {
+    return runPointCommand(revision => ({ op: 'setPointTool', revision, tool })).finally(() => refreshPointer?.());
   }
 
   function presentTextPicture(held: TextView) {
@@ -931,6 +991,7 @@ function mountDocument(
     const busy = reload.busy || editing || slide.path !== undefined || lead.grab !== undefined || scrubs > 0;
     if (reload.busy) publishPropertyPreview(undefined);
     refreshing = busy;
+    publishPointControls();
     attachment?.view.setRefreshing(busy);
     if (busy) preview.pause();
     timeline.setSkimmingEnabled(!busy && !playing && !editor?.textEdit);
@@ -1075,7 +1136,8 @@ function mountDocument(
           options.onRefresh?.(doc, change);
         } else {
           const keepPlayhead = request.op === 'addMarker' || request.op === 'setMarker' ||
-            request.op === 'undo' || request.op === 'redo' || request.op === 'setResizeMode';
+            request.op === 'undo' || request.op === 'redo' || request.op === 'setResizeMode' ||
+            request.op === 'setPointTool';
           acceptState(state, { keepPlayhead });
         }
         if ('feedback' in reply.result && reply.result.feedback) options.onEditorFeedback?.(reply.result.feedback);
@@ -1257,7 +1319,7 @@ function mountDocument(
       if (!held.end && (route?.kind === 'marquee' || (route?.marqueeOnDrag && held.travel >= route.dragThreshold)))
         band.show(held.start.client, held.last.client, pane.getBoundingClientRect());
       if (lead.grab && held.end !== 'cancel') {
-        if (lead.grab.kind === 'resizeGeometry' || !lead.grab.matrix) {
+        if (lead.grab.kind === 'resizeGeometry' || lead.grab.kind === 'editPivot' || !lead.grab.matrix) {
           showCursor(handleCursor(editor?.handle));
           return;
         }
@@ -1673,10 +1735,12 @@ function mountDocument(
     }, { signal });
     window.addEventListener('keydown', event => {
       const held = queuedPress ?? gesture;
-      if (event.key !== 'Escape' || !held || held.end) return;
+      if (event.key !== 'Escape' || held?.end || event.defaultPrevented ||
+          (!held && (!editor?.pointTool || (event.target !== pane && event.target !== editPivot)))) return;
       event.preventDefault();
       event.stopPropagation();
-      cancel();
+      if (held) cancel();
+      else void setPointTool().catch(options.onError);
     }, { capture: true, signal });
     disposePointer = () => {
       const held = gesture;
@@ -1936,6 +2000,18 @@ function mountDocument(
         propertyPreviewListeners.add(listener);
         listener(propertyPreview);
         return () => { propertyPreviewListeners.delete(listener); };
+      },
+      onPointControls(listener) {
+        pointControlsListeners.add(listener);
+        listener(propertyPointControls());
+        return () => { pointControlsListeners.delete(listener); };
+      },
+      setPointTool,
+      centerPivot() {
+        return runPointCommand(revision => ({ op: 'centerPivot', revision }), true);
+      },
+      setGeometryAnchor(anchor) {
+        return runPointCommand(revision => ({ op: 'setGeometryAnchor', revision, anchor }), true);
       },
       set(layer, property, value) {
         return runEditor(revision => ({op: 'setProperty', revision, layer, property, value, frame: timeline.cursor}), true);

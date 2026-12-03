@@ -1,6 +1,6 @@
 <scene width="800" height="450" background="#0F1B26FF">
   <shape>
-    <rect offset-x="70" offset-y="62" width="660" height="320" corner-radius="26"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="70" offset-y="62" width="660" height="320" corner-radius="26"/>
     <fill><paint><solid color="#162837FF"/></paint></fill>
     <stroke stroke-width="1"><paint><solid color="#324B60FF"/></paint></stroke>
   </shape>

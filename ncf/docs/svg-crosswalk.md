@@ -23,12 +23,12 @@ maps to the following `.nothing` fragment:
 
 ```xml
 <shape>
-  <rect width="64" height="48"/>
+  <rect width="64" height="48" anchor-u="0" anchor-v="0"/>
   <fill><paint><solid color="#3366FFFF"/></paint></fill>
 </shape>
 ```
 
-Width and height map directly. At default registration, SVG x/y map to local offset-x/y; both zero offsets can be omitted. Fill ownership changes and the implicit opaque alpha becomes explicit. Export can reconstruct an equivalent SVG rectangle. An SVG rectangle with omitted `fill` instead needs its cascaded value (initially black), and `width="50%"` needs a viewport. Substituting a single measured width loses responsiveness. The fixed-viewport rectangle has a complete pair of source files and an expected native edit. [Rectangle exchange case](../conformance/rectangle.md) [SVG geometry](https://www.w3.org/TR/SVG2/geometry.html) · [SVG painting](https://www.w3.org/TR/SVG2/painting.html) · [Canonical specimen](../examples/canonical-draft.nothing)
+Width and height map directly. Explicit top-left registration maps SVG x/y directly to local offset-x/y and preserves the response to dimension edits. Zero offsets can be omitted. Fill ownership changes and the implicit opaque alpha becomes explicit. Export can reconstruct an equivalent SVG rectangle. An SVG rectangle with omitted `fill` instead needs its cascaded value (initially black), and `width="50%"` needs a viewport. Substituting a single measured width loses responsiveness. The fixed-viewport rectangle has a complete pair of source files and an expected native edit. [Rectangle exchange case](../conformance/rectangle.md) [SVG geometry](https://www.w3.org/TR/SVG2/geometry.html) · [SVG painting](https://www.w3.org/TR/SVG2/painting.html) · [Canonical specimen](../examples/canonical-draft.nothing)
 
 ## Element lookup
 
@@ -62,7 +62,7 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 
 | SVG | Status | `.nothing` counterpart and conversion boundary |
 | --- | --- | --- |
-| `rect` | Structural | `shape/rect`. At default registration, x/y map to offset-x/y and width/height map directly. A uniform circular used radius maps to `corner-radius`. Match clamping on resize before claiming the authored values round-trip. Asymmetric circular corners export as a closed SVG path with quarter-arcs. Unequal horizontal and vertical radii within one corner remain open. |
+| `rect` | Structural | `shape/rect`. With explicit top-left registration, x/y map to offset-x/y and width/height map directly. A uniform circular used radius maps to `corner-radius`. Match clamping on resize before claiming the authored values round-trip. Asymmetric circular corners export as a closed SVG path with quarter-arcs. Unequal horizontal and vertical radii within one corner remain open. |
 | `circle` | Structural | `shape/circle`. At default center registration, cx/cy map to offset-x/y. Radius maps directly. |
 | `ellipse` | Structural | `shape/ellipse`. At default center registration, cx/cy map to offset-x/y. Both radii map directly. |
 | `line` | Structural | `shape/line`. Explicit `x1 y1 x2 y2` map directly. Preserve the stroke separately. |

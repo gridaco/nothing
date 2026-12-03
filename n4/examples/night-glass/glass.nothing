@@ -1,6 +1,6 @@
 <scene width="960" height="540" frame-rate="30" background="#E6E1D4FF" xmlns:label="urn:n4:example-label">
   <shape>
-    <rect offset-x="54" offset-y="82" width="852" height="374" corner-radius="28"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="54" offset-y="82" width="852" height="374" corner-radius="28"/>
     <fill>
       <paint>
         <gradient type="linear" x1="110" y1="90" x2="770" y2="475" gradientUnits="userSpaceOnUse">
@@ -11,7 +11,7 @@
     </fill>
   </shape>
   <shape>
-    <rect offset-x="86" offset-y="112" width="788" height="314" corner-radius="17"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="86" offset-y="112" width="788" height="314" corner-radius="17"/>
     <stroke stroke-width="1"><paint><solid color="#9CB8AD54"/></paint></stroke>
   </shape>
   <shape>
@@ -27,10 +27,10 @@
   </shape>
   <shape label:name="Coated glass">
     <boolean type="subtraction">
-      <shape><rect offset-x="138" offset-y="145" width="684" height="234" corner-radius="31"/></shape>
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="138" offset-y="145" width="684" height="234" corner-radius="31"/></shape>
       <shape><text x="480" y="294" text-anchor="middle" font-family="N4 Grid Sans" font-size="107">LUMEN</text></shape>
-      <shape><rect offset-x="156" offset-y="184" width="8" height="43" corner-radius="4"/></shape>
-      <shape><rect offset-x="796" offset-y="297" width="8" height="43" corner-radius="4"/></shape>
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="156" offset-y="184" width="8" height="43" corner-radius="4"/></shape>
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="796" offset-y="297" width="8" height="43" corner-radius="4"/></shape>
     </boolean>
     <backdrop-filter><blur sigma="6"/></backdrop-filter>
     <fill>
@@ -65,7 +65,7 @@
     </fill>
   </shape>
   <shape>
-    <rect offset-x="138.5" offset-y="145.5" width="683" height="233" corner-radius="30.5"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="138.5" offset-y="145.5" width="683" height="233" corner-radius="30.5"/>
     <stroke stroke-width="1"><paint><solid color="#FFEBD29A"/></paint></stroke>
   </shape>
   <shape>

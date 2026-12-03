@@ -1,6 +1,6 @@
 <scene width="320" height="224" frame-rate="24">
   <shape translate-x="0">
-    <rect offset-x="0" offset-y="0" width="64" height="48"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="0" offset-y="0" width="64" height="48"/>
     <fill>
       <paint>
         <solid color="#3366FFFF"/>
@@ -64,7 +64,7 @@
     </fill>
   </shape>
   <shape>
-    <rect offset-x="80" offset-y="64" width="48" height="48"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="80" offset-y="64" width="48" height="48"/>
     <fill>
       <paint>
         <image href="./assets/checker.png" preserveAspectRatio="xMidYMid slice"/>
@@ -104,7 +104,7 @@
   <shape>
     <boolean type="subtraction">
       <shape>
-        <rect offset-x="0" offset-y="128" width="96" height="64"/>
+        <rect anchor-u="0" anchor-v="0" offset-x="0" offset-y="128" width="96" height="64"/>
       </shape>
       <shape>
         <circle offset-x="48" offset-y="160" r="16"/>
@@ -118,13 +118,13 @@
   </shape>
   <shape>
     <boolean type="subtraction">
-      <shape><rect offset-x="104" offset-y="128" width="80" height="64"/></shape>
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="104" offset-y="128" width="80" height="64"/></shape>
       <shape><text x="144" y="178" text-anchor="middle" font-family="PT Serif" font-size="52">O</text></shape>
     </boolean>
     <fill><paint><solid color="#3366FFFF"/></paint></fill>
   </shape>
   <shape>
-    <rect offset-x="192" offset-y="128" width="80" height="48"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="192" offset-y="128" width="80" height="48"/>
     <fill>
       <paint><solid color="#204080FF"/></paint>
       <paint><solid color="#FF800080"/></paint>

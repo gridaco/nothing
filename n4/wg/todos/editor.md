@@ -4,6 +4,10 @@ The [NCF editor inventory](../ncf-authoring.md) describes current authoring. Ear
 
 Track planned editor work and open decisions here. For supported behavior and current verification, see the [editor session contract](../../spec/editor-session.md) and [regression guide](../../docs/tests.md). Milestone notes retain the implementation context and evidence from when each slice landed.
 
+## Render and hit-test latency
+
+- [ ] **Make first visits and pointer misses responsive on text-heavy scenes.** After removing duplicate outline work, first renders at frames 72 and 240 of Hinge Study took a median 727 ms on M2 Pro Metal in debug. At frame 0, Electron pointer moves over whitespace near (640, 298) still took about 615 ms. Compare cold and warm frames, full hit lists and ordinary hover against the same artwork with the labels removed. Profile repeated glyph outline construction on a parked frame. Verify exact glyph, stroke and mask coverage after text, font, frame and revision changes. [Example](../../examples/hinge-study/README.md) · [Measurement guide](../../docs/performance.md)
+
 ## NCF baseline parity
 
 Use `b95c2ded` as the comparison for existing interaction behavior. Restore
@@ -27,7 +31,33 @@ host. Keep new authoring affordances in the [NCF inventory](../ncf-authoring.md)
   [Session contract](../../spec/editor-session.md#keying-a-value)
 - [ ] **Keyframes beyond the inspector.** Expose fractional key addresses and
   overlapping tracks. Restore displaying and moving keys in the timeline and
-  writing supported pose keys from the canvas.
+  extend canvas keying beyond the existing Move gesture at the playhead.
+- [ ] **V1 · Scale and Rotate a keyed 2D layer from the HUD.** Keep the handles
+  available when position is animated and the gesture has an editable target.
+  Verify a turn about the authored pivot that preserves every position key, and
+  a scale drag that holds the opposite edge by writing scale and the required
+  translation at the playhead. Cover existing and inserted keys, live preview,
+  cancel, one-step undo and save/reopen through the native editor and Electron.
+- [x] **Center the rotation pivot of a dropped still.** Center the wrapped
+  geometry while preserving the drop position. Verify a quarter turn and reopen.
+  [Native regression](../../engine/tests/ncf_timeline.rs)
+- [ ] **Center registration when the editor gains rectangle drawing.** Put the
+  rectangle's geometric center at the drawable origin. Draw an off-center
+  rectangle and verify the center stays fixed throughout a HUD rotation.
+- [x] **Show the pivot on the transform HUD.** On selection and during rotation,
+  draw a crosshair at the pivot sampled at the playhead. Dragging through it in
+  Move mode moves the artwork. Make the crosshair draggable in **Edit pivot**.
+  Verify a centered rectangle, an animated pivot, an off-box hinge, and the
+  shared rotation center of a multiple selection. [Point controls](../../spec/editor-session.md#pivot-and-geometry-registration-controls)
+- [x] **Show the geometry anchor while editing Resize from.** Expose this
+  control for rectangles, circles, and ellipses. While it is active, distinguish
+  the geometry anchor from the passive pivot crosshair. Draw one marker when
+  they coincide. Test a sign registered at its left edge with a bolt near its
+  right edge. Increasing its width must hold the left edge fixed. Rotating it
+  must hold the bolt fixed. [Electron regression](../../hosts/electron/test/electron-pivot.cjs)
+- [ ] **Later · Revisit passive pivot visibility.** Check how often the pivot
+  and resize handles overlap on edge-registered or offset artwork. Consider showing the pivot only in
+  **Edit pivot**, as a HUD display rule using the existing point tool.
 - [ ] **Shape and text HUD details.** Restore contour and baseline marks,
   mask-clipped selection outlines, and near-hit selection for slender
   artwork. Qualify coverage with geometry, alpha and luminance masks and

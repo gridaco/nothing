@@ -1,0 +1,40 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape>
+    <path d="M364 212 A116 116 0 0 0 248 96 M248 79v13 M378 212h13"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <!-- The bearing turns the entire assembly. -->
+  <!-- excerpt -->
+  <group translate-x="248" translate-y="212">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="24" value="0" ease="linear"/>
+      <key frame="132" value="-90"/>
+    </animate>
+  <!-- /excerpt -->
+    <shape>
+      <path d="M0 0h116"/>
+      <stroke stroke-width="4"><paint><solid color="#B6C0CEFF"/></paint></stroke>
+    </shape>
+    <!-- The spindle has a rotation in the bearing's coordinates. -->
+    <!-- excerpt -->
+    <shape translate-x="116">
+      <animate attributeName="rotate" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="132" value="180"/>
+    <!-- /excerpt -->
+      </animate>
+      <rect width="92" height="34" corner-radius="5"/>
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+      <shape>
+        <circle r="5"/><fill><paint><solid color="#659CFFFF"/></paint></fill>
+      </shape>
+      <shape translate-x="29">
+        <rect width="14" height="7" corner-radius="3.5"/>
+        <fill><paint><solid color="#526174FF"/></paint></fill>
+      </shape>
+    </shape>
+    <shape>
+      <circle r="7"/><fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

@@ -10,7 +10,7 @@ The first child below proposes a new drawable. The second child uses current NCF
 <scene width="320" height="144">
   <image href="./art.png" translate-x="12" translate-y="16"/>
   <shape translate-x="240" translate-y="16">
-    <rect x="0" y="0" width="64" height="64"/>
+    <rect width="64" height="64" anchor-u="0" anchor-v="0"/>
     <fill><paint><image href="./art.png"/></paint></fill>
   </shape>
 </scene>

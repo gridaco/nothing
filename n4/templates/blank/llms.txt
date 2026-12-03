@@ -8,6 +8,7 @@
 - [Timeline](composition.timeline)
 - [Starter scene](main.nothing)
 - [Authoring skill](.agents/skills/n4-film/SKILL.md)
+- [Place and turn artwork](.agents/skills/n4-film/SKILL.md#place-and-turn-artwork)
 - [Build handoff notes](alpha.txt)
 
 The timeline header sets the canvas size and output rate. `[0,48) V1 main.nothing` places `main.nothing` on Video 1 for frames 0 through 47. The scene owns its artwork and animation on its authored clock. Asset paths are relative to the file that names them.

@@ -2,7 +2,7 @@ set positional-arguments
 
 # List example projects with NCF artwork.
 projects:
-    @for scene in examples/*/*.nothing; do dirname "$scene"; done | sort -u
+    @for entry in examples/*/composition.timeline examples/*/*.nothing; do [ -f "$entry" ] && dirname "$entry"; done | sort -u
 
 # Prepare the source media used by the example projects.
 example-assets:
@@ -10,6 +10,7 @@ example-assets:
 
 # Validate the current example projects.
 examples-check: example-assets
+    @python3 examples/hinge-study/build.py --check
     @for dir in $(just projects); do \
         target/debug/n4 validate "$dir" > /dev/null && echo "ok  $dir" || { echo "bad $dir"; exit 1; }; \
     done
@@ -59,6 +60,7 @@ host-test: host-native host-deps
 electron-editor-test: host-build
     @pnpm exec electron hosts/electron/test/electron-ncf.cjs
     @pnpm exec electron hosts/electron/test/electron-boxed-resize.cjs
+    @pnpm exec electron hosts/electron/test/electron-pivot.cjs
     @pnpm exec electron hosts/electron/test/electron-keyed-move.cjs
     @pnpm exec electron hosts/electron/test/electron-hud-continuity.cjs
     @pnpm exec electron hosts/electron/test/electron-keys.cjs

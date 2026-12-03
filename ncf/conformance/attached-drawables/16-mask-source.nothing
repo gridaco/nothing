@@ -17,7 +17,7 @@
     </mask>
   </shape>
   <shape translate-x="440" translate-y="40">
-    <rect width="160" height="100" corner-radius="12"/>
+    <rect anchor-u="0" anchor-v="0" width="160" height="100" corner-radius="12"/>
     <fill><paint><solid color="#1E2430FF"/></paint></fill>
     <group>
       <shape translate-x="16" translate-y="60">
@@ -26,7 +26,7 @@
       </shape>
       <mask type="geometry">
         <shape u="1" v="1">
-          <rect offset-x="-160" offset-y="-100" width="0" height="100">
+          <rect anchor-u="0" anchor-v="0" offset-x="-160" offset-y="-100" width="0" height="100">
             <animate attributeName="width" fill="freeze">
               <key frame="10" value="0" ease="linear"/>
               <key frame="40" value="160"/>

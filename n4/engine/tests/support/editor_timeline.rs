@@ -34,7 +34,7 @@ pub fn write(root: &Path, timeline: &str) -> Result<()> {
                     <key frame="0" value="0" ease="linear"/>
                     <key frame="63" value="45"/>
                 </animate>
-                <rect offset-x="3" offset-y="10" width="12" height="5"/>
+                <rect anchor-u="0" anchor-v="0" offset-x="3" offset-y="10" width="12" height="5"/>
                 <fill><paint><solid color="#FFED69FF"/></paint></fill>
             </shape>
         </scene>"##,
@@ -42,7 +42,7 @@ pub fn write(root: &Path, timeline: &str) -> Result<()> {
     fs::write(
         root.join("transmission.nothing"),
         r##"<scene><shape>
-            <rect offset-x="2" offset-y="2" width="16" height="4"/>
+            <rect anchor-u="0" anchor-v="0" offset-x="2" offset-y="2" width="16" height="4"/>
             <fill><paint><solid color="#67BC7CFF"/></paint></fill>
         </shape></scene>"##,
     )?;

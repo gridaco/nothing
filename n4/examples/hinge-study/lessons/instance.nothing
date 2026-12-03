@@ -1,0 +1,12 @@
+<scene width="520" height="338" frame-rate="24">
+  <!-- Both plates read the same source. Only the lower placement slips and tilts. -->
+  <!-- excerpt -->
+  <sequence href="part.nothing"
+            begin="0f" dur="240f" source-start="0s"
+            translate-x="156" translate-y="80"/>
+  <sequence href="part.nothing"
+            begin="0f" dur="240f" source-start="2s"
+            translate-x="156" translate-y="190"
+            pivot-x="104" pivot-y="32" rotate="-14"/>
+  <!-- /excerpt -->
+</scene>

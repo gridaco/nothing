@@ -4,6 +4,7 @@ Records changes to the format and its public tooling.
 
 ## [Unreleased]
 
+- 2026-12-03 14:30 UTC. Ratified center registration on both axes for rectangles. Set either registration axis to zero to grow from that edge. [Decision](rfcs/centered-rectangles.md) · [Source migration](migrations/README.md)
 - 2026-12-03. Ratified box-relative registration and geometry-local offsets for rectangles, circles and ellipses. Drawable translation and absolute pivot keep their existing meanings. N4 and the standalone preview implement the contract. The canonical corpus uses the new spellings. [Source migration](migrations/README.md) [Contract](spec/boxed-geometry.md) · [Cases](conformance/boxed-geometry/)
 
 - 2026-12-02. Ratified the lens settings and circular-aperture depth-of-field model for perspective cameras. Spatial camera syntax remains under review. [Optical contract](spec/perspective-camera-optics.md)

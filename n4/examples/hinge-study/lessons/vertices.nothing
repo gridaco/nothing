@@ -1,0 +1,35 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape translate-x="260" translate-y="161">
+    <rect width="328" height="158"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <polyline points="96,240 132,100 424,82">
+      <!-- excerpt -->
+      <animate attributeName="points" fill="freeze">
+        <key frame="24" ease="hold"
+             value="96,240 132,100 424,82"/>
+        <key frame="78" ease="hold"
+             value="96,240 260,161 424,82"/>
+        <key frame="132" value="96,240 388,222 424,82"/>
+      </animate>
+      <!-- /excerpt -->
+    </polyline>
+    <stroke stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
+      <paint><solid color="#F5F7FAFF"/></paint>
+    </stroke>
+    <!-- excerpt -->
+    <shape u="0.5" v="0.5">
+    <!-- /excerpt -->
+      <circle r="15"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+      <stroke stroke-width="3"><paint><solid color="#659CFFFF"/></paint></stroke>
+    </shape>
+    <!-- excerpt -->
+    <shape vertex="1">
+    <!-- /excerpt -->
+      <circle r="8"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

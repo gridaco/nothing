@@ -314,7 +314,7 @@ fn a_nested_and_outer_overlay_share_the_same_scene_definition() -> Result<()> {
     let root = dir.path();
     fixtures(root)?;
     let band = root.join("band.nothing");
-    let scene = r##"<scene><shape><rect width="8" height="4"/><fill><paint><solid color="#64140AFF"/></paint></fill></shape></scene>"##;
+    let scene = r##"<scene><shape><rect anchor-u="0" anchor-v="0" width="8" height="4"/><fill><paint><solid color="#64140AFF"/></paint></fill></shape></scene>"##;
     fs::write(&band, scene)?;
     index(
         root,
@@ -451,7 +451,7 @@ fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
         fs::write(
             root.join(format!("{name}.nothing")),
             format!(
-                r#"<scene><shape><rect offset-x="40" offset-y="8" width="16" height="16"/><fill><paint><solid color="{color}"/></paint></fill></shape></scene>"#
+                r#"<scene><shape><rect anchor-u="0" anchor-v="0" offset-x="40" offset-y="8" width="16" height="16"/><fill><paint><solid color="{color}"/></paint></fill></shape></scene>"#
             ),
         )?;
     }

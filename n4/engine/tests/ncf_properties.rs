@@ -8,7 +8,7 @@ use std::{fs, path::PathBuf};
 const SOURCE: &str = r##"<scene width='64' height='48' frame-rate='24' xmlns:host='urn:n4:fixture'>
   <!-- Keep the quotes, numeric spelling, namespace, and unrelated artwork. -->
   <shape host:label='Card &amp; plate' translate-x='2.00'>
-    <rect offset-x='6' offset-y='4' width='6' height='5'/>
+    <rect anchor-u='0' anchor-v='0' offset-x='6' offset-y='4' width='6' height='5'/>
     <fill><paint><solid color='#FF0000FF'/></paint></fill>
   </shape>
   <shape host:label='Plain'>
@@ -384,7 +384,7 @@ fn keyed_inspector_uses_the_occurrence_and_inline_cut_clock() -> Result<()> {
     let authored = r##"<scene width='64' height='48' frame-rate='48' xmlns:host='urn:n4:fixture'>
   <sequence begin='4f' dur='12f' source-start='1/16s'>
     <shape translate-x='0'>
-      <rect offset-x='6' offset-y='4' width='6' height='5'/>
+      <rect anchor-u='0' anchor-v='0' offset-x='6' offset-y='4' width='6' height='5'/>
       <fill><paint><solid color='#FF0000FF'/></paint></fill>
       <animate attributeName='translate-x' fill='freeze'>
         <key time='7/48s' value='2' ease='linear' host:label='keep'/>
@@ -481,7 +481,7 @@ fn inspector_easing_addresses_the_sampled_segment_in_each_cycle() -> Result<()> 
     )?;
     let authored = r##"<scene width='64' height='48' frame-rate='24'>
   <shape>
-    <rect offset-x='6' offset-y='4' width='6' height='5'/>
+    <rect anchor-u='0' anchor-v='0' offset-x='6' offset-y='4' width='6' height='5'/>
     <fill><paint><solid color='#FF0000FF'/></paint></fill>
     <animate attributeName='translate-x' repeatCount='2' fill='freeze'>
       <key frame='0' value='2' ease='linear'/>
@@ -527,7 +527,7 @@ fn inspector_easing_addresses_the_sampled_segment_in_each_cycle() -> Result<()> 
 
 const BOXED_SOURCE: &str = r##"<scene width='192' height='160' frame-rate='24'>
   <shape translate-x='110' translate-y='32' rotate='90'>
-    <rect width='48' height='28' anchor-u='0.5' anchor-v='0.5' offset-x='5' offset-y='-4'/>
+    <rect width='48' height='28' offset-x='5' offset-y='-4'/>
     <fill><paint><solid color='#FF8040FF'/></paint></fill>
     <shape u='1' v='0.5'>
       <circle r='4'/>
@@ -654,15 +654,18 @@ fn a_playhead_resize_keeps_a_rotated_opposite_edge_and_undoes_every_field() -> R
 
 #[test]
 fn projected_corner_resize_keeps_its_opposite_picture_point() -> Result<()> {
-    let source = include_str!("../../../ncf/conformance/cameras/perspective-focus.nothing")
-        .replace(
-            "offset-x=\"-1\" offset-y=\"-20\" width=\"2\" height=\"40\"",
-            "offset-x=\"-1\" offset-y=\"-20\" width=\"64\" height=\"50\" anchor-u=\"0.5\"",
-        )
-        .replace("f-stop=\"2.8\"", "f-stop=\"0\"");
     let dir = tempfile::tempdir()?;
     let path = dir.path().join("plane.nothing");
-    fs::write(&path, source)?;
+    let source = n4_format::ncf::NcfDocument::parse(
+        &path,
+        include_str!("../../../ncf/conformance/cameras/perspective-focus.nothing").into(),
+    )?
+    .edit_attributes(&[0], &[("f-stop", "0")])?
+    .edit_attributes(
+        &[1, 0, 0],
+        &[("width", "64"), ("height", "50"), ("anchor-u", "0.5")],
+    )?;
+    fs::write(&path, source.source())?;
     let mut session = EditorSession::open_saving(&path, Saving::Manual)?;
     let layer = json!({"occurrence":"V1:scene@0","layers":[1,0]});
     let geometry = |session: &mut EditorSession, revision| -> Result<[[f64; 2]; 4]> {
@@ -740,9 +743,9 @@ const KEYED_MOVE_TRACK: &str = "    <animate attributeName='translate-x' fill='f
 const KEYED_MOVE_SOURCE: &str = r##"<scene width='160' height='96' frame-rate='24' xmlns:host='urn:n4:fixture'>
   <!-- Preserve the authored clock, comments, mask, and metadata. -->
   <shape host:label='Moving card' translate-x='20.00' translate-y='30'>
-    <rect width='20' height='16'/>
+    <rect anchor-u='0' anchor-v='0' width='20' height='16'/>
     <fill><paint><solid color='#FF0000FF'/></paint></fill>
-    <mask type='geometry'><shape><rect width='20' height='16'/></shape></mask>
+    <mask type='geometry'><shape><rect anchor-u='0' anchor-v='0' width='20' height='16'/></shape></mask>
     <animate attributeName='translate-x' fill='freeze'>
       <key frame='0' value='20' ease='linear'/>
       <key time='0.500s' value='44' ease='linear' host:label='Keep this key'/>
@@ -961,8 +964,8 @@ fn keyed_hud_move_at_the_end_does_not_extend_a_standalone_scene() -> Result<()> 
 #[test]
 fn geometry_resize_at_the_end_preserves_standalone_duration() -> Result<()> {
     let keyed_width = KEYED_MOVE_SOURCE.replacen(
-        "<rect width='20' height='16'/>",
-        "<rect width='20' height='16'><animate attributeName='width' fill='freeze'><key frame='0' value='20' ease='linear'/><key frame='24' value='20'/></animate></rect>",
+        "<rect anchor-u='0' anchor-v='0' width='20' height='16'/>",
+        "<rect anchor-u='0' anchor-v='0' width='20' height='16'><animate attributeName='width' fill='freeze'><key frame='0' value='20' ease='linear'/><key frame='24' value='20'/></animate></rect>",
         1,
     );
     for source in [KEYED_MOVE_SOURCE, keyed_width.as_str()] {
@@ -1018,7 +1021,7 @@ fn keyed_hud_move_inverts_parent_and_camera_at_exact_nested_time() -> Result<()>
   <sequence begin='3f' dur='24f' source-start='1/5s'>
     <group translate-x='134' translate-y='24' rotate='90'>
       <shape translate-x='20' translate-y='30'>
-        <rect width='20' height='16'/>
+        <rect anchor-u='0' anchor-v='0' width='20' height='16'/>
         <fill><paint><solid color='#FF0000FF'/></paint></fill>
         <animate attributeName='translate-y' fill='freeze'>
           <key frame='0' value='30' ease='linear'/>
@@ -1149,5 +1152,193 @@ fn keyed_hud_move_preserves_the_static_move_baseline() -> Result<()> {
             "translate-x='28' translate-y='36'"
         )
     );
+    Ok(())
+}
+
+#[test]
+fn placement_trim_owns_the_draft_until_point_edits_can_commit() -> Result<()> {
+    let (dir, artwork) = scene()?;
+    let timeline = dir.path().join("composition.timeline");
+    fs::write(
+        &timeline,
+        "composition fps 24/1 size 64x48\n[0,12) V1 art.nothing\n",
+    )?;
+    let mut session = EditorSession::open(&timeline)?;
+    let occurrence = "V1:art.nothing@0";
+    select_move_target(&mut session, &json!({"occurrence":occurrence,"layers":[0]}))?;
+    run(
+        &mut session,
+        json!({"op":"beginPlacementMove","revision":0,"occurrence":occurrence,"edge":"end"}),
+    )?;
+    for edit in [
+        json!({"op":"centerPivot","revision":0}),
+        json!({"op":"setGeometryAnchor","revision":0,"anchor":[0.5,0.5]}),
+    ] {
+        assert_eq!(send(&mut session, edit).unwrap_err().code, "gestureActive");
+    }
+    let state = run(&mut session, json!({"op":"getState"}))?;
+    assert_eq!(state["revision"], 0);
+    assert_eq!(state["placementMove"]["occurrence"], occurrence);
+    assert_eq!(fs::read_to_string(&artwork)?, SOURCE);
+    run(
+        &mut session,
+        json!({"op":"cancelPlacementMove","revision":0}),
+    )?;
+    for (revision, edit) in [
+        json!({"op":"centerPivot","revision":0}),
+        json!({"op":"setGeometryAnchor","revision":1,"anchor":[0.5,0.5]}),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(run(&mut session, edit)?["state"]["revision"], revision + 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn hud_pivot_edit_holds_the_parked_picture_and_preserves_the_authored_key() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("pivot.nothing");
+    let source = r##"<scene width='160' height='110' frame-rate='24' xmlns:host='urn:n4:fixture'>
+  <group translate-x='10' scale-x='2' scale-y='2'>
+    <shape translate-x='30' translate-y='30' rotate='90'>
+      <rect anchor-u='0' anchor-v='0' width='18' height='10'/>
+      <fill><paint><solid color='#FF0000FF'/></paint></fill>
+      <animate attributeName='pivot-x' fill='freeze'>
+        <key frame='0' value='2' ease='linear'/>
+        <key time='0.250s' value='8' ease='linear' host:label='hinge'/>
+        <key frame='12' value='14'/>
+      </animate>
+    </shape>
+  </group>
+</scene>
+"##;
+    fs::write(&path, source)?;
+    let mut session = EditorSession::open_saving(&path, Saving::Manual)?;
+    let target = json!({"occurrence":"V1:scene@0","layers":[0,0]});
+    select_move_target(&mut session, &target)?;
+    let at = |state: &Value, point: [f64; 2]| {
+        let actual = state["pointControls"]["pivot"]["point"].as_array().unwrap();
+        for (axis, expect) in point.into_iter().enumerate() {
+            assert!(
+                (actual[axis].as_f64().unwrap() - expect).abs() < 1e-5,
+                "{state}"
+            );
+        }
+    };
+    at(
+        &run(&mut session, json!({"op":"seek","frame":12}))?,
+        [98., 60.],
+    );
+    at(
+        &run(&mut session, json!({"op":"seek","frame":6}))?,
+        [86., 60.],
+    );
+    run(
+        &mut session,
+        json!({"op":"setPointTool","revision":0,"tool":"pivot"}),
+    )?;
+    let held = run(
+        &mut session,
+        json!({"op":"beginTransform","revision":0,"frame":6,"point":[86,60]}),
+    )?;
+    assert_eq!(held["transform"]["kind"], "editPivot");
+    let updated = run(
+        &mut session,
+        json!({"op":"updateTransform","revision":0,"point":[86,68]}),
+    )?;
+    at(&updated["state"], [86., 68.]);
+    let held = &updated["state"]["transform"];
+    let probe = json!([[73, 50], [76, 60], [90, 77], [103, 80], [110, 85]]);
+    let before = run(
+        &mut session,
+        json!({"op":"render","revision":0,"frame":6,"points":probe}),
+    )?;
+    let preview = run(
+        &mut session,
+        json!({"op":"editorPreview","revision":0,"frame":6,
+        "gesture":held["gesture"],"sequence":held["sequence"],"points":probe}),
+    )?;
+    assert_eq!(preview["pixels"], before["pixels"]);
+    finish_move(&mut session)?;
+    let saved = fs::read_to_string(&path)?;
+    assert!(
+        saved.contains("time='0.250s' value='12' ease='linear' host:label='hinge'"),
+        "{saved}"
+    );
+    assert!(saved.contains("frame='0' value='2'") && saved.contains("frame='12' value='14'"));
+    let mut reopened = EditorSession::open_saving(&path, Saving::Manual)?;
+    select_move_target(&mut reopened, &target)?;
+    at(
+        &run(&mut reopened, json!({"op":"seek","frame":6}))?,
+        [86., 68.],
+    );
+    let after = run(
+        &mut reopened,
+        json!({"op":"render","revision":0,"frame":6,"points":probe}),
+    )?;
+    assert_eq!(after["pixels"], before["pixels"]);
+    run(&mut session, json!({"op":"undo","revision":1}))?;
+    run(&mut session, json!({"op":"save","revision":2}))?;
+    assert_eq!(fs::read_to_string(&path)?, source);
+    Ok(())
+}
+
+#[test]
+fn a_default_rectangle_turns_about_its_moved_center_and_reopens_in_place() -> Result<()> {
+    let source = r##"<scene width='160' height='110' frame-rate='24'>
+  <shape translate-x='80' translate-y='55'>
+    <rect width='30' height='20'/>
+    <fill><paint><solid color='#FF0000FF'/></paint></fill>
+  </shape>
+</scene>
+"##;
+    let (_dir, path, mut session) = move_scene(source)?;
+    drag_pose(&mut session, 0, [80., 55.], [-28., -11.])?;
+    finish_move(&mut session)?;
+    let moved = source.replace(
+        "translate-x='80' translate-y='55'",
+        "translate-x='52' translate-y='44'",
+    );
+    assert_eq!(fs::read_to_string(&path)?, moved);
+    let held = run(
+        &mut session,
+        json!({"op":"beginTransform","revision":1,"frame":0,"point":[78,65]}),
+    )?;
+    assert_eq!(held["transform"]["kind"], "rotate");
+    assert_eq!(held["transform"]["center"], json!([52., 44.]));
+    let updated = run(
+        &mut session,
+        json!({"op":"updateTransform","revision":1,"point":[31,70]}),
+    )?;
+    let held = &updated["state"]["transform"];
+    let points = [[52, 44], [40, 44], [52, 57]];
+    let preview = run(
+        &mut session,
+        json!({"op":"editorPreview","revision":1,"frame":0,
+        "gesture":held["gesture"],"sequence":held["sequence"],"points":points}),
+    )?;
+    assert_eq!(
+        preview["pixels"],
+        json!([[255, 0, 0, 255], [0, 0, 0, 0], [255, 0, 0, 255]])
+    );
+    run(&mut session, json!({"op":"finishTransform","revision":1}))?;
+    run(&mut session, json!({"op":"save","revision":2}))?;
+    let saved = fs::read_to_string(&path)?;
+    let xml = roxmltree::Document::parse(&saved)?;
+    let shape = xml.root_element().first_element_child().unwrap();
+    let angle = shape.attribute("rotate").unwrap();
+    assert!((angle.parse::<f64>()? - 90.).abs() < 1e-9);
+    assert_eq!(
+        saved.replacen(&format!(" rotate=\"{angle}\""), "", 1),
+        moved
+    );
+    let mut reopened = EditorSession::open_saving(&path, Saving::Manual)?;
+    let after = run(
+        &mut reopened,
+        json!({"op":"render","revision":0,"frame":0,"points":points}),
+    )?;
+    assert_eq!(after["pixels"], preview["pixels"]);
     Ok(())
 }

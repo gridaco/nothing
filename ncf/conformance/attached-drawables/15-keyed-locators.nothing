@@ -2,7 +2,7 @@
      A keyed locator needs an authored base. The green dot has none: it is reported and its track is not used. -->
 <scene frame-rate="24" width="640" height="360" background="#101216FF">
   <shape translate-x="120" translate-y="40">
-    <rect width="400" height="40" corner-radius="8"/>
+    <rect anchor-u="0" anchor-v="0" width="400" height="40" corner-radius="8"/>
     <fill><paint><solid color="#1E2430FF"/></paint></fill>
     <shape u="0" v="0.5">
       <circle r="8"/>

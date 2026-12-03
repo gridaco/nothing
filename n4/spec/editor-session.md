@@ -45,6 +45,8 @@ printf '%s\n' '{"id":1,"op":"getState"}' '{"id":2,"op":"inspect"}' \
 | `movePlacement` | Supply `revision`, an `occurrence` and one destination. An overlay or a sound slides to a `start` in the frames of the enclosing scope and keeps its length. It goes on `track` if one is named, and otherwise on its own track, or on the nearest free track of its kind where its own is taken. A V1 placement takes position `index` among the shots of its scope. With an `edge` of `"start"` or `"end"` the placement is edited there, and `mode` says how: `"trim"`, `"ripple"` or `"roll"`. An end edge takes an `end` and a start edge a `start`. An `end` alone implies the end edge, and no `mode` means a plain trim. Return state and damage as one history entry. |
 | `beginPlacementMove`, `updatePlacementMove`, `finishPlacementMove`, `cancelPlacementMove` | Begin with a `revision` and `occurrence`. Add an `edge` of `"start"` or `"end"` and a `mode` of `"trim"`, `"ripple"` or `"roll"` to edit an edge. State then carries `placementMove` with its `kind`, its `edge`, the current `occurrence` and `track`, and `from` and an inclusive `range`. The kind is `slide`, `reorder`, `trim`, `ripple` or `roll`. A slide counts starts anywhere in the scope and a reorder counts positions among the shots. The others count the frame the edge is dragged to. Each update sends the current `revision` and a `start`, an `index` or an `end`, and for a slide an optional `track`. It installs the step and returns state and damage. Finish records the drag as one history entry. Cancel reinstalls the first position. |
 | `handleAt` | Supply `revision`, `frame`, `point` and `pixel`. Return `handle` for the editable selection, or null. `hoverAt` reports the same in the state's `handle`. |
+| `setPointTool` | Supply `revision` and optional `tool` (`pivot` or `geometryAnchor`). Omission returns to ordinary transform controls. Return state for the current selection. |
+| `centerPivot`, `setGeometryAnchor` | Supply `revision` for the selected drawable. `setGeometryAnchor` also takes `anchor` as a pair of finite fractions. Return a single edit result with state and any document change. [Point controls](#pivot-and-geometry-registration-controls) |
 | `beginTransform`, `updateTransform`, `finishTransform`, `cancelTransform` | Begin with a `revision`, `frame`, `point` and `pixel`. State then carries `transform`. Each update sends the starting `revision`, a `point` and an optional `constrain`. A gesture begun here uses exact pointer deltas. Update, finish and cancel return `state` and an optional document `change`. A changed finish publishes one revision and one history entry. [Moving, turning and scaling a selection](#moving-turning-and-scaling-a-selection) |
 | `transformLayer` | Supply `revision`, `frame`, a `layer` and a `matrix`: a change in the pixels of the picture, as two affine rows. Apply it to the layer as one history entry. Return state and damage. |
 | `nudgeSelection` | Supply `revision`, `frame`, and `delta` as `[x,y]` in picture pixels. Move the editable selection by that delta. Return state and damage as one history entry. |
@@ -252,10 +254,42 @@ to local coordinates. Offer a drag only where the inverse for its controlled
 axes is unique and well-conditioned. A single axis can qualify when a two-axis
 drag cannot. Typed local dimensions remain editable at a singular projection.
 
-An editor command to place the pivot at the current center can sample that
-center once. A command that also promises to hold the picture requires a
-compensating translation at the parked time. These compound pivot commands
-remain editor follow-ups.
+**Center pivot** samples the current center once. When N4 places a still with
+known dimensions, it uses NCF's centered rectangle and places the drawable at
+the displayed box's center. The NCF reader resolves omitted pivot coordinates
+to drawable-local zero. `n4 init` writes a blank scene. [Rectangle registration](../../ncf/spec/boxed-geometry.md)
+
+### Pivot and geometry registration controls
+
+The session exposes optional `pointControls.pivot` and
+`pointControls.geometryAnchor` with a sampled picture-space `point`,
+`editable` capability, and optional disabled `reason`. The pivot is the
+same point used by a turn. For multiple selection it is the shared rotation
+center and has no source edit. Boxed geometry exposes its registration point
+and sampled registration fractions as `anchor`. Both controls use the same
+occurrence, time, and projection as the picture.
+
+Selection shows a constant-screen-size pivot crosshair. The crosshair is
+passive during ordinary Move. The session's `setPointTool` command chooses
+`pivot`, `geometryAnchor`, or the ordinary transform tools when omitted.
+Pivot mode gives the crosshair a pointer target. Geometry registration mode
+also shows a distinct **Resize from** marker. Coincident points use one mark.
+
+Dragging a pivot or applying `centerPivot` holds the sampled transform and
+picture by adjusting the drawable's translation together with its pivot.
+`setGeometryAnchor` changes the registration fractions and compensates the
+geometry offset so the sampled contour holds. Later dimension edits grow
+about the chosen registration. Edge resizing keeps its opposite-edge rule.
+Numeric inspector fields still edit their named properties directly.
+
+The session previews a pivot drag as a single tentative edit. Release applies
+the terminal sample and commits one history step. Escape restores the
+accepted edit state. A compound edit of animated properties uses the
+occurrence's parked source time and preserves existing key addresses and
+easing. When a compound edit cannot resolve its scope or pointer mapping,
+the session can present a passive marker and reports an unavailable action.
+The presenter routes pointer input, renders the returned HUD, and binds
+its controls to these actions and capabilities.
 
 ### Editing plain text
 

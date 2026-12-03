@@ -29,7 +29,7 @@ can work directly in the text or through a visual editor. The editor should
 trace a selected property back to its original source and patch it in place.
 Opening and saving a file without edits should preserve every byte. Entering a rectangle’s width patches the value on its geometry or its active width key. A handle that pins the opposite edge may also need to update drawable translation. Reopening reproduces the edited pose.
 
-Rectangle, circle and ellipse registration and contour offsets were ratified on 2026-12-03. N4 and the standalone preview evaluate the ratified properties. [Boxed geometry](spec/boxed-geometry.md) · [Conformance cases](conformance/boxed-geometry/)
+Rectangles, circles and ellipses default to center registration. A plain rectangle turns around its center and a width edit grows it equally to the left and right. Use `anchor-u="0"` for a fixed left edge. N4 and the standalone preview implement these rules. [Ratification](rfcs/centered-rectangles.md) · [Boxed geometry](spec/boxed-geometry.md) · [Conformance cases](conformance/boxed-geometry/)
 
 **Authoring intent lives physically beside the property it describes.**
 This is why the format favors flat, explicit syntax. A gradient stop carries

@@ -1,0 +1,24 @@
+<scene width="520" height="338" frame-rate="24">
+  <group translate-x="260" translate-y="169">
+    <shape rotate="90">
+      <rect width="148" height="104"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <!-- excerpt -->
+    <shape rotate="90">
+      <animate attributeName="skew-x" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="132" value="45"/>
+      </animate>
+      <rect width="148" height="104"/>
+    <!-- /excerpt -->
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+      <shape>
+        <path d="M0 -47V47"/>
+        <stroke stroke-width="7" stroke-linecap="round">
+          <paint><solid color="#659CFFFF"/></paint>
+        </stroke>
+      </shape>
+    </shape>
+  </group>
+</scene>

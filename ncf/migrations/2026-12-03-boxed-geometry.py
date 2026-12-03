@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Rename boxed coordinates in pre-2026-12-03 NCF sources."""
 
-import argparse
 import re
-from pathlib import Path
-from xml.parsers import expat
+
+from scene_migration import run, visit_elements
 
 
 COORDINATES = {
@@ -18,15 +17,10 @@ ATTRIBUTE = re.compile(rb"""([^\s=]+)\s*=\s*(["'])(.*?)\2""", re.DOTALL)
 
 
 def rewrite(source):
-    parser = expat.ParserCreate(encoding="UTF-8", namespace_separator=" ")
-    owners = []
     edits = []
 
-    def start(name, attributes):
-        if not owners and name != "scene":
-            raise ValueError("expected an unqualified NCF <scene> root")
-        owner = COORDINATES.get(owners[-1], {}) if owners else {}
-        owners.append(name)
+    def start(parser, name, parent, attributes):
+        owner = COORDINATES.get(parent, {})
         coordinates = COORDINATES.get(name, {})
         target = attributes.get("attributeName") if name == "animate" else None
         if coordinates and NEW_NAMES.intersection(attributes):
@@ -49,13 +43,7 @@ def rewrite(source):
                 continue
             edits.append((tag.start(1) + start, tag.start(1) + end, replacement.encode()))
 
-    def reject_doctype(*_):
-        raise ValueError("DOCTYPE is outside the NCF source grammar")
-
-    parser.StartElementHandler = start
-    parser.EndElementHandler = lambda _: owners.pop()
-    parser.StartDoctypeDeclHandler = reject_doctype
-    parser.Parse(source, True)
+    visit_elements(source, start)
     if not edits:
         return source
     pieces = []
@@ -66,25 +54,5 @@ def rewrite(source):
     return b"".join((*pieces, source[previous_end:]))
 
 
-def main():
-    cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--write", action="store_true", help="apply the replacements")
-    cli.add_argument("scenes", nargs="+", type=Path, metavar="SCENE")
-    args = cli.parse_args()
-    updates = []
-    for path in args.scenes:
-        try:
-            old = path.read_bytes()
-            new = rewrite(old)
-        except (OSError, ValueError, expat.ExpatError) as error:
-            cli.exit(1, f"{path}: {error}\n")
-        if old != new:
-            updates.append((path, new))
-    for path, content in updates:
-        if args.write:
-            path.write_bytes(content)
-        print(path)
-
-
 if __name__ == "__main__":
-    main()
+    run(__doc__, rewrite)

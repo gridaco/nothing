@@ -860,6 +860,7 @@ pub(super) fn geometry<'a, 'input>(
     let paragraph = &layout.paragraph;
     let mut path = Path::new();
     let mut ink = vec![Path::new(); paragraph.fills.len()];
+    let separate_ink = appearance && ink.len() > 1;
     for (i, line) in layout.lines.iter().enumerate() {
         let [left, baseline] = layout.line_origin(i, line.width);
         finite_scalar(left)?;
@@ -929,11 +930,15 @@ pub(super) fn geometry<'a, 'input>(
                 ctx.error(first.owner, "glyph exceeds native coordinates")
             );
             path = union(&path, &glyph_path)?;
-            if appearance && paragraph.fills[first.style.ink].is_some() {
+            if separate_ink && paragraph.fills[first.style.ink].is_some() {
                 let fill = &mut ink[first.style.ink];
                 *fill = union(fill, &glyph_path)?;
             }
         }
+    }
+    // Without a fill override the one paint covers the complete glyph outline.
+    if appearance && let [Some(_)] = paragraph.fills.as_slice() {
+        ink[0] = path.clone();
     }
     let fills = ink
         .into_iter()

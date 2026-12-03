@@ -1,0 +1,39 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape>
+    <path d="M360 76v185 M120 117h240 M120 221h240"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <shape translate-x="360" translate-y="117">
+    <!-- excerpt -->
+    <rect width="96" height="38" anchor-u="1.25">
+      <animate attributeName="anchor-u" fill="freeze">
+        <key frame="24" value="1.25" ease="linear"/>
+        <key frame="132" value="1.5"/>
+      </animate>
+    <!-- /excerpt -->
+      <animate attributeName="width" fill="freeze">
+        <key frame="24" value="96" ease="linear"/>
+        <key frame="132" value="192"/>
+      </animate>
+    </rect>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+  </shape>
+  <shape translate-x="360" translate-y="221">
+    <!-- excerpt -->
+    <rect width="96" height="38"
+          anchor-u="1" offset-x="-24">
+    <!-- /excerpt -->
+      <animate attributeName="width" fill="freeze">
+        <key frame="24" value="96" ease="linear"/>
+        <key frame="132" value="192"/>
+      </animate>
+    </rect>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+  </shape>
+  <shape translate-x="360" translate-y="117">
+    <circle r="6"/><fill><paint><solid color="#659CFFFF"/></paint></fill>
+  </shape>
+  <shape translate-x="360" translate-y="221">
+    <circle r="6"/><fill><paint><solid color="#659CFFFF"/></paint></fill>
+  </shape>
+</scene>

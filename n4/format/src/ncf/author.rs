@@ -2,17 +2,28 @@
 use super::escaped;
 use std::fmt::Write;
 
-pub fn image_scene(source: &str, [x, y]: [f64; 2], [width, height]: [u32; 2]) -> String {
+/// Place an image by its upper-left corner and rotate it about its center.
+pub fn image_scene(source: &str, [x, y]: [f64; 2], size: [u32; 2]) -> String {
+    let center = [x + f64::from(size[0]) / 2., y + f64::from(size[1]) / 2.];
+    image_scene_at_center(source, center, size)
+}
+
+/// Place a center-registered image at the supplied drawable translation.
+pub fn image_scene_at_center(
+    source: &str,
+    [center_x, center_y]: [f64; 2],
+    [width, height]: [u32; 2],
+) -> String {
     let source = escaped(source, true);
     format!(
         concat!(
-            "<scene>\n  <shape>\n",
-            "    <rect offset-x=\"{x}\" offset-y=\"{y}\" width=\"{width}\" height=\"{height}\"/>\n",
+            "<scene>\n  <shape translate-x=\"{center_x}\" translate-y=\"{center_y}\">\n",
+            "    <rect width=\"{width}\" height=\"{height}\"/>\n",
             "    <fill><paint><image href=\"{source}\"/></paint></fill>\n",
             "  </shape>\n</scene>\n",
         ),
-        x = x,
-        y = y,
+        center_x = center_x,
+        center_y = center_y,
         width = width,
         height = height,
         source = source
@@ -50,7 +61,7 @@ pub fn checkerboard([width, height]: [u32; 2]) -> String {
             writeln!(
                 scene,
                 concat!(
-                    "  <shape><rect offset-x=\"{x}\" offset-y=\"{y}\" width=\"{step}\" height=\"{step}\"/>",
+                    "  <shape><rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"{x}\" offset-y=\"{y}\" width=\"{step}\" height=\"{step}\"/>",
                     "<fill><paint><solid color=\"#D1D1D1FF\"/></paint></fill></shape>"
                 ),
                 x = x,

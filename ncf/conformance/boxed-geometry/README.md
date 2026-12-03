@@ -3,6 +3,18 @@
 The tables give hand-calculated expectations on a transparent canvas at one
 pixel per scene unit. Preview tests exercise the cases through the standalone CLI. The native CLI renders the same sources. [Boxed geometry contract](../../spec/boxed-geometry.md)
 
+## A centered rectangle rotates and widens
+
+A 12 × 8 rectangle is placed at (32, 24). The shape omits its pivot and the rectangle omits both registration axes. From frame 0 to frame 4 only the angle changes. From frame 4 to frame 8 only the width changes. The center stays at (32, 24) in every frame. [Scene](centered-rectangle.nothing)
+
+| Sample | Clockwise rotation | Local width | Painted x interval | Painted y interval |
+| --- | ---: | ---: | --- | --- |
+| Base or frame 0 | 0° | 12 | [26, 38) | [20, 28) |
+| Frame 4 | 90° | 12 | [28, 36) | [18, 30) |
+| Frame 8 | 90° | 20 | [28, 36) | [14, 34) |
+
+Three 10 × 6 rectangles exercise explicit registration. From top to bottom, both axes set to zero give [56, 66) × [8, 14), only `anchor-u="0"` gives [56, 66) × [21, 27), and only `anchor-v="0"` gives [51, 61) × [40, 46). These areas and the main rectangle are opaque white. Every other pixel on the 80 × 56 canvas is transparent.
+
 ## A clearance that grows with the plate
 
 Both rectangles have their drawable origin at x = 96. The upper rectangle's

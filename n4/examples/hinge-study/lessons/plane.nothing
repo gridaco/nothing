@@ -1,0 +1,38 @@
+<scene width="520" height="338" frame-rate="24" camera="eye">
+  <!-- Pinhole projection. At the plane's origin one local unit is one pixel. -->
+  <!-- excerpt -->
+  <camera id="eye" projection="perspective"
+          position-z="520" focal-length-mm="36"
+          sensor-width-mm="36"/>
+  <!-- /excerpt -->
+  <plane translate-x="260" translate-y="169" translate-z="-130">
+    <shape>
+      <rect width="300" height="195"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M0 -125v250"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+  </plane>
+  <!-- excerpt -->
+  <plane translate-x="260" translate-y="169">
+    <animate attributeName="rotate-y" fill="freeze">
+      <key frame="24" value="0" ease="linear"/>
+      <key frame="132" value="60"/>
+    </animate>
+  <!-- /excerpt -->
+    <shape>
+      <rect width="240" height="156" corner-radius="3"/>
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M0 -78V78 M-60 -78V78 M60 -78V78"/>
+      <stroke stroke-width="2"><paint><solid color="#B6C0CEFF"/></paint></stroke>
+    </shape>
+    <shape translate-x="-94">
+      <rect width="12" height="102" corner-radius="6"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+  </plane>
+</scene>

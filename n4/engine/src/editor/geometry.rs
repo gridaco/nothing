@@ -887,25 +887,6 @@ impl Picker<'_> {
     }
 }
 
-pub(super) fn hit_test(
-    project: &Project,
-    inspection: &Inspection,
-    assets: GeometryAssets<'_>,
-    frame: u32,
-    point: Point,
-    pixel: Option<f64>,
-) -> Result<HitTest> {
-    point_hits(
-        project,
-        inspection,
-        assets,
-        frame,
-        point,
-        pixel,
-        PickOrder::All,
-    )
-}
-
 pub(super) fn hover_target(
     project: &Project,
     inspection: &Inspection,
@@ -928,28 +909,8 @@ pub(super) fn hover_target(
     .next())
 }
 
-/// Viewport hover and press stop at the same front hit, including shot fallback.
-pub(super) fn viewport_hit(
-    project: &Project,
-    inspection: &Inspection,
-    assets: GeometryAssets<'_>,
-    frame: u32,
-    point: Point,
-    pixel: f64,
-) -> Result<HitTest> {
-    point_hits(
-        project,
-        inspection,
-        assets,
-        frame,
-        point,
-        Some(pixel),
-        PickOrder::Target,
-    )
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum PickOrder {
+pub(super) enum PickOrder {
     All,
     Leaf,
     Target,
@@ -958,7 +919,7 @@ enum PickOrder {
 /// With `pixel`, the size of a screen pixel in picture pixels, the pick comes
 /// from a pointer and forgives a near miss of a slender layer. Without it the
 /// point is taken exactly.
-fn point_hits(
+pub(super) fn point_hits(
     project: &Project,
     inspection: &Inspection,
     assets: GeometryAssets<'_>,
@@ -1097,12 +1058,80 @@ mod tests {
     use std::fs;
 
     #[test]
+    fn select_at_stops_before_a_failing_sample_behind_the_front_hit() -> Result<()> {
+        let fixture = tempfile::tempdir()?;
+        // A reference bounds the failing sample to the right half of the scene.
+        fs::write(
+            fixture.path().join("blocked.nothing"),
+            r#"<scene width="32" height="32"><shape translate-x="1e300"><rect width="1" height="1"/></shape></scene>"#,
+        )?;
+        let scene = fixture.path().join("stack.nothing");
+        fs::write(
+            &scene,
+            r##"<scene width="64" height="32" frame-rate="24">
+  <sequence href="blocked.nothing" begin="0f" dur="1f" source-start="0s" translate-x="32"/>
+  <shape><rect anchor-u="0" anchor-v="0" width="48" height="20"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+  <shape><rect anchor-u="0" anchor-v="0" width="40" height="15"/><fill><paint><solid color="#659CFFFF"/></paint></fill></shape>
+</scene>"##,
+        )?;
+        let mut session = super::super::EditorSession::open(&scene)?;
+        let target = |index| LayerRef {
+            occurrence: "V1:scene@0".into(),
+            layers: vec![index],
+        };
+        for pixel in [None, Some(1.)] {
+            let stack = session.point_hits(0, [8., 8.], pixel, PickOrder::All)?;
+            assert_eq!(stack.hits, [target(2), target(1)]);
+            assert!(
+                session
+                    .point_hits(0, [36., 8.], pixel, PickOrder::All)
+                    .is_err()
+            );
+            session.select_at(0, [36., 8.], pixel)?;
+            assert_eq!(
+                session.selections,
+                [super::super::Target::Layer { layer: target(2) }]
+            );
+            assert!(session.select_at(0, [52., 8.], pixel).is_err());
+        }
+
+        // An effect on footage has unknown coverage. The stack reports it
+        // behind a known hit, but it only blocks selection when in front.
+        let mut project = session.project().clone();
+        let mut obstruction = project.shots[0].graphics[0].clone();
+        obstruction.content = Content::Footage { history: None };
+        obstruction.blend = crate::graphics::Blend::DestinationOut;
+        project.shots[0].graphics.insert(0, obstruction);
+        let query = |project: &Project, order| {
+            point_hits(
+                project,
+                session.inspection(),
+                session.geometry_assets(),
+                0,
+                [8., 8.],
+                None,
+                order,
+            )
+        };
+        let stack = query(&project, PickOrder::All)?;
+        assert!(stack.indeterminate);
+        assert_eq!(stack.hits, [target(2), target(1)]);
+        let front = query(&project, PickOrder::Target)?;
+        assert!(!front.indeterminate);
+        assert_eq!(front.hits, [target(2)]);
+        project.shots[0].graphics.reverse();
+        let blocked = query(&project, PickOrder::Target)?;
+        assert!(blocked.indeterminate && blocked.hits.is_empty());
+        Ok(())
+    }
+
+    #[test]
     fn editor_rebinds_only_unchanged_ncf_branches_after_external_reload() -> Result<()> {
         let fixture = tempfile::tempdir()?;
         let scene = fixture.path().join("card.nothing");
         let source = r##"<scene width="32" height="24">
-  <group><shape><rect width="8" height="6"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape></group>
-  <shape><rect width="4" height="4"/><fill><paint><solid color="#0000FFFF"/></paint></fill></shape>
+  <group><shape><rect anchor-u="0" anchor-v="0" width="8" height="6"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape></group>
+  <shape><rect anchor-u="0" anchor-v="0" width="4" height="4"/><fill><paint><solid color="#0000FFFF"/></paint></fill></shape>
 </scene>"##;
         fs::write(&scene, source)?;
         let mut session = crate::editor::EditorSession::open(&scene)?;
@@ -1122,7 +1151,7 @@ mod tests {
 
         let inserted = formatted.replace(
             "<group>",
-            "<shape><rect width=\"1\" height=\"1\"/></shape><group>",
+            "<shape><rect anchor-u=\"0\" anchor-v=\"0\" width=\"1\" height=\"1\"/></shape><group>",
         );
         fs::write(&scene, inserted)?;
         assert!(session.reload(false)?.state.selections.is_empty());
@@ -1158,12 +1187,12 @@ mod tests {
         fs::write(
             fixture.path().join("shot.nothing"),
             r##"<scene width="32" height="24">
-  <shape><rect width="32" height="24"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+  <shape><rect anchor-u="0" anchor-v="0" width="32" height="24"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
   <shape>
-    <rect width="32" height="24"/><fill><paint><solid color="#00FF00FF"/></paint></fill>
+    <rect anchor-u="0" anchor-v="0" width="32" height="24"/><fill><paint><solid color="#00FF00FF"/></paint></fill>
     <mask type="alpha">
       <shape translate-x="8" translate-y="4">
-        <rect width="12" height="12"/><fill><paint><image href="mask.svg"/></paint></fill>
+        <rect anchor-u="0" anchor-v="0" width="12" height="12"/><fill><paint><image href="mask.svg"/></paint></fill>
       </shape>
     </mask>
   </shape>
@@ -1183,7 +1212,15 @@ mod tests {
         };
 
         for (point, expected) in [([9.5, 6.5], 1), ([16.5, 6.5], 0)] {
-            let hits = hit_test(&project, &inspection, assets, 3, point, None)?;
+            let hits = point_hits(
+                &project,
+                &inspection,
+                assets,
+                3,
+                point,
+                None,
+                PickOrder::All,
+            )?;
             assert!(!hits.indeterminate);
             assert_eq!(
                 hits.hits.first(),
@@ -1206,7 +1243,7 @@ mod tests {
         fs::write(
             fixture.path().join("shot.nothing"),
             r##"<scene width="64" height="48" frame-rate="24">
-  <shape><rect width="64" height="48"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+  <shape><rect anchor-u="0" anchor-v="0" width="64" height="48"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
   <sequence begin="1f" dur="9f" source-start="0s">
     <group translate-x="24" translate-y="12" rotate="90">
       <shape translate-x="6" translate-y="8">
@@ -1262,7 +1299,15 @@ mod tests {
                 ([11.5 + move_x, 22.5], front, [0, 255, 0]),
                 ([11.5 + move_x, 28.5], back, [255, 0, 0]),
             ] {
-                let hits = hit_test(&project, &inspection, assets, frame, point, None)?;
+                let hits = point_hits(
+                    &project,
+                    &inspection,
+                    assets,
+                    frame,
+                    point,
+                    None,
+                    PickOrder::All,
+                )?;
                 assert_eq!(hits.hits.first(), Some(&expected));
                 assert!(!hits.indeterminate);
                 let i = 4 * (point[1] as usize * 64 + point[0] as usize);

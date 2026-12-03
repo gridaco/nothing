@@ -1,4 +1,5 @@
 mod animation;
+pub(super) mod points;
 use super::{
     Bookmark, Draft, EditResult, EditorError, EditorSession, LayerRef,
     properties::{LayerProperties, PropertyState},
@@ -17,7 +18,7 @@ pub(super) type NcfDocuments = BTreeMap<PathBuf, NcfDocument>;
 
 pub(super) enum PoseWrite {
     Base,
-    ResizeAtPlayhead,
+    GuardedAtPlayhead,
     MoveAtPlayhead,
 }
 
@@ -49,11 +50,6 @@ pub(super) fn boxed_dimensions(geometry: Node<'_, '_>) -> Option<[Option<&'stati
 
 fn boxed_properties(geometry: Node<'_, '_>) -> impl Iterator<Item = NumberProperty> {
     let dimensions = boxed_dimensions(geometry);
-    let anchor = if geometry.has_tag_name("rect") {
-        0.
-    } else {
-        0.5
-    };
     dimensions
         .into_iter()
         .flatten()
@@ -65,8 +61,8 @@ fn boxed_properties(geometry: Node<'_, '_>) -> impl Iterator<Item = NumberProper
         })
         .chain(
             [
-                ("anchor-u", anchor),
-                ("anchor-v", anchor),
+                ("anchor-u", 0.5),
+                ("anchor-v", 0.5),
                 ("offset-x", 0.),
                 ("offset-y", 0.),
             ]
@@ -726,7 +722,7 @@ impl EditorSession {
                     companion: after.as_ref().unwrap_or(at).clone(),
                     value,
                 })?;
-            } else if matches!(write, PoseWrite::ResizeAtPlayhead) {
+            } else if matches!(write, PoseWrite::GuardedAtPlayhead) {
                 // Leave every authored neighboring pose intact. Add a guard only
                 // when no original key already bounds the change on that side.
                 for guard in std::iter::once(before).chain(after.iter()) {

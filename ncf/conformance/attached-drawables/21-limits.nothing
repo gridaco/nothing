@@ -40,7 +40,7 @@
     </shape>
   </shape>
   <shape translate-x="40" translate-y="160">
-    <rect width="100" height="40"/>
+    <rect anchor-u="0" anchor-v="0" width="100" height="40"/>
     <fill><paint><solid color="#1E2430FF"/></paint></fill>
     <shape u="1e308" v="1">
       <circle r="5"/>
@@ -78,10 +78,10 @@
   <shape translate-x="40" translate-y="260">
     <boolean type="union">
       <shape>
-        <rect width="40" height="40"/>
+        <rect anchor-u="0" anchor-v="0" width="40" height="40"/>
         <shape u="1"><circle r="30"/></shape>
       </shape>
-      <shape translate-x="20"><rect width="40" height="40"/></shape>
+      <shape translate-x="20"><rect anchor-u="0" anchor-v="0" width="40" height="40"/></shape>
     </boolean>
     <fill><paint><solid color="#1E2430FF"/></paint></fill>
     <shape u="1" v="1">
@@ -90,7 +90,7 @@
     </shape>
   </shape>
   <shape translate-x="200" translate-y="260">
-    <rect width="0" height="50"/>
+    <rect anchor-u="0" anchor-v="0" width="0" height="50"/>
     <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
     <shape u="1" v="1">
       <circle r="5"/>

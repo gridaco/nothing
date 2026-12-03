@@ -13,6 +13,21 @@ fn validate(shape: &str) -> Result<NcfDocument> {
 }
 
 #[test]
+fn image_scene_preserves_the_given_upper_left_corner_for_odd_dimensions() -> Result<()> {
+    let source = n4_format::ncf::image_scene("mark.png", [-3.25, 9.5], [7, 11]);
+    let document = NcfDocument::parse("placed.nothing", source)?;
+    document.validate()?;
+    let xml = document.xml();
+    let shape = xml.root_element().first_element_child().unwrap();
+    assert_eq!(shape.attribute("translate-x"), Some("0.25"));
+    assert_eq!(shape.attribute("translate-y"), Some("15"));
+    let rect = shape.first_element_child().unwrap();
+    assert_eq!(rect.attribute("width"), Some("7"));
+    assert_eq!(rect.attribute("height"), Some("11"));
+    Ok(())
+}
+
+#[test]
 fn boxed_attributes_use_signed_scalars_and_keep_independent_base_values() -> Result<()> {
     let document = validate(
         r#"<shape><ellipse rx="8" ry="4" anchor-u="-0.5" offset-x="-2" host:cx="metadata">

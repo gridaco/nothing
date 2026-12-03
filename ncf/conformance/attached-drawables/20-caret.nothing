@@ -12,7 +12,7 @@
       </animate></text>
     <fill><paint><solid color="#F4F4F5FF"/></paint></fill>
     <shape u="1" translate-x="4">
-      <rect offset-x="0" offset-y="-46" width="5" height="56"/>
+      <rect anchor-u="0" anchor-v="0" offset-x="0" offset-y="-46" width="5" height="56"/>
       <fill><paint><solid color="#FFC23DFF"/></paint></fill>
       <animate attributeName="opacity" repeatCount="4">
         <key frame="0" value="1" ease="hold"/>

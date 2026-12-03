@@ -13,8 +13,8 @@ Expand `main.nothing` to add the first shot. This rectangle fades in over its fi
 
 ```xml
 <scene width="1920" height="1080" frame-rate="24" background="#121821FF">
-  <shape opacity="0">
-    <rect offset-x="120" offset-y="96" width="560" height="240"/>
+  <shape translate-x="400" translate-y="216" opacity="0">
+    <rect width="560" height="240"/>
     <fill><paint><solid color="#64B5F6FF"/></paint></fill>
     <animate attributeName="opacity" fill="freeze">
       <key frame="0" value="0" ease="linear"/>
@@ -25,5 +25,11 @@ Expand `main.nothing` to add the first shot. This rectangle fades in over its fi
 ```
 
 Use increasing resolved times for animation keys. Keep at least one placement in the index. Bind fonts by family, weight and file path in `ncf-fonts.json` beside the opened index or standalone scene.
+
+## Place and turn artwork
+
+The shape above places its center at (400, 216). Key only the shape's `rotate` to turn it in place. Key only the rectangle's `width` to grow it equally to the left and right. To make a bar grow from its left edge instead, write `anchor-u="0"` on the rectangle. Its omitted vertical axis still selects the midpoint.
+
+For a hinged assembly, put the group origin at the hinge using `translate-x` and `translate-y`. Place each child relative to the hinge and key the group's `rotate`. Editing one child then preserves the hinge. An explicit `pivot-x` or `pivot-y` selects a different turning point in the group's local units.
 
 If the CLI is available, run `n4 validate .` and render frames that prove the change. For the fade above, compare frames 0, 6, and 12. Use a new output directory for each render. Run the CLI through `n4` on PATH or the absolute executable named by `N4_BIN`. With the viewer alone, open the film and scrub to the same frames.

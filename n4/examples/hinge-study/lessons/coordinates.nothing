@@ -1,0 +1,41 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape>
+    <path d="M92 169h336 M260 160v18"/>
+    <stroke stroke-width="1"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <!-- Geometry, path coordinates and the text baseline share this local frame. -->
+  <!-- excerpt -->
+  <group translate-x="260" translate-y="169">
+  <!-- /excerpt -->
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="24" value="0" ease="linear"/>
+      <key frame="132" value="-30"/>
+    </animate>
+    <shape>
+      <!-- excerpt -->
+      <rect width="258" height="118"/>
+      <!-- /excerpt -->
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M-129 0H129"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <!-- excerpt -->
+      <path d="M0 0L100 -44V0Z"/>
+      <!-- /excerpt -->
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    </shape>
+    <shape>
+      <!-- excerpt -->
+      <text x="0" y="0" text-anchor="end"
+            font-family="Menlo" font-size="54">Ag</text>
+      <!-- /excerpt -->
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    </shape>
+    <shape>
+      <circle r="5"/><fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

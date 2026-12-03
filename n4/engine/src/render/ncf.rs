@@ -1996,6 +1996,40 @@ mod tests {
     }
 
     #[test]
+    fn rectangle_registration_defaults_to_center_on_each_omitted_axis() -> Result<()> {
+        let scene = fixture("conformance/boxed-geometry/centered-rectangle.nothing", &[])?;
+        let reader = RefCell::new(VideoReader::default());
+        for (frame, moving) in [
+            (0, (26..38, 20..28)),
+            (4, (28..36, 18..30)),
+            (8, (28..36, 14..34)),
+        ] {
+            let raster = scene.paint_frame(
+                [80, 56],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            let boxes = [moving, (56..66, 8..14), (56..66, 21..27), (51..61, 40..46)];
+            for y in 0..56 {
+                for x in 0..80 {
+                    let white = boxes
+                        .iter()
+                        .any(|(xs, ys)| xs.contains(&x) && ys.contains(&y));
+                    assert_eq!(
+                        pixel(&raster, x, y),
+                        if white { [255; 4] } else { [0; 4] },
+                        "frame {frame} at ({x}, {y})"
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn boxed_clearance_resizes_about_the_sampled_anchor() -> Result<()> {
         let scene = fixture("conformance/boxed-geometry/clearance.nothing", &[])?;
         let reader = RefCell::new(VideoReader::default());
@@ -2064,7 +2098,7 @@ mod tests {
                 <rect width="0" height="40" anchor-v="0.5" offset-x="12" offset-y="32"/>
                 <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                 <shape along="0.25" orient="auto">
-                  <rect width="8" height="4" offset-y="-2"/>
+                  <rect anchor-u="0" anchor-v="0" width="8" height="4" offset-y="-2"/>
                   <fill><paint><solid color="#FF0000FF"/></paint></fill>
                 </shape>
               </shape>
@@ -2150,9 +2184,9 @@ mod tests {
         let scene = source(
             r##"<scene width="100" height="100" camera="shot">
             <camera id="shot" projection="perspective" position-x="0" position-y="0" position-z="0" clip-near="10"/>
-            <plane translate-z="-100" rotate-y="30"><shape><rect offset-x="-8" offset-y="-8" width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
-            <plane translate-z="-200"><shape><rect offset-x="-20" offset-y="-20" width="40" height="40"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
-            <plane translate-z="-5"><shape><rect offset-x="-8" offset-y="-8" width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
+            <plane translate-z="-100" rotate-y="30"><shape><rect width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
+            <plane translate-z="-200"><shape><rect width="40" height="40"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
+            <plane translate-z="-5"><shape><rect width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
         </scene>"##,
         )?;
         for query in [
@@ -2182,13 +2216,13 @@ mod tests {
               </camera>
               <plane translate-x="-20" translate-z="-100">
                 <shape>
-                  <rect offset-x="-1.5" offset-y="-15" width="3" height="30"/>
+                  <rect width="3" height="30"/>
                   <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                 </shape>
               </plane>
               <plane translate-x="40" translate-z="-200">
                 <shape>
-                  <rect offset-x="-3" offset-y="-30" width="6" height="60"/>
+                  <rect width="6" height="60"/>
                   <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                 </shape>
               </plane>
@@ -2232,19 +2266,19 @@ mod tests {
                       clip-near="10" clip-far="24"/>
               <plane translate-z="-20">
                 <shape>
-                  <rect offset-x="-100" offset-y="-100" width="200" height="200"/>
+                  <rect width="200" height="200"/>
                   <fill><paint><solid color="#0000FFFF"/></paint></fill>
                 </shape>
               </plane>
               <plane translate-z="-20" rotate-y="45">
                 <shape>
-                  <rect offset-x="-100" offset-y="-100" width="200" height="200"/>
+                  <rect width="200" height="200"/>
                   <fill><paint><solid color="#FF0000FF"/></paint></fill>
                 </shape>
               </plane>
               <plane translate-z="-7">
                 <shape>
-                  <rect offset-x="-100" offset-y="-100" width="200" height="200"/>
+                  <rect width="200" height="200"/>
                   <fill><paint><solid color="#00FF00FF"/></paint></fill>
                 </shape>
               </plane>
@@ -2273,7 +2307,7 @@ mod tests {
                       focus-distance="1000" f-stop="4"/>
               <plane translate-z="-1000" rotate-y="80">
                 <shape>
-                  <rect offset-x="-120" offset-y="-1" width="240" height="2"/>
+                  <rect width="240" height="2"/>
                   <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                 </shape>
               </plane>
@@ -2302,11 +2336,11 @@ mod tests {
                           focal-length-mm="36" sensor-width-mm="36"/>
                   <plane translate-z="-64">
                     <shape>
-                      <rect offset-x="-16" offset-y="-20" width="14" height="40"/>
+                      <rect anchor-u="0" anchor-v="0" offset-x="-16" offset-y="-20" width="14" height="40"/>
                       <fill><paint><solid color="#FF0000FF"/></paint></fill>
                     </shape>
                     <group scale-x="2">
-                      <shape><rect offset-y="-15" width="16" height="30"/>
+                      <shape><rect anchor-u="0" anchor-v="0" offset-y="-15" width="16" height="30"/>
                         <backdrop-filter><blur sigma="2"/></backdrop-filter>
                       </shape>
                     </group>
@@ -2327,6 +2361,31 @@ mod tests {
         assert!(centered[3] > 16);
         assert_eq!(edge, centered);
         Ok(())
+    }
+
+    #[test]
+    fn single_fill_uses_the_completed_text_outline() -> Result<()> {
+        let arithmetic = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/attached-drawables/arithmetic.ttf");
+        let serif = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/fonts/PT_Serif/PTSerif-Regular.ttf");
+        let scene = fixture(
+            "conformance/fonts/caption.nothing",
+            &[
+                ("NCF Arithmetic", 400, &arithmetic),
+                ("PT Serif", 400, &serif),
+            ],
+        )?;
+        scene.visit_base_text(&scene.file, |ctx, node| {
+            let geometry = text::geometry(ctx, node, true)?;
+            assert!(!geometry.path.is_empty());
+            assert_eq!(geometry.fills.len(), 1);
+            assert_eq!(
+                geometry.fills[0].0.generation_id(),
+                geometry.path.generation_id()
+            );
+            Ok(())
+        })
     }
 
     #[cfg(feature = "host-audio")]
@@ -2623,7 +2682,7 @@ mod tests {
           <animate attributeName="camera" fill="freeze">
             <key frame="0" value="wide" ease="hold"/><key frame="8" value="close"/>
           </animate>
-          <shape><rect offset-x="6" offset-y="3" width="2" height="2"/>
+          <shape><rect anchor-u="0" anchor-v="0" offset-x="6" offset-y="3" width="2" height="2"/>
             <fill><paint><solid color="#FF0000FF"/></paint></fill>
           </shape>
         </scene>"##,
@@ -2698,7 +2757,7 @@ mod tests {
             &child,
             r##"<scene width="8" height="8" camera="close" background="#00FF00FF">
           <camera id="close" center-x="2" center-y="2" zoom="2"/>
-          <shape><rect offset-x="2" offset-y="2" width="1" height="1"/>
+          <shape><rect anchor-u="0" anchor-v="0" offset-x="2" offset-y="2" width="1" height="1"/>
             <fill><paint><solid color="#FF0000FF"/></paint></fill>
           </shape></scene>"##,
         )?;
@@ -2742,7 +2801,7 @@ mod tests {
                       focal-length-mm="36" sensor-width-mm="36"/>
               <plane translate-z="-16">
                 <shape>
-                  <rect offset-x="-2" offset-y="-2" width="4" height="4"/>
+                  <rect width="4" height="4"/>
                   <fill><paint><solid color="#FF0000FF"/></paint></fill>
                 </shape>
               </plane>
@@ -2827,7 +2886,7 @@ mod tests {
         std::fs::write(
             &child,
             r##"<scene width="24" height="20" background="#FFFFFF80">
-              <shape><rect width="24" height="20"/>
+              <shape><rect anchor-u="0" anchor-v="0" width="24" height="20"/>
                 <backdrop-filter><blur sigma="4"/></backdrop-filter>
               </shape>
             </scene>"##,
@@ -2866,11 +2925,11 @@ mod tests {
         let render = |transform| {
             source(&format!(
                 r##"<scene width="64" height="64" background="#000000FF">
-                  <shape><rect offset-x="30" offset-y="30" width="4" height="4"/>
+                  <shape><rect anchor-u="0" anchor-v="0" offset-x="30" offset-y="30" width="4" height="4"/>
                     <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                   </shape>
                   <shape pivot-x="32" pivot-y="32" {transform}>
-                    <rect width="64" height="64"/>
+                    <rect anchor-u="0" anchor-v="0" width="64" height="64"/>
                     <backdrop-filter><blur sigma="3"/></backdrop-filter>
                   </shape>
                 </scene>"##,
@@ -3018,13 +3077,13 @@ mod tests {
         let scene = source(
             r##"<scene width="96" height="44">
           <shape opacity="0.5">
-            <rect offset-x="20" offset-y="16" width="12" height="12"/>
+            <rect anchor-u="0" anchor-v="0" offset-x="20" offset-y="16" width="12" height="12"/>
             <fill><paint><solid color="#55E0B8FF"/></paint></fill>
             <filter>
               <drop-shadow dx="18" color="#FF0000FF"/>
               <drop-shadow dx="24" color="#0000FFFF"/>
             </filter>
-            <mask type="geometry"><shape><rect offset-x="44" offset-y="16" width="12" height="12"/></shape></mask>
+            <mask type="geometry"><shape><rect anchor-u="0" anchor-v="0" offset-x="44" offset-y="16" width="12" height="12"/></shape></mask>
           </shape>
         </scene>"##,
         )?;
@@ -3051,7 +3110,7 @@ mod tests {
     fn inner_shadow_preserves_translucent_alpha_and_tints_in_linear_srgb() -> Result<()> {
         let scene = source(
             r##"<scene width="40" height="24"><shape>
-          <rect offset-x="4" offset-y="4" width="32" height="16"/>
+          <rect anchor-u="0" anchor-v="0" offset-x="4" offset-y="4" width="32" height="16"/>
           <fill><paint><solid color="#FFFFFF80"/></paint></fill>
           <filter><inner-shadow dx="6" color="#000000FF"/></filter>
         </shape></scene>"##,
@@ -3076,7 +3135,7 @@ mod tests {
     fn rectangle_shadows_have_independent_casters_and_inset_coverage() -> Result<()> {
         let scene = source(
             r##"<scene width="96" height="44"><shape>
-          <rect offset-x="20" offset-y="16" width="12" height="12"/>
+          <rect anchor-u="0" anchor-v="0" offset-x="20" offset-y="16" width="12" height="12"/>
           <box-shadow dx="18" color="#FF0000FF"/>
           <box-shadow dx="24" color="#0000FFFF"/>
           <box-shadow inset="true" spread="2" color="#00FF00FF"/>
@@ -3108,10 +3167,10 @@ mod tests {
             r##"<scene width="64" height="48" background="#0000FFFF">
           <shape>
             <shape u="0" v="0" translate-x="-4">
-              <rect width="14" height="12"/>
+              <rect anchor-u="0" anchor-v="0" width="14" height="12"/>
               <fill><paint><solid color="#00FF00FF"/></paint></fill>
             </shape>
-            <rect offset-x="10" offset-y="10" width="20" height="12"/>
+            <rect anchor-u="0" anchor-v="0" offset-x="10" offset-y="10" width="20" height="12"/>
             <fill>
               <paint blend-mode="multiply"><solid color="#FF0000FF"/></paint>
               <paint><solid color="#FFFFFFFF"/></paint>
@@ -3137,10 +3196,10 @@ mod tests {
     fn luminance_mask_multiplies_encoded_luminance_by_source_alpha() -> Result<()> {
         let scene = source(
             r##"<scene width="16" height="16"><shape>
-          <rect width="16" height="16"/>
+          <rect anchor-u="0" anchor-v="0" width="16" height="16"/>
           <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
           <mask type="luminance"><shape>
-            <rect offset-x="4" offset-y="4" width="8" height="8"/>
+            <rect anchor-u="0" anchor-v="0" offset-x="4" offset-y="4" width="8" height="8"/>
             <fill><paint><solid color="#00FF0080"/></paint></fill>
           </shape></mask>
         </shape></scene>"##,
@@ -3301,15 +3360,15 @@ mod tests {
     fn an_unpainted_backdrop_shape_is_pickable_when_its_blur_is_active() -> Result<()> {
         let scene = source(
             r##"<scene width="48" height="40" frame-rate="24">
-          <shape><rect width="48" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+          <shape><rect anchor-u="0" anchor-v="0" width="48" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
           <shape translate-x="5">
-            <rect offset-x="4" offset-y="4" width="20" height="20"/>
+            <rect anchor-u="0" anchor-v="0" offset-x="4" offset-y="4" width="20" height="20"/>
             <backdrop-filter><blur>
               <animate attributeName="sigma" fill="freeze">
                 <key frame="0" value="0" ease="hold"/><key frame="1" value="2"/>
               </animate>
             </blur></backdrop-filter>
-            <mask type="geometry"><shape><rect offset-x="8" offset-y="8" width="8" height="8"/></shape></mask>
+            <mask type="geometry"><shape><rect anchor-u="0" anchor-v="0" offset-x="8" offset-y="8" width="8" height="8"/></shape></mask>
           </shape>
         </scene>"##,
         )?;
@@ -3345,9 +3404,9 @@ mod tests {
         let document = Arc::new(NcfDocument::parse(
             dir.path().join("cut.nothing"),
             r##"<scene width="48" height="40" frame-rate="24">
-          <shape><rect width="48" height="40"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+          <shape><rect anchor-u="0" anchor-v="0" width="48" height="40"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
           <sequence href="clip.mp4" begin="1f" dur="2f" source-start="0s" translate-x="4" translate-y="3">
-            <mask type="geometry"><shape><rect offset-x="3" offset-y="4" width="10" height="8"/></shape></mask>
+            <mask type="geometry"><shape><rect anchor-u="0" anchor-v="0" offset-x="3" offset-y="4" width="10" height="8"/></shape></mask>
           </sequence>
         </scene>"##
                 .to_owned(),

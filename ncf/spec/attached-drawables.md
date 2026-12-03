@@ -157,7 +157,7 @@ No step reads the host's transform or paint, or another drawable's place, to fin
 
 ```xml
 <shape translate-x="120" translate-y="70">
-  <rect width="220" height="130" corner-radius="18"/>
+  <rect width="220" height="130" anchor-u="0" anchor-v="0" corner-radius="18"/>
   <fill><paint><solid color="#1E2430FF"/></paint></fill>
   <shape translate-x="22" translate-y="46">
     <text x="0" y="0" font-family="PT Serif" font-size="28" font-weight="700">Northline</text>

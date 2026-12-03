@@ -1,0 +1,32 @@
+<scene width="520" height="338" frame-rate="24">
+  <group translate-x="222" translate-y="218">
+    <shape>
+      <rect width="208" height="60" corner-radius="8"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M0 0 A76.9415 76.9415 0 0 1 64 -88"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <!-- excerpt -->
+    <shape pivot-x="76" pivot-y="-12">
+      <animate attributeName="rotate" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="132" value="90"/>
+      </animate>
+      <rect width="208" height="60" corner-radius="8"/>
+    <!-- /excerpt -->
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+      <shape>
+        <circle r="9"/>
+        <fill><paint><solid color="#659CFFFF"/></paint></fill>
+      </shape>
+    </shape>
+    <!-- A pin fixed to the mount. Its center coincides with the chosen pivot. -->
+    <shape translate-x="76" translate-y="-12">
+      <circle r="9"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+      <stroke stroke-width="3"><paint><solid color="#659CFFFF"/></paint></stroke>
+    </shape>
+  </group>
+</scene>

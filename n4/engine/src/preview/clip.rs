@@ -310,11 +310,11 @@ mod tests {
         )?;
         fs::write(
             folder.join("inner.nothing"),
-            r##"<scene><shape><rect width="32" height="32"/><fill><paint><solid color="#ff0000ff"/></paint></fill></shape></scene>"##,
+            r##"<scene><shape><rect anchor-u="0" anchor-v="0" width="32" height="32"/><fill><paint><solid color="#ff0000ff"/></paint></fill></shape></scene>"##,
         )?;
         fs::write(
             folder.join("outer.nothing"),
-            r##"<scene><shape><rect width="64" height="32"/><fill><paint><solid color="#00ff00ff"/></paint></fill></shape></scene>"##,
+            r##"<scene><shape><rect anchor-u="0" anchor-v="0" width="64" height="32"/><fill><paint><solid color="#00ff00ff"/></paint></fill></shape></scene>"##,
         )?;
         let document = crate::AuthoringDocument::load(path, None)?;
         let inspection = document.inspection()?;

@@ -15,7 +15,7 @@
     </group>
   </group>
   <shape translate-x="100" translate-y="100">
-    <rect width="200" height="100"/>
+    <rect anchor-u="0" anchor-v="0" width="200" height="100"/>
     <fill><paint><solid color="#1E2430FF"/></paint></fill>
     <shape u="1" v="0">
       <circle r="9"/>

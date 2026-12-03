@@ -1,0 +1,47 @@
+composition fps 24/1 size 1280x720
+marker place at 0f "Move in parent space"
+marker turn at 240f "Turn about the center"
+marker angles at 480f "Choose the long or short turn"
+marker mount at 720f "Use the edge as a hinge"
+marker register at 960f "Choose which edge stays put"
+marker resize at 1200f "Keep the left edge fixed"
+marker round at 1440f "Register by height"
+marker offset at 1680f "Slide the contour"
+marker registration-track at 1920f "Put the mount outside the plate"
+marker coordinates at 2160f "Locate a path and a label"
+marker pivot at 2400f "Turn about a hinge"
+marker pivot-track at 2640f "Animate the pivot"
+marker scale at 2880f "Stretch along local axes"
+marker reflect at 3120f "Pass through zero"
+marker skew at 3360f "Shear before rotating"
+marker compose at 3600f "Read a combined transform"
+marker hierarchy at 3840f "Spin while orbiting"
+marker vertices at 4080f "Pin to a vertex or to bounds"
+marker attach at 4320f "Follow a contour"
+marker instance at 4560f "Place the same scene twice"
+marker opacity at 4800f "Fade a whole assembly"
+marker camera at 5040f "Frame the scene"
+marker plane at 5280f "Tilt a plane in depth"
+[0,240) V1 pages/place.nothing
+[240,480) V1 pages/turn.nothing
+[480,720) V1 pages/angles.nothing
+[720,960) V1 pages/mount.nothing
+[960,1200) V1 pages/register.nothing
+[1200,1440) V1 pages/resize.nothing
+[1440,1680) V1 pages/round.nothing
+[1680,1920) V1 pages/offset.nothing
+[1920,2160) V1 pages/registration-track.nothing
+[2160,2400) V1 pages/coordinates.nothing
+[2400,2640) V1 pages/pivot.nothing
+[2640,2880) V1 pages/pivot-track.nothing
+[2880,3120) V1 pages/scale.nothing
+[3120,3360) V1 pages/reflect.nothing
+[3360,3600) V1 pages/skew.nothing
+[3600,3840) V1 pages/compose.nothing
+[3840,4080) V1 pages/hierarchy.nothing
+[4080,4320) V1 pages/vertices.nothing
+[4320,4560) V1 pages/attach.nothing
+[4560,4800) V1 pages/instance.nothing
+[4800,5040) V1 pages/opacity.nothing
+[5040,5280) V1 pages/camera.nothing
+[5280,5520) V1 pages/plane.nothing

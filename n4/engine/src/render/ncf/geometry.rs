@@ -174,15 +174,15 @@ pub(super) fn boxed_geometry(
         );
         Ok(value)
     };
-    let (size, default_anchor) = match node.tag_name().name() {
-        "rect" => ([dimension("width", 0)?, dimension("height", 1)?], 0.),
-        "circle" => ([dimension("r", 0)? * 2.; 2], 0.5),
-        "ellipse" => ([dimension("rx", 0)? * 2., dimension("ry", 1)? * 2.], 0.5),
+    let size = match node.tag_name().name() {
+        "rect" => [dimension("width", 0)?, dimension("height", 1)?],
+        "circle" => [dimension("r", 0)? * 2.; 2],
+        "ellipse" => [dimension("rx", 0)? * 2., dimension("ry", 1)? * 2.],
         _ => unreachable!("boxed geometry has a rectangular or elliptical geometry owner"),
     };
     let anchor = [
-        ctx.sample.scalar(node, "anchor-u", Some(default_anchor))?,
-        ctx.sample.scalar(node, "anchor-v", Some(default_anchor))?,
+        ctx.sample.scalar(node, "anchor-u", Some(0.5))?,
+        ctx.sample.scalar(node, "anchor-v", Some(0.5))?,
     ];
     let offset = [
         ctx.sample.scalar(node, "offset-x", Some(0.))?,

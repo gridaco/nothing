@@ -60,10 +60,10 @@ fn nonnegative(ctx: &Context, node: Node, name: &str) -> Result<f64> {
     }
 }
 
-fn registration(ctx: &Context, node: Node, default: f64) -> Result<(Point, Point)> {
+fn registration(ctx: &Context, node: Node) -> Result<(Point, Point)> {
     let anchor = (
-        ctx.scalar(node, "anchor-u", default)?,
-        ctx.scalar(node, "anchor-v", default)?,
+        ctx.scalar(node, "anchor-u", 0.5)?,
+        ctx.scalar(node, "anchor-v", 0.5)?,
     );
     let offset = (
         ctx.scalar(node, "offset-x", 0.0)?,
@@ -304,7 +304,7 @@ impl Contour {
     fn rectangle(ctx: &Context, node: Node) -> Result<Self> {
         let width = nonnegative(ctx, node, "width")?;
         let height = nonnegative(ctx, node, "height")?;
-        let ((u, v), (gx, gy)) = registration(ctx, node, 0.0)?;
+        let ((u, v), (gx, gy)) = registration(ctx, node)?;
         let x = (-u).mul_add(width, gx);
         let y = (-v).mul_add(height, gy);
         let uniform = ctx.scalar(node, "corner-radius", 0.0)?;
@@ -319,7 +319,7 @@ impl Contour {
         Self::registered(ctx, node, boundary)
     }
     fn oval(ctx: &Context, node: Node, rx: f64, ry: f64) -> Result<Self> {
-        let ((u, v), (gx, gy)) = registration(ctx, node, 0.5)?;
+        let ((u, v), (gx, gy)) = registration(ctx, node)?;
         // Measure from the center anchor. When the diameter exceeds f64's
         // range, apply the factor of two to the fraction to preserve the center.
         let center = |anchor: f64, offset: f64, radius: f64| {

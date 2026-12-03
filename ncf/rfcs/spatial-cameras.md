@@ -30,13 +30,13 @@ Two marks are aligned at different depths. During a lateral camera move the near
           position-x="0" position-y="0" position-z="0"/>
   <plane translate-x="100" translate-z="-500">
     <shape>
-      <rect offset-x="-4" offset-y="-4" width="8" height="8"/>
+      <rect width="8" height="8"/>
       <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
     </shape>
   </plane>
   <plane translate-x="100" translate-z="-1000">
     <shape>
-      <rect offset-x="-8" offset-y="-8" width="16" height="16"/>
+      <rect width="16" height="16"/>
       <fill><paint><solid color="#799FEAFF"/></paint></fill>
     </shape>
   </plane>

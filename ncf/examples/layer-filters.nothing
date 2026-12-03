@@ -1,20 +1,20 @@
 <scene width="324" height="112" frame-rate="24">
   <!-- Geometry shadows frame an unfilled panel with one rounded corner. -->
   <shape>
-    <rect offset-x="16" offset-y="16" width="40" height="40" corner-top-left-radius="12"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="16" offset-y="16" width="40" height="40" corner-top-left-radius="12"/>
     <stroke stroke-width="2"><paint><solid color="#55E0B8FF"/></paint></stroke>
     <box-shadow dx="-8" dy="-8" sigma="0" spread="2" color="#B34FE9FF"/>
     <box-shadow dx="18" dy="0" sigma="0" spread="2" color="#438DEBFF"/>
   </shape>
   <!-- The cast inherits the linked artwork's transparent and translucent areas. -->
   <shape>
-    <rect offset-x="100" offset-y="8" width="80" height="40"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="100" offset-y="8" width="80" height="40"/>
     <fill><paint><image href="./linked-artwork/mark.svg"/></paint></fill>
     <filter><drop-shadow dx="0" dy="44" sigma="0" color="#F9AB52FF"/></filter>
   </shape>
   <!-- The last panel softens as sigma changes over the first second. -->
   <shape>
-    <rect offset-x="260" offset-y="20" width="40" height="40"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="260" offset-y="20" width="40" height="40"/>
     <fill><paint><solid color="#55E0B8FF"/></paint></fill>
     <filter>
       <blur sigma="0">

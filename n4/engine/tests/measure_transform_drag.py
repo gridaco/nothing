@@ -26,11 +26,11 @@ ROWS_PER_HOUR = 60 * 60 * 24 // 60
 
 CARD = """<scene width="960" height="540" background="#263448ff">
   <shape translate-x="90" translate-y="120">
-    <rect width="240" height="160"/>
+    <rect anchor-u="0" anchor-v="0" width="240" height="160"/>
     <fill><paint><solid color="#ffba64ff"/></paint></fill>
   </shape>
   <shape translate-x="80" translate-y="360">
-    <rect width="640" height="6"/>
+    <rect anchor-u="0" anchor-v="0" width="640" height="6"/>
     <fill><paint><solid color="#ef713dff"/></paint></fill>
   </shape>
 </scene>

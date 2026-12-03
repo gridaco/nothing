@@ -1,0 +1,37 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape>
+    <path d="M196 59V270 M134 128V143 M258 128V143 M196 257V272 M320 257V272"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+
+  <!-- excerpt -->
+  <shape translate-x="196" translate-y="99">
+    <rect width="124" height="40">
+  <!-- /excerpt -->
+      <animate attributeName="width" fill="freeze">
+        <key frame="24" value="124" ease="linear"/>
+        <key frame="132" value="256"/>
+      </animate>
+    </rect>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    <shape>
+      <circle r="7"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+  </shape>
+  <!-- excerpt -->
+  <shape translate-x="196" translate-y="228">
+    <rect width="124" height="40" anchor-u="0">
+      <animate attributeName="width" fill="freeze">
+        <key frame="24" value="124" ease="linear"/>
+        <key frame="132" value="256"/>
+      </animate>
+  <!-- /excerpt -->
+    </rect>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    <shape>
+      <circle r="7"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

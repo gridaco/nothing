@@ -1,0 +1,25 @@
+<scene width="520" height="338" frame-rate="24">
+  <!-- Two short gauges show the same normal distance on either straight. -->
+  <shape>
+    <path d="M119 232V248M303 62H319"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <!-- excerpt -->
+    <path d="M119 248H267A52 52 0 0 0 319 196V62"/>
+    <!-- /excerpt -->
+    <stroke stroke-width="4" stroke-linecap="round">
+      <paint><solid color="#F5F7FAFF"/></paint>
+    </stroke>
+    <!-- excerpt -->
+    <shape along="0" orient="auto" translate-y="-16">
+      <animate attributeName="along" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="132" value="1"/>
+      </animate>
+      <path d="M-16 -8H2V-14L19 0 2 14V8H-16Z"/>
+    <!-- /excerpt -->
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

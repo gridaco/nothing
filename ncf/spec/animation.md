@@ -18,7 +18,7 @@ shape's geometry preserves animation declared on the shape.
 ```xml
 <scene frame-rate="24">
   <shape translate-x="0">
-    <rect width="64" height="48"/>
+    <rect width="64" height="48" anchor-u="0" anchor-v="0"/>
     <fill><paint><solid color="#3366FFFF"/></paint></fill>
     <animate attributeName="translate-x" fill="freeze">
       <key frame="0" value="0" ease="hold"/>

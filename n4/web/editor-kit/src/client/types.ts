@@ -168,8 +168,24 @@ export type PlacementEdge = 'start' | 'end';
 export type TrimMode = 'trim' | 'ripple' | 'roll';
 
 /** What a pointer holds of a layer: the layer itself, a side or corner of its box, or a turn. */
-export type HandleKind = 'move' | 'rotate' | 'scale' | 'resizeGeometry';
+export type HandleKind = 'move' | 'rotate' | 'scale' | 'resizeGeometry' | 'editPivot';
 export type ResizeMode = 'scale' | 'geometryAtPlayhead' | 'geometryWholeShot';
+export type PointTool = 'pivot' | 'geometryAnchor';
+
+export interface PointControl {
+  /** The sampled point in picture pixels, including when editing is unavailable. */
+  point: [number, number];
+  editable: boolean;
+  reason?: string;
+}
+
+export interface PointControls {
+  pivot?: PointControl;
+  geometryAnchor?: PointControl & {
+    /** The position within the primitive's unpainted bounds, as fractions. */
+    anchor: [number, number];
+  };
+}
 
 export interface EditorHandle {
   kind: HandleKind;
@@ -282,6 +298,8 @@ export interface EditorState {
   } | null;
   transform: TransformState | null;
   resizeMode?: ResizeMode;
+  pointControls?: PointControls;
+  pointTool?: PointTool;
   textEdit?: TextEditState;
   viewportGesture?: { pointer: number; kind: 'pending' | 'transform' | 'marquee'; marqueeOnDrag: boolean; dragThreshold: number };
   /** What the pointer would hold of the selected layer where it last hovered. */
@@ -342,6 +360,9 @@ export type EditorCommand =
   | { op: 'finishPlacementMove'; revision: number }
   | { op: 'cancelPlacementMove'; revision: number }
   | { op: 'setResizeMode'; revision: number; mode: ResizeMode }
+  | { op: 'setPointTool'; revision: number; tool?: PointTool }
+  | { op: 'centerPivot'; revision: number }
+  | { op: 'setGeometryAnchor'; revision: number; anchor: [number, number] }
   | { op: 'handleAt'; revision: number; frame: number; point: [number, number]; pixel?: number }
   /**
    * Hold what is under the pointer: a handle of the selected layer, or the layer
@@ -548,7 +569,7 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'landMedia' ? MediaLanding :
   Op extends 'addMarker' | 'setMarker' | 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
     'updateTransform' | 'finishTransform' | 'cancelTransform' | 'transformLayer' | 'nudgeSelection' | 'viewportInput' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
-    'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' |
+    'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' | 'centerPivot' | 'setGeometryAnchor' |
     'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit' ? EditorEditResult :
   Op extends 'render' ? { revision: number; frame: number; size: [number, number]; pixels: number[][] } :
   EditorState;

@@ -1,14 +1,14 @@
 <scene width="48" height="32" background="#808080FF">
   <group>
-    <shape blend-mode="multiply"><rect width="16" height="8"/><fill><paint><solid color="#808080FF"/></paint></fill></shape>
+    <shape blend-mode="multiply"><rect anchor-u="0" anchor-v="0" width="16" height="8"/><fill><paint><solid color="#808080FF"/></paint></fill></shape>
   </group>
   <group blend-mode="normal" translate-x="16">
-    <shape blend-mode="multiply"><rect width="16" height="8"/><fill><paint><solid color="#808080FF"/></paint></fill></shape>
+    <shape blend-mode="multiply"><rect anchor-u="0" anchor-v="0" width="16" height="8"/><fill><paint><solid color="#808080FF"/></paint></fill></shape>
   </group>
-  <shape blend-mode="pass-through"><rect offset-x="32" width="16" height="8"/><fill><paint blend-mode="screen"><solid color="#808080FF"/></paint></fill></shape>
+  <shape blend-mode="pass-through"><rect anchor-u="0" anchor-v="0" offset-x="32" width="16" height="8"/><fill><paint blend-mode="screen"><solid color="#808080FF"/></paint></fill></shape>
   <group opacity="0.5">
-    <mask type="alpha"><shape><rect offset-y="12" width="48" height="16"/><fill><paint><solid color="#FFFFFF80"/></paint></fill></shape></mask>
-    <shape blend-mode="multiply"><rect offset-y="12" width="28" height="16"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
-    <shape blend-mode="multiply"><rect offset-x="20" offset-y="12" width="28" height="16"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
+    <mask type="alpha"><shape><rect anchor-u="0" anchor-v="0" offset-y="12" width="48" height="16"/><fill><paint><solid color="#FFFFFF80"/></paint></fill></shape></mask>
+    <shape blend-mode="multiply"><rect anchor-u="0" anchor-v="0" offset-y="12" width="28" height="16"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
+    <shape blend-mode="multiply"><rect anchor-u="0" anchor-v="0" offset-x="20" offset-y="12" width="28" height="16"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
   </group>
 </scene>

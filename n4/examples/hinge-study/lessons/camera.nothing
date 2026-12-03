@@ -1,0 +1,46 @@
+<scene width="520" height="338" frame-rate="24" camera="wide">
+  <!-- excerpt -->
+  <camera id="wide"/>
+  <camera id="detail" center-x="296" center-y="183"
+          zoom="1.5">
+    <animate attributeName="roll" fill="freeze">
+      <key frame="78" value="0" ease="linear"/>
+      <key frame="132" value="90"/>
+    </animate>
+  </camera>
+  <!-- /excerpt -->
+  <animate attributeName="camera" fill="freeze">
+    <key frame="0" value="wide" ease="hold"/>
+    <!-- excerpt -->
+    <key frame="48" value="detail"/>
+    <!-- /excerpt -->
+  </animate>
+
+  <group translate-x="296" translate-y="183">
+    <shape>
+      <circle r="76"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M0 -88V-70 M0 70V88 M-88 0H-70 M70 0H88 M-60 -60L-51 -51 M51 -51L60 -60 M51 51L60 60 M-60 60L-51 51"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <rect width="180" height="40" corner-radius="7"/>
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    </shape>
+    <shape>
+      <rect offset-x="-60" width="18" height="7" corner-radius="3"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <circle r="5"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape translate-x="60">
+      <circle r="10"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+      <stroke stroke-width="2"><paint><solid color="#000000FF"/></paint></stroke>
+    </shape>
+  </group>
+</scene>

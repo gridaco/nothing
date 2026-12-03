@@ -92,7 +92,7 @@ Use the same regular PT Serif face for this mask. At y = 45 the letter's left st
 
 ```xml
 <shape>
-  <rect width="80" height="90"/>
+  <rect width="80" height="90" anchor-u="0" anchor-v="0"/>
   <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
   <mask type="geometry">
     <shape>

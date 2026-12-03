@@ -2,10 +2,10 @@
        xmlns:label="urn:n4:example-label" label:name="Contour survey">
   <group translate-x="354" translate-y="80" label:name="Survey plate">
     <mask type="geometry">
-      <shape><rect width="568" height="380" corner-radius="16"/></shape>
+      <shape><rect anchor-u="0" anchor-v="0" width="568" height="380" corner-radius="16"/></shape>
     </mask>
     <shape label:name="Synthetic bathymetry">
-      <rect width="568" height="380"/>
+      <rect anchor-u="0" anchor-v="0" width="568" height="380"/>
       <fill><paint><image href="generated/relief.png"/></paint></fill>
     </shape>
     <shape label:name="Survey transect">
@@ -38,7 +38,7 @@
     </animate>
   </shape>
   <shape label:name="Index rule">
-    <rect offset-x="39" offset-y="373" width="62" height="5"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="39" offset-y="373" width="62" height="5"/>
     <fill><paint><solid color="#EF713DFF"/></paint></fill>
   </shape>
   <shape label:name="Edition">

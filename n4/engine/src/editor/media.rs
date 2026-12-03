@@ -515,11 +515,14 @@ impl EditorSession {
                 .point
                 .unwrap_or([f64::from(film[0]) / 2., f64::from(film[1]) / 2.]);
             // To a hundredth of a pixel, as a handle places a layer.
-            let corner = [0, 1]
-                .map(|axis| ((middle[axis] - f64::from(size[axis]) / 2.) * 100.).round() / 100.);
+            let round = |value: f64| (value * 100.).round() / 100.;
             let text = match movie {
-                Some(frames) => ncf::movie_scene(&target, corner, [fps.0, fps.1], frames),
-                None => ncf::image_scene(&target, corner, size),
+                Some(frames) => {
+                    let corner =
+                        [0, 1].map(|axis| round(middle[axis] - f64::from(size[axis]) / 2.));
+                    ncf::movie_scene(&target, corner, [fps.0, fps.1], frames)
+                }
+                None => ncf::image_scene_at_center(&target, middle.map(round), size),
             };
             created = Some((key, name.clone(), text));
             name

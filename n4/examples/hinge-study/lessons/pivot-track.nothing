@@ -1,0 +1,35 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape>
+    <path d="M102 169h296 M160 192v15 M240 192v15 M320 192v15"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <group translate-x="160" translate-y="169">
+    <!-- At a half-turn the local origin lands at twice the pivot coordinate. -->
+    <!-- excerpt -->
+    <shape rotate="180">
+      <animate attributeName="pivot-x" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="132" value="80"/>
+      </animate>
+      <rect width="104" height="46" corner-radius="5"/>
+    <!-- /excerpt -->
+      <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+      <shape>
+        <circle r="4"/><fill><paint><solid color="#526174FF"/></paint></fill>
+      </shape>
+      <shape translate-x="-37">
+        <rect width="12" height="6" corner-radius="3"/>
+        <fill><paint><solid color="#526174FF"/></paint></fill>
+      </shape>
+    </shape>
+    <!-- The blue guide follows the authored pivot in parent space. -->
+    <shape>
+      <animate attributeName="translate-x" fill="freeze">
+        <key frame="24" value="0" ease="linear"/>
+        <key frame="132" value="80"/>
+      </animate>
+      <circle r="7"/>
+      <stroke stroke-width="3"><paint><solid color="#659CFFFF"/></paint></stroke>
+    </shape>
+  </group>
+</scene>

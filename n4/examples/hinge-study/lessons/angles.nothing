@@ -1,0 +1,60 @@
+<scene width="520" height="338" frame-rate="24">
+  <group translate-x="143" translate-y="169">
+    <shape>
+      <circle r="74"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M0 -74v7 M74 0h-7 M0 74v-7 M-74 0h7"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M-14.934 -84.693A86 86 0 0 1 14.934 -84.693"/>
+      <stroke stroke-width="2"><paint><solid color="#B6C0CEFF"/></paint></stroke>
+    </shape>
+    <group rotate="350">
+      <!-- excerpt -->
+      <animate attributeName="rotate" fill="freeze">
+        <key frame="24" value="350" ease="linear"/>
+        <key frame="132" value="370"/>
+      </animate>
+      <!-- /excerpt -->
+      <shape>
+        <path d="M0 -65L6 -48V13Q6 19 0 19Q-6 19 -6 13V-48Z"/>
+        <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+      </shape>
+      <shape translate-y="-48">
+        <circle r="4"/><fill><paint><solid color="#659CFFFF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+  <group translate-x="377" translate-y="169">
+    <shape>
+      <circle r="74"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M0 -74v7 M74 0h-7 M0 74v-7 M-74 0h7"/>
+      <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M-14.934 -84.693A86 86 0 1 0 14.934 -84.693"/>
+      <stroke stroke-width="2"><paint><solid color="#B6C0CEFF"/></paint></stroke>
+    </shape>
+    <group rotate="350">
+      <!-- excerpt -->
+      <animate attributeName="rotate" fill="freeze">
+        <key frame="24" value="350" ease="linear"/>
+        <key frame="132" value="10"/>
+      </animate>
+      <!-- /excerpt -->
+      <shape>
+        <path d="M0 -65L6 -48V13Q6 19 0 19Q-6 19 -6 13V-48Z"/>
+        <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+      </shape>
+      <shape translate-y="-48">
+        <circle r="4"/><fill><paint><solid color="#659CFFFF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

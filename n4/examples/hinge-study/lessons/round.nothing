@@ -1,0 +1,44 @@
+<scene width="520" height="338" frame-rate="24">
+  <shape>
+    <path d="M80 97H440 M163 82V101 M357 82V101"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <shape translate-x="163" translate-y="97">
+    <!-- excerpt -->
+    <circle r="32" anchor-v="0">
+      <animate attributeName="r" fill="freeze">
+        <key frame="24" value="32" ease="linear"/>
+        <key frame="132" value="67"/>
+    <!-- /excerpt -->
+      </animate>
+    </circle>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    <shape>
+      <circle r="6"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+    <shape u="0.5" v="0.5">
+      <circle r="4"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="357" translate-y="97">
+    <!-- excerpt -->
+    <ellipse rx="77" ry="24" anchor-v="0">
+      <animate attributeName="ry" fill="freeze">
+        <key frame="24" value="24" ease="linear"/>
+        <key frame="132" value="64"/>
+      </animate>
+    <!-- /excerpt -->
+    </ellipse>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    <shape>
+      <circle r="6"/>
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+    <shape u="0.5" v="0.5">
+      <circle r="4"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

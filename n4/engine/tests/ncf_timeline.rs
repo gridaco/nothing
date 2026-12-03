@@ -21,7 +21,7 @@ fn a_nothing_definition_is_shared_across_picture_tracks_without_sharing_their_tr
     let saved = r##"<scene width="64" height="36" frame-rate="24">
   <!-- Decoration -->
   <sequence begin="1f" dur="1/3s" source-start="0s">
-    <shape label="Rule"><rect width='12' height="4"/>
+    <shape label="Rule"><rect anchor-u='0' anchor-v='0' width='12' height="4"/>
       <fill><paint><solid color="#FF0000FF"/></paint></fill>
     </shape>
   </sequence>
@@ -163,7 +163,7 @@ fn the_media_library_places_an_existing_nothing_source_on_a_picture_track() -> R
     let source = "art/Title #1.nothing";
     let artwork = r##"<scene frame-rate="24">
     <sequence begin="0s" dur="2f" source-start="0s">
-      <shape><rect width="8" height="8"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
+      <shape><rect anchor-u="0" anchor-v="0" width="8" height="8"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
     </sequence>
   </scene>"##;
     fs::write(root.join(source), artwork)?;
@@ -201,7 +201,7 @@ fn the_media_library_places_an_existing_nothing_source_on_a_picture_track() -> R
 
 #[cfg(all(target_os = "macos", feature = "host-audio"))]
 #[test]
-fn an_image_drop_creates_ncf_and_removing_its_drawable_keeps_the_row() -> Result<()> {
+fn an_image_drop_rotates_about_its_center_and_removing_its_drawable_keeps_the_row() -> Result<()> {
     use n4_engine::editor::EditorSession;
     use serde_json::{Value, json};
 
@@ -210,16 +210,16 @@ fn an_image_drop_creates_ncf_and_removing_its_drawable_keeps_the_row() -> Result
     let index = root.join("composition.timeline");
     fs::write(
         &index,
-        "composition fps 24/1 size 40x32\n[0,8) V1 base.nothing\n",
+        "composition fps 24/1 size 80x64\n[0,8) V1 base.nothing\n",
     )?;
     fs::write(
         root.join("base.nothing"),
         r##"<scene background="#FFFFFFFF"/>"##,
     )?;
-    let mut png = png::Encoder::new(fs::File::create(root.join("mark.png"))?, 1, 1);
+    let mut png = png::Encoder::new(fs::File::create(root.join("mark.png"))?, 24, 14);
     png.set_color(png::ColorType::Rgba);
     let mut writer = png.write_header()?;
-    writer.write_image_data(&[255, 0, 0, 255])?;
+    writer.write_image_data(&[255, 0, 0, 255].repeat(24 * 14))?;
     writer.finish()?;
 
     let mut editor = EditorSession::open(root)?;
@@ -228,19 +228,44 @@ fn an_image_drop_creates_ncf_and_removing_its_drawable_keeps_the_row() -> Result
         Ok(editor.dispatch(serde_json::from_value(request)?)?)
     };
     let landed = send(
-        json!({"op": "placeMedia", "source": "mark.png", "track": "V2", "frame": 0, "length": 4}),
+        json!({"op": "placeMedia", "source": "mark.png", "point": [27.99,24], "frame": 0, "length": 4}),
     )?;
     assert_eq!(landed["placed"]["creates"], "mark.nothing");
     let scene = root.join("mark.nothing");
     let source = fs::read_to_string(&scene)?;
     assert!(source.contains(r#"<image href="mark.png"/>"#));
+    assert!(source.contains(r#"<shape translate-x="27.99" translate-y="24">"#));
+    let render = || Ok::<_, anyhow::Error>(Engine::new(Project::load(root)?)?.render(0)?.rgba);
+    let pixel = |rgba: &[u8], [x, y]: [usize; 2]| -> [u8; 4] {
+        rgba[(80 * y + x) * 4..][..4].try_into().unwrap()
+    };
+    let red = [255, 0, 0, 255];
+    let white = [255; 4];
+    let before = render()?;
+    assert_eq!(pixel(&before, [38, 24]), red);
+    assert_eq!(pixel(&before, [28, 33]), white);
+
+    let held = send(json!({"op": "beginTransform", "frame": 0, "point": [50,7]}))?;
+    assert_eq!(held["transform"]["kind"], "rotate", "{held}");
+    let pivot = &held["transform"]["center"];
+    assert!((pivot[0].as_f64().unwrap() - 27.99).abs() < 1e-4);
+    assert_eq!(pivot[1], 24.0);
+    send(json!({"op": "updateTransform", "point": [45,46]}))?;
+    send(json!({"op": "finishTransform"}))?;
+    let rotated = render()?;
+    assert_eq!(pixel(&rotated, [28, 24]), red);
+    assert_eq!(pixel(&rotated, [38, 24]), white);
+    assert_eq!(pixel(&rotated, [28, 33]), red);
+    send(json!({"op":"undo"}))?;
+    assert_eq!(fs::read_to_string(&scene)?, source);
+
     let rows = fs::read(&index)?;
     let occurrence = landed["placed"]["rows"][0]["occurrence"].as_str().unwrap();
     send(
         json!({"op":"remove", "targets":[{"kind":"layer", "occurrence":occurrence, "layers":[0]}]}),
     )?;
     assert_eq!(fs::read(&index)?, rows);
-    assert!(!fs::read_to_string(&scene)?.contains("<shape>"));
+    assert!(!fs::read_to_string(&scene)?.contains("<shape"));
     send(json!({"op":"undo"}))?;
     assert_eq!(fs::read_to_string(&scene)?, source);
     Ok(())

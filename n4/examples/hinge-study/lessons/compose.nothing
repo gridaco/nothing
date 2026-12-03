@@ -1,0 +1,34 @@
+<scene width="520" height="338" frame-rate="24">
+  <!-- The gray outline and the dot's orbit are fixed in parent coordinates. -->
+  <shape>
+    <path d="M115 133H283L333 183H165Z"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M318 180A63.561 63.561 0 0 1 242 228"/>
+    <stroke stroke-width="2"><paint><solid color="#526174FF"/></paint></stroke>
+  </shape>
+  <!-- excerpt -->
+  <shape translate-x="244" translate-y="158"
+         pivot-x="12" pivot-y="8"
+         scale-x="2" scale-y="1" skew-x="45">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="24" value="0" ease="linear"/>
+      <key frame="132" value="90"/>
+    </animate>
+  <!-- /excerpt -->
+    <rect width="84" height="50"/>
+    <fill><paint><solid color="#F5F7FAFF"/></paint></fill>
+    <!-- excerpt -->
+    <shape translate-x="36" translate-y="22">
+      <circle r="5"/>
+    <!-- /excerpt -->
+      <fill><paint><solid color="#659CFFFF"/></paint></fill>
+    </shape>
+  </shape>
+  <shape translate-x="256" translate-y="166">
+    <circle r="5"/>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+    <stroke stroke-width="2"><paint><solid color="#B6C0CEFF"/></paint></stroke>
+  </shape>
+</scene>

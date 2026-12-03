@@ -3,7 +3,7 @@
      rotation 90, translation (10, 20) maps local (5, 6) to (14, 28). -->
 <scene frame-rate="24" width="64" height="48" background="#101216FF">
   <shape pivot-x="4" pivot-y="6" scale-x="2" scale-y="3" rotate="90" translate-x="10" translate-y="20">
-    <rect width="10" height="12"/>
+    <rect anchor-u="0" anchor-v="0" width="10" height="12"/>
     <fill><paint><solid color="#1E2430FF"/></paint></fill>
     <shape u="0.5" v="0.5">
       <circle r="0.5"/>

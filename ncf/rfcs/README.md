@@ -2,6 +2,7 @@
 
 This directory holds ideas under discussion. Accepted behavior belongs in the [specification](../spec/README.md).
 
+- [Centered rectangles](centered-rectangles.md) records the ratified rectangle registration default, the one-property rotation and width edits, and the separate bounds-relative pivot proposal. [Boxed geometry](../spec/boxed-geometry.md)
 - [Scene cameras](spatial-cameras.md) proposes camera selection, pose, projection, clipping and viewing rays. The focus-pull study exercises ratified perspective optics through the runnable perspective-only subset. [Optical behavior](../spec/perspective-camera-optics.md) · [Focus-pull study](spatial-camera-focus.md) · [Runnable fixture](../conformance/README.md#perspective-focus-pull)
 - [Geometry modifiers and branches](geometry-modifiers.md) compares shape-wide modifiers (B) with explicit geometry branches (C). Both proposals are deferred.
 - [Choreography over editable text](text-animator.md) records the deferred text animator proposal and the editing case needed to reconsider it.

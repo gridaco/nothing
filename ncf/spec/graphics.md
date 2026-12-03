@@ -112,8 +112,9 @@ First sample the dimensions and the four corner values. For each edge,
 divide its length by the sum of its two adjacent radii, skipping a sum of
 zero. Multiply all four radii by the smallest of those ratios and 1.
 These used radii determine circular quarter-arcs tangent to the edges. A
-zero radius leaves a square corner. A zero width or height gives empty
-geometry. For example, radius 100 on a 120 × 40 rectangle uses 20 at every
+zero radius leaves a square corner. A zero width or height gives zero filled
+area and retains the collapsed contour for attachments. For example,
+radius 100 on a 120 × 40 rectangle uses 20 at every
 corner. Increasing just the height to 80 gives 40. Saving the width or
 height edit preserves the authored radius of 100. This proportional rule
 keeps the corner radii in the same ratios when constraints overlap.
@@ -134,7 +135,7 @@ the rectangle. The enclosing shape supplies the blue paint.
 <shape>
   <boolean type="subtraction">
     <shape>
-      <rect offset-x="104" width="200" height="64" corner-radius="8"/>
+      <rect anchor-u="0" anchor-v="0" offset-x="104" width="200" height="64" corner-radius="8"/>
     </shape>
     <shape>
       <text x="204" y="48" text-anchor="middle" font-family="PT Serif"

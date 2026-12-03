@@ -235,10 +235,17 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
   const segment = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(pair);
   const quad = (item: unknown) => Array.isArray(item) && item.length === 4 && item.every(pair);
   const held = (item: unknown) => object(item) && typeof item.kind === 'string' &&
-    ['move', 'rotate', 'scale', 'resizeGeometry'].includes(item.kind) && pair(item.edge);
-  const { transform, textEdit, handle, viewportGesture, resizeMode } = value;
+    ['move', 'rotate', 'scale', 'resizeGeometry', 'editPivot'].includes(item.kind) && pair(item.edge);
+  const pointControl = (item: unknown) => object(item) && pair(item.point) &&
+    typeof item.editable === 'boolean' && (item.reason === undefined || typeof item.reason === 'string');
+  const { transform, textEdit, handle, viewportGesture, resizeMode, pointControls, pointTool } = value;
   if (resizeMode !== undefined && (typeof resizeMode !== 'string' ||
       !['scale', 'geometryAtPlayhead', 'geometryWholeShot'].includes(resizeMode))) return false;
+  if (pointTool !== undefined && pointTool !== 'pivot' && pointTool !== 'geometryAnchor') return false;
+  if (pointControls !== undefined && !(object(pointControls) &&
+      (pointControls.pivot === undefined || pointControl(pointControls.pivot)) &&
+      (pointControls.geometryAnchor === undefined || object(pointControls.geometryAnchor) &&
+        pointControl(pointControls.geometryAnchor) && pair(pointControls.geometryAnchor.anchor)))) return false;
   if (textEdit !== undefined && !(object(textEdit) && Number.isSafeInteger(textEdit.session) &&
       Number(textEdit.session) >= 0 && Number.isSafeInteger(textEdit.sequence) &&
       Number(textEdit.sequence) >= 0 && layerRef(textEdit.layer) && typeof textEdit.text === 'string' &&
@@ -257,7 +264,8 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
       Number.isSafeInteger(transform.gesture) && Number(transform.gesture) >= 0 &&
       Number.isSafeInteger(transform.sequence) && Number(transform.sequence) >= 0 &&
       [transform.from, transform.center, transform.anchor, transform.held].every(pair) &&
-      (affine(transform.matrix) || transform.kind === 'resizeGeometry' && transform.matrix === undefined) &&
+      (affine(transform.matrix) || (transform.kind === 'resizeGeometry' || transform.kind === 'editPivot') &&
+        transform.matrix === undefined) &&
       (transform.scaleCenter === undefined || pair(transform.scaleCenter)) &&
       (transform.rotationStart === undefined || finite(transform.rotationStart)) &&
       (transform.previewMatrix === undefined || affine(transform.previewMatrix)) &&
@@ -308,6 +316,8 @@ function validateEditorResult(
     case 'moveKey':
     case 'removeKey':
     case 'setEasing':
+    case 'centerPivot':
+    case 'setGeometryAnchor':
     case 'placeMedia':
     case 'remove':
     case 'undo':
@@ -324,7 +334,8 @@ function validateEditorResult(
           typeof result.feedback.message === 'string' && result.feedback.message.trim().length > 0)) &&
         (result.placed === undefined || landing(result.placed)) &&
         (result.transformValues === undefined || Boolean(transition &&
-          (command.op === 'finishTransform' || (command.op === 'viewportInput' && command.phase === 'up')) &&
+          (command.op === 'finishTransform' || command.op === 'centerPivot' || command.op === 'setGeometryAnchor' ||
+            (command.op === 'viewportInput' && command.phase === 'up')) &&
           transformPropertyValues(result.transformValues)));
       break;
     case 'layerGeometry':

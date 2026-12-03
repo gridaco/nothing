@@ -63,7 +63,7 @@ sequence placement introduces the mapping from parent time to source time.
 
 ## Local to parent
 
-A boxed primitive establishes its contour in these local coordinates before its drawable applies the transform. Its geometry registration and the drawable’s rotation pivot have separate owners. [Boxed geometry](boxed-geometry.md)
+A boxed primitive establishes its contour in these local coordinates before its drawable applies the transform. Its registration defaults to its center on each axis. The drawable owns the rotation pivot in local units. [Boxed geometry](boxed-geometry.md)
 
 The following attributes apply to `shape`, `group`, and `sequence`. Each
 is an independently keyable finite scalar. Missing attributes take their
@@ -162,7 +162,7 @@ plays behind it, and the horizontal pan belongs to that placement.
       </animate>
     </sequence>
     <mask type="geometry">
-      <shape><rect width="512" height="288"/></shape>
+      <shape><rect width="512" height="288" anchor-u="0" anchor-v="0"/></shape>
     </mask>
   </group>
 </scene>

@@ -28,7 +28,7 @@
     <fill><paint><solid color="#8FAEBEFF"/></paint></fill>
   </shape>
   <shape label:name="Gauge vessel">
-    <rect offset-x="520" offset-y="123" width="350" height="316" corner-radius="18"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="520" offset-y="123" width="350" height="316" corner-radius="18"/>
     <fill><paint><solid color="#162C43FF"/></paint></fill>
   </shape>
   <shape label:name="Gauge grid">
@@ -37,7 +37,7 @@
   </shape>
   <group label:name="Water layer and clip">
     <shape label:name="Water surface">
-      <rect offset-x="520" offset-y="374" width="350" height="274">
+      <rect anchor-u="0" anchor-v="0" offset-x="520" offset-y="374" width="350" height="274">
         <animate attributeName="offset-y" fill="freeze">
           <key frame="0" value="374" ease="hold"/>
           <key frame="12" value="374" ease="spline" keySplines="0.42 0 0.58 1"/>
@@ -56,7 +56,7 @@
         </paint>
       </fill>
       <shape u="0" v="0" label:name="Waterline">
-        <rect width="350" height="3"/>
+        <rect anchor-u="0" anchor-v="0" width="350" height="3"/>
         <fill><paint><solid color="#8FF5DBFF"/></paint></fill>
       </shape>
       <shape u="0" v="0" label:name="Undercurrent">
@@ -65,7 +65,7 @@
       </shape>
       <group u="1" v="0" translate-x="-125" translate-y="14" label:name="Waterline label">
         <shape>
-          <rect width="108" height="25" corner-radius="4"/>
+          <rect anchor-u="0" anchor-v="0" width="108" height="25" corner-radius="4"/>
           <fill><paint><solid color="#12263AFF"/></paint></fill>
         </shape>
         <shape>
@@ -85,17 +85,17 @@
           <fill><paint><solid color="#FFAA6EFF"/></paint></fill>
         </shape>
         <shape>
-          <rect offset-x="-3" offset-y="-26" width="6" height="8" corner-radius="2"/>
+          <rect anchor-u="0" anchor-v="0" offset-x="-3" offset-y="-26" width="6" height="8" corner-radius="2"/>
           <fill><paint><solid color="#FFAA6EFF"/></paint></fill>
         </shape>
       </group>
     </shape>
     <mask type="geometry">
-      <shape><rect offset-x="520" offset-y="123" width="350" height="316" corner-radius="18"/></shape>
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="520" offset-y="123" width="350" height="316" corner-radius="18"/></shape>
     </mask>
   </group>
   <shape label:name="Vessel edge">
-    <rect offset-x="520" offset-y="123" width="350" height="316" corner-radius="18"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="520" offset-y="123" width="350" height="316" corner-radius="18"/>
     <stroke stroke-width="2"><paint><solid color="#527084FF"/></paint></stroke>
   </shape>
   <shape label:name="Fixed ruler ticks">

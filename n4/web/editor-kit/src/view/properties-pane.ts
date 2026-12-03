@@ -2,7 +2,7 @@
 // the type of its property: a number, a pair, a colour, a text or a choice.
 // The pane knows no kind of layer and no file format, so a property the
 // engine adds to its table shows here without a change.
-import { sameEditorTarget, type KeyEasing, type LayerProperty, type LayerRef, type PropertyList, type PropertyValue, type TransformPropertyValues } from '../client/types.ts';
+import { sameEditorTarget, type EditorTarget, type KeyEasing, type LayerProperty, type LayerRef, type PointControls, type PointTool, type PropertyList, type PropertyValue, type TransformPropertyValues } from '../client/types.ts';
 import {
   easingName, keyAt, labelOf, layoutKey, outgoingKey, rgbOf, scrubbed, settable, shownNumber, typedNumber, withAxis, withRgb,
 } from './property-fields.ts';
@@ -20,6 +20,13 @@ export interface PropertyPreview {
   held: boolean;
 }
 
+export interface PropertyPointControls {
+  selection: EditorTarget | null;
+  controls?: PointControls;
+  tool?: PointTool;
+  busy: boolean;
+}
+
 /** What the pane needs of a viewer. `mountViewer` returns one as `properties`. */
 export interface PropertySource {
   /** Omit properties the engine says the canvas can edit when that surface is available. */
@@ -33,6 +40,10 @@ export interface PropertySource {
   onChange(listener: () => void): () => void;
   /** Follow a viewport edit without asking for another accepted list. */
   onPreview?(listener: (preview: PropertyPreview | undefined) => void): () => void;
+  onPointControls?(listener: (controls: PropertyPointControls) => void): () => void;
+  setPointTool?(tool?: PointTool): Promise<void>;
+  centerPivot?(): Promise<void>;
+  setGeometryAnchor?(anchor: [number, number]): Promise<void>;
   /** Give a property a value. A keyed one takes it as a key at the playhead. */
   set(layer: LayerRef, property: string, value: PropertyValue): Promise<void>;
   run(layer: LayerRef, property: string): PropertyRun;
@@ -49,6 +60,22 @@ type Shown = Pick<PropertyList, 'frame' | 'easings'>;
 
 /** Pointer travel that turns a press on a number into a drag. */
 const dragThreshold = 3;
+
+const resizeOrigins: { label: string; anchor: [number, number] }[] = [
+  { label: 'Top left', anchor: [0, 0] },
+  { label: 'Top', anchor: [0.5, 0] },
+  { label: 'Top right', anchor: [1, 0] },
+  { label: 'Left', anchor: [0, 0.5] },
+  { label: 'Center', anchor: [0.5, 0.5] },
+  { label: 'Right', anchor: [1, 0.5] },
+  { label: 'Bottom left', anchor: [0, 1] },
+  { label: 'Bottom', anchor: [0.5, 1] },
+  { label: 'Bottom right', anchor: [1, 1] },
+];
+
+function originValue(label: string) {
+  return label.toLowerCase().replaceAll(' ', '-');
+}
 
 interface Field {
   row: HTMLElement;
@@ -78,6 +105,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   let accepted: PropertyList | undefined;
   let preview: PropertyPreview | undefined;
   let shownValues: Record<string, PropertyValue> | undefined;
+  let pointState: PropertyPointControls | undefined;
   /** Puts back the number a drag began with. Set while a number is dragged. */
   let cancelDrag: (() => void) | undefined;
 
@@ -85,6 +113,67 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
     onError(error);
     // The field shows what was asked for. Show what the layer has.
     void refresh();
+  }
+
+  const centerPivot = document.createElement('button');
+  centerPivot.type = 'button';
+  centerPivot.className = 'n4-property-point-control';
+  centerPivot.dataset.role = 'center-pivot';
+  centerPivot.textContent = 'Center pivot';
+  centerPivot.hidden = true;
+  centerPivot.addEventListener('click', () => {
+    void source.centerPivot?.().catch(failed);
+  }, { signal });
+
+  const resizeFrom = document.createElement('details');
+  resizeFrom.className = 'n4-property-point-control n4-property-resize-from';
+  resizeFrom.hidden = true;
+  const resizeSummary = document.createElement('summary');
+  resizeSummary.textContent = 'Resize from';
+  resizeSummary.dataset.role = 'resize-from-toggle';
+  resizeSummary.addEventListener('click', event => {
+    event.preventDefault();
+    if (resizeSummary.getAttribute('aria-disabled') === 'true') return;
+    void source.setPointTool?.(resizeFrom.open ? undefined : 'geometryAnchor').catch(failed);
+  }, { signal });
+  resizeSummary.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !resizeFrom.open) return;
+    event.stopPropagation();
+    void source.setPointTool?.().catch(failed);
+  }, { signal });
+  const resizePreset = document.createElement('select');
+  resizePreset.dataset.role = 'resize-from';
+  resizePreset.setAttribute('aria-label', 'Resize from');
+  resizePreset.title = 'Where a typed width, height, or radius edit grows from';
+  for (const label of [...resizeOrigins.map(origin => origin.label), 'Custom']) {
+    const option = document.createElement('option');
+    option.textContent = label;
+    option.value = originValue(label);
+    option.disabled = label === 'Custom';
+    resizePreset.append(option);
+  }
+  resizePreset.addEventListener('change', () => {
+    const selected = resizeOrigins.find(origin => originValue(origin.label) === resizePreset.value);
+    if (selected) void source.setGeometryAnchor?.(selected.anchor).catch(failed).finally(showPointControls);
+  }, { signal });
+  resizeFrom.append(resizeSummary, resizePreset);
+
+  function showPointControls() {
+    const [layer] = accepted?.layers ?? [];
+    const controls = layer && accepted?.layers.length === 1 &&
+      sameEditorTarget(pointState?.selection, { kind: 'layer', ...layer.layer }) ? pointState?.controls : undefined;
+    const { pivot, geometryAnchor } = controls ?? {};
+    const canResize = geometryAnchor?.editable === true && !pointState?.busy;
+    centerPivot.hidden = !pivot || !source.centerPivot;
+    centerPivot.disabled = !pivot?.editable || !!pointState?.busy;
+    centerPivot.title = pivot?.reason ?? 'Move the pivot to the current center and hold the artwork in place';
+    resizeFrom.hidden = !geometryAnchor || !source.setPointTool || !source.setGeometryAnchor;
+    resizeFrom.open = !resizeFrom.hidden && pointState?.tool === 'geometryAnchor';
+    resizeSummary.setAttribute('aria-disabled', String(!canResize));
+    resizeSummary.title = geometryAnchor?.reason ?? 'Choose how the shape grows when typing dimensions';
+    resizePreset.disabled = !canResize;
+    const current = resizeOrigins.find(({ anchor }) => anchor.every((value, axis) => value === geometryAnchor?.anchor[axis]));
+    resizePreset.value = current ? originValue(current.label) : 'custom';
   }
 
   function row(layer: LayerRef, property: LayerProperty) {
@@ -504,6 +593,8 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
       }
       section.append(field.row);
     }
+    made.find(section => section.dataset.group === 'Transform')?.append(centerPivot);
+    made.find(section => section.dataset.group === 'Geometry')?.append(resizeFrom);
     return made;
   }
 
@@ -560,6 +651,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
         body.replaceChildren(...sections(visible));
       }
     }
+    showPointControls();
     if (listed.length !== 1) return;
     const named = only.properties.find(property => property.name === 'name')?.value;
     title.textContent = typeof named === 'string' && named ? named : labelOf(only.kind);
@@ -591,6 +683,10 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
   }, { capture: true, signal });
   const unsubscribe = source.onChange(() => { void refresh(); });
   const unsubscribePreview = source.onPreview?.(showPreview);
+  const unsubscribePointControls = source.onPointControls?.(state => {
+    pointState = state;
+    showPointControls();
+  });
   void refresh();
   return {
     refresh,
@@ -598,6 +694,7 @@ export function mountPropertiesPane(mount: HTMLElement, source: PropertySource, 
       abort.abort();
       unsubscribe();
       unsubscribePreview?.();
+      unsubscribePointControls?.();
       mount.replaceChildren();
     },
   };

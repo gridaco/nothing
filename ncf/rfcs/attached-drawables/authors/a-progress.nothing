@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <scene width="640" height="360" frame-rate="24" background="#0B1220FF">
   <shape>
-    <rect offset-x="120" offset-y="172" width="400" height="16" corner-radius="8"/>
+    <rect anchor-u="0" anchor-v="0" offset-x="120" offset-y="172" width="400" height="16" corner-radius="8"/>
     <fill><paint><solid color="#2A3444FF"/></paint></fill>
   </shape>
   <shape>
-    <rect offset-x="120" offset-y="172" width="0" height="16" corner-radius="8">
+    <rect anchor-u="0" anchor-v="0" offset-x="120" offset-y="172" width="0" height="16" corner-radius="8">
       <animate attributeName="width" fill="freeze">
         <key frame="0" value="0" ease="linear"/>
         <key frame="48" value="400"/>
