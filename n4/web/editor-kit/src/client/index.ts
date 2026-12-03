@@ -44,7 +44,7 @@ function indexPath(value: unknown): boolean {
   return Array.isArray(value) && value.every(index => Number.isSafeInteger(index) && index >= 0);
 }
 
-function range(value: unknown): boolean {
+function range(value: unknown): value is [number, number] {
   return Array.isArray(value) && value.length === 2 &&
     value.every(v => Number.isSafeInteger(v) && v >= 0) && value[1] >= value[0];
 }
@@ -234,8 +234,11 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
   const pair = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(finite);
   const segment = (item: unknown) => Array.isArray(item) && item.length === 2 && item.every(pair);
   const quad = (item: unknown) => Array.isArray(item) && item.length === 4 && item.every(pair);
-  const held = (item: unknown) => object(item) && ['move', 'rotate', 'scale'].includes(String(item.kind)) && pair(item.edge);
-  const { transform, textEdit, handle, viewportGesture } = value;
+  const held = (item: unknown) => object(item) && typeof item.kind === 'string' &&
+    ['move', 'rotate', 'scale', 'resizeGeometry'].includes(item.kind) && pair(item.edge);
+  const { transform, textEdit, handle, viewportGesture, resizeMode } = value;
+  if (resizeMode !== undefined && (typeof resizeMode !== 'string' ||
+      !['scale', 'geometryAtPlayhead', 'geometryWholeShot'].includes(resizeMode))) return false;
   if (textEdit !== undefined && !(object(textEdit) && Number.isSafeInteger(textEdit.session) &&
       Number(textEdit.session) >= 0 && Number.isSafeInteger(textEdit.sequence) &&
       Number(textEdit.sequence) >= 0 && layerRef(textEdit.layer) && typeof textEdit.text === 'string' &&
@@ -254,12 +257,16 @@ function editorState(value: unknown, doc: ViewerDocument): boolean {
       Number.isSafeInteger(transform.gesture) && Number(transform.gesture) >= 0 &&
       Number.isSafeInteger(transform.sequence) && Number(transform.sequence) >= 0 &&
       [transform.from, transform.center, transform.anchor, transform.held].every(pair) &&
-      affine(transform.matrix) && (transform.scaleCenter === undefined || pair(transform.scaleCenter)) &&
+      (affine(transform.matrix) || transform.kind === 'resizeGeometry' && transform.matrix === undefined) &&
+      (transform.scaleCenter === undefined || pair(transform.scaleCenter)) &&
       (transform.rotationStart === undefined || finite(transform.rotationStart)) &&
       (transform.previewMatrix === undefined || affine(transform.previewMatrix)) &&
       (transform.previewValues === undefined || transformPropertyValues(transform.previewValues)) &&
       (transform.layers === undefined || Array.isArray(transform.layers) && transform.layers.every(layerRef)) &&
-      (transform.hasSnapGuides === undefined || typeof transform.hasSnapGuides === 'boolean')))
+      (transform.hasSnapGuides === undefined || typeof transform.hasSnapGuides === 'boolean') &&
+      (transform.affectedFrames === undefined || range(transform.affectedFrames) &&
+        transform.affectedFrames[0] < transform.affectedFrames[1] &&
+        transform.affectedFrames[1] <= doc.snapshot.duration)))
     return false;
   return Array.isArray(selections) && selections.every(editorTarget) &&
     (selections.length === 0 ? selection === null : editorTarget(selection) && sameEditorTarget(selection, selections[0])) &&

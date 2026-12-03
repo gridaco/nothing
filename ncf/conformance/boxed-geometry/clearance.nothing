@@ -1,0 +1,20 @@
+<scene width="112" height="48" frame-rate="24">
+  <shape translate-x="96" translate-y="4">
+    <rect width="32" height="16" anchor-u="1.25">
+      <animate attributeName="width" fill="freeze">
+        <key frame="0" value="32" ease="linear"/>
+        <key frame="8" value="64"/>
+      </animate>
+    </rect>
+    <fill><paint><solid color="#FF8040FF"/></paint></fill>
+  </shape>
+  <shape translate-x="96" translate-y="28">
+    <rect width="32" height="16" anchor-u="1" offset-x="-8">
+      <animate attributeName="width" fill="freeze">
+        <key frame="0" value="32" ease="linear"/>
+        <key frame="8" value="64"/>
+      </animate>
+    </rect>
+    <fill><paint><solid color="#FF8040FF"/></paint></fill>
+  </shape>
+</scene>

@@ -8,12 +8,23 @@ use crate::{
     project::Drafts,
     render::ncf::POSE_ATTRIBUTES,
 };
-use n4_format::ncf::{NcfDocument, node_at};
+use n4_format::ncf::{ExactTime, NcfDocument, ScalarKeyframe, node_at};
 use roxmltree::Node;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 pub(super) type NcfDocuments = BTreeMap<PathBuf, NcfDocument>;
+
+pub(super) enum PoseWrite {
+    Base,
+    ResizeAtPlayhead,
+    MoveAtPlayhead,
+}
+
+pub(super) struct KeyedMove {
+    pub time: ExactTime,
+    pub affected_frames: [u32; 2],
+}
 
 pub(super) struct PropertyPatch {
     pub document: NcfDocument,
@@ -27,28 +38,47 @@ struct NumberProperty {
     range: Option<[f64; 2]>,
 }
 
-const RECT: &[NumberProperty] = &[
-    NumberProperty {
-        name: "x",
-        default: Some(0.),
-        range: None,
-    },
-    NumberProperty {
-        name: "y",
-        default: Some(0.),
-        range: None,
-    },
-    NumberProperty {
-        name: "width",
-        default: None,
-        range: None,
-    },
-    NumberProperty {
-        name: "height",
-        default: None,
-        range: None,
-    },
-];
+pub(super) fn boxed_dimensions(geometry: Node<'_, '_>) -> Option<[Option<&'static str>; 2]> {
+    match geometry.tag_name().name() {
+        "rect" => Some([Some("width"), Some("height")]),
+        "circle" => Some([Some("r"), None]),
+        "ellipse" => Some([Some("rx"), Some("ry")]),
+        _ => None,
+    }
+}
+
+fn boxed_properties(geometry: Node<'_, '_>) -> impl Iterator<Item = NumberProperty> {
+    let dimensions = boxed_dimensions(geometry);
+    let anchor = if geometry.has_tag_name("rect") {
+        0.
+    } else {
+        0.5
+    };
+    dimensions
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|name| NumberProperty {
+            name,
+            default: None,
+            range: Some([0., f64::from(f32::MAX)]),
+        })
+        .chain(
+            [
+                ("anchor-u", anchor),
+                ("anchor-v", anchor),
+                ("offset-x", 0.),
+                ("offset-y", 0.),
+            ]
+            .into_iter()
+            .filter(move |_| dimensions.is_some())
+            .map(|(name, default)| NumberProperty {
+                name,
+                default: Some(default),
+                range: None,
+            }),
+        )
+}
 
 const OPACITY: NumberProperty = NumberProperty {
     name: "opacity",
@@ -154,6 +184,7 @@ fn describe(
         (_, _, "focal-length-mm" | "sensor-width-mm") => Some("mm"),
         (_, _, "rotate" | "skew-x" | "rotate-x" | "rotate-y" | "roll") => Some("deg"),
         ("plane", _, _) => None,
+        (_, _, "anchor-u" | "anchor-v") => None,
         (_, "Geometry", _) | (_, _, "translate-x" | "translate-y" | "pivot-x" | "pivot-y") => {
             Some("px")
         }
@@ -266,6 +297,17 @@ pub(super) fn top_drawable_index(root: Node<'_, '_>, element_index: usize) -> us
         .count()
 }
 
+fn locator_properties(owner: Node<'_, '_>) -> impl Iterator<Item = NumberProperty> {
+    ["u", "v", "along", "vertex"]
+        .into_iter()
+        .filter(move |name| owner.has_attribute(*name))
+        .map(|name| NumberProperty {
+            name,
+            default: None,
+            range: None,
+        })
+}
+
 fn numeric_target<'a, 'input>(
     owner: Node<'a, 'input>,
     name: &str,
@@ -278,10 +320,13 @@ fn numeric_target<'a, 'input>(
             .ok_or_else(|| unknown_property(name))
     } else if name == OPACITY.name {
         Ok((owner, OPACITY))
-    } else if let Some(property) = pose_properties().find(|property| property.name == name) {
+    } else if let Some(property) = pose_properties()
+        .chain(locator_properties(owner))
+        .find(|property| property.name == name)
+    {
         Ok((owner, property))
-    } else if let Some(property) = RECT.iter().copied().find(|property| property.name == name)
-        && let Some(geometry) = geometry_of(owner).filter(|geometry| geometry.has_tag_name("rect"))
+    } else if let Some(geometry) = geometry_of(owner)
+        && let Some(property) = boxed_properties(geometry).find(|property| property.name == name)
     {
         Ok((geometry, property))
     } else {
@@ -291,6 +336,40 @@ fn numeric_target<'a, 'input>(
 
 fn unknown_property(name: &str) -> EditorError {
     EditorError::new("unknownProperty", format!("this NCF layer has no {name}"))
+}
+
+fn transform_tracks<'a, 'input>(
+    owner: Node<'a, 'input>,
+    name: &'static str,
+) -> impl Iterator<Item = Node<'a, 'input>> {
+    owner.children().filter(move |child| {
+        child.has_tag_name("animate") && child.attribute("attributeName") == Some(name)
+    })
+}
+
+fn editable_transform_keys(
+    clock: &animation::Clock,
+    owner: Node,
+    name: &'static str,
+    time: Option<&ExactTime>,
+) -> Option<Vec<ScalarKeyframe>> {
+    let mut tracks = transform_tracks(owner, name);
+    let Some(track) = tracks.next() else {
+        return Some(Vec::new());
+    };
+    let time = time?;
+    if tracks.next().is_some()
+        || track
+            .attribute("repeatCount")
+            .is_some_and(|count| count.parse::<u32>() != Ok(1))
+    {
+        return None;
+    }
+    let keys = clock.scalar_keys(owner, name).ok()?;
+    let (first, last) = (keys.first()?, keys.last()?);
+    (&first.time <= time
+        && (time < &last.time || (time == &last.time && track.attribute("fill") == Some("freeze"))))
+    .then_some(keys)
 }
 
 fn edit_number(
@@ -431,12 +510,19 @@ impl EditorSession {
                 .map(|property| describe(owner, &property, "Transform", &clock, frame))
                 .collect::<Result<Vec<_>, _>>()?;
             properties.push(describe(owner, &OPACITY, "Appearance", &clock, frame)?);
+            for property in locator_properties(owner) {
+                properties.push(describe(owner, &property, "Attachment", &clock, frame)?);
+            }
             let kind = match geometry_of(owner) {
-                Some(geometry) if geometry.has_tag_name("rect") => {
-                    for property in RECT {
-                        properties.push(describe(geometry, property, "Geometry", &clock, frame)?);
+                Some(geometry) if boxed_dimensions(geometry).is_some() => {
+                    for property in boxed_properties(geometry) {
+                        properties.push(describe(geometry, &property, "Geometry", &clock, frame)?);
                     }
-                    LayerKind::Rect
+                    if geometry.has_tag_name("rect") {
+                        LayerKind::Rect
+                    } else {
+                        LayerKind::Path
+                    }
                 }
                 Some(geometry) if geometry.has_tag_name("text") => {
                     properties.push(describe_copy(geometry, clock.shows(frame)));
@@ -477,6 +563,199 @@ impl EditorSession {
             let clock = self.ncf_clock(layer, owner)?;
             edit_number(document, &address, target, property, wire, &clock, frame)
         }
+    }
+
+    pub(super) fn is_single_artwork_occurrence(
+        &self,
+        layer: &LayerRef,
+        file: &std::path::Path,
+    ) -> bool {
+        #[cfg(unix)]
+        if self.viewer.snapshot.inputs.has_artwork_alias(file) {
+            return false;
+        }
+        let inspection = self.inspection();
+        inspection
+            .placement(&layer.occurrence)
+            .and_then(|placement| placement.definition.as_deref())
+            .is_some_and(|definition| inspection.uses(definition).len() == 1)
+            && !self.project().ncf_has_reference(file)
+    }
+
+    pub(super) fn transform_edit_time(
+        &self,
+        layer: &LayerRef,
+        frame: u32,
+    ) -> Result<ExactTime, EditorError> {
+        let document = self
+            .ncf_document(&layer.occurrence)
+            .expect("NCF transform layer");
+        let xml = document.xml();
+        let owner = node_at(&xml, &layer.layers).map_err(EditorError::operation)?;
+        self.ncf_clock(layer, owner)?.edit_time(frame)
+    }
+
+    pub(super) fn transform_field_editable(
+        &self,
+        layer: &LayerRef,
+        owner: Node<'_, '_>,
+        target: Node<'_, '_>,
+        name: &'static str,
+        time: Option<&ExactTime>,
+    ) -> bool {
+        if transform_tracks(target, name).next().is_none() {
+            return true;
+        }
+        self.ncf_clock(layer, owner)
+            .is_ok_and(|clock| editable_transform_keys(&clock, target, name, time).is_some())
+    }
+
+    pub(super) fn keyed_move_scope(
+        &self,
+        layer: &LayerRef,
+        document: &NcfDocument,
+        owner: Node,
+        frame: u32,
+    ) -> Option<KeyedMove> {
+        if !self.is_single_artwork_occurrence(layer, document.path()) {
+            return None;
+        }
+        let clock = self.ncf_clock(layer, owner).ok()?;
+        let time = clock.edit_time(frame).ok()?;
+        let [mut start, mut end] = clock.guards(frame);
+        for name in ["translate-x", "translate-y"] {
+            let keys = editable_transform_keys(&clock, owner, name, Some(&time))?;
+            if let Some(prior) = keys.iter().rev().find(|key| key.time < time) {
+                start = start.min(prior.time.clone());
+            }
+            if let Some(next) = keys.iter().find(|key| time < key.time) {
+                end = end.max(next.time.clone());
+            } else if keys.last().is_some_and(|last| last.time == time) {
+                // A change to an eligible terminal key also changes its frozen tail.
+                end = end.max(clock.visible_end());
+            }
+        }
+        Some(KeyedMove {
+            time,
+            affected_frames: clock.covering_frames(&start, &end),
+        })
+    }
+
+    pub(super) fn boxed_affected_frames(
+        &self,
+        layer: &LayerRef,
+        owner: Node<'_, '_>,
+        geometry: Node<'_, '_>,
+        geometry_fields: impl Iterator<Item = &'static str>,
+        frame: u32,
+    ) -> Result<[u32; 2], EditorError> {
+        let clock = self.ncf_clock(layer, owner)?;
+        let at = clock.edit_time(frame)?;
+        let [mut start, mut end] = clock.guards(frame);
+        for (target, name) in geometry_fields
+            .map(|name| (geometry, name))
+            .chain([(owner, "translate-x"), (owner, "translate-y")])
+        {
+            let keys = clock.scalar_keys(target, name)?;
+            if let Some(prior) = keys.iter().rev().find(|key| key.time < at) {
+                start = start.min(prior.time.clone());
+            }
+            if let Some(next) = keys.iter().find(|key| at < key.time) {
+                end = end.max(next.time.clone());
+            }
+        }
+        Ok(clock.covering_frames(&start, &end))
+    }
+
+    pub(super) fn scoped_transform_draft(
+        &self,
+        edit: &super::TransformPropertyValues,
+        frame: u32,
+        write: PoseWrite,
+    ) -> Result<NcfDocuments, EditorError> {
+        use n4_format::ncf::ScalarAnimationEdit;
+
+        let document = self
+            .ncf_document(&edit.layer.occurrence)
+            .expect("NCF transform layer");
+        let xml = document.xml();
+        let owner = node_at(&xml, &edit.layer.layers).map_err(EditorError::operation)?;
+        let clock = self.ncf_clock(&edit.layer, owner)?;
+        let viewport = self.ncf_viewport(document)?;
+        let playhead = if matches!(write, PoseWrite::Base) {
+            None
+        } else {
+            let at = clock.edit_time(frame)?;
+            let [before, after] = clock.guards(frame);
+            // A standalone scene without cuts derives its length from its
+            // last key. A guard past the final sample would extend the scene.
+            let terminal = crate::Project::is_ncf(&self.path)
+                && !clock.shows(frame.saturating_add(1))
+                && document
+                    .duration()
+                    .map_err(EditorError::operation)?
+                    .is_none();
+            Some((at, before, (!terminal).then_some(after)))
+        };
+        let mut draft = document.clone();
+        for (&name, value) in &edit.values {
+            let number = value.as_f64().expect("typed scalar");
+            let (target, property) = numeric_target(owner, name, viewport)?;
+            let address = if target == owner {
+                edit.layer.layers.clone()
+            } else {
+                child_address(&edit.layer.layers, target)
+            };
+            let Some((at, before, after)) = &playhead else {
+                draft = draft
+                    .edit_attributes(&address, &[(name, &number.to_string())])
+                    .map_err(EditorError::operation)?;
+                continue;
+            };
+            let mut apply = |edit| -> Result<(), EditorError> {
+                draft = draft
+                    .edit_scalar_animation(&address, name, clock.project_rate(), edit)
+                    .map_err(EditorError::operation)?;
+                Ok(())
+            };
+            let keys = clock.scalar_keys(target, name)?;
+            if keys.is_empty() {
+                let value = number_value(target, &property).expect("validated transform scalar");
+                apply(ScalarAnimationEdit::Enable {
+                    at: before.clone(),
+                    companion: after.as_ref().unwrap_or(at).clone(),
+                    value,
+                })?;
+            } else if matches!(write, PoseWrite::ResizeAtPlayhead) {
+                // Leave every authored neighboring pose intact. Add a guard only
+                // when no original key already bounds the change on that side.
+                for guard in std::iter::once(before).chain(after.iter()) {
+                    let has_key = keys.iter().any(|key| {
+                        if guard < at {
+                            guard <= &key.time && &key.time < at
+                        } else {
+                            at < &key.time && &key.time <= guard
+                        }
+                    });
+                    if !has_key {
+                        let value = clock.sample_exact(target, property, guard)?;
+                        apply(ScalarAnimationEdit::Set {
+                            at: guard.clone(),
+                            value,
+                        })?;
+                    }
+                }
+            }
+            apply(ScalarAnimationEdit::Set {
+                at: at.clone(),
+                value: number,
+            })?;
+        }
+        Ok(if draft.source() == document.source() {
+            NcfDocuments::new()
+        } else {
+            NcfDocuments::from([(document.path().to_owned(), draft)])
+        })
     }
 
     pub(super) fn set_ncf_attribute(

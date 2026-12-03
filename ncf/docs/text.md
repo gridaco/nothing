@@ -49,7 +49,7 @@ line. [SVG text](https://www.w3.org/TR/SVG2/text.html#TextElement) · [DirectWri
 ```xml
 <text x="24" y="80">Press <inline-object width="24" height="24" baseline="18">
     <shape>
-      <rect x="0" y="0" width="24" height="24"/>
+      <rect offset-x="0" offset-y="0" width="24" height="24"/>
       <fill><paint><solid color="#3366FFFF"/></paint></fill>
     </shape>
   </inline-object> to continue</text>

@@ -120,7 +120,7 @@ try {
   writeFileSync(join(temp, 'composition.timeline'),
     'composition fps 24/1 size 640x360\n[0,96) V1 survey.nothing\n[0,96) A1 bed.wav\n');
   writeFileSync(join(temp, 'survey.nothing'), '<scene background="#eeebdeff">' +
-    '<shape><rect x="24" y="24" width="96" height="72"/>' +
+    '<shape><rect offset-x="24" offset-y="24" width="96" height="72"/>' +
     '<fill><paint><solid color="#426ab8ff"/></paint></fill></shape></scene>');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i',
     'sine=frequency=440:sample_rate=48000:duration=4', '-ac', '2', join(temp, 'bed.wav')]);

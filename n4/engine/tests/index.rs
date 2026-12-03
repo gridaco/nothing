@@ -451,7 +451,7 @@ fn gaps_are_black_and_numbered_tracks_stack_and_mix() -> Result<()> {
         fs::write(
             root.join(format!("{name}.nothing")),
             format!(
-                r#"<scene><shape><rect x="40" y="8" width="16" height="16"/><fill><paint><solid color="{color}"/></paint></fill></shape></scene>"#
+                r#"<scene><shape><rect offset-x="40" offset-y="8" width="16" height="16"/><fill><paint><solid color="{color}"/></paint></fill></shape></scene>"#
             ),
         )?;
     }

@@ -38,7 +38,7 @@
     </animate>
   </shape>
   <shape label:name="Index rule">
-    <rect x="39" y="373" width="62" height="5"/>
+    <rect offset-x="39" offset-y="373" width="62" height="5"/>
     <fill><paint><solid color="#EF713DFF"/></paint></fill>
   </shape>
   <shape label:name="Edition">

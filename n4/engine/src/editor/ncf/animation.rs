@@ -68,6 +68,50 @@ impl Clock {
         Ok(self.at(i64::from(frame)))
     }
 
+    pub(super) fn guards(&self, frame: u32) -> [ExactTime; 2] {
+        let frame = i64::from(frame);
+        [self.at(frame - 1), self.at(frame + 1)]
+    }
+
+    pub(super) fn visible_end(&self) -> ExactTime {
+        &self.range[1] + &self.zero
+    }
+
+    pub(super) fn covering_frames(&self, start: &ExactTime, end: &ExactTime) -> [u32; 2] {
+        let first = (&self.range[0] * &self.project_rate).ceil();
+        let last = (&self.range[1] * &self.project_rate).ceil();
+        let start = ((start - &self.zero) * &self.project_rate)
+            .floor()
+            .clamp(first.clone(), last.clone());
+        let end = (((end - &self.zero) * &self.project_rate).ceil()
+            + ExactTime::from_integer(1.into()))
+        .clamp(first, last);
+        [start, end].map(|time| time.to_integer().try_into().unwrap_or(0))
+    }
+
+    pub(super) fn scalar_keys(
+        &self,
+        owner: Node,
+        name: &str,
+    ) -> Result<Vec<n4_format::ncf::ScalarKeyframe>, EditorError> {
+        let rate = self.rate.as_ref().unwrap_or(&self.project_rate);
+        scalar_keyframes(owner, name, rate).map_err(EditorError::operation)
+    }
+
+    pub(super) fn sample_exact(
+        &self,
+        owner: Node,
+        property: NumberProperty,
+        time: &ExactTime,
+    ) -> Result<f64, EditorError> {
+        Sample {
+            time: Some(time),
+            rate: self.rate.as_ref(),
+        }
+        .scalar(owner, property.name, property.default)
+        .map_err(EditorError::operation)
+    }
+
     pub(super) fn sample(
         &self,
         owner: Node,

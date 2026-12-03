@@ -12,6 +12,7 @@ contents evaluate. A rule marked open identifies a limit of this draft.
 | Chapter                           | What it defines                                                                                                   |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
 | [Graphics](graphics.md)                | Shape geometry, editable boolean operands, multiple paints and strokes, gradients, images, masks, and compositing |
+| [Boxed geometry](boxed-geometry.md) | Registration, contour displacement and resize behavior for rectangles, circles and ellipses |
 | [Image effects](filters.md) | Drawable-owned backdrop blur, ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
@@ -27,8 +28,8 @@ Level 1 defines the 2D camera. A separate perspective trial exercises the ratifi
 
 ```xml
 <scene width="64" height="64">
-  <shape>
-    <rect x="8" y="8" width="40" height="40"/>
+  <shape translate-x="8" translate-y="8">
+    <rect width="40" height="40"/>
     <fill><paint><solid color="#CD6843FF"/></paint></fill>
   </shape>
 </scene>
@@ -38,7 +39,7 @@ This still has a transparent 64 × 64 canvas. The rectangle starts eight units
 from the left and top. A second fill paint would cover the same rectangle.
 A sibling stroke would follow its contour. Changing the canvas width and
 changing the rectangle width are distinct edits. To move the entire shape
-by (4, 8), set `translate-x="4" translate-y="8"` on the shape. Its paints
+by a further (4, 8), set `translate-x="12" translate-y="16"` on the shape. Its paints
 and mask follow it. Each axis is an independently keyable scalar, with the
 same translation semantics as the two components of SVG translation.
 [SVG coordinate systems](https://www.w3.org/TR/SVG2/coords.html#TransformProperty)

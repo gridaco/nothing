@@ -1,0 +1,27 @@
+<scene width="80" height="80" frame-rate="24">
+  <shape translate-x="64" translate-y="24" rotate="90">
+    <ellipse rx="8" ry="4" anchor-v="-0.5" offset-x="16" offset-y="-4">
+      <animate attributeName="rx" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="8" value="16"/>
+      </animate>
+      <animate attributeName="offset-x" fill="freeze">
+        <key frame="0" value="12" ease="linear"/>
+        <key frame="8" value="28"/>
+      </animate>
+      <animate attributeName="anchor-u" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="8" value="1"/>
+      </animate>
+    </ellipse>
+    <fill><paint><solid color="#FF8040FF"/></paint></fill>
+    <shape>
+      <circle r="2"/>
+      <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+    </shape>
+    <shape u="1" v="0.5">
+      <circle r="2"/>
+      <fill><paint><solid color="#0080FFFF"/></paint></fill>
+    </shape>
+  </shape>
+</scene>

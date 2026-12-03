@@ -1,6 +1,6 @@
 <scene width="800" height="450" background="#0F1B26FF">
   <shape>
-    <rect x="70" y="62" width="660" height="320" corner-radius="26"/>
+    <rect offset-x="70" offset-y="62" width="660" height="320" corner-radius="26"/>
     <fill><paint><solid color="#162837FF"/></paint></fill>
     <stroke stroke-width="1"><paint><solid color="#324B60FF"/></paint></stroke>
   </shape>
@@ -13,11 +13,11 @@
     <stroke stroke-width="18" stroke-linecap="round"><paint><solid color="#1B3447FF"/></paint></stroke>
   </shape>
   <shape>
-    <circle cx="152" cy="272" r="16"/>
+    <circle offset-x="152" offset-y="272" r="16"/>
     <fill><paint><solid color="#344E60FF"/></paint></fill>
   </shape>
   <shape>
-    <circle cx="632" cy="142" r="20"/>
+    <circle offset-x="632" offset-y="142" r="20"/>
     <stroke stroke-width="2"><paint><solid color="#506B7DFF"/></paint></stroke>
   </shape>
 </scene>

@@ -1,6 +1,6 @@
 <scene width="80" height="64" frame-rate="24">
   <shape>
-    <rect x="8" y="8" width="64" height="48" corner-top-left-radius="0"
+    <rect offset-x="8" offset-y="8" width="64" height="48" corner-top-left-radius="0"
           corner-top-right-radius="20" corner-bottom-right-radius="40"
           corner-bottom-left-radius="10">
       <animate attributeName="width" fill="freeze">

@@ -195,12 +195,12 @@ fn perspective_backdrop_blur_extends_past_ordinary_plane_ink() {
     let file = dir.path().join("backdrop.nothing");
     for adjustment in [
         r#"<shape>
-             <rect x="10" y="10" width="80" height="80"/>
+             <rect offset-x="10" offset-y="10" width="80" height="80"/>
              <backdrop-filter><blur sigma="6"/></backdrop-filter>
            </shape>"#,
         r#"<group>
              <mask type="geometry">
-               <shape><rect x="10" y="10" width="80" height="80"/></shape>
+               <shape><rect offset-x="10" offset-y="10" width="80" height="80"/></shape>
              </mask>
              <backdrop-filter><blur sigma="6"/></backdrop-filter>
            </group>"#,
@@ -212,7 +212,7 @@ fn perspective_backdrop_blur_extends_past_ordinary_plane_ink() {
                      <camera id="shot" projection="perspective" focal-length-mm="36" position-z="100"/>
                      <plane>
                        <shape>
-                         <rect x="45" y="45" width="10" height="10"/>
+                         <rect offset-x="45" offset-y="45" width="10" height="10"/>
                          <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                        </shape>
                        {adjustment}
@@ -453,6 +453,162 @@ fn rectangle_writes_standalone_svg() {
     }));
 }
 
+fn boxed_geometry_picture(svg: &str) -> resvg::tiny_skia::Pixmap {
+    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).unwrap();
+    let size = tree.size().to_int_size();
+    let mut picture = resvg::tiny_skia::Pixmap::new(size.width(), size.height()).unwrap();
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::identity(),
+        &mut picture.as_mut(),
+    );
+    picture
+}
+
+#[test]
+fn boxed_rectangle_clearance_follows_the_sampled_width() {
+    let input = specimen("conformance/boxed-geometry/clearance.nothing");
+    let base = svg_output(&input, &[]);
+    assert_eq!(base, svg_output(&input, &["--frame", "0"]));
+    let middle = svg_output(&input, &["--frame", "4"]);
+    assert!(middle.contains(r#"d="M-60 0L-12 0L-12 16L-60 16Z""#));
+    assert!(middle.contains(r#"d="M-56 0L-8 0L-8 16L-56 16Z""#));
+    let end = boxed_geometry_picture(&svg_output(&input, &["--frame", "8"]));
+    for (x, y, alpha) in [(20, 12, 255), (84, 36, 255), (20, 36, 0), (84, 12, 0)] {
+        assert_eq!(end.pixel(x, y).unwrap().alpha(), alpha, "({x}, {y})");
+    }
+    let start = boxed_geometry_picture(&svg_output(&input, &["--frame", "0"]));
+    for y in [12, 36] {
+        assert_eq!(start.pixel(84, y).unwrap().alpha(), 255);
+    }
+}
+
+#[test]
+fn boxed_ellipse_resolves_tracks_before_placement() {
+    let input = specimen("conformance/boxed-geometry/rotated-ellipse.nothing");
+    for (frame, local_point, center, child) in [
+        (None, "24 4", (60, 40), (60, 48)),
+        (Some("0"), "12 4", (60, 40), (60, 36)),
+        (Some("4"), "28 4", (60, 44), (60, 52)),
+        (Some("8"), "28 4", (60, 36), (60, 52)),
+    ] {
+        let mut args = vec!["--inspect-attachments"];
+        if let Some(frame) = frame {
+            args.extend(["--frame", frame]);
+        }
+        let svg = svg_output(&input, &args);
+        let xml = Document::parse(&svg).unwrap();
+        let attached = xml
+            .descendants()
+            .find(|n| n.attribute("data-ncf-address") == Some("0/1"))
+            .unwrap();
+        assert_eq!(attached.attribute("data-ncf-point"), Some(local_point));
+        let picture = boxed_geometry_picture(&svg);
+        let pixel = |(x, y)| picture.pixel(x, y).unwrap();
+        assert_eq!(pixel((64, 24)).red(), 255, "{frame:?}");
+        assert_eq!(pixel(child).blue(), 255, "{frame:?}");
+        assert_eq!(
+            pixel(center).red(),
+            if frame == Some("0") { 0 } else { 255 },
+            "{frame:?}"
+        );
+    }
+}
+
+#[test]
+fn boxed_geometry_diagnoses_legacy_names_wrong_owners_and_invalid_scalars() {
+    let directory = tempfile::tempdir().unwrap();
+    let input = directory.path().join("boxed.nothing");
+    let check = |element: &str, diagnostic: &str| {
+        fs::write(
+            &input,
+            format!(r#"<scene width="32" height="32" frame-rate="24">{element}</scene>"#),
+        )
+        .unwrap();
+        let result = cli(&input).args(["--frame", "0"]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        assert!(
+            !result.status.success() && stderr.contains(diagnostic),
+            "{stderr}"
+        );
+    };
+    for (owner, size, names) in [
+        ("rect", r#"width="4" height="8""#, ["x", "y"]),
+        ("circle", r#"r="4""#, ["cx", "cy"]),
+        ("ellipse", r#"rx="4" ry="8""#, ["cx", "cy"]),
+    ] {
+        for name in names {
+            check(
+                &format!(r#"<shape><{owner} {size} {name}="1"/></shape>"#),
+                &format!(r#"attribute "{name}" does not belong on <{owner}>"#),
+            );
+            check(
+                &format!(
+                    r#"<shape><{owner} {size}><animate attributeName="{name}"><key frame="0" value="1"/><key frame="1" value="2"/></animate></{owner}></shape>"#
+                ),
+                &format!("invalid animation target {owner}.{name}"),
+            );
+        }
+    }
+    check(
+        r#"<shape anchor-u="0.5"><rect width="4" height="8"/></shape>"#,
+        r#"attribute "anchor-u" does not belong on <shape>"#,
+    );
+    check(
+        r#"<shape><line x1="0" y1="0" x2="4" y2="8"><animate attributeName="offset-y"><key frame="0" value="0"/><key frame="1" value="2"/></animate></line></shape>"#,
+        "invalid animation target line.offset-y",
+    );
+    check(
+        r#"<shape><circle r="4" offset-x="1e999"/></shape>"#,
+        "finite",
+    );
+    check(
+        r#"<shape><ellipse rx="4" ry="8"><animate attributeName="anchor-v"><key frame="0" value="0" ease="linear"/><key frame="1" value="NaN"/></animate></ellipse></shape>"#,
+        "<key>",
+    );
+    fs::write(
+        &input,
+        r##"<scene xmlns:h="urn:host" width="32" height="32">
+          <shape><rect width="4" height="8" h:x="16" h:anchor-u="0.5" h:offset-y="10"/>
+            <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+          </shape>
+        </scene>"##,
+    )
+    .unwrap();
+    assert!(svg_output(&input, &[]).contains(r#"d="M0 0L4 0L4 8L0 8Z""#));
+}
+
+#[test]
+fn boxed_registration_rejects_nonfinite_resolved_bounds() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("overflow.nothing");
+    for geometry in [
+        r#"<rect width="1e200" height="8" anchor-u="1e200"/>"#,
+        r#"<rect width="1e308" height="8" offset-x="1e308" corner-radius="2"/>"#,
+        r#"<ellipse rx="8" ry="1e200" anchor-v="1e200"/>"#,
+    ] {
+        fs::write(
+            &input,
+            format!(
+                r##"<scene width="32" height="32" frame-rate="24">
+                  <shape>{geometry}
+                    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                  </shape>
+                </scene>"##
+            ),
+        )
+        .unwrap();
+        for args in [&[][..], &["--frame", "0", "--best-effort"][..]] {
+            let output = cli(&input).args(args).output().unwrap();
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                !output.status.success() && stderr.contains("registered box is not finite"),
+                "{geometry} {args:?}: {stderr}"
+            );
+        }
+    }
+}
+
 #[test]
 fn rectangle_rejects_invalid_corner_bases_and_future_keys() {
     let dir = tempfile::tempdir().unwrap();
@@ -482,7 +638,7 @@ fn rectangle_rejects_invalid_corner_bases_and_future_keys() {
         ] {
             let scene = format!(
                 r##"<scene width="16" height="16" frame-rate="24">
-  <shape><rect x="0" y="0" width="16" height="16"{suffix}
+  <shape><rect offset-x="0" offset-y="0" width="16" height="16"{suffix}
     <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
   </shape>
 </scene>"##
@@ -504,8 +660,8 @@ fn rectangle_rejects_invalid_corner_bases_and_future_keys() {
 fn mask_declaration_can_move_past_its_content() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mask.nothing");
-    let mask = r#"<mask type="geometry"><shape><circle cx="10" cy="10" r="8"/></shape></mask>"#;
-    let shape = r##"<shape><rect x="0" y="0" width="20" height="20"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>"##;
+    let mask = r#"<mask type="geometry"><shape><circle anchor-u="0" offset-x="2" offset-y="10" r="8"/></shape></mask>"#;
+    let shape = r##"<shape><rect offset-x="0" offset-y="0" width="20" height="20"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>"##;
     let wrap = |first, last| {
         format!(r#"<scene width="20" height="20"><group>{first}{last}</group></scene>"#)
     };
@@ -517,7 +673,9 @@ fn mask_declaration_can_move_past_its_content() {
     let doc = Document::parse(&before).unwrap();
     assert!(
         doc.descendants()
-            .any(|n| n.has_tag_name((SVG_NS, "clipPath")))
+            .filter(|n| n.has_tag_name((SVG_NS, "clipPath")))
+            .flat_map(|n| n.descendants())
+            .any(|n| n.attribute("d") == Some("M18 10A8 8 0 1 1 2 10A8 8 0 1 1 18 10Z"))
     );
 }
 
@@ -572,15 +730,15 @@ fn host_attributes_do_not_supply_core_values_or_animation_targets() {
     let input = dir.path().join("owner.nothing");
     for (node, message) in [
         (
-            r#"<rect x="0" y="0" h:width="16" height="16"/>"#,
+            r#"<rect offset-x="0" offset-y="0" h:width="16" height="16"/>"#,
             "missing required attribute width",
         ),
         (
-            r#"<rect x="0" y="0" width="16" height="16" href="x"/>"#,
+            r#"<rect offset-x="0" offset-y="0" width="16" height="16" href="x"/>"#,
             "does not belong on <rect>",
         ),
         (
-            r#"<rect x="0" y="0" width="16" height="16" name="Box"><animate attributeName="name"><key frame="0" value="a"/><key frame="1" value="b"/></animate></rect>"#,
+            r#"<rect offset-x="0" offset-y="0" width="16" height="16" name="Box"><animate attributeName="name"><key frame="0" value="a"/><key frame="1" value="b"/></animate></rect>"#,
             "invalid animation target rect.name",
         ),
     ] {
@@ -706,7 +864,7 @@ fn inactive_placement_can_be_sampled_without_its_picture_or_mask() {
         &path,
         r#"<scene width="8" height="8" frame-rate="24">
       <sequence href="footage.mp4" begin="2s" dur="1s" source-start="0s">
-        <mask type="alpha"><shape><rect x="0" y="0" width="8" height="8"/>
+        <mask type="alpha"><shape><rect offset-x="0" offset-y="0" width="8" height="8"/>
           <fill><paint><image href="alpha.png"/></paint></fill>
         </shape></mask>
       </sequence>
@@ -731,7 +889,7 @@ fn inactive_placement_can_be_sampled_without_its_picture_or_mask() {
 }
 
 const PNG_SCENE: &str = r#"<scene width="64" height="48">
-  <shape><rect x="8" y="4" width="38" height="32"/>
+  <shape><rect anchor-u="0.5" anchor-v="1" offset-x="27" offset-y="36" width="38" height="32"/>
     <fill><paint><image href="plate.png" preserveAspectRatio="xMidYMid slice"/></paint></fill>
   </shape></scene>"#;
 
@@ -771,6 +929,7 @@ fn embeds_the_png_relative_to_its_declaring_scene() {
         Some("xMidYMid slice")
     );
     assert_eq!(image.attribute("x"), Some("8"));
+    assert_eq!(image.attribute("y"), Some("4"));
     assert_eq!(image.attribute("width"), Some("38"));
 }
 
@@ -973,7 +1132,7 @@ fn source_filter_errors_identify_the_owner_and_preserve_the_destination() {
             "<inner-shadow>",
         ),
         (
-            r##"<shape><rect x="0" y="0" width="12" height="12"/><box-shadow inset="yes" color="#11223344"/></shape>"##,
+            r##"<shape><rect offset-x="0" offset-y="0" width="12" height="12"/><box-shadow inset="yes" color="#11223344"/></shape>"##,
             "inset",
         ),
         (
@@ -1012,7 +1171,7 @@ fn inset_shadow_switches_paint_phase_on_a_held_key() {
         format!(
             r##"
         <scene width="32" height="32" frame-rate="24"><shape>
-          <rect x="8" y="8" width="16" height="16"/>
+          <rect offset-x="8" offset-y="8" width="16" height="16"/>
           <box-shadow dx="4" inset="{inset}" color="#206080FF">{track}</box-shadow>
           <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
         </shape></scene>"##
@@ -1041,7 +1200,7 @@ fn boolean_accepts_a_twice_wound_path_with_the_default_rule() {
         &file,
         r#"<scene width="20" height="20"><shape><boolean type="union">
       <shape><path d="M1 1H9V9H1V1H9V9H1Z"/></shape>
-      <shape><rect x="10" y="10" width="5" height="5"/></shape>
+      <shape><rect offset-x="10" offset-y="10" width="5" height="5"/></shape>
     </boolean></shape></scene>"#,
     )
     .unwrap();

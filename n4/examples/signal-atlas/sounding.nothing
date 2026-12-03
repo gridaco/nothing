@@ -12,7 +12,7 @@
           <key frame="12" value="0"/>
         </animate>
         <shape opacity="0" label:name="Signal lamp">
-          <rect x="39" y="80" width="24" height="5"/>
+          <rect offset-x="39" offset-y="80" width="24" height="5"/>
           <fill><paint><solid color="#FA824BFF"/></paint></fill>
           <animate attributeName="opacity" fill="freeze">
             <key frame="0" value="0" ease="linear"/>
@@ -27,7 +27,7 @@
     </sequence>
   </group>
   <shape label:name="Echo field">
-    <rect x="38" y="215" width="888" height="244"/>
+    <rect offset-x="38" offset-y="215" width="888" height="244"/>
     <fill><paint><image href="generated/echo.svg"/></paint></fill>
   </shape>
   <shape label:name="Echo return">
@@ -43,8 +43,8 @@
     </stroke>
   </shape>
   <shape label:name="Sweep">
-    <rect x="38" y="205" width="2" height="251">
-      <animate attributeName="x" fill="freeze">
+    <rect offset-x="38" offset-y="205" width="2" height="251">
+      <animate attributeName="offset-x" fill="freeze">
         <key frame="0" value="38" ease="linear"/>
         <key frame="60" value="920"/>
       </animate>

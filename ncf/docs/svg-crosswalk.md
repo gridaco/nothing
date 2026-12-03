@@ -23,12 +23,12 @@ maps to the following `.nothing` fragment:
 
 ```xml
 <shape>
-  <rect x="0" y="0" width="64" height="48"/>
+  <rect width="64" height="48"/>
   <fill><paint><solid color="#3366FFFF"/></paint></fill>
 </shape>
 ```
 
-The four numeric geometry values map directly. Fill ownership changes and the implicit opaque alpha becomes explicit. Export can reconstruct an equivalent SVG rectangle. An SVG rectangle with omitted `fill` instead needs its cascaded value (initially black), and `width="50%"` needs a viewport. Substituting a single measured width loses responsiveness. The fixed-viewport rectangle has a complete pair of source files and an expected native edit. [Rectangle exchange case](../conformance/rectangle.md) [SVG geometry](https://www.w3.org/TR/SVG2/geometry.html) · [SVG painting](https://www.w3.org/TR/SVG2/painting.html) · [Canonical specimen](../examples/canonical-draft.nothing)
+Width and height map directly. At default registration, SVG x/y map to local offset-x/y; both zero offsets can be omitted. Fill ownership changes and the implicit opaque alpha becomes explicit. Export can reconstruct an equivalent SVG rectangle. An SVG rectangle with omitted `fill` instead needs its cascaded value (initially black), and `width="50%"` needs a viewport. Substituting a single measured width loses responsiveness. The fixed-viewport rectangle has a complete pair of source files and an expected native edit. [Rectangle exchange case](../conformance/rectangle.md) [SVG geometry](https://www.w3.org/TR/SVG2/geometry.html) · [SVG painting](https://www.w3.org/TR/SVG2/painting.html) · [Canonical specimen](../examples/canonical-draft.nothing)
 
 ## Element lookup
 
@@ -62,9 +62,9 @@ One row per SVG element. The geometry rows assume plain finite local coordinates
 
 | SVG | Status | `.nothing` counterpart and conversion boundary |
 | --- | --- | --- |
-| `rect` | Structural | `shape/rect`. Explicit `x y width height` map directly. A uniform circular used radius maps to `corner-radius`. Match clamping on resize before claiming the authored values round-trip. Asymmetric circular corners export as a closed SVG path with quarter-arcs. Unequal horizontal and vertical radii within one corner remain open. |
-| `circle` | Structural | `shape/circle`. Explicit `cx cy r` map directly. |
-| `ellipse` | Structural | `shape/ellipse`. Explicit `cx cy rx ry` map directly. |
+| `rect` | Structural | `shape/rect`. At default registration, x/y map to offset-x/y and width/height map directly. A uniform circular used radius maps to `corner-radius`. Match clamping on resize before claiming the authored values round-trip. Asymmetric circular corners export as a closed SVG path with quarter-arcs. Unequal horizontal and vertical radii within one corner remain open. |
+| `circle` | Structural | `shape/circle`. At default center registration, cx/cy map to offset-x/y. Radius maps directly. |
+| `ellipse` | Structural | `shape/ellipse`. At default center registration, cx/cy map to offset-x/y. Both radii map directly. |
 | `line` | Structural | `shape/line`. Explicit `x1 y1 x2 y2` map directly. Preserve the stroke separately. |
 | `polyline` | Structural | `shape/polyline`. Ordered `points` form an open contour. |
 | `polygon` | Structural | `shape/polygon`. Ordered `points` close back to the first vertex. |
@@ -131,7 +131,7 @@ Look up the **owner and role** as well as the spelling. For example, `fill` on a
 
 | Owner or role | SVG names | Mapping and open semantics |
 | --- | --- | --- |
-| Geometry | `x`, `y`, `width`, `height`, `cx`, `cy`, `r`, `rx`, `ry`, `x1`, `y1`, `x2`, `y2`, `points`, `d` | Direct on the supported geometry and numeric domain listed above. The same names on viewport, filter, text, pattern or marker owners have different semantics. General length units, percentages, omitted values and CSS geometry resolution need conversion rules. For a valid XML `d` value, use the [path-data contract](../spec/graphics.md#path-data). |
+| Geometry | `x`, `y`, `width`, `height`, `cx`, `cy`, `r`, `rx`, `ry`, `x1`, `y1`, `x2`, `y2`, `points`, `d` | Use the owner-specific mappings above. For a nondefault box registration, export the resolved corner or center. When width and registration both animate, matching the endpoint positions alone can change the intervening motion. Test the trajectory and record which independent tracks survive. [Boxed geometry](../spec/boxed-geometry.md) The same names on viewport, filter, text, pattern or marker owners have different semantics. General length units, percentages, omitted values and CSS geometry resolution need conversion rules. For a valid XML `d` value, use the [path-data contract](../spec/graphics.md#path-data). |
 | Distance calibration | `pathLength`, `path-length` | Gap for SVG path-distance calibration. Native stroke trim measures a selected interval as fractions of the total drawn length across the path. Dashes and text placement may also consume SVG's calibrated distances. |
 | Viewports and fitting | `viewBox`, `preserveAspectRatio`, `overflow` | Image paint supports `xMidYMid slice`. A resolved fixed viewport can often be drawn with a child transform and a stationary geometry mask on its group. Export or reimport must account for alignment on resize, nested SVG viewport units, and overflow. |
 | Transforms | `transform`, `transform-origin` | Native components apply scale, horizontal shear and rotation about the local pivot, then translate in parent coordinates. SVG `skewX` maps directly at the matching point in that order. Other nonsingular affine lists can be decomposed for a static pose. This can change independently editable controls such as a vertical shear. Raw matrix attributes and bounds-relative origins remain open. |

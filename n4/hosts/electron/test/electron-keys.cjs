@@ -16,7 +16,7 @@ const untouched = `    <animate attributeName='opacity' fill='freeze'>
 const original = `<scene width='320' height='180' frame-rate='24' background='#FFFFFFFF' xmlns:host='urn:n4:fixture'>
   <!-- Keep the existing track and exact seconds spellings. -->
   <shape host:label='Keyed card'>
-    <rect x='28.000' y='32' width='64' height='50'/>
+    <rect offset-x='28.000' offset-y='32' width='64' height='50'/>
     <fill><paint><solid color='#FF0000FF'/></paint></fill>
 ${untouched}
   </shape>
@@ -45,8 +45,8 @@ async function verify(win) {
     for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Z', modifiers });
   };
   const preview = role('preview');
-  const toggle = "document.querySelector('[data-property=x] [data-role=key]')";
-  const field = "document.querySelector('[data-property=x] input')";
+  const toggle = "document.querySelector('[data-property=offset-x] [data-role=key]')";
+  const field = "document.querySelector('[data-property=offset-x] input')";
   const request = command => js(`window.n4Viewer.editor(${JSON.stringify(command)})`);
   const state = async () => (await request({ op: 'getState' })).result;
   const bytes = () => readFileSync(artwork, 'utf8');
@@ -69,7 +69,7 @@ async function verify(win) {
   async function currentProperty(revision, frame = 12) {
     const reply = await request({ op: 'properties', revision, frame });
     assert.equal(reply.error, undefined);
-    return reply.result.layers[0].properties.find(property => property.name === 'x');
+    return reply.result.layers[0].properties.find(property => property.name === 'offset-x');
   }
   async function written(revision, keyState, description) {
     return wait(async () => {
@@ -115,7 +115,7 @@ async function verify(win) {
 
   await js(`${toggle}.click()`);
   await written(before + 3, 'none', 'Clicking the filled diamond did not remove its key');
-  assert.doesNotMatch(bytes(), /attributeName=['"]x['"]/);
+  assert.doesNotMatch(bytes(), /attributeName=['"]offset-x['"]/);
   assert.equal((await currentProperty(before + 3)).value, 28,
     'Removing one of two keys did not retain the other value');
   assert.deepEqual(await pixel(55), red);
@@ -127,7 +127,7 @@ async function verify(win) {
   await written(before + 5, 'none', 'Option-click did not make the sampled property static');
   const flattened = bytes();
   assert.ok(flattened.includes(untouched));
-  assert.doesNotMatch(flattened, /attributeName=['"]x['"]/);
+  assert.doesNotMatch(flattened, /attributeName=['"]offset-x['"]/);
   assert.equal((await currentProperty(before + 5, 13)).value, 116);
   assert.deepEqual(await pixel(140), red);
 

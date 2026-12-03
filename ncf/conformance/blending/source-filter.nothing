@@ -1,12 +1,12 @@
 <scene width="64" height="32" frame-rate="24" background="#0000FFFF">
-  <shape><rect x="32" width="32" height="32"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+  <shape><rect offset-x="32" width="32" height="32"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
   <group>
-    <shape blend-mode="multiply"><rect x="8" y="2" width="48" height="6"/><fill><paint><solid color="#FFFF00FF"/></paint></fill></shape>
+    <shape blend-mode="multiply"><rect offset-x="8" offset-y="2" width="48" height="6"/><fill><paint><solid color="#FFFF00FF"/></paint></fill></shape>
   </group>
   <group blend-mode="pass-through">
     <filter><blur sigma="0"><animate attributeName="sigma" fill="freeze">
       <key frame="0" value="0" ease="linear"/><key frame="4" value="4"/>
     </animate></blur></filter>
-    <shape blend-mode="multiply"><rect x="8" y="14" width="48" height="12"/><fill><paint><solid color="#FFFF00FF"/></paint></fill></shape>
+    <shape blend-mode="multiply"><rect offset-x="8" offset-y="14" width="48" height="12"/><fill><paint><solid color="#FFFF00FF"/></paint></fill></shape>
   </group>
 </scene>

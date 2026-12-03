@@ -118,7 +118,7 @@ export function mountEditorHud(canvas: HTMLCanvasElement, bridge: ViewerBridge, 
         drawn.stationaryGuides = !!held.hasSnapGuides;
       // A freshly rasterized resize keeps fixed-width strokes, grips, and labels.
       // While it is pending, the old pose still displays at its native size.
-      if (held && held.kind !== 'scale' && leading?.gesture === held.gesture &&
+      if (held && (held.kind === 'move' || held.kind === 'rotate') && leading?.gesture === held.gesture &&
           (!sampled || (sampled.gesture === held.gesture && sampled.sequence <= held.sequence)) &&
           drawn.stationaryGuides === false && samePicture(drawn.target, desired)) {
         const base = sampled && fromRows(sampled.matrix);

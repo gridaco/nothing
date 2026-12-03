@@ -10,7 +10,7 @@
     </polyline>
     <stroke stroke-width="2"><paint><solid color="#8A93A6FF"/></paint></stroke>
     <shape vertex="1" orient="auto">
-      <rect x="0" y="-10" width="80" height="20" corner-radius="6"/>
+      <rect offset-x="0" offset-y="-10" width="80" height="20" corner-radius="6"/>
       <fill><paint><solid color="#4F8BFFFF"/></paint></fill>
       <shape u="1" v="0.5">
         <circle r="26"/>

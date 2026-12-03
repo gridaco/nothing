@@ -124,8 +124,12 @@ impl AuthoredFonts {
 }
 
 #[cfg(feature = "host-audio")]
+pub(crate) use geometry::EditorBoxedGeometry;
+
+#[cfg(feature = "host-audio")]
 pub(crate) struct EditorPose {
     pub bounds: Rect,
+    pub boxed: Option<EditorBoxedGeometry>,
     /// The sampled map from the layer's local coordinates to the picture.
     pub matrix: Matrix,
     /// The ordinary transform's parent, including the attachment and camera.
@@ -165,7 +169,9 @@ pub(crate) struct ArtworkPatch {
 struct FilePatch {
     first: usize,
     fields: BTreeMap<usize, [Option<f64>; POSE_ATTRIBUTES.len()]>,
+    geometry: BTreeMap<usize, [Option<f64>; 2]>,
     copies: BTreeMap<usize, String>,
+    time: Option<ExactTime>,
 }
 
 impl ArtworkPatch {
@@ -188,6 +194,26 @@ impl ArtworkPatch {
     }
 
     #[cfg(feature = "host-audio")]
+    pub(crate) fn add_boxed_geometry(
+        &mut self,
+        file: &Path,
+        geometry_byte: usize,
+        top_drawable: usize,
+        dimensions: [Option<f64>; 2],
+    ) {
+        self.file_mut(file, top_drawable)
+            .geometry
+            .insert(geometry_byte, dimensions);
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn scope_to_time(&mut self, file: &Path, time: ExactTime) {
+        if let Some(patch) = self.files.get_mut(file) {
+            patch.time = Some(time);
+        }
+    }
+
+    #[cfg(feature = "host-audio")]
     fn file_mut(&mut self, file: &Path, top_drawable: usize) -> &mut FilePatch {
         let file = self
             .files
@@ -195,7 +221,9 @@ impl ArtworkPatch {
             .or_insert_with(|| FilePatch {
                 first: top_drawable,
                 fields: BTreeMap::new(),
+                geometry: BTreeMap::new(),
                 copies: BTreeMap::new(),
+                time: None,
             });
         file.first = file.first.min(top_drawable);
         file
@@ -214,8 +242,27 @@ impl ArtworkPatch {
                     .any(|reference| self.affects(reference)))
     }
 
-    fn fields(&self, path: &Path, byte: usize) -> Option<&[Option<f64>; POSE_ATTRIBUTES.len()]> {
-        self.files.get(path)?.fields.get(&byte)
+    fn at_time(&self, path: &Path, time: Option<&ExactTime>) -> Option<&FilePatch> {
+        let file = self.files.get(path)?;
+        (file.time.is_none() || file.time.as_ref() == time).then_some(file)
+    }
+
+    fn fields(
+        &self,
+        path: &Path,
+        byte: usize,
+        time: Option<&ExactTime>,
+    ) -> Option<&[Option<f64>; POSE_ATTRIBUTES.len()]> {
+        self.at_time(path, time)?.fields.get(&byte)
+    }
+
+    fn geometry(
+        &self,
+        path: &Path,
+        byte: usize,
+        time: Option<&ExactTime>,
+    ) -> Option<&[Option<f64>; 2]> {
+        self.at_time(path, time)?.geometry.get(&byte)
     }
 }
 
@@ -303,6 +350,22 @@ impl Scene {
 
     pub(crate) fn document(&self) -> &Arc<NcfDocument> {
         &self.file.doc
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn references_artwork(&self, path: &Path) -> bool {
+        let mut pending: Vec<_> = self.file.references.values().map(AsRef::as_ref).collect();
+        let mut visited = BTreeSet::new();
+        while let Some(file) = pending.pop() {
+            let authored = file.doc.path();
+            if authored == path {
+                return true;
+            }
+            if visited.insert(authored) {
+                pending.extend(file.references.values().map(AsRef::as_ref));
+            }
+        }
+        false
     }
 
     #[cfg(feature = "host-audio")]
@@ -628,10 +691,43 @@ impl Scene {
         standalone: bool,
         pose: Option<&ArtworkPatch>,
     ) -> Result<Option<EditorPose>> {
-        if self.file.spatial {
-            return Ok(None);
-        }
         self.editor_scene(viewport, time, standalone, pose, |ctx, root, view| {
+            let spatial = if self.file.spatial {
+                let Some((&index, path)) = elements.split_first() else {
+                    return Ok(None);
+                };
+                let Some(plane) = self::elements(root)
+                    .nth(index)
+                    .filter(|node| node.has_tag_name("plane"))
+                else {
+                    return Ok(None);
+                };
+                let Some(camera) = ctx.sample.perspective_camera(root, ctx.viewport)? else {
+                    return Ok(None);
+                };
+                let Some(projection) = spatial_pick::Projection::new(
+                    &camera,
+                    ctx.viewport,
+                    ctx.sample.plane_pose(plane)?,
+                ) else {
+                    return Ok(None);
+                };
+                Some((
+                    plane,
+                    path,
+                    Matrix::concat(view, &projection.forward),
+                    camera.clip_near..=camera.clip_far,
+                ))
+            } else {
+                None
+            };
+            let host = attach::Host::plane();
+            let plane_ctx = ctx.with_host(&host);
+            let (ctx, root, elements, view) = spatial
+                .as_ref()
+                .map_or((ctx, root, elements, view), |(plane, path, matrix, _)| {
+                    (&plane_ctx, *plane, *path, matrix)
+                });
             selected(
                 ctx,
                 root,
@@ -640,12 +736,46 @@ impl Scene {
                 |ctx, owner, world, matrix, source| {
                     let mapped = source.map(|time| ctx.mapped(time));
                     let inner = mapped.as_ref().unwrap_or(ctx);
-                    let Some(bounds) = drawable_bounds(inner, owner)? else {
+                    let boxed = owner
+                        .has_tag_name("shape")
+                        .then(|| geometry::element(owner))
+                        .transpose()?
+                        .filter(|node| {
+                            matches!(node.tag_name().name(), "rect" | "circle" | "ellipse")
+                        })
+                        .map(|node| geometry::boxed_geometry(inner, node))
+                        .transpose()?;
+                    if let Some((_, _, _, clip)) = spatial.as_ref() {
+                        let Some(boxed) = boxed.as_ref() else {
+                            return Ok(None);
+                        };
+                        let mut entries = [0.; 9];
+                        matrix.get_9(&mut entries);
+                        let [dx, dy, depth] = [entries[6], entries[7], entries[8]].map(f64::from);
+                        if ![boxed.bounds.left, boxed.bounds.right]
+                            .into_iter()
+                            .all(|x| {
+                                [boxed.bounds.top, boxed.bounds.bottom]
+                                    .into_iter()
+                                    .all(|y| {
+                                        clip.contains(
+                                            &(dx * f64::from(x) + dy * f64::from(y) + depth),
+                                        )
+                                    })
+                            })
+                        {
+                            return Ok(None);
+                        }
+                    }
+                    let Some(bounds) =
+                        drawable_bounds(inner, owner)?.or_else(|| boxed.as_ref().map(|b| b.bounds))
+                    else {
                         return Ok(None);
                     };
                     let attachment = attach::transform(ctx, owner, Matrix::new_identity())?;
                     Ok(Some(EditorPose {
                         bounds,
+                        boxed,
                         matrix,
                         parent: Matrix::concat(world, &attachment),
                         values: pose_values(ctx, owner)?,
@@ -1227,7 +1357,7 @@ fn pose_values(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64; 
     let mut values = [0.; 8];
     let fields = ctx
         .pose
-        .and_then(|pose| pose.fields(ctx.file.doc.path(), node.range().start));
+        .and_then(|pose| pose.fields(ctx.file.doc.path(), node.range().start, ctx.sample.time));
     for (index, (value, (name, default))) in values.iter_mut().zip(POSE_ATTRIBUTES).enumerate() {
         *value = if let Some(held) = fields.and_then(|fields| fields[index]) {
             held
@@ -1865,15 +1995,164 @@ mod tests {
         )
     }
 
+    #[test]
+    fn boxed_clearance_resizes_about_the_sampled_anchor() -> Result<()> {
+        let scene = fixture("conformance/boxed-geometry/clearance.nothing", &[])?;
+        let reader = RefCell::new(VideoReader::default());
+        for (frame, edges) in [
+            (0, [[56, 88], [56, 88]]),
+            (4, [[36, 84], [40, 88]]),
+            (8, [[16, 80], [24, 88]]),
+            (0, [[56, 88], [56, 88]]),
+        ] {
+            let raster = scene.paint_frame(
+                [112, 48],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            for (y, [left, right]) in [12, 36].into_iter().zip(edges) {
+                for (x, rgba) in [
+                    (left - 1, [0; 4]),
+                    (left, [255, 128, 64, 255]),
+                    (right - 1, [255, 128, 64, 255]),
+                    (right, [0; 4]),
+                ] {
+                    assert_eq!(pixel(&raster, x, y), rgba, "frame {frame} ({x}, {y})");
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn boxed_ellipse_tracks_preserve_unlocated_and_degenerate_attachments() -> Result<()> {
+        let scene = fixture("conformance/boxed-geometry/rotated-ellipse.nothing", &[])?;
+        let reader = RefCell::new(VideoReader::default());
+        for (frame, blue_y, orange) in [
+            (0, 36, None),
+            (4, 52, Some(44)),
+            (8, 52, Some(36)),
+            (0, 36, None),
+        ] {
+            let raster = scene.paint_frame(
+                [80, 80],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            assert_eq!(pixel(&raster, 64, 24), [255; 4]);
+            assert_eq!(pixel(&raster, 60, blue_y), [0, 128, 255, 255]);
+            if let Some(y) = orange {
+                assert_eq!(pixel(&raster, 60, y), [255, 128, 64, 255]);
+            } else {
+                assert_eq!(pixel(&raster, 60, 40), [0; 4]);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn collapsed_boxed_geometry_keeps_its_directed_attachment_contour() -> Result<()> {
+        let scene = source(
+            r##"<scene width="80" height="64" frame-rate="24">
+              <shape>
+                <rect width="0" height="40" anchor-v="0.5" offset-x="12" offset-y="32"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                <shape along="0.25" orient="auto">
+                  <rect width="8" height="4" offset-y="-2"/>
+                  <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                </shape>
+              </shape>
+              <shape>
+                <ellipse rx="0" ry="20" offset-x="64" offset-y="32"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                <shape along="1.125">
+                  <circle r="3"/>
+                  <fill><paint><solid color="#0080FFFF"/></paint></fill>
+                </shape>
+              </shape>
+            </scene>"##,
+        )?;
+        let raster = scene.paint_frame(
+            [80, 64],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::new(VideoReader::default()),
+            None,
+        )?;
+        assert_eq!(pixel(&raster, 12, 38), [255, 0, 0, 255]);
+        assert_eq!(pixel(&raster, 17, 32), [0; 4]);
+        assert_eq!(pixel(&raster, 12, 12), [0; 4]);
+        assert_eq!(pixel(&raster, 64, 42), [0, 128, 255, 255]);
+        assert_eq!(pixel(&raster, 64, 12), [0; 4]);
+        Ok(())
+    }
+
+    #[cfg(feature = "host-audio")]
+    #[test]
+    fn boxed_spatial_editor_pose_matches_pick_and_scopes_patches_to_sample_time() -> Result<()> {
+        let xml = r##"<scene width="100" height="100" camera="shot" frame-rate="24">
+          <camera id="shot" projection="perspective" clip-near="10"/>
+          <plane translate-z="-100" rotate-y="30">
+            <shape translate-x="4">
+              <rect width="16" height="12" anchor-u="0.5" anchor-v="0.5"/>
+              <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+            </shape>
+          </plane>
+        </scene>"##;
+        let scene = source(xml)?;
+        let first = ncf::frame_time(0, 24, 1);
+        let next = ncf::frame_time(1, 24, 1);
+        let mut patch = ArtworkPatch::default();
+        let path = scene.file.doc.path();
+        let shape_byte = xml.find("<shape").unwrap();
+        let rect_byte = xml.find("<rect").unwrap();
+        let mut pose = [None; POSE_ATTRIBUTES.len()];
+        pose[0] = Some(10.);
+        patch.add(path, shape_byte, 1, pose);
+        patch.add_boxed_geometry(path, rect_byte, 1, [Some(20.), None]);
+        patch.scope_to_time(path, first.clone());
+        let at = |time| -> Result<EditorPose> {
+            scene
+                .editor_pose([100, 100], time, &[1, 0], true, Some(&patch))?
+                .context("missing projected pose")
+        };
+        let patched = at(&first)?;
+        let boxed = patched.boxed.context("missing boxed geometry")?;
+        assert_eq!(boxed.size, [20., 12.]);
+        assert_eq!(boxed.anchor, [0.5; 2]);
+        assert_eq!(boxed.offset, [0.; 2]);
+        assert_eq!(patched.values[0], 10.);
+        assert!(patched.matrix.has_perspective());
+        let ordinary = at(&next)?;
+        assert_eq!(
+            ordinary.boxed.context("missing boxed geometry")?.size,
+            [16., 12.]
+        );
+        assert_eq!(ordinary.values[0], 4.);
+        let center = ordinary.matrix.map_point(Point::new(0., 0.));
+        assert_eq!(
+            scene.pick([100, 100], &next, true, PickArea::Point(center), false)?,
+            vec![vec![1, 0]]
+        );
+        Ok(())
+    }
+
     #[cfg(feature = "host-audio")]
     #[test]
     fn perspective_picks_on_the_central_ray_in_depth_order() -> Result<()> {
         let scene = source(
             r##"<scene width="100" height="100" camera="shot">
             <camera id="shot" projection="perspective" position-x="0" position-y="0" position-z="0" clip-near="10"/>
-            <plane translate-z="-100" rotate-y="30"><shape><rect x="-8" y="-8" width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
-            <plane translate-z="-200"><shape><rect x="-20" y="-20" width="40" height="40"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
-            <plane translate-z="-5"><shape><rect x="-8" y="-8" width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
+            <plane translate-z="-100" rotate-y="30"><shape><rect offset-x="-8" offset-y="-8" width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
+            <plane translate-z="-200"><shape><rect offset-x="-20" offset-y="-20" width="40" height="40"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
+            <plane translate-z="-5"><shape><rect offset-x="-8" offset-y="-8" width="16" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></plane>
         </scene>"##,
         )?;
         for query in [
@@ -1903,13 +2182,13 @@ mod tests {
               </camera>
               <plane translate-x="-20" translate-z="-100">
                 <shape>
-                  <rect x="-1.5" y="-15" width="3" height="30"/>
+                  <rect offset-x="-1.5" offset-y="-15" width="3" height="30"/>
                   <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                 </shape>
               </plane>
               <plane translate-x="40" translate-z="-200">
                 <shape>
-                  <rect x="-3" y="-30" width="6" height="60"/>
+                  <rect offset-x="-3" offset-y="-30" width="6" height="60"/>
                   <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                 </shape>
               </plane>
@@ -1953,19 +2232,19 @@ mod tests {
                       clip-near="10" clip-far="24"/>
               <plane translate-z="-20">
                 <shape>
-                  <rect x="-100" y="-100" width="200" height="200"/>
+                  <rect offset-x="-100" offset-y="-100" width="200" height="200"/>
                   <fill><paint><solid color="#0000FFFF"/></paint></fill>
                 </shape>
               </plane>
               <plane translate-z="-20" rotate-y="45">
                 <shape>
-                  <rect x="-100" y="-100" width="200" height="200"/>
+                  <rect offset-x="-100" offset-y="-100" width="200" height="200"/>
                   <fill><paint><solid color="#FF0000FF"/></paint></fill>
                 </shape>
               </plane>
               <plane translate-z="-7">
                 <shape>
-                  <rect x="-100" y="-100" width="200" height="200"/>
+                  <rect offset-x="-100" offset-y="-100" width="200" height="200"/>
                   <fill><paint><solid color="#00FF00FF"/></paint></fill>
                 </shape>
               </plane>
@@ -1994,7 +2273,7 @@ mod tests {
                       focus-distance="1000" f-stop="4"/>
               <plane translate-z="-1000" rotate-y="80">
                 <shape>
-                  <rect x="-120" y="-1" width="240" height="2"/>
+                  <rect offset-x="-120" offset-y="-1" width="240" height="2"/>
                   <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                 </shape>
               </plane>
@@ -2023,11 +2302,11 @@ mod tests {
                           focal-length-mm="36" sensor-width-mm="36"/>
                   <plane translate-z="-64">
                     <shape>
-                      <rect x="-16" y="-20" width="14" height="40"/>
+                      <rect offset-x="-16" offset-y="-20" width="14" height="40"/>
                       <fill><paint><solid color="#FF0000FF"/></paint></fill>
                     </shape>
                     <group scale-x="2">
-                      <shape><rect y="-15" width="16" height="30"/>
+                      <shape><rect offset-y="-15" width="16" height="30"/>
                         <backdrop-filter><blur sigma="2"/></backdrop-filter>
                       </shape>
                     </group>
@@ -2344,7 +2623,7 @@ mod tests {
           <animate attributeName="camera" fill="freeze">
             <key frame="0" value="wide" ease="hold"/><key frame="8" value="close"/>
           </animate>
-          <shape><rect x="6" y="3" width="2" height="2"/>
+          <shape><rect offset-x="6" offset-y="3" width="2" height="2"/>
             <fill><paint><solid color="#FF0000FF"/></paint></fill>
           </shape>
         </scene>"##,
@@ -2419,7 +2698,7 @@ mod tests {
             &child,
             r##"<scene width="8" height="8" camera="close" background="#00FF00FF">
           <camera id="close" center-x="2" center-y="2" zoom="2"/>
-          <shape><rect x="2" y="2" width="1" height="1"/>
+          <shape><rect offset-x="2" offset-y="2" width="1" height="1"/>
             <fill><paint><solid color="#FF0000FF"/></paint></fill>
           </shape></scene>"##,
         )?;
@@ -2463,7 +2742,7 @@ mod tests {
                       focal-length-mm="36" sensor-width-mm="36"/>
               <plane translate-z="-16">
                 <shape>
-                  <rect x="-2" y="-2" width="4" height="4"/>
+                  <rect offset-x="-2" offset-y="-2" width="4" height="4"/>
                   <fill><paint><solid color="#FF0000FF"/></paint></fill>
                 </shape>
               </plane>
@@ -2587,7 +2866,7 @@ mod tests {
         let render = |transform| {
             source(&format!(
                 r##"<scene width="64" height="64" background="#000000FF">
-                  <shape><rect x="30" y="30" width="4" height="4"/>
+                  <shape><rect offset-x="30" offset-y="30" width="4" height="4"/>
                     <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
                   </shape>
                   <shape pivot-x="32" pivot-y="32" {transform}>
@@ -2739,13 +3018,13 @@ mod tests {
         let scene = source(
             r##"<scene width="96" height="44">
           <shape opacity="0.5">
-            <rect x="20" y="16" width="12" height="12"/>
+            <rect offset-x="20" offset-y="16" width="12" height="12"/>
             <fill><paint><solid color="#55E0B8FF"/></paint></fill>
             <filter>
               <drop-shadow dx="18" color="#FF0000FF"/>
               <drop-shadow dx="24" color="#0000FFFF"/>
             </filter>
-            <mask type="geometry"><shape><rect x="44" y="16" width="12" height="12"/></shape></mask>
+            <mask type="geometry"><shape><rect offset-x="44" offset-y="16" width="12" height="12"/></shape></mask>
           </shape>
         </scene>"##,
         )?;
@@ -2772,7 +3051,7 @@ mod tests {
     fn inner_shadow_preserves_translucent_alpha_and_tints_in_linear_srgb() -> Result<()> {
         let scene = source(
             r##"<scene width="40" height="24"><shape>
-          <rect x="4" y="4" width="32" height="16"/>
+          <rect offset-x="4" offset-y="4" width="32" height="16"/>
           <fill><paint><solid color="#FFFFFF80"/></paint></fill>
           <filter><inner-shadow dx="6" color="#000000FF"/></filter>
         </shape></scene>"##,
@@ -2797,7 +3076,7 @@ mod tests {
     fn rectangle_shadows_have_independent_casters_and_inset_coverage() -> Result<()> {
         let scene = source(
             r##"<scene width="96" height="44"><shape>
-          <rect x="20" y="16" width="12" height="12"/>
+          <rect offset-x="20" offset-y="16" width="12" height="12"/>
           <box-shadow dx="18" color="#FF0000FF"/>
           <box-shadow dx="24" color="#0000FFFF"/>
           <box-shadow inset="true" spread="2" color="#00FF00FF"/>
@@ -2832,7 +3111,7 @@ mod tests {
               <rect width="14" height="12"/>
               <fill><paint><solid color="#00FF00FF"/></paint></fill>
             </shape>
-            <rect x="10" y="10" width="20" height="12"/>
+            <rect offset-x="10" offset-y="10" width="20" height="12"/>
             <fill>
               <paint blend-mode="multiply"><solid color="#FF0000FF"/></paint>
               <paint><solid color="#FFFFFFFF"/></paint>
@@ -2861,7 +3140,7 @@ mod tests {
           <rect width="16" height="16"/>
           <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
           <mask type="luminance"><shape>
-            <rect x="4" y="4" width="8" height="8"/>
+            <rect offset-x="4" offset-y="4" width="8" height="8"/>
             <fill><paint><solid color="#00FF0080"/></paint></fill>
           </shape></mask>
         </shape></scene>"##,
@@ -3024,13 +3303,13 @@ mod tests {
             r##"<scene width="48" height="40" frame-rate="24">
           <shape><rect width="48" height="16"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
           <shape translate-x="5">
-            <rect x="4" y="4" width="20" height="20"/>
+            <rect offset-x="4" offset-y="4" width="20" height="20"/>
             <backdrop-filter><blur>
               <animate attributeName="sigma" fill="freeze">
                 <key frame="0" value="0" ease="hold"/><key frame="1" value="2"/>
               </animate>
             </blur></backdrop-filter>
-            <mask type="geometry"><shape><rect x="8" y="8" width="8" height="8"/></shape></mask>
+            <mask type="geometry"><shape><rect offset-x="8" offset-y="8" width="8" height="8"/></shape></mask>
           </shape>
         </scene>"##,
         )?;
@@ -3068,7 +3347,7 @@ mod tests {
             r##"<scene width="48" height="40" frame-rate="24">
           <shape><rect width="48" height="40"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
           <sequence href="clip.mp4" begin="1f" dur="2f" source-start="0s" translate-x="4" translate-y="3">
-            <mask type="geometry"><shape><rect x="3" y="4" width="10" height="8"/></shape></mask>
+            <mask type="geometry"><shape><rect offset-x="3" offset-y="4" width="10" height="8"/></shape></mask>
           </sequence>
         </scene>"##
                 .to_owned(),

@@ -27,9 +27,9 @@ Level 1 text requests a family and weight. The host resolves those requests and 
 **Source-preserving round-trip editing** is a primary design goal. Authors
 can work directly in the text or through a visual editor. The editor should
 trace a selected property back to its original source and patch it in place.
-Opening and saving a file without edits should preserve every byte. Dragging
-a rectangle's right edge should change only the `width` value on its
-`<rect>` line. Reopening the saved file should reproduce the edited width.
+Opening and saving a file without edits should preserve every byte. Entering a rectangle’s width patches the value on its geometry or its active width key. A handle that pins the opposite edge may also need to update drawable translation. Reopening reproduces the edited pose.
+
+Rectangle, circle and ellipse registration and contour offsets were ratified on 2026-12-03. N4 and the standalone preview evaluate the ratified properties. [Boxed geometry](spec/boxed-geometry.md) · [Conformance cases](conformance/boxed-geometry/)
 
 **Authoring intent lives physically beside the property it describes.**
 This is why the format favors flat, explicit syntax. A gradient stop carries
@@ -118,7 +118,7 @@ portable host-defined effects. [Milestone checklist](TODO.md#planned-milestones)
 
 `.nothing` names the Level 1 text form. Naming for binary and packaged forms
 is deferred. The earlier `.n0.xml` dialect has its own tools and fixtures.
-[Migration and fixture provenance](docs/n0-xml-migration.md)
+[Dated NCF migrations](migrations/README.md) · [Earlier fixture provenance](docs/n0-xml-migration.md)
 
 ## Layout
 

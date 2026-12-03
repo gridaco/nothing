@@ -28,14 +28,42 @@ impl Host {
     }
 
     pub(super) fn shape(geometry: &geometry::Geometry<'_, '_>) -> Self {
-        let path = (!matches!(geometry.kind, "boolean" | "text") && !geometry.is_compound)
-            .then(|| geometry.path.clone());
+        let path =
+            (!matches!(geometry.kind, "boolean" | "text") && !geometry.is_compound).then(|| {
+                match geometry.host_bounds {
+                    Some(bounds) if geometry.path.is_empty() => {
+                        collapsed_box_contour(geometry.kind, bounds)
+                    }
+                    _ => geometry.path.clone(),
+                }
+            });
         Self {
             bounds: geometry.host_bounds,
             path,
             vertices: matches!(geometry.kind, "line" | "polyline" | "polygon" | "path"),
         }
     }
+}
+
+fn collapsed_box_contour(kind: &str, bounds: Rect) -> Path {
+    // A collapsed box paints nothing, but its attachment contour still
+    // follows the directed perimeter and skips zero-length stretches.
+    let Rect {
+        left,
+        top,
+        right,
+        bottom,
+    } = bounds;
+    let points = match kind {
+        "rect" => [(left, top), (right, top), (right, bottom), (left, bottom)],
+        "circle" | "ellipse" => {
+            let x = left.midpoint(right);
+            let y = top.midpoint(bottom);
+            [(right, y), (x, bottom), (left, y), (x, top)]
+        }
+        _ => return Path::new(),
+    };
+    Path::polygon(&points.map(Point::from), true, None, None)
 }
 
 pub(super) fn transform(

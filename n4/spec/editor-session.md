@@ -146,17 +146,14 @@ A double tap drills into a group or enters a selected plain text layer. A host w
 
 The editor samples the same NCF local transform, ancestor transforms, camera
 and attachment frame that place the drawable in the picture. It writes the
-changed `translate-x`, `translate-y`, `rotate`, `skew-x`, `scale-x` and
-`scale-y` attributes. The authored pivot stays fixed.
+authored values of the changed transform fields. The authored pivot stays fixed.
 [NCF transform](../../ncf/spec/spatial.md#local-to-parent) · [Gestures](../engine/src/editor/handles.rs)
 
 Each effective member needs an active drawable with bounds and an invertible
-pose at the requested frame. Move controls require editable translation.
-Rotate and resize controls require editable translation, rotation, skew and
-scale. An edit that would change an animated field returns
-`animatedTransform`. Group selections include their descendants. A selection
-addressing overlapping branches of one definition through different placements
-is ambiguous and has no shared controls.
+pose at the requested frame. Rotate and Scale require static translation,
+rotation, skew and scale. Group selections include their descendants. A
+selection addressing overlapping branches of one definition through different
+placements is ambiguous and has no shared controls.
 
 **What the pointer holds.** Hit regions are measured in logical screen pixels, independently of the visible marks. A comfortable selection uses this priority:
 
@@ -185,10 +182,27 @@ On a small selection, the body wins over overlapping corner regions and the side
 
 Every member receives the same change in picture pixels under its own parent. The new local matrix is `M′ = P⁻¹ · G · P · M`. The adapter reads values back from `M′` using the values from before the gesture. An uneven parent scale can require writing a `skew`.
 
-The source patch changes only the affected scalar attributes. Existing
+For static transforms the source patch changes only the affected scalar attributes. Existing
 attributes keep their quote style. All occurrences sample the updated
 definition on their own clocks, and their timeline rows keep their authored
 values.
+
+**Moving keyed translation.** A HUD body drag of one drawable with keyed
+translation writes at the playhead. Map the picture delta into the parent's
+or attachment's axes at the held sample. Update each changed keyed axis at
+the exact source time. An existing key keeps its address spelling and easing.
+An inserted key follows the inspector's scalar key rules. For a changed axis
+with a static value, create a local track with its original value at the
+adjacent film frames and the new value at the playhead. Axes with no change
+require no source write. For the last frame of a standalone scene whose
+duration comes from its keys, the new track ends on the playhead to preserve
+the scene duration. Both axes commit together as one edit.
+
+The keyed gesture needs a single editable occurrence of the source. Its
+translation tracks must be active and unique per axis at the parked time,
+with a single iteration. Reused artwork, a repeating track, and ambiguous
+tracks leave this gesture unavailable. Timeline and inspector commands can
+still address authored keys directly. [Native regressions](../engine/tests/ncf_properties.rs) · [Electron regression](../hosts/electron/test/electron-keyed-move.cjs)
 
 **State for the host.** `transform` carries a session-scoped `gesture` and a `sequence` that starts at zero and advances on changed poses. It also carries `layer` (the first effective member), optional `layers` for a shared transform, and the `kind`, `edge` and `from` of the press. Its `matrix` projects the press-time box into picture pixels. The box's `anchor`, `held` and `scaleCenter` are in local box units. The turn `center` and the tentative `previewMatrix` are in picture coordinates. For a turn, `rotationStart` gives the starting angle in degrees for Shift increments. A presenter can lead move and rotation with the retained outline and cursor while
 the compositor catches up. A resize keeps its last sharp tile until the native
@@ -202,6 +216,46 @@ The held transform publishes a new HUD version when the pose or guides change,
 and increments its picture sequence when the pose changes. Coalesced input
 submits the latest picture once per batch. The draft, artwork files, history,
 and accepted revision stay fixed. `up` applies its terminal sample before committing. `finishTransform` commits the last direct update. A successful, changed commit publishes the exact parked picture and records all members as one undo step. Cancel drops the tentative pose and reveals the accepted picture. A new selection, playhead change or accepted external reload can end the gesture. Release checks the disk inputs before accepting the draft. If the input changed, release reports the conflict. [NCF editor regression](../engine/tests/ncf_cutover.rs)
+
+### Boxed geometry controls
+
+The viewer starts in Scale. The resize tool menu can switch one selected
+rectangle, circle or ellipse to a geometry resize at the playhead or for the
+whole shot. [NCF boxed geometry](../../ncf/spec/boxed-geometry.md)
+
+| Edit | What the editor writes |
+| --- | --- |
+| Type Width on a rectangle | Write only `width`, on its geometry or its width key. The box grows about its sampled `anchor-u` and `anchor-v`. |
+| Drag a geometry edge or corner | Change the local dimension or dimensions. At the parked frame, keep the opposite point at its press-time picture position throughout the drag. Solve any required drawable translation from the old and new geometry under the sampled transforms. |
+| Scale | Change the drawable transform. The subtree scales with its strokes and attached artwork. |
+| Slide the contour within the drawable | Write `offset-x` and `offset-y` on the geometry. A child located on the contour follows it. |
+| Move an attached drawable | Change its translation in the attachment frame. To slide its attachment point on the host, edit the child's locator (`u`/`v`, `along` or `vertex`). |
+| Edit the pivot coordinates | Write absolute local `pivot-x` and `pivot-y` in the inspector. |
+
+A keyed gesture resolves the playhead to the property's exact local time.
+Preview all affected fields together. Release commits the dimension or pivot
+and its compensating translation as one undo step. Cancel discards them
+together. A playhead edit preserves the preceding and following authored poses
+of that occurrence, adding compensation keys when needed, and shows the
+affected interval. Between those poses each track follows its own easing.
+At the last frame of a standalone scene whose duration comes from its keys,
+the edit keeps that frame as the last sample.
+Whole-shot resize writes the selected static geometry and placement values.
+Geometry resize handles leave shared artwork and edits with ambiguous time
+scope to the inspector. An explicit property edit on shared artwork reaches
+each occurrence that samples that property or key.
+
+On a projected plane the dimensions still belong to the 2D primitive. Moving
+the plane and moving the camera are separate operations. A two-axis drag maps
+the pointer ray to the visible plane and then through the artwork's transforms
+to local coordinates. Offer a drag only where the inverse for its controlled
+axes is unique and well-conditioned. A single axis can qualify when a two-axis
+drag cannot. Typed local dimensions remain editable at a singular projection.
+
+An editor command to place the pivot at the current center can sample that
+center once. A command that also promises to hold the picture requires a
+compensating translation at the parked time. These compound pivot commands
+remain editor follow-ups.
 
 ### Editing plain text
 

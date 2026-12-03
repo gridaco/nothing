@@ -3,7 +3,7 @@
      A generator would write the six discs; the document stays explicit. -->
 <scene frame-rate="24" width="640" height="360" background="#101216FF">
   <shape>
-    <ellipse cx="320" cy="180" rx="230" ry="50">
+    <ellipse offset-x="320" offset-y="180" rx="230" ry="50">
       <animate attributeName="ry" fill="freeze">
         <key frame="0" value="50" ease="spline" keySplines="0.4 0 0.6 1"/>
         <key frame="36" value="130" ease="spline" keySplines="0.4 0 0.6 1"/>

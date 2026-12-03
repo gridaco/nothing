@@ -7,7 +7,7 @@ pub fn image_scene(source: &str, [x, y]: [f64; 2], [width, height]: [u32; 2]) ->
     format!(
         concat!(
             "<scene>\n  <shape>\n",
-            "    <rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\"/>\n",
+            "    <rect offset-x=\"{x}\" offset-y=\"{y}\" width=\"{width}\" height=\"{height}\"/>\n",
             "    <fill><paint><image href=\"{source}\"/></paint></fill>\n",
             "  </shape>\n</scene>\n",
         ),
@@ -50,7 +50,7 @@ pub fn checkerboard([width, height]: [u32; 2]) -> String {
             writeln!(
                 scene,
                 concat!(
-                    "  <shape><rect x=\"{x}\" y=\"{y}\" width=\"{step}\" height=\"{step}\"/>",
+                    "  <shape><rect offset-x=\"{x}\" offset-y=\"{y}\" width=\"{step}\" height=\"{step}\"/>",
                     "<fill><paint><solid color=\"#D1D1D1FF\"/></paint></fill></shape>"
                 ),
                 x = x,

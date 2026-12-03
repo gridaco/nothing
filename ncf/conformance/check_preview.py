@@ -71,7 +71,7 @@ def check_backdrop(render, directory):
           </shape>
           <group opacity="0.5">
             <backdrop-filter><blur sigma="4"/></backdrop-filter>
-            <mask type="alpha"><shape><rect x="32" width="32" height="32"/>
+            <mask type="alpha"><shape><rect offset-x="32" width="32" height="32"/>
               <fill><paint><solid color="#FFFFFF80"/></paint></fill>
             </shape></mask>
           </group>
@@ -128,10 +128,10 @@ def check_drawable_blending(render, directory):
             <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
           </shape>
           <group opacity="0.5">
-            <mask type="alpha"><shape><rect x="32" width="32" height="32"/>
+            <mask type="alpha"><shape><rect offset-x="32" width="32" height="32"/>
               <fill><paint><solid color="#FFFFFF80"/></paint></fill>
             </shape></mask>
-            <shape><rect x="32" width="32" height="32"/>
+            <shape><rect offset-x="32" width="32" height="32"/>
               <backdrop-filter><blur sigma="4"/></backdrop-filter>
             </shape>
           </group>
@@ -193,7 +193,7 @@ def check_layer_filters(render, directory):
     # white. The second case distinguishes linear from encoded sRGB blur.
     edge = ET.fromstring("""
         <scene width="128" height="64"><group>
-          <shape><rect x="64" y="0" width="64" height="64"/>
+          <shape><rect offset-x="64" offset-y="0" width="64" height="64"/>
             <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
           </shape>
           <filter><blur sigma="8"/></filter>
@@ -201,7 +201,7 @@ def check_layer_filters(render, directory):
     """)
     transparent_edge = render(edge)
     edge.find("group").insert(0, ET.fromstring("""
-        <shape><rect x="0" y="0" width="128" height="64"/>
+        <shape><rect offset-x="0" offset-y="0" width="128" height="64"/>
           <fill><paint><solid color="#000000FF"/></paint></fill></shape>
     """))
     opaque_edge = render(edge)
@@ -219,7 +219,7 @@ def check_layer_filters(render, directory):
     chained = ET.fromstring("""
         <scene width="96" height="44">
           <shape>
-            <rect x="20" y="16" width="12" height="12"/>
+            <rect offset-x="20" offset-y="16" width="12" height="12"/>
             <fill><paint><solid color="#55E0B8FF"/></paint></fill>
             <filter>
               <drop-shadow dx="18" dy="0" sigma="0" color="#FF0000FF"/>
@@ -256,7 +256,7 @@ def check_layer_filters(render, directory):
     combined = ET.fromstring("""
         <scene width="96" height="56">
           <shape>
-            <rect x="20" y="16" width="12" height="12"/>
+            <rect offset-x="20" offset-y="16" width="12" height="12"/>
             <box-shadow dx="18" sigma="2" color="#FF0000FF"/>
             <filter><drop-shadow dy="16" color="#0000FFFF"/></filter>
           </shape>
@@ -275,14 +275,14 @@ def check_layer_filters(render, directory):
     masked = ET.fromstring("""
         <scene width="96" height="44">
           <shape opacity="0.5">
-            <rect x="20" y="16" width="12" height="12"/>
+            <rect offset-x="20" offset-y="16" width="12" height="12"/>
             <fill><paint><solid color="#55E0B8FF"/></paint></fill>
             <filter>
               <drop-shadow dx="18" dy="0" sigma="0" color="#FF0000FF"/>
               <drop-shadow dx="24" dy="0" sigma="0" color="#0000FFFF"/>
             </filter>
             <mask type="geometry">
-              <shape><rect x="44" y="16" width="12" height="12"/></shape>
+              <shape><rect offset-x="44" offset-y="16" width="12" height="12"/></shape>
             </mask>
           </shape>
         </scene>
@@ -324,7 +324,7 @@ def check_attachments(render, directory):
           <shape opacity="0.5">
             <shape u="0" v="0" translate-x="-4"><rect width="14" height="12"/>
               <fill><paint><solid color="#00FF00FF"/></paint></fill></shape>
-            <rect x="10" y="10" width="20" height="12"/>
+            <rect offset-x="10" offset-y="10" width="20" height="12"/>
             <shape u="1" v="0" translate-x="-6"><rect width="14" height="12"/>
               <fill><paint><solid color="#0000FFFF"/></paint></fill></shape>
             <fill><paint><solid color="#FF0000FF"/></paint></fill>
@@ -492,7 +492,7 @@ def check_inner_shadows(render):
     # The uncovered left edge is fully tinted. Both keep the input alpha.
     translucent = ET.fromstring("""
         <scene width="40" height="24"><shape>
-          <rect x="4" y="4" width="32" height="16"/>
+          <rect offset-x="4" offset-y="4" width="32" height="16"/>
           <fill><paint><solid color="#FFFFFF80"/></paint></fill>
           <filter><inner-shadow dx="6" color="#000000FF"/></filter>
         </shape></scene>
@@ -508,8 +508,8 @@ def check_inner_shadows(render):
     cutout = ET.fromstring("""
         <scene width="64" height="48"><shape>
           <boolean type="subtraction">
-            <shape><rect x="8" y="8" width="48" height="32"/></shape>
-            <shape><rect x="24" y="16" width="16" height="16"/></shape>
+            <shape><rect offset-x="8" offset-y="8" width="48" height="32"/></shape>
+            <shape><rect offset-x="24" offset-y="16" width="16" height="16"/></shape>
           </boolean>
           <fill><paint><solid color="#55E0B8FF"/></paint></fill>
           <filter><inner-shadow dx="6" color="#FF0000FF"/></filter>
@@ -529,7 +529,7 @@ def check_inner_shadows(render):
     # operation. Swapping them shifts the tinted strip onto the drop.
     chain = ET.fromstring("""
         <scene width="48" height="32"><shape>
-          <rect x="20" y="8" width="12" height="16"/>
+          <rect offset-x="20" offset-y="8" width="12" height="16"/>
           <fill><paint><solid color="#55E0B8FF"/></paint></fill>
           <filter>
             <inner-shadow dx="6" color="#FF0000FF"/>
@@ -594,7 +594,7 @@ def check_boolean_text(render, cutout, normal):
         <appearance>
           <fill><paint><solid color="#FF000000"/></paint></fill>
           <stroke stroke-width="12"><paint><solid color="#FF0000FF"/></paint></stroke>
-          <mask type="geometry"><shape><rect x="0" y="0" width="1" height="1"/></shape></mask>
+          <mask type="geometry"><shape><rect offset-x="0" offset-y="0" width="1" height="1"/></shape></mask>
         </appearance>
     """))
     assert render(edited).tobytes() == ink.tobytes()
@@ -603,7 +603,7 @@ def check_boolean_text(render, cutout, normal):
     # neighborhood excludes boundary pixels where samples are antialiased.
     text = deepcopy(cutout.findall("shape")[1].find("boolean/shape[text]"))
     text.set("translate-x", "8")
-    rectangle = ET.fromstring('<shape><rect x="124" y="8" width="84" height="46"/></shape>')
+    rectangle = ET.fromstring('<shape><rect offset-x="124" offset-y="8" width="84" height="46"/></shape>')
     paint = ET.fromstring('<fill><paint><solid color="#FFFFFFFF"/></paint></fill>')
 
     def coverage(source):
@@ -650,7 +650,7 @@ def check_boolean_text(render, cutout, normal):
     lines.find("text").text = "O\nO"
     lines.find("text").set("line-height", "8")
     operands.set("type", "subtraction")
-    full = ET.fromstring('<shape><rect x="0" y="0" width="304" height="64"/></shape>')
+    full = ET.fromstring('<shape><rect offset-x="0" offset-y="0" width="304" height="64"/></shape>')
     operands[:] = (full, lines)
     alphas = list(render(geometry).getchannel("A").getdata())
     overlap = []
@@ -814,7 +814,7 @@ def check(binary, directory):
             <key frame="12" value="#FF000080" ease="linear"/>
             <key frame="24" value="#0000FF80"/>
           </animate>
-          <shape><rect x="3" y="2" width="4" height="4"/>
+          <shape><rect offset-x="3" offset-y="2" width="4" height="4"/>
             <fill><paint><solid color="#55E0B8FF"/></paint></fill>
           </shape>
         </scene>
@@ -875,7 +875,7 @@ def check(binary, directory):
     grouped = ET.fromstring("""
         <scene width="96" height="64">
           <group translate-x="40" translate-y="8" scale-x="2">
-            <shape rotate="45"><rect x="0" y="0" width="16" height="16"/>
+            <shape rotate="45"><rect offset-x="0" offset-y="0" width="16" height="16"/>
               <fill><paint><solid color="#55E0B8FF"/></paint></fill>
             </shape>
           </group>
@@ -956,7 +956,7 @@ def check(binary, directory):
     picture = render(ET.fromstring("""
         <scene width="56" height="56">
           <shape>
-            <rect x="8" y="8" width="40" height="40" corner-radius="12"
+            <rect offset-x="8" offset-y="8" width="40" height="40" corner-radius="12"
                   corner-bottom-right-radius="0"/>
             <fill><paint><image href="./stripes.png" preserveAspectRatio="xMidYMid slice"/></paint></fill>
           </shape>
@@ -1021,9 +1021,9 @@ def check(binary, directory):
         <scene width="80" height="80">
           <shape>
             <boolean type="subtraction">
-              <shape><rect x="0" y="0" width="80" height="80" corner-radius="16"/></shape>
+              <shape><rect offset-x="0" offset-y="0" width="80" height="80" corner-radius="16"/></shape>
               <shape translate-x="20" translate-y="20">
-                <rect x="0" y="0" width="40" height="40" corner-radius="16"
+                <rect offset-x="0" offset-y="0" width="40" height="40" corner-radius="16"
                       corner-bottom-left-radius="0"/>
               </shape>
             </boolean>
@@ -1080,7 +1080,7 @@ def check(binary, directory):
     curved = ET.fromstring("""
         <scene width="80" height="80">
           <shape>
-            <rect x="16" y="16" width="48" height="48" corner-top-left-radius="16"/>
+            <rect offset-x="16" offset-y="16" width="48" height="48" corner-top-left-radius="16"/>
             <stroke stroke-width="4" stroke-linecap="butt">
               <trim start="0.85" end="1.15"/>
               <paint><solid color="#FFFFFF80"/></paint>

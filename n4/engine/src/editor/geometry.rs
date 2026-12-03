@@ -379,7 +379,12 @@ pub(super) fn resolve(
             let r = pose.bounds;
             let bounds = [r.left, r.top, r.right, r.bottom].map(f64::from);
             let matrix = affine(&pose.matrix);
-            let quad = corners(bounds).map(|point| matrix.apply(point));
+            let [a, b, c, d] =
+                corners(bounds).map(|point| super::boxed_resize::project(&pose.matrix, point));
+            let [Some(a), Some(b), Some(c), Some(d)] = [a, b, c, d] else {
+                return Ok(view);
+            };
+            let quad = [a, b, c, d];
             let window = [
                 0.,
                 0.,
@@ -388,7 +393,7 @@ pub(super) fn resolve(
             ];
             view.visibility = Visibility::Visible;
             view.local_bounds = Some(bounds);
-            view.local_to_composition = Some(matrix.rows());
+            view.local_to_composition = (!pose.matrix.has_perspective()).then(|| matrix.rows());
             view.composition_quad = Some(quad);
             view.outline = Some(Outline {
                 showing: intersect_polygon(quad.to_vec(), LayerSpace::default(), window),

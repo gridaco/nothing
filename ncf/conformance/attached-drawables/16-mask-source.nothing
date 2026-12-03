@@ -26,12 +26,12 @@
       </shape>
       <mask type="geometry">
         <shape u="1" v="1">
-          <rect x="-160" y="-100" width="0" height="100">
+          <rect offset-x="-160" offset-y="-100" width="0" height="100">
             <animate attributeName="width" fill="freeze">
               <key frame="10" value="0" ease="linear"/>
               <key frame="40" value="160"/>
             </animate>
-            <animate attributeName="x" fill="freeze">
+            <animate attributeName="offset-x" fill="freeze">
               <key frame="10" value="0" ease="linear"/>
               <key frame="40" value="-160"/>
             </animate>

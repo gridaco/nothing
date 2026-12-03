@@ -57,9 +57,9 @@ starts another independent drawing operation.
 
 | Geometry   | Definition                                                                          |
 | ---------- | ----------------------------------------------------------------------------------- |
-| `rect`     | Top-left corner (`x`, `y`), `width`, and `height`                                   |
-| `circle`   | `cx`, `cy`, and `r`                                                                 |
-| `ellipse`  | `cx`, `cy`, `rx`, and `ry`                                                          |
+| `rect`     | `width` and `height` around the registered point                                   |
+| `circle`   | `r` and the registered box                                                                 |
+| `ellipse`  | `rx`, `ry` and the registered box                                                          |
 | `line`     | Endpoints (`x1`, `y1`) and (`x2`, `y2`)                                             |
 | `polyline` | Straight segments through the coordinate pairs in `points`                          |
 | `polygon`  | The same point sequence with a closing segment back to the first point              |
@@ -68,7 +68,7 @@ starts another independent drawing operation.
 | `text`     | Editable copy, spans, and their laid-out glyph geometry. [Text and layout](text.md) |
 
 Supply the geometry fields listed above in local units. The document-wide
-lexical and viewport rules apply. On a rectangle, omitted `x` and `y` default to zero independently. On a circle or ellipse, the same applies to `cx` and `cy`. Rectangle dimensions and circle or ellipse
+lexical and viewport rules apply. For these three primitives the [boxed geometry contract](boxed-geometry.md) resolves local bounds from dimensions, registration fractions and contour offsets. Rectangle dimensions and circle or ellipse
 radii are nonnegative. A zero dimension or radius gives zero filled area. Attachments can still measure degenerate bounds or a contour. [Hosts at their limits](attached-drawables.md#what-a-geometry-offers)
 An SVG importer resolves omitted geometry values or relative lengths using
 their SVG meanings. Author point lists as ordered `x,y` pairs separated
@@ -104,7 +104,7 @@ if absent, the current shared radius. Left and right refer to the local
 rectangle before any transform or reflection.
 
 ```xml
-<rect x="0" y="0" width="120" height="40"
+<rect width="120" height="40"
       corner-radius="12" corner-bottom-left-radius="0"/>
 ```
 
@@ -122,7 +122,7 @@ keeps the corner radii in the same ratios when constraints overlap.
 Fills, strokes, trim, mask coverage and boolean operands use this contour.
 Image paints still fit to the rectangle's full width and height before
 clipping to its rounded outline. Stroke distance starts on the top edge
-at `(x + usedTopLeft, y)` and increases clockwise. [Contour trim](contour-trim.md)
+at `(left + usedTopLeft, top)` of the resolved box and increases clockwise. [Contour trim](contour-trim.md)
 
 ### Boolean geometry
 
@@ -134,7 +134,7 @@ the rectangle. The enclosing shape supplies the blue paint.
 <shape>
   <boolean type="subtraction">
     <shape>
-      <rect x="104" y="0" width="200" height="64" corner-radius="8"/>
+      <rect offset-x="104" width="200" height="64" corner-radius="8"/>
     </shape>
     <shape>
       <text x="204" y="48" text-anchor="middle" font-family="PT Serif"

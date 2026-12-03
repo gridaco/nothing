@@ -501,6 +501,29 @@ pub(crate) fn collect_video_clips<'a>(
 }
 
 impl Project {
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn ncf_has_reference(&self, path: &Path) -> bool {
+        fn references(layers: &[Graphic], path: &Path) -> bool {
+            layers.iter().any(|layer| match &layer.content {
+                Content::Ncf { scene, .. } => scene.references_artwork(path),
+                Content::Group { children } | Content::TransformGroup { children } => {
+                    references(children, path)
+                }
+                _ => false,
+            })
+        }
+
+        references(&self.graphics, path)
+            || self
+                .shots
+                .iter()
+                .any(|shot| references(&shot.graphics, path))
+            || self
+                .overlays
+                .iter()
+                .any(|overlay| references(&overlay.graphics, path))
+    }
+
     /// A folder opens through its composition index.
     pub(crate) fn entry_path(path: &Path) -> PathBuf {
         // One spelling for every path of a film: a row's `..` is resolved in

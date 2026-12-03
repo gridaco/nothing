@@ -6,7 +6,7 @@ Every scene is 640 × 360. Give the scene coordinates of the origin of the drawa
 
 ```xml
 <shape translate-x="100" translate-y="50">
-  <rect x="20" y="10" width="200" height="100"/>
+  <rect offset-x="20" offset-y="10" width="200" height="100"/>
   <shape u="1" translate-x="-10"><circle r="4"/></shape>   <!-- ? -->
 </shape>
 ```

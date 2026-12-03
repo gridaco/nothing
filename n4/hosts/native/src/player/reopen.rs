@@ -170,11 +170,11 @@ mod tests {
         let plate = dir.join("ink.png");
         let scene = r##"<scene background="#080808FF">
   <shape translate-x="8">
-    <rect y="24" width="32" height="32"/>
+    <rect offset-y="24" width="32" height="32"/>
     <fill><paint><image href="ink.png"/></paint></fill>
   </shape>
   <shape>
-    <rect x="80" y="24" width="32" height="32"/>
+    <rect offset-x="80" offset-y="24" width="32" height="32"/>
     <fill><paint><solid color="#247FB1FF"/></paint></fill>
   </shape>
 </scene>"##;

@@ -48,29 +48,15 @@ pub(super) fn resolve<'a, 'input>(
             let (bounds, radii) = rectangle(ctx, node)?;
             host_bounds = Some(bounds);
             if bounds.is_empty() {
-                return Ok(Geometry {
-                    path: Path::new(),
-                    paint_bounds: bounds,
-                    fills: Vec::new(),
-                    kind,
-                    is_open,
-                    is_compound,
-                    host_bounds,
-                });
+                Path::new()
+            } else {
+                rounded_path(bounds, radii)
             }
-            rounded_path(bounds, radii)
         }
         "circle" | "ellipse" => {
-            let [cx, cy] = [ctx.scalar(node, "cx", 0.)?, ctx.scalar(node, "cy", 0.)?];
-            let [rx, ry] = if kind == "circle" {
-                [ctx.required(node, "r")?; 2]
-            } else {
-                [ctx.required(node, "rx")?, ctx.required(node, "ry")?]
-            };
-            ensure!(rx >= 0. && ry >= 0., "ellipse radii must be nonnegative");
-            let bounds = Rect::new(cx - rx, cy - ry, cx + rx, cy + ry);
+            let bounds = boxed_geometry(ctx, node)?.bounds;
             host_bounds = Some(bounds);
-            if rx == 0. || ry == 0. {
+            if bounds.is_empty() {
                 Path::new()
             } else {
                 Path::oval_with_start_index(bounds, PathDirection::CW, 0)
@@ -143,7 +129,7 @@ pub(super) fn resolve<'a, 'input>(
         path.is_finite() && path.is_valid(),
         "computed geometry exceeds native coordinates"
     );
-    let paint_bounds = path.compute_tight_bounds();
+    let paint_bounds = host_bounds.unwrap_or_else(|| path.compute_tight_bounds());
     let host_bounds = host_bounds.or_else(|| (!path.is_empty()).then_some(paint_bounds));
     Ok(Geometry {
         path,
@@ -156,16 +142,85 @@ pub(super) fn resolve<'a, 'input>(
     })
 }
 
+pub(crate) struct EditorBoxedGeometry {
+    pub bounds: Rect,
+    #[cfg(feature = "host-audio")]
+    pub anchor: [f64; 2],
+    #[cfg(feature = "host-audio")]
+    pub offset: [f64; 2],
+    #[cfg(feature = "host-audio")]
+    pub size: [f64; 2],
+}
+
+pub(super) fn boxed_geometry(
+    ctx: &PictureContext<'_>,
+    node: Element<'_, '_>,
+) -> Result<EditorBoxedGeometry> {
+    let overrides = ctx
+        .pose
+        .and_then(|patch| patch.geometry(ctx.file.doc.path(), node.range().start, ctx.sample.time))
+        .copied()
+        .unwrap_or_default();
+    let dimension = |name, index: usize| {
+        let value = if let Some(value) = overrides[index] {
+            value
+        } else {
+            ctx.sample.scalar(node, name, None)?
+        };
+        ensure!(
+            value.is_finite() && value >= 0.,
+            "{}",
+            ctx.error(node, format!("{name} must be finite and nonnegative"))
+        );
+        Ok(value)
+    };
+    let (size, default_anchor) = match node.tag_name().name() {
+        "rect" => ([dimension("width", 0)?, dimension("height", 1)?], 0.),
+        "circle" => ([dimension("r", 0)? * 2.; 2], 0.5),
+        "ellipse" => ([dimension("rx", 0)? * 2., dimension("ry", 1)? * 2.], 0.5),
+        _ => unreachable!("boxed geometry has a rectangular or elliptical geometry owner"),
+    };
+    let anchor = [
+        ctx.sample.scalar(node, "anchor-u", Some(default_anchor))?,
+        ctx.sample.scalar(node, "anchor-v", Some(default_anchor))?,
+    ];
+    let offset = [
+        ctx.sample.scalar(node, "offset-x", Some(0.))?,
+        ctx.sample.scalar(node, "offset-y", Some(0.))?,
+    ];
+    let left = offset[0] - anchor[0] * size[0];
+    let top = offset[1] - anchor[1] * size[1];
+    let to_native = |value| {
+        super::finite_scalar(value)
+            .with_context(|| ctx.error(node, "computed geometry exceeds native coordinates"))
+    };
+    let bounds = Rect::new(
+        to_native(left)?,
+        to_native(top)?,
+        to_native(left + size[0])?,
+        to_native(top + size[1])?,
+    );
+    ensure!(
+        bounds.width().is_finite() && bounds.height().is_finite(),
+        "{}",
+        ctx.error(node, "computed geometry exceeds native coordinates")
+    );
+    Ok(EditorBoxedGeometry {
+        bounds,
+        #[cfg(feature = "host-audio")]
+        anchor,
+        #[cfg(feature = "host-audio")]
+        offset,
+        #[cfg(feature = "host-audio")]
+        size,
+    })
+}
+
 pub(super) fn rectangle(
     ctx: &PictureContext<'_>,
     node: Element<'_, '_>,
 ) -> Result<(Rect, [f32; 4])> {
-    let [x, y] = [ctx.scalar(node, "x", 0.)?, ctx.scalar(node, "y", 0.)?];
-    let [w, h] = [ctx.required(node, "width")?, ctx.required(node, "height")?];
-    ensure!(
-        w >= 0. && h >= 0.,
-        "rectangle dimensions must be nonnegative"
-    );
+    let bounds = boxed_geometry(ctx, node)?.bounds;
     let default = ctx.scalar(node, "corner-radius", 0.)?;
     let mut radii = [0.; 4];
     for (radius, name) in
@@ -176,7 +231,6 @@ pub(super) fn rectangle(
         *radius = ctx.scalar(node, &format!("corner-{name}-radius"), f64::from(default))?;
         ensure!(*radius >= 0., "corner radii must be nonnegative");
     }
-    let bounds = Rect::from_xywh(x, y, w, h);
     Ok((bounds, fit_radii(bounds, radii)))
 }
 

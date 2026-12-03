@@ -60,10 +60,10 @@ def stripe_positions(scene, picture, frame):
         begin = placement_time(clip.attrib["begin"], rate)
         assert begin <= time < begin + placement_time(clip.attrib["dur"], rate)
         source_frame = source_rate * (seconds(clip.attrib["source-start"]) + time - begin)
-        x = Fraction(rect.attrib["x"]) + scalar(stripe, "translate-x", source_frame, "0")
+        x = Fraction(rect.attrib["offset-x"]) + scalar(stripe, "translate-x", source_frame, "0")
         x += scalar(clip, "translate-x", frame, "0")
         aperture = window.find("mask[@type='geometry']/shape/rect")
-        left = Fraction(aperture.attrib["x"])
+        left = Fraction(aperture.attrib["offset-x"])
         right = left + Fraction(aperture.attrib["width"])
         assert left <= x and x + Fraction(rect.attrib["width"]) <= right
         x += scalar(window, "translate-x", frame, "0")

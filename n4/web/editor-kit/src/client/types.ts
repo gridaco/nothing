@@ -168,7 +168,8 @@ export type PlacementEdge = 'start' | 'end';
 export type TrimMode = 'trim' | 'ripple' | 'roll';
 
 /** What a pointer holds of a layer: the layer itself, a side or corner of its box, or a turn. */
-export type HandleKind = 'move' | 'rotate' | 'scale';
+export type HandleKind = 'move' | 'rotate' | 'scale' | 'resizeGeometry';
+export type ResizeMode = 'scale' | 'geometryAtPlayhead' | 'geometryWholeShot';
 
 export interface EditorHandle {
   kind: HandleKind;
@@ -191,8 +192,8 @@ export interface TransformState {
   layers?: LayerRef[];
   kind: HandleKind;
   edge: [number, number];
-  /** Transform-box pixels to picture pixels when the gesture began. */
-  matrix: AffineRows;
+  /** Transform-box pixels to picture pixels when the gesture began, for affine gestures. */
+  matrix?: AffineRows;
   /** The pointer when the gesture began, in picture pixels. */
   from: [number, number];
   /** The point a turn goes about, in picture pixels. */
@@ -210,6 +211,8 @@ export interface TransformState {
   previewValues?: TransformPropertyValues[];
   /** The tile contains stationary alignment guides. */
   hasSnapGuides?: boolean;
+  /** Half-open interval of film frames affected by a scoped transform. */
+  affectedFrames?: [number, number];
 }
 
 export type ViewportPosition = { point: [number, number]; shift?: boolean; alt?: boolean };
@@ -278,6 +281,7 @@ export interface EditorState {
     range: [number, number];
   } | null;
   transform: TransformState | null;
+  resizeMode?: ResizeMode;
   textEdit?: TextEditState;
   viewportGesture?: { pointer: number; kind: 'pending' | 'transform' | 'marquee'; marqueeOnDrag: boolean; dragThreshold: number };
   /** What the pointer would hold of the selected layer where it last hovered. */
@@ -337,6 +341,7 @@ export type EditorCommand =
   | ({ op: 'updatePlacementMove'; revision: number } & PlacementDestination)
   | { op: 'finishPlacementMove'; revision: number }
   | { op: 'cancelPlacementMove'; revision: number }
+  | { op: 'setResizeMode'; revision: number; mode: ResizeMode }
   | { op: 'handleAt'; revision: number; frame: number; point: [number, number]; pixel?: number }
   /**
    * Hold what is under the pointer: a handle of the selected layer, or the layer

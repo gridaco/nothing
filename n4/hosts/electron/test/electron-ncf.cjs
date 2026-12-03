@@ -11,7 +11,7 @@ const master = join(root, 'composition.timeline');
 const artwork = join(root, 'card.nothing');
 const index = 'composition fps 24/1 size 320x180\n[0,72) V1 plate.nothing\n[0,24) V2 card.nothing\n[36,60) V2 card.nothing in 4\n';
 const scene = `<scene width='320' height='180' xmlns:host='urn:n4:fixture'>
-  <shape host:label='Badge'><rect x='36' y='30' width='96' height='60'/>
+  <shape host:label='Badge'><rect offset-x='36' offset-y='30' width='96' height='60'/>
     <fill><paint><solid color='#FF0000FF'/></paint></fill>
   </shape>
 </scene>\n`;

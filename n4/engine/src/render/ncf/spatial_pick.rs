@@ -5,13 +5,15 @@ use super::{
 };
 use n4_format::ncf::perspective::{Camera, PlanePose, rotation_axes};
 
-struct Projection {
+pub(super) struct Projection {
+    #[cfg(feature = "host-audio")]
+    pub(super) forward: Matrix,
     inverse: Matrix,
     reciprocal_depth: [f64; 3],
 }
 
 impl Projection {
-    fn new(camera: &Camera, viewport: [f64; 2], pose: PlanePose) -> Option<Self> {
+    pub(super) fn new(camera: &Camera, viewport: [f64; 2], pose: PlanePose) -> Option<Self> {
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         let basis = rotation_axes(camera.rotation);
         let view = |v| basis.map(|axis| dot(v, axis));
@@ -42,6 +44,8 @@ impl Projection {
         let dy = n[1] / (g * constant);
         Some(Self {
             inverse: matrix.invert()?,
+            #[cfg(feature = "host-audio")]
+            forward: matrix,
             reciprocal_depth: [dx, dy, -n[2] / constant - cx * dx - cy * dy],
         })
     }

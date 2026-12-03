@@ -4,7 +4,7 @@
     <stroke stroke-width="1"><paint><solid color="#40556BFF"/></paint></stroke>
   </shape>
   <shape label:name="Station dot">
-    <circle cx="66" cy="61" r="5"/>
+    <circle offset-x="66" offset-y="61" r="5"/>
     <fill><paint><solid color="#FFAA6EFF"/></paint></fill>
   </shape>
   <shape label:name="Station heading">
@@ -28,7 +28,7 @@
     <fill><paint><solid color="#8FAEBEFF"/></paint></fill>
   </shape>
   <shape label:name="Gauge vessel">
-    <rect x="520" y="123" width="350" height="316" corner-radius="18"/>
+    <rect offset-x="520" offset-y="123" width="350" height="316" corner-radius="18"/>
     <fill><paint><solid color="#162C43FF"/></paint></fill>
   </shape>
   <shape label:name="Gauge grid">
@@ -37,8 +37,8 @@
   </shape>
   <group label:name="Water layer and clip">
     <shape label:name="Water surface">
-      <rect x="520" y="374" width="350" height="274">
-        <animate attributeName="y" fill="freeze">
+      <rect offset-x="520" offset-y="374" width="350" height="274">
+        <animate attributeName="offset-y" fill="freeze">
           <key frame="0" value="374" ease="hold"/>
           <key frame="12" value="374" ease="spline" keySplines="0.42 0 0.58 1"/>
           <key time="5/2s" value="202" ease="hold"/>
@@ -85,17 +85,17 @@
           <fill><paint><solid color="#FFAA6EFF"/></paint></fill>
         </shape>
         <shape>
-          <rect x="-3" y="-26" width="6" height="8" corner-radius="2"/>
+          <rect offset-x="-3" offset-y="-26" width="6" height="8" corner-radius="2"/>
           <fill><paint><solid color="#FFAA6EFF"/></paint></fill>
         </shape>
       </group>
     </shape>
     <mask type="geometry">
-      <shape><rect x="520" y="123" width="350" height="316" corner-radius="18"/></shape>
+      <shape><rect offset-x="520" offset-y="123" width="350" height="316" corner-radius="18"/></shape>
     </mask>
   </group>
   <shape label:name="Vessel edge">
-    <rect x="520" y="123" width="350" height="316" corner-radius="18"/>
+    <rect offset-x="520" offset-y="123" width="350" height="316" corner-radius="18"/>
     <stroke stroke-width="2"><paint><solid color="#527084FF"/></paint></stroke>
   </shape>
   <shape label:name="Fixed ruler ticks">
@@ -103,7 +103,7 @@
     <stroke stroke-width="1"><paint><solid color="#78A9C0FF"/></paint></stroke>
   </shape>
   <shape label:name="Legend water dot">
-    <circle cx="65" cy="497" r="4"/>
+    <circle offset-x="65" offset-y="497" r="4"/>
     <fill><paint><solid color="#8FF5DBFF"/></paint></fill>
   </shape>
   <shape label:name="Legend water">
@@ -111,7 +111,7 @@
     <fill><paint><solid color="#B9CFD9FF"/></paint></fill>
   </shape>
   <shape label:name="Legend buoy dot">
-    <circle cx="360" cy="497" r="4"/>
+    <circle offset-x="360" offset-y="497" r="4"/>
     <fill><paint><solid color="#FFAA6EFF"/></paint></fill>
   </shape>
   <shape label:name="Legend buoy">

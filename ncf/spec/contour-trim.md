@@ -49,7 +49,7 @@ or control points change. Apply the owner's spatial transform after stroking.
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `line`, `polyline`  | Start at the first endpoint or vertex. Follow the authored order.                                                             |
 | `polygon`           | Follow the authored vertices and include the return segment to the first vertex.                                              |
-| `rect`              | Start at (x + used top-left radius, y), traverse the top edge to the right, and continue clockwise through the corner arcs.                                        |
+| `rect`              | Start at (left + used top-left radius, top) of the [sampled box](boxed-geometry.md), traverse the top edge to the right, and continue clockwise through the corner arcs.                                        |
 | `circle`, `ellipse` | Start at the rightmost point and travel clockwise in the local x-right, y-down coordinate system.                             |
 | `path`              | Follow the authored subpaths in command order. Include each closing edge in the drawn length. |
 

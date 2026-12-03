@@ -164,6 +164,21 @@ impl ProjectInputs {
         stamp.is_some() && stamp == previous.files.get(path).and_then(Option::as_ref)
     }
 
+    /// A scoped source edit must account for every path that reads its bytes.
+    #[cfg(all(feature = "host-audio", unix))]
+    pub(crate) fn has_artwork_alias(&self, path: &Path) -> bool {
+        let Some(original) = self.files.get(path).and_then(Option::as_ref) else {
+            return false;
+        };
+        self.files.iter().any(|(candidate, observed)| {
+            candidate != path
+                && Project::is_ncf(candidate)
+                && observed
+                    .as_ref()
+                    .is_some_and(|other| original.identity == other.identity)
+        })
+    }
+
     /// Call immediately before accepting the candidate to detect edits made during preparation.
     pub fn check(&self) -> Result<()> {
         for (path, before) in &self.files {

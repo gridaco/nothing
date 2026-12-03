@@ -18,7 +18,7 @@ shape's geometry preserves animation declared on the shape.
 ```xml
 <scene frame-rate="24">
   <shape translate-x="0">
-    <rect x="0" y="0" width="64" height="48"/>
+    <rect width="64" height="48"/>
     <fill><paint><solid color="#3366FFFF"/></paint></fill>
     <animate attributeName="translate-x" fill="freeze">
       <key frame="0" value="0" ease="hold"/>
@@ -147,6 +147,7 @@ The following properties illustrate the default and specify their base values.
 | `shape`, `group`, `sequence`       | Translation and pivot coordinates default to 0, scale factors to 1, rotation in degrees to 0. [Transform order](spatial.md#local-to-parent) |
 | `opacity` on the same three owners | Scalar in [0, 1] applied once to the composited picture. Base default 1.                                                                    |
 | `rect.width`                       | Nonnegative width in local geometry units. The rectangle supplies its authored width.                                                       |
+| `anchor-u/v`, `offset-x/y` on boxed geometry | Independent scalar tracks on the primitive. Sample size, registration and offset before deriving the corner or center. [Defaults and units](boxed-geometry.md#size-registration-and-offset) |
 | `sequence.gain`                    | Nonnegative linear amplitude multiplier on each channel before the placement is mixed into its parent. Base default 1.                      |
 
 ## Picture, sound, and nesting

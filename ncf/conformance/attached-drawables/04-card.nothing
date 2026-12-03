@@ -34,7 +34,7 @@
       <fill><paint><solid color="#8A93A6FF"/></paint></fill>
     </shape>
     <shape u="0.5" v="1">
-      <rect x="-24" y="-3" width="48" height="6" corner-radius="3"/>
+      <rect offset-x="-24" offset-y="-3" width="48" height="6" corner-radius="3"/>
       <fill><paint><solid color="#5AD1A6FF"/></paint></fill>
     </shape>
   </shape>

@@ -1,6 +1,6 @@
 <scene width="120" height="92" frame-rate="24">
   <shape>
-    <rect x="8" y="8" width="84" height="36"/>
+    <rect offset-x="8" offset-y="8" width="84" height="36"/>
     <fill><paint><solid color="#55E0B8FF"/></paint></fill>
     <mask type="geometry">
       <shape>

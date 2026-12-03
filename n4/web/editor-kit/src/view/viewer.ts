@@ -1,5 +1,5 @@
 // Browser entry for a parent mounting N4 editor surfaces in its own layout.
-import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, MediaDrop, MediaItem, MediaPicture, Picture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
+import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, MediaDrop, MediaItem, MediaPicture, Picture, PlacementDestination, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, ResizeMode, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Hit, type Placement } from '../timeline/index.ts';
@@ -327,7 +327,7 @@ type ViewerEditorCommand = Extract<EditorCommand, {
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'viewportInput' | 'nudgeSelection' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
     'removeKey' | 'setEasing' | 'placeMedia' | 'remove' | 'addMarker' | 'setMarker' |
-    'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit'
+    'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit' | 'setResizeMode'
 }>;
 
 function mayReplacePreview(request: ViewerEditorCommand, state: EditorState) {
@@ -420,6 +420,52 @@ function mountDocument(
   const parent = surface.parentElement;
   if (!parent) throw new Error('The preview canvas needs a parent element to be zoomed and panned in');
   const pane: HTMLElement = parent;
+  const resizeMode = editor && bridge.editor ? document.createElement('select') : undefined;
+  const resizeInterval = resizeMode ? document.createElement('output') : undefined;
+  if (resizeMode && resizeInterval) {
+    resizeInterval.className = 'n4-resize-interval';
+    resizeInterval.setAttribute('aria-live', 'polite');
+    Object.assign(resizeInterval.style, {
+      position: 'absolute', right: '8px', top: '34px', zIndex: '3', pointerEvents: 'none',
+      color: 'CanvasText', backgroundColor: 'Canvas', borderRadius: '4px', padding: '2px 6px',
+    });
+    resizeInterval.hidden = true;
+    resizeMode.dataset.role = 'resize-mode';
+    resizeMode.setAttribute('aria-label', 'Resize tool and time scope');
+    resizeMode.className = 'n4-resize-mode';
+    Object.assign(resizeMode.style, { position: 'absolute', right: '8px', top: '8px', zIndex: '3' });
+    for (const [value, label] of [
+      ['scale', 'Scale'],
+      ['geometryAtPlayhead', 'Resize geometry at playhead'],
+      ['geometryWholeShot', 'Resize geometry for whole shot'],
+    ]) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      resizeMode.append(option);
+    }
+    resizeMode.value = editor?.resizeMode ?? 'scale';
+    for (const type of ['pointerdown', 'wheel'] as const)
+      resizeMode.addEventListener(type, event => event.stopPropagation(), { signal: abort.signal });
+    resizeMode.addEventListener('change', () => {
+      const mode = resizeMode.value as ResizeMode;
+      void runEditor(revision => {
+        if (resizeMode.disabled) {
+          resizeMode.value = editor?.resizeMode ?? 'scale';
+          return;
+        }
+        return { op: 'setResizeMode', revision, mode };
+      }).catch(error => {
+        resizeMode.value = editor?.resizeMode ?? 'scale';
+        options.onError(error);
+      });
+    }, { signal: abort.signal });
+    pane.append(resizeMode, resizeInterval);
+    abort.signal.addEventListener('abort', () => {
+      resizeMode.remove();
+      resizeInterval.remove();
+    }, { once: true });
+  }
   const initialCursor = pane.style.cursor;
   let shownCursor = initialCursor;
   function showCursor(css: string) {
@@ -639,6 +685,14 @@ function mountDocument(
   } = {}) {
     if (publishedEditor?.sessionId === state.sessionId && publishedEditor.hudVersion >= state.hudVersion) return;
     editor = state;
+    if (resizeMode && resizeInterval) {
+      resizeMode.value = state.resizeMode ?? 'scale';
+      resizeMode.disabled = Boolean(state.viewportGesture || state.transform || state.textEdit);
+      const interval = state.transform?.affectedFrames;
+      const label = interval ? `Affected film frames ${interval[0]}–${interval[1] - 1}` : '';
+      resizeInterval.hidden = !interval;
+      if (resizeInterval.value !== label) resizeInterval.value = label;
+    }
     publishedEditor = state;
     acceptViewportState?.(state, installed);
     acceptTextView(state, installed);
@@ -1021,7 +1075,7 @@ function mountDocument(
           options.onRefresh?.(doc, change);
         } else {
           const keepPlayhead = request.op === 'addMarker' || request.op === 'setMarker' ||
-            request.op === 'undo' || request.op === 'redo';
+            request.op === 'undo' || request.op === 'redo' || request.op === 'setResizeMode';
           acceptState(state, { keepPlayhead });
         }
         if ('feedback' in reply.result && reply.result.feedback) options.onEditorFeedback?.(reply.result.feedback);
@@ -1203,6 +1257,10 @@ function mountDocument(
       if (!held.end && (route?.kind === 'marquee' || (route?.marqueeOnDrag && held.travel >= route.dragThreshold)))
         band.show(held.start.client, held.last.client, pane.getBoundingClientRect());
       if (lead.grab && held.end !== 'cancel') {
+        if (lead.grab.kind === 'resizeGeometry' || !lead.grab.matrix) {
+          showCursor(handleCursor(editor?.handle));
+          return;
+        }
         const guess = gestureMatrix(lead.grab, held.last.point, held.last.shift, held.last.alt);
         const back = lead.estimate && inverse(lead.estimate);
         const preview = lead.base ? (back ? after(after(guess, back), lead.base) : lead.base) : guess;

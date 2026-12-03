@@ -58,6 +58,8 @@ host-test: host-native host-deps
 # Exercise editing and HUD rendering in a visible Electron window.
 electron-editor-test: host-build
     @pnpm exec electron hosts/electron/test/electron-ncf.cjs
+    @pnpm exec electron hosts/electron/test/electron-boxed-resize.cjs
+    @pnpm exec electron hosts/electron/test/electron-keyed-move.cjs
     @pnpm exec electron hosts/electron/test/electron-hud-continuity.cjs
     @pnpm exec electron hosts/electron/test/electron-keys.cjs
     @pnpm exec electron hosts/electron/test/electron-text-edit.cjs

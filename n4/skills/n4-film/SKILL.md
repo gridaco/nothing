@@ -14,7 +14,7 @@ Expand `main.nothing` to add the first shot. This rectangle fades in over its fi
 ```xml
 <scene width="1920" height="1080" frame-rate="24" background="#121821FF">
   <shape opacity="0">
-    <rect x="120" y="96" width="560" height="240"/>
+    <rect offset-x="120" offset-y="96" width="560" height="240"/>
     <fill><paint><solid color="#64B5F6FF"/></paint></fill>
     <animate attributeName="opacity" fill="freeze">
       <key frame="0" value="0" ease="linear"/>

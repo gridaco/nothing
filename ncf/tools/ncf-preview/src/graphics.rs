@@ -60,6 +60,18 @@ fn nonnegative(ctx: &Context, node: Node, name: &str) -> Result<f64> {
     }
 }
 
+fn registration(ctx: &Context, node: Node, default: f64) -> Result<(Point, Point)> {
+    let anchor = (
+        ctx.scalar(node, "anchor-u", default)?,
+        ctx.scalar(node, "anchor-v", default)?,
+    );
+    let offset = (
+        ctx.scalar(node, "offset-x", 0.0)?,
+        ctx.scalar(node, "offset-y", 0.0)?,
+    );
+    Ok((anchor, offset))
+}
+
 fn value(ctx: &Context, node: Node, name: &str, default: &str) -> Result<String> {
     ctx.string(node, name, node.attribute(name).unwrap_or(default))
 }
@@ -290,10 +302,11 @@ impl Contour {
         }
     }
     fn rectangle(ctx: &Context, node: Node) -> Result<Self> {
-        let x = ctx.scalar(node, "x", 0.0)?;
-        let y = ctx.scalar(node, "y", 0.0)?;
         let width = nonnegative(ctx, node, "width")?;
         let height = nonnegative(ctx, node, "height")?;
+        let ((u, v), (gx, gy)) = registration(ctx, node, 0.0)?;
+        let x = (-u).mul_add(width, gx);
+        let y = (-v).mul_add(height, gy);
         let uniform = ctx.scalar(node, "corner-radius", 0.0)?;
         let radii = [
             ctx.scalar(node, "corner-top-left-radius", uniform)?,
@@ -303,7 +316,31 @@ impl Contour {
         ];
         let boundary = RoundedRect::new(x, y, width, height, radii)
             .map_or(Boundary::Rect(x, y, width, height), Boundary::RoundedRect);
-        Ok(Self::simple(boundary))
+        Self::registered(ctx, node, boundary)
+    }
+    fn oval(ctx: &Context, node: Node, rx: f64, ry: f64) -> Result<Self> {
+        let ((u, v), (gx, gy)) = registration(ctx, node, 0.5)?;
+        // Measure from the center anchor. When the diameter exceeds f64's
+        // range, apply the factor of two to the fraction to preserve the center.
+        let center = |anchor: f64, offset: f64, radius: f64| {
+            let shift = 0.5 - anchor;
+            let diameter = 2.0 * radius;
+            if diameter.is_finite() {
+                shift.mul_add(diameter, offset)
+            } else {
+                (2.0 * shift).mul_add(radius, offset)
+            }
+        };
+        let boundary = Boundary::Oval(center(u, gx, rx), center(v, gy, ry), rx, ry);
+        Self::registered(ctx, node, boundary)
+    }
+    fn registered(ctx: &Context, node: Node, boundary: Boundary) -> Result<Self> {
+        let (l, t, r, b) = boundary.bbox();
+        if [l, t, r, b].into_iter().all(f64::is_finite) {
+            Ok(Self::simple(boundary))
+        } else {
+            Err(ctx.error(node, "registered box is not finite"))
+        }
     }
     fn simple(boundary: Boundary) -> Self {
         let mut result = match boundary {
@@ -369,24 +406,13 @@ fn contour(ctx: &mut Context, node: Node) -> Result<Contour> {
 fn sampled_contour(ctx: &mut Context, node: Node) -> Result<Contour> {
     let n = |name| ctx.required(node, name);
     let nn = |name| nonnegative(ctx, node, name);
-    let coordinate = |name| ctx.scalar(node, name, 0.0);
     match node.tag_name().name() {
         "rect" => Contour::rectangle(ctx, node),
         "circle" => {
             let r = nn("r")?;
-            Ok(Contour::simple(Boundary::Oval(
-                coordinate("cx")?,
-                coordinate("cy")?,
-                r,
-                r,
-            )))
+            Contour::oval(ctx, node, r, r)
         }
-        "ellipse" => Ok(Contour::simple(Boundary::Oval(
-            coordinate("cx")?,
-            coordinate("cy")?,
-            nn("rx")?,
-            nn("ry")?,
-        ))),
+        "ellipse" => Contour::oval(ctx, node, nn("rx")?, nn("ry")?),
         "line" => Ok(Contour::polygon(
             vec![(n("x1")?, n("y1")?), (n("x2")?, n("y2")?)],
             false,

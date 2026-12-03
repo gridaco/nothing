@@ -1,11 +1,11 @@
 <scene width="64" height="32" frame-rate="24" camera="lens">
   <camera id="lens" zoom="2"/>
   <shape>
-    <rect x="16" y="8" width="16" height="16"/>
+    <rect offset-x="16" offset-y="8" width="16" height="16"/>
     <fill><paint><solid color="#FFFFFF80"/></paint></fill>
   </shape>
   <shape>
-    <rect x="16" y="8" width="32" height="16"/>
+    <rect offset-x="16" offset-y="8" width="32" height="16"/>
     <backdrop-filter><blur sigma="2"/></backdrop-filter>
   </shape>
 </scene>

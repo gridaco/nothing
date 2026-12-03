@@ -1,6 +1,6 @@
 # Attached drawables
 
-A drawable written inside a shape is attached to that shape's geometry. One locator names the point of the geometry where the drawable's origin sits. Keying the geometry moves everything attached to it. Keying a locator moves one drawable over it. Everything else in the scene keeps its explicit coordinates.
+A drawable written inside a shape is attached to that shape's geometry. One locator names the point of the geometry where the drawable's origin sits. Keying the geometry updates each locator against the sampled host. An unlocated child retains its frame at the host’s local origin. Keying a locator moves one drawable over it. Everything else in the scene keeps its explicit coordinates.
 [Spatial composition](spatial.md) · [Cases](../conformance/attached-drawables/) · [Guide entry](../llms.txt) · [Precedents](../rfcs/attached-drawables/precedents.md)
 
 The chapter adds no ids and no references. It adds one nesting rule, five attributes and one rule about paint order. Relations between siblings, sizes taken from a host and container layout are [outside it](#outside-this-chapter).
@@ -46,8 +46,8 @@ A host's geometry is its own. What is attached to a shape never changes that sha
 
 | Geometry | Bounds | Contour | Vertices |
 | --- | --- | --- | --- |
-| `rect` | From (`x`, `y`) to (`x` + `width`, `y` + `height`). Corner radii do not change them. | The [contour a stroke trims](contour-trim.md#directed-contour-and-distance): from the end of the top-left corner, clockwise | None |
-| `circle`, `ellipse` | The center plus and minus the radii | From the rightmost point, clockwise | None |
+| `rect` | The [registered box](boxed-geometry.md#size-registration-and-offset) before corner rounding. | The [contour a stroke trims](contour-trim.md#directed-contour-and-distance): from the end of the top-left corner, clockwise | None |
+| `circle`, `ellipse` | The registered center plus and minus the radii | From the rightmost point, clockwise | None |
 | `line` | Of its two endpoints | From the first endpoint to the second | The endpoints, 0 and 1 |
 | `polyline` | Of its points | Through the points in authored order | The points, from 0 |
 | `polygon` | Of its points | The same, with the return to the first point | The points, from 0 |

@@ -15,9 +15,9 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `scene`, `plane`, `group`, `sequence`, `shape` | `group` |  | Ordered drawables with a shared spatial transform and the enclosing clock. |
 | `shape` | `text` |  | Glyph geometry from editable horizontal text. |
 | `text`, `span` | `span` |  | An authored text range with optional local styling and held copy. |
-| `shape` | `rect` |  | Rectangle from its top-left corner and dimensions. |
-| `shape` | `circle` |  | Circle from center and radius. |
-| `shape` | `ellipse` |  | Ellipse from center and two radii. |
+| `shape` | `rect` |  | Rectangle with a local box sized by width and height. |
+| `shape` | `circle` |  | Circle with a local box sized by its diameter. |
+| `shape` | `ellipse` |  | Ellipse with a local box sized by its horizontal and vertical diameters. |
 | `shape` | `line` |  | Straight segment between two endpoints. |
 | `shape` | `polyline` |  | Open chain of line segments. |
 | `shape` | `polygon` |  | Closed chain of line segments. |
@@ -83,11 +83,12 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `text` | `inline-size` |  | Positive available width for line wrapping in local units. |
 | `text` | `line-height` |  | Positive baseline step in local units. |
 | `trim` | `start`, `end` |  | Required positions in total drawn local path lengths. Open and compound paths use [0, 1]. A single closed contour accepts unwrapped laps. |
-| `rect` | `x`, `y` |  | Top-left coordinates, default zero per axis. |
+| `rect`, `circle`, `ellipse` | `anchor-u`, `anchor-v` |  | Independently animatable signed finite fractions of the geometry's unpainted width and height. Each axis defaults to 0 on rect and 0.5 on circle and ellipse. Fractions outside [0, 1] extrapolate. |
+| `rect`, `circle`, `ellipse` | `offset-x`, `offset-y` |  | Independently animatable signed finite coordinates of the selected anchor in drawable-local units. Each axis defaults to zero. |
 | `rect` | `width`, `height` |  | Rectangle dimensions in local units. |
 | `rect` | `corner-radius` |  | Shared nonnegative circular radius in local units, default zero. |
 | `rect` | `corner-top-left-radius`, `corner-top-right-radius`, `corner-bottom-right-radius`, `corner-bottom-left-radius` |  | Nonnegative radius of this local corner. Defaults to the sampled shared radius. |
-| `circle`, `ellipse`, `gradient` | `cx`, `cy` |  | Center coordinates. |
+| `gradient` | `cx`, `cy` |  | Gradient center coordinates. |
 | `circle`, `gradient` | `r` |  | Circle or radial gradient radius. |
 | `ellipse`, `gradient` | `rx`, `ry` |  | Ellipse or diamond gradient radii. |
 | `line`, `gradient` | `x1`, `y1`, `x2`, `y2` |  | Endpoints of a line or linear gradient. |

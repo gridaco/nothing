@@ -16,9 +16,9 @@ const SCENE: &str = r##"<?xml version='1.0'?>
 <scene xmlns:host='urn:n4:fixture' width='48' height='40' frame-rate='16'>
   <!-- Keep this comment and the spelling of every unrelated attribute. -->
   <shape host:label='Panel &amp; matte'>
-    <rect x='0' y='0' width='16.00' height='12' />
+    <rect offset-x='0' offset-y='0' width='16.00' height='12' />
     <fill><paint><solid color='#FF0000FF'/></paint></fill>
-    <mask type='geometry'><shape><rect x='2' y='2' width='18' height='8'/></shape></mask>
+    <mask type='geometry'><shape><rect offset-x='2' offset-y='2' width='18' height='8'/></shape></mask>
   </shape>
   <shape host:label='Caption'>
     <text x='4' y='22' font-family='NCF Arithmetic' font-size='10' inline-size='17' line-height='10'>AA AA</text>
@@ -26,7 +26,7 @@ const SCENE: &str = r##"<?xml version='1.0'?>
   </shape>
   <sequence begin='2f' dur='0.125s' source-start='0s'>
     <sequence begin='1/16s' dur='1f' source-start='0s'>
-      <shape><rect x='30' y='4' width='12' height='8'/><fill><paint><solid color='#00FF00FF'/></paint></fill></shape>
+      <shape><rect offset-x='30' offset-y='4' width='12' height='8'/><fill><paint><solid color='#00FF00FF'/></paint></fill></shape>
     </sequence>
   </sequence>
 </scene>
@@ -45,6 +45,72 @@ fn fixture(root: &Path) -> Result<()> {
         root.join("ncf-fonts.json"),
         r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf","face-index":0}]"#,
     )?;
+    Ok(())
+}
+
+#[test]
+fn a_geometry_resize_does_not_offer_shot_scope_for_linked_or_placed_artwork() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    fs::write(
+        root.join("card.nothing"),
+        r##"<scene width="160" height="96" frame-rate="24">
+          <shape translate-x="24" translate-y="24"><rect width="72" height="32"/>
+            <fill><paint><solid color="#FF0000FF"/></paint></fill>
+          </shape>
+        </scene>"##,
+    )?;
+    for (file, source) in [
+        ("wrapper.nothing", "nest.nothing"),
+        ("nest.nothing", "card.nothing"),
+    ] {
+        fs::write(
+            root.join(file),
+            format!(
+                r#"<scene width="160" height="96" frame-rate="24">
+                  <sequence href="./{source}" begin="0f" dur="12f" source-start="0s"/>
+                </scene>"#
+            ),
+        )?;
+    }
+
+    use n4_engine::editor::{EditorCommand, EditorSession, Saving};
+    let wanted = json!({"kind":"layer","occurrence":"V1:card.nothing@0","layers":[0]});
+    let run = |session: &mut EditorSession, command: Value| -> Result<Value> {
+        let command: EditorCommand = serde_json::from_value(command)?;
+        session
+            .dispatch(command)
+            .map_err(|error| anyhow::anyhow!("{}: {}", error.code, error.message))
+    };
+    for second in [None, Some("card.nothing"), Some("wrapper.nothing")] {
+        let index = "composition fps 24/1 size 160x96\n[0,12) V1 card.nothing\n";
+        let trial = second.map_or_else(
+            || index.to_owned(),
+            |name| format!("{index}[12,24) V1 {name}\n"),
+        );
+        let path = root.join("composition.timeline");
+        fs::write(&path, trial)?;
+        let mut session = EditorSession::open_saving(&path, Saving::Manual)?;
+        run(
+            &mut session,
+            json!({"op":"select","revision":0,"target":wanted}),
+        )?;
+        for mode in ["geometryAtPlayhead", "geometryWholeShot"] {
+            run(
+                &mut session,
+                json!({"op":"setResizeMode","revision":0,"mode":mode}),
+            )?;
+            let hit = run(
+                &mut session,
+                json!({"op":"handleAt","revision":0,"frame":6,"point":[96,40]}),
+            )?;
+            assert_eq!(
+                hit["handle"]["kind"] == "resizeGeometry",
+                second.is_none(),
+                "{second:?} {mode}: {hit}"
+            );
+        }
+    }
     Ok(())
 }
 
@@ -454,7 +520,7 @@ fn graphite_preserves_ncf_pixels_across_blends_masks_and_motion() -> Result<()> 
         &scene,
         r##"<scene width="48" height="40" frame-rate="16">
   <shape>
-    <rect x="2" y="2" width="44" height="10"/>
+    <rect offset-x="2" offset-y="2" width="44" height="10"/>
     <fill>
       <paint><gradient type="linear" gradientUnits="userSpaceOnUse" x1="8" y1="0" x2="40" y2="0">
         <stop offset="0" stop-color="#40C080FF"/>
@@ -465,23 +531,23 @@ fn graphite_preserves_ncf_pixels_across_blends_masks_and_motion() -> Result<()> 
     </fill>
   </shape>
   <shape>
-    <rect x="2" y="16" width="12" height="12"/>
+    <rect offset-x="2" offset-y="16" width="12" height="12"/>
     <fill><paint><solid color="#FF0000FF"/></paint></fill>
     <mask type="alpha"><shape>
-      <rect x="4" y="18" width="6" height="8"/>
+      <rect offset-x="4" offset-y="18" width="6" height="8"/>
       <fill><paint><solid color="#00000080"/></paint></fill>
     </shape></mask>
   </shape>
   <shape>
-    <rect x="17" y="16" width="12" height="12"/>
+    <rect offset-x="17" offset-y="16" width="12" height="12"/>
     <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
     <mask type="luminance"><shape>
-      <rect x="19" y="18" width="6" height="8"/>
+      <rect offset-x="19" offset-y="18" width="6" height="8"/>
       <fill><paint><solid color="#00FF0080"/></paint></fill>
     </shape></mask>
   </shape>
   <shape translate-x="0">
-    <rect x="32" y="18" width="5" height="8"/>
+    <rect offset-x="32" offset-y="18" width="5" height="8"/>
     <fill><paint><solid color="#0000FFFF"/></paint></fill>
     <animate attributeName="translate-x" fill="freeze">
       <key frame="0" value="0" ease="linear"/><key frame="2" value="8"/>
@@ -489,7 +555,7 @@ fn graphite_preserves_ncf_pixels_across_blends_masks_and_motion() -> Result<()> 
   </shape>
   <sequence href="cut.gif" begin="0f" dur="3f" source-start="0s" translate-x="2" translate-y="34"/>
   <shape>
-    <rect x="8" y="34" width="2" height="1"/>
+    <rect offset-x="8" offset-y="34" width="2" height="1"/>
     <fill><paint><image href="swatch.png"/></paint></fill>
   </shape>
 </scene>"##,
@@ -601,7 +667,7 @@ fn still_ncf_texture_is_reused_across_distinct_frames_and_placements() -> Result
     let root = dir.path();
     fs::write(
         root.join("still.nothing"),
-        r##"<scene width="48" height="40"><shape><rect x="4" y="4" width="12" height="8"/>
+        r##"<scene width="48" height="40"><shape><rect offset-x="4" offset-y="4" width="12" height="8"/>
            <fill><paint><solid color="#FF0000FF"/></paint></fill></shape></scene>"##,
     )?;
     let index = root.join("composition.timeline");
@@ -697,8 +763,8 @@ fn a_moving_backdrop_reads_the_current_frame_and_reuses_the_static_prefix() -> R
     // Place a still patch before the moving stripe to exercise prefix reuse
     // and keep the stripe behind the backdrop reader at both instants.
     let motion = BACKDROP_PANEL.replacen(
-        "<rect x=\"20\" width=\"4\" height=\"32\"/>",
-        r#"<rect x="20" width="4" height="32"/>
+        "<rect offset-x=\"20\" width=\"4\" height=\"32\"/>",
+        r#"<rect offset-x="20" width="4" height="32"/>
         <animate attributeName="translate-x" fill="freeze">
           <key frame="0" value="0" ease="linear"/><key frame="2" value="12"/>
         </animate>"#,
@@ -706,7 +772,7 @@ fn a_moving_backdrop_reads_the_current_frame_and_reuses_the_static_prefix() -> R
     );
     let motion = motion.replacen(
         "<shape>",
-        r##"<shape><rect x="2" y="27" width="4" height="3"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+        r##"<shape><rect offset-x="2" offset-y="27" width="4" height="3"/><fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
         <shape>"##,
         1,
     );
@@ -934,29 +1000,29 @@ fn backdrop_uses_group_isolation_and_replaces_through_mask_and_opacity_once() ->
     <fill><paint><solid color="#FFFFFF80"/></paint></fill>
   </shape>
   <shape>
-    <rect y="4" width="12" height="24"/>
+    <rect offset-y="4" width="12" height="24"/>
     <backdrop-filter><blur sigma="2"/></backdrop-filter>
   </shape>
   <group opacity="0.5">
     <backdrop-filter><blur sigma="2"/></backdrop-filter>
     <mask type="alpha"><shape>
-      <rect x="16" y="4" width="12" height="24"/>
+      <rect offset-x="16" offset-y="4" width="12" height="24"/>
       <fill><paint><solid color="#FFFFFF80"/></paint></fill>
     </shape></mask>
   </group>
   <group blend-mode="normal">
     <shape>
-      <rect x="32" y="4" width="12" height="24"/>
+      <rect offset-x="32" offset-y="4" width="12" height="24"/>
       <backdrop-filter><blur sigma="2"/></backdrop-filter>
     </shape>
   </group>
   <group opacity="0.5">
     <mask type="alpha"><shape>
-      <rect x="48" y="4" width="12" height="24"/>
+      <rect offset-x="48" offset-y="4" width="12" height="24"/>
       <fill><paint><solid color="#FFFFFF80"/></paint></fill>
     </shape></mask>
     <shape>
-      <rect x="48" y="4" width="12" height="24"/>
+      <rect offset-x="48" offset-y="4" width="12" height="24"/>
       <backdrop-filter><blur sigma="2"/></backdrop-filter>
     </shape>
   </group>
@@ -1184,9 +1250,9 @@ fn ncf_canvas_gesture_is_tentative_then_writes_shared_artwork_once() -> Result<(
   <!-- This group has another origin and the selected shape has a mask. -->
   <group translate-x='3'>
     <shape host:label='Badge' translate-x='0.00'>
-      <rect x='35' y='30' width='16' height='14'/>
+      <rect offset-x='35' offset-y='30' width='16' height='14'/>
       <fill><paint><solid color='#FF0000FF'/></paint></fill>
-      <mask type='geometry'><shape><rect x='35' y='31' width='12' height='12'/></shape></mask>
+      <mask type='geometry'><shape><rect offset-x='35' offset-y='31' width='12' height='12'/></shape></mask>
     </shape>
   </group>
 </scene>
@@ -1278,9 +1344,9 @@ fn ncf_overlap_marquee_and_transform_controls_use_sampled_geometry() -> Result<(
     fs::write(
         &scene,
         r##"<scene width='128' height='112' frame-rate='24'>
-  <shape><rect x='30' y='24' width='58' height='52'/><fill><paint><solid color='#008000FF'/></paint></fill></shape>
-  <shape><rect x='40' y='32' width='40' height='30'/><fill><paint><solid color='#FF0000FF'/></paint></fill>
-    <mask type='geometry'><shape><rect x='40' y='32' width='20' height='30'/></shape></mask>
+  <shape><rect offset-x='30' offset-y='24' width='58' height='52'/><fill><paint><solid color='#008000FF'/></paint></fill></shape>
+  <shape><rect offset-x='40' offset-y='32' width='40' height='30'/><fill><paint><solid color='#FF0000FF'/></paint></fill>
+    <mask type='geometry'><shape><rect offset-x='40' offset-y='32' width='20' height='30'/></shape></mask>
   </shape>
 </scene>"##,
     )?;
@@ -1343,7 +1409,7 @@ fn live_ncf_resize_reuses_untouched_prefix_and_matches_commit() -> Result<()> {
   <shape><rect width="160" height="120"/><fill><paint><solid color="#00FF00FF"/></paint></fill>
     <animate attributeName="opacity" fill="freeze"><key frame="0" value="0.5" ease="hold"/><key frame="1" value="1"/></animate>
   </shape>
-  <shape host:label="resize"><rect x="40" y="28" width="50" height="38"/>
+  <shape host:label="resize"><rect offset-x="40" offset-y="28" width="50" height="38"/>
     <fill><paint><solid color="#FF0000FF"/></paint></fill>
   </shape>
 </scene>"##;

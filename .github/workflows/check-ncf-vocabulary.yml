@@ -27,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 ncf/tools/vocabulary.py --check
+      - run: python3 -B -m unittest discover -s ncf/migrations
       - run: python3 ncf/conformance/check_composition.py
       - name: Set up shared fixtures
         run: |

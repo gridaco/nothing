@@ -1,6 +1,6 @@
 <scene width="640" height="360" frame-rate="24" background="#0B1220FF">
   <shape>
-    <circle cx="320" cy="180" r="120"/>
+    <circle offset-x="320" offset-y="180" r="120"/>
     <stroke stroke-width="1"><paint><solid color="#8A93A6FF"/></paint></stroke>
     <group>
       <shape along="0.75">
@@ -18,7 +18,7 @@
     </group>
   </shape>
   <shape u="1" v="1" translate-x="-24" translate-y="-24">
-    <rect x="-4" y="-4" width="8" height="8"/>
+    <rect offset-x="-4" offset-y="-4" width="8" height="8"/>
     <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
   </shape>
 </scene>

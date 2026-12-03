@@ -1,6 +1,6 @@
 # Authoring .nothing Level 1
 
-> Level 1 review draft of the n0 scene format. Use this guide to write a scene, predict what it does at a particular time, or patch a property in an existing file. The canonical specimen uses this vocabulary.
+> Level 1 review draft of the n0 scene format. Use this guide to write a scene, predict what it does at a particular time, or patch a property in an existing file. The canonical specimen uses this vocabulary. [Boxed geometry](spec/boxed-geometry.md)
 
 ## Start with the owner
 
@@ -16,8 +16,8 @@ A shape owns one geometry, an optional fill, and any number of strokes. A still 
 
 ```xml
 <scene width="64" height="48">
-  <shape>
-    <rect x="8" y="8" width="48" height="32"/>
+  <shape translate-x="8" translate-y="8">
+    <rect width="48" height="32"/>
     <fill><paint><solid color="#3366FFFF"/></paint></fill>
   </shape>
 </scene>
@@ -54,11 +54,11 @@ Give a timed scene a frame rate. Place an animation directly on the element that
 
 ```xml
 <scene width="64" height="64" frame-rate="24">
-  <shape>
-    <circle cx="32" cy="32" r="24"/>
+  <shape translate-x="32" translate-y="32">
+    <circle r="24"/>
     <fill>
       <paint>
-        <gradient type="linear" x1="8" y1="32" x2="56" y2="32" gradientUnits="userSpaceOnUse">
+        <gradient type="linear" x1="-24" y1="0" x2="24" y2="0" gradientUnits="userSpaceOnUse">
           <stop offset="0" stop-color="#083344FF"/>
           <stop offset="0.4" stop-color="#0891B2FF">
             <animate attributeName="offset" fill="freeze">
@@ -78,7 +78,9 @@ The middle stop is at 0.525 at frame 6. Drag it to 70% at the existing frame-12 
 
 ## Choose geometry
 
-- Coordinates increase rightward and downward. Use `rect` with `x y width height`, `circle` with `cx cy r`, `ellipse` with `cx cy rx ry`, or `line` with `x1 y1 x2 y2`. A `polyline` or `polygon` takes coordinate pairs in `points`.
+- Coordinates increase rightward and downward. Size a `rect` with `width` and `height`, a `circle` with `r`, or an `ellipse` with `rx` and `ry`.
+- On these three geometries, `anchor-u` and `anchor-v` select a point as fractions of the geometry's own width and height. A rectangle defaults to its top left (0, 0). Circles and ellipses default to their center (0.5, 0.5). Any finite fraction is valid, including values outside [0, 1]. The selected point lands at (`offset-x`, `offset-y`) in the drawable's local coordinates. Each offset is a signed finite length and defaults to zero. For example, `<rect width="40" height="16" anchor-u="1" offset-x="-8"/>` keeps the right edge eight units left of the origin as the width changes. Key any of the four fields directly on the geometry. To move the whole drawable, translate its `shape`. To place a child at the host's right midpoint, put `u="1" v="0.5"` on the child drawable. [Boxed geometry](spec/boxed-geometry.md) · [Expected samples](conformance/boxed-geometry/)
+- A `line` takes endpoints in `x1 y1 x2 y2`. A `polyline` or `polygon` takes coordinate pairs in `points`.
 - For a `path`, put the raw SVG 2 command string in `d`. Use uppercase or lowercase `M L H V C S Q T A Z`, repeated argument groups, or compact separators as in SVG. For example, `<path d="M8 8h24v24H8z"/>` makes a closed square. Put `fill-rule="evenodd"` on the path for alternating holes. The default is `nonzero`. Closed paths use the same interior in geometry masks and boolean operands. An empty value gives empty geometry. A malformed value produces a diagnostic for the whole attribute. [Path contract](spec/graphics.md#path-data) · [Runnable example](examples/path-syntax.nothing)
 - Round a rectangle with `corner-radius="12"`. Override any corner with `corner-top-left-radius`, `corner-top-right-radius`, `corner-bottom-right-radius`, or `corner-bottom-left-radius`. An explicit zero keeps that corner square. Key a corner directly on the rectangle. If adjacent corners overlap, all four used radii shrink proportionally while the source values stay editable. [Rectangle corners](spec/graphics.md#rectangle-corners)
 - A `boolean` can occupy the geometry slot. Nest two or more operand shapes directly inside it. Use simple closed contours or live `text` inside its operand shape. Letter counters stay open and overlapping glyphs form one region. [Editable word cutout](conformance/cutout.nothing) In `subtraction`, all later operands cut the first shape. Reordering the cutters preserves the region. In `union`, `intersection`, and `exclusion` (odd coverage), all operands can trade places with the same result. The enclosing shape paints the result. A text operand or geometry mask uses glyph outlines, including their holes, independently of its paints. Each operand stays editable.
@@ -137,7 +139,7 @@ Resolve a reference from its declaring file. A movie starts at its native displa
 
 ## Draft scope
 
-For the first SVG interchange case, give both scenes the same fixed viewport and keep the rectangle's four geometry values. An opaque SVG `#RRGGBB` color acquires the alpha byte `FF` in NCF. [Rectangle exchange pair](conformance/rectangle.md)
+For the first SVG interchange case, give both scenes the same fixed viewport. With the default top-left anchor, map the SVG rectangle's `x` and `y` to NCF `offset-x` and `offset-y` on the rectangle and keep its `width` and `height`. An opaque SVG `#RRGGBB` color acquires the alpha byte `FF` in NCF. [Rectangle exchange pair](conformance/rectangle.md)
 
 Plain groups pass through. Set blend-mode="normal" on a group to isolate its children, or blend-mode="multiply" to multiply its assembled result. A nonempty source filter always assembles its source on transparency, including at zero sigma. For a blur or an alpha-based shadow, put `blur`, `drop-shadow`, or `inner-shadow` children inside one `filter` on the shape, group or sequence. They run top to bottom and may repeat. To shadow a rectangle independently of its paint, put `box-shadow` directly under its shape. Use `sigma` for Gaussian softness, `dx` and `dy` for offset, and `spread` for box shadows. Use `inset="true"` on a box shadow to shade the interior above the fill. Use `inner-shadow` in a filter to shade the input alpha and preserve transparent holes. For frosted glass, put `<backdrop-filter><blur sigma="4"/></backdrop-filter>` on the panel shape. Its geometry bounds the effect even without fill. Give a group or sequence an explicit mask to bound its backdrop blur. [Image effects](spec/filters.md)
 

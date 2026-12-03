@@ -1,6 +1,7 @@
 # Local N4 files
 .DS_Store
-*.n4.lock
+*.timeline.lock
+*.nothing.lock
 /.local/
 /fixtures/**/*.generated.*
 /examples/**/generated/

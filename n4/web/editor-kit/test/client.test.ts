@@ -192,6 +192,45 @@ test('occurrence evidence must address a unique current row within its half-open
   });
 });
 
+test('scoped transform replies carry typed modes and nonempty in-film intervals', async t => {
+  await fake(`
+    doc.editable = process.argv[2] === '--editor';
+    doc.snapshot.duration = 24;
+    if (op === 'inspect') send(doc);
+    if (op === 'editor') {
+      const layer = {occurrence:'V1:card@0',layers:[0]};
+      const kind = command.pointer === 0 ? 'resizeGeometry' :
+        command.pointer === 7 ? ['resizeGeometry'] : 'move';
+      const affectedFrames = [[0,24],[12,13],[12,12],[13,12],[-1,12],[12,25],[0,0.5]][command.pointer] ?? [12,13];
+      const transform = {gesture:3,sequence:1,layer,kind,edge:[0,0],
+        matrix:command.pointer === 0 ? undefined : [[1,0,0],[0,1,0]],
+        from:[0,0],center:[0,0],anchor:[0,0],held:[0,0],affectedFrames};
+      const state = {sessionId:doc.sessionId,revision:0,hudVersion:3,frame:12,scope:'root',
+        selection:null,selections:[],selectionSource:null,hud:null,marquee:null,hover:null,
+        tracks:[],dirty:false,conflict:false,placementMove:null,transform,handle:null,
+        resizeMode:command.pointer === 8 ? ['geometryAtPlayhead'] : 'geometryAtPlayhead',canUndo:false,canRedo:false};
+      send({result:{state,change:null}});
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await openEditor(t, path);
+    try {
+      const sample = (pointer: number) => session.editor({op:'viewportInput', phase:'move',
+        revision:0, frame:12, pointer, point:[12,24], travel:24});
+      const projected = await sample(0);
+      assert.ok('result' in projected);
+      assert.equal(projected.result.state.transform?.kind, 'resizeGeometry');
+      assert.equal(projected.result.state.transform?.matrix, undefined);
+      assert.deepEqual(projected.result.state.transform?.affectedFrames, [0,24]);
+      const keyed = await sample(1);
+      assert.ok('result' in keyed);
+      assert.deepEqual(keyed.result.state.transform?.affectedFrames, [12,13]);
+      for (const pointer of [2,3,4,5,6,7,8])
+        await assert.rejects(sample(pointer), /editor result for viewportInput/);
+    } finally { await session.close(); }
+  });
+});
+
 test('editable host validates viewport gestures, interaction feedback, transitions and HUD bounds', async t => {
   await fake(`
     doc.editable = process.argv[2] === '--editor';

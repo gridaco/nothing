@@ -1,4 +1,5 @@
 //! The state and commands of one open, editable project.
+mod boxed_resize;
 mod geometry;
 mod handles;
 mod history;
@@ -14,6 +15,7 @@ mod text_edit;
 pub mod transform;
 mod viewport;
 
+pub use boxed_resize::ResizeMode;
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 pub use handles::{Handle, HandleKind, TransformPropertyValues, TransformState};
 pub use media::{Drop, LandedRow, Landing, MediaItem, MediaKind, MediaPicture};
@@ -74,6 +76,10 @@ pub enum Target {
 #[serde(tag = "op", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum EditorCommand {
     GetState,
+    SetResizeMode {
+        revision: u64,
+        mode: ResizeMode,
+    },
     Inspect,
     Seek {
         frame: u32,
@@ -480,6 +486,7 @@ pub struct EditorState {
     pub placement_move: Option<PlacementMoveState>,
     /// A move, a turn or a scale of a layer in progress.
     pub transform: Option<TransformState>,
+    pub resize_mode: ResizeMode,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text_edit: Option<TextEditState>,
     /// What the pointer would hold of the selected layer where it last hovered.
@@ -853,6 +860,7 @@ pub struct EditorSession {
     viewport_gesture: Option<viewport::Gesture>,
     viewport_tap: Option<viewport::Tap>,
     transform: Option<handles::Gesture>,
+    resize_mode: ResizeMode,
     text_edit: Option<text_edit::TextEdit>,
     handle: Option<Handle>,
     hover: Option<(u32, LayerRef)>,
@@ -906,6 +914,7 @@ impl EditorSession {
             viewport_gesture: None,
             viewport_tap: None,
             transform: None,
+            resize_mode: ResizeMode::Scale,
             text_edit: None,
             handle: None,
             hover: None,
@@ -949,6 +958,7 @@ impl EditorSession {
             hud,
             placement_move: self.placement_move.as_ref().map(|m| m.state.clone()),
             transform: self.transform.as_ref().map(handles::Gesture::state),
+            resize_mode: self.resize_mode,
             text_edit: self.text_edit.as_ref().map(text_edit::TextEdit::state),
             handle: self.handle.clone(),
             tracks: self.tracks(&self.scope),
@@ -2822,6 +2832,15 @@ impl EditorSession {
             EditorCommand::CancelPlacementMove { revision } => {
                 self.check_revision(revision)?;
                 finish_edit(self.cancel_placement_move()?)
+            }
+            EditorCommand::SetResizeMode { revision, mode } => {
+                self.check_revision(revision)?;
+                if self.resize_mode != mode {
+                    self.reset_viewport_input();
+                    self.resize_mode = mode;
+                    self.hud_version += 1;
+                }
+                encode(self.state())
             }
             EditorCommand::HandleAt {
                 revision,

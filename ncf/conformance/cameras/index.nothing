@@ -16,11 +16,11 @@
     <key frame="48" value="beyond"/>
   </animate>
   <shape>
-    <rect x="30" y="20" width="4" height="4"/>
+    <rect offset-x="30" offset-y="20" width="4" height="4"/>
     <fill><paint><solid color="#E93434FF"/></paint></fill>
   </shape>
   <shape>
-    <rect x="108" y="38" width="4" height="4"/>
+    <rect offset-x="108" offset-y="38" width="4" height="4"/>
     <fill><paint><solid color="#45CF80FF"/></paint></fill>
   </shape>
   <sequence href="child.nothing" begin="0f" dur="49f" source-start="0s"

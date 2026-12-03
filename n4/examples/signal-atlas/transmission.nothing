@@ -1,6 +1,6 @@
 <scene width="960" height="540" frame-rate="24" xmlns:label="urn:n4:example-label">
   <shape opacity="0.4" label:name="Status light">
-    <rect x="40" y="33" width="12" height="12" corner-radius="6"/>
+    <rect offset-x="40" offset-y="33" width="12" height="12" corner-radius="6"/>
     <fill><paint><solid color="#F1713DFF"/></paint></fill>
     <animate attributeName="opacity" fill="freeze">
       <key frame="0" value="0.4" ease="linear"/>

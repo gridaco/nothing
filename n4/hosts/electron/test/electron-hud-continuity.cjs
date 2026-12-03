@@ -13,7 +13,7 @@ const initialFrame = 8;
 writeFileSync(join(temp, 'composition.timeline'), `composition fps 24/1 size 640x360\n[0,${duration}) V1 title.nothing\n`);
 writeFileSync(join(temp, 'title.nothing'), `<scene width="640" height="360" frame-rate="24" background="#304459FF">
   <shape translate-x="0">
-    <rect x="110" y="100" width="145" height="74"/>
+    <rect offset-x="110" offset-y="100" width="145" height="74"/>
     <fill><paint><solid color="#F0E7D2FF"/></paint></fill>
     <animate attributeName="translate-x" fill="freeze">
       <key frame="0" value="0" ease="linear"/>

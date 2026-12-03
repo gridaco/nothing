@@ -11,15 +11,15 @@
   </camera>
   <plane translate-x="-225" translate-z="-1000" rotate-y="30">
     <shape>
-      <rect x="-1" y="-20" width="2" height="40"/>
+      <rect offset-x="-1" offset-y="-20" width="2" height="40"/>
       <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
     </shape>
     <shape>
-      <rect x="299" y="-20" width="2" height="40"/>
+      <rect offset-x="299" offset-y="-20" width="2" height="40"/>
       <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
     </shape>
     <shape>
-      <rect x="599" y="-20" width="2" height="40"/>
+      <rect offset-x="599" offset-y="-20" width="2" height="40"/>
       <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
     </shape>
   </plane>

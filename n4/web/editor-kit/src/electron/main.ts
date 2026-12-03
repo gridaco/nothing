@@ -84,8 +84,8 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           numbers.some(v => !Number.isSafeInteger(v) || Number(v) < 0)) {
         throw new Error('Invalid viewer arguments');
       }
+      if (op === 'close') return disposal ?? release();
       if (disposal) throw new Error('Viewer document closed');
-      if (op === 'close') return release();
       if (op === 'inspectCurrent') return activeSession?.inspectCurrent();
       if (!opening) {
         if (op !== 'inspect' && op !== 'reopen') throw new Error('Viewer process stopped. Reopen the project.');

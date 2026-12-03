@@ -6,6 +6,10 @@ The [compound-path scene](compound-path.nothing) repeats two same-direction rect
 
 [Font resolution cases](fonts/README.md) exercise missing families, glyph fallback, source preservation and relocated font environments.
 
+The [boxed geometry cases](boxed-geometry/README.md) distinguish proportional
+registration from fixed clearance during a resize and track two children of
+a rotated ellipse as its width reaches zero. Both readers exercise the new cases.
+
 These cases give expected observations for implementers of the review draft.
 They cover document structure, sampled values, rendering, and source patches.
 Use a transparent destination for shape samples unless a case supplies a
