@@ -1,7 +1,7 @@
 <scene width="960" height="540" frame-rate="24" background="#112E36FF"
        xmlns:label="urn:n4:example-label" label:name="Sounding profile">
   <shape label:name="Section">
-    <text x="38" y="42.45" font-family="N4 Grid Sans" font-size="17" inline-size="720">FIELD STUDIES  /  04     SECTION A-A</text>
+    <text x="38" y="42.45" font-family="Arial" font-size="17" inline-size="720">FIELD STUDIES  /  04     SECTION A-A</text>
     <fill><paint><solid color="#9DCFC5FF"/></paint></fill>
   </shape>
   <group label:name="Sounder">
@@ -20,7 +20,7 @@
           </animate>
         </shape>
         <shape label:name="Sounding title">
-          <text x="36" y="155.1" font-family="N4 Grid Sans" font-size="66" inline-size="900">ECHO SOUNDING</text>
+          <text x="36" y="155.1" font-family="Arial" font-size="66" inline-size="900">ECHO SOUNDING</text>
           <fill><paint><solid color="#EAE8D9FF"/></paint></fill>
         </shape>
       </group>
@@ -52,7 +52,7 @@
     <fill><paint><solid color="#C8E8D7FF"/></paint></fill>
   </shape>
   <shape label:name="Profile legend">
-    <text x="38" y="495.6" font-family="N4 Grid Sans" font-size="16" inline-size="884">FIG. 02   /   DISTANCE ALONG TRACK                  DEPTH IN METRES</text>
+    <text x="38" y="495.6" font-family="Arial" font-size="16" inline-size="884">FIG. 02   /   DISTANCE ALONG TRACK                  DEPTH IN METRES</text>
     <fill><paint><solid color="#9DCFC5FF"/></paint></fill>
   </shape>
 </scene>

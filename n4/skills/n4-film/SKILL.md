@@ -24,7 +24,7 @@ Expand `main.nothing` to add the first shot. This rectangle fades in over its fi
 </scene>
 ```
 
-Use increasing resolved times for animation keys. Keep at least one placement in the index. Bind fonts by family, weight and file path in `ncf-fonts.json` beside the opened index or standalone scene.
+Use increasing resolved times for animation keys. Keep at least one placement in the index. For ordinary labels, request installed Arial with `font-family="Arial"`. Use `ncf-fonts.json` to pin specific font files when a project requires reproducible output.
 
 ## Place and turn artwork
 

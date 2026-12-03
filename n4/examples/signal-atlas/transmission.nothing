@@ -10,7 +10,7 @@
     </animate>
   </shape>
   <shape label:name="Status">
-    <text x="61" y="42.3" font-family="N4 Grid Sans" font-size="18" inline-size="380">STATION  /  LIVE</text>
+    <text x="61" y="42.3" font-family="Arial" font-size="18" inline-size="380">STATION  /  LIVE</text>
     <fill><paint><solid color="#172E37FF"/></paint></fill>
   </shape>
 </scene>

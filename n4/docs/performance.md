@@ -24,7 +24,7 @@ Record the project revision, build profile, OS, device, render size, source code
 
 ### Measure a transform
 
-Run from `n4/` on a macOS desktop with FFmpeg and the shared fonts available. The replay generates a temporary copy of Signal Atlas and sends real pointer input at 60 Hz. It resizes the masked survey plate or moves the Edition caption. It reports input-to-HUD and input-to-picture submission separately, then compares the released frame with a fresh CLI render of the saved project. The commands below use an optimized sidecar and a 1920×1080 composition. [Fixture setup](../fixtures/README.md#prepare-fixtures)
+Run from `n4/` on a macOS desktop with FFmpeg and Arial installed. The replay generates a temporary copy of Signal Atlas and sends real pointer input at 60 Hz. It resizes the masked survey plate or moves the Edition caption. It reports input-to-HUD and input-to-picture submission separately, then compares the released frame with a fresh CLI render of the saved project. The commands below use an optimized sidecar and a 1920×1080 composition. [Fixture setup](../fixtures/README.md#prepare-fixtures)
 
 ```sh
 pnpm run build

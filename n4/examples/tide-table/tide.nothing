@@ -8,23 +8,23 @@
     <fill><paint><solid color="#FFAA6EFF"/></paint></fill>
   </shape>
   <shape label:name="Station heading">
-    <text x="83" y="66" font-size="17" font-family="N4 Grid Sans">HARBOR OBSERVATORY</text>
+    <text x="83" y="66" font-size="17" font-family="Arial">HARBOR OBSERVATORY</text>
     <fill><paint><solid color="#B9CFD9FF"/></paint></fill>
   </shape>
   <shape label:name="Instrument heading">
-    <text x="900" y="66" text-anchor="end" font-size="17" font-family="N4 Grid Sans">TIDAL COLUMN</text>
+    <text x="900" y="66" text-anchor="end" font-size="17" font-family="Arial">TIDAL COLUMN</text>
     <fill><paint><solid color="#B9CFD9FF"/></paint></fill>
   </shape>
   <shape label:name="Film title line 1">
-    <text x="55" y="216" font-size="110" font-family="Aileron" font-weight="900">TIDE</text>
+    <text x="55" y="216" font-size="110" font-family="Arial" font-weight="700">TIDE</text>
     <fill><paint><solid color="#E8EFDCFF"/></paint></fill>
   </shape>
   <shape label:name="Film title line 2">
-    <text x="55" y="309" font-size="110" font-family="Aileron" font-weight="900">TABLE</text>
+    <text x="55" y="309" font-size="110" font-family="Arial" font-weight="700">TABLE</text>
     <fill><paint><solid color="#E8EFDCFF"/></paint></fill>
   </shape>
   <shape label:name="Explanation">
-    <text x="60" y="369" line-height="28" font-size="23" font-family="N4 Grid Sans">The harbor fills and empties&#10;over one tide cycle.</text>
+    <text x="60" y="369" line-height="28" font-size="23" font-family="Arial">The harbor fills and empties&#10;over one tide cycle.</text>
     <fill><paint><solid color="#8FAEBEFF"/></paint></fill>
   </shape>
   <shape label:name="Gauge vessel">
@@ -69,7 +69,7 @@
           <fill><paint><solid color="#12263AFF"/></paint></fill>
         </shape>
         <shape>
-          <text x="54" y="17" text-anchor="middle" font-size="13" font-family="N4 Grid Sans">WATERLINE</text>
+          <text x="54" y="17" text-anchor="middle" font-size="13" font-family="Arial">WATERLINE</text>
           <fill><paint><solid color="#BFF9E8FF"/></paint></fill>
         </shape>
       </group>
@@ -107,7 +107,7 @@
     <fill><paint><solid color="#8FF5DBFF"/></paint></fill>
   </shape>
   <shape label:name="Legend water">
-    <text x="80" y="502" font-size="16" font-family="N4 Grid Sans">SURFACE ELEVATION</text>
+    <text x="80" y="502" font-size="16" font-family="Arial">SURFACE ELEVATION</text>
     <fill><paint><solid color="#B9CFD9FF"/></paint></fill>
   </shape>
   <shape label:name="Legend buoy dot">
@@ -115,7 +115,7 @@
     <fill><paint><solid color="#FFAA6EFF"/></paint></fill>
   </shape>
   <shape label:name="Legend buoy">
-    <text x="375" y="502" font-size="16" font-family="N4 Grid Sans">FLOATING MARKER</text>
+    <text x="375" y="502" font-size="16" font-family="Arial">FLOATING MARKER</text>
     <fill><paint><solid color="#B9CFD9FF"/></paint></fill>
   </shape>
 </scene>

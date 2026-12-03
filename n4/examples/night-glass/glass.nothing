@@ -28,7 +28,7 @@
   <shape label:name="Coated glass">
     <boolean type="subtraction">
       <shape><rect anchor-u="0" anchor-v="0" offset-x="138" offset-y="145" width="684" height="234" corner-radius="31"/></shape>
-      <shape><text x="480" y="294" text-anchor="middle" font-family="N4 Grid Sans" font-size="107">LUMEN</text></shape>
+      <shape><text x="480" y="294" text-anchor="middle" font-family="Arial" font-size="107">LUMEN</text></shape>
       <shape><rect anchor-u="0" anchor-v="0" offset-x="156" offset-y="184" width="8" height="43" corner-radius="4"/></shape>
       <shape><rect anchor-u="0" anchor-v="0" offset-x="796" offset-y="297" width="8" height="43" corner-radius="4"/></shape>
     </boolean>
@@ -78,19 +78,19 @@
   </shape>
 
   <shape>
-    <text x="54" y="56" font-family="N4 Grid Sans" font-size="29">NIGHT GLASS</text>
+    <text x="54" y="56" font-family="Arial" font-size="29">NIGHT GLASS</text>
     <fill><paint><solid color="#1C2630FF"/></paint></fill>
   </shape>
   <shape>
-    <text x="905" y="56" text-anchor="end" font-family="N4 Grid Sans" font-size="15">OPTICAL NOTEBOOK</text>
+    <text x="905" y="56" text-anchor="end" font-family="Arial" font-size="15">OPTICAL NOTEBOOK</text>
     <fill><paint><solid color="#3A5156FF"/></paint></fill>
   </shape>
   <shape>
-    <text x="54" y="499" font-family="N4 Grid Sans" font-size="17">COATED FILTER</text>
+    <text x="54" y="499" font-family="Arial" font-size="17">COATED FILTER</text>
     <fill><paint><solid color="#3A5156FF"/></paint></fill>
   </shape>
   <shape>
-    <text x="905" y="499" text-anchor="end" font-family="N4 Grid Sans" font-size="17">LIGHT SWEEP</text>
+    <text x="905" y="499" text-anchor="end" font-family="Arial" font-size="17">LIGHT SWEEP</text>
     <fill><paint><solid color="#3A5156FF"/></paint></fill>
   </shape>
 </scene>

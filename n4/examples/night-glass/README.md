@@ -37,5 +37,4 @@ Try these edits in a copy of the project.
    the plate. It comes into focus under the coating while the cutout letters
    keep their sharp edges. [Backdrop blur](../../../ncf/spec/filters.md#backdrop-blur)
 
-The artwork and Grid Sans face are original to Nothing and dedicated under
-[CC0 1.0](../../LICENSES/CC0-1.0.txt). [Shared font](../../fixtures/fonts/N4GridSans.ttf) · [Font binding](ncf-fonts.json)
+The artwork is original to Nothing and dedicated under [CC0 1.0](../../LICENSES/CC0-1.0.txt).

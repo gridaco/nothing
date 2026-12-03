@@ -29,10 +29,4 @@ edge at zero to the right edge at one. The readout offsets itself from the
 right edge in its own units. The geometry mask on the enclosing group keeps
 the water inside the vessel. [Attached drawables](../../../ncf/spec/attached-drawables.md)
 
-The artwork and copy are original to Nothing. The artwork, copy and type are covered by
-[CC0 1.0](../../LICENSES/CC0-1.0.txt).
-
-| Asset | Origin |
-| --- | --- |
-| Aileron Black | Aileron 1.102 by Sora Sagano, shared by the example projects. [Shared font](../../fixtures/fonts/Aileron-Black.otf) |
-| N4 Grid Sans | Drawn in this repository. [Font source](../../fixtures/fonts/N4GridSans.ttf.py) |
+The artwork and copy are original to Nothing and dedicated under [CC0 1.0](../../LICENSES/CC0-1.0.txt).
