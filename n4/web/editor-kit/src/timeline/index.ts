@@ -1,7 +1,7 @@
 import type { EditorState, EditorTarget, FontReport, MarkerSpan, PlacementDestination, PlacementEdge, RevisionChange, TimelineMarker, TrimMode } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 
-export { formatElapsedTime, timelineTicks } from './time.ts';
+export { formatElapsedTime, formatTimelineTime, parseTimelineTime, timelineTicks, type TimelineTimeUnit } from './time.ts';
 
 // The structural subset of the Rust Inspection document used by the timeline.
 export type FrameRange = [number, number];

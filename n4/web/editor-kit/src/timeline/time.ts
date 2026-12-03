@@ -1,4 +1,5 @@
 type FrameRate = readonly [numerator: number, denominator: number];
+export type TimelineTimeUnit = 'milliseconds' | 'frames';
 
 function formatMilliseconds(milliseconds: number, precision: number) {
   const seconds = Math.floor(milliseconds / 1000);
@@ -13,6 +14,38 @@ function formatMilliseconds(milliseconds: number, precision: number) {
 /** Elapsed playback time of an integer project frame on the project's rational clock. */
 export function formatElapsedTime(frame: number, fps: FrameRate) {
   return formatMilliseconds(Math.round(frame * fps[1] * 1000 / fps[0]), 3);
+}
+
+/** Format a scope-relative frame for an editable timeline position. */
+export function formatTimelineTime(frame: number, fps: FrameRate, unit: TimelineTimeUnit) {
+  return unit === 'frames' ? String(frame) : formatElapsedTime(frame, fps);
+}
+
+function parseMilliseconds(input: string): bigint | undefined {
+  const milliseconds = /^(\d+)(?:\s*ms)?$/i.exec(input);
+  if (milliseconds) return BigInt(milliseconds[1]!);
+  // The older minutes:seconds:milliseconds spelling has exactly three trailing digits.
+  const clock = input.replace(/^(\d+:[0-5]?\d):(\d{3})(?:\s*ms)?$/i, '$1.$2');
+  if (!/^\d+(?::[0-5]?\d){1,2}(?:\.\d{1,3})?$/.test(clock)) return;
+  const [whole, fraction = ''] = clock.split('.');
+  const seconds = whole!.split(':').reduce((total, part) => total * 60n + BigInt(part), 0n);
+  return seconds * 1000n + BigInt(fraction.padEnd(3, '0'));
+}
+
+/** Parse a nonnegative position to a safe integer frame, rounding time input to the nearest frame. */
+export function parseTimelineTime(text: string, [rate, scale]: FrameRate, unit: TimelineTimeUnit): number | undefined {
+  const input = text.trim();
+  if (unit === 'frames') {
+    if (!/^\d+$/.test(input)) return;
+    const frame = Number(input);
+    return Number.isSafeInteger(frame) ? frame : undefined;
+  }
+  const milliseconds = parseMilliseconds(input);
+  if (milliseconds === undefined || !Number.isSafeInteger(rate) || rate <= 0 ||
+      !Number.isSafeInteger(scale) || scale <= 0) return;
+  const denominator = BigInt(scale) * 1000n;
+  const frame = Number((milliseconds * BigInt(rate) + denominator / 2n) / denominator);
+  return Number.isSafeInteger(frame) ? frame : undefined;
 }
 
 const intervals = [

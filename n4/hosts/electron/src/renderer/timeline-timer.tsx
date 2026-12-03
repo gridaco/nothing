@@ -1,4 +1,4 @@
-import { formatElapsedTime, type TimelineController } from '@n4/host-kit/timeline';
+import { formatTimelineTime, parseTimelineTime, type TimelineController, type TimelineTimeUnit } from '@n4/host-kit/timeline';
 import { SlidersHorizontalIcon, XIcon } from 'lucide-react';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -6,16 +6,6 @@ import { Button } from './ui/button.tsx';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from './ui/input-group.tsx';
 import { NativeSelect } from './ui/native-select.tsx';
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } from './ui/popover.tsx';
-
-function parseTimer(text: string, frames: boolean, [rate, scale]: readonly [number, number]) {
-  const input = text.trim();
-  if (frames) return /^\d+$/.test(input) ? Number(input) : NaN;
-  const milliseconds = /^(\d+)\s*(?:ms)?$/.exec(input);
-  if (milliseconds) return Math.round(Number(milliseconds[1]) * rate / (scale * 1000));
-  if (!/^\d+(?::[0-5]?\d){1,2}(?:\.\d{1,3})?$/.test(input)) return NaN;
-  const seconds = input.split(':').reduce((total, part) => total * 60 + Number(part), 0);
-  return Math.round(seconds * rate / scale);
-}
 
 interface TimerProps {
   timeline: TimelineController;
@@ -25,7 +15,7 @@ interface TimerProps {
 }
 
 function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
-  const [units, setUnits] = useState('time');
+  const [units, setUnits] = useState<TimelineTimeUnit>('milliseconds');
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const output = useRef<HTMLOutputElement>(null);
@@ -33,14 +23,14 @@ function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
   const describeDuration = () => {
     const [start, end] = timeline.layout().scope;
     const length = end - start;
-    return frames ? length + ' frames' : formatElapsedTime(length, timeline.fps);
+    return formatTimelineTime(length, timeline.fps, units) + (frames ? ' frames' : '');
   };
 
   function writePosition(element: HTMLInputElement) {
     const [start, end] = timeline.layout().scope;
     const frame = timeline.skimFrame ?? timeline.cursor;
     const value = frame < start || frame >= end ? '' :
-      frames ? String(frame - start) : formatElapsedTime(frame - start, timeline.fps);
+      formatTimelineTime(frame - start, timeline.fps, units);
     if (element.value !== value) element.value = value;
   }
 
@@ -55,7 +45,7 @@ function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
   useLayoutEffect(() => {
     sync();
     return timeline.subscribe(sync);
-  }, [frames, timeline]);
+  }, [units, timeline]);
 
   function handleKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
@@ -68,8 +58,8 @@ function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
       return;
     }
 
-    const frame = parseTimer(element.value, frames, timeline.fps);
-    if (!Number.isSafeInteger(frame)) {
+    const frame = parseTimelineTime(element.value, timeline.fps, units);
+    if (frame === undefined) {
       notice(frames ? 'Enter a nonnegative frame number.' : 'Enter a time such as 0:01.500 or 1500 milliseconds.');
       element.select();
       return;
@@ -107,10 +97,10 @@ function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
           </Button>
         </PopoverHeader>
         <div className="flex items-center justify-between gap-2 text-muted-foreground">
-          <label htmlFor="timeline-timer-units">Timer units</label>
+          <label htmlFor="timeline-timer-units">Units</label>
           <NativeSelect id="timeline-timer-units" value={units} data-role="timeline-timer-units"
-            onChange={event => setUnits(event.currentTarget.value)}>
-            <option value="time">Elapsed time</option>
+            onChange={event => setUnits(event.currentTarget.value === 'frames' ? 'frames' : 'milliseconds')}>
+            <option value="milliseconds">Milliseconds</option>
             <option value="frames">Frames</option>
           </NativeSelect>
         </div>
