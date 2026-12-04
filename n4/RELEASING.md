@@ -67,7 +67,8 @@ An authorized maintainer pushes `n4-v<version>` on the reviewed `main`
 revision. The [release workflow](../.github/workflows/release.yml) builds and
 verifies the candidate before approval. The approved job publishes the exact
 tarballs in dependency order and a separate job checks a fresh registry
-install of the same tarball contents. Publish one increasing version at a time.
-After a partial upload, rerun the failed jobs to reuse the original candidate.
-The publisher skips an existing package when its integrity matches and its
-`next` tag points to the release version.
+install of the same tarball contents. The publish job allows up to 30 minutes
+per upload for npm to serve the expected integrity and `next` tag. Publish one
+increasing version at a time. After a partial upload, rerun the failed jobs to
+reuse the original candidate. The publisher skips an existing package when its
+integrity matches and its `next` tag points to the release version.

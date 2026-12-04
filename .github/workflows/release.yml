@@ -72,7 +72,7 @@ jobs:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/n4-v')
     needs: candidate
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 100
     environment: release
     concurrency:
       group: n4-npm-publish

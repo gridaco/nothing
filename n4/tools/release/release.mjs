@@ -10,6 +10,7 @@ const registry = 'https://registry.npmjs.org';
 const names = ['n4-darwin-arm64', 'n4', 'n4-editor'];
 const nativePackage = '@nothing-sdk/n4-darwin-arm64';
 const manifestName = 'release-manifest.json';
+const registryVisibilityTimeout = 30 * 60_000;
 
 const { positionals: [command], values } = parseArgs({
   allowPositionals: true,
@@ -138,12 +139,14 @@ if (command === 'build') {
     }
     run('npm', ['publish', join(output, filename), '--tag', 'next', '--access', 'public',
       '--ignore-scripts', '--registry', registry]);
-    for (let attempt = 0; ; attempt++) {
+    // npm can accept the upload before the public registry serves it.
+    const deadline = Date.now() + registryVisibilityTimeout;
+    for (;;) {
       const remote = await registryState(name);
       if (remote.integrity === integrity && remote.next === version) break;
-      if (attempt === 5 || (remote.integrity && remote.integrity !== integrity))
+      if (Date.now() >= deadline || (remote.integrity && remote.integrity !== integrity))
         throw new Error('Could not confirm published integrity and next tag for ' + name + '@' + version);
-      await setTimeout(2000);
+      await setTimeout(10_000);
     }
   }
 }
