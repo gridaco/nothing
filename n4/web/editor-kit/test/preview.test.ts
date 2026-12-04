@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { PreviewController } from '../src/view/preview.ts';
-import type { Picture, ViewerDocument, ViewerBridge, PlaybackSample } from '../src/client/types.ts';
+import type { Picture, PictureTargetRequest, ViewerDocument, ViewerBridge, PlaybackSample } from '../src/client/types.ts';
 
 function picture(frame: number, revision: number, generation = 1): Picture {
   return { frame, revision, generation, width: 1, height: 1, rgba: new Uint8Array(4) };
@@ -12,9 +12,11 @@ function document(revision: number): ViewerDocument {
     name: 'test', fps: [30, 1], duration: 100, placements: [], definitions: {}, fontReport: { missingFamilies: [] },
   } };
 }
-function rig() {
-  const seeks: { frame: number; deliver: (p: Picture) => void }[] = [];
+function rig(sized = false) {
+  const seeks: { frame: number; target?: PictureTargetRequest; deliver: (p: Picture) => void }[] = [];
+  const targets: { target: PictureTargetRequest; deliver: (p: Picture | null) => void }[] = [];
   const starts: number[] = [];
+  const clearedSkims: number[] = [];
   const seeking: boolean[] = [];
   const drawn: number[] = [], ack: number[] = [], errors: unknown[] = [];
   const submissions: {picture: Picture; tentative?: number}[] = [];
@@ -25,7 +27,9 @@ function rig() {
     async reopen() { return {
       ...document(2), parked: picture(0, 2), change: {fromRevision: 1, toRevision: 2, timeline: {kind: 'unknown'}, damage: {picture: {kind: 'all'}, audio: {kind: 'all'}}},
     }; },
-    seek(frame) { return new Promise(deliver => seeks.push({frame, deliver})); },
+    seek(frame, _generation, _previewOnly, target) { return new Promise(deliver => seeks.push({frame, target, deliver})); },
+    async clearSkim(generation) { clearedSkims.push(generation); },
+    ...(sized && { setPictureTarget: target => new Promise<Picture | null>(deliver => targets.push({ target, deliver })) }),
     async thumbnail() { throw Error('unexpected thumbnail'); },
     async play(frame) { starts.push(frame); }, async pause() {},
     next() { return new Promise(done => { sendSample = done; }); },
@@ -36,9 +40,75 @@ function rig() {
       seeking(active) { seeking.push(active); }, error(e) { errors.push(e); } },
     (p, tentative) => { drawn.push(p.frame); submissions.push({ picture: p, tentative: tentative?.sequence }); },
     () => setImmediate());
-  return {player, seeks, starts, seeking, drawn, submissions, published, ack, errors,
+  return {player, seeks, targets, starts, clearedSkims, seeking, drawn, submissions, published, ack, errors,
     send: (p: Picture) => sendSample!({picture:p,playing:true})};
 }
+
+const fit = { kind: 'fit', width: 55, height: 33 } as const;
+const native = { kind: 'native' } as const;
+function sampled(frame: number, pictureTargetGeneration: number) {
+  return { ...picture(frame, 1), pictureTargetGeneration };
+}
+
+test('the first seek waits for a visible target and an A/B/A change rejects older samples', async () => {
+  const { player, seeks, targets, submissions } = rig(true);
+  player.setPictureTarget(undefined);
+  player.seek(4, 'exact');
+  assert.equal(seeks.length, 0);
+  player.setPictureTarget(fit);
+  assert.deepEqual(seeks[0].target, { pictureTarget: fit, pictureTargetGeneration: 1 });
+  assert.equal(targets.length, 0);
+  player.setPictureTarget(native);
+  player.setPictureTarget(fit);
+  player.setPictureTarget({ ...fit });
+  assert.deepEqual(targets.map(({target}) => target.pictureTargetGeneration), [2, 3]);
+  seeks[0].deliver(sampled(4, 1));
+  targets[0].deliver(sampled(4, 2));
+  targets[1].deliver(sampled(4, 3));
+  await setImmediate();
+  assert.deepEqual(submissions.map(({picture}) => picture.pictureTargetGeneration), [3]);
+});
+
+test('playback drains a stale target picture and continues from its next sample', async () => {
+  const { player, seeks, targets, submissions, ack, send } = rig(true);
+  player.setPictureTarget(fit);
+  player.seek(4, 'exact');
+  seeks[0].deliver(sampled(4, 1));
+  await setImmediate();
+  const playing = player.play(4);
+  await setImmediate();
+  player.setPictureTarget(native);
+  targets[0].deliver(null);
+  send(sampled(5, 1));
+  await setImmediate();
+  assert.deepEqual(ack, [5]);
+  assert.deepEqual(submissions.map(({picture}) => picture.frame), [4]);
+  send(sampled(6, 2));
+  await setImmediate();
+  assert.deepEqual(ack, [5, 6]);
+  assert.deepEqual(submissions.map(({picture}) => picture.frame), [4, 6]);
+  player.pause();
+  send(sampled(7, 2));
+  await playing;
+});
+
+test('a resize keeps tentative pixels until new tentative sampling and restores newly sized accepted pixels', async () => {
+  const { player, seeks, targets, submissions } = rig(true);
+  player.setPictureTarget(fit);
+  player.seek(4, 'exact');
+  seeks[0].deliver(sampled(4, 1));
+  await setImmediate();
+  const pose = { ...sampled(4, 1), sessionId: 'test', gesture: 3, sequence: 2 };
+  assert.equal(player.drawTentative(pose), true);
+  player.setPictureTarget(native);
+  targets[0].deliver(sampled(4, 2));
+  await setImmediate();
+  assert.equal(player.drawTentative(pose), false);
+  assert.equal(player.drawTentative({ ...pose, pictureTargetGeneration: 2 }), true);
+  player.clearTentative();
+  assert.deepEqual(submissions.map(({picture, tentative}) => [picture.pictureTargetGeneration, tentative]),
+    [[1, undefined], [1, 2], [2, 2], [2, undefined]]);
+});
 
 test('a tentative picture draws independently and cancellation restores the same accepted picture', () => {
   const { player, submissions, published, seeks } = rig();
@@ -108,6 +178,7 @@ test('skim coalesces requests and leaving instantly restores the cached picture'
   assert.deepEqual(r.seeking, [true, false, true]);
   r.player.clearSkim();
   assert.deepEqual(r.drawn, [12, 23, 12]);
+  assert.deepEqual(r.clearedSkims, [3]);
   r.seeks[2].deliver(picture(25, 1));
   await setImmediate();
   assert.deepEqual(r.drawn, [12, 23, 12]);

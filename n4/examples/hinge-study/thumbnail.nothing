@@ -1,0 +1,3 @@
+<scene width="520" height="338" frame-rate="24" background="#141A23FF">
+  <sequence href="lessons/turn.nothing" begin="0s" dur="2.5s" source-start="1s"/>
+</scene>

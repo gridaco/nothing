@@ -1,8 +1,7 @@
 // The compositor samples the already-painted scope before replacing any of its pixels.
 struct BackdropWindow {
     roi_origin: vec2<u32>,
-    radius: u32,
-    unused: u32,
+    radius: vec2<f32>,
     mask_size: vec2<u32>,
     padding: vec2<u32>,
     mask_origin: vec2<f32>,
@@ -30,9 +29,9 @@ fn backdrop_screen_delta(local_offset: vec2<f32>) -> vec2<f32> {
 // of the compositing scope when sampling beyond the frame.
 fn backdrop_at(local_offset: vec2<f32>) -> vec4<f32> {
     let delta = backdrop_screen_delta(local_offset);
-    let r = f32(window.radius);
+    let r = window.radius;
     let hi = vec2i(textureDimensions(backdrop_image)) - 1;
-    let src = clamp(backdrop_screen - 0.5 + clamp(delta, vec2f(-r), vec2f(r)),
+    let src = clamp(backdrop_screen - 0.5 + clamp(delta, -r, r),
                     vec2f(0.0), vec2f(hi));
     let base = vec2i(floor(src));
     let next = min(base + 1, hi);

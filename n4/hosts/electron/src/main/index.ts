@@ -29,7 +29,7 @@ void app.whenReady().then(async () => {
   if (project) {
     if (!await openProject(project, launch)) app.quit();
   } else {
-    await openHome(recent, async (path, home, intent) => {
+    await openHome(executable, recent, async (path, home, intent) => {
       await openProject(path, { ...launch, home, intent });
     });
   }

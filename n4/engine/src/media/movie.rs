@@ -13,6 +13,7 @@ use std::{
 
 pub(super) struct Movie {
     pub(super) path: PathBuf,
+    stamp: crate::project_watch::FileStamp,
     pub(super) filter: String,
     pub(super) decode_threads: u8,
     #[cfg(feature = "native-decode")]
@@ -43,6 +44,7 @@ impl Movie {
         let path = path
             .canonicalize()
             .with_context(|| format!("open {}", path.display()))?;
+        let stamp = crate::project_watch::stamp(&path).context("read movie identity")?;
         let output = Command::new("ffprobe")
             .args(["-v", "error", "-select_streams", "v:0", "-show_streams", "-show_frames",
                 "-show_entries",
@@ -56,6 +58,11 @@ impl Movie {
             "ffprobe failed on {}: {}",
             path.display(),
             String::from_utf8_lossy(&output.stderr)
+        );
+        ensure!(
+            crate::project_watch::stamp(&path).as_ref() == Some(&stamp),
+            "movie changed while indexing {}",
+            path.display()
         );
         let probe: Probe =
             serde_json::from_slice(&output.stdout).context("read ffprobe frame index")?;
@@ -109,6 +116,7 @@ impl Movie {
         Ok((
             Self {
                 path,
+                stamp,
                 #[cfg(feature = "native-decode")]
                 keyframes: probe
                     .frames
@@ -130,6 +138,15 @@ impl Movie {
             index,
             [width, height],
         ))
+    }
+
+    pub(super) fn check_revision(&self) -> Result<()> {
+        ensure!(
+            crate::project_watch::stamp(&self.path).as_ref() == Some(&self.stamp),
+            "movie changed after indexing {}",
+            self.path.display()
+        );
+        Ok(())
     }
 
     #[cfg(not(feature = "native-decode"))]

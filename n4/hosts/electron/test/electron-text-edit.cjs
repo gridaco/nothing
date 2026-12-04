@@ -84,14 +84,17 @@ async function verify(win) {
   const accepted = await picture();
   const point = await js(`(() => {
     const canvas = ${preview};
-    const { x, y, width } = canvas.getBoundingClientRect(), scale = width / canvas.width;
-    const rows = canvas.getContext('2d').getImageData(106, 78, 37, 31);
+    const { x, y, width, height } = canvas.getBoundingClientRect();
+    const left = Math.floor(106 * canvas.width / 640), top = Math.floor(78 * canvas.height / 360);
+    const rows = canvas.getContext('2d').getImageData(left, top,
+      Math.ceil(143 * canvas.width / 640) - left, Math.ceil(109 * canvas.height / 360) - top);
     for (let v = 1; v < rows.height - 1; v++) {
       for (let u = 1; u < rows.width - 1; u++) {
         const inside = [-1, 0, 1].every(dy => [-1, 0, 1].every(dx =>
           rows.data[((v + dy) * rows.width + u + dx) * 4] < 45));
         if (inside)
-          return { x: Math.round(x + (106.5 + u) * scale), y: Math.round(y + (78.5 + v) * scale) };
+          return { x: Math.round(x + (left + u + .5) * width / canvas.width),
+            y: Math.round(y + (top + v + .5) * height / canvas.height) };
       }
     }
     return null;

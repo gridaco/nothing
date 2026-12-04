@@ -66,6 +66,7 @@ impl ScenePainter<'_> {
         content: &Content,
         frame: u32,
         local_crop: [i64; 2],
+        artwork_scale: [f32; 2],
     ) -> Result<()> {
         let fraction = self.time.fraction();
         let mut active = Vec::new();
@@ -102,7 +103,7 @@ impl ScenePainter<'_> {
                 ActiveEffect::Grade(grade) => prepared.grades.push(grade),
                 ActiveEffect::Blur(sample) => {
                     if prepared.features() != SourceFeatures::default() {
-                        self.materialize_source(prepared, local_crop, stages % 2)?;
+                        self.materialize_source(prepared, local_crop, artwork_scale, stages % 2)?;
                         stages += 1;
                     }
                     // Scratch textures are overwritten by later draws. Their
@@ -113,8 +114,12 @@ impl ScenePainter<'_> {
                             Content::Scene3d(_) | Content::Footage { history: Some(_) }
                         ))
                     .then(|| self.source_key(&prepared.source, content));
-                    let blurred =
-                        self.blur_source(&prepared.source, key, prepared.color, sample.sigma)?;
+                    let blurred = self.blur_source(
+                        &prepared.source,
+                        key,
+                        prepared.color,
+                        artwork_scale.map(|axis| sample.sigma * axis),
+                    )?;
                     prepared.blur = Some((blurred, sample));
                 }
             }
@@ -126,6 +131,7 @@ impl ScenePainter<'_> {
         &mut self,
         prepared: &mut PreparedSource,
         local_crop: [i64; 2],
+        artwork_scale: [f32; 2],
         slot: usize,
     ) -> Result<()> {
         let cache = self.gpu.source_blurs.borrow();
@@ -147,15 +153,24 @@ impl ScenePainter<'_> {
             Draw {
                 blend: Blend::SourceOver,
                 destination_art: false,
+                clamp_edges: false,
+                artwork_scale: [1.; 2],
                 transform: None,
-                origin: local_crop.map(|v| -v),
+                origin: std::array::from_fn(|axis| {
+                    (-(local_crop[axis] as f32) * artwork_scale[axis]).round() as i64
+                }),
                 artwork_origin: [0; 2],
                 mask: None,
                 wipe_right: None,
                 opacity: 1.,
                 amount: 0.,
                 color: prepared.color,
-                blur: prepared.blur_input(),
+                blur: prepared.blur_input().map(|(texture, mut params)| {
+                    params.focus_band = params
+                        .focus_band
+                        .map(|band| band.map(|value| value * artwork_scale[1]));
+                    (texture, params)
+                }),
                 grades: &prepared.grades,
                 object_mattes: None,
                 pipeline: &pipeline,

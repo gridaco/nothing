@@ -3,6 +3,7 @@ use crate::export::{ExportReport, write_mp4_with_progress};
 use crate::{
     Engine, Frame, Project, RevisionChange,
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
+    render_snapshot::RasterTarget,
 };
 #[cfg(feature = "host-audio")]
 mod artwork;
@@ -23,7 +24,9 @@ const LOOKAHEAD: usize = 2;
 struct State<T> {
     generation: u64,
     range: Range<u32>,
+    target: RasterTarget,
     ready: VecDeque<Result<T>>,
+    trace_landing: bool,
     export: Option<ExportWork>,
     export_progress: Option<Arc<ExportProgress>>,
     #[cfg(feature = "host-audio")]
@@ -51,12 +54,14 @@ impl<T> Queue<T> {
         }
     }
 
-    fn new() -> Self {
+    fn new(target: RasterTarget) -> Self {
         Self {
             state: Mutex::new(State {
                 generation: 0,
                 range: 0..0,
+                target,
                 ready: VecDeque::with_capacity(LOOKAHEAD),
+                trace_landing: false,
                 export: None,
                 export_progress: None,
                 #[cfg(feature = "host-audio")]
@@ -70,11 +75,13 @@ impl<T> Queue<T> {
         }
     }
 
-    fn replace(&self, range: Range<u32>) {
+    fn replace(&self, range: Range<u32>, trace_landing: bool, target: RasterTarget) {
         let mut state = self.state.lock().unwrap();
         state.generation += 1;
         state.range = range;
+        state.target = target;
         state.ready.clear();
+        state.trace_landing = trace_landing;
         state.finish = None;
         if state.finishing {
             self.interrupt(true);
@@ -106,10 +113,10 @@ impl<T> Queue<T> {
     fn run<E>(
         &self,
         engine: &mut E,
-        mut render: impl FnMut(&mut E, u32) -> Result<T>,
+        mut render: impl FnMut(&mut E, u32, RasterTarget) -> Result<T>,
         mut export: impl FnMut(&mut E, &ExportWork) -> Result<ExportReport>,
         is_draft: impl Fn(&T) -> bool,
-        mut finish: impl FnMut(&mut E, u32) -> Result<T>,
+        mut finish: impl FnMut(&mut E, u32, RasterTarget) -> Result<T>,
         #[cfg(feature = "host-audio")] mut artwork: impl FnMut(&mut E, artwork::Work),
     ) {
         loop {
@@ -137,12 +144,13 @@ impl<T> Queue<T> {
                 && let Some(frame) = state.finish.take()
             {
                 let generation = state.generation;
+                let target = state.target;
                 state.finishing = true;
                 // Under the lock, so a request to stop an earlier trace cannot land on this one
                 // and one meant for this one cannot be withdrawn.
                 self.interrupt(false);
                 drop(state);
-                let result = finish(engine, frame);
+                let result = finish(engine, frame, target);
                 let mut state = self.state.lock().unwrap();
                 state.finishing = false;
                 // Moving on interrupts the trace; its error is not the new request's.
@@ -164,16 +172,20 @@ impl<T> Queue<T> {
                 continue;
             }
             let generation = state.generation;
+            let target = state.target;
             let frame = state.range.next().expect("nonempty render range");
             drop(state);
             // Decoding, GPU submission, and readback never hold the command mailbox.
-            let result = render(engine, frame);
+            let result = render(engine, frame, target);
             let mut state = self.state.lock().unwrap();
             if state.generation == generation && !state.shutdown {
                 if result.is_err() {
                     state.range = 0..0;
                 }
-                if state.range.is_empty() && result.as_ref().is_ok_and(&is_draft) {
+                if state.trace_landing
+                    && state.range.is_empty()
+                    && result.as_ref().is_ok_and(&is_draft)
+                {
                     state.finish = Some(frame);
                 }
                 state.ready.push_back(result);
@@ -296,6 +308,7 @@ pub struct Transport {
     shot_ends: Vec<u32>,
     queue: Arc<Queue<Frame>>,
     cache: ComposedFrameCache,
+    native: RasterTarget,
     // Metadata revisions share the worker's render revision and cache.
     presentation_revision: u64,
     thread: Option<JoinHandle<()>>,
@@ -333,7 +346,8 @@ impl Transport {
                 Some(*start)
             })
             .collect();
-        let queue = Arc::new(Queue::new());
+        let native = RasterTarget::native(project.size);
+        let queue = Arc::new(Queue::new(native));
         let worker_queue = Arc::clone(&queue);
         let cache = ComposedFrameCache::new(revision);
         let worker_cache = cache.clone();
@@ -374,10 +388,14 @@ impl Transport {
                             engine,
                             cache: worker_cache,
                         },
-                        |worker, frame| worker.cache.render(&mut worker.engine, frame),
+                        |worker, frame, target| {
+                            worker.cache.render(&mut worker.engine, frame, target)
+                        },
                         |worker, job| job.run(&mut worker.engine),
                         |picture: &Frame| traces && picture.trace.graphics.path_traced_draft > 0,
-                        |worker, frame| worker.cache.finish(&mut worker.engine, frame),
+                        |worker, frame, target| {
+                            worker.cache.finish(&mut worker.engine, frame, target)
+                        },
                         #[cfg(feature = "host-audio")]
                         |worker, work| work.run(worker),
                     );
@@ -391,9 +409,15 @@ impl Transport {
             shot_ends,
             queue,
             cache,
+            native,
             presentation_revision: revision,
             thread: Some(thread),
         })
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn native_target(&self) -> RasterTarget {
+        self.native
     }
 
     pub fn frame_cache(&self) -> ComposedFrameCache {
@@ -421,16 +445,29 @@ impl Transport {
 
     /// Request exactly one picture. Older queued and in-flight results are discarded.
     pub fn seek(&self, frame: u32) -> Result<()> {
+        self.seek_sized(frame, self.native, true)
+    }
+
+    pub(crate) fn seek_sized(
+        &self,
+        frame: u32,
+        target: RasterTarget,
+        trace_landing: bool,
+    ) -> Result<()> {
         self.check_frame(frame)?;
-        self.queue.replace(frame..frame + 1);
+        self.queue.replace(frame..frame + 1, trace_landing, target);
         Ok(())
     }
 
     /// Return consecutive frames from the specified position to the exclusive project end.
     /// The host schedules presentation against its audio clock.
     pub fn play_from(&self, frame: u32) -> Result<()> {
+        self.play_sized(frame, self.native)
+    }
+
+    pub(crate) fn play_sized(&self, frame: u32, target: RasterTarget) -> Result<()> {
         self.check_frame(frame)?;
-        self.queue.replace(frame..self.duration);
+        self.queue.replace(frame..self.duration, false, target);
         Ok(())
     }
 
@@ -451,7 +488,7 @@ impl Transport {
     }
 
     pub fn pause(&self) {
-        self.queue.replace(0..0);
+        self.queue.replace(0..0, false, self.native);
     }
 
     /// Schedule delivery after any picture already in flight. The caller owns
@@ -549,34 +586,34 @@ mod tests {
 
     #[test]
     fn seek_and_pause_reject_an_in_flight_picture() -> Result<()> {
-        let queue = Arc::new(Queue::new());
+        let queue = Arc::new(Queue::new(RasterTarget::native([1, 1])));
         let other = Arc::clone(&queue);
         let (started_tx, started) = mpsc::channel();
         let (allow_tx, allow) = mpsc::channel();
         let worker = thread::spawn(move || {
             other.run(
                 &mut (),
-                |_, n| {
+                |_, n, _| {
                     started_tx.send(n)?;
                     allow.recv_timeout(Duration::from_secs(2))?;
                     Ok(n)
                 },
                 |_, _| unreachable!(),
                 |_| false,
-                |_, _| unreachable!(),
+                |_, _, _| unreachable!(),
                 #[cfg(feature = "host-audio")]
                 |_, _| unreachable!(),
             )
         });
-        queue.replace(4..20);
+        queue.replace(4..20, false, RasterTarget::native([1, 1]));
         assert_eq!(started.recv_timeout(Duration::from_secs(2))?, 4);
-        queue.replace(16..17);
-        queue.replace(12..13);
+        queue.replace(16..17, true, RasterTarget::native([1, 1]));
+        queue.replace(12..13, true, RasterTarget::native([1, 1]));
         allow_tx.send(())?;
         assert_eq!(started.recv_timeout(Duration::from_secs(2))?, 12);
-        queue.replace(0..0);
+        queue.replace(0..0, false, RasterTarget::native([1, 1]));
         allow_tx.send(())?;
-        queue.replace(18..20);
+        queue.replace(18..20, false, RasterTarget::native([1, 1]));
         assert_eq!(started.recv_timeout(Duration::from_secs(2))?, 18);
         allow_tx.send(())?;
         assert_eq!(next(&queue)?, 18);
@@ -591,27 +628,27 @@ mod tests {
 
     #[test]
     fn overloaded_playback_keeps_the_inflight_picture_and_recovers_at_the_cut() -> Result<()> {
-        let queue = Arc::new(Queue::new());
+        let queue = Arc::new(Queue::new(RasterTarget::native([1, 1])));
         let other = Arc::clone(&queue);
         let (started_tx, started) = mpsc::channel();
         let (allow_tx, allow) = mpsc::channel();
         let worker = thread::spawn(move || {
             other.run(
                 &mut (),
-                |_, n| {
+                |_, n, _| {
                     started_tx.send(n)?;
                     allow.recv_timeout(Duration::from_secs(2))?;
                     Ok(n)
                 },
                 |_, _| unreachable!(),
                 |_| false,
-                |_, _| unreachable!(),
+                |_, _, _| unreachable!(),
                 #[cfg(feature = "host-audio")]
                 |_, _| unreachable!(),
             )
         });
         let cuts = [12, 18, 24];
-        queue.replace(0..24);
+        queue.replace(0..24, false, RasterTarget::native([1, 1]));
         let mut pending = 0;
         assert_eq!(started.recv_timeout(Duration::from_secs(2))?, pending);
         // Audio advances while two expensive pictures are already rendering.
@@ -643,34 +680,34 @@ mod tests {
 
     #[test]
     fn paused_buffer_is_flushed_and_errors_allow_a_new_seek() -> Result<()> {
-        let queue = Arc::new(Queue::new());
+        let queue = Arc::new(Queue::new(RasterTarget::native([1, 1])));
         let other = Arc::clone(&queue);
         let (started_tx, started) = mpsc::channel();
         let worker = thread::spawn(move || {
             other.run(
                 &mut (),
-                |_, n| {
+                |_, n, _| {
                     started_tx.send(n)?;
                     ensure!(n != 7, "failed to render test picture");
                     Ok(n)
                 },
                 |_, _| unreachable!(),
                 |_| false,
-                |_, _| unreachable!(),
+                |_, _, _| unreachable!(),
                 #[cfg(feature = "host-audio")]
                 |_, _| unreachable!(),
             )
         });
-        queue.replace(0..9);
+        queue.replace(0..9, false, RasterTarget::native([1, 1]));
         assert_eq!(started.recv_timeout(Duration::from_secs(2))?, 0);
         assert_eq!(started.recv_timeout(Duration::from_secs(2))?, 1);
         assert!(started.recv_timeout(Duration::from_millis(20)).is_err());
-        queue.replace(0..0);
+        queue.replace(0..0, false, RasterTarget::native([1, 1]));
         assert!(queue.pop()?.is_none());
-        queue.replace(6..10);
+        queue.replace(6..10, false, RasterTarget::native([1, 1]));
         assert_eq!(next(&queue)?, 6);
         assert!(next(&queue).is_err());
-        queue.replace(9..10);
+        queue.replace(9..10, true, RasterTarget::native([1, 1]));
         assert_eq!(next(&queue)?, 9);
         queue.stop();
         worker.join().unwrap();
@@ -679,7 +716,7 @@ mod tests {
 
     #[test]
     fn a_parked_draft_is_followed_by_its_final_unless_the_user_moves_on() -> Result<()> {
-        let queue = Arc::new(Queue::new());
+        let queue = Arc::new(Queue::new(RasterTarget::native([1, 1])));
         let other = Arc::clone(&queue);
         let (finishing_tx, finishing) = mpsc::channel();
         let (allow_tx, allow) = mpsc::channel::<bool>();
@@ -697,16 +734,14 @@ mod tests {
         let worker = thread::spawn(move || {
             other.run(
                 &mut (),
-                |_, n| Ok(n),
+                |_, n, _| Ok(n),
                 |_, _| unreachable!(),
                 // Odd frames stand for path-traced scenes without a Final.
                 |n: &u32| n % 2 == 1,
-                |_, n| {
+                |_, n, _| {
                     finishing_tx.send(n)?;
-                    ensure!(
-                        allow.recv_timeout(Duration::from_secs(2))?,
-                        "render cancelled"
-                    );
+                    let finished = allow.recv_timeout(Duration::from_secs(2))?;
+                    ensure!(finished, "render cancelled");
                     Ok(n + 100)
                 },
                 #[cfg(feature = "host-audio")]
@@ -723,22 +758,24 @@ mod tests {
             anyhow::bail!("no picture arrived")
         };
         // Parked on a Draft: the Draft arrives at once, the Final after its trace.
-        queue.replace(5..6);
+        queue.replace(5..6, true, RasterTarget::native([1, 1]));
         assert_eq!(next(&queue)?, 5);
         assert_eq!(finishing.recv_timeout(Duration::from_secs(2))?, 5);
         allow_tx.send(true)?;
         assert_eq!(next(&queue)?, 105);
         // An even frame needs no Final, and a Draft passed during playback does not start one.
-        queue.replace(6..7);
+        queue.replace(6..7, true, RasterTarget::native([1, 1]));
         assert_eq!(next(&queue)?, 6);
-        queue.replace(1..3);
+        queue.replace(1..3, false, RasterTarget::native([1, 1]));
         assert_eq!((next(&queue)?, next(&queue)?), (1, 2));
+        queue.replace(3..4, false, RasterTarget::native([1, 1]));
+        assert_eq!(next(&queue)?, 3);
         assert!(finishing.recv_timeout(Duration::from_millis(100)).is_err());
         // Moving on while a Final is traced interrupts it and discards its result.
-        queue.replace(7..8);
+        queue.replace(7..8, true, RasterTarget::native([1, 1]));
         assert_eq!(next(&queue)?, 7);
         assert_eq!(finishing.recv_timeout(Duration::from_secs(2))?, 7);
-        queue.replace(8..9);
+        queue.replace(8..9, true, RasterTarget::native([1, 1]));
         assert!(interrupted.load(Ordering::Relaxed));
         assert_eq!(next(&queue)?, 8);
         queue.stop();

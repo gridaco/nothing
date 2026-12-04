@@ -28,6 +28,13 @@ export interface ViewerDocument {
   editable?: true;
 }
 
+export type PictureTarget = { kind: 'native' } | { kind: 'fit'; width: number; height: number };
+
+export interface PictureTargetRequest {
+  pictureTarget: PictureTarget;
+  pictureTargetGeneration: number;
+}
+
 export interface Picture {
   frame: number;
   generation: number;
@@ -35,6 +42,8 @@ export interface Picture {
   width: number;
   height: number;
   rgba: Uint8Array;
+  /** Main-picture sampling identity, independent of revision and playback generation. */
+  pictureTargetGeneration?: number;
 }
 
 /** A tentative pose over the accepted revision at the picture time. */
@@ -641,10 +650,14 @@ export interface ViewerBridge {
   inspectCurrent?(): Promise<ViewerDocument | undefined>;
   /** Release the active session. The host may keep the underlying project grant. */
   close?(): Promise<void>;
-  seek(frame: number, generation: number, previewOnly?: boolean): Promise<Picture>;
+  seek(frame: number, generation: number, previewOnly?: boolean, target?: PictureTargetRequest): Promise<Picture>;
+  /** End the hover in this transport generation while retaining the parked picture. */
+  clearSkim?(generation: number): Promise<void>;
+  /** Change sampling in place. A superseded update returns undefined. */
+  setPictureTarget?(target: PictureTargetRequest): Promise<Picture | null | undefined>;
   /** Optionally sample a single occurrence at its project frame. */
   thumbnail(frame: number, generation: number, placement?: string): Promise<Picture | null>;
-  play(frame: number, generation: number): Promise<void>;
+  play(frame: number, generation: number, target?: PictureTargetRequest): Promise<void>;
   next(generation: number): Promise<PlaybackSample>;
   presented(frame: number, generation: number): Promise<void>;
   pause(generation: number): Promise<void>;

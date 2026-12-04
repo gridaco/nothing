@@ -125,11 +125,7 @@ mod graphite {
             *self.raster_images.0.borrow_mut() = RasterCache::default();
         }
 
-        /// `N4_SKIA_GPU=0` keeps a build that has this painter on the CPU reference.
-        pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Option<Self>> {
-            if std::env::var_os("N4_SKIA_GPU").is_some_and(|v| v == "0") {
-                return Ok(None);
-            }
+        pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue) -> Result<Self> {
             let mut context = graphite::wgpu::context_factory::make_wgpu(device, queue, None)
                 .context("Skia cannot draw on this wgpu device")?;
             let raster_images = RasterImages::default();
@@ -138,12 +134,12 @@ mod graphite {
             let recorder = context
                 .make_recorder(Some(&options))
                 .context("create Skia recorder")?;
-            Ok(Some(Self {
+            Ok(Self {
                 device: device.clone(),
                 context,
                 recorder,
                 raster_images,
-            }))
+            })
         }
 
         /// Draw in encoded sRGB, matching the color space of the CPU artwork raster.
@@ -296,8 +292,8 @@ impl SkiaGpu {
         match *self {}
     }
 
-    pub(crate) fn new(_: &wgpu::Device, _: &wgpu::Queue) -> Result<Option<Self>> {
-        Ok(None)
+    pub(crate) fn new(_: &wgpu::Device, _: &wgpu::Queue) -> Result<Self> {
+        anyhow::bail!("GPU artwork painting is unavailable in this build")
     }
 
     pub(crate) fn paint_srgb(

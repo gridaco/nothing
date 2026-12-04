@@ -1,6 +1,11 @@
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
-use n4_engine::{AuthoringDocument, Engine, FontReport, FrameRate, Project, init_project};
+use n4_engine::{
+    AuthoringDocument, Engine, FontReport, Frame, FrameRate, Project, init_project,
+    render_runtime::{
+        RenderBackend, RenderInstance, RenderOutcome, RenderSize, RenderSource, SampleTime,
+    },
+};
 #[cfg(feature = "host-audio")]
 use std::io::BufRead;
 use std::{
@@ -375,7 +380,28 @@ fn render_images(project: Project, frames: Vec<u32>, out: PathBuf) -> Result<()>
         "choose a new output directory: {}",
         out.display()
     );
-    let mut engine = Engine::new(project)?;
+    let instance = RenderInstance::new(RenderBackend::Auto, 1)?;
+    let session = instance.open_session()?;
+    let snapshot = session.snapshot(&project, 0, RenderSource::Project)?;
+    write_render_images(frames, out, |number| {
+        let completion = session
+            .submit(&snapshot, SampleTime::Frame(number), RenderSize::Native)?
+            .wait();
+        match completion.outcome {
+            RenderOutcome::Picture(frame) => {
+                Ok((frame, completion.adapter.context("render adapter missing")?))
+            }
+            RenderOutcome::Failed(error) => Err(error),
+            RenderOutcome::Cancelled => anyhow::bail!("render request was cancelled"),
+        }
+    })
+}
+
+fn write_render_images(
+    frames: Vec<u32>,
+    out: PathBuf,
+    mut render: impl FnMut(u32) -> Result<(Frame, String)>,
+) -> Result<()> {
     let parent = out
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
@@ -385,15 +411,17 @@ fn render_images(project: Project, frames: Vec<u32>, out: PathBuf) -> Result<()>
         .tempdir_in(parent)
         .with_context(|| format!("prepare output beside {}", out.display()))?;
     let mut results = Vec::new();
+    let mut adapter = None;
     for (i, number) in frames.into_iter().enumerate() {
-        let f = engine
-            .render(number)
-            .with_context(|| format!("render frame {number}"))?;
+        let (f, name_of_adapter) =
+            render(number).with_context(|| format!("render frame {number}"))?;
+        adapter.get_or_insert(name_of_adapter);
         let name = format!("{i:03}-f{number:04}.png");
         save_png(&staging.path().join(&name), f.size, &f.rgba)?;
         results.push(serde_json::json!({ "file": name, "trace": f.trace }));
     }
-    let receipt = serde_json::json!({ "adapter": engine.adapter_name(), "frames": results });
+    let adapter = adapter.context("no frames requested")?;
+    let receipt = serde_json::json!({ "adapter": adapter, "frames": results });
     fs::write(
         staging.path().join("receipt.json"),
         serde_json::to_string_pretty(&receipt)?,
@@ -402,7 +430,7 @@ fn render_images(project: Project, frames: Vec<u32>, out: PathBuf) -> Result<()>
     println!(
         "Rendered {} frame(s) on {} into {}",
         results.len(),
-        engine.adapter_name(),
+        adapter,
         out.display()
     );
     Ok(())

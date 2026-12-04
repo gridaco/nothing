@@ -91,10 +91,11 @@ async function run(win) {
   const preview = "document.querySelector('[data-role=preview]')";
   await waitFor(`+${preview}.dataset.frame === ${frame}`, 'The first picture did not arrive');
   await waitFor("document.querySelector('[data-role=timeline]').dataset.thumbnailsReady === 'true'", 'The filmstrips did not settle');
-  const picture = await js(`(() => {
+  const picture = await js(`(async () => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
-    return { x: box.x, y: box.y, width: canvas.width, height: canvas.height, scale: box.width / canvas.width,
-      revision: Number(canvas.dataset.revision) };
+    const { size: [width, height] } = await window.n4Viewer.inspect();
+    return { x: box.x, y: box.y, width, height, scale: box.width / width,
+      raster: [canvas.width, canvas.height], revision: Number(canvas.dataset.revision) };
   })()`);
   assert.equal(`${picture.width}x${picture.height}`, size);
   const at = ([x, y]) => ({
@@ -112,12 +113,13 @@ async function run(win) {
     const ctx = canvas.getContext('2d');
     const { width, height } = canvas;
     const { x, y, width: shown } = canvas.getBoundingClientRect();
-    const scale = shown / width;
+    const scale = ${picture.scale}, rasterScale = shown / width;
+    const rasterScaleY = canvas.getBoundingClientRect().height / height;
     const rgba = ctx.getImageData(0, 0, width, height).data;
     for (let sy = Math.round(y + 399 * scale); sy < Math.round(y + 413 * scale); sy++) {
       for (let sx = Math.round(x + 90 * scale); sx < Math.round(x + 155 * scale); sx++) {
-        const row = Math.floor((sy - y) / scale);
-        const column = Math.floor((sx - x) / scale);
+        const row = Math.floor((sy - y) / rasterScaleY);
+        const column = Math.floor((sx - x) / rasterScale);
         const offset = (row * width + column) * 4;
         if (rgba[offset] !== 38 || rgba[offset + 1] !== 76 || rgba[offset + 2] !== 82) continue;
         const reply = await window.n4Viewer.editor({
@@ -173,7 +175,7 @@ async function run(win) {
       pane.addEventListener(phase, event => {
         if (phase === 'pointermove' && !(event.buttons & 1)) return;
         trace.inputs.push({ phase, ms: time(),
-          point: [(event.clientX - box.x) * canvas.width / box.width, (event.clientY - box.y) * canvas.height / box.height] });
+          point: [(event.clientX - box.x) * ${picture.width} / box.width, (event.clientY - box.y) * ${picture.height} / box.height] });
       }, true);
     }
     new MutationObserver(() => {
@@ -258,7 +260,14 @@ async function run(win) {
   const changes = [moves[0].ms, ...tentative.map(p => p.ms), releaseInput];
   const longestHold = Math.max(...changes.slice(1).map((time, i) => time - changes[i]));
 
-  // Compare the exact release pixels with a fresh CLI render of the saved film.
+  // Compare the released edit at native sampling with a fresh CLI render of the saved film.
+  await js(`(() => {
+    const zoom = document.querySelector('[data-role=zoom]');
+    zoom.value = '1';
+    zoom.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor(`${preview}.width === ${picture.width} && ${preview}.height === ${picture.height}`,
+    'The native verification raster did not arrive');
   const hash = await js(`(async () => {
     const canvas = ${preview};
     const rgba = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;

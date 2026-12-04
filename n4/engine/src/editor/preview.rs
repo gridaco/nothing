@@ -13,6 +13,7 @@ type Picture = Result<Frame, EditorError>;
 
 #[derive(Default)]
 pub(super) struct ArtworkPreview {
+    picture_target_generation: u64,
     work: Option<(u64, mpsc::Receiver<anyhow::Result<Frame>>)>,
     submitted: u64,
     completed: Option<(u64, Picture)>,
@@ -26,6 +27,13 @@ impl ArtworkPreview {
         sequence: u64,
         patch: &Arc<ArtworkPatch>,
     ) {
+        let generation = viewer.picture_target_generation();
+        if self.picture_target_generation != generation {
+            *self = Self {
+                picture_target_generation: generation,
+                ..Self::default()
+            };
+        }
         if let Some((sequence, receiver)) = self.work.take() {
             let result = match receiver.try_recv() {
                 Ok(result) => result.map_err(EditorError::operation),

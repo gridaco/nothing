@@ -37,6 +37,95 @@ N4_HOST_BIN="$PWD/target/release/n4-host" N4_CLI="$PWD/target/release/n4" \
 
 Set `N4_TRANSFORM_MODE=move` for a move or `N4_TRANSFORM_SIZE=960x540` for the authored composition size. Set `N4_ELECTRON_REPORT` to save the JSON trace.
 
+### Measure render-request contention
+
+Build the release probe from `n4/` on a Mac with Metal access. It renders
+Route Card at 800×450 and UI Assembly at 1920×1080. Both use their authored
+24/1 project rate. The probe issues 32 viewer seeks while maintaining a queue
+of five exact requests. It also measures idle seeks, warm cross-project
+switches, and eight repeated session opens through first picture and close.
+The timings run through RGBA readback. The probe checks the viewer's returned
+size and compares pixels across switches and reopens. [Probe source](../engine/examples/render_runtime_probe.rs)
+
+```sh
+cargo build --locked --release -p n4-engine --example render_runtime_probe
+/usr/bin/time -l target/release/examples/render_runtime_probe shared
+/usr/bin/time -l target/release/examples/render_runtime_probe separate
+```
+
+The shared configuration uses one worker with two warm evaluator slots. An
+interactive seek can wait for an exact render already in progress. The separate
+configuration gives the batch a second instance, with its own worker on the
+same Metal device. The Metal counter is sampled between requests and may miss
+an allocation that is created and released during a single render. macOS
+reports the peak process footprint and maximum resident set size separately.
+
+One release run on a 32 GB Apple M2 Pro MacBook Pro (Mac14,10, macOS 27.0)
+produced the following timings in milliseconds.
+
+| Workload | Shared instance p50 / p95 | Separate instances p50 / p95 |
+| --- | ---: | ---: |
+| Idle viewer seek | 2.7 / 6.6 | 1.8 / 6.5 |
+| Viewer seek during exact batch | 103.5 / 135.9 | 7.2 / 14.9 |
+| Warm batch-to-viewer round trip | 91.5 / 99.9 | 91.5 / 92.5 |
+| Session open through first picture and close | 22.6 / 49.2 | 16.9 / 22.7 |
+
+Peak process footprints were 3.40 GB shared and 3.43 GB separate, with maximum
+resident set sizes of 81 MB and 88 MB. Both runs sampled 3.09 GB in Metal
+allocations during the batch and 0.93 MB after closing the instances.
+
+### Measure fitted rendering
+
+From `n4/`, run the release probe with Metal access. It opens Route Card and
+Night Glass as compositions and as standalone covers. For each source it
+measures first picture at native, half size and 320 × 180, then rotates
+through the sizes with 100 warm samples apiece. The trace checks target and
+readback dimensions and reports row pitch, RGBA bytes, composition time,
+and the portion spent submitting and reading back the GPU work.
+[Probe source](../engine/examples/render_runtime_probe.rs)
+
+```sh
+cargo run --locked --release -p n4-engine --example render_runtime_probe -- sizes
+```
+
+The measurements below compare release sidecars on the same Apple M2 Pro
+with Metal and GPU Skia on macOS 27.0. Each entry gives p50 / p95 in
+milliseconds, taking the median of three runs per build. Cover timing starts
+at a frame request and includes receipt of the last RGBA byte in the host.
+Route Card and Night Glass used 100 moving-frame requests per size per run.
+
+| Cover and requested raster | Before (native composition) | After (requested raster) |
+| --- | ---: | ---: |
+| Route Card, 800 × 450 | 5.54 / 6.48 | 5.69 / 8.24 |
+| Route Card, 400 × 225 | 5.23 / 7.83 | 5.26 / 5.84 |
+| Route Card, 320 × 180 | 5.18 / 5.69 | 5.21 / 5.49 |
+| Night Glass, 960 × 540 | 10.69 / 13.16 | 10.80 / 14.43 |
+| Night Glass, 480 × 270 | 10.43 / 15.32 | 7.83 / 12.96 |
+| Night Glass, 320 × 180 | 10.25 / 12.86 | 7.76 / 10.86 |
+
+UI Assembly exercises animated cameras and depth of field on a 1920 × 1080
+canvas. Holding each requested size for 24 warm-up frames and 100 timed
+requests isolates steady-state sampling from the first allocation at a new
+size. At 320 × 180 the median fell from **55.51 to 7.77 ms** and p95 fell
+from **77.43 to 10.36 ms**. At native size the result was 60.28 / 77.18 ms
+before and 57.02 / 79.21 ms after. Switching from a small target to a cold
+native target can still incur allocation and paint costs.
+
+At 320 × 180 the final attachment and readback both measured 320 × 180,
+with a 1,280-byte row pitch and 230,400 bytes delivered. For 400 × 225 the
+GPU rows occupied 1,792 bytes each and the host received 360,000 packed
+bytes. Route Card illustrates how little a smaller raster can change total
+latency when little time is spent painting.
+
+In the Night Glass Electron viewer, the same pane went from a 960 × 540
+backing raster to 640 × 360. Over 30 forward single-frame steps per run,
+keyboard input to canvas update went from 14.7 / 17.8 ms to 13.7 / 17.5 ms.
+Backwards revisits went from 5.2 / 8.8 ms to 4.7 / 8.2 ms. Home hover to
+the first moving cover frame went from 107 / 114 ms to 102 / 110 ms, including
+the host's 12 Hz animation interval. Window creation to first picture took
+302 → 320 ms for the editor and 248 → 266 ms for Home across three process
+starts per build. Canvas update was the last observed event in these tests.
+
 ## Diagnose the expensive stage
 
 ### Decode and presentation

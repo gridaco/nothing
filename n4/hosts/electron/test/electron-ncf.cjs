@@ -56,6 +56,8 @@ async function verify(win) {
   app.focus({ steal: true });
   win.show();
   win.focus();
+  wc.debugger.attach();
+  await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
   const js = expression => wc.executeJavaScript(expression);
   await js(`(() => {
     window.n4GestureEvents = [];
@@ -67,6 +69,11 @@ async function verify(win) {
   })()`);
   const preview = `document.querySelector('[data-role=preview]')`;
   const timeline = `document.querySelector('[data-role=timeline]')`;
+  const zoomTo = value => js(`(() => {
+    const zoom = document.querySelector('[data-role=zoom]');
+    zoom.value = ${JSON.stringify(value)};
+    zoom.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
   const width = `document.querySelector('[data-property=width] input')`;
   const state = () => js(`window.n4Viewer.editor({op:'getState'}).then(reply => reply.result)`);
   async function waitFor(check, message) {
@@ -81,13 +88,22 @@ async function verify(win) {
   await waitFor(() => js(`${preview}?.dataset.frame === '0'`), 'NCF preview did not arrive');
   const undo = async () => {
     const item = Menu.getApplicationMenu().getMenuItemById('undo');
-    await waitFor(() => item.enabled, 'Undo should be enabled in the Edit menu');
+    try {
+      await waitFor(() => item.enabled, 'Undo should be enabled in the Edit menu');
+    } catch (error) {
+      const editor = await state();
+      throw new Error(error.message + ' ' + JSON.stringify({
+        focused: win.isFocused(), documentFocused: await js('document.hasFocus()'),
+        canUndo: editor.canUndo, revision: editor.revision, transform: editor.transform?.gesture,
+        conflict: editor.conflict, textEdit: editor.textEdit?.session,
+      }), {cause: error});
+    }
     item.click({}, win, wc);
   };
   const point = await js(`(() => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
-    return { x: Math.round(box.left + 70 * box.width / canvas.width),
-      y: Math.round(box.top + 54 * box.height / canvas.height) };
+    return { x: Math.round(box.left + 70 * box.width / 320),
+      y: Math.round(box.top + 54 * box.height / 180) };
   })()`);
   for (const type of ['mouseDown', 'mouseUp']) {
     wc.sendInputEvent({ type, button: 'left', clickCount: 1, ...point });
@@ -118,19 +134,20 @@ async function verify(win) {
   // Pointer input addresses the picture that has actually been presented.
   const inspectorRevision = (await state()).revision;
   await waitFor(() => js(`Number(${preview}.dataset.revision) === ${inspectorRevision} &&
-    ${preview}.getContext('2d').getImageData(145,54,1,1).data[1] === 0`),
+    ${preview}.getContext('2d').getImageData(Math.floor(145 * ${preview}.width / 320), Math.floor(54 * ${preview}.height / 180), 1, 1).data[1] === 0`),
   'The inspector edit did not reach the canvas');
   const origin = await js(`(() => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
-    return { x: Math.round(box.left + 70 * box.width / canvas.width),
-      y: Math.round(box.top + 54 * box.height / canvas.height) };
+    return { x: Math.round(box.left + 70 * box.width / 320),
+      y: Math.round(box.top + 54 * box.height / 180) };
   })()`);
   // The normal pointer router owns the drag and keeps its picture private until release.
-  const destination = await js(`(() => {
+  const destinationAtZoom = () => js(`(() => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
-    return { x: Math.round(box.left + 246 * box.width / canvas.width),
-      y: Math.round(box.top + 54 * box.height / canvas.height) };
+    return { x: Math.round(box.left + 246 * box.width / 320),
+      y: Math.round(box.top + 54 * box.height / 180) };
   })()`);
+  const destination = await destinationAtZoom();
   wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...origin });
   await waitFor(async () => (await state()).viewportGesture, 'The move press did not reach the kernel');
   wc.sendInputEvent({ type: 'mouseMove', modifiers: ['leftButtonDown'], ...destination });
@@ -142,13 +159,22 @@ async function verify(win) {
       JSON.stringify({ displayed, state: await state(), viewportReplies: viewportReplies.slice(-20),
         events: await js('window.n4GestureEvents') }));
   });
-  const colors = `[70,245].map(x => [...${preview}.getContext('2d').getImageData(x,54,1,1).data])`;
+  const colors = `[70,245].map(x => [...${preview}.getContext('2d').getImageData(Math.floor(x * ${preview}.width / 320), Math.floor(54 * ${preview}.height / 180), 1, 1).data])`;
+  const pose = await js(`({ ...${preview}.dataset })`);
+  await zoomTo('0.5');
+  await waitFor(() => js(`${preview}.width === 160 && ${preview}.height === 90 &&
+    +${preview}.dataset.pictureTargetGeneration > ${pose.pictureTargetGeneration} &&
+    ${preview}.dataset.previewSequence === '${pose.previewSequence}'`),
+    'Zooming a held drag did not re-rasterize its current tentative pose');
   assert.deepEqual(await js(colors), [[255,255,255,255],[255,0,0,255]]);
   assert.equal(readFileSync(artwork, 'utf8'), edited, 'The drag wrote before release');
-  wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...destination });
+  wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...await destinationAtZoom() });
   await waitFor(() => /translate-x=/.test(readFileSync(artwork, 'utf8')), 'The drag did not save the NCF pose');
   await waitFor(() => js(`!${preview}?.dataset.previewSequence`), 'The tentative picture stayed active');
   assert.deepEqual(await js(colors), [[255,255,255,255],[255,0,0,255]]);
+  const fittedGeneration = await js(`+${preview}.dataset.pictureTargetGeneration`);
+  await zoomTo('fit');
+  await waitFor(() => js(`+${preview}.dataset.pictureTargetGeneration > ${fittedGeneration}`), 'Fit did not restore the preview after commit');
   const moved = readFileSync(artwork, 'utf8');
   assert.match(moved, /host:label='Badge'/);
   assert.equal(readFileSync(master, 'utf8'), index);
@@ -162,7 +188,7 @@ async function verify(win) {
     'The restored picture did not land');
   const picture = await js(`(() => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
-    return { x: box.x, y: box.y, scale: box.width / canvas.width };
+    return { x: box.x, y: box.y, scale: box.width / 320 };
   })()`);
   const atPicture = ([x, y]) => ({
     x: Math.round(picture.x + x * picture.scale),
@@ -206,7 +232,7 @@ async function verify(win) {
     return thickness ? { thickness, offset: median(centers) / scale - dipWidth / 2 } : undefined;
   };
   const originalInk = await waitFor(() => blueInk(156, 63), 'The baseline grip outline is absent');
-  const sampleColors = x => js(`[${x},280].map(x => [...${preview}.getContext('2d').getImageData(x,58,1,1).data])`);
+  const sampleColors = x => js(`[${x},280].map(x => [...${preview}.getContext('2d').getImageData(Math.floor(x * ${preview}.width / 320), Math.floor(58 * ${preview}.height / 180), 1, 1).data])`);
   const red = [255, 0, 0, 255], white = [255, 255, 255, 255];
   let prior = 0;
   async function resized(inside) {

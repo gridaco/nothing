@@ -28,8 +28,8 @@ function pictureRegion(anchor: EditorPreviewSnapshot, start: Point, end: Point):
   if (x >= u || y >= v) return;
   const [a, b] = anchor.toPicture([x, y]), [c, d] = anchor.toPicture([u, v]);
   const first = Math.max(0, Math.floor(a)), second = Math.max(0, Math.floor(b));
-  const width = Math.min(anchor.picture.width, Math.ceil(c)) - first;
-  const height = Math.min(anchor.picture.height, Math.ceil(d)) - second;
+  const width = Math.min(anchor.pictureSize[0], Math.ceil(c)) - first;
+  const height = Math.min(anchor.pictureSize[1], Math.ceil(d)) - second;
   if (width > 0 && height > 0) return [first, second, width, height];
 }
 
@@ -70,11 +70,18 @@ export function createCommentCapture(inspection: EditorViewInspection, timeline:
       if (!anchor || !inspection.isCurrent(anchor)) return;
       const { picture, bounds } = anchor;
       const context = contextAt(anchor);
-      context.pictureSize = [picture.width, picture.height];
+      context.pictureSize = anchor.pictureSize;
+      let crop: Region | undefined;
       if (end) {
         const region = pictureRegion(anchor, start, end);
         if (!region) return;
         context.region = region;
+        const [x, y, width, height] = region;
+        const scaleX = picture.width / anchor.pictureSize[0], scaleY = picture.height / anchor.pictureSize[1];
+        const left = Math.floor(x * scaleX), top = Math.floor(y * scaleY);
+        const right = Math.min(picture.width, Math.ceil((x + width) * scaleX));
+        const bottom = Math.min(picture.height, Math.ceil((y + height) * scaleY));
+        crop = [left, top, right - left, bottom - top];
       } else {
         if (start[0] < bounds.left || start[0] >= bounds.right || start[1] < bounds.top || start[1] >= bounds.bottom) return;
         const point = anchor.toPicture(start);
@@ -85,7 +92,7 @@ export function createCommentCapture(inspection: EditorViewInspection, timeline:
         if (layer) context.targets = describe({ kind: 'layer', ...layer }, anchor.selections);
         else if (fallbackPlacement) context.targets = describe({ kind: 'placement', occurrence: fallbackPlacement }, anchor.selections);
       }
-      const image = await contextImage(picture, context.region).catch(() => undefined);
+      const image = await contextImage(picture, crop).catch(() => undefined);
       if (inspection.isCurrent(anchor)) return { context, image };
     },
     timelineContext(client: Point): Capture | undefined {

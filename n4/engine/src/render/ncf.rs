@@ -13,6 +13,7 @@ mod spatial_gpu;
 mod spatial_pick;
 mod text;
 
+use crate::render_snapshot::RenderViewport;
 use crate::{
     MAX_SURFACE_DIMENSION,
     font_report::FontReportBuilder,
@@ -42,6 +43,7 @@ use std::{
     sync::Arc,
 };
 
+#[derive(Clone)]
 pub struct Scene {
     file: Arc<SceneFile>,
     fonts: Arc<fonts::FontEnvironment>,
@@ -348,8 +350,56 @@ impl Scene {
         })
     }
 
+    pub(crate) fn freeze_fonts(self: &Arc<Self>) -> Result<Arc<Self>> {
+        if !self.fonts.has_installed_fonts() {
+            return Ok(Arc::clone(self));
+        }
+        let mut pending = vec![self.file.as_ref()];
+        let mut visited = BTreeSet::new();
+        while let Some(file) = pending.pop() {
+            if !visited.insert(file.doc.path()) {
+                continue;
+            }
+            let xml = file.doc.xml();
+            for node in xml.descendants().filter(|node| node.has_tag_name("text")) {
+                text::prepare_font_inputs(file.doc.path(), node, &self.fonts)?;
+            }
+            pending.extend(file.references.values().map(AsRef::as_ref));
+        }
+        Ok(Arc::new(Self {
+            fonts: Arc::new(self.fonts.frozen().expect("installed font environment")),
+            ..Self::clone(self)
+        }))
+    }
+
     pub(crate) fn document(&self) -> &Arc<NcfDocument> {
         &self.file.doc
+    }
+
+    pub(crate) fn reference_document(&self, path: &Path) -> Option<Arc<NcfDocument>> {
+        self.find_file(path).map(|file| Arc::clone(&file.doc))
+    }
+
+    pub(crate) fn reference_scene(&self, path: &Path) -> Option<Arc<Self>> {
+        Some(Arc::new(Self {
+            file: Arc::clone(self.find_file(path)?),
+            fonts: Arc::clone(&self.fonts),
+            media: self.media.clone(),
+        }))
+    }
+
+    fn find_file(&self, path: &Path) -> Option<&Arc<SceneFile>> {
+        let mut pending = vec![&self.file];
+        let mut visited = BTreeSet::new();
+        while let Some(file) = pending.pop() {
+            if file.doc.path() == path {
+                return Some(file);
+            }
+            if visited.insert(file.doc.path()) {
+                pending.extend(file.references.values());
+            }
+        }
+        None
     }
 
     #[cfg(feature = "host-audio")]
@@ -544,9 +594,29 @@ impl Scene {
             .map_or(0, |file| file.first)
     }
 
+    /// The raster's pixel density relative to the layer's authored placement.
+    pub(super) fn artwork_scale(
+        &self,
+        viewport: RenderViewport,
+        standalone: bool,
+        size: [u32; 2],
+    ) -> [f32; 2] {
+        if !viewport.raster.fit {
+            return [1.; 2];
+        }
+        let logical = if standalone {
+            viewport.authored.map(f64::from)
+        } else {
+            self.file
+                .viewport
+                .unwrap_or(viewport.authored.map(f64::from))
+        };
+        std::array::from_fn(|axis| (f64::from(size[axis]) / logical[axis]) as f32)
+    }
+
     pub(super) fn paint_frame(
         &self,
-        viewport: [u32; 2],
+        viewport: impl Into<RenderViewport>,
         time: SampleTime,
         fps: FrameRate,
         scale_to_output: bool,
@@ -554,7 +624,7 @@ impl Scene {
         pose: Option<&ArtworkPatch>,
     ) -> Result<Raster> {
         let (size, draw) = self.frame_drawing(
-            viewport,
+            viewport.into(),
             time,
             fps,
             scale_to_output,
@@ -568,7 +638,7 @@ impl Scene {
     pub(super) fn paint_frame_on(
         &self,
         skia: &mut super::skia_gpu::SkiaGpu,
-        viewport: [u32; 2],
+        viewport: RenderViewport,
         time: SampleTime,
         fps: FrameRate,
         scale_to_output: bool,
@@ -597,7 +667,7 @@ impl Scene {
     pub(super) fn paint_prefix_on(
         &self,
         skia: &mut super::skia_gpu::SkiaGpu,
-        viewport: [u32; 2],
+        viewport: RenderViewport,
         scale_to_output: bool,
         reader: &RefCell<VideoReader>,
         count: usize,
@@ -611,7 +681,7 @@ impl Scene {
 
     fn frame_drawing<'a>(
         &'a self,
-        viewport: [u32; 2],
+        viewport: RenderViewport,
         time: SampleTime,
         fps: FrameRate,
         scale_to_output: bool,
@@ -620,28 +690,44 @@ impl Scene {
         pose: Option<&'a ArtworkPatch>,
     ) -> Result<([u32; 2], impl FnOnce(&Canvas) -> Result<()> + 'a)> {
         let time = time.exact_seconds(fps);
-        let inherited = viewport.map(f64::from);
+        let inherited = viewport.authored.map(f64::from);
         let authored = self.file.viewport.unwrap_or(inherited);
         let size = if scale_to_output {
-            viewport
+            viewport.raster.size
         } else {
+            let scale = viewport.raster.scale(viewport.authored);
+            let extent = if viewport.raster.fit {
+                let scaled: [f64; 2] = std::array::from_fn(|axis| authored[axis] * scale[axis]);
+                // A placed scene may extend past its enclosing output. Keep
+                // its complete independent raster within the device limit.
+                let reduction =
+                    (scaled[0].max(scaled[1]) / f64::from(MAX_SURFACE_DIMENSION)).max(1.);
+                scaled.map(|side| (side / reduction).round().max(1.))
+            } else {
+                authored.map(f64::ceil)
+            };
             ensure!(
-                authored
+                extent
                     .iter()
-                    .all(|&n| n.ceil() <= f64::from(MAX_SURFACE_DIMENSION)),
+                    .all(|&n| n <= f64::from(MAX_SURFACE_DIMENSION)),
                 "{}: NCF canvas exceeds native surface limits",
                 self.file.doc.path().display(),
             );
-            authored.map(|n| n.ceil() as u32)
+            extent.map(|n| n as u32)
         };
         Ok((size, move |canvas: &Canvas| {
-            if scale_to_output && size != authored.map(|n| n.ceil() as u32) {
-                canvas.scale((
-                    (f64::from(size[0]) / authored[0]) as f32,
-                    (f64::from(size[1]) / authored[1]) as f32,
-                ));
+            if viewport.raster.fit || (scale_to_output && size != authored.map(|n| n.ceil() as u32))
+            {
+                let scale = std::array::from_fn::<_, 2, _>(|axis| {
+                    (f64::from(size[axis]) / authored[axis]) as f32
+                });
+                ensure!(
+                    scale.into_iter().all(f32::is_finite),
+                    "viewport scale exceeds the native transform range"
+                );
+                canvas.scale((scale[0], scale[1]));
             }
-            draw_scene(
+            let picture = draw_scene(
                 canvas,
                 &self.file,
                 &self.fonts,
@@ -650,7 +736,8 @@ impl Scene {
                 reader,
                 drawables,
                 pose,
-            )
+            );
+            picture.and(self.fonts.check_frozen_fallbacks())
         }))
     }
 

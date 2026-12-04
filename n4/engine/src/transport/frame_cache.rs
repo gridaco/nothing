@@ -1,5 +1,5 @@
 //! Recently presented full-quality pictures within one render revision.
-use crate::{Engine, Frame, RevisionChange};
+use crate::{Engine, Frame, RevisionChange, graphics::PaintStats, render_snapshot::RasterTarget};
 use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::{
@@ -27,7 +27,7 @@ pub struct FrameCacheStats {
 
 #[derive(Default)]
 struct Pictures {
-    lru: VecDeque<Frame>,
+    lru: VecDeque<(RasterTarget, Frame)>,
     bytes: usize,
     hits: u64,
     misses: u64,
@@ -80,50 +80,56 @@ impl ComposedFrameCache {
         }
     }
 
-    fn get(&self, frame: u32) -> Option<Frame> {
+    pub(crate) fn get(&self, frame: u32, target: RasterTarget) -> Option<Frame> {
         let mut pictures = self.pictures.lock().unwrap();
-        let Some(index) = pictures
-            .lru
-            .iter()
-            .position(|p| p.trace.request.timeline_frame == frame)
-        else {
+        let Some(index) = pictures.lru.iter().position(|(key, picture)| {
+            *key == target && picture.trace.request.timeline_frame == frame
+        }) else {
             pictures.misses += 1;
             return None;
         };
         pictures.hits += 1;
         let picture = pictures.lru.remove(index).expect("entry found above");
-        let result = picture.clone();
+        let result = picture.1.clone();
         pictures.lru.push_back(picture);
         Some(result)
     }
 
-    fn put(&self, picture: &Frame) {
+    fn put(&self, picture: &Frame, target: RasterTarget) {
         let bytes = picture.rgba.capacity();
         if bytes > self.budget {
             return;
         }
         let mut pictures = self.pictures.lock().unwrap();
         // A concurrently finishing candidate render takes precedence over a transferred picture.
-        if let Some(index) = pictures
-            .lru
-            .iter()
-            .position(|p| p.trace.request.timeline_frame == picture.trace.request.timeline_frame)
-        {
-            pictures.bytes -= pictures.lru.remove(index).unwrap().rgba.capacity();
+        if let Some(index) = pictures.lru.iter().position(|(key, cached)| {
+            *key == target
+                && cached.trace.request.timeline_frame == picture.trace.request.timeline_frame
+        }) {
+            pictures.bytes -= pictures.lru.remove(index).unwrap().1.rgba.capacity();
         }
         while pictures.lru.len() >= MAX_PICTURES || bytes > self.budget - pictures.bytes {
-            pictures.bytes -= pictures.lru.pop_front().unwrap().rgba.capacity();
+            pictures.bytes -= pictures.lru.pop_front().unwrap().1.rgba.capacity();
         }
-        pictures.lru.push_back(picture.clone());
+        pictures.lru.push_back((target, picture.clone()));
         pictures.bytes += bytes;
     }
 
-    pub(super) fn render(&self, engine: &mut Engine, frame: u32) -> Result<Frame> {
-        if let Some(mut picture) = self.get(frame) {
+    pub(super) fn render(
+        &self,
+        engine: &mut Engine,
+        frame: u32,
+        target: RasterTarget,
+    ) -> Result<Frame> {
+        if let Some(mut picture) = self.get(frame, target) {
             picture.trace.reused_composite = true;
             picture.trace.reused_decode = false;
             picture.trace.reused_paragraph = false;
-            picture.trace.graphics = Default::default();
+            // The Final count describes the cached pixels. The work counters describe this request.
+            picture.trace.graphics = PaintStats {
+                path_traced_final: picture.trace.graphics.path_traced_final,
+                ..Default::default()
+            };
             picture.trace.setup_us = 0;
             picture.trace.compose_us = 0;
             picture.trace.artwork_candidate_us = None;
@@ -132,22 +138,31 @@ impl ComposedFrameCache {
                 picture.trace.request = engine.resolved_request(frame)?;
                 picture.trace.revision = self.revision;
                 picture.trace.worker = engine.worker;
-                self.put(&picture);
+                self.put(&picture, target);
             }
             return Ok(picture);
         }
-        let picture = engine.render(frame)?;
-        // A Draft of a path-traced scene is superseded as soon as its Final is traced.
-        if picture.trace.graphics.path_traced_draft == 0 {
-            self.put(&picture);
-        }
+        let picture = engine.render_at_size(frame, target)?;
+        self.retain_picture(&picture, target);
         Ok(picture)
     }
 
+    pub(crate) fn retain_picture(&self, picture: &Frame, target: RasterTarget) {
+        // A Draft of a path-traced scene is superseded as soon as its Final is traced.
+        if picture.trace.graphics.path_traced_draft == 0 {
+            self.put(picture, target);
+        }
+    }
+
     /// Trace the frame's path-traced scenes and keep the finished picture.
-    pub(super) fn finish(&self, engine: &mut Engine, frame: u32) -> Result<Frame> {
-        let (picture, _) = engine.render_final(frame)?;
-        self.put(&picture);
+    pub(super) fn finish(
+        &self,
+        engine: &mut Engine,
+        frame: u32,
+        target: RasterTarget,
+    ) -> Result<Frame> {
+        let (picture, _) = engine.trace_frame_at_size(frame, target)?;
+        self.put(&picture, target);
         Ok(picture)
     }
 
@@ -167,30 +182,31 @@ impl ComposedFrameCache {
             .lru
             .iter()
             .rev()
-            .filter(|p| {
+            .filter(|(_, picture)| {
                 !change
                     .damage
                     .picture
-                    .contains(p.trace.request.timeline_frame)
+                    .contains(picture.trace.request.timeline_frame)
             })
             .cloned()
             .collect();
         let mut pictures = self.pictures.lock().unwrap();
-        for picture in clean {
+        for (target, picture) in clean {
             if pictures.lru.len() >= MAX_PICTURES {
                 break;
             }
             let bytes = picture.rgba.capacity();
             if bytes > self.budget - pictures.bytes
-                || pictures
-                    .lru
-                    .iter()
-                    .any(|p| p.trace.request.timeline_frame == picture.trace.request.timeline_frame)
+                || pictures.lru.iter().any(|(key, cached)| {
+                    *key == target
+                        && cached.trace.request.timeline_frame
+                            == picture.trace.request.timeline_frame
+                })
             {
                 continue;
             }
             // Protect freshly validated candidate pictures and retain the old recency order.
-            pictures.lru.push_front(picture);
+            pictures.lru.push_front((target, picture));
             pictures.bytes += bytes;
             pictures.inherited += 1;
         }
@@ -201,7 +217,10 @@ impl ComposedFrameCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{OutputDamage, Project, ProjectDamage, RenderTrace, transport::Transport};
+    use crate::{
+        OutputDamage, Project, ProjectDamage, RenderTrace, render_runtime::RenderSize,
+        transport::Transport,
+    };
     use serde_json::json;
     use std::{
         thread,
@@ -236,18 +255,19 @@ mod tests {
                 },
             })
         };
+        let target = RasterTarget::native(project.size);
         let cache = ComposedFrameCache::with_budget(0, 12);
-        cache.put(&picture(0, 8)?);
-        cache.put(&picture(1, 4)?);
+        cache.put(&picture(0, 8)?, target);
+        cache.put(&picture(1, 4)?, target);
         assert_eq!(cache.stats().bytes, 12);
-        assert!(cache.get(0).is_some());
-        cache.put(&picture(2, 4)?);
-        assert!(cache.get(1).is_none());
-        cache.put(&picture(4, 32)?);
-        assert!(cache.get(4).is_none());
+        assert!(cache.get(0, target).is_some());
+        cache.put(&picture(2, 4)?, target);
+        assert!(cache.get(1, target).is_none());
+        cache.put(&picture(4, 32)?, target);
+        assert!(cache.get(4, target).is_none());
         assert_eq!((cache.stats().bytes, cache.stats().entries), (12, 2));
         let candidate = ComposedFrameCache::with_budget(1, 8);
-        candidate.put(&picture(3, 4)?);
+        candidate.put(&picture(3, 4)?, target);
         let change = RevisionChange::after(
             0,
             ProjectDamage {
@@ -257,10 +277,16 @@ mod tests {
         )?;
         candidate.inherit(&cache, &change)?;
         assert_eq!(candidate.stats().inherited, 1);
-        assert!(candidate.get(2).is_some());
-        assert!(candidate.get(3).is_some());
-        assert!(candidate.get(0).is_none());
-        assert!(cache.get(0).is_some());
+        assert!(candidate.get(2, target).is_some());
+        assert!(candidate.get(3, target).is_some());
+        assert!(candidate.get(0, target).is_none());
+        assert!(cache.get(0, target).is_some());
+        let fitted = RasterTarget::for_viewport([1, 1], [0.9, 0.9], true, RenderSize::Fit([1, 1]))?;
+        assert_eq!(target.size, fitted.size);
+        assert!(cache.get(0, fitted).is_none());
+        cache.put(&picture(0, 4)?, fitted);
+        assert!(cache.get(0, fitted).is_some());
+        assert!(cache.get(0, target).is_some());
         let fallback = ComposedFrameCache::new(1);
         fallback.inherit(&cache, &RevisionChange::whole_project_after(0)?)?;
         assert_eq!(fallback.stats().entries, 0);

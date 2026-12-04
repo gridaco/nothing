@@ -13,6 +13,7 @@ use crate::{
         self, Drafts, INDEX, Lane, NewRow, PictureEdit, index_extent, is_media, lane, leaf_name,
         normalize, place_rows, relative,
     },
+    render_snapshot::RasterTarget,
 };
 use anyhow::Context;
 use n4_format::{
@@ -749,15 +750,19 @@ impl EditorSession {
         }
         let preview = self.media_preview.as_mut().expect("prepared above");
         let frame = frame.min(preview.frames - 1);
-        let picture = preview.engine.render(frame).map_err(failed)?;
-        let [w, h] = picture.size;
+        let [w, h] = preview.engine.project().size;
         let width = width.min(w);
         let height = ((u64::from(h) * u64::from(width) + u64::from(w) / 2) / u64::from(w)).max(1);
         let size = [
             width,
             u32::try_from(height).map_err(|error| failed(error.into()))?,
         ];
-        let rgba = crate::preview::resample(picture, size).map_err(failed)?;
+        let target = RasterTarget::for_extent([w, h], size);
+        let picture = preview
+            .engine
+            .render_at_size(frame, target)
+            .map_err(failed)?;
+        let rgba = Arc::unwrap_or_clone(picture.rgba);
         Ok(Some(MediaPicture {
             size,
             rgba,

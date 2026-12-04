@@ -286,6 +286,14 @@ impl SampledTransform {
         offset: [0.; 2],
     };
 
+    pub(super) fn scale([x, y]: [f64; 2]) -> Option<Self> {
+        (x != 1. || y != 1.).then_some(Self {
+            basis: [[x, 0.], [0., y]],
+            inverse: [[x.recip(), 0.], [0., y.recip()]],
+            offset: [0.; 2],
+        })
+    }
+
     pub(crate) fn map_point(self, point: [f64; 2]) -> [f64; 2] {
         let [x, y] = apply(self.basis, point);
         [x + self.offset[0], y + self.offset[1]]

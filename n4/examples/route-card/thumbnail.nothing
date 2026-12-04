@@ -1,0 +1,4 @@
+<scene width="800" height="450" frame-rate="24">
+  <sequence href="map.nothing" begin="0s" dur="1.5s" source-start="0s"/>
+  <sequence href="route.nothing" begin="0s" dur="1.5s" source-start="0s"/>
+</scene>

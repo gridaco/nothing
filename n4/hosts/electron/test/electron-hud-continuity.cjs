@@ -87,8 +87,8 @@ async function run(win) {
   }
   const when = (condition, message) => waitFor(() => js(condition), message);
   const onPicture = ([x, y]) => js(`(() => {
-    const c = ${preview}, b = c.getBoundingClientRect();
-    return { x: Math.round(b.x + ${x} * b.width / c.width), y: Math.round(b.y + ${y} * b.height / c.height) };
+    const b = ${preview}.getBoundingClientRect();
+    return { x: Math.round(b.x + ${x} * b.width / 640), y: Math.round(b.y + ${y} * b.height / 360) };
   })()`);
   const inkProbe = `(point => {
     const c = ${preview}, h = ${hud}, p = ${pane}.getBoundingClientRect();
@@ -96,8 +96,8 @@ async function run(win) {
     const style = getComputedStyle(h);
     if (!h.width || !h.height || !o.width || !o.height || style.display === 'none' ||
         style.visibility !== 'visible' || +style.opacity === 0) return false;
-    const x = point ? b.x + point[0] * b.width / c.width : null;
-    const y = point ? b.y + point[1] * b.height / c.height : null;
+    const x = point ? b.x + point[0] * b.width / 640 : null;
+    const y = point ? b.y + point[1] * b.height / 360 : null;
     const left = Math.max(p.left, o.left, x === null ? -Infinity : x - 5);
     const top = Math.max(p.top, o.top, y === null ? -Infinity : y - 5);
     const right = Math.min(p.right, o.right, x === null ? Infinity : x + 5);

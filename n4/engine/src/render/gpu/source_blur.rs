@@ -2,9 +2,7 @@
 //! against the sharp source at paint time so camera and band edits need no blur.
 use super::{
     Gpu, ScenePainter, ShaderKind, TexelColor, raster_bounds,
-    sampled::{
-        MAX_SCRATCH_BYTES, Pass, Region, gaussian_weights, linear_surface, sampling_uniform,
-    },
+    sampled::{FilterKernel, MAX_SCRATCH_BYTES, Pass, Region, linear_surface},
     source_effects::stage_count,
 };
 use crate::{
@@ -36,7 +34,7 @@ impl PartialEq for SourceKey {
 
 struct Entry {
     source: SourceKey,
-    sigma: f32,
+    sigma: [f32; 2],
     blurred: wgpu::Texture,
     bytes: u64,
 }
@@ -198,7 +196,7 @@ impl ScenePainter<'_> {
         source: &wgpu::Texture,
         key: Option<SourceKey>,
         color: TexelColor,
-        sigma: f32,
+        sigma: [f32; 2],
     ) -> Result<wgpu::Texture> {
         let mut cache = self.gpu.source_blurs.borrow_mut();
         if let Some(i) = cache
@@ -247,8 +245,7 @@ impl ScenePainter<'_> {
             )
         });
         let gaussian = self.gpu.effect(ShaderKind::Sampled, GAUSSIAN)?;
-        let radius = (3. * sigma).ceil() as u32;
-        let weights = gaussian_weights(sigma, radius);
+        let kernels = sigma.map(FilterKernel::new);
         let convert_source = color != TexelColor::LinearPremultiplied;
         if convert_source {
             let convert = self.gpu.effect(ShaderKind::LinearSource, "")?;
@@ -268,7 +265,7 @@ impl ScenePainter<'_> {
             output: rows,
             viewport: region,
             pipeline: &gaussian,
-            uniform: &sampling_uniform(region, region, [1, 0], radius, &weights, false),
+            uniform: &kernels[0].uniform(region, region, [1, 0], false),
             preserve: false,
         });
         self.filter_pass(Pass {
@@ -277,7 +274,7 @@ impl ScenePainter<'_> {
             output: &blurred,
             viewport: region,
             pipeline: &gaussian,
-            uniform: &sampling_uniform(region, region, [0, 1], radius, &weights, false),
+            uniform: &kernels[1].uniform(region, region, [0, 1], false),
             preserve: false,
         });
         if cache_result {

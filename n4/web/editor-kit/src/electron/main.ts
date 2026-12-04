@@ -1,6 +1,6 @@
 import type { WebContents, IpcMainInvokeEvent } from 'electron';
 import { NativeSession } from '../client/index.ts';
-import type { EditorCommand, ExportStatus, HudView } from '../client/types.ts';
+import type { EditorCommand, ExportStatus, HudView, PictureTargetRequest } from '../client/types.ts';
 import { ViewerExport, type ChooseExportPath } from './export.ts';
 
 export interface BindingOptions {
@@ -9,6 +9,15 @@ export interface BindingOptions {
   rendererURL: string;
   editor?: boolean;
   chooseExportPath?: ChooseExportPath;
+}
+
+function pictureTargetRequest(value: object): PictureTargetRequest {
+  const { pictureTarget, pictureTargetGeneration } = value as Partial<PictureTargetRequest>;
+  if (!Number.isSafeInteger(pictureTargetGeneration) || Number(pictureTargetGeneration) <= 0 ||
+      !pictureTarget || (pictureTarget.kind !== 'native' && (pictureTarget.kind !== 'fit' ||
+        ![pictureTarget.width, pictureTarget.height].every(side => Number.isSafeInteger(side) && side > 0 && side <= 8192))))
+    throw new Error('Invalid viewer picture target');
+  return { pictureTarget, pictureTargetGeneration: Number(pictureTargetGeneration) };
 }
 
 /** Bind the one document granted by the parent. Each window owns its own IPC handlers. */
@@ -51,13 +60,18 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     return session;
   }
 
-  const operations = ['inspect', 'inspectCurrent', 'close', 'seek', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
+  const operations = ['inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'setPictureTarget', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
     contents.ipc.handle('n4.viewer.' + op, async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
           event.senderFrame.url !== options.rendererURL) throw new Error('Unknown viewer origin');
       if ((op === 'editor' || op === 'editorPreview' || op === 'hud' || op === 'mediaPicture') &&
           !options.editor) throw new Error('Editor session is unavailable');
+      const tail = args.at(-1);
+      const supportsTarget = op === 'setPictureTarget' || op === 'seek' || op === 'play';
+      const target = supportsTarget && typeof tail === 'object' && tail !== null
+        ? pictureTargetRequest(args.pop() as object) : undefined;
+      if (op === 'setPictureTarget' && !target) throw new Error('Missing viewer picture target');
       const last = args[2];
       const placement = op === 'thumbnail' && args.length === 3 && typeof last === 'string' && last.length > 0
         ? last : undefined;
@@ -70,7 +84,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
         placement === undefined && previewOnly === undefined && view === undefined ? args : args.slice(0, 2);
       const arity = op === 'editorPreview' ? 4 :
         op === 'seek' || op === 'play' || op === 'presented' || op === 'thumbnail' || op === 'hud' ? 2 :
-        op === 'next' || op === 'pause' ? 1 : 0;
+        op === 'next' || op === 'pause' || op === 'clearSkim' ? 1 : 0;
       if (op === 'mediaPicture') {
         if (args.length !== 3 || typeof args[0] !== 'string' ||
             args.slice(1).some(v => !Number.isSafeInteger(v) || Number(v) < 0))
@@ -127,7 +141,9 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
             throw error;
           }
         case 'mediaPicture': return session.mediaPicture(String(args[0]), Number(args[1]), Number(args[2]));
-        case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly);
+        case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly, target);
+        case 'clearSkim': return session.clearSkim(Number(args[0]));
+        case 'setPictureTarget': return session.setPictureTarget(target!);
         case 'thumbnail': {
           const lifetime = childLifetime;
           try {
@@ -139,6 +155,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           }
         }
         case 'reopen': return session.reopen(args.length ? Number(args[0]) : undefined);
+        case 'play': return session.play(Number(args[0]), Number(args[1]), target);
         case 'next': return session.next(Number(args[0]));
         case 'pause': return session.pause(Number(args[0]));
         default: return session[op](Number(args[0]), Number(args[1]));

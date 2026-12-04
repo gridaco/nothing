@@ -99,7 +99,7 @@ mod tests {
                     "source":"usd/seam.usda","prim":"/Card","surfaces":[{
                         "slot":"/Print","role":"unlit","size":[64,36],"layers":[{
                             "content":{"type":"video","source":"video/numbered.generated.mkv",
-                                "start":0,"duration":12,"size":[64,36]}
+                                "start":0,"source_in":0,"duration":12,"size":[64,36]}
                         }]
                     }]
                 }]}}]

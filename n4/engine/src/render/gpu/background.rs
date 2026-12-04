@@ -8,16 +8,19 @@ use wgpu::util::DeviceExt;
 pub(super) struct Cached {
     material: Background,
     texture: wgpu::Texture,
+    scale: [f64; 2],
 }
 
 impl Gpu {
     pub(super) fn background_texture(
         &self,
         [width, height]: [u32; 2],
+        scale: [f64; 2],
         material: &Background,
     ) -> Result<wgpu::Texture> {
         if let Some(cached) = self.background.borrow().as_ref()
             && &cached.material == material
+            && cached.scale == scale
             && cached.texture.width() == width
             && cached.texture.height() == height
         {
@@ -29,7 +32,7 @@ impl Gpu {
             "background extent {width} × {height} exceeds the supported range 1..={limit}"
         );
         let texture = self.render_texture(
-            "native background",
+            "background",
             wgpu::Extent3d {
                 width,
                 height,
@@ -38,7 +41,16 @@ impl Gpu {
         );
         let color =
             u32::from_le_bytes([material.color[0], material.color[1], material.color[2], 0]);
-        let values = [color, u32::from(material.grain), material.seed, 0];
+        let values = [
+            color,
+            u32::from(material.grain),
+            material.seed,
+            0,
+            (scale[0].recip() as f32).to_bits(),
+            (scale[1].recip() as f32).to_bits(),
+            0,
+            0,
+        ];
         let uniform = self
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -58,7 +70,7 @@ impl Gpu {
         let view = texture.create_view(&Default::default());
         {
             let mut pass = commands.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("paint native background"),
+                label: Some("paint background"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &view,
                     resolve_target: None,
@@ -79,6 +91,7 @@ impl Gpu {
         self.queue.submit(Some(commands.finish()));
         *self.background.borrow_mut() = Some(Cached {
             material: *material,
+            scale,
             texture: texture.clone(),
         });
         Ok(texture)

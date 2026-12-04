@@ -34,7 +34,7 @@ pub(crate) enum InputOwner {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-struct FileStamp {
+pub(crate) struct FileStamp {
     size: u64,
     modified: Option<SystemTime>,
     #[cfg(unix)]
@@ -43,7 +43,7 @@ struct FileStamp {
     changed: (i64, i64),
 }
 
-fn stamp(path: &Path) -> Option<FileStamp> {
+pub(crate) fn stamp(path: &Path) -> Option<FileStamp> {
     #[cfg(unix)]
     use std::os::unix::fs::MetadataExt;
     let file = fs::metadata(path).ok()?;
@@ -137,7 +137,7 @@ impl ProjectInputs {
         inputs
     }
 
-    fn observe(&mut self, path: &Path) {
+    pub(crate) fn observe(&mut self, path: &Path) {
         self.files.entry(path.into()).or_insert_with(|| stamp(path));
     }
 
@@ -177,6 +177,21 @@ impl ProjectInputs {
                     .as_ref()
                     .is_some_and(|other| original.identity == other.identity)
         })
+    }
+
+    pub(crate) fn check_file(&self, path: &Path) -> Result<()> {
+        let before = self.files.get(path).with_context(|| {
+            format!(
+                "input was outside the accepted project revision: {}",
+                path.display()
+            )
+        })?;
+        ensure!(
+            *before == stamp(path),
+            "input changed since loading {}",
+            path.display()
+        );
+        Ok(())
     }
 
     /// Call immediately before accepting the candidate to detect edits made during preparation.

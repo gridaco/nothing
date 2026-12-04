@@ -54,6 +54,7 @@ struct Row {
 
 struct Index {
     file: PathBuf,
+    bytes: Arc<[u8]>,
     /// Its folder as written from the opened folder. Empty for the opened one.
     key: String,
     /// The overlay and sound tracks this index switches off.
@@ -103,6 +104,7 @@ struct Reader<'a> {
     drafts: Option<&'a Drafts>,
     observe: &'a mut dyn FnMut(&Path),
     check_media: bool,
+    captured: bool,
     project: Project,
     indexes: Vec<Index>,
     loaded: HashMap<PathBuf, usize>,
@@ -117,6 +119,7 @@ impl<'a> Reader<'a> {
         drafts: Option<&'a Drafts>,
         observe: &'a mut dyn FnMut(&Path),
         check_media: bool,
+        captured: bool,
     ) -> Result<(Self, usize)> {
         let root = normalize(directory);
         let first = lines(std::str::from_utf8(draft)?)
@@ -140,6 +143,7 @@ impl<'a> Reader<'a> {
             drafts,
             observe,
             check_media,
+            captured,
             project,
             indexes: Vec::new(),
             loaded: HashMap::new(),
@@ -182,6 +186,11 @@ impl<'a> Reader<'a> {
             (Some(bytes), _) => bytes,
             (None, Some(bytes)) => &**bytes,
             (None, None) => {
+                ensure!(
+                    !self.captured,
+                    "composition was outside the accepted project: {}",
+                    file.display()
+                );
                 disk = fs::read(file).context("read the index")?;
                 &disk
             }
@@ -219,7 +228,9 @@ impl<'a> Reader<'a> {
             let target = if is_ncf(row.name) {
                 (self.observe)(&base);
                 ensure!(
-                    self.drafts.is_some_and(|drafts| drafts.contains_key(&base)) || base.is_file(),
+                    self.captured
+                        || self.drafts.is_some_and(|drafts| drafts.contains_key(&base))
+                        || base.is_file(),
                     "line {number}: no scene at {}",
                     base.display()
                 );
@@ -249,6 +260,7 @@ impl<'a> Reader<'a> {
         }
         Ok(Index {
             file: file.to_path_buf(),
+            bytes: bytes.into(),
             key: relative(&self.root, dir),
             off,
             rows,
@@ -285,7 +297,7 @@ impl<'a> Reader<'a> {
 
 pub(super) fn font_roots(directory: &Path, source: &[u8]) -> Result<BTreeSet<PathBuf>> {
     let mut ignore = |_: &Path| {};
-    let (reader, _) = Reader::open(directory, source, None, &mut ignore, false)?;
+    let (reader, _) = Reader::open(directory, source, None, &mut ignore, false, false)?;
     Ok(reader
         .indexes
         .iter()
@@ -311,6 +323,7 @@ struct Film<'a> {
     ncf_scenes: BTreeMap<String, Arc<NcfScene>>,
     ncf_documents: BTreeMap<PathBuf, Arc<NcfDocument>>,
     fonts: Option<Arc<FontBindings>>,
+    context: Option<&'a AuthoringDocument>,
     /// The media files that rows name directly.
     media: BTreeSet<String>,
 }
@@ -319,6 +332,24 @@ impl Film<'_> {
     /// Share a prepared document across all uses of the scene, including on different tracks.
     fn ncf(&mut self, key: &str) -> Result<Arc<NcfScene>> {
         if let Some(scene) = self.ncf_scenes.get(key) {
+            return Ok(Arc::clone(scene));
+        }
+        let source = normalize(&self.root.join(key));
+        if let Some(context) = self.context {
+            let scene = context.prepared_scenes.get(&source).with_context(|| {
+                format!(
+                    "scene was outside the accepted project revision: {}",
+                    source.display()
+                )
+            })?;
+            self.ncf_scenes.insert(key.to_owned(), Arc::clone(scene));
+            self.details.insert(
+                key.to_owned(),
+                DetailFile {
+                    path: key.into(),
+                    document: Arc::clone(scene.document()),
+                },
+            );
             return Ok(Arc::clone(scene));
         }
         let fonts = match &self.fonts {
@@ -344,7 +375,6 @@ impl Film<'_> {
                 }
             }
         };
-        let source = normalize(&root.join(key));
         let document = load(&source)?;
         let scene = Arc::new(NcfScene::prepare(
             Arc::clone(&document),
@@ -501,6 +531,7 @@ impl Film<'_> {
                             self.ncf_documents
                                 .get(&normalize(path))
                                 .cloned()
+                                .or_else(|| scene.reference_document(&normalize(path)))
                                 .with_context(|| {
                                     format!("NCF reference {} was not prepared", path.display())
                                 })
@@ -572,7 +603,25 @@ pub(super) fn read(
     candidate: Option<(&str, &[u8])>,
     observe: &mut dyn FnMut(&Path),
 ) -> Result<AuthoringDocument> {
-    let (reader, opened) = Reader::open(directory, draft, drafts, observe, true)?;
+    read_in(directory, draft, drafts, candidate, observe, None)
+}
+
+pub(super) fn read_in(
+    directory: &Path,
+    draft: &[u8],
+    drafts: Option<&Drafts>,
+    candidate: Option<(&str, &[u8])>,
+    observe: &mut dyn FnMut(&Path),
+    context: Option<&AuthoringDocument>,
+) -> Result<AuthoringDocument> {
+    let (reader, opened) = Reader::open(
+        directory,
+        draft,
+        drafts,
+        observe,
+        context.is_none(),
+        context.is_some(),
+    )?;
     let Reader {
         root,
         project,
@@ -592,6 +641,7 @@ pub(super) fn read(
         ncf_scenes: BTreeMap::new(),
         ncf_documents: BTreeMap::new(),
         fonts: None,
+        context,
         media: BTreeSet::new(),
     };
     let placements = film.place(opened, [0, indexes[opened].length], 0, "")?;
@@ -660,6 +710,16 @@ pub(super) fn read(
         details: film.details,
         media: film.media,
         compositions,
+        prepared_scenes: film
+            .ncf_scenes
+            .into_iter()
+            .map(|(key, scene)| (normalize(&root.join(key)), scene))
+            .collect(),
+        picture_root: root.clone(),
+        indexes: indexes
+            .iter()
+            .map(|index| (index.file.clone(), Arc::clone(&index.bytes)))
+            .collect(),
         layout: Layout {
             name,
             placements,

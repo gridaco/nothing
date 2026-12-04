@@ -1,12 +1,15 @@
 import { BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { followAppearance, windowBackground } from './appearance.ts';
+import { HomePreview } from './home-preview.ts';
 import type { RecentProjects } from './recent-projects.ts';
 
 export type ProjectIntent = 'open' | 'create' | 'recent';
 
 export async function openHome(
+  executable: string,
   recent: RecentProjects,
   openProject: (path: string, home: BrowserWindow, intent: ProjectIntent) => Promise<void>,
 ) {
@@ -22,6 +25,10 @@ export async function openHome(
   followAppearance(home);
   const url = pathToFileURL(join(__dirname, 'home.html')).href;
   const contents = home.webContents;
+  const previews = new HomePreview(executable);
+  const recentIds = new Map<string, string>();
+  home.once('closed', () => previews.close());
+  contents.once('render-process-gone', () => previews.close());
   contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.session.setPermissionRequestHandler((_contents, _permission, answer) => answer(false));
   contents.on('will-navigate', (event, destination) => {
@@ -58,15 +65,43 @@ export async function openHome(
 
   contents.ipc.handle('n4.home.recent', event => {
     checkOrigin(event);
-    return recent.list();
+    return recent.list().map(project => {
+      let id = recentIds.get(project.path);
+      if (!id) {
+        id = randomUUID();
+        recentIds.set(project.path, id);
+      }
+      return { ...project, id };
+    });
   });
+  function recentProject(id: unknown) {
+    if (typeof id !== 'string') throw new Error('Invalid recent project ID');
+    const project = recent.list().find(project => recentIds.get(project.path) === id);
+    if (!project) throw new Error('This project is no longer at its saved location.');
+    return project;
+  }
+
   contents.ipc.handle('n4.home.open', event => choose(event, () => pick('open')));
   contents.ipc.handle('n4.home.create', event => choose(event, () => pick('create')));
-  contents.ipc.handle('n4.home.openRecent', (event, path: unknown) => choose(event, async () => {
-    const project = recent.list().find(project => project.path === path);
-    if (!project) throw new Error('This project is no longer at its saved location.');
+  contents.ipc.handle('n4.home.openRecent', (event, id: unknown) => choose(event, async () => {
+    const project = recentProject(id);
     await openProject(project.path, home, 'recent');
   }));
+  contents.ipc.handle('n4.home.preview.open', (event, id: string) => {
+    checkOrigin(event);
+    return previews.open(id, recentProject(id).path);
+  });
+  contents.ipc.handle('n4.home.preview.frame', (event, id: unknown, tick: unknown) => {
+    checkOrigin(event);
+    if (typeof id !== 'string' || typeof tick !== 'number' || !Number.isSafeInteger(tick) ||
+        tick < 0 || tick > 0xffffffff) throw new Error('Invalid cover frame request');
+    return previews.frame(id, tick);
+  });
+  contents.ipc.handle('n4.home.preview.cancel', (event, id: unknown) => {
+    checkOrigin(event);
+    if (typeof id !== 'string') throw new Error('Invalid cover cancellation');
+    return previews.cancel(id);
+  });
 
   await home.loadURL(url);
   if (!home.isDestroyed()) home.show();

@@ -2,6 +2,55 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PreviewViewport } from '../src/view/viewport.ts';
 
+test('presentation targets follow whole-picture device pixels and keep the authored hit map', () => {
+  const viewport = new PreviewViewport([1920, 1080]);
+  assert.equal(viewport.pictureTarget, undefined);
+  viewport.resize([399, 310], 1);
+  assert.deepEqual(viewport.pictureTarget, { kind: 'fit', width: 399, height: 224 });
+  viewport.resize([399, 310], 2);
+  assert.deepEqual(viewport.pictureTarget, { kind: 'fit', width: 798, height: 449 });
+  const [left, top] = viewport.origin;
+  assert.deepEqual(viewport.toPicture([left + 399 / 2, top]), [960, 0]);
+  viewport.zoomTo(0.5);
+  viewport.pan(-40, 0);
+  assert.deepEqual(viewport.pictureTarget, { kind: 'fit', width: 960, height: 540 });
+  viewport.zoomTo(1);
+  assert.deepEqual(viewport.pictureTarget, { kind: 'native' });
+  viewport.zoomTo(4);
+  assert.deepEqual(viewport.pictureTarget, { kind: 'native' });
+  viewport.resize([399, 0], 2);
+  assert.equal(viewport.pictureTarget, undefined);
+});
+
+test('true-size zoom uses native sampling at a fractional display density', () => {
+  const viewport = new PreviewViewport([7, 9]);
+  viewport.resize([3, 4], 1.27);
+  viewport.zoomTo(1);
+  assert.equal(viewport.zoom, 1);
+  assert.deepEqual(viewport.pictureTarget, { kind: 'native' });
+});
+
+test('a tiny fractional scene keeps the native view extent with subpixel fitted HUD error', () => {
+  const authored = [6.125, 8.375];
+  const viewport = new PreviewViewport([7, 9]);
+  viewport.resize([2.1, 2.7], 2);
+  assert.deepEqual(viewport.pictureTarget, { kind: 'fit', width: 4, height: 5 });
+  const { scale, origin, density } = viewport.view;
+  const corner: [number, number] = [
+    (origin[0] + authored[0] * scale) / density,
+    (origin[1] + authored[1] * scale) / density,
+  ];
+  for (const [axis, hit] of viewport.toPicture(corner).entries()) {
+    assert.ok(Math.abs(hit - authored[axis]) < 1e-9);
+    // A fitted scene fills its raster. Its authored edge and the corresponding
+    // HUD point differ by less than one device pixel when projected to the pane.
+    assert.ok((Math.ceil(authored[axis]) - hit) * scale < 1);
+  }
+  viewport.zoomTo(1);
+  assert.equal(viewport.view.scale, 1);
+  assert.deepEqual(viewport.pictureTarget, { kind: 'native' });
+});
+
 test('a fitted picture is centered and stays fitted when the pane changes size', () => {
   const viewport = new PreviewViewport([1920, 1080]);
   viewport.resize([1000, 700], 2);

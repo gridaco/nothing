@@ -8,6 +8,7 @@ use rustybuzz::{
     ttf_parser::{GlyphId, OutlineBuilder},
 };
 use skia_safe::{Path, PathBuilder, PathOp, Rect};
+use std::collections::BTreeSet;
 use std::{ops::Range, path::Path as FilePath, sync::Arc};
 use unicode_bidi::{Level, ParagraphBidiInfo};
 use unicode_script::{Script, UnicodeScript};
@@ -83,6 +84,74 @@ pub(super) fn collect_missing_fonts(
     };
     for text in root.descendants().filter(|node| node.has_tag_name("text")) {
         inventory.collect(text, "", 400)?;
+    }
+    Ok(())
+}
+
+/// Discrete text tracks use authored family, weight and copy values. The
+/// inventory covers any overlap of independently repeated style tracks.
+pub(super) fn prepare_font_inputs(
+    path: &FilePath,
+    text: Element<'_, '_>,
+    fonts: &FontEnvironment,
+) -> Result<()> {
+    let mut families = BTreeSet::from([text.attribute("font-family").unwrap_or("")]);
+    let mut weights = BTreeSet::from([text
+        .attribute("font-weight")
+        .unwrap_or("400")
+        .parse::<u16>()?]);
+    let mut copy = BTreeSet::from([" "]);
+    for node in text.descendants() {
+        if node.is_text() {
+            copy.extend(node.text());
+        }
+        families.extend(node.attribute("font-family"));
+        weights.extend(
+            node.attribute("font-weight")
+                .and_then(|value| value.parse::<u16>().ok()),
+        );
+        if node.has_tag_name("key")
+            && let Some(value) = node.attribute("value")
+        {
+            match node
+                .parent_element()
+                .and_then(|track| track.attribute("attributeName"))
+            {
+                Some("font-family") => {
+                    families.insert(value);
+                }
+                Some("font-weight") => {
+                    weights.insert(value.parse()?);
+                }
+                Some("value") => {
+                    copy.insert(value);
+                }
+                _ => {}
+            }
+        }
+    }
+    // Adjacent character data and spans can meet inside one grapheme cluster.
+    let literal = text
+        .descendants()
+        .filter(|node| node.is_text())
+        .filter_map(|node| node.text())
+        .collect::<String>();
+    copy.insert(&literal);
+    let clusters: BTreeSet<_> = copy
+        .into_iter()
+        .flat_map(|value| value.graphemes(true))
+        .filter(|cluster| !cluster.contains(['\n', '\r']))
+        .collect();
+    for family in families {
+        for &weight in &weights {
+            let (primary, _) = fonts.primary(path, text, family, weight)?;
+            let face = primary.face();
+            for &cluster in &clusters {
+                if cluster.chars().any(|ch| face.glyph_index(ch).is_none()) {
+                    fonts.prepare_fallbacks(family, weight, cluster);
+                }
+            }
+        }
     }
     Ok(())
 }

@@ -129,6 +129,48 @@ pub(super) fn gaussian_weights(sigma: f32, radius: u32) -> [f32; 100] {
     weights
 }
 
+/// Resample a scope-space Gaussian without growing its number of taps when
+/// the output is magnified. Wider output kernels space their taps apart.
+pub(super) struct FilterKernel {
+    pub(super) radius: u32,
+    pub(super) step: f32,
+    pub(super) weights: [f32; 100],
+}
+
+impl FilterKernel {
+    pub(super) fn new(sigma: f32) -> Self {
+        let radius = (3. * sigma).ceil().min(96.) as u32;
+        let step = (3. * sigma / 96.).max(1.);
+        Self {
+            radius,
+            step,
+            weights: gaussian_weights(sigma / step, radius),
+        }
+    }
+
+    pub(super) fn extent(&self) -> u32 {
+        (self.radius as f32 * self.step).ceil() as u32
+    }
+
+    pub(super) fn uniform(
+        &self,
+        input: Region,
+        output: Region,
+        direction: [i32; 2],
+        transparent_edges: bool,
+    ) -> Vec<u8> {
+        sampling_uniform(
+            input,
+            output,
+            direction,
+            self.radius,
+            &self.weights,
+            transparent_edges,
+            self.step,
+        )
+    }
+}
+
 pub(super) fn sampling_uniform(
     input: Region,
     output: Region,
@@ -136,6 +178,7 @@ pub(super) fn sampling_uniform(
     radius: u32,
     weights: &[f32; 100],
     transparent_edges: bool,
+    step: f32,
 ) -> Vec<u8> {
     let header = [
         input.x as i32,
@@ -148,7 +191,7 @@ pub(super) fn sampling_uniform(
         direction[1],
         radius as i32,
         i32::from(transparent_edges),
-        0,
+        step.to_bits() as i32,
         0,
     ];
     header

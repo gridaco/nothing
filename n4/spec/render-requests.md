@@ -1,0 +1,117 @@
+# Render requests
+
+The native Rust engine accepts bounded asynchronous picture requests. An
+instance can serve several project sessions, and several instances can run in
+one process. The instance selects the compositor backend and artwork painter.
+The compositor uses Metal on macOS. Use `RenderPainter::Cpu` for CPU artwork
+rasterization or `RenderPainter::Gpu` for GPU artwork painting in a build with
+`skia-gpu`. The default follows the build and honors `N4_SKIA_GPU=0`.
+Both painters use the same request clocks. [Design and acceptance cases](../wg/rfcs/0014-render-requests.md) · [Rust API](../engine/src/render_runtime.rs)
+
+## Sources and samples
+
+Snapshot identity includes the session, revision label and source identity.
+A direct source follows its own clock. An enclosing composition follows its
+clock and applies each placement's time mapping.
+
+| Capture method | Source selection |
+| --- | --- |
+| `open_snapshot` | Opens an authored project and can sample the project, a scene, or a composition in that context. A scene absent from the timeline can use the project's font bindings and the inputs available at open. |
+| `snapshot_project` | Captures an accepted native host revision in a build with `host-audio`. It can select the project, a placed or referenced scene, or a composition in that revision. It reuses accepted inputs and refuses dependencies outside that revision. |
+| `snapshot` | Captures the supplied in-memory `Project` as a whole. Named source selection requires the authored project context. |
+
+Submit a frame boundary on the selected source's frame grid or an exact
+rational time in seconds. Fractional-frame samples with authored exposure
+are currently unsupported. Request native canvas pixels with
+`RenderSize::Native` or supply output bounds between 1 and 8192 pixels per
+axis. Bounded output fits the authored viewport and preserves its aspect
+ratio to the nearest pixel. The completion reports the actual pixel size.
+
+The picture uses the captured inputs. Authored scene data, prepared raster
+artwork, and resolved fonts keep their accepted content across edits. An
+uncached movie sample can fail after the original file is replaced. The
+engine can refuse a capture or fail an accepted request when it cannot use a
+pinned dependency. Spatial snapshots retain prepared OpenUSD meshes. Input
+observation during import covers the root USD asset. Reload the project
+after editing a nested USD layer or reference.
+A caller can retain the returned RGBA bytes after taking a completion and
+across later requests. [Live reload](host-protocol.md#live-project-reload)
+
+## Output resolution and current support
+
+`RenderSize::Fit([width, height])` expresses bounds in output pixels. It can
+enlarge or reduce the picture. Use `Native` to request the established native
+sampling, including for a fractional authored viewport. A host measuring a
+view in CSS pixels converts its displayed picture extent to device pixels
+before submitting bounds. The engine owns aspect fitting and reports the
+dimensions it produced.
+
+The resolved size is the final composition target and GPU readback extent.
+NCF paints into a raster at the requested scale while text layout, geometry
+and camera framing use the authored viewport. The real-time spatial pass
+uses the fitted grid and the authored camera aspect. Decoded media and
+native path-traced Finals can have their own source dimensions.
+Readback can have padded rows internally. Delivered
+RGBA pictures contain exactly four bytes per output pixel.
+The editor and home covers use this contract. A render trace exposes
+`final_target_size`, `readback_size` and `readback_row_pitch` in its
+`graphics` record for checking the actual work on a cache miss.
+[RFC 0014 output resolution](../wg/rfcs/0014-render-requests.md#output-resolution)
+
+## Admission and completion
+
+Every accepted request has an ID and one terminal outcome: picture, failure,
+or cancellation. The completion identifies the request and source snapshot.
+An invalid request, a closed scope, and a full instance have distinct
+admission errors. The capacity includes queued and running work and
+completions still held for the caller. A cancellation can settle a running
+request before its evaluator releases capacity.
+
+Exact requests are independent. An accepted latest-only replacement cancels
+unsettled work in its own stream. A refused replacement leaves earlier work
+eligible. Completion and cancellation race to settle the request once.
+Closing a stream, session, or instance ends admission in that scope and
+cancels its unsettled work. A sibling session continues independently.
+The current worker alternates between interactive and exact work when both
+have queued requests. A render already running can delay the next dispatch.
+[Admission, cancellation and lifetime tests](../engine/src/render_runtime.rs)
+
+## Request pictures from two projects
+
+Submit both requests before waiting. Each completion exposes its request ID,
+snapshot identity, and `RenderOutcome`. The snapshots below both use
+revision zero and belong to different sessions.
+
+```rust
+use n4_engine::render_runtime::{
+    RenderBackend, RenderCompletion, RenderInstance, RenderSource, SampleTime,
+};
+use std::path::Path;
+
+fn render_pair(first: &Path, second: &Path) -> anyhow::Result<[RenderCompletion; 2]> {
+    let instance = RenderInstance::new(RenderBackend::Auto, 2)?;
+    let a = instance.open_session()?;
+    let b = instance.open_session()?;
+    let a_snapshot = a.open_snapshot(first, 0, RenderSource::Project)?;
+    let b_snapshot = b.open_snapshot(second, 0, RenderSource::Project)?;
+    let a_request = a.submit(&a_snapshot, SampleTime::Frame(0), [640, 360])?;
+    let b_request = b.submit(&b_snapshot, SampleTime::Frame(0), [640, 360])?;
+    Ok([a_request.wait(), b_request.wait()])
+}
+```
+
+## Native consumers
+
+The CLI `n4 render` submits exact samples and writes its PNGs and receipt
+in the requested order, including repeated frame numbers. The output directory
+is published after every frame succeeds. [CLI](../cli/README.md)
+
+The native sidecar uses a latest-only stream for timeline hover cache misses.
+Ordinary parked seeks, sequential playback, tentative canvas edits and movie
+export use their existing transport. Preview replies carry the same generation,
+accepted revision, dimensions, and binary framing as other sidecar picture
+replies. [Host protocol](host-protocol.md) · [CLI and sidecar pixel comparison](../web/editor-kit/test/native-contract.mjs) · [Electron hover and restore](../hosts/electron/test/electron-skim.cjs)
+
+The Electron welcome window uses the same API to open and sample each
+project's optional cover as a standalone source. Cover discovery and hover
+playback are host policy. [Project cover convention](../format/spec/project-format.md#optional-project-cover) · [Electron behavior](../hosts/electron/README.md#recent-project-covers)

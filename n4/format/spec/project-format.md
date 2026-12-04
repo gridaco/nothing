@@ -31,6 +31,23 @@ composition fps 24/1 size 960x540
 
 `reprise` is a nested composition. Film frame 55 reads local frame 7 of the second use of `intro`. Editing `intro.nothing` affects both uses. Editing a row changes that placement. Outside a quoted path, `#` starts a comment.
 
+## Optional project cover
+
+A host can look for `thumbnail.nothing` beside the project entry point.
+For a film folder this is beside `composition.timeline`. For a standalone
+scene it is beside the opened `.nothing` file. This is an N4 project
+convention that hosts may choose to support.
+
+The cover is a standalone NCF scene with its own viewport and clock. It can
+be a still, contain animation, or reference other scenes with `<sequence>`.
+Its relative references are resolved from the cover file, and it uses the
+same folder's font bindings. The host chooses what time and size to render,
+whether to animate, and when to refresh. The cover contributes to the film
+only when the authored film references it as ordinary artwork.
+Pass the cover path directly to `n4 validate` or `n4 render` to check it
+outside the welcome window.
+[Route Card cover](../../examples/route-card/thumbnail.nothing) · [Electron behavior](../../hosts/electron/README.md#recent-project-covers)
+
 ## What a row places
 
 A row names its target by a path relative to its own index. An extensionless target names a composition folder. A shared scene is written with its path, such as `../intro.nothing` or `../shared/logo.nothing`. There are no search paths.

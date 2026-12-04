@@ -1,4 +1,4 @@
-import type { Picture, TransformPicture, ViewerBridge, ViewerDocument } from '../client/types.ts';
+import type { Picture, PictureTarget, PictureTargetRequest, TransformPicture, ViewerBridge, ViewerDocument } from '../client/types.ts';
 
 export function imageData(picture: Picture) {
   const { rgba, width, height } = picture;
@@ -13,6 +13,7 @@ export interface PreviewEvents {
 }
 
 const generations = new WeakMap<ViewerBridge, number>();
+const targetGenerations = new WeakMap<ViewerBridge, number>();
 
 /** Coalesces pointer samples and keeps the parked picture available during a skim. */
 export class PreviewController {
@@ -27,6 +28,9 @@ export class PreviewController {
   private epoch = 0;
   private seeking = false;
   private target?: { frame: number; epoch: number; skim: boolean };
+  private presentation?: PictureTargetRequest;
+  private paneVisible = true;
+  private requestedPicture = false;
   private skimFrame?: number;
   private parkedFrame?: number;
   private parkedPicture?: Picture;
@@ -55,6 +59,49 @@ export class PreviewController {
     this.events.picture(picture.frame, this.playing, picture.revision);
   }
 
+  /** Whether this payload belongs to the current measured presentation. */
+  matchesTarget(picture: Picture) {
+    return !this.presentation || picture.pictureTargetGeneration === this.presentation.pictureTargetGeneration;
+  }
+
+  get pictureTargetGeneration() { return this.presentation?.pictureTargetGeneration; }
+
+  setPictureTarget(pictureTarget?: PictureTarget) {
+    if (!this.bridge.setPictureTarget || this.disposed) return;
+    this.paneVisible = pictureTarget !== undefined;
+    if (!pictureTarget) return;
+    const before = this.presentation?.pictureTarget;
+    if (before?.kind === pictureTarget.kind && (pictureTarget.kind === 'native' ||
+        before.kind === 'fit' && before.width === pictureTarget.width && before.height === pictureTarget.height)) {
+      void this.drain();
+      return;
+    }
+    const pictureTargetGeneration = (targetGenerations.get(this.bridge) ?? 0) + 1;
+    targetGenerations.set(this.bridge, pictureTargetGeneration);
+    const request = this.presentation = { pictureTarget, pictureTargetGeneration };
+    if (!this.requestedPicture) {
+      // The first seek carries the measured bounds and produces the first raster.
+      void this.drain();
+      return;
+    }
+    const epoch = this.epoch;
+    void this.bridge.setPictureTarget(request).then(result => {
+      if (result === undefined || this.disposed || request !== this.presentation || this.playing || epoch !== this.epoch) return;
+      const picture = this.currentPicture(result);
+      const frame = this.skimFrame ?? this.parkedFrame;
+      if (picture && this.matchesTarget(picture) && picture.frame === frame) {
+        if (this.skimFrame === undefined) this.parkedPicture = picture;
+        if (this.showingTentative) this.acceptedPicture = picture;
+        else this.draw(picture);
+      } else if (frame !== undefined) {
+        this.queue(frame, this.skimFrame !== undefined);
+      }
+    }).catch(error => {
+      if (!this.disposed && request === this.presentation) this.events.error(error);
+    });
+    void this.drain();
+  }
+
   private currentPicture(picture?: Picture | null) {
     if (!picture || picture.revision < this.pictureRevision || picture.revision > this.revision) return undefined;
     return picture.revision === this.revision ? picture : { ...picture, revision: this.revision };
@@ -67,7 +114,7 @@ export class PreviewController {
 
   /** Temporary pixels leave the accepted picture, timeline and playback untouched. */
   drawTentative(picture: TransformPicture) {
-    if (this.disposed || this.playing || picture.revision !== this.revision ||
+    if (this.disposed || this.playing || !this.matchesTarget(picture) || picture.revision !== this.revision ||
         this.acceptedPicture?.frame !== picture.frame) return false;
     this.showingTentative = true;
     this.present(picture, picture);
@@ -77,7 +124,8 @@ export class PreviewController {
   clearTentative() {
     if (!this.showingTentative || !this.acceptedPicture || this.disposed) return;
     this.showingTentative = false;
-    this.present(this.acceptedPicture);
+    if (this.matchesTarget(this.acceptedPicture)) this.present(this.acceptedPicture);
+    else if (this.parkedFrame !== undefined) this.queue(this.parkedFrame, false);
   }
 
   private clampFrame(frame: number) {
@@ -96,7 +144,8 @@ export class PreviewController {
   }
 
   private cachedParkedPicture() {
-    if (this.parkedPicture?.frame === this.parkedFrame) return this.parkedPicture;
+    if (this.parkedPicture && this.parkedPicture.frame === this.parkedFrame && this.matchesTarget(this.parkedPicture))
+      return this.parkedPicture;
   }
 
   seek(frame: number, phase: 'scrub' | 'exact') {
@@ -123,27 +172,33 @@ export class PreviewController {
   clearSkim() {
     if (this.disposed || this.skimFrame === undefined) return;
     this.invalidateSeeks();
+    const epoch = this.epoch;
+    void this.bridge.clearSkim?.(this.generation).catch(error => {
+      if (!this.disposed && epoch === this.epoch) this.events.error(error);
+    });
     const parked = this.cachedParkedPicture();
     if (parked) this.draw(parked);
     else if (this.parkedFrame !== undefined) this.queue(this.parkedFrame, false);
   }
 
   private async drain() {
-    if (this.seeking) return;
+    if (this.seeking || !this.target || !this.paneVisible) return;
     this.seeking = true;
     try {
       this.events.seeking?.(true);
-      while (this.target && !this.disposed) {
+      while (this.target && !this.disposed && this.paneVisible) {
         const target = this.target;
         this.target = undefined;
         const g = this.advance();
+        const presentation = this.presentation;
+        this.requestedPicture = true;
         try {
-          const picture = this.currentPicture(await this.bridge.seek(target.frame, g, target.skim));
-          if (this.disposed || target.epoch !== this.epoch || !picture) continue;
+          const picture = this.currentPicture(await this.bridge.seek(target.frame, g, target.skim, presentation));
+          if (this.disposed || target.epoch !== this.epoch || !picture || !this.matchesTarget(picture)) continue;
           if (!target.skim) this.parkedPicture = picture;
           this.draw(picture);
         } catch (error) {
-          if (!this.disposed && target.epoch === this.epoch) this.events.error(error);
+          if (!this.disposed && target.epoch === this.epoch && presentation === this.presentation) this.events.error(error);
         }
       }
     } finally {
@@ -153,7 +208,7 @@ export class PreviewController {
   }
 
   async play(frame: number, skimFrame = this.skimFrame) {
-    if (this.playing || this.disposed) return;
+    if (this.playing || this.disposed || !this.paneVisible) return;
     const start = skimFrame ?? (frame >= this.duration - 1 ? 0 : frame);
     this.invalidateSeeks();
     const g = this.advance();
@@ -161,17 +216,20 @@ export class PreviewController {
     this.playing = true;
     this.events.playback(true, start);
     try {
-      await this.bridge.play(start, g);
+      this.requestedPicture = true;
+      await this.bridge.play(start, g, this.presentation);
       while (this.playing && g === this.generation && !this.disposed) {
         const sample = await this.bridge.next(g);
         if (g !== this.generation || this.disposed) break;
         const picture = this.currentPicture(sample.picture);
-        if (picture) {
+        if (picture && this.matchesTarget(picture)) {
           this.parkedFrame = picture.frame;
           this.parkedPicture = picture;
           this.draw(picture);
-          await this.bridge.presented(picture.frame, g);
-        } else if (!sample.playing) break;
+        }
+        // Even obsolete target pixels occupy a playback slot once delivered.
+        if (sample.picture && (this.presentation || picture)) await this.bridge.presented(sample.picture.frame, g);
+        else if (!sample.playing) break;
         else await this.wait();
       }
     } catch (error) {
@@ -207,10 +265,11 @@ export class PreviewController {
       throw new Error('Cannot install parked picture from another document');
     this.stop(); this.revision = this.pictureRevision = doc.revision; this.duration = doc.snapshot.duration;
     this.parkedFrame = parked?.frame;
-    this.parkedPicture = parked;
+    this.parkedPicture = parked && this.matchesTarget(parked) ? parked : undefined;
     this.acceptedPicture = undefined;
     this.showingTentative = false;
-    if (parked && !this.disposed) this.draw(parked);
+    if (this.parkedPicture && !this.disposed) this.draw(this.parkedPicture);
+    else if (parked && !this.disposed) this.queue(parked.frame, false);
   }
 
   advanceMetadata(revision: number) {
@@ -235,6 +294,8 @@ export function mountPreview(canvas: HTMLCanvasElement, bridge: ViewerBridge, do
     if (canvas.width !== picture.width) canvas.width = picture.width;
     if (canvas.height !== picture.height) canvas.height = picture.height;
     context.putImageData(imageData(picture), 0, 0);
+    if (picture.pictureTargetGeneration !== undefined)
+      canvas.dataset.pictureTargetGeneration = String(picture.pictureTargetGeneration);
     if (tentative) {
       canvas.dataset.previewGesture = String(tentative.gesture);
       canvas.dataset.previewSequence = String(tentative.sequence);

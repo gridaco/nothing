@@ -1,5 +1,5 @@
 use super::{RenderWorker, Transport};
-use crate::{Frame, render::ncf::ArtworkPatch};
+use crate::{Frame, render::ncf::ArtworkPatch, render_snapshot::RasterTarget};
 use anyhow::{Result, ensure};
 use std::sync::{Arc, mpsc};
 
@@ -15,6 +15,7 @@ pub(super) enum Work {
         render_revision: u64,
         patch: Arc<ArtworkPatch>,
         frame: u32,
+        target: RasterTarget,
         result: mpsc::SyncSender<Result<Frame>>,
     },
 }
@@ -37,6 +38,7 @@ impl Work {
                 render_revision,
                 patch,
                 frame,
+                target,
                 result,
             } => {
                 let mut preview = || {
@@ -44,7 +46,9 @@ impl Work {
                         worker.engine.revision() == render_revision,
                         "preview revision changed"
                     );
-                    let mut picture = worker.engine.render_artwork_preview(frame, &patch)?;
+                    let mut picture = worker
+                        .engine
+                        .render_artwork_preview_at_size(frame, &patch, target)?;
                     picture.trace.revision = revision;
                     Ok(picture)
                 };
@@ -82,6 +86,7 @@ impl Transport {
         revision: u64,
         patch: Arc<ArtworkPatch>,
         frame: u32,
+        target: RasterTarget,
     ) -> Result<Option<mpsc::Receiver<Result<Frame>>>> {
         self.check_frame(frame)?;
         ensure!(
@@ -108,6 +113,7 @@ impl Transport {
             render_revision: self.cache.revision(),
             patch,
             frame,
+            target,
             result,
         });
         if state.finishing {

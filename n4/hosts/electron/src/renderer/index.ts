@@ -141,6 +141,9 @@ async function mount() {
   }
   const session = await Editor.open(bridge);
   showDocument(session.document);
+  // Reserve the side panels before the first preview measures its pane.
+  propertiesRoot.hidden = propertiesDivider.hidden = false;
+  mediaRoot.hidden = mediaDivider.hidden = !session.document.editable;
   const unsubscribeDocument = session.subscribe(showDocument);
   const unsubscribeState = session.subscribeState(() => {
     const active = session.state.playing;
@@ -222,7 +225,6 @@ async function mount() {
   let mediaPane: ReturnType<typeof mountMediaPane> | undefined;
   if (preview.media) {
     // The kit lists what the film can place and decides what a drag means. This only gives it room.
-    mediaRoot.hidden = mediaDivider.hidden = false;
     // The viewer names what it shows: the film, or the entry being skimmed.
     const source = preview.media;
     const named: MediaSource = Object.assign(Object.create(source) as MediaSource, {
@@ -236,7 +238,6 @@ async function mount() {
     mediaPane = media;
     window.addEventListener('pagehide', () => media.dispose(), { once: true });
   }
-  propertiesRoot.hidden = propertiesDivider.hidden = false;
   if (preview.properties) {
     // The kit lists what the selected layer has and draws a field for each. This only gives it room.
     const content = propertiesRoot.querySelector<HTMLElement>('[data-role=properties-content]')!;

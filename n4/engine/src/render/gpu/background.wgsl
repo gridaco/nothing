@@ -3,6 +3,7 @@ struct Material {
     grain: u32,
     seed: u32,
     _padding: u32,
+    pixel_to_authored: vec2<f32>,
 }
 @group(0) @binding(0) var<uniform> plate: Material;
 
@@ -21,9 +22,10 @@ fn fragment(@builtin(position) position: vec4<f32>) -> @location(0) vec4<f32> {
                           f32((plate.rgb >> 16u) & 255u));
     var offset = 0.0;
     if plate.grain > 0u {
-        let p = vec2<u32>(position.xy);
+        let authored = position.xy * plate.pixel_to_authored;
+        let p = vec2<u32>(authored);
         let cell = p / 32u;
-        let blend = smoothstep(vec2(0.0), vec2(1.0), fract(position.xy / 32.0));
+        let blend = smoothstep(vec2(0.0), vec2(1.0), fract(authored / 32.0));
         let seed = plate.seed ^ 0x5b57e66fu;
         let a = mix(noise(cell, seed), noise(cell + vec2(1u, 0u), seed), blend.x);
         let b = mix(noise(cell + vec2(0u, 1u), seed), noise(cell + vec2(1u), seed), blend.x);

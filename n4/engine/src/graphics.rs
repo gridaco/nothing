@@ -98,6 +98,14 @@ impl SampleTime {
         }
     }
 
+    pub(crate) fn with_fraction(mut self, fraction: Option<(u32, u32)>) -> Self {
+        if let Some((numerator, denominator)) = fraction {
+            self.numerator = numerator;
+            self.denominator = denominator;
+        }
+        self
+    }
+
     pub(crate) fn reveal(self, [start, end]: [u32; 2], width: u32) -> u32 {
         if self.frame < start {
             return 0;
@@ -107,7 +115,8 @@ impl SampleTime {
         }
         let age =
             u64::from(self.frame - start) * u64::from(self.denominator) + u64::from(self.numerator);
-        (u64::from(width) * age / (u64::from(end - start) * u64::from(self.denominator))) as u32
+        (u128::from(width) * u128::from(age)
+            / (u128::from(end - start) * u128::from(self.denominator))) as u32
     }
 
     pub(crate) fn fraction(self) -> f64 {
@@ -935,6 +944,18 @@ pub(crate) fn history_depth(layers: &[Graphic], clock: Option<u32>) -> u32 {
 
 #[derive(Default, Clone, Debug, Serialize)]
 pub struct PaintStats {
+    /// Physical final compositor attachment size in pixels.
+    #[serde(default)]
+    pub final_target_size: [u32; 2],
+    /// Physical texture copy extent, including neither staging nor row padding.
+    #[serde(default)]
+    pub readback_size: [u32; 2],
+    /// Physical bytes per row in the aligned GPU readback buffer.
+    #[serde(default)]
+    pub readback_row_pitch: u32,
+    /// Largest NCF raster extent on each axis, including retained pictures.
+    #[serde(default)]
+    pub ncf_artwork_extent: [u32; 2],
     /// GPU submission, completion, and transfer into tightly packed host pixels.
     pub submit_and_readback_us: u64,
     pub history_uploads: u32,
@@ -950,6 +971,9 @@ pub struct PaintStats {
     #[serde(default, skip_serializing_if = "is_zero")]
     pub ncf_gpu_paints: u32,
     pub spatial_passes: u32,
+    /// Largest real-time spatial attachment extent used on each axis.
+    #[serde(default)]
+    pub spatial_render_extent: [u32; 2],
     /// Object coverage redraws resolved into named filter inputs, over all exposure samples.
     pub object_matte_passes: u32,
     /// Peak logical allocation for the owner, multisample coverage and resolved mask array.
@@ -1024,6 +1048,47 @@ pub(crate) struct PaintCache {
     shaders: HashMap<PathBuf, String>,
 }
 
+/// CPU artwork held by a render snapshot. Contour measures and textures belong to each worker.
+pub(crate) struct SnapshotArtwork {
+    meshes: HashMap<(PathBuf, String), Arc<nothing_spatial::Mesh>>,
+    pinned_images: PinnedImages,
+    animations: PreparedAnimations,
+    rasters: HashMap<Content, Arc<Raster>>,
+    faces: HashMap<PathBuf, skia_safe::Typeface>,
+    text: HashMap<Content, Arc<PreparedText>>,
+    layouts: HashMap<TextLayoutKey, Weak<text::ShapedLabel>>,
+    shaders: HashMap<PathBuf, String>,
+}
+
+impl SnapshotArtwork {
+    pub(crate) fn from_cache(cache: PaintCache) -> Self {
+        Self {
+            meshes: cache.meshes,
+            pinned_images: cache.pinned_images,
+            animations: cache.animations,
+            rasters: cache.rasters,
+            faces: cache.faces,
+            text: cache.text,
+            layouts: cache.layouts,
+            shaders: cache.shaders,
+        }
+    }
+
+    pub(crate) fn cache(&self) -> PaintCache {
+        PaintCache {
+            meshes: self.meshes.clone(),
+            pinned_images: self.pinned_images.clone(),
+            animations: self.animations.clone(),
+            rasters: self.rasters.clone(),
+            faces: self.faces.clone(),
+            text: self.text.clone(),
+            layouts: self.layouts.clone(),
+            shaders: self.shaders.clone(),
+            ..PaintCache::default()
+        }
+    }
+}
+
 /// A decoded picture can be shared by the preview, thumbnail workers and export.
 pub(crate) struct PinnedImage {
     raster: Arc<Raster>,
@@ -1059,6 +1124,9 @@ pub(crate) type PinnedImages = HashMap<PathBuf, Arc<PinnedImage>>;
 #[derive(Default)]
 pub(crate) struct PreparedRasterAssets {
     pub(crate) animations: PreparedAnimations,
+    pub(crate) profiles: crate::media::assets::SourceProfiles,
+    meshes: HashMap<(PathBuf, String), Arc<nothing_spatial::Mesh>>,
+    shaders: HashMap<PathBuf, String>,
     svg: HashMap<PathBuf, Arc<Raster>>,
     pinned_images: PinnedImages,
     #[cfg(feature = "host-audio")]
@@ -1114,6 +1182,15 @@ impl PreparedRasterAssets {
                 _ => {}
             }
         }
+        let empty = crate::media::assets::SourceProfiles::new();
+        assets.profiles = assets.animations.profiles(project, &empty, true)?;
+        let mut cache = PaintCache::default();
+        cache.prepare_spatial_meshes(project)?;
+        for path in sources(project.graphic_scopes()).shaders {
+            cache.shader(path)?;
+        }
+        assets.meshes = cache.meshes;
+        assets.shaders = cache.shaders;
         Ok(assets)
     }
 
@@ -1260,6 +1337,8 @@ pub(crate) fn validate_document_artwork(project: &crate::Project) -> Result<()> 
 impl PaintCache {
     pub(crate) fn install_raster_assets(&mut self, assets: &PreparedRasterAssets) {
         self.animations = assets.animations.clone();
+        self.meshes.clone_from(&assets.meshes);
+        self.shaders.clone_from(&assets.shaders);
         self.rasters.extend(assets.svg.iter().map(|(path, raster)| {
             (
                 Content::Svg {
@@ -1281,6 +1360,55 @@ impl PaintCache {
             Arc::clone(&image.raster),
         );
         self.pinned_images.insert(source, image);
+    }
+
+    pub(crate) fn prepare_snapshot(
+        &mut self,
+        project: &crate::Project,
+        check: &impl Fn(&Path) -> Result<()>,
+    ) -> Result<()> {
+        let needed = sources(project.graphic_scopes());
+        let paths: HashSet<_> = needed
+            .rasters
+            .iter()
+            .filter_map(|content| match content {
+                Content::Svg { source } | Content::Image { source }
+                    if !self.rasters.contains_key(content) =>
+                {
+                    Some(source.as_path())
+                }
+                Content::Label { font, .. } if !self.faces.contains_key(font) => {
+                    Some(font.as_path())
+                }
+                _ => None,
+            })
+            .chain(
+                needed
+                    .meshes
+                    .iter()
+                    .filter(|key| !self.meshes.contains_key(*key))
+                    .map(|(path, _)| path.as_path()),
+            )
+            .chain(
+                needed
+                    .shaders
+                    .iter()
+                    .copied()
+                    .filter(|path| !self.shaders.contains_key(*path)),
+            )
+            .collect();
+        for path in &paths {
+            check(path)?;
+        }
+        let staged = self.stage_rasters(project, None)?;
+        self.install_rasters(staged);
+        for path in needed.shaders {
+            self.shader(path)?;
+        }
+        for path in paths {
+            check(path)?;
+        }
+        Ok(())
     }
 
     pub(crate) fn clear_preview_caches(&mut self) {
@@ -1324,7 +1452,9 @@ impl PaintCache {
             .filter(|layers| crate::camera::contains_scene3d(layers));
         let inputs = sources(spatial_scopes);
         for key in inputs.meshes {
-            self.import_mesh(key)?;
+            if !self.meshes.contains_key(&key) {
+                self.import_mesh(key)?;
+            }
         }
         self.validate_model_bindings(&inputs.instances, None)
     }

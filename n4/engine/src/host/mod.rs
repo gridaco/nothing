@@ -11,6 +11,8 @@ use crate::{
     inspect::Inspection,
     preview::{ClipThumbnails, Filmstrip, Thumbnail},
     project_watch::ProjectInputs,
+    render_runtime::RenderSize,
+    render_snapshot::RasterTarget,
     transport::{ComposedFrameCache, ExportJob, FrameCacheStats, Transport},
 };
 use anyhow::{Context, Result, ensure};
@@ -283,10 +285,24 @@ impl Viewer {
     }
 
     pub fn open(path: &Path, revision: u64) -> Result<Self> {
+        Self::open_with_presentation(path, revision, true)
+    }
+
+    /// Wait for the remote presenter to supply its first sample and target.
+    #[doc(hidden)]
+    pub fn open_unpresented(path: &Path, revision: u64) -> Result<Self> {
+        Self::open_with_presentation(path, revision, false)
+    }
+
+    fn open_with_presentation(path: &Path, revision: u64, present: bool) -> Result<Self> {
         let next = PreparedSnapshot::load(path, revision)?;
         let mut controller = Controller::new(next.inspection.duration, next.inspection.fps);
-        if let Err(error) = controller.attach_transport(next.transport) {
-            return Err(error.context(next.snapshot.inputs.clone()));
+        if present {
+            controller
+                .attach_transport(next.transport)
+                .map_err(|error| error.context(next.snapshot.inputs.clone()))?;
+        } else {
+            controller.bind_transport(next.transport);
         }
         Ok(Self {
             snapshot: next.snapshot,
@@ -303,6 +319,46 @@ impl Viewer {
             .frame_cache()
             .expect("open viewer has a transport")
             .stats()
+    }
+
+    /// Get an accepted composed picture for an independent presentation worker.
+    #[doc(hidden)]
+    pub fn retained_picture(&self, frame: u32) -> Option<Frame> {
+        let mut picture = self
+            .controller
+            .frame_cache()?
+            .get(frame, self.controller.picture_target()?)?;
+        picture.trace.revision = self.snapshot.revision;
+        Some(picture)
+    }
+
+    /// Let later presentation requests reuse an independently evaluated picture.
+    #[doc(hidden)]
+    pub fn retain_picture(&self, picture: &Frame) {
+        if picture.trace.revision == self.snapshot.revision
+            && let Some(cache) = self.controller.frame_cache()
+        {
+            cache.retain_picture(
+                picture,
+                self.controller.picture_target().expect("open transport"),
+            );
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn picture_size(&self) -> RenderSize {
+        self.controller.picture_size()
+    }
+
+    pub(crate) fn picture_target_generation(&self) -> u64 {
+        self.controller.picture_target_generation()
+    }
+
+    /// Validate a presentation target without touching playback or moving the cursor.
+    pub fn set_picture_size(&mut self, size: RenderSize) -> Result<()> {
+        let target = RasterTarget::resolve(&self.snapshot.document.project, size)?;
+        self.controller.set_picture_target(size, target);
+        Ok(())
     }
 
     pub fn audio_preparations(&self) -> u64 {
@@ -336,8 +392,10 @@ impl Viewer {
             .or(self.controller.displayed)
             .unwrap_or(self.controller.cursor)
             .min(next.inspection.duration - 1);
+        let picture_size = self.picture_size();
+        let target = RasterTarget::resolve(&next.snapshot.document.project, picture_size)?;
         let park = || -> Result<Frame> {
-            next.transport.seek(cursor)?;
+            next.transport.seek_sized(cursor, target, true)?;
             loop {
                 if let Some(picture) = next.transport.try_next()? {
                     next.finish_picture(
@@ -357,15 +415,17 @@ impl Viewer {
         } else {
             None
         };
+        let mut controller = Controller::reopened(
+            next.inspection.duration,
+            next.inspection.fps,
+            cursor,
+            next.transport,
+            sound,
+            &picture,
+        );
+        controller.set_picture_target(picture_size, target);
         *self = Self {
-            controller: Controller::reopened(
-                next.inspection.duration,
-                next.inspection.fps,
-                cursor,
-                next.transport,
-                sound,
-                &picture,
-            ),
+            controller,
             snapshot: next.snapshot,
             inspection: next.inspection,
             prepared: next.sound,

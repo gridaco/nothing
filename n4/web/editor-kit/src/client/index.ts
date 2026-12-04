@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
   AffineRows, EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudTransform, HudView, MediaPicture, Picture,
-  MetadataDocument, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
+  MetadataDocument, PictureTargetRequest, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
 import { continuesSession } from './live-reload.ts';
@@ -103,8 +103,10 @@ function picture(reply: Reply, expectedGeneration: number, expectedFrame?: numbe
   const generation = integer(fields.generation, 'generation');
   if (!rgba || generation !== expectedGeneration || (expectedFrame !== undefined && frame !== expectedFrame))
     throw new Error('Host returned a mismatched picture');
+  const pictureTargetGeneration = fields.pictureTargetGeneration === undefined ? undefined
+    : integer(fields.pictureTargetGeneration, 'picture target generation');
   return { frame, generation, revision: integer(fields.revision, 'revision'),
-    width: Number(fields.width), height: Number(fields.height), rgba };
+    width: Number(fields.width), height: Number(fields.height), rgba, ...(pictureTargetGeneration !== undefined && { pictureTargetGeneration }) };
 }
 
 export type NativeExportStatus = Exclude<ExportStatus, { state: 'completed' }>
@@ -570,7 +572,7 @@ export class NativeSession implements ViewerBridge {
       throw new Error('Mismatched project revision change');
     const parked = picture(reply, integer(reply.fields.generation, 'generation'));
     if (parked.revision !== accepted.revision || parked.frame >= accepted.snapshot.duration ||
-        parked.width !== accepted.size[0] || parked.height !== accepted.size[1])
+        (!parked.pictureTargetGeneration && (parked.width !== accepted.size[0] || parked.height !== accepted.size[1])))
       throw new Error('Mismatched parked picture on reopen');
     return { ...accepted, parked, change };
   }
@@ -629,7 +631,8 @@ export class NativeSession implements ViewerBridge {
     const shown = picture(reply, integer(fields.generation, 'generation'), frame);
     const sequence = integer(fields.sequence, 'editor preview sequence');
     if (fields.sessionId !== sessionId || fields.gesture !== gesture || sequence <= after ||
-        shown.revision !== revision || shown.width !== size[0] || shown.height !== size[1])
+        shown.revision !== revision ||
+        (!shown.pictureTargetGeneration && (shown.width !== size[0] || shown.height !== size[1])))
       throw new Error('Host returned a mismatched editor preview');
     const stamp = fields.timing;
     const timing = measure && object(stamp) ? {
@@ -669,13 +672,28 @@ export class NativeSession implements ViewerBridge {
       width: shown.width, height: shown.height, rgba: shown.rgba };
   }
 
-  async seek(frame: number, generation = 1, previewOnly = false) {
-    return picture(await this.request('seek', { frame, generation, ...(previewOnly && { previewOnly }) }), generation, frame);
+  async seek(frame: number, generation = 1, previewOnly = false, target?: PictureTargetRequest) {
+    return picture(await this.request('seek', { frame, generation, ...(previewOnly && { previewOnly }), ...target }), generation, frame);
+  }
+  async clearSkim(generation: number) { await this.request('clearskim', { generation, revision: undefined }); }
+  async setPictureTarget(target: PictureTargetRequest) {
+    // This control is scoped to the process and can race with an accepted revision transition.
+    try {
+      const reply = await this.request('picturetarget', { revision: undefined, ...target });
+      if (integer(reply.fields.pictureTargetGeneration, 'picture target generation') !== target.pictureTargetGeneration)
+        throw new Error('Host returned a mismatched picture target');
+      return reply.rgba ? picture(reply, integer(reply.fields.generation, 'generation')) : null;
+    } catch (error) {
+      if (error instanceof Error && error.message === 'seek superseded') return;
+      throw error;
+    }
   }
   async thumbnail(frame: number, generation = 1, placement?: string) {
     return picture(await this.request('thumbnail', { frame, generation, placement }), generation, frame);
   }
-  async play(frame: number, generation: number) { await this.request('play', { frame, generation }); }
+  async play(frame: number, generation: number, target?: PictureTargetRequest) {
+    await this.request('play', { frame, generation, ...target });
+  }
   async pause(generation: number) { await this.request('pause', { generation }); }
   async next(generation: number): Promise<PlaybackSample> {
     const reply = await this.request('next', { generation });

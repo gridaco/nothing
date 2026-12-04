@@ -1,4 +1,4 @@
-import type { HudView } from '../client/types.ts';
+import type { HudView, PictureTarget } from '../client/types.ts';
 
 /** The zoom levels the keyboard and a menu step through. One is true size. */
 export const ZOOM_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.5, 2, 4, 8, 16, 32];
@@ -12,8 +12,8 @@ type Pair = [number, number];
  *
  * The zoom level counts screen pixels for one picture pixel, so one is true
  * size on any display. Without a level the picture is fitted to the pane and
- * stays fitted when the pane changes size. This is host state. The engine only
- * hears the resulting view when it draws an outline.
+ * stays fitted when the pane changes size. This is host state. The engine
+ * receives the picture target and the view for its outline.
  */
 export class PreviewViewport {
   private picture: Pair;
@@ -45,7 +45,16 @@ export class PreviewViewport {
   get fitted() { return this.level === undefined; }
 
   /** Screen pixels for one picture pixel. */
-  get zoom() { return this.scale * this.density; }
+  get zoom() { return this.level ?? this.fitScale * this.density; }
+
+  /** Sample the whole picture at display density, even when the pane clips it. */
+  get pictureTarget(): PictureTarget | undefined {
+    if (this.pane[0] <= 0 || this.pane[1] <= 0 || this.surface[0] <= 0 || this.surface[1] <= 0) return;
+    const zoom = this.zoom;
+    if (zoom >= 1) return { kind: 'native' };
+    const [width, height] = this.picture.map(extent => Math.max(1, Math.round(extent * zoom)));
+    return { kind: 'fit', width, height };
+  }
 
   /** CSS pixels for one picture pixel. */
   get scale() {

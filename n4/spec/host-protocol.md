@@ -1,6 +1,6 @@
 # Native host protocol
 
-A host opens one project per `n4-host` process. It can request playback and inspection, or pass `--editor` to enable the shared editor session. Electron and windowless clients use the same protocol. [Sidecar](../hosts/sidecar/src/main.rs) · [Typed client](../web/editor-kit/src/client/index.ts) · [Editor commands](editor-session.md)
+The playback and editing protocol opens one project per `n4-host` process. A host can request playback and inspection, or pass `--editor` to enable the shared editor session. Electron and windowless clients use the same protocol. [Sidecar](../hosts/sidecar/src/main.rs) · [Typed client](../web/editor-kit/src/client/index.ts) · [Editor commands](editor-session.md)
 
 `n4-host --init <directory>` is a one-shot command for the desktop create flow. It writes the same bundled starter as `n4 init`, then exits. It needs no frame pipe and refuses to overwrite existing files. The host can open the new directory in a normal editor session after initialization succeeds.
 
@@ -18,6 +18,64 @@ playhead position. The editor’s `inspect` command includes the same
 [Font report fields and source locations](../format/spec/project-format.md#inspect-missing-font-families)
 
 A picture reply identifies its frame, revision, generation, dimensions, and byte count. Read the corresponding tightly packed RGBA8 bytes from inherited file descriptor 3 in reply order. A newer seek can supersede a pending one. Clients use transport generations to reject stale work. During playback, the client requests `next`, submits a returned picture, and acknowledges its frame and generation with `presented` before the next picture can leave the engine. [Client contract tests](../web/editor-kit/test/client.test.ts) · [Sidecar and CLI pixel comparison](../web/editor-kit/test/native-contract.mjs)
+
+### Main viewer picture size
+
+Protocol 6 starts with native sampling at picture target generation zero.
+Pass `pictureTarget` on the first `seek` or `play` to select the initial
+raster. The target persists for parked pictures, skim, playback, tentative
+previews and pictures attached to edit or reload transitions. To change it
+at the current time, send `picturetarget` with either form below.
+
+```json
+{"id":3,"op":"picturetarget","pictureTarget":{"kind":"fit","width":320,"height":240},"pictureTargetGeneration":1}
+{"id":4,"op":"picturetarget","pictureTarget":{"kind":"native"},"pictureTargetGeneration":2}
+```
+
+A changed target takes a higher `pictureTargetGeneration`. Repeating the
+current target can reuse its generation. If omitted, the host process
+assigns the generation. The target is scoped to the host process and
+`picturetarget` may omit the document revision. Main picture replies and
+inspection report the target generation independently of transport generation
+and document revision. The `size` field in inspection remains the native
+canvas extent. The reply's `width` and `height` describe the delivered pixels.
+
+A changed target while parked requests a replacement for the current
+picture. During playback `picturetarget` replies with `bytes: 0` and the new
+target applies to subsequent delivery. An unchanged target also replies with
+`bytes: 0`. Picture size changes preserve the playhead, audio clock and
+document revision. A client drains obsolete bytes and acknowledges an
+outstanding playback picture even when it discards that picture. If it
+includes `pictureTargetGeneration` in `presented`, it uses the generation
+of the acknowledged picture.
+
+The editor measures the displayed **whole picture** in device pixels,
+excluding letterboxing. For its pixel-inspection zoom, the editor requests
+native sampling at true size and above, and magnifies that raster on screen.
+Panning at constant zoom reuses the same whole picture. HUD rendering and
+pointer mapping continue to use the authored picture and measured view.
+Export selects its own resolution. [Render sizing contract](render-requests.md#output-resolution-and-current-support)
+
+### Timeline hover
+
+A `seek` with `previewOnly: true` samples the accepted project for timeline
+hover and leaves the editor playhead in place. Hover shares the accepted
+composed-picture cache with parked seeks and submits cache misses through a
+latest-only stream. Uncached footage can fail if its accepted source was
+replaced.
+The reply carries the same frame, generation and RGBA framing as a regular
+seek. If admission fails, an earlier seek remains eligible to complete. A
+metadata-only commit can advance the reply revision while keeping the same
+picture inputs. An accepted picture-producing transition invalidates the
+pending hover. [Render requests](render-requests.md)
+
+Send `clearskim` with the last requested transport `generation` when the
+viewer leaves hover. It cancels the active hover if its generation is at
+least as recent, without producing pixels or moving the playhead. The viewer
+can immediately present its cached parked picture. Later target changes
+resample the parked frame. A clear older than the active hover leaves it alone.
+
+### Editor interactions and export
 
 An `editor` interaction can return `result.feedback` with the resulting state and `change: null`. A rejection has `kind: "rejection"`, a stable `code`, and a display-ready `message`. Read feedback from the originating reply. The host owns presentation and dismissal. Command failures continue to use `editorError`. [Editor contract](editor-session.md)
 

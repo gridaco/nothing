@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { NativeSession } from '@n4/host-kit/client';
 
@@ -13,14 +14,37 @@ const bin = process.env.N4_HOST_BIN || join(root, 'target/debug/n4-host');
 const cli = process.env.N4_CLI || join(root, 'target/debug/n4');
 const temp = mkdtempSync(join(tmpdir(), 'n4-host-contract-'));
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
+process.env.SDL_AUDIODRIVER = 'dummy';
+
+async function waitForPicture(session, generation) {
+  const deadline = Date.now() + 5000;
+  do {
+    const sample = await session.next(generation);
+    if (sample.picture) return sample.picture;
+    assert.equal(sample.playing, true);
+    await delay(5);
+  } while (Date.now() < deadline);
+  throw Error('Native playback did not deliver a picture');
+}
 
 async function compare(project, frame) {
   const session = await NativeSession.open(bin, project);
   try {
     assert.deepEqual(session.document.snapshot.fontReport, {missingFamilies: []});
     const reference = join(temp, 'ref-' + frame);
-    execFileSync(cli, ['render', project, '--frames', String(frame), '--out', reference]);
-    const png = readdirSync(reference).find(name => name.endsWith('.png'));
+    const samples = [frame, frame - 2, frame];
+    execFileSync(cli, ['render', project, '--frames', samples.join(','), '--out', reference]);
+    const receipt = JSON.parse(readFileSync(join(reference, 'receipt.json'), 'utf8'));
+    assert.ok(receipt.adapter);
+    assert.deepEqual(receipt.frames.map(entry => entry.trace.request.timeline_frame), samples);
+    assert.equal(readFileSync(join(reference, receipt.frames[0].file)).compare(
+      readFileSync(join(reference, receipt.frames[2].file))), 0);
+    const incomplete = join(temp, 'incomplete');
+    assert.throws(() => execFileSync(cli, [
+      'render', project, '--frames', `${frame},${session.document.snapshot.duration}`, '--out', incomplete,
+    ], {stdio: 'pipe'}), /render frame/);
+    assert.equal(existsSync(incomplete), false);
+    const png = receipt.frames[0].file;
     const expected = execFileSync('ffmpeg', [
       '-v', 'error', '-i', join(reference, png), '-pix_fmt', 'rgba', '-f', 'rawvideo', 'pipe:1'
     ], { maxBuffer: 40 * 1024 * 1024 });
@@ -30,9 +54,11 @@ async function compare(project, frame) {
     assert.equal(digest(picture.rgba), digest(expected));
     {
       const burst = await Promise.allSettled(
-        [frame - 2, frame + 2, frame].map((target, i) => session.seek(target, i + 2))
+        [frame - 2, frame + 2, frame].map((target, i) => session.seek(target, i + 2, true))
       );
       assert.equal(burst.at(-1).status, 'fulfilled');
+      assert.equal(burst.at(-1).value.generation, 4);
+      assert.equal(burst.at(-1).value.revision, session.document.revision);
       assert.equal(digest(burst.at(-1).value.rgba), digest(expected));
       await assert.rejects(session.seek(frame + 2, 2), /stale generation/);
       const thumbnail = await session.thumbnail(frame, 4);
@@ -45,22 +71,33 @@ async function compare(project, frame) {
       await assert.rejects(session.reopen());
       assert.equal(session.document.revision, revision);
       assert.deepEqual(session.document.snapshot.fontReport, {missingFamilies: []});
-      assert.equal(digest((await session.seek(frame, 5)).rgba), digest(expected));
+      assert.equal(digest((await session.seek(frame, 5, true)).rgba), digest(expected));
       const changed = original.replace('background="#eeebdeff"', 'background="#126547ff"')
         .replace('</scene>', '<shape><text font-family="N4 Host Contract Missing Caption" font-size="12">1</text></shape></scene>');
       assert.notEqual(changed, original);
       writeFileSync(file, changed);
-      const {parked} = await session.reopen(frame);
+      await session.seek(frame + 2, 6, true);
+      const {parked} = await session.reopen();
       assert.ok(session.document.revision > revision);
       const report = JSON.parse(execFileSync(cli, ['fonts', project], {encoding: 'utf8'}));
       assert.equal(report.missingFamilies[0]?.family, 'N4 Host Contract Missing Caption');
       assert.deepEqual(session.document.snapshot.fontReport, report);
       assert.equal(parked.frame, frame);
       assert.equal(parked.revision, session.document.revision);
-      const updated = await session.seek(frame, 6);
+      const updated = await session.seek(frame, 6, true);
       assert.equal(updated.revision, session.document.revision);
       assert.notEqual(digest(updated.rgba), digest(expected));
       assert.equal(digest(parked.rgba), digest(updated.rgba));
+      await session.play(frame, 7);
+      const opening = await waitForPicture(session, 7);
+      assert.equal(opening.frame, frame);
+      assert.equal(digest(opening.rgba), digest(updated.rgba));
+      const held = await session.next(7);
+      assert.equal(held.picture, null);
+      assert.equal(held.playing, true);
+      await session.presented(opening.frame, 7);
+      assert.ok((await waitForPicture(session, 7)).frame > opening.frame);
+      await session.pause(8);
       writeFileSync(file, '<scene>');
       await assert.rejects(session.reopen(frame));
       assert.equal(session.document.revision, updated.revision);
@@ -86,13 +123,22 @@ async function checkEditableReport(project) {
     const inspect = await session.editor({op: 'inspect'});
     assert.deepEqual(inspect.result?.fontReport, report);
 
-    const marker = await session.editor({
-      op: 'addMarker', revision: session.document.revision, scope: 'root',
-      span: {kind: 'point', at: {kind: 'frames', frame: 42}}, label: 'Caption',
-    });
+    const initial = await session.seek(42, 1, true);
+    const [preview, marker] = await Promise.all([
+      session.seek(41, 2, true),
+      session.editor({
+        op: 'addMarker', revision: session.document.revision, scope: 'root',
+        span: {kind: 'point', at: {kind: 'frames', frame: 42}}, label: 'Caption',
+      }),
+    ]);
     assert.ok(marker.metadata, JSON.stringify(marker.error));
     assert.deepEqual(marker.metadata.snapshot.fontReport, report);
     assert.deepEqual(session.document.snapshot.fontReport, report);
+    assert.equal(preview.generation, 2);
+    assert.ok(preview.revision === initial.revision || preview.revision === session.document.revision);
+    const afterMarker = await session.seek(42, 3, true);
+    assert.equal(afterMarker.revision, session.document.revision);
+    assert.equal(digest(afterMarker.rgba), digest(initial.rgba));
 
     const occurrence = session.document.snapshot.placements.find(place => place.track === 'V1').path;
     const removal = await session.editor({
@@ -116,6 +162,183 @@ async function checkEditableReport(project) {
   }
 }
 
+async function checkPictureTargets() {
+  const project = join(temp, 'targets');
+  mkdirSync(project);
+  writeFileSync(join(project, 'composition.timeline'),
+    'composition fps 24/1 size 640x360\n[0,24) V1 picture.nothing\n');
+  const source = join(project, 'picture.nothing');
+  const authored = '<scene background="#eeebdeff">' +
+    '<shape><rect anchor-u="0" anchor-v="0" offset-x="24" offset-y="24" width="96" height="72"/>' +
+    '<fill><paint><solid color="#426ab8ff"/></paint></fill></shape></scene>';
+  writeFileSync(source, authored);
+  const target = (generation, width, height) => ({
+    pictureTargetGeneration: generation,
+    pictureTarget: {kind: 'fit', width, height},
+  });
+  const fitA = (generation) => target(generation, 319, 180);
+  const fitB = (generation) => target(generation, 401, 300);
+  const native = (generation) => ({pictureTargetGeneration: generation, pictureTarget: {kind: 'native'}});
+  const check = (picture, frame, generation, size) => {
+    assert.ok(picture);
+    assert.equal(picture.frame, frame);
+    assert.equal(picture.pictureTargetGeneration, generation);
+    assert.deepEqual([picture.width, picture.height], size);
+    assert.equal(picture.rgba.length, size[0] * size[1] * 4);
+    return picture;
+  };
+  const sizeA = [319, 179], sizeB = [401, 226], nativeSize = [640, 360];
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  try {
+    const revision = session.document.revision;
+    const a = check(await session.seek(5, 1, false, fitA(1)), 5, 1, sizeA);
+    const pixel = (x, y) => Array.from(a.rgba.subarray((y * a.width + x) * 4, (y * a.width + x) * 4 + 4));
+    assert.deepEqual(pixel(20, 20), [0x42, 0x6a, 0xb8, 255]);
+    assert.deepEqual(pixel(7, 20), [0xee, 0xeb, 0xde, 255]);
+    check(await session.setPictureTarget(fitB(2)), 5, 2, sizeB);
+    const a2 = check(await session.setPictureTarget(fitA(3)), 5, 3, sizeA);
+    assert.equal(digest(a2.rgba), digest(a.rgba));
+    await assert.rejects(session.setPictureTarget(fitB(2)), /stale picture target generation/);
+    await assert.rejects(session.setPictureTarget(target(4, 0, 10)));
+    assert.equal((await session.seek(5, 2)).pictureTargetGeneration, 3);
+
+    check(await session.seek(9, 3, true), 9, 3, sizeA);
+    check(await session.setPictureTarget(fitB(4)), 9, 4, sizeB);
+    const state = () => session.editor({op: 'getState'}).then(reply => reply.result);
+    assert.equal((await state()).frame, 5);
+    const accepted = check(await session.seek(5, 4), 5, 4, sizeB);
+    const occurrence = session.document.snapshot.placements.find(place => place.track === 'V1').path;
+    const edit = async command => {
+      const reply = await session.editor({revision, ...command});
+      assert.equal(reply.error, undefined, JSON.stringify(reply.error));
+      return reply;
+    };
+    await edit({op: 'select', target: {kind: 'layer', occurrence, layers: [0]}});
+    assert.ok((await edit({op: 'beginTransform', frame: 5, point: [120, 96]})).result.transform);
+    const {gesture, sequence} = (await edit({op: 'updateTransform', point: [160, 130]})).result.state.transform;
+    assert.ok(sequence > 0);
+    const preview = check(await session.editorPreview(revision, 5, gesture, 0), 5, 4, sizeB);
+    assert.notEqual(digest(preview.rgba), digest(accepted.rgba));
+    const prior = session.editorPreview(revision, 5, gesture, sequence);
+    check(await session.setPictureTarget(fitA(5)), 5, 5, sizeA);
+    assert.equal(await prior, null);
+    const resized = check(await session.editorPreview(revision, 5, gesture, 0), 5, 5, sizeA);
+    assert.equal(resized.sequence, sequence);
+    assert.notEqual(digest(resized.rgba), digest(a.rgba));
+    await edit({op: 'cancelTransform'});
+    assert.equal(await session.editorPreview(revision, 5, gesture, 0), null);
+    const restored = check(await session.seek(5, 5), 5, 5, sizeA);
+    assert.equal(digest(restored.rgba), digest(a.rgba));
+    assert.equal((await state()).frame, 5);
+    assert.equal(session.document.revision, revision);
+
+    assert.ok((await edit({op: 'beginTransform', frame: 5, point: [120, 96]})).result.transform);
+    await edit({op: 'updateTransform', point: [160, 130]});
+    const commit = await edit({op: 'finishTransform'});
+    assert.ok(commit.transition);
+    const committed = check(commit.transition.parked, 5, 5, sizeA);
+    assert.equal(committed.revision, revision + 1);
+    assert.equal(digest(committed.rgba), digest(resized.rgba));
+
+    await session.play(5, 6);
+    const beforeResize = check(await waitForPicture(session, 6), 5, 5, sizeA);
+    assert.equal(await session.setPictureTarget(fitB(6)), null);
+    assert.equal((await session.next(6)).picture, null);
+    await session.presented(beforeResize.frame, 6);
+    const start = check(await waitForPicture(session, 6), 5, 6, sizeB);
+    await session.presented(start.frame, 6);
+    const running = await waitForPicture(session, 6);
+    assert.ok(running.frame > start.frame);
+    assert.equal(await session.setPictureTarget(fitA(7)), null);
+    await session.presented(running.frame, 6);
+    const continued = await waitForPicture(session, 6);
+    check(continued, continued.frame, 7, sizeA);
+    assert.ok(continued.frame >= start.frame);
+    await session.presented(continued.frame, 6);
+    await session.pause(7);
+
+    const beforeReload = session.document.revision;
+    writeFileSync(source, authored.replace('#eeebdeff', '#d4e2ffff'));
+    const reloaded = await session.editor({op: 'reload', revision: beforeReload});
+    assert.ok(reloaded.transition, JSON.stringify(reloaded.error));
+    const parked = check(reloaded.transition.parked, continued.frame, 7, sizeA);
+    assert.ok(parked.revision > beforeReload);
+    assert.equal((await state()).frame, continued.frame);
+
+    const reference = join(temp, 'export-from-cli.mp4');
+    const fromHost = join(temp, 'export-from-fitted-host.mp4');
+    const referenceReport = JSON.parse(execFileSync(cli, ['export', project, '--out', reference], {encoding: 'utf8'}));
+    await session.startExport(fromHost);
+    const resizedWhileExporting = session.setPictureTarget(native(8));
+    const deadline = Date.now() + 15_000;
+    let exported;
+    do {
+      exported = await session.exportStatus();
+      if (exported.state === 'completed') break;
+      assert.equal(exported.state, 'running', JSON.stringify(exported));
+      await delay(10);
+    } while (Date.now() < deadline);
+    assert.equal(exported.state, 'completed');
+    assert.equal(exported.report.rgba_sha256, referenceReport.rgba_sha256);
+    const decode = file => execFileSync('ffmpeg', ['-v', 'error', '-i', file, '-frames:v', '1',
+      '-pix_fmt', 'rgba', '-f', 'rawvideo', 'pipe:1'], {maxBuffer: 4 * 1024 * 1024});
+    assert.equal(digest(decode(fromHost)), digest(decode(reference)));
+    check(await resizedWhileExporting, continued.frame, 8, nativeSize);
+
+    const last = session.document.snapshot.duration - 1;
+    await session.play(last, 8);
+    check(await waitForPicture(session, 8), last, 8, nativeSize);
+    await session.presented(last, 8);
+    await delay(100);
+    assert.equal(await session.setPictureTarget(fitB(9)), null);
+    check(await waitForPicture(session, 8), last, 9, sizeB);
+    await session.presented(last, 8);
+    await session.pause(9);
+
+    check(await session.seek(5, 10), 5, 9, sizeB);
+    check(await session.seek(9, 11, true), 9, 9, sizeB);
+    await session.clearSkim(10);
+    check(await session.setPictureTarget(fitA(10)), 9, 10, sizeA);
+    await assert.rejects(session.seek(session.document.snapshot.duration, 12, true), /outside project/);
+    await session.clearSkim(12);
+    check(await session.setPictureTarget(fitB(11)), 5, 11, sizeB);
+    assert.equal((await state()).frame, 5);
+    console.log('Checked fitted seeks, A/B/A, active preview, playback and native export parity');
+  } finally {
+    await session.close();
+  }
+}
+
+async function checkReplacedFootage() {
+  const project = join(temp, 'footage');
+  mkdirSync(project);
+  writeFileSync(join(project, 'composition.timeline'),
+    'composition fps 24/1 size 32x32\n[0,24) V1 original.mp4\n');
+  const original = join(project, 'original.mp4');
+  const replacement = join(project, 'replacement.mp4');
+  for (const [path, color] of [[original, 'red'], [replacement, 'blue']]) {
+    execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `color=${color}:s=32x32:r=24:d=1`,
+      '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-color_range', 'tv',
+      '-x264-params', 'colorprim=bt709:transfer=bt709:colormatrix=bt709', path]);
+  }
+  const session = await NativeSession.open(bin, project);
+  try {
+    const parked = await session.seek(3, 1);
+    const skimmed = await session.seek(5, 2, true);
+    renameSync(replacement, original);
+    assert.deepEqual(await session.seek(3, 3, true), {...parked, generation: 3});
+    assert.deepEqual(await session.seek(5, 4), {...skimmed, generation: 4});
+    await assert.rejects(session.seek(15, 5, true), /movie changed after indexing/);
+    const accepted = await session.reopen(15);
+    const updated = await session.seek(16, 6, true);
+    assert.equal(updated.revision, accepted.parked.revision);
+    assert.notEqual(digest(updated.rgba), digest(parked.rgba));
+    assert.equal(digest(updated.rgba), digest(accepted.parked.rgba));
+  } finally {
+    await session.close();
+  }
+}
+
 try {
   writeFileSync(join(temp, 'composition.timeline'),
     'composition fps 24/1 size 640x360\n[0,96) V1 survey.nothing\n[0,96) A1 bed.wav\n');
@@ -126,6 +349,8 @@ try {
     'sine=frequency=440:sample_rate=48000:duration=4', '-ac', '2', join(temp, 'bed.wav')]);
   await compare(temp, 42);
   await checkEditableReport(temp);
+  await checkReplacedFootage();
+  await checkPictureTargets();
 } finally {
   rmSync(temp, {recursive: true, force: true});
 }

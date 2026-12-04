@@ -2,6 +2,8 @@
 use super::sound::Sound;
 use crate::{
     Frame, FrameRate, export,
+    render_runtime::RenderSize,
+    render_snapshot::RasterTarget,
     transport::{ComposedFrameCache, ExportJob, Transport},
 };
 use anyhow::{Context, Result};
@@ -41,9 +43,13 @@ pub struct Controller {
     pub cursor: u32,
     pub displayed: Option<u32>,
     transport: Option<Transport>,
+    picture_size: RenderSize,
+    picture_target: Option<RasterTarget>,
+    picture_target_generation: u64,
     sound: Option<Sound>,
     seeking: Option<u32>,
     upcoming: Option<Frame>,
+    playback_target_pending: bool,
     /// The parked picture is a Draft of a path-traced scene and its Final may still arrive.
     awaiting_final: bool,
     /// The picture last handed to the host is a Draft.
@@ -83,9 +89,13 @@ impl Controller {
             cursor: 0,
             displayed: None,
             transport: None,
+            picture_size: RenderSize::Native,
+            picture_target: None,
+            picture_target_generation: 0,
             sound: None,
             seeking: None,
             upcoming: None,
+            playback_target_pending: false,
             awaiting_final: false,
             draft_shown: false,
         }
@@ -129,14 +139,54 @@ impl Controller {
         self.sound.as_ref().map_or(0, Sound::picture_hold_samples)
     }
 
-    pub fn attach_transport(&mut self, worker: Transport) -> Result<()> {
+    pub(super) fn bind_transport(&mut self, worker: Transport) {
         self.transport = Some(worker);
+    }
+
+    pub fn attach_transport(&mut self, worker: Transport) -> Result<()> {
+        self.bind_transport(worker);
         if self.mode == Mode::Starting {
             self.play_command()
         } else {
             self.seek(self.cursor)
         }
     }
+    pub(super) fn picture_size(&self) -> RenderSize {
+        self.picture_size
+    }
+
+    pub(super) fn picture_target(&self) -> Option<RasterTarget> {
+        self.picture_target
+            .or_else(|| self.transport.as_ref().map(Transport::native_target))
+    }
+
+    pub(super) fn picture_target_generation(&self) -> u64 {
+        self.picture_target_generation
+    }
+
+    pub(super) fn set_picture_target(&mut self, size: RenderSize, target: RasterTarget) {
+        if self.picture_target() != Some(target) {
+            self.picture_target_generation += 1;
+        }
+        self.picture_size = size;
+        self.picture_target = Some(target);
+    }
+
+    /// Replace playback lookahead at the presented position while retaining the audio clock.
+    pub fn refresh_playback_picture(&mut self, awaiting: Option<u32>) -> Result<()> {
+        self.upcoming = None;
+        let start = if self.playing() {
+            awaiting.or(self.displayed).unwrap_or(self.cursor)
+        } else {
+            self.cursor
+        };
+        if let Some(worker) = &self.transport {
+            worker.play_sized(start, self.picture_target().expect("open transport"))?;
+            self.playback_target_pending = true;
+        }
+        Ok(())
+    }
+
     pub fn frame_cache(&self) -> Option<ComposedFrameCache> {
         self.transport.as_ref().map(Transport::frame_cache)
     }
@@ -150,7 +200,12 @@ impl Controller {
         self.transport
             .as_ref()
             .context("transport is not open")?
-            .request_artwork_preview(revision, patch, frame)
+            .request_artwork_preview(
+                revision,
+                patch,
+                frame,
+                self.picture_target().expect("open transport"),
+            )
     }
 
     /// Detach the parked device only when the successor has passed validation.
@@ -172,11 +227,17 @@ impl Controller {
             worker.pause();
         }
         self.upcoming = None;
+        self.playback_target_pending = false;
         self.seeking = None;
     }
     fn seek(&mut self, frame: u32) -> Result<()> {
+        let dragging = self.dragging();
         if let Some(worker) = &self.transport {
-            worker.seek(frame)?;
+            worker.seek_sized(
+                frame,
+                self.picture_target().expect("open transport"),
+                !dragging,
+            )?;
             self.seeking = Some(frame);
             self.awaiting_final = false;
         }
@@ -184,16 +245,22 @@ impl Controller {
     }
     fn play_command(&mut self) -> Result<()> {
         if let Some(worker) = &self.transport {
-            worker.play_from(self.cursor)?;
+            worker.play_sized(self.cursor, self.picture_target().expect("open transport"))?;
         }
         Ok(())
     }
     /// A remote client can request pixels even when the cursor is already there.
     pub fn seek_exact(&mut self, frame: u32) -> Result<()> {
+        self.park_for_external_picture(frame);
+        self.seek(frame)
+    }
+
+    /// Park at a frame being rendered independently of the playback transport.
+    pub fn park_for_external_picture(&mut self, frame: u32) {
         self.pause_output();
         self.mode = Mode::Parked;
         self.cursor = frame;
-        self.seek(frame)
+        self.awaiting_final = false;
     }
 
     pub fn play_at(&mut self, frame: u32) -> Result<()> {
@@ -272,6 +339,7 @@ impl Controller {
     pub fn poll(&mut self) -> Result<Option<Frame>> {
         let frame = self.next_picture()?;
         if let Some(frame) = &frame {
+            self.playback_target_pending = false;
             self.draft_shown = frame.trace.graphics.path_traced_draft > 0;
         }
         Ok(frame)
@@ -309,7 +377,8 @@ impl Controller {
             }
             Mode::Playing => {
                 let sample = self.sample();
-                if self.displayed == Some(self.duration - 1)
+                if !self.playback_target_pending
+                    && self.displayed == Some(self.duration - 1)
                     && sample >= export::sample_boundary(self.fps, self.duration)?
                 {
                     self.park(self.duration - 1)?;

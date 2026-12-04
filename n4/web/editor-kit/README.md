@@ -64,7 +64,11 @@ parked frame. `play()` resolves when that playback ends or is interrupted.
 read-only films. These commands use the preview even while the timeline is absent.
 
 Size and position the preview canvas's parent and set `overflow: hidden`.
-The optional HUD canvas covers the same pane. Give the timeline container a
+The preview requests a whole-picture raster at the displayed device-pixel
+size when the bridge supports picture targets. At 100% zoom and above it uses
+the native raster. Canvas backing dimensions can change independently of the
+document's authored size. The optional HUD canvas covers the same pane and
+picking uses authored coordinates. Give the timeline container a
 height. Mount one timeline at a time. Await `unmountTimeline()` before
 replacing its container or mounting again. An unfinished timeline drag
 cancels, a scrub parks the last requested frame, and a released edit settles

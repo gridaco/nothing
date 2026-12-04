@@ -23,13 +23,15 @@ export function exposeViewer(name = 'n4Viewer') {
     inspectCurrent: () => ipcRenderer.invoke('n4.viewer.inspectCurrent'),
     close: () => ipcRenderer.invoke('n4.viewer.close'),
     reopen: frame => ipcRenderer.invoke('n4.viewer.reopen', ...(frame === undefined ? [] : [frame])),
-    seek: (f, g, previewOnly) => ipcRenderer.invoke(
-      'n4.viewer.seek', f, g, ...(previewOnly === undefined ? [] : [previewOnly]),
+    seek: (f, g, previewOnly, target) => ipcRenderer.invoke(
+      'n4.viewer.seek', f, g, ...(previewOnly === undefined ? [] : [previewOnly]), ...(target ? [target] : []),
     ),
+    clearSkim: generation => ipcRenderer.invoke('n4.viewer.clearSkim', generation),
+    setPictureTarget: target => ipcRenderer.invoke('n4.viewer.setPictureTarget', target),
     thumbnail: (frame, generation, placement) => ipcRenderer.invoke(
       'n4.viewer.thumbnail', frame, generation, ...(placement === undefined ? [] : [placement]),
     ),
-    play: (f, g) => ipcRenderer.invoke('n4.viewer.play', f, g),
+    play: (f, g, target) => ipcRenderer.invoke('n4.viewer.play', f, g, ...(target ? [target] : [])),
     next: g => ipcRenderer.invoke('n4.viewer.next', g),
     pause: g => ipcRenderer.invoke('n4.viewer.pause', g),
     presented: (f, g) => ipcRenderer.invoke('n4.viewer.presented', f, g),

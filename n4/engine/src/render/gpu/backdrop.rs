@@ -2,9 +2,7 @@
 //! Positions passed to shaders stay in scope coordinates as scratch textures crop.
 use super::{
     Bounds, Gpu, ScenePainter, ShaderKind, ancestor_envelope,
-    sampled::{
-        MAX_SCRATCH_BYTES, Pass, Region, Scratch, gaussian_weights, sampling_uniform, scratch_bytes,
-    },
+    sampled::{FilterKernel, MAX_SCRATCH_BYTES, Pass, Region, Scratch, scratch_bytes},
     translated,
 };
 use crate::{
@@ -28,13 +26,17 @@ pub(super) fn shader_kind(filter: &BackdropFilter) -> ShaderKind {
 struct WorkspaceLayout {
     roi: Region,
     rows: Region,
-    radius: u32,
 }
 
 impl WorkspaceLayout {
     /// Visible writes and intermediate rows share exactly this calculation at
     /// edit admission and render time, including offscreen origins and wipes.
-    fn clipped(scope: [u32; 2], bounds: Bounds, filter: &BackdropFilter) -> Option<Self> {
+    fn clipped(
+        scope: [u32; 2],
+        bounds: Bounds,
+        filter: &BackdropFilter,
+        vertical_extent: u32,
+    ) -> Option<Self> {
         let bounds = bounds.intersect(Bounds::new([0; 2], scope));
         if bounds.empty() {
             return None;
@@ -45,10 +47,8 @@ impl WorkspaceLayout {
             width: bounds.width(),
             height: bounds.height(),
         };
-        let radius = match filter {
-            BackdropFilter::Sampled2d {
-                sample_radius_px, ..
-            } => {
+        match filter {
+            BackdropFilter::Sampled2d { .. } => {
                 // The 2D pass reads the immutable target directly. It never needs
                 // horizontal rows; reserve the minimum legal intermediate texture.
                 return Some(Self {
@@ -59,21 +59,20 @@ impl WorkspaceLayout {
                         width: 1,
                         height: 1,
                     },
-                    radius: *sample_radius_px,
                 });
             }
             BackdropFilter::Separable(s) if s.sigma_px.get() == 0.0 => return None,
-            BackdropFilter::Separable(s) => (3.0 * s.sigma_px.get()).ceil() as u32,
+            BackdropFilter::Separable(_) => {}
         };
         // H reads the original on X. V needs H rows beyond the card on Y.
-        let first = roi.y.saturating_sub(radius);
-        let last = (roi.y + roi.height + radius).min(scope[1]);
+        let first = roi.y.saturating_sub(vertical_extent);
+        let last = (roi.y + roi.height + vertical_extent).min(scope[1]);
         let rows = Region {
             y: first,
             height: last - first,
             ..roi
         };
-        Some(Self { roi, rows, radius })
+        Some(Self { roi, rows })
     }
     fn checked_bytes(self) -> Result<u64> {
         scratch_bytes([self.roi, self.rows, self.roi])
@@ -142,7 +141,11 @@ fn validate_layers<'a>(
                 };
                 let bounds = ancestor_envelope(Bounds::new(origin, [visible, height]), ancestors)
                     .through_camera(scope, view);
-                if let Some(layout) = WorkspaceLayout::clipped(scope, bounds, filter) {
+                let extent = match filter {
+                    BackdropFilter::Separable(s) => (3. * s.sigma_px.get()).ceil() as u32,
+                    BackdropFilter::Sampled2d { .. } => 0,
+                };
+                if let Some(layout) = WorkspaceLayout::clipped(scope, bounds, filter, extent) {
                     layout.checked_bytes()?;
                 }
             }
@@ -160,6 +163,7 @@ impl ScenePainter<'_> {
         target: &wgpu::Texture,
         origin: [i64; 2],
         transform: Option<SampledTransform>,
+        scale: [f64; 2],
         frame: u32,
     ) -> Result<()> {
         if matches!(filter, BackdropFilter::Separable(s) if s.sigma_px.get() == 0.) {
@@ -173,14 +177,21 @@ impl ScenePainter<'_> {
             self.time.reveal(range, silhouette.width())
         });
         let visible = Bounds::new(texture_origin, [visible_width, silhouette.height()]);
+        let kernels = match filter {
+            BackdropFilter::Separable(s) => {
+                scale.map(|factor| FilterKernel::new(s.sigma_px.get() * factor as f32))
+            }
+            BackdropFilter::Sampled2d { .. } => scale.map(|_| FilterKernel::new(0.)),
+        };
         let Some(layout) = WorkspaceLayout::clipped(
             [target.width(), target.height()],
             visible.transformed(origin, transform),
             filter,
+            kernels[1].extent(),
         ) else {
             return Ok(());
         };
-        let WorkspaceLayout { roi, rows, radius } = layout;
+        let WorkspaceLayout { roi, rows } = layout;
         let scope = Region {
             x: 0,
             y: 0,
@@ -215,15 +226,14 @@ impl ScenePainter<'_> {
         let [dx, dy] = transform.map_point(mask.position.map(f64::from));
         let mask_origin = [origin[0] as f64 + dx, origin[1] as f64 + dy];
         match filter {
-            BackdropFilter::Separable(s) => {
-                let weights = gaussian_weights(s.sigma_px.get(), radius);
+            BackdropFilter::Separable(_) => {
                 self.filter_pass(Pass {
                     label: "horizontal sampled filter",
                     inputs: &[target],
                     output: &scratch.horizontal,
                     viewport: Region { x: 0, y: 0, ..rows },
                     pipeline: &sampled,
-                    uniform: &sampling_uniform(scope, rows, [1, 0], radius, &weights, false),
+                    uniform: &kernels[0].uniform(scope, rows, [1, 0], false),
                     preserve: false,
                 });
                 self.filter_pass(Pass {
@@ -232,18 +242,22 @@ impl ScenePainter<'_> {
                     output: &scratch.vertical,
                     viewport: Region { x: 0, y: 0, ..roi },
                     pipeline: &sampled,
-                    uniform: &sampling_uniform(rows, roi, [0, 1], radius, &weights, false),
+                    uniform: &kernels[1].uniform(rows, roi, [0, 1], false),
                     preserve: false,
                 });
                 self.stats.backdrop_passes += 2;
                 self.stats.backdrop_filtered_pixels += rows.pixels() + roi.pixels();
             }
-            BackdropFilter::Sampled2d { params, .. } => {
+            BackdropFilter::Sampled2d {
+                params,
+                sample_radius_px,
+                ..
+            } => {
                 let header = [
                     roi.x,
                     roi.y,
-                    radius,
-                    0,
+                    (scale[0] as f32 * *sample_radius_px as f32).to_bits(),
+                    (scale[1] as f32 * *sample_radius_px as f32).to_bits(),
                     silhouette.width(),
                     silhouette.height(),
                     0,

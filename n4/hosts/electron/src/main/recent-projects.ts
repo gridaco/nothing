@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, isAbsolute, join } from 'node:path';
-import type { RecentProject } from '../home/types.ts';
 
 const recentLimit = 12;
 
@@ -28,7 +27,7 @@ export class RecentProjects {
     this.file = join(userData, 'recent-projects.json');
   }
 
-  list(): RecentProject[] {
+  list() {
     return this.read().map(path => ({ path, name: basename(path) || path }));
   }
 

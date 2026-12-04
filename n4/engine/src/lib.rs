@@ -18,6 +18,9 @@ mod project;
 pub mod project_watch;
 pub mod proxy;
 mod render;
+pub mod render_runtime;
+use render_snapshot::RasterTarget;
+mod render_snapshot;
 pub mod transport;
 
 #[cfg(test)]
@@ -92,6 +95,11 @@ pub struct Frame {
     pub trace: RenderTrace,
 }
 
+fn next_worker_id() -> u64 {
+    static NEXT_WORKER: AtomicU64 = AtomicU64::new(1);
+    NEXT_WORKER.fetch_add(1, Ordering::Relaxed)
+}
+
 impl Engine {
     pub fn new(project: Project) -> Result<Self> {
         Self::new_with_artwork(project, None, None)
@@ -102,7 +110,6 @@ impl Engine {
         raster_assets: Option<&graphics::PreparedRasterAssets>,
         text_layouts: Option<&graphics::PreparedTextLayouts>,
     ) -> Result<Self> {
-        static NEXT_WORKER: AtomicU64 = AtomicU64::new(1);
         project.validate()?;
         let mut graphics = graphics::PaintCache::default();
         if let Some(assets) = raster_assets {
@@ -120,9 +127,9 @@ impl Engine {
         Gpu::validate_backdrop_scratch(&project, &graphics)?;
         Gpu::validate_shadow_scratch(&project, &graphics)?;
         Gpu::validate_source_blur_scratch(&project, &graphics)?;
-        let sources = graphics
-            .animations
-            .profiles(&project, &HashMap::new(), true)?;
+        let empty = SourceProfiles::new();
+        let accepted = raster_assets.map_or(&empty, |assets| &assets.profiles);
+        let sources = graphics.animations.profiles(&project, accepted, true)?;
         let gpu = Gpu::new()?;
         for layers in project.graphic_scopes() {
             gpu.validate_effects(layers, &mut graphics, project.size)?;
@@ -130,7 +137,7 @@ impl Engine {
         Ok(Self {
             project,
             revision: 0,
-            worker: NEXT_WORKER.fetch_add(1, Ordering::Relaxed),
+            worker: next_worker_id(),
             gpu,
             sources,
             reader: Default::default(),
@@ -267,20 +274,25 @@ impl Engine {
     /// exists, and otherwise as a rasterized Draft; `trace.graphics.path_traced_draft` counts
     /// those, so a presenter can label the picture.
     pub fn render(&mut self, frame: u32) -> Result<Frame> {
+        self.render_at_size(frame, RasterTarget::native(self.project.size))
+    }
+
+    pub(crate) fn render_at_size(&mut self, frame: u32, target: RasterTarget) -> Result<Frame> {
         self.graphics.finals.take_pending();
-        self.render_view(frame, None, None)
+        self.render_view_at(frame, None, None, None, target)
     }
 
     #[cfg(feature = "host-audio")]
-    fn render_artwork_preview(
+    fn render_artwork_preview_at_size(
         &mut self,
         frame: u32,
         patch: &render::ncf::ArtworkPatch,
+        target: RasterTarget,
     ) -> Result<Frame> {
         // Derived lookups use their content identities. Requests to trace speculative
         // scenes are private and must never appear in the accepted project's Final queue.
         let accepted = self.graphics.finals.take_pending();
-        let result = self.render_view(frame, None, Some(patch));
+        let result = self.render_view_at(frame, None, Some(patch), None, target);
         if result.is_err() {
             // Their GPU draws are recorded with the frame. An abandoned command
             // buffer can leave a retained material texture without its pixels.
@@ -336,10 +348,14 @@ impl Engine {
     /// with the recipe authored on the scene. The result does not depend on what was rendered
     /// before. Returns the picture and the number of scenes traced by this call.
     pub fn render_final(&mut self, frame: u32) -> Result<(Frame, u32)> {
+        self.trace_frame_at_size(frame, RasterTarget::native(self.project.size))
+    }
+
+    fn trace_frame_at_size(&mut self, frame: u32, target: RasterTarget) -> Result<(Frame, u32)> {
         let mut traced = 0;
         // A traced scene can sit behind another one only a few levels deep.
         for _ in 0..4 {
-            let picture = self.render(frame)?;
+            let picture = self.render_at_size(frame, target)?;
             let pending = self.graphics.finals.take_pending();
             if pending.is_empty() {
                 return Ok((picture, traced));
@@ -371,20 +387,21 @@ impl Engine {
         Ok(request)
     }
 
-    /// An isolated thumbnail can select a subset of the accepted project's
-    /// scopes while sharing its prepared graphics and decode profiles.
-    fn render_view(
+    fn render_view_at(
         &mut self,
         frame: u32,
         view: Option<&Project>,
         pose: Option<&render::ncf::ArtworkPatch>,
+        fraction: Option<(u32, u32)>,
+        target: RasterTarget,
     ) -> Result<Frame> {
         let began = std::time::Instant::now();
         let project = view.unwrap_or(&self.project);
         let mut request = project.request(frame)?;
         let (shot, shot_frame) = project.shot_at(frame)?;
         let mut history = Vec::with_capacity(request.source_history.len());
-        let sources = resolve_request_sources(&self.sources, project.size, &mut request)?;
+        let sources =
+            resolve_request_sources_at(&self.sources, project.size, &mut request, fraction)?;
         let primary = sources.primary;
         self.reader.begin_frame(
             primary
@@ -410,7 +427,6 @@ impl Engine {
         } else {
             (None, false)
         };
-        let [width, height] = project.size;
         // Preserve the authored tick for painter lookup, and expose the actual
         // presentation ordinal in the trace (a VFR hold may map several ticks to one).
         let mut video_layers = HashMap::new();
@@ -421,7 +437,8 @@ impl Engine {
             }
         }
         let [num, den] = request.title_opacity;
-        let title_visible = num > 0 && (!request.text.is_empty() || request.backplate.is_some());
+        let title_visible = (num > 0 || (fraction.is_some() && frame >= project.title.start))
+            && (!request.text.is_empty() || request.backplate.is_some());
         let reused_paragraph = title_visible && self.paragraph.is_some();
         if title_visible && self.paragraph.is_none() {
             self.paragraph = text::paint_project_title(&project.title)?;
@@ -437,6 +454,15 @@ impl Engine {
         let backplate_rect = visible
             .and_then(|p| p.plate_size)
             .map(|[w, h]| [i64::from(x), i64::from(y), i64::from(w), i64::from(h)]);
+        let title_opacity = if num < den && frame >= project.title.start {
+            (num as f64
+                + graphics::SampleTime::at(frame, None, 0)
+                    .with_fraction(fraction)
+                    .fraction())
+                / f64::from(den)
+        } else {
+            f64::from(num) / f64::from(den)
+        };
         let overlay = visible.map(|p| {
             (
                 p.rgba.as_slice(),
@@ -444,7 +470,7 @@ impl Engine {
                 p.height,
                 x,
                 y,
-                num as f32 / den as f32,
+                title_opacity as f32,
             )
         });
         let inputs = render::gpu::FrameInputs {
@@ -470,15 +496,17 @@ impl Engine {
             scopes: project.paint_scopes(shot, shot_frame, frame).collect(),
         };
         let composition = std::time::Instant::now();
-        let (rgba, graphics) = self.gpu.compose_view(
+        let (rgba, graphics) = self.gpu.compose_view_at(
             inputs,
             project.exposure,
             shot.camera_at(shot_frame),
             &mut self.graphics,
             pose,
+            fraction,
+            target,
         )?;
         Ok(Frame {
-            size: [width, height],
+            size: target.size,
             rgba: Arc::new(rgba),
             trace: RenderTrace {
                 revision: self.revision,
@@ -511,6 +539,19 @@ fn resolve_request_sources<'a>(
     size: [u32; 2],
     request: &mut FrameRequest,
 ) -> Result<RequestSources<'a>> {
+    resolve_request_sources_at(sources, size, request, None)
+}
+
+fn resolve_request_sources_at<'a>(
+    sources: &'a SourceProfiles,
+    size: [u32; 2],
+    request: &mut FrameRequest,
+    fraction: Option<(u32, u32)>,
+) -> Result<RequestSources<'a>> {
+    let resolve = |source: &IndexedVideo, tick| match fraction {
+        Some(part) => source.resolve_fraction(tick, part),
+        None => source.resolve(tick),
+    };
     let primary = request
         .source
         .as_ref()
@@ -523,12 +564,12 @@ fn resolve_request_sources<'a>(
         .transpose()?;
     if let Some(source) = primary {
         for tick in request.source_history.iter_mut().flatten() {
-            *tick = source.resolve(*tick)?;
+            *tick = resolve(source, *tick)?;
         }
         let tick = request
             .source_frame
             .context("missing primary source tick")?;
-        request.source_frame = Some(source.resolve(tick)?);
+        request.source_frame = Some(resolve(source, tick)?);
     }
     let layers = request
         .video_layers
@@ -538,7 +579,7 @@ fn resolve_request_sources<'a>(
                 .get(&(layer.source.clone(), layer.size))
                 .context("missing validated video layer source")?;
             let tick = layer.source_frame;
-            layer.source_frame = source.resolve(tick)?;
+            layer.source_frame = resolve(source, tick)?;
             Ok((source.as_ref(), tick))
         })
         .collect::<Result<_>>()?;

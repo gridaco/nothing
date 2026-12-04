@@ -56,8 +56,11 @@ host-test: host-native host-deps
     @node --test web/editor-kit/test/timeline-native.ts
     @node web/editor-kit/test/native-contract.mjs
 
-# Exercise editing and HUD rendering in a visible Electron window.
+# Exercise home previews, hover, editing and HUD rendering in a visible Electron window.
 electron-editor-test: host-build
+    @pnpm exec electron hosts/electron/test/electron-home-previews.cjs
+    @pnpm exec electron hosts/electron/test/electron-skim.cjs
+    @N4_TEST_DENSITY=2 pnpm exec electron hosts/electron/test/electron-skim.cjs
     @pnpm exec electron hosts/electron/test/electron-ncf.cjs
     @pnpm exec electron hosts/electron/test/electron-boxed-resize.cjs
     @pnpm exec electron hosts/electron/test/electron-pivot.cjs

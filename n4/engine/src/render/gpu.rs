@@ -1,3 +1,4 @@
+use crate::render_snapshot::{RasterTarget, RenderViewport};
 #[cfg(test)]
 mod affine_tests;
 mod backdrop;
@@ -26,6 +27,7 @@ use crate::graphics::{
     SampledGrade, SourceEffect,
 };
 use crate::media::{DecodedFrame, FrameAlpha};
+use crate::render_runtime::{RenderBackend, RenderPainter};
 use anyhow::{Context, Result, ensure};
 use std::{
     cell::RefCell,
@@ -104,7 +106,7 @@ type NcfSample = (SampleTime, FrameRate);
 
 struct CachedNcfPicture {
     scene: Weak<NcfScene>,
-    viewport: [u32; 2],
+    viewport: RenderViewport,
     standalone: bool,
     picture: NcfPicture,
     bytes: usize,
@@ -147,7 +149,7 @@ impl NcfPictures {
     fn get(
         &mut self,
         scene: &Arc<NcfScene>,
-        viewport: [u32; 2],
+        viewport: RenderViewport,
         standalone: bool,
         kind: NcfPictureKind,
     ) -> Option<NcfPicture> {
@@ -174,7 +176,7 @@ impl NcfPictures {
     fn insert(
         &mut self,
         scene: &Arc<NcfScene>,
-        viewport: [u32; 2],
+        viewport: RenderViewport,
         standalone: bool,
         picture: NcfPicture,
     ) {
@@ -222,17 +224,21 @@ struct CachedEffect {
 
 impl Gpu {
     pub(crate) fn new() -> Result<Self> {
-        Self::with_painter(true)
+        Self::new_for_backend(RenderBackend::Auto, RenderPainter::Auto)
     }
 
     /// Vector artwork painted on the CPU and uploaded: the reference for the device painter.
     #[cfg(test)]
     pub(crate) fn reference() -> Result<Self> {
-        Self::with_painter(false)
+        Self::new_for_backend(RenderBackend::Auto, RenderPainter::Cpu)
     }
 
-    fn with_painter(on_device: bool) -> Result<Self> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    pub(crate) fn new_for_backend(backend: RenderBackend, painter: RenderPainter) -> Result<Self> {
+        let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
+        if backend == RenderBackend::Metal {
+            descriptor.backends = wgpu::Backends::METAL;
+        }
+        let instance = wgpu::Instance::new(descriptor);
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             compatible_surface: None,
             ..Default::default()
@@ -284,8 +290,8 @@ impl Gpu {
             Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
             EffectLayout::Sampled(1),
         )?;
-        let skia = if on_device {
-            super::skia_gpu::SkiaGpu::new(&device, &queue)?.map(RefCell::new)
+        let skia = if painter.resolve() == RenderPainter::Gpu {
+            Some(RefCell::new(SkiaGpu::new(&device, &queue)?))
         } else {
             None
         };
@@ -724,6 +730,7 @@ impl Gpu {
         self.compose_view(inputs, exposure, None, cache, None)
     }
 
+    #[cfg(test)]
     pub(crate) fn compose_view(
         &self,
         inputs: FrameInputs<'_>,
@@ -732,12 +739,28 @@ impl Gpu {
         cache: &mut PaintCache,
         ncf_patch: Option<&ArtworkPatch>,
     ) -> Result<(Vec<u8>, PaintStats)> {
-        let frame = self.encode_composition(inputs, exposure, camera, cache, ncf_patch);
+        let target = RasterTarget::native(inputs.size);
+        self.compose_view_at(inputs, exposure, camera, cache, ncf_patch, None, target)
+    }
+
+    pub(crate) fn compose_view_at(
+        &self,
+        inputs: FrameInputs<'_>,
+        exposure: Option<Exposure>,
+        camera: Option<&crate::camera::Camera>,
+        cache: &mut PaintCache,
+        ncf_patch: Option<&ArtworkPatch>,
+        fraction: Option<(u32, u32)>,
+        raster: RasterTarget,
+    ) -> Result<(Vec<u8>, PaintStats)> {
+        let frame =
+            self.encode_composition(inputs, exposure, camera, cache, ncf_patch, fraction, raster);
         if frame.is_err() {
             // A later drawable can fail before recorded convolution commands
             // are submitted. Never reuse those provisional textures on retry.
             self.source_blurs.borrow_mut().clear_results();
             self.source_history.borrow_mut().take();
+            cache.live_surfaces.clear();
         }
         frame
     }
@@ -749,14 +772,33 @@ impl Gpu {
         camera: Option<&crate::camera::Camera>,
         cache: &mut PaintCache,
         ncf_patch: Option<&ArtworkPatch>,
+        fraction: Option<(u32, u32)>,
+        raster: RasterTarget,
     ) -> Result<(Vec<u8>, PaintStats)> {
         let FrameInputs {
-            size: [width, height],
+            size: authored,
             primary,
             video_layers,
             overlay,
             mut scopes,
         } = inputs;
+        let [width, height] = raster.size;
+        let [source_width, source_height] = authored;
+        let output_extent = wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        };
+        let scale = raster.scale(authored);
+        let output_transform = SampledTransform::scale(scale);
+        let limit = self.device.limits().max_texture_dimension_2d;
+        ensure!(
+            raster
+                .size
+                .into_iter()
+                .all(|side| (1..=limit).contains(&side)),
+            "output extent {width} × {height} exceeds the supported range 1..={limit}"
+        );
         let count = exposure.map_or(1, |e| u32::from(e.samples));
         ensure!(
             exposure.is_none()
@@ -781,16 +823,28 @@ impl Gpu {
         let plate_color =
             video_frame.map_or(TexelColor::LinearPremultiplied, |frame| frame.alpha.into());
         let transparent_plate = plate_color == TexelColor::LinearStraight;
+        let uses_primary_artwork = scopes
+            .iter()
+            .any(|(layers, _)| graphics::uses_footage(layers));
         let video = match primary {
-            PrimaryPicture::Decoded(frame) | PrimaryPicture::DecodedHistory(frame, _) => {
-                self.upload(width, height, &frame.rgba, TARGET_FORMAT, usage)?
-            }
+            PrimaryPicture::Decoded(frame) | PrimaryPicture::DecodedHistory(frame, _) => self
+                .upload(
+                    source_width,
+                    source_height,
+                    &frame.rgba,
+                    TARGET_FORMAT,
+                    usage,
+                )?,
             #[cfg(test)]
             PrimaryPicture::Video(bytes) => {
-                self.upload(width, height, bytes, TARGET_FORMAT, usage)?
+                self.upload(source_width, source_height, bytes, TARGET_FORMAT, usage)?
             }
             PrimaryPicture::Background(material) => {
-                self.background_texture([width, height], material)?
+                if uses_primary_artwork {
+                    self.background_texture(authored, [1.; 2], material)?
+                } else {
+                    self.background_texture(raster.size, scale, material)?
+                }
             }
             PrimaryPicture::Transparent => {
                 let plate = self.render_texture(
@@ -829,9 +883,11 @@ impl Gpu {
         // present in that texture, so it can seed the scope without a fullscreen draw.
         let camera_plate =
             !immutable_plate && matches!(camera, Some(crate::camera::Camera::Orthographic { .. }));
-        let draw_plate = camera_plate || transparent_plate;
+        let resize_plate = video.size() != output_extent;
+        let draw_plate = camera_plate || transparent_plate || resize_plate;
         let first_scope = scopes.iter_mut().find(|(layers, _)| !layers.is_empty());
-        let backmost_plate = !draw_plate
+        let backmost_plate = !camera_plate
+            && !transparent_plate
             && first_scope.as_ref().is_some_and(|(layers, clock)| {
                 let layer = &layers[0];
                 matches!(layer.content, Content::Footage { history: None })
@@ -844,7 +900,9 @@ impl Gpu {
                     && layer.filter.is_none()
                     && layer.effects.iter().all(|effect| {
                         (0..count).all(|sample| {
-                            let fraction = SampleTime::at(*clock, exposure, sample).fraction();
+                            let fraction = SampleTime::at(*clock, exposure, sample)
+                                .with_fraction(fraction)
+                                .fraction();
                             match effect {
                                 SourceEffect::SourceBlur(blur) => {
                                     let value = blur.sample(*clock, fraction);
@@ -870,7 +928,7 @@ impl Gpu {
         let separate_target =
             draw_plate || samples_original || exposure.is_some() || (immutable_plate && paints);
         let target = if separate_target {
-            self.render_texture("composited picture", video.size())
+            self.render_texture("composited picture", output_extent)
         } else {
             video.clone()
         };
@@ -922,9 +980,13 @@ impl Gpu {
                 scopes.first().map_or(0, |(_, local)| *local),
                 exposure,
                 index,
+            )
+            .with_fraction(fraction);
+            let view_transform = SampledTransform::inherit(
+                output_transform,
+                [0; 2],
+                camera.and_then(|camera| camera.affine(shot_time, authored)),
             );
-            let view_transform =
-                camera.and_then(|camera| camera.affine(shot_time, [width, height]));
             if draw_plate && seed_with_plate {
                 Self::clear(&mut commands, &target, wgpu::Color::BLACK);
                 self.paint(
@@ -933,8 +995,16 @@ impl Gpu {
                     &video,
                     Draw {
                         blend: Blend::SourceOver,
-                        transform: view_transform,
+                        transform: if camera_plate {
+                            view_transform
+                        } else if resize_plate {
+                            output_transform
+                        } else {
+                            None
+                        },
                         destination_art: false,
+                        clamp_edges: resize_plate && !camera_plate,
+                        artwork_scale: [1.; 2],
                         origin: [0; 2],
                         artwork_origin: [0; 2],
                         mask: None,
@@ -971,7 +1041,7 @@ impl Gpu {
                     video: &video,
                     video_layers: &video_textures,
                     video_frame,
-                    time: SampleTime::at(clock, exposure, index),
+                    time: SampleTime::at(clock, exposure, index).with_fraction(fraction),
                     cache,
                     ncf_patch,
                     stats: &mut stats,
@@ -979,8 +1049,13 @@ impl Gpu {
                 painter.layers(
                     layers,
                     &target,
+                    RenderViewport { authored, raster },
                     [0, 0],
-                    if scope == 0 { view_transform } else { None },
+                    if scope == 0 {
+                        view_transform
+                    } else {
+                        output_transform
+                    },
                     clock,
                 )?;
             }
@@ -991,8 +1066,10 @@ impl Gpu {
                     art,
                     Draw {
                         blend: Blend::SourceOver,
-                        transform: None,
+                        transform: SampledTransform::inherit(output_transform, *position, None),
                         destination_art: false,
+                        clamp_edges: false,
+                        artwork_scale: [1.; 2],
                         origin: position.map(i64::from),
                         artwork_origin: position.map(i64::from),
                         mask: None,
@@ -1043,7 +1120,10 @@ impl Gpu {
             pass.draw(0..3, 0..1);
         }
         let began = std::time::Instant::now();
-        let mut pixels = self.readback(commands, &target)?;
+        let (mut pixels, readback_size, stride) = self.readback(commands, &target)?;
+        stats.final_target_size = [target.width(), target.height()];
+        stats.readback_size = readback_size;
+        stats.readback_row_pitch = stride;
         if standalone_alpha {
             straight_srgb(&mut pixels);
         }
@@ -1245,11 +1325,11 @@ impl Gpu {
                     ((draw.origin[0] as f64 + dx) as f32).to_le_bytes(),
                     ((draw.origin[1] as f64 + dy) as f32).to_le_bytes(),
                     u32::from(draw.destination_art).to_le_bytes(),
-                    0u32.to_le_bytes(),
+                    u32::from(draw.clamp_edges).to_le_bytes(),
                     (bounds.left as i32).to_le_bytes(),
                     (bounds.top as i32).to_le_bytes(),
-                    0u32.to_le_bytes(), // Align blur_params to WGSL vec4.
-                    0u32.to_le_bytes(),
+                    draw.artwork_scale[0].to_le_bytes(),
+                    draw.artwork_scale[1].to_le_bytes(),
                     blur_params[0].to_le_bytes(),
                     blur_params[1].to_le_bytes(),
                     blur_params[2].to_le_bytes(),
@@ -1370,14 +1450,16 @@ impl Gpu {
             self.device.create_command_encoder(&Default::default()),
             texture,
         )
+        .map(|(pixels, _, _)| pixels)
     }
 
     fn readback(
         &self,
         mut commands: wgpu::CommandEncoder,
         target: &wgpu::Texture,
-    ) -> Result<Vec<u8>> {
-        let row = target.width() * 4;
+    ) -> Result<(Vec<u8>, [u32; 2], u32)> {
+        let extent = target.size();
+        let row = extent.width * 4;
         let stride = row.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
         let size = u64::from(stride) * u64::from(target.height());
         ensure!(
@@ -1400,7 +1482,7 @@ impl Gpu {
                     rows_per_image: None,
                 },
             },
-            target.size(),
+            extent,
         );
         let submission = self.queue.submit([commands.finish()]);
         let (tx, rx) = mpsc::sync_channel(1);
@@ -1428,7 +1510,7 @@ impl Gpu {
         }
         drop(mapped);
         buffer.unmap();
-        Ok(rgba)
+        Ok((rgba, [extent.width, extent.height], stride))
     }
 }
 
@@ -1487,9 +1569,11 @@ struct Draw<'a> {
     // pixels into a destination-sized image. Its mask and point effects still
     // evaluate in the authored coordinates of the group.
     destination_art: bool,
+    clamp_edges: bool,
     transform: Option<SampledTransform>,
     origin: [i64; 2],
     artwork_origin: [i64; 2],
+    artwork_scale: [f32; 2],
     mask: Option<(&'a wgpu::Texture, [i64; 2])>,
     wipe_right: Option<i64>,
     opacity: f32,
@@ -1503,7 +1587,7 @@ struct Draw<'a> {
 
 impl Draw<'_> {
     fn bounds(self, artwork: &wgpu::Texture) -> Bounds {
-        let art = Bounds::texture(artwork, self.artwork_origin);
+        let art = Bounds::artwork(artwork, self.artwork_origin, self.artwork_scale);
         if self.destination_art {
             let Some((mask, origin)) = self.mask else {
                 return art;
@@ -1549,6 +1633,18 @@ impl Bounds {
     }
     fn texture(tex: &wgpu::Texture, origin: [i64; 2]) -> Self {
         Self::new(origin, [tex.width(), tex.height()])
+    }
+    fn artwork(tex: &wgpu::Texture, origin: [i64; 2], scale: [f32; 2]) -> Self {
+        if scale == [1.; 2] {
+            return Self::texture(tex, origin);
+        }
+        let [x, y] = origin.map(|coordinate| coordinate as f64);
+        Self::from_extents(
+            x,
+            y,
+            x + f64::from(tex.width()) / f64::from(scale[0]),
+            y + f64::from(tex.height()) / f64::from(scale[1]),
+        )
     }
     fn clip_source(mut self, mask: Option<Self>, wipe_right: Option<i64>) -> Self {
         if let Some(edge) = wipe_right {
@@ -1799,7 +1895,7 @@ impl ScenePainter<'_> {
         &mut self,
         skia: &mut SkiaGpu,
         scene: &Arc<NcfScene>,
-        viewport: [u32; 2],
+        viewport: RenderViewport,
         standalone: bool,
         count: usize,
         held: Option<NcfSample>,
@@ -1833,7 +1929,7 @@ impl ScenePainter<'_> {
     fn ncf_texture(
         &mut self,
         scene: &Arc<NcfScene>,
-        viewport: [u32; 2],
+        viewport: RenderViewport,
         frame: u32,
         fps: FrameRate,
         standalone: bool,
@@ -1970,6 +2066,7 @@ impl ScenePainter<'_> {
         &mut self,
         layers: &[Graphic],
         target: &wgpu::Texture,
+        viewport: RenderViewport,
         parent: [i64; 2],
         parent_transform: Option<SampledTransform>,
         parent_frame: u32,
@@ -1999,19 +2096,28 @@ impl ScenePainter<'_> {
                 .as_ref()
                 .map_or(&[][..], |f| f.mattes.as_slice());
             let mut object_mattes = None;
+            let mut artwork_scale = [1.; 2];
             let (source, artwork_origin, color) = match content.as_ref() {
                 Content::Ncf {
                     scene,
                     fps,
                     standalone,
                 } => {
-                    let (texture, local_origin) = self.ncf_texture(
-                        scene,
-                        [target.width(), target.height()],
-                        frame,
-                        *fps,
+                    let (texture, local_origin) =
+                        self.ncf_texture(scene, viewport, frame, *fps, *standalone)?;
+                    for (peak, side) in self
+                        .stats
+                        .ncf_artwork_extent
+                        .iter_mut()
+                        .zip([texture.width(), texture.height()])
+                    {
+                        *peak = (*peak).max(side);
+                    }
+                    artwork_scale = scene.artwork_scale(
+                        viewport,
                         *standalone,
-                    )?;
+                        [texture.width(), texture.height()],
+                    );
                     (
                         texture,
                         translated(origin, local_origin),
@@ -2019,16 +2125,27 @@ impl ScenePainter<'_> {
                     )
                 }
                 Content::TransformGroup { children } => {
-                    self.layers(children, target, origin, transform, frame)?;
+                    self.layers(children, target, viewport, origin, transform, frame)?;
                     continue;
                 }
                 Content::Backdrop { filter } => {
-                    self.backdrop(layer, filter, target, origin, transform, frame)?;
+                    self.backdrop(
+                        layer,
+                        filter,
+                        target,
+                        origin,
+                        transform,
+                        viewport.raster.scale(viewport.authored),
+                        frame,
+                    )?;
                     continue;
                 }
                 Content::Scene3d(scene) => {
-                    let (beauty, masks) = self.spatial_source(scene, target, frame, mattes)?;
+                    let (beauty, masks) = self.spatial_source(scene, viewport, frame, mattes)?;
                     object_mattes = masks;
+                    artwork_scale = RasterTarget::native([beauty.width(), beauty.height()])
+                        .scale(viewport.authored)
+                        .map(|value| value as f32);
                     (beauty, origin, TexelColor::LinearPremultiplied)
                 }
                 Content::Footage { history: None } => (
@@ -2065,7 +2182,7 @@ impl ScenePainter<'_> {
                     let group = self
                         .gpu
                         .blank(self.commands, target, wgpu::Color::TRANSPARENT);
-                    self.layers(children, &group, origin, transform, frame)?;
+                    self.layers(children, &group, viewport, origin, transform, frame)?;
                     (group, [0; 2], TexelColor::LinearPremultiplied)
                 }
                 _ => {
@@ -2089,11 +2206,16 @@ impl ScenePainter<'_> {
             };
             let mut wipe_right = None;
             if let Some(range) = layer.wipe {
-                let width = self.time.reveal(range, source.width());
+                let full = if matches!(&layer.content, Content::Group { .. }) {
+                    viewport.authored[0]
+                } else {
+                    (f64::from(source.width()) / f64::from(artwork_scale[0])).ceil() as u32
+                };
+                let width = self.time.reveal(range, full);
                 if width == 0 {
                     continue;
                 }
-                if width < source.width() {
+                if width < full {
                     let left = if matches!(&layer.content, Content::Group { .. }) {
                         origin[0]
                     } else {
@@ -2113,7 +2235,7 @@ impl ScenePainter<'_> {
             if !layer.effects.is_empty()
                 && layer.underlay.is_none()
                 && !matches!(content.as_ref(), Content::Group { .. })
-                && Bounds::texture(&source, artwork_origin)
+                && Bounds::artwork(&source, artwork_origin, artwork_scale)
                     .clip_source(
                         mask.as_ref().map(|(tex, pos)| Bounds::texture(tex, *pos)),
                         wipe_right,
@@ -2125,12 +2247,22 @@ impl ScenePainter<'_> {
                 continue;
             }
             let mut prepared = PreparedSource::new(source, color);
+            let isolated = matches!(&layer.content, Content::Group { .. });
+            let effects_scale = if isolated {
+                viewport
+                    .raster
+                    .scale(viewport.authored)
+                    .map(|value| value as f32)
+            } else {
+                artwork_scale
+            };
             self.source_effects(
                 &mut prepared,
                 layer,
                 &content,
                 frame,
                 [artwork_origin[0] - origin[0], artwork_origin[1] - origin[1]],
+                effects_scale,
             )?;
             let features = prepared.features();
             let (body, amount) = match &layer.filter {
@@ -2148,19 +2280,25 @@ impl ScenePainter<'_> {
                 .point_pipeline(layer.blend, body, features, mattes)?;
             // An isolated image with no authored-coordinate paint inputs is
             // already in the destination pixel grid after its children draw.
-            let isolated = matches!(&layer.content, Content::Group { .. });
-            let transform =
-                if isolated && mask.is_none() && wipe_right.is_none() && layer.filter.is_none() {
-                    None
-                } else {
-                    transform
-                };
+            let transform = if isolated
+                && mask.is_none()
+                && wipe_right.is_none()
+                && layer.filter.is_none()
+                && (viewport.raster.size == viewport.authored
+                    || features == SourceFeatures::default())
+            {
+                None
+            } else {
+                transform
+            };
             let draw = Draw {
                 blend: layer.blend,
                 destination_art: isolated && transform.is_some(),
+                clamp_edges: false,
                 transform,
                 origin,
                 artwork_origin,
+                artwork_scale,
                 mask: mask.as_ref().map(|(texture, pos)| (texture, *pos)),
                 wipe_right,
                 opacity,
@@ -2189,6 +2327,7 @@ impl ScenePainter<'_> {
                         ..draw
                     },
                     underlay,
+                    viewport.raster.scale(viewport.authored),
                 )?;
             }
             let pixels = self.gpu.paint(

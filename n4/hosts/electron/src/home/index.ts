@@ -1,5 +1,5 @@
-import { createIcons, FolderOpen, Plus } from 'lucide';
-import type { HomeBridge, RecentProject } from './types.ts';
+import { createIcons, Folder, FolderOpen, Plus } from 'lucide';
+import { coverTicksPerSecond, type HomeBridge, type RecentProject, type CoverPicture } from './types.ts';
 
 declare global { interface Window { n4Home: HomeBridge } }
 
@@ -10,6 +10,126 @@ const recent = document.querySelector<HTMLUListElement>('[data-role=home-recent]
 const empty = document.querySelector<HTMLElement>('[data-role=home-empty]')!;
 const error = document.querySelector<HTMLElement>('[data-role=home-error]')!;
 let busy = false;
+
+interface Card {
+  id: string;
+  canvas: HTMLCanvasElement;
+  visible: boolean;
+  ready?: Promise<number>;
+  posterRequest?: Promise<void>;
+  poster?: ImageData;
+}
+
+const cards = new Map<Element, Card>();
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const ticksPerMs = coverTicksPerSecond / 1000;
+const visibility = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    const card = cards.get(entry.target);
+    if (card) card.visible = entry.isIntersecting;
+  }
+  void loadPosters();
+});
+let loadingPosters = false;
+let hover: { card: Card; animation: number } | undefined;
+
+function openPreview(card: Card) {
+  card.ready ??= bridge.openPreview(card.id).catch(() => 0);
+  return card.ready;
+}
+
+function pixels(picture: CoverPicture) {
+  return new ImageData(new Uint8ClampedArray(picture.rgba.buffer, picture.rgba.byteOffset, picture.rgba.length),
+    picture.width, picture.height);
+}
+
+function draw(card: Card, image: ImageData | undefined, tick: number) {
+  const canvas = card.canvas;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  if (!image) {
+    canvas.hidden = true;
+    delete canvas.dataset.tick;
+    return;
+  }
+  if (canvas.width !== image.width) canvas.width = image.width;
+  if (canvas.height !== image.height) canvas.height = image.height;
+  context.putImageData(image, 0, 0);
+  canvas.hidden = false;
+  canvas.dataset.tick = String(tick);
+}
+
+function loadPoster(card: Card) {
+  card.posterRequest ??= (async () => {
+    try {
+      if (!await openPreview(card)) return;
+      const picture = await bridge.previewFrame(card.id, 0);
+      if (!picture) return;
+      card.poster = pixels(picture);
+      if (hover?.card !== card || card.canvas.hidden) draw(card, card.poster, 0);
+    } catch {
+      // A cover is optional. Leave its project button available.
+    }
+  })();
+  return card.posterRequest;
+}
+
+async function loadPosters() {
+  if (loadingPosters) return;
+  loadingPosters = true;
+  try {
+    let card: Card | undefined;
+    while (!hover && (card = [...cards.values()].find(candidate => candidate.visible && !candidate.posterRequest))) {
+      await loadPoster(card);
+    }
+  } finally {
+    loadingPosters = false;
+  }
+}
+
+function stopHover() {
+  if (!hover) return;
+  const { card, animation } = hover;
+  hover = undefined;
+  cancelAnimationFrame(animation);
+  draw(card, card.poster, 0);
+  void bridge.cancelPreview(card.id).catch(() => {});
+  queueMicrotask(() => void loadPosters());
+}
+
+async function startHover(card: Card) {
+  if (busy || reducedMotion.matches || hover?.card === card) return;
+  stopHover();
+  const current = { card, animation: 0 };
+  hover = current;
+  const poster = loadPoster(card);
+  const frames = await openPreview(card);
+  await poster;
+  if (hover !== current) return;
+  if (frames <= 1) {
+    stopHover();
+    return;
+  }
+
+  const start = performance.now();
+  let lastTick = 0;
+  async function next(now: number) {
+    if (hover !== current) return;
+    const tick = Math.floor((now - start) * ticksPerMs);
+    if (tick > lastTick) {
+      lastTick = tick;
+      try {
+        const picture = await bridge.previewFrame(card.id, tick);
+        if (picture && hover === current) draw(card, pixels(picture), tick);
+      } catch {
+        if (hover === current) stopHover();
+        return;
+      }
+    }
+    if (hover === current) current.animation = requestAnimationFrame(next);
+  }
+  current.animation = requestAnimationFrame(next);
+}
 
 function setError(message: string) {
   error.textContent = message;
@@ -30,6 +150,7 @@ function setBusy(value: boolean) {
 async function perform(action: () => Promise<void>) {
   if (busy) return;
   const focused = document.activeElement;
+  stopHover();
   setBusy(true);
   setError('');
   try {
@@ -55,6 +176,12 @@ function projectRow(project: RecentProject) {
   const thumbnail = document.createElement('span');
   thumbnail.className = 'home-thumbnail';
   thumbnail.setAttribute('aria-hidden', 'true');
+  const icon = document.createElement('i');
+  icon.dataset.lucide = 'folder';
+  const canvas = document.createElement('canvas');
+  canvas.dataset.role = 'home-preview';
+  canvas.hidden = true;
+  thumbnail.append(icon, canvas);
   const label = document.createElement('span');
   const name = document.createElement('span');
   name.className = 'home-project-name';
@@ -65,7 +192,16 @@ function projectRow(project: RecentProject) {
   label.append(name, path);
   button.append(thumbnail, label);
   item.append(button);
-  button.onclick = () => void perform(() => bridge.openRecent(project.path));
+  button.onclick = () => void perform(() => bridge.openRecent(project.id));
+  const card: Card = { id: project.id, canvas, visible: false };
+  cards.set(button, card);
+  visibility.observe(button);
+  button.onpointerenter = event => {
+    if (event.pointerType === 'mouse' || event.pointerType === 'pen') void startHover(card);
+  };
+  button.onpointerleave = () => {
+    if (hover?.card === card) stopHover();
+  };
   return item;
 }
 
@@ -75,6 +211,7 @@ async function loadRecentProjects() {
     empty.hidden = projects.length > 0;
     recent.hidden = projects.length === 0;
     recent.replaceChildren(...projects.map(projectRow));
+    createIcons({ icons: { Folder }, attrs: { 'aria-hidden': 'true' } });
     empty.textContent = 'No recent projects';
   } catch (cause) {
     empty.hidden = true;
@@ -85,4 +222,6 @@ async function loadRecentProjects() {
 createIcons({ icons: { FolderOpen, Plus }, attrs: { 'aria-hidden': 'true' } });
 create.onclick = () => void perform(bridge.create);
 open.onclick = () => void perform(bridge.open);
+window.addEventListener('blur', stopHover);
+reducedMotion.addEventListener('change', stopHover);
 void loadRecentProjects();

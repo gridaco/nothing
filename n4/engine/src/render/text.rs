@@ -20,6 +20,7 @@ use unicode_segmentation::UnicodeSegmentation;
 #[cfg(feature = "host-audio")]
 pub(crate) mod edit;
 
+#[derive(Clone)]
 pub struct Paragraph {
     pub width: u32,
     pub height: u32,

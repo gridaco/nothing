@@ -903,12 +903,25 @@ impl EditorSession {
     }
 
     pub fn open_saving(path: &Path, saving: Saving) -> anyhow::Result<Self> {
+        Self::open_with_presentation(path, saving, Viewer::open)
+    }
+
+    #[doc(hidden)]
+    pub fn open_unpresented(path: &Path, saving: Saving) -> anyhow::Result<Self> {
+        Self::open_with_presentation(path, saving, Viewer::open_unpresented)
+    }
+
+    fn open_with_presentation(
+        path: &Path,
+        saving: Saving,
+        viewer: impl FnOnce(&Path, u64) -> anyhow::Result<Viewer>,
+    ) -> anyhow::Result<Self> {
         let path = Project::entry_path(path).canonicalize()?;
         ensure!(
             Project::is_editable(&path),
             "editor requires a composition folder or a .nothing scene"
         );
-        let viewer = Viewer::open(&path, 0)?;
+        let viewer = viewer(&path, 0)?;
         let saved_inputs = viewer.snapshot.inputs.clone();
         // No input has changed since the loader first looked at it, so these
         // are the bytes it read.

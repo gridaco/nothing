@@ -36,6 +36,7 @@ just watch-project examples/route-card 24
 | [Project](src/project.rs) and [plan](src/plan.rs) | Resolve authored NCF and timeline placements into picture work and exact source clocks for the requested frame. The [format crate](../format/README.md) owns file syntax and source-preserving edits. |
 | [Media](src/media.rs) | Index source timestamps and decode pictures. Validate proxy timing for Draft and filmstrips. Export reads the originals. |
 | [Graphics](src/graphics.rs), [render](src/render/mod.rs) and [export](src/export.rs) | Paint text, paths and images with Skia, composite layers with wgpu, mix 48 kHz stereo audio and encode through FFmpeg. Inspection and export share the frame renderer. The default Skia GPU painter can be switched to CPU with `N4_SKIA_GPU=0`. [Spatial rendering](spatial/README.md) |
+| [Render runtime](src/render_runtime.rs) | Admit asynchronous picture requests across project sessions. Deliver exact frames to the CLI and latest-only hover pictures to the native sidecar. [Render request contract](../spec/render-requests.md) |
 | [Preview](src/preview.rs), [transport](src/transport.rs) and [host](src/host/mod.rs) | Schedule scrubs, filmstrips and sequential playback. Coordinate presentation and audio across accepted project revisions. |
 | [Editor](src/editor/mod.rs) | `EditorSession` owns selection, picking, edit commands, history and saving. Its [HUD painter](src/editor/hud.rs) rasterizes outlines at the host's view scale. The [HUD interaction crate](hud/README.md) owns control layout and pointer intent. |
 

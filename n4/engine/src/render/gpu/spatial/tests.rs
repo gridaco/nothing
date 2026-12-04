@@ -2,6 +2,7 @@ use crate::{
     camera::Camera,
     graphics::{Graphic, PaintCache},
     render::gpu::{FrameInputs, Gpu, PrimaryPicture},
+    render_snapshot::RasterTarget,
 };
 use anyhow::Result;
 use nothing_spatial::{Material, Mesh, Vertex};
@@ -61,10 +62,10 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
         ("depth-fixture.usda".into(), "/Card".into()),
         Arc::new(mesh),
     );
-    let size = [96, 80];
+    let size = [97, 80];
     let black = [0, 0, 0, 255].repeat((size[0] * size[1]) as usize);
-    let mut draw = |layer: &Graphic, frame, view: &Camera| {
-        gpu.compose_view(
+    let mut draw = |layer: &Graphic, frame, view: &Camera, target| {
+        gpu.compose_view_at(
             FrameInputs {
                 size,
                 primary: PrimaryPicture::Video(&black),
@@ -76,10 +77,13 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
             Some(view),
             &mut cache,
             None,
+            None,
+            target,
         )
     };
-    let (reference, _) = draw(&text_only, 0, &camera)?;
-    let (picture, cold) = draw(&combined, 0, &camera)?;
+    let native = RasterTarget::native(size);
+    let (reference, _) = draw(&text_only, 0, &camera, native)?;
+    let (picture, cold) = draw(&combined, 0, &camera, native)?;
     let mut ink_in_front = 0;
     let mut mesh_in_front = 0;
     for (i, (ink, mixed)) in reference
@@ -103,19 +107,46 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
         "front ink pixels {ink_in_front}, occluded ink pixels {mesh_in_front}"
     );
     assert_eq!((cold.spatial_passes, cold.mesh_uploads), (1, 1));
-    let (turned, warm) = draw(&combined, 10, &camera)?;
+    let (turned, warm) = draw(&combined, 10, &camera, native)?;
     assert_ne!(picture, turned);
     assert_eq!((warm.mesh_uploads, warm.graphic_uploads), (0, 0));
     let shifted: Camera = serde_json::from_value(
         json!({"id":"view","projection":"perspective","position":[0.25,0,3],"fov_y":42}),
     )?;
-    let (reframed, edit) = draw(&combined, 0, &shifted)?;
+    let (reframed, edit) = draw(&combined, 0, &shifted, native)?;
     assert_ne!(picture, reframed);
     assert_eq!(
         (edit.mesh_uploads, edit.graphic_uploads, edit.raster_paints),
         (0, 0, 0)
     );
-    assert_eq!(picture, draw(&combined, 0, &camera)?.0);
+    assert_eq!(picture, draw(&combined, 0, &camera, native)?.0);
+
+    // The coprime authored dimensions require a different basis from this
+    // rounded fitted grid. Projection retains the full authored framing.
+    let fitted = RasterTarget::for_extent(size, [45, 38]);
+    let (smaller, counts) = draw(&combined, 0, &camera, fitted)?;
+    assert_eq!(counts.final_target_size, [45, 38]);
+    assert_eq!(counts.readback_size, [45, 38]);
+    assert_eq!(counts.readback_row_pitch, 256);
+    assert_eq!(counts.spatial_passes, 1);
+    assert_eq!(counts.spatial_render_extent, [45, 38]);
+    assert_eq!(counts.mesh_uploads, 0);
+    // Compare landmarks well inside the same colored surface, away from the
+    // separately sampled silhouette and text antialiasing.
+    let read = |bytes: &[u8], w: usize, x: usize, y: usize| {
+        let index = 4 * (y * w + x);
+        <[u8; 4]>::try_from(&bytes[index..index + 4]).unwrap()
+    };
+    for (x, y) in [(10, 5), (32, 10), (37, 28)] {
+        let native_x = x * size[0] as usize / 45;
+        let native_y = y * size[1] as usize / 38;
+        assert_eq!(
+            read(&smaller, 45, x, y),
+            read(&picture, size[0] as usize, native_x, native_y)
+        );
+    }
+    assert_ne!(smaller, draw(&combined, 0, &shifted, fitted)?.0);
+    assert_eq!(picture, draw(&combined, 0, &camera, native)?.0);
 
     // A different WGSL client displays coverage directly in RGB. Beauty and
     // isolated ink supply independent references for the winning samples.
@@ -136,7 +167,7 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
     observed.filter = Some(serde_json::from_value(
         json!({"shader":shader,"amount":100,"mattes":mattes}),
     )?);
-    let (visible, counts) = draw(&observed, 0, &camera)?;
+    let (visible, counts) = draw(&observed, 0, &camera, native)?;
     assert_eq!(counts.object_matte_passes, 3);
     assert_eq!(
         counts.object_matte_scratch_bytes,
@@ -178,7 +209,7 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
     foreground["position"] = json!([0, 0, 1.4]);
     let mut covered = scene(json!([model, foreground]))?;
     covered.filter = observed.filter.clone();
-    let (masked, _) = draw(&covered, 0, &camera)?;
+    let (masked, _) = draw(&covered, 0, &camera, native)?;
     for (a, b) in visible.chunks_exact(4).zip(masked.chunks_exact(4)) {
         assert_eq!(a[0], b[0], "projected ink depends on other geometry");
         if a[0] == 255 {
@@ -204,7 +235,7 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
     }))?);
     let mut ownership = combined.clone();
     ownership.filter = ownership_filter.clone();
-    let (classified, _) = draw(&ownership, 0, &camera)?;
+    let (classified, _) = draw(&ownership, 0, &camera, native)?;
     for (classification, beauty) in classified.chunks_exact(4).zip(picture.chunks_exact(4)) {
         assert!(classification[1].abs_diff(beauty[1]) <= 2);
         let linear = |c: u8| super::linear(c);
@@ -212,7 +243,7 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
         assert!((linear(classification[0]) - sum).abs() < 0.015);
     }
     covered.filter = ownership_filter;
-    let (classified, _) = draw(&covered, 0, &camera)?;
+    let (classified, _) = draw(&covered, 0, &camera, native)?;
     assert!(classified.chunks_exact(4).all(|p| p[1] == 0 && p[2] == 0));
     // An equal-depth object drawn earlier wins the same strict depth test as
     // the beauty pass. Equal-depth duplicates drawn later never own a sample.
@@ -220,11 +251,11 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
     twin.as_object_mut().unwrap().remove("id");
     let mut twin_first = scene(json!([twin, model]))?;
     twin_first.filter = observed.filter.clone();
-    let (tied, _) = draw(&twin_first, 0, &camera)?;
+    let (tied, _) = draw(&twin_first, 0, &camera, native)?;
     assert!(tied.chunks_exact(4).all(|p| p[1] == 0));
     let mut twin_last = scene(json!([model, twin]))?;
     twin_last.filter = observed.filter.clone();
-    assert_eq!(visible, draw(&twin_last, 0, &camera)?.0);
+    assert_eq!(visible, draw(&twin_last, 0, &camera, native)?.0);
 
     // A projected-only binding uses no owner attachment, and a time-gated
     // plane leaves an empty output instead of reusing its previous mask.
@@ -240,7 +271,7 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
         "content": {"type":"scene3d","pixels_per_meter":36,"models":[model],"planes":[limited_text]},
         "filter":{"shader":plain_shader,"amount":100,"mattes":[{"name":"word","object":"glyphs"}]}
     }))?;
-    let (projected, counts) = draw(&limited, 0, &camera)?;
+    let (projected, counts) = draw(&limited, 0, &camera, native)?;
     for (a, b) in projected.chunks_exact(4).zip(visible.chunks_exact(4)) {
         assert_eq!(a[0], b[0]);
     }
@@ -249,8 +280,89 @@ fn tilted_mesh_passes_through_editable_type_and_stays_resident_when_seeking() ->
         counts.object_matte_scratch_bytes,
         u64::from(size[0]) * u64::from(size[1]) * 5
     );
-    let (inactive, _) = draw(&limited, 1, &camera)?;
+    let (inactive, _) = draw(&limited, 1, &camera, native)?;
     assert!(inactive.chunks_exact(4).all(|p| p[..3] == [0, 0, 0]));
+    Ok(())
+}
+
+#[test]
+fn a_fitted_draft_reuses_the_native_final_across_output_sizes() -> Result<()> {
+    use crate::{Background, graphics::FinalPicture};
+
+    let gpu = Gpu::new()?;
+    let size = [1921, 1080];
+    let layer: Graphic = serde_json::from_value(json!({"content":{
+        "type":"scene3d",
+        "pixels_per_meter":36,
+        "rect_lights":[{
+            "center":[0,2,2], "aim":[0,0,0], "size":[2,2],
+            "intensity":1, "color":[255,255,255]
+        }],
+        "path_trace":{"samples":4,"bounces":2,"clamp":0,"denoise":false,"seed":42}
+    }}))?;
+    let camera: Camera = serde_json::from_value(
+        json!({"id":"view","projection":"perspective","position":[0,0,3],"fov_y":42}),
+    )?;
+    let background = Background {
+        color: [0; 3],
+        grain: 0,
+        seed: 0,
+    };
+    let draw = |cache: &mut PaintCache, target| {
+        gpu.compose_view_at(
+            FrameInputs {
+                size,
+                primary: PrimaryPicture::Background(&background),
+                video_layers: &HashMap::new(),
+                overlay: None,
+                scopes: vec![(std::slice::from_ref(&layer), 0)],
+            },
+            None,
+            Some(&camera),
+            cache,
+            None,
+            None,
+            target,
+        )
+    };
+    let mut cache = PaintCache::default();
+    let fitted = RasterTarget::for_viewport(
+        size,
+        size.map(f64::from),
+        false,
+        crate::render_runtime::RenderSize::Fit([320, 240]),
+    )?;
+    let (_, draft) = draw(&mut cache, fitted)?;
+    assert_eq!(draft.path_traced_draft, 1);
+    assert_eq!(draft.spatial_render_extent, [320, 180]);
+    assert_eq!(draft.final_target_size, [320, 180]);
+    assert_eq!(draft.readback_size, [320, 180]);
+    let pending = cache.finals.take_pending();
+    assert_eq!(pending.len(), 1);
+    let request = &pending[0];
+    assert_eq!(request.size, size);
+    let color = [161, 122, 80, 255];
+    cache.finals.insert(
+        request.key,
+        FinalPicture {
+            size,
+            rgba: color.repeat((size[0] * size[1]) as usize),
+            mattes: Vec::new(),
+        },
+    )?;
+    for target in [
+        fitted,
+        RasterTarget::native(size),
+        RasterTarget::for_extent(size, [19, 16]),
+    ] {
+        let (rgba, stats) = draw(&mut cache, target)?;
+        assert_eq!(stats.path_traced_final, 1);
+        assert_eq!(stats.path_traced_draft, 0);
+        assert_eq!(stats.spatial_passes, 0);
+        assert_eq!(stats.final_target_size, target.size);
+        assert!(rgba.chunks_exact(4).all(|pixel| pixel == color));
+        assert!(cache.finals.take_pending().is_empty());
+    }
     Ok(())
 }
 

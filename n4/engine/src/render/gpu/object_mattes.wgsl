@@ -3,6 +3,7 @@
 
 fn n4_matte_at(p: vec2<i32>, index: i32) -> f32 {
     let size = vec2<i32>(textureDimensions(n4_object_mattes, 0));
-    if any(p < vec2<i32>(0)) || any(p >= size) { return 0.; }
-    return textureLoad(n4_object_mattes, p, index, 0).r;
+    let texel = vec2<i32>(floor((vec2<f32>(p) + 0.5) * layer.artwork_scale + n4_artwork_sample_offset));
+    if any(texel < vec2<i32>(0)) || any(texel >= size) { return 0.; }
+    return textureLoad(n4_object_mattes, texel, index, 0).r;
 }

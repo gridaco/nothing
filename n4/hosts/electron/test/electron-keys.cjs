@@ -50,7 +50,7 @@ async function verify(win) {
   const request = command => js(`window.n4Viewer.editor(${JSON.stringify(command)})`);
   const state = async () => (await request({ op: 'getState' })).result;
   const bytes = () => readFileSync(artwork, 'utf8');
-  const pixel = x => js(`[...${preview}.getContext('2d').getImageData(${x},55,1,1).data]`);
+  const pixel = x => js(`[...${preview}.getContext('2d').getImageData(Math.floor(${x} * ${preview}.width / 320), Math.floor(55 * ${preview}.height / 180), 1, 1).data]`);
   const red = [255, 0, 0, 255], white = [255, 255, 255, 255];
 
   async function wait(check, description) {

@@ -45,6 +45,10 @@ impl PreparedAnimations {
         Ok(Self { by_path })
     }
 
+    pub(crate) fn contains(&self, path: &Path) -> bool {
+        self.by_path.contains_key(path)
+    }
+
     pub(crate) fn get(&self, path: &Path) -> Option<&Arc<Animation>> {
         self.by_path.get(path).and_then(Option::as_ref)
     }

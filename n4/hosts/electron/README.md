@@ -25,6 +25,22 @@ If the version check fails with `ENOEXEC` while switching pnpm versions on macOS
 | Browse media | Skim a browser entry to preview its source. Drop an entry on the timeline to place it. |
 | Export | Click **Export**, choose a new filename, and follow progress or cancel in the export window. The sidecar exports the accepted revision to H.264/AAC MP4. |
 
+## Recent project covers
+
+Recent Projects uses the optional N4 cover convention. The welcome window
+renders frame zero when a recent card comes into view. An animated cover
+loops silently under the pointer at up to 12 pictures per second. A cover
+no longer than one preview interval steps through its frames so a short loop
+can be seen. Move away to see frame zero again. With reduced motion enabled,
+the cover stays on frame zero.
+A card without a usable first frame shows the project icon. If a later
+frame fails, the card returns to its first frame. Reopen the welcome window
+to pick up changes to the cover.
+[Project cover convention](../../format/spec/project-format.md#optional-project-cover)
+
+To try it, open `examples/route-card` and `examples/hinge-study` once each,
+then start `just editor` without a path.
+
 ## Try the editor
 
 The harness saves edits as you make them. Open a scratch copy to try the controls.

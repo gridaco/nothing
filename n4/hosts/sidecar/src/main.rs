@@ -1,5 +1,7 @@
-//! One granted project per process. stdin/stdout carry framed control (one JSON
-//! object per line); inherited descriptor 3 carries tightly packed RGBA8.
+//! Native editor and home previews. stdin/stdout carry one JSON object per line;
+//! inherited descriptor 3 carries tightly packed RGBA8.
+mod home_preview;
+
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use n4_engine::{
     Frame, RevisionChange,
@@ -7,6 +9,10 @@ use n4_engine::{
     host::{ThumbnailTicket, Viewer},
     init_project,
     project_watch::ProjectWatch,
+    render_runtime::{
+        RenderBackend, RenderInstance, RenderOutcome, RenderRequest, RenderSession, RenderSize,
+        RenderSnapshot, RenderSource, RenderStream, SampleTime,
+    },
     transport::ExportJob,
 };
 use serde::Deserialize;
@@ -30,6 +36,26 @@ struct Request {
     command: Command,
     /// Requests queued against an earlier revision can be rejected before use.
     revision: Option<u64>,
+    #[serde(rename = "pictureTarget")]
+    picture_target: Option<PictureTarget>,
+    #[serde(rename = "pictureTargetGeneration")]
+    picture_target_generation: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+enum PictureTarget {
+    Native,
+    Fit { width: u32, height: u32 },
+}
+
+impl From<PictureTarget> for RenderSize {
+    fn from(target: PictureTarget) -> Self {
+        match target {
+            PictureTarget::Native => Self::Native,
+            PictureTarget::Fit { width, height } => Self::Fit([width, height]),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -37,6 +63,7 @@ struct Request {
 enum Command {
     Inspect,
     Stats,
+    PictureTarget,
     Reopen {
         frame: Option<u32>,
     },
@@ -45,6 +72,9 @@ enum Command {
         generation: u64,
         #[serde(default, rename = "previewOnly")]
         preview_only: bool,
+    },
+    ClearSkim {
+        generation: u64,
     },
     Editor {
         command: EditorCommand,
@@ -137,17 +167,64 @@ struct PreviewTarget {
     measure: bool,
 }
 
+struct PendingSeek {
+    target: Target,
+    skim: Option<RenderRequest>,
+}
+
+struct SkimRenderer {
+    snapshot: Option<RenderSnapshot>,
+    stream: RenderStream,
+    session: RenderSession,
+    _instance: RenderInstance,
+}
+
+impl SkimRenderer {
+    fn new() -> Result<Self> {
+        // A cancelled render can still be running while the stream replaces a queued seek.
+        let instance = RenderInstance::new(RenderBackend::Auto, 3)?;
+        let session = instance.open_session()?;
+        let stream = session.open_stream()?;
+        Ok(Self {
+            snapshot: None,
+            stream,
+            session,
+            _instance: instance,
+        })
+    }
+
+    fn submit(&mut self, viewer: &Viewer, frame: u32) -> Result<RenderRequest> {
+        if self
+            .snapshot
+            .as_ref()
+            .is_none_or(|snapshot| snapshot.id().revision != viewer.snapshot.revision)
+        {
+            let snapshot = self
+                .session
+                .snapshot_project(&viewer.snapshot, RenderSource::Project)?;
+            self.snapshot = Some(snapshot);
+        }
+        let snapshot = self.snapshot.as_ref().expect("accepted skim snapshot");
+        Ok(self
+            .stream
+            .submit(snapshot, SampleTime::Frame(frame), viewer.picture_size())?)
+    }
+}
+
 struct Service {
     export: Option<ExportJob>,
     export_outcome: Value,
     session: Session,
     reopen_after_export: bool,
     generation: u64,
-    seek: Option<Target>,
+    picture_target_generation: u64,
+    skim_frame: Option<u32>,
+    seek: Option<PendingSeek>,
+    skim_renderer: Option<SkimRenderer>,
     editor_preview: Option<PreviewTarget>,
     thumbnail: Option<(Target, ThumbnailTicket)>,
     /// One playback picture awaits renderer submission before another can leave.
-    awaiting: Option<u32>,
+    awaiting: Option<(u32, u64)>,
     pixels: SyncSender<Arc<Vec<u8>>>,
 }
 
@@ -165,11 +242,11 @@ impl Session {
     /// `editable` is how an editable session saves. A session without it only reads.
     fn open(project: PathBuf, editable: Option<Saving>) -> Result<Self> {
         if let Some(saving) = editable {
-            return Ok(Self::Editable(EditorSession::open_saving(
+            return Ok(Self::Editable(EditorSession::open_unpresented(
                 &project, saving,
             )?));
         }
-        let viewer = Viewer::open(&project, 0)?;
+        let viewer = Viewer::open_unpresented(&project, 0)?;
         let watch = ProjectWatch::new(&viewer.snapshot.inputs)?;
         let mut id = [0u8; 16];
         getrandom::fill(&mut id).context("identify native session")?;
@@ -283,6 +360,7 @@ impl Service {
 
     fn include_document(&self, fields: &mut Value) {
         fields["protocol"] = json!(6);
+        fields["pictureTargetGeneration"] = json!(self.picture_target_generation);
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
         fields["snapshot"] = json!(self.session.viewer().inspection);
@@ -296,9 +374,109 @@ impl Service {
         ensure!(generation >= self.generation, "stale generation");
         self.generation = generation;
         self.awaiting = None;
+        self.skim_frame = None;
+        self.supersede_seek()
+    }
+
+    fn supersede_seek(&mut self) -> Result<()> {
         if let Some(prior) = self.seek.take() {
-            reject(prior.id, anyhow!("seek superseded"))?;
+            if let Some(skim) = prior.skim {
+                skim.cancel();
+            }
+            reject(prior.target.id, anyhow!("seek superseded"))?;
         }
+        Ok(())
+    }
+
+    fn bind_picture_target(
+        &mut self,
+        target: PictureTarget,
+        generation: Option<u64>,
+    ) -> Result<bool> {
+        let size = target.into();
+        let same_size = self.session.viewer().picture_size() == size;
+        let current = self.picture_target_generation;
+        let generation = match generation {
+            Some(generation) => generation,
+            None if same_size => current,
+            None => current
+                .checked_add(1)
+                .context("picture target generation overflow")?,
+        };
+        ensure!(
+            generation > current || (generation == current && same_size),
+            "stale picture target generation"
+        );
+        if generation == current {
+            return Ok(false);
+        }
+        self.session.viewer_mut().set_picture_size(size)?;
+        self.picture_target_generation = generation;
+        Ok(true)
+    }
+
+    fn with_picture_target(
+        &mut self,
+        target: Option<PictureTarget>,
+        generation: Option<u64>,
+        operation: impl FnOnce(&mut Self, bool) -> Result<()>,
+    ) -> Result<()> {
+        let previous = (
+            self.session.viewer().picture_size(),
+            self.picture_target_generation,
+        );
+        let changed = match target {
+            Some(target) => self.bind_picture_target(target, generation)?,
+            None => false,
+        };
+        let result = operation(self, changed);
+        if changed {
+            if result.is_err() {
+                self.session.viewer_mut().set_picture_size(previous.0)?;
+                self.picture_target_generation = previous.1;
+            } else if let Some(prior) = self.editor_preview.take() {
+                reply(prior.id, json!({"empty":true}))?;
+            }
+        }
+        result
+    }
+
+    fn refresh_picture_target(&mut self, id: u64, changed: bool) -> Result<()> {
+        let viewer = self.session.viewer();
+        let playing = viewer.controller.wants_play();
+        let frame = self.skim_frame.unwrap_or(viewer.controller.cursor);
+        if changed && playing {
+            self.session
+                .viewer_mut()
+                .controller
+                .refresh_playback_picture(self.awaiting.map(|(frame, _)| frame))?;
+        }
+        if !changed || playing {
+            return reply(
+                id,
+                json!({
+                    "revision":self.session.viewer().snapshot.revision,
+                    "generation":self.generation,
+                    "pictureTargetGeneration":self.picture_target_generation,
+                    "playing":playing,"bytes":0
+                }),
+            );
+        }
+        let request = Target {
+            id,
+            frame,
+            generation: self.generation,
+        };
+        if self.skim_frame.is_some() || self.export.is_some() {
+            return self.seek_independent(request, self.skim_frame.is_some());
+        }
+
+        self.session.viewer_mut().seek(frame)?;
+        self.supersede_seek()?;
+        self.seek = Some(PendingSeek {
+            target: request,
+            skim: None,
+        });
         Ok(())
     }
 
@@ -313,8 +491,15 @@ impl Service {
         )
     }
 
-    fn send_pixels(&self, target: Target, size: [u32; 2], rgba: Arc<Vec<u8>>) -> Result<()> {
-        reply(target.id, self.queue_pixels(target, size, rgba)?)
+    fn queue_main_pixels(
+        &self,
+        target: Target,
+        size: [u32; 2],
+        rgba: Arc<Vec<u8>>,
+    ) -> Result<Value> {
+        let mut fields = self.queue_pixels(target, size, rgba)?;
+        fields["pictureTargetGeneration"] = json!(self.picture_target_generation);
+        Ok(fields)
     }
 
     fn send_frame(&self, target: Target, picture: Frame) -> Result<()> {
@@ -326,7 +511,10 @@ impl Service {
             picture.trace.revision == self.session.viewer().snapshot.revision,
             "wrong native revision"
         );
-        self.send_pixels(target, picture.size, picture.rgba)
+        reply(
+            target.id,
+            self.queue_main_pixels(target, picture.size, picture.rgba)?,
+        )
     }
 
     fn finish_transition(
@@ -347,7 +535,7 @@ impl Service {
             frame: picture.trace.request.timeline_frame,
             generation: self.generation,
         };
-        let mut metadata = self.queue_pixels(target, picture.size, picture.rgba)?;
+        let mut metadata = self.queue_main_pixels(target, picture.size, picture.rgba)?;
         metadata["change"] = json!(change);
         self.include_inspection(&mut metadata);
         Ok(metadata)
@@ -427,7 +615,7 @@ impl Service {
                     frame: request.frame,
                     generation: self.generation,
                 };
-                let mut fields = self.queue_pixels(target, picture.size, picture.rgba)?;
+                let mut fields = self.queue_main_pixels(target, picture.size, picture.rgba)?;
                 fields["sessionId"] = json!(self.session.session_id());
                 fields["gesture"] = json!(request.gesture);
                 fields["sequence"] = json!(sequence);
@@ -489,6 +677,35 @@ impl Service {
         reply(id, fields)
     }
 
+    fn seek_independent(&mut self, target: Target, skimming: bool) -> Result<()> {
+        ensure!(target.generation >= self.generation, "stale generation");
+        let viewer = self.session.viewer();
+        viewer.check_frame(target.frame)?;
+        let retained = viewer.retained_picture(target.frame);
+        let skim = if retained.is_none() {
+            if self.skim_renderer.is_none() {
+                self.skim_renderer = Some(SkimRenderer::new()?);
+            }
+            let renderer = self.skim_renderer.as_mut().expect("skim renderer");
+            Some(renderer.submit(viewer, target.frame)?)
+        } else {
+            None
+        };
+        let accepted_frame = viewer.controller.cursor;
+        self.advance(target.generation)?;
+        self.skim_frame = skimming.then_some(target.frame);
+        self.session
+            .viewer_mut()
+            .controller
+            .park_for_external_picture(accepted_frame);
+        if let Some(picture) = retained {
+            self.receive_seek(target, picture)?;
+        } else {
+            self.seek = Some(PendingSeek { target, skim });
+        }
+        Ok(())
+    }
+
     fn command(&mut self, req: Request) -> Result<bool> {
         self.refresh_export();
         let id = req.id;
@@ -496,7 +713,11 @@ impl Service {
         if let Some(expected) = req.revision
             && !matches!(
                 req.command,
-                Command::EditorPreview { .. } | Command::ExportStatus | Command::CancelExport
+                Command::EditorPreview { .. }
+                    | Command::PictureTarget
+                    | Command::ClearSkim { .. }
+                    | Command::ExportStatus
+                    | Command::CancelExport
             )
         {
             let viewer = self.session.viewer();
@@ -530,7 +751,26 @@ impl Service {
         ) {
             ensure!(self.export.is_none(), "export in progress");
         }
+        if req.picture_target.is_some() {
+            ensure!(
+                matches!(
+                    req.command,
+                    Command::Seek { .. } | Command::Play { .. } | Command::PictureTarget
+                ),
+                "picture target requires seek, play or picturetarget"
+            );
+        }
         match req.command {
+            Command::PictureTarget => {
+                let target = req
+                    .picture_target
+                    .context("picturetarget requires a picture target")?;
+                self.with_picture_target(
+                    Some(target),
+                    req.picture_target_generation,
+                    |service, changed| service.refresh_picture_target(id, changed),
+                )?;
+            }
             Command::Inspect => {
                 let mut fields = json!({});
                 self.include_inspection(&mut fields);
@@ -596,21 +836,37 @@ impl Service {
                 generation,
                 preview_only,
             } => {
+                ensure!(generation >= self.generation, "stale generation");
                 if preview_only {
                     self.session.viewer().check_frame(frame)?;
                 } else {
                     self.session.check_playhead(frame)?;
                 }
-                self.advance(generation)?;
-                self.session.viewer_mut().seek(frame)?;
-                if !preview_only {
-                    self.session.set_playhead(frame)?;
+                self.with_picture_target(
+                    req.picture_target,
+                    req.picture_target_generation,
+                    |service, _| {
+                        let target = Target {
+                            id,
+                            frame,
+                            generation,
+                        };
+                        if preview_only {
+                            return service.seek_independent(target, true);
+                        }
+                        service.session.viewer_mut().seek(frame)?;
+                        service.advance(generation)?;
+                        service.session.set_playhead(frame)?;
+                        service.seek = Some(PendingSeek { target, skim: None });
+                        Ok(())
+                    },
+                )?;
+            }
+            Command::ClearSkim { generation } => {
+                if generation >= self.generation && self.skim_frame.is_some() {
+                    self.advance(generation)?;
                 }
-                self.seek = Some(Target {
-                    id,
-                    frame,
-                    generation,
-                });
+                reply(id, json!({}))?;
             }
             Command::Thumbnail {
                 frame,
@@ -632,13 +888,17 @@ impl Service {
             }
             Command::Play { frame, generation } => {
                 self.session.check_playback(frame)?;
-                self.advance(generation)?;
-                self.session.viewer_mut().play(frame)?;
-                self.session.set_playhead(frame)?;
-                reply(
-                    id,
-                    json!({"revision":self.session.viewer().snapshot.revision,"generation":generation,"playing":true}),
-                )?;
+                ensure!(generation >= self.generation, "stale generation");
+                self.with_picture_target(req.picture_target, req.picture_target_generation, |service, _| {
+                    service.session.viewer_mut().play(frame)?;
+                    service.advance(generation)?;
+                    service.session.set_playhead(frame)?;
+                    reply(
+                        id,
+                        json!({"revision":service.session.viewer().snapshot.revision,"generation":generation,"playing":true,
+                            "pictureTargetGeneration":service.picture_target_generation}),
+                    )
+                })?;
             }
             Command::Next { generation } => {
                 ensure!(generation == self.generation, "stale generation");
@@ -647,7 +907,7 @@ impl Service {
                     && let Some(picture) = self.session.viewer_mut().poll()?
                 {
                     let frame = picture.trace.request.timeline_frame;
-                    self.awaiting = Some(frame);
+                    self.awaiting = Some((frame, self.picture_target_generation));
                     self.send_frame(
                         Target {
                             id,
@@ -660,19 +920,29 @@ impl Service {
                     reply(
                         id,
                         json!({"revision":self.session.viewer().snapshot.revision,"generation":generation,
-                        "playing":self.session.viewer().controller.wants_play(),"bytes":0}),
+                        "playing":self.session.viewer().controller.wants_play(),"bytes":0,
+                        "pictureTargetGeneration":self.picture_target_generation}),
                     )?;
                 }
             }
             Command::Presented { frame, generation } => {
+                let (awaiting_frame, target_generation) = self
+                    .awaiting
+                    .context("unsolicited presentation acknowledgement")?;
                 ensure!(
-                    generation == self.generation && self.awaiting == Some(frame),
+                    generation == self.generation
+                        && awaiting_frame == frame
+                        && req
+                            .picture_target_generation
+                            .is_none_or(|id| id == target_generation),
                     "stale or unsolicited presentation acknowledgement"
                 );
                 self.awaiting = None;
-                self.session.viewer_mut().controller.receiving(frame);
-                self.session.viewer_mut().controller.after_present(true)?;
-                self.session.set_playhead(frame)?;
+                if target_generation == self.picture_target_generation {
+                    self.session.viewer_mut().controller.receiving(frame);
+                    self.session.viewer_mut().controller.after_present(true)?;
+                    self.session.set_playhead(frame)?;
+                }
                 reply(id, json!({}))?;
             }
             Command::Pause { generation } => {
@@ -699,20 +969,53 @@ impl Service {
         Ok(true)
     }
 
+    fn poll_seek(&mut self) -> Result<()> {
+        let Some(seek) = &mut self.seek else {
+            return Ok(());
+        };
+        let result = if let Some(skim) = &mut seek.skim {
+            let Some(completion) = skim.try_take() else {
+                return Ok(());
+            };
+            match completion.outcome {
+                RenderOutcome::Picture(mut picture) => {
+                    let viewer = self.session.viewer();
+                    // Metadata-only commits keep the same accepted render inputs.
+                    if viewer.accepts_media_revision(picture.trace.revision) {
+                        picture.trace.revision = viewer.snapshot.revision;
+                        viewer.retain_picture(&picture);
+                        Ok(picture)
+                    } else {
+                        Err(anyhow!("wrong native preview revision"))
+                    }
+                }
+                RenderOutcome::Failed(error) => Err(error),
+                RenderOutcome::Cancelled => Err(anyhow!("seek superseded")),
+            }
+        } else {
+            let Some(result) = self.session.viewer_mut().poll().transpose() else {
+                return Ok(());
+            };
+            result
+        };
+        let target = seek.target;
+        self.seek = None;
+        match result {
+            Ok(picture) => self.receive_seek(target, picture),
+            Err(err) => reject(target.id, err),
+        }
+    }
+
+    fn receive_seek(&mut self, target: Target, picture: Frame) -> Result<()> {
+        if self.skim_frame.is_none() {
+            self.session.viewer_mut().controller.receiving(target.frame);
+        }
+        self.send_frame(target, picture)
+    }
+
     fn poll(&mut self) -> Result<()> {
         self.poll_editor_preview()?;
-        if let Some(target) = self.seek
-            && let Some(result) = self.session.viewer_mut().poll().transpose()
-        {
-            self.seek = None;
-            match result {
-                Ok(picture) => {
-                    self.session.viewer_mut().controller.receiving(target.frame);
-                    self.send_frame(target, picture)?;
-                }
-                Err(err) => reject(target.id, err)?,
-            }
-        }
+        self.poll_seek()?;
         if let Some((target, ticket)) = &self.thumbnail
             && let Some(result) = ticket.try_take().transpose()
         {
@@ -804,14 +1107,19 @@ fn frame_pipe() -> Result<File> {
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "usage: n4-host [--editor [--manual-save]] <project> | n4-host --init <directory>";
+    let usage = "usage: n4-host [--editor [--manual-save]] <project> | n4-host --init <directory> | n4-host --home-preview";
     let first = args.next().context(usage)?;
     if first == "--init" {
         let directory = PathBuf::from(args.next().context(usage)?);
         ensure!(args.next().is_none(), "{usage}");
         return init_project(&directory);
     }
-    let mut binary = frame_pipe()?;
+    if first == "--home-preview" {
+        ensure!(args.next().is_none(), "{usage}");
+        let (pixels, requests) = channels(frame_pipe()?)?;
+        return home_preview::run(pixels, requests);
+    }
+    let binary = frame_pipe()?;
     // An editable session writes each edit as it is made. With
     // `--manual-save` it keeps a draft until a `save` request.
     let mut editable = (first == "--editor").then_some(Saving::Auto);
@@ -828,6 +1136,26 @@ fn main() -> Result<()> {
         bail!("{usage}");
     }
     let session = Session::open(project.into(), editable)?;
+    let (pixels, requests) = channels(binary)?;
+    Service {
+        export: None,
+        export_outcome: json!({"state":"idle"}),
+        session,
+        reopen_after_export: false,
+        generation: 0,
+        picture_target_generation: 0,
+        skim_frame: None,
+        seek: None,
+        skim_renderer: None,
+        editor_preview: None,
+        thumbnail: None,
+        awaiting: None,
+        pixels,
+    }
+    .run(requests)
+}
+
+fn channels(mut binary: File) -> Result<(SyncSender<Arc<Vec<u8>>>, Receiver<io::Result<String>>)> {
     let (pixels, packets) = mpsc::sync_channel::<Arc<Vec<u8>>>(1);
     thread::Builder::new()
         .name("n4-host-frames".into())
@@ -848,17 +1176,5 @@ fn main() -> Result<()> {
                 }
             }
         })?;
-    Service {
-        export: None,
-        export_outcome: json!({"state":"idle"}),
-        session,
-        reopen_after_export: false,
-        generation: 0,
-        seek: None,
-        editor_preview: None,
-        thumbnail: None,
-        awaiting: None,
-        pixels,
-    }
-    .run(requests)
+    Ok((pixels, requests))
 }

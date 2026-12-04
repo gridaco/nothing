@@ -712,7 +712,7 @@ impl Renderer {
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::Texture,
-        camera: View,
+        camera: impl Into<CameraProjection>,
         objects: &[Object<'_>],
         lights: &[Light],
         matte_output: Option<MatteOutput<'_>>,
@@ -736,13 +736,16 @@ impl Renderer {
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::Texture,
-        camera: View,
+        camera: impl Into<CameraProjection>,
         objects: &[Object<'_>],
         lights: &[Light],
         matte_output: Option<MatteOutput<'_>>,
         studio: &Studio,
         rig: Option<&Rig<'_>>,
     ) -> Result<()> {
+        let projection = camera.into();
+        let camera = projection.view;
+        let [viewport_width, viewport_height] = projection.viewport(target)?;
         validate_view(target, camera, matte_output.as_ref())?;
         ensure!(
             studio.shadow_extent.is_finite()
@@ -798,7 +801,7 @@ impl Renderer {
                 y,
                 z,
                 [
-                    cot * target.height() as f32 / target.width() as f32,
+                    cot * viewport_height as f32 / viewport_width as f32,
                     cot,
                     0.01,
                     0.,

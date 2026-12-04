@@ -44,8 +44,10 @@ thread_local! {
     static FONT_MANAGER: FontMgr = FontMgr::new();
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Installed {
+    frozen: bool,
+    uncached_fallback: Option<(String, u16, char)>,
     faces: HashMap<u32, Option<Arc<ResolvedFace>>>,
     requests: HashMap<(String, u16), Option<Arc<ResolvedFace>>>,
     substitutes: HashMap<u16, Option<Arc<ResolvedFace>>>,
@@ -146,6 +148,40 @@ impl FontEnvironment {
         })
     }
 
+    pub(super) fn has_installed_fonts(&self) -> bool {
+        matches!(self.sources, Sources::Installed(_))
+    }
+
+    pub(super) fn frozen(&self) -> Option<Self> {
+        let Sources::Installed(installed) = &self.sources else {
+            return None;
+        };
+        let mut installed = installed.lock().unwrap().clone();
+        installed.frozen = true;
+        Some(Self {
+            bindings: Arc::clone(&self.bindings),
+            sources: Sources::Installed(Mutex::new(installed)),
+            warnings: Mutex::default(),
+        })
+    }
+
+    pub(super) fn prepare_fallbacks(&self, family: &str, weight: u16, cluster: &str) {
+        for ch in cluster.chars() {
+            let _ = self.fallback(family, weight, ch.encode_utf8(&mut [0; 4]), |_| true);
+        }
+    }
+
+    pub(super) fn check_frozen_fallbacks(&self) -> Result<()> {
+        if let Sources::Installed(installed) = &self.sources
+            && let Some((family, weight, ch)) = installed.lock().unwrap().uncached_fallback.take()
+        {
+            anyhow::bail!(
+                "snapshot has no pinned fallback for {ch:?} in {family:?} at weight {weight}"
+            );
+        }
+        Ok(())
+    }
+
     pub(super) fn warn(&self, ctx: &PictureContext<'_>, owner: Element<'_, '_>, message: String) {
         let message = ctx.error(owner, message).to_string();
         if self.warnings.lock().unwrap().insert(message.clone()) {
@@ -165,6 +201,9 @@ impl FontEnvironment {
                 let key = (family.to_owned(), weight);
                 if let Some(face) = installed.requests.get(&key) {
                     return face.clone();
+                }
+                if installed.frozen {
+                    return None;
                 }
                 let face = FONT_MANAGER
                     .with(|manager| manager.match_family_style(family, style(weight)))
@@ -187,6 +226,9 @@ impl FontEnvironment {
                 let mut installed = installed.lock().unwrap();
                 if let Some(face) = installed.substitutes.get(&weight) {
                     return face.clone();
+                }
+                if installed.frozen {
+                    return None;
                 }
                 let face = FONT_MANAGER.with(|manager| {
                     manager
@@ -213,6 +255,16 @@ impl FontEnvironment {
         family: &str,
         weight: u16,
     ) -> Result<(Arc<ResolvedFace>, bool)> {
+        if let Sources::Installed(installed) = &self.sources {
+            let installed = installed.lock().unwrap();
+            ensure!(
+                !installed.frozen
+                    || installed
+                        .requests
+                        .contains_key(&(family.to_owned(), weight)),
+                "snapshot has no pinned face request for {family:?} at weight {weight}"
+            );
+        }
         if let Some(face) = self.matched_face(family, weight) {
             return Ok((face, false));
         }
@@ -244,6 +296,10 @@ impl FontEnvironment {
                     let key = (family.to_owned(), weight, ch);
                     let face = match installed.fallback.get(&key) {
                         Some(face) => face.clone(),
+                        None if installed.frozen => {
+                            installed.uncached_fallback = Some(key);
+                            None
+                        }
                         None => {
                             let face = FONT_MANAGER
                                 .with(|manager| {

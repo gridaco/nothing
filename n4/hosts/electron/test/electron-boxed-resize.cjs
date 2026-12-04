@@ -63,7 +63,8 @@ async function verify(win) {
   const mode = role('resize-mode');
   const interval = `document.querySelector('.n4-resize-interval')`;
   const state = () => js("window.n4Viewer.editor({op:'getState'}).then(reply => reply.result)");
-  const pixel = y => js(`[...${preview}.getContext('2d').getImageData(160,${y},1,1).data]`);
+  const pixel = y => js(`[...${preview}.getContext('2d').getImageData(
+    Math.floor(160 * ${preview}.width / 320), Math.floor(${y} * ${preview}.height / 240), 1, 1).data]`);
   const red = [255, 0, 0, 255], white = [255, 255, 255, 255];
   const bytes = () => readFileSync(artwork, 'utf8');
 
@@ -84,7 +85,7 @@ async function verify(win) {
   await waitFor(() => js(`${preview}?.dataset.frame === '12'`), 'No parked picture');
   const measure = () => js(`(() => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
-    return { x: box.x, y: box.y, scale: box.width / canvas.width };
+    return { x: box.x, y: box.y, scale: box.width / 320 };
   })()`);
   let mapping = await measure();
   const at = (x, y) => ({ x: Math.round(mapping.x + x * mapping.scale),

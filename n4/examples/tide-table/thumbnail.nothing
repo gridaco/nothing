@@ -1,0 +1,3 @@
+<scene width="960" height="540" frame-rate="24">
+  <sequence href="tide.nothing" begin="0s" dur="2s" source-start="0.5s"/>
+</scene>

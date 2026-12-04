@@ -103,7 +103,7 @@ async function verify(win) {
   key('0', ['shift']);
   const mapping = await waitFor(() => js(`(() => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
-    return Number(${role('zoom')}.dataset.level) === 1 &&
+    return Number(${role('zoom')}.dataset.level) === 1 && canvas.width === 320 &&
       { x: box.x, y: box.y, scale: box.width / canvas.width };
   })()`), 'The viewer did not reach true-size zoom');
   const [dx, dy] = [8, 6].map(delta => delta * mapping.scale);

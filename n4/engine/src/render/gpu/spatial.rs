@@ -166,7 +166,7 @@ impl ScenePainter<'_> {
     fn final_key(
         &mut self,
         scene: &Scene3d,
-        target: &wgpu::Texture,
+        size: [u32; 2],
         frame: u32,
         mattes: &[ObjectMatte],
         camera: crate::camera::PerspectiveView,
@@ -202,7 +202,7 @@ impl ScenePainter<'_> {
             self.time.frame.hash(&mut hasher);
         }
         self.time.fraction().to_bits().hash(&mut hasher);
-        [target.width(), target.height()].hash(&mut hasher);
+        size.hash(&mut hasher);
         for value in camera
             .position
             .into_iter()
@@ -254,7 +254,14 @@ impl ScenePainter<'_> {
             },
         );
         Gpu::clear(self.commands, &texture, wgpu::Color::TRANSPARENT);
-        self.layers(&surface.layers, &texture, [0, 0], None, frame)?;
+        self.layers(
+            &surface.layers,
+            &texture,
+            surface.size.into(),
+            [0, 0],
+            None,
+            frame,
+        )?;
         let view = texture.create_view(&Default::default());
         self.cache
             .live_surfaces
@@ -265,7 +272,7 @@ impl ScenePainter<'_> {
     pub(super) fn spatial_source(
         &mut self,
         scene: &Scene3d,
-        target: &wgpu::Texture,
+        viewport: super::RenderViewport,
         frame: u32,
         mattes: &[ObjectMatte],
     ) -> Result<(wgpu::Texture, Option<wgpu::Texture>)> {
@@ -273,16 +280,22 @@ impl ScenePainter<'_> {
             .perspective
             .context("a scene3d requires a selected perspective camera")?;
         let gpu = self.gpu;
-        // A path-traced scene is its finished Final when one exists, and a Draft otherwise.
+        let size = viewport.raster.size;
+        let extent = wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        };
+        // Cycles uses the native raster and its camera framing as one source.
+        // A preview can sample that same Final without starting another trace.
+        let final_size = viewport.authored;
         let final_key = match &scene.path_trace {
-            Some(_) => Some(self.final_key(scene, target, frame, mattes, camera)?),
+            Some(_) => Some(self.final_key(scene, final_size, frame, mattes, camera)?),
             None => None,
         };
-        if let Some(picture) = final_key.and_then(|key| {
-            self.cache
-                .finals
-                .get(key, [target.width(), target.height()], mattes.len())
-        }) {
+        if let Some(picture) =
+            final_key.and_then(|key| self.cache.finals.get(key, final_size, mattes.len()))
+        {
             self.stats.path_traced_final += 1;
             return Ok(final_textures(gpu, &picture));
         }
@@ -455,13 +468,13 @@ impl ScenePainter<'_> {
             })
             .collect();
         let matte_bytes = matte_scratch_bytes(
-            [target.width(), target.height()],
+            size,
             requests.len(),
             requests.iter().any(|m| m.owner.is_some()),
         )?;
         let mut state = gpu.spatial.borrow_mut();
-        let pass = state.get_or_insert_with(|| SpatialPass::new(gpu, target.size()));
-        pass.targets(gpu, target.size(), requests.len() as u32);
+        let pass = state.get_or_insert_with(|| SpatialPass::new(gpu, extent));
+        pass.targets(gpu, extent, requests.len() as u32);
         let resolved_mattes = if requests.is_empty() {
             None
         } else {
@@ -485,7 +498,7 @@ impl ScenePainter<'_> {
             self.stats.path_traced_draft += 1;
             self.cache.finals.want(FinalRequest {
                 key,
-                size: [target.width(), target.height()],
+                size: final_size,
                 camera_position: view.position,
                 camera_rotation_degrees: view.rotation_degrees,
                 fov_y_degrees: view.fov_y_degrees,
@@ -508,6 +521,7 @@ impl ScenePainter<'_> {
                 mattes: mattes.iter().map(|m| m.object.clone()).collect(),
             });
         }
+        let projection = view.with_viewport(viewport.authored);
         if scene.studio.is_some() || rig.is_some() {
             let studio = scene
                 .studio
@@ -524,7 +538,7 @@ impl ScenePainter<'_> {
             pass.renderer.record_studio_rig(
                 self.commands,
                 &pass.output,
-                view,
+                projection,
                 &objects,
                 &lights,
                 matte_output,
@@ -535,13 +549,21 @@ impl ScenePainter<'_> {
             pass.renderer.record(
                 self.commands,
                 &pass.output,
-                view,
+                projection,
                 &objects,
                 &lights,
                 matte_output,
             )?;
         }
         self.stats.spatial_passes += 1;
+        for (peak, side) in self
+            .stats
+            .spatial_render_extent
+            .iter_mut()
+            .zip([pass.output.width(), pass.output.height()])
+        {
+            *peak = (*peak).max(side);
+        }
         self.stats.object_matte_passes += requests.len() as u32;
         self.stats.object_matte_scratch_bytes =
             self.stats.object_matte_scratch_bytes.max(matte_bytes);

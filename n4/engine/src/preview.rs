@@ -2,6 +2,7 @@
 use crate::{
     Engine, Frame, Project,
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
+    render_snapshot::RasterTarget,
 };
 use anyhow::{Context, Result, anyhow, ensure};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
@@ -158,10 +159,11 @@ impl Filmstrip {
                         crate::proxy::install(&mut engine.sources, &proxies, project.fps)?;
                         compositor = Some(engine);
                     }
-                    let picture = compositor.as_mut().unwrap().render(frame)?;
+                    let target = RasterTarget::for_extent([w, h], size);
+                    let picture = compositor.as_mut().unwrap().render_at_size(frame, target)?;
                     return Ok(Thumbnail {
-                        size,
-                        rgba: Arc::new(resample(picture, size)?),
+                        size: picture.size,
+                        rgba: picture.rgba,
                         source: None,
                         source_frame: local,
                         proxy: None,
@@ -183,39 +185,6 @@ impl Filmstrip {
             })
         })
     }
-}
-
-pub(crate) fn resample(picture: Frame, size: [u32; 2]) -> Result<Vec<u8>> {
-    use skia_safe::{
-        AlphaType, ColorType, FilterMode, ImageInfo, MipmapMode, Pixmap, SamplingOptions,
-    };
-    let mut rgba = Arc::unwrap_or_clone(picture.rgba);
-    if picture.size == size {
-        return Ok(rgba);
-    }
-    let info = |[w, h]: [u32; 2]| {
-        ImageInfo::new(
-            (w as i32, h as i32),
-            ColorType::RGBA8888,
-            AlphaType::Unpremul,
-            None,
-        )
-    };
-    let src_info = info(picture.size);
-    let dst_info = info(size);
-    let mut pixels = vec![0; dst_info.compute_min_byte_size()];
-    let src = Pixmap::new(&src_info, &mut rgba, src_info.min_row_bytes())
-        .context("invalid composition pixels")?;
-    let mut dst = Pixmap::new(&dst_info, &mut pixels, dst_info.min_row_bytes())
-        .context("invalid thumbnail canvas")?;
-    ensure!(
-        src.scale_pixels(
-            &mut dst,
-            SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear)
-        ),
-        "could not downsample composition thumbnail"
-    );
-    Ok(pixels)
 }
 
 impl<T: Send + 'static, Request: Send + 'static> Latest<T, Request> {

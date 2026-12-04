@@ -48,6 +48,9 @@ pub struct AuthoringDocument {
     media: BTreeSet<String>,
     /// Compositions placed in the film, by their path under the opened folder.
     compositions: BTreeMap<String, CompositionFile>,
+    prepared_scenes: BTreeMap<PathBuf, std::sync::Arc<crate::render::ncf::Scene>>,
+    indexes: Drafts,
+    pub(crate) picture_root: PathBuf,
 }
 
 /// A placed composition as its own index states it, before any use windows it.
@@ -132,6 +135,109 @@ impl AuthoringDocument {
         };
         document.project = document.project.resolve_inputs(base, observe)?;
         Ok(document)
+    }
+
+    pub(crate) fn standalone_scene(&self) -> Option<&n4_format::ncf::NcfDocument> {
+        self.indexes
+            .is_empty()
+            .then(|| {
+                self.details
+                    .values()
+                    .next()
+                    .map(|detail| detail.document.as_ref())
+            })
+            .flatten()
+    }
+
+    pub(crate) fn picture_source(
+        &self,
+        source: &crate::render_snapshot::SnapshotSource,
+        observe_new_scene: Option<&mut dyn FnMut(&Path, InputOwner)>,
+    ) -> Result<(Project, Option<n4_format::ncf::ExactTime>, Option<[f64; 2]>)> {
+        use crate::render_snapshot::SnapshotSource;
+        let root = &self.picture_root;
+        let standalone = self.standalone_scene();
+        let (project, end, viewport) = match source {
+            SnapshotSource::Project => (
+                self.project.clone(),
+                standalone.map(|doc| doc.duration()).transpose()?.flatten(),
+                standalone.map(|doc| doc.viewport()).transpose()?.flatten(),
+            ),
+            SnapshotSource::Scene(relative) => {
+                let path = normalize(&root.join(relative));
+                ensure!(
+                    Project::is_ncf(&path),
+                    "expected a .nothing scene: {}",
+                    path.display()
+                );
+                if let Some(doc) = standalone.filter(|doc| doc.path() == path) {
+                    (self.project.clone(), doc.duration()?, doc.viewport()?)
+                } else if let Some(scene) = self.prepared_scenes.get(&path).cloned().or_else(|| {
+                    self.prepared_scenes
+                        .values()
+                        .find_map(|scene| scene.reference_scene(&path))
+                }) {
+                    (
+                        ncf::captured_picture(&scene)?,
+                        scene.document().duration()?,
+                        scene.document().viewport()?,
+                    )
+                } else {
+                    let observe = observe_new_scene.with_context(|| {
+                        format!(
+                            "scene was outside the accepted project revision: {}",
+                            path.display()
+                        )
+                    })?;
+                    observe(&path, InputOwner::Authoring);
+                    let bytes =
+                        std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
+                    let scene =
+                        ncf::standalone_in(&path, &bytes, None, None, None, observe, Some(root))?;
+                    let doc = &scene
+                        .details
+                        .values()
+                        .next()
+                        .context("standalone scene has no document")?
+                        .document;
+                    let base = path.parent().context("scene needs a parent directory")?;
+                    (
+                        scene.project.resolve_inputs(base, observe)?,
+                        doc.duration()?,
+                        doc.viewport()?,
+                    )
+                }
+            }
+            SnapshotSource::Composition(relative) => {
+                let mut path = normalize(&root.join(relative));
+                if !Project::is_composition(&path) {
+                    path.push(composition::INDEX);
+                }
+                let base = path
+                    .parent()
+                    .context("composition needs a parent directory")?;
+                let bytes = self.indexes.get(&path).with_context(|| {
+                    format!(
+                        "composition is outside the accepted project: {}",
+                        path.display()
+                    )
+                })?;
+                let child = composition::read_in(
+                    base,
+                    bytes,
+                    Some(&self.indexes),
+                    None,
+                    &mut |_| {},
+                    Some(self),
+                )?;
+                (
+                    child.project.resolve_inputs(base, &mut |_, _| {})?,
+                    None,
+                    None,
+                )
+            }
+        };
+        Ok((project, end, viewport))
     }
 
     /// Whether the opened timeline leaves a track switched on.
@@ -619,7 +725,7 @@ impl Project {
         observe: &mut dyn FnMut(&Path, InputOwner),
     ) -> Result<Self> {
         let mut resolve = |path: &mut PathBuf, owner| {
-            *path = base.join(&*path);
+            *path = normalize(&base.join(&*path));
             observe(path, owner);
         };
         let edit = &mut self;

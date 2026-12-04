@@ -11,7 +11,15 @@
 | [Signal Atlas](signal-atlas/README.md) | Reframe a reprise of shared artwork in a full three-shot edit with nested timing and a soundtrack. |
 | [UI Assembly](ui-assembly/README.md) | Cut between three perspective cameras and pull focus from the incoming strokes to the junction label on a tilted plane. |
 
-Run `just projects` to list the catalog, `just example-assets` to prepare Signal Atlas, and `just examples-check` to validate all projects. Use `cp -RL` for a self-contained copy under `.local/examples/` and open it with `just editor PATH`. Example scenes request installed fonts by family. UI Assembly uses Menlo for its route IDs.
+Run `just projects` to list these six film folders and `just examples-check`
+to validate their project entry points. The check prepares Signal Atlas's
+generated media first. Use `cp -RL` for a self-contained copy under
+`.local/examples/` and open it with `just editor PATH`. Example scenes
+request installed fonts by family. UI Assembly uses Menlo for its route IDs.
+
+All six examples include a `thumbnail.nothing` cover. Open a project once
+to see its cover in Recent Projects. Animated covers play on hover when
+motion is enabled. [Project cover convention](../format/spec/project-format.md#optional-project-cover)
 
 ## What a public example is
 

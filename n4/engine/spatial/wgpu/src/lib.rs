@@ -170,6 +170,44 @@ pub struct View {
     pub fov_y_degrees: f32,
 }
 
+impl View {
+    /// Preserve the authored camera frustum when rasterizing to a grid with a
+    /// different aspect due to integer output rounding.
+    pub fn with_viewport(self, viewport: [u32; 2]) -> CameraProjection {
+        CameraProjection {
+            view: self,
+            viewport: Some(viewport),
+        }
+    }
+}
+
+/// A perspective view with an optional authored viewport for projection.
+#[derive(Clone, Copy)]
+pub struct CameraProjection {
+    view: View,
+    viewport: Option<[u32; 2]>,
+}
+
+impl From<View> for CameraProjection {
+    fn from(view: View) -> Self {
+        Self {
+            view,
+            viewport: None,
+        }
+    }
+}
+
+impl CameraProjection {
+    fn viewport(self, target: &wgpu::Texture) -> Result<[u32; 2]> {
+        let viewport = self.viewport.unwrap_or([target.width(), target.height()]);
+        ensure!(
+            !viewport.contains(&0),
+            "perspective viewport dimensions must be positive"
+        );
+        Ok(viewport)
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Light {
     /// Direction in which light travels.
@@ -528,11 +566,12 @@ impl Renderer {
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         target: &wgpu::Texture,
-        camera: View,
+        camera: impl Into<CameraProjection>,
         objects: &[Object<'_>],
         lights: &[Light],
         matte_output: Option<MatteOutput<'_>>,
     ) -> Result<()> {
+        let projection = camera.into();
         if objects.iter().any(|o| match o.geometry {
             Geometry::Model { .. } => true,
             Geometry::Mesh(mesh) => mesh.studio.has_maps,
@@ -541,13 +580,15 @@ impl Renderer {
             return self.record_studio(
                 encoder,
                 target,
-                camera,
+                projection,
                 objects,
                 lights,
                 matte_output,
                 &Studio::default(),
             );
         }
+        let camera = projection.view;
+        let [viewport_width, viewport_height] = projection.viewport(target)?;
         validate_view(target, camera, matte_output.as_ref())?;
         let mattes = matte_output.as_ref().map_or(&[][..], |m| m.requests);
         let matte_target = matte_output.as_ref().map(|m| m.target);
@@ -577,7 +618,7 @@ impl Renderer {
                 y,
                 z,
                 [
-                    cot * target.height() as f32 / target.width() as f32,
+                    cot * viewport_height as f32 / viewport_width as f32,
                     cot,
                     0.01,
                     0.,

@@ -32,6 +32,8 @@ export interface EditorViewSnapshot extends Revision {
 /** The accepted picture and its geometry at the time it was inspected. */
 export interface EditorPreviewSnapshot extends EditorViewSnapshot {
   picture: Picture;
+  /** Authored coordinate extent for picking and region annotations. */
+  pictureSize: ViewPoint;
   bounds: DOMRect;
   toPicture(client: ViewPoint): ViewPoint;
   /** Picture pixels per CSS pixel. */
@@ -488,7 +490,7 @@ function mountDocument(
     pane.style.cursor = shownCursor = css;
   }
   abort.signal.addEventListener('abort', () => { pane.style.cursor = initialCursor; }, { once: true });
-  // Zoom and pan belong to this view. The engine hears of them only as the view of an outline.
+  // The authored view positions both the sampled film and the separately painted HUD.
   const viewport = new PreviewViewport(doc.size);
   const textEdit = editor && bridge.editorPreview && mountTextEdit(pane, viewport, sendTextAction, commit => {
     void finishText(commit).catch(options.onError);
@@ -505,7 +507,21 @@ function mountDocument(
   let clearTextPointer: (() => void) | undefined;
   let resetTextClicks: (() => void) | undefined;
   let flushTextPointer: (() => void) | undefined;
+  let refreshTentativeTarget: (() => void) | undefined;
   let announced: PreviewZoom | undefined;
+  let targetFrame: number | undefined;
+  function syncPictureTarget() {
+    targetFrame = undefined;
+    const previous = preview.pictureTargetGeneration;
+    preview.setPictureTarget(viewport.pictureTarget);
+    if (preview.pictureTargetGeneration === previous) return;
+    if (textView) {
+      textView.after = 0;
+      textView.arrived = undefined;
+      receiveTextPicture(textView);
+    }
+    refreshTentativeTarget?.();
+  }
   /** A pointer position in the pane, in CSS pixels. */
   function inPane(event: { clientX: number; clientY: number }, box = pane.getBoundingClientRect()): [number, number] {
     return [event.clientX - box.left - pane.clientLeft, event.clientY - box.top - pane.clientTop];
@@ -519,7 +535,9 @@ function mountDocument(
     style.width = width * scale + 'px';
     style.height = height * scale + 'px';
     // Magnified, the film shows the pixels it has. The outline over it stays sharp.
-    style.imageRendering = viewport.zoom >= 2 ? 'pixelated' : '';
+    style.imageRendering = viewport.zoom > 1 ? 'pixelated' : '';
+    if (bridge.setPictureTarget && targetFrame === undefined)
+      targetFrame = requestAnimationFrame(syncPictureTarget);
     refreshHud();
     textEdit?.layout();
     refreshPointer?.();
@@ -785,12 +803,15 @@ function mountDocument(
         displayedFrame !== held.frame || displayedRevision !== held.revision ||
         held.receiving || held.after >= held.sequence) return;
     const asked = held.sequence;
+    const sampling = preview.pictureTargetGeneration;
     held.receiving = true;
     const fail = (error: unknown) => {
+      if (sampling !== preview.pictureTargetGeneration) return;
       held.after = Math.max(held.after, asked);
       if (textView === held && !finishingText && !reload.busy) options.onError(error);
     };
     void bridge.editorPreview(held.revision, held.frame, held.id, held.after).then(picture => {
+      if (sampling !== preview.pictureTargetGeneration || (picture && !preview.matchesTarget(picture))) return;
       if (!picture) {
         held.after = Math.max(held.after, asked);
         return;
@@ -1191,13 +1212,24 @@ function mountDocument(
     });
     // The pane's size in screen pixels also changes when the window moves to another display.
     try { observer.observe(pane, { box: 'device-pixel-content-box' }); } catch { observer.observe(pane); }
+    function observeDensity() {
+      if (signal.aborted) return;
+      window.matchMedia?.(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => {
+        measure([pane.clientWidth, pane.clientHeight]);
+        observeDensity();
+      }, { once: true, signal });
+    }
+    observeDensity();
     signal.addEventListener('abort', () => {
       observer.disconnect();
+      if (targetFrame !== undefined) cancelAnimationFrame(targetFrame);
       // Hand the canvas back as it was given.
       for (const property of ['position', 'left', 'top', 'width', 'height', 'image-rendering'])
         surface.style.removeProperty(property);
     }, { once: true });
     measure([pane.clientWidth, pane.clientHeight]);
+    if (targetFrame !== undefined) cancelAnimationFrame(targetFrame);
+    syncPictureTarget();
     // A pinch, or the wheel with Control or Command, zooms about the pointer. The wheel alone pans.
     pane.addEventListener('wheel', event => {
       event.preventDefault();
@@ -1354,11 +1386,13 @@ function mountDocument(
       if (gesture !== held || held.end || !bridge.editorPreview || !pending ||
           pending.receiving || pending.after >= pending.sequence) return;
       const requested = pending.sequence;
+      const sampling = preview.pictureTargetGeneration;
       const timing = options.onTransformPreviewTiming;
       const requestedAt = timing ? performance.now() : 0;
       pending.receiving = true;
       void bridge.editorPreview(held.revision, held.frame, pending.gesture, pending.after, !!timing).then(picture => {
         const receivedAt = timing ? performance.now() : 0;
+        if (sampling !== preview.pictureTargetGeneration || (picture && !preview.matchesTarget(picture))) return;
         if (!picture) {
           pending.after = requested;
           return;
@@ -1378,6 +1412,7 @@ function mountDocument(
           canvasSubmitMs: performance.now() - submittingAt,
         });
       }).catch(error => {
+        if (sampling !== preview.pictureTargetGeneration) return;
         pending.after = Math.max(pending.after, requested);
         if (gesture === held && !held.end && !reload.busy) options.onError(error);
       }).finally(() => {
@@ -1385,6 +1420,12 @@ function mountDocument(
         receivePicture(held);
       });
     }
+
+    refreshTentativeTarget = () => {
+      if (!gesture?.picture) return;
+      gesture.picture.after = 0;
+      receivePicture(gesture);
+    };
 
     acceptViewportState = (state, installed) => {
       const held = gesture;
@@ -2103,10 +2144,11 @@ function mountDocument(
         const paneLeft = box.left + pane.clientLeft, paneTop = box.top + pane.clientTop;
         const left = paneLeft + x, top = paneTop + y;
         const minX = Math.max(paneLeft, left), minY = Math.max(paneTop, top);
-        const maxX = Math.min(paneLeft + pane.clientWidth, left + picture.width * scale);
-        const maxY = Math.min(paneTop + pane.clientHeight, top + picture.height * scale);
+        const [width, height] = doc.size;
+        const maxX = Math.min(paneLeft + pane.clientWidth, left + width * scale);
+        const maxY = Math.min(paneTop + pane.clientHeight, top + height * scale);
         return {
-          ...document, frame: picture.frame, picture,
+          ...document, frame: picture.frame, picture, pictureSize: [width, height],
           bounds: new DOMRect(minX, minY, Math.max(0, maxX - minX), Math.max(0, maxY - minY)),
           toPicture: ([u, v]): ViewPoint => [(u - left) / scale, (v - top) / scale],
           pixel: 1 / scale,

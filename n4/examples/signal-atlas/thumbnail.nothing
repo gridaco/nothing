@@ -1,0 +1,4 @@
+<scene width="960" height="540" frame-rate="24">
+  <sequence href="survey.nothing" begin="0s" dur="2.25s" source-start="0s"/>
+  <sequence href="transmission.nothing" begin="0s" dur="2.25s" source-start="0s"/>
+</scene>

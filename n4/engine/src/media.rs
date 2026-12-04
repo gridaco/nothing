@@ -325,6 +325,24 @@ impl IndexedVideo {
         })
     }
 
+    pub(crate) fn resolve_fraction(&self, tick: u32, fraction: (u32, u32)) -> Result<u32> {
+        let [num, den] = [self.index.fps.0, self.index.fps.1];
+        let (numerator, denominator) = fraction;
+        let time = n4_format::ncf::frame_time(tick, num, den)
+            + n4_format::ncf::frame_time(numerator, num, den)
+                / ExactTime::from_integer(denominator.into());
+        if let Some((rn, rd)) = self.index.cfr {
+            ensure!(
+                time < self.index.duration_seconds(),
+                "source time {time}s outside the movie"
+            );
+            return Ok(u32::try_from(
+                (time * ExactTime::new(rn.into(), rd.into())).to_integer(),
+            )?);
+        }
+        self.index.resolve_at(&time)
+    }
+
     pub(crate) fn alpha(&self) -> FrameAlpha {
         match self.backend {
             Backend::Movie(_) => FrameAlpha::Opaque,
@@ -345,8 +363,10 @@ impl IndexedVideo {
                     None => None,
                     _ => anyhow::bail!("decode cursor belongs to a different source"),
                 };
+                movie.check_revision()?;
                 let pixels =
                     movie.decode(&self.index, self.rgba_len, ordinal, preroll, &mut cursor)?;
+                movie.check_revision()?;
                 Ok((
                     pixels,
                     Cursor::Movie(cursor.context("missing decoded movie cursor")?),

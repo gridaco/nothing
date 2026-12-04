@@ -1,6 +1,8 @@
 //! Sample an individual timeline occurrence on the sidecar thumbnail worker.
-use super::{Latest, Thumbnail, resample};
-use crate::{Background, Engine, Project, Shot, inspect::Placement, media};
+use super::{Latest, Thumbnail};
+use crate::{
+    Background, Engine, Project, Shot, inspect::Placement, media, render_snapshot::RasterTarget,
+};
 use anyhow::{Context, Result, bail, ensure};
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -72,10 +74,11 @@ impl ClipThumbnails {
                 };
                 let (view, source_frame) =
                     scope.project_view(engine.project(), &overlays, frame)?;
-                let picture = engine.render_view(frame, Some(&view), None)?;
+                let target = RasterTarget::for_extent(view.size, size);
+                let picture = engine.render_view_at(frame, Some(&view), None, None, target)?;
                 Ok(Thumbnail {
-                    size,
-                    rgba: Arc::new(resample(picture, size)?),
+                    size: picture.size,
+                    rgba: picture.rgba,
                     source: None,
                     source_frame,
                     proxy: None,

@@ -1,9 +1,7 @@
 //! An alpha underlay samples the finished drawable before it blends with the scene.
 use super::{
     Bounds, Draw, Gpu, ScenePainter, ShaderKind, ancestor_envelope, raster_bounds,
-    sampled::{
-        MAX_SCRATCH_BYTES, Pass, Region, Scratch, gaussian_weights, sampling_uniform, scratch_bytes,
-    },
+    sampled::{FilterKernel, MAX_SCRATCH_BYTES, Pass, Region, Scratch, scratch_bytes},
     translated,
 };
 use crate::{
@@ -13,12 +11,12 @@ use crate::{
 use anyhow::Result;
 
 impl Bounds {
-    fn expanded(self, margin: i64) -> Self {
+    fn expanded(self, [x, y]: [i64; 2]) -> Self {
         Self {
-            left: self.left.saturating_sub(margin),
-            top: self.top.saturating_sub(margin),
-            right: self.right.saturating_add(margin),
-            bottom: self.bottom.saturating_add(margin),
+            left: self.left.saturating_sub(x),
+            top: self.top.saturating_sub(y),
+            right: self.right.saturating_add(x),
+            bottom: self.bottom.saturating_add(y),
         }
     }
 
@@ -48,19 +46,24 @@ struct Layout {
     output: Region,
     capture_origin: [i64; 2],
     destination: Region,
-    radius: u32,
+    blurred: bool,
 }
 
 impl Layout {
-    fn clipped(scope: [u32; 2], caster: Bounds, recipe: &AlphaUnderlay) -> Option<Self> {
+    fn clipped(
+        scope: [u32; 2],
+        caster: Bounds,
+        recipe: &AlphaUnderlay,
+        offset: [i32; 2],
+        extent: [u32; 2],
+    ) -> Option<Self> {
         if caster.empty() || recipe.rgba[3] == 0 {
             return None;
         }
-        let radius = (3. * recipe.sigma_px.get()).ceil() as u32;
-        let r = i64::from(radius);
+        let r = extent.map(i64::from);
         // Compute in shadow destination space. A source outside the visible
         // scene can contribute to the result through either offset or blur.
-        let shifted = caster.shifted(recipe.offset);
+        let shifted = caster.shifted(offset);
         let visible = shifted.expanded(r).intersect(Bounds::new([0; 2], scope));
         if visible.empty() {
             return None;
@@ -76,19 +79,19 @@ impl Layout {
         };
         Some(Self {
             capture_origin: [
-                needed.left - i64::from(recipe.offset[0]),
-                needed.top - i64::from(recipe.offset[1]),
+                needed.left - i64::from(offset[0]),
+                needed.top - i64::from(offset[1]),
             ],
             source,
             rows,
             output,
             destination: visible.region([0; 2]),
-            radius,
+            blurred: extent != [0; 2],
         })
     }
 
     fn surfaces(&self) -> [Region; 3] {
-        if self.radius == 0 {
+        if !self.blurred {
             // Hard shadows only read the capture; a previously warmed blur
             // workspace can still be reused.
             let pixel = Region {
@@ -289,7 +292,9 @@ fn validate_caster(
             bounds
         }
     };
-    if let Some(layout) = Layout::clipped(scope.size, envelope, recipe) {
+    let extent = (3. * recipe.sigma_px.get()).ceil() as u32;
+    if let Some(layout) = Layout::clipped(scope.size, envelope, recipe, recipe.offset, [extent; 2])
+    {
         scratch_bytes(layout.surfaces())?;
     }
     Ok(())
@@ -302,10 +307,20 @@ impl ScenePainter<'_> {
         art: &wgpu::Texture,
         draw: Draw<'_>,
         recipe: &AlphaUnderlay,
+        scale: [f64; 2],
     ) -> Result<()> {
-        let Some(layout) =
-            Layout::clipped([target.width(), target.height()], draw.bounds(art), recipe)
-        else {
+        let kernels = scale.map(|factor| FilterKernel::new(recipe.sigma_px.get() * factor as f32));
+        let offset = std::array::from_fn(|axis| {
+            (f64::from(recipe.offset[axis]) * scale[axis]).round() as i32
+        });
+        let extent = std::array::from_fn(|axis| kernels[axis].extent());
+        let Some(layout) = Layout::clipped(
+            [target.width(), target.height()],
+            draw.bounds(art),
+            recipe,
+            offset,
+            extent,
+        ) else {
             return Ok(());
         };
         let mut workspace = self.gpu.sampled_scratch.borrow_mut();
@@ -328,8 +343,7 @@ impl ScenePainter<'_> {
             capture,
             wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
         )?;
-        let alpha = if layout.radius > 0 {
-            let weights = gaussian_weights(recipe.sigma_px.get(), layout.radius);
+        let alpha = if layout.blurred {
             let sampled = self
                 .gpu
                 .effect(ShaderKind::Sampled, self.cache.shader(&recipe.shader)?)?;
@@ -340,14 +354,7 @@ impl ScenePainter<'_> {
                 output: &scratch.horizontal,
                 viewport: crop(layout.rows),
                 pipeline: &sampled,
-                uniform: &sampling_uniform(
-                    layout.source,
-                    layout.rows,
-                    [1, 0],
-                    layout.radius,
-                    &weights,
-                    true,
-                ),
+                uniform: &kernels[0].uniform(layout.source, layout.rows, [1, 0], true),
                 preserve: false,
             });
             self.filter_pass(Pass {
@@ -356,14 +363,7 @@ impl ScenePainter<'_> {
                 output: &scratch.vertical,
                 viewport: crop(layout.output),
                 pipeline: &sampled,
-                uniform: &sampling_uniform(
-                    layout.rows,
-                    layout.output,
-                    [0, 1],
-                    layout.radius,
-                    &weights,
-                    true,
-                ),
+                uniform: &kernels[1].uniform(layout.rows, layout.output, [0, 1], true),
                 preserve: false,
             });
             self.stats.shadow_passes += 2;
