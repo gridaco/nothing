@@ -1,5 +1,5 @@
-import type { EditorState, MediaItem, MediaPicture, ViewerBridge, ViewerDocument } from '@n4/host-kit/types';
-import { Editor } from '@n4/host-kit/viewer';
+import type { EditorState, MediaItem, MediaPicture, ViewerDocument } from '@n4/host-kit/types';
+import { Editor, connectViewer, type ViewerWire } from '@n4/host-kit/viewer';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
 import { magneticEditing, rulerHeight, trackEditing } from '@n4/host-kit/timeline';
@@ -21,7 +21,7 @@ import { Toaster } from './ui/sonner.tsx';
 
 declare global {
   interface Window {
-    n4Viewer: ViewerBridge;
+    n4Viewer: ViewerWire;
     openN4Export(): Promise<void>;
     reportN4ViewerStartup(error?: string): void;
     n4AssistantLauncher: AssistantLauncher;
@@ -31,7 +31,7 @@ declare global {
     };
   }
 }
-const bridge = window.n4Viewer;
+const bridge = connectViewer(window.n4Viewer);
 const params = new URL(location.href).searchParams;
 const toolbar = document.querySelector<HTMLElement>('[data-role=viewer-toolbar]')!;
 if (params.get('insetTitleBar') === '1') {

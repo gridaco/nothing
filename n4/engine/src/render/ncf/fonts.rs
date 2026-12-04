@@ -1,4 +1,4 @@
-use super::{Element, PictureContext};
+use super::Element;
 use anyhow::{Context, Result, ensure};
 use n4_format::{fonts::FontBindings, ncf};
 use rustybuzz::{Face, Variation, ttf_parser::Tag};
@@ -99,7 +99,6 @@ enum Sources {
 pub(super) struct FontEnvironment {
     bindings: Arc<FontBindings>,
     sources: Sources,
-    warnings: Mutex<BTreeSet<String>>,
 }
 
 impl PartialEq for FontEnvironment {
@@ -141,11 +140,7 @@ impl FontEnvironment {
             }
             None => Sources::Installed(Mutex::default()),
         };
-        Ok(Self {
-            bindings,
-            sources,
-            warnings: Mutex::default(),
-        })
+        Ok(Self { bindings, sources })
     }
 
     pub(super) fn has_installed_fonts(&self) -> bool {
@@ -161,7 +156,6 @@ impl FontEnvironment {
         Some(Self {
             bindings: Arc::clone(&self.bindings),
             sources: Sources::Installed(Mutex::new(installed)),
-            warnings: Mutex::default(),
         })
     }
 
@@ -180,13 +174,6 @@ impl FontEnvironment {
             );
         }
         Ok(())
-    }
-
-    pub(super) fn warn(&self, ctx: &PictureContext<'_>, owner: Element<'_, '_>, message: String) {
-        let message = ctx.error(owner, message).to_string();
-        if self.warnings.lock().unwrap().insert(message.clone()) {
-            eprintln!("{message}");
-        }
     }
 
     fn matched_face(&self, family: &str, weight: u16) -> Option<Arc<ResolvedFace>> {

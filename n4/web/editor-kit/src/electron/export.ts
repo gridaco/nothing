@@ -2,7 +2,7 @@ import { link, lstat, mkdtemp, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { NativeSession } from '../client/index.ts';
-import type { ExportStatus } from '../client/types.ts';
+import type { ExportStatus, RenderPolicy } from '../client/types.ts';
 
 export type ChooseExportPath = (suggestedName: string) => Promise<string | null>;
 
@@ -25,7 +25,7 @@ export class ViewerExport {
     this.choosePath = choosePath;
   }
 
-  async start(session: NativeSession, revision: number): Promise<ExportStatus | null> {
+  async start(session: NativeSession, revision: number, renderPolicy?: RenderPolicy): Promise<ExportStatus | null> {
     if (!this.choosePath) throw new Error('Export is unavailable in this window.');
     if (this.revoked || revision !== session.document.revision) throw new Error('The selected project revision is no longer open.');
     if (this.choosing || this.completion) throw new Error('An export is already in progress.');
@@ -38,7 +38,7 @@ export class ViewerExport {
       if (!isAbsolute(selected)) throw new Error('Choose an absolute path for the MP4 export.');
       const destination = /\.mp4$/i.test(selected) ? selected : selected + '.mp4';
       const started = Promise.withResolvers<ExportStatus>();
-      this.completion = Promise.resolve().then(() => this.run(session, revision, destination, started));
+      this.completion = Promise.resolve().then(() => this.run(session, revision, destination, started, renderPolicy));
       return await started.promise;
     } finally {
       this.choosing = false;
@@ -50,6 +50,7 @@ export class ViewerExport {
     revision: number,
     destination: string,
     started: ReturnType<typeof Promise.withResolvers<ExportStatus>>,
+    renderPolicy?: RenderPolicy,
   ) {
     let directory: string | undefined;
     let terminal: ExportStatus = { state: 'cancelled' };
@@ -64,7 +65,7 @@ export class ViewerExport {
       if (this.revoked || this.cancelBeforeStart) return;
       const staged = join(directory, 'video.mp4');
       this.session = session;
-      let native = await session.startExport(staged, revision);
+      let native = await session.startExport(staged, revision, renderPolicy);
       while (!this.revoked && (native.state === 'running' || native.state === 'cancelling')) {
         if (native.state === 'cancelling' || this.status.state !== 'cancelling') this.status = native;
         started.resolve(this.status);

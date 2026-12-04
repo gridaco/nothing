@@ -20,6 +20,38 @@ A **session** provides the context for opening and resolving a project and its s
 
 A successful picture must use the accepted revision's inputs, including referenced artwork, media and resolved fonts. A later edit or file replacement cannot silently supply newer pixels. If the engine cannot read the pinned input it reports failure. A caller can retain a delivered picture across subsequent requests.
 
+## Recovery and strict rendering
+
+Best effort is the default for every picture consumer. A recovery preserves
+the accepted inputs, sample, dimensions and requested fidelity. The engine
+completes the original request once and reports the recovery with the result.
+
+| Condition | Best effort | Strict |
+| --- | --- | --- |
+| Recognized GPU artwork failure under automatic painter selection | Re-evaluate the same picture once with CPU artwork and a healthy compositor. | Report the failure. |
+| Recoverable device loss where the selected rendering path can be reopened | Re-create the device and retry the same picture once. | Same. |
+| Sampled text requests an unavailable family or exhausts glyph coverage | Report the site and use the format's substitute or missing-glyph mark. | Report the site and fail the sample. |
+| Invalid request, unavailable pinned input, unsupported authored content, unknown evaluator fault, or failed recovery | Report the failure. | Same. |
+
+Explicit painter selection constrains recovery in either mode. Ordinary
+font coverage fallback and weight matching are part of rendering in both
+modes. A diagnostic belongs to the evaluated sample, including when its
+pixels come from cache. An authored-family inventory can independently
+describe the whole source. A Draft may be delivered when the request permits
+it. A request that requires Final succeeds only with the required fidelity.
+
+One recovery attempt is allowed within a picture request. Check cancellation
+before retrying and discard any resources invalidated by a device loss. The
+successful painter can serve subsequent samples of the same evaluator. A
+PNG batch or movie delivery uses one painter from beginning to end. If a
+painter change is needed after output starts, discard staging and restart
+the delivery once from the same accepted inputs. Publish only a complete
+delivery.
+
+Diagnostics carry a stable code, phase, message, source site when available,
+and any recovery taken. A picture reports its effective painter and
+fidelity. A caller can act on diagnostics without intercepting logs.
+
 ## Output resolution
 
 The **authored viewport** determines what is in the picture. The **output raster** determines how many pixels sample that picture. Native requests use the source's native raster. Fitted requests map the entire authored viewport into the largest raster that fits the caller's physical pixel bounds at the authored aspect ratio, rounding the dependent dimension to the nearest pixel with a minimum of one. For example, a 1920 × 1080 composition fitted inside 320 × 240 produces a 320 × 180 picture. The host owns the spare space around it.
@@ -47,6 +79,8 @@ The engine bounds admitted work and undelivered pictures. A slow consumer or a b
 | Scrub viewer B while viewer C and a batch request the same snapshot. | Only outstanding requests in B's replacement stream are superseded. Every accepted request receives one outcome. |
 | Saturate capacity, retry after draining, and race cancellation against delivery. | Refusal is observable, accepted work stays bounded, and each accepted request settles once. |
 | Close a session with queued and running work. Repeat with two instances in one process. | Other sessions continue. Released resources can serve subsequent opens. |
+| A GPU artwork failure occurs after a delivery has staged frames. | Best effort can publish a complete delivery with a single painter and a recovery diagnostic. Strict fails and publishes no output. |
+| Render a recovered sample from cache, then request it in strict mode. | The cached result retains its diagnostics. Strict rejects any substitution it would have refused on a fresh evaluation. |
 
 ### Output-resolution acceptance cases
 

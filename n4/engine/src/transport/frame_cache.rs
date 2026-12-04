@@ -1,5 +1,6 @@
 //! Recently presented full-quality pictures within one render revision.
 use crate::{Engine, Frame, RevisionChange, graphics::PaintStats, render_snapshot::RasterTarget};
+use crate::{render_policy::RenderPolicy, render_runtime::RenderPainter};
 use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::{
@@ -32,6 +33,7 @@ struct Pictures {
     hits: u64,
     misses: u64,
     inherited: u64,
+    selection: Option<(RenderPolicy, RenderPainter)>,
 }
 
 /// A metadata revision can refer to the same pixels under a new document revision.
@@ -80,10 +82,32 @@ impl ComposedFrameCache {
         }
     }
 
+    pub(super) fn select(&self, engine: &Engine) {
+        self.select_painter(engine.render_policy(), engine.render_selection.effective);
+    }
+
+    fn select_painter(&self, policy: RenderPolicy, painter: RenderPainter) {
+        let selection = Some((policy, painter));
+        let mut pictures = self.pictures.lock().unwrap();
+        if pictures.selection != selection {
+            pictures.selection = selection;
+            pictures
+                .lru
+                .retain(|(_, picture)| eligible(picture, selection));
+            pictures.bytes = pictures
+                .lru
+                .iter()
+                .map(|(_, picture)| picture.rgba.capacity())
+                .sum();
+        }
+    }
+
     pub(crate) fn get(&self, frame: u32, target: RasterTarget) -> Option<Frame> {
         let mut pictures = self.pictures.lock().unwrap();
         let Some(index) = pictures.lru.iter().position(|(key, picture)| {
-            *key == target && picture.trace.request.timeline_frame == frame
+            *key == target
+                && picture.trace.request.timeline_frame == frame
+                && eligible(picture, pictures.selection)
         }) else {
             pictures.misses += 1;
             return None;
@@ -101,6 +125,9 @@ impl ComposedFrameCache {
             return;
         }
         let mut pictures = self.pictures.lock().unwrap();
+        if !eligible(picture, pictures.selection) {
+            return;
+        }
         // A concurrently finishing candidate render takes precedence over a transferred picture.
         if let Some(index) = pictures.lru.iter().position(|(key, cached)| {
             *key == target
@@ -142,7 +169,9 @@ impl ComposedFrameCache {
             }
             return Ok(picture);
         }
-        let picture = engine.render_at_size(frame, target)?;
+        let result = engine.render_at_size(frame, target);
+        self.select(engine);
+        let picture = result?;
         self.retain_picture(&picture, target);
         Ok(picture)
     }
@@ -162,7 +191,9 @@ impl ComposedFrameCache {
         target: RasterTarget,
         preview: &mut dyn FnMut(Frame),
     ) -> Result<Frame> {
-        let (picture, _) = engine.trace_frame_at_size(frame, target, Some(preview))?;
+        let result = engine.trace_frame_at_size(frame, target, Some(preview));
+        self.select(engine);
+        let (picture, _) = result?;
         self.put(&picture, target);
         Ok(picture)
     }
@@ -197,7 +228,8 @@ impl ComposedFrameCache {
                 break;
             }
             let bytes = picture.rgba.capacity();
-            if bytes > self.budget - pictures.bytes
+            if !eligible(&picture, pictures.selection)
+                || bytes > self.budget - pictures.bytes
                 || pictures.lru.iter().any(|(key, cached)| {
                     *key == target
                         && cached.trace.request.timeline_frame
@@ -213,6 +245,17 @@ impl ComposedFrameCache {
         }
         Ok(())
     }
+}
+
+fn eligible(picture: &Frame, selection: Option<(RenderPolicy, RenderPainter)>) -> bool {
+    selection.is_none_or(|(policy, painter)| {
+        picture.render.painter == Some(painter)
+            && (policy != RenderPolicy::Strict
+                || picture
+                    .diagnostics
+                    .iter()
+                    .all(|diagnostic| diagnostic.recovery.as_deref() == Some("device_recreated")))
+    })
 }
 
 #[cfg(test)]
@@ -239,6 +282,8 @@ mod tests {
             Ok(Frame {
                 size: [1, 1],
                 rgba: Arc::new(rgba),
+                diagnostics: Vec::new(),
+                render: Default::default(),
                 trace: RenderTrace {
                     revision: 0,
                     worker: 0,
@@ -292,6 +337,29 @@ mod tests {
         fallback.inherit(&cache, &RevisionChange::whole_project_after(0)?)?;
         assert_eq!(fallback.stats().entries, 0);
         assert!(cache.inherit(&candidate, &change).is_err());
+
+        let gpu = ComposedFrameCache::new(0);
+        gpu.select_painter(RenderPolicy::BestEffort, RenderPainter::Gpu);
+        let mut frame = picture(0, 4)?;
+        frame.render.painter = Some(RenderPainter::Gpu);
+        gpu.put(&frame, target);
+        assert!(gpu.get(0, target).is_some());
+        gpu.select_painter(RenderPolicy::BestEffort, RenderPainter::Cpu);
+        assert!(gpu.get(0, target).is_none());
+        frame.render.painter = Some(RenderPainter::Cpu);
+        frame
+            .diagnostics
+            .push(crate::render_policy::RenderDiagnostic::new(
+                "missing_font_family",
+                "render",
+                "sampled substitute",
+            ));
+        gpu.put(&frame, target);
+        assert_eq!(gpu.get(0, target).unwrap().diagnostics, frame.diagnostics);
+        let strict = ComposedFrameCache::new(1);
+        strict.select_painter(RenderPolicy::Strict, RenderPainter::Cpu);
+        strict.inherit(&gpu, &change)?;
+        assert!(strict.get(0, target).is_none());
         Ok(())
     }
 

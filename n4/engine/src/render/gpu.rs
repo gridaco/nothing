@@ -70,6 +70,7 @@ type VideoLayerKey<'a> = (&'a Path, [u32; 2], u32);
 
 pub(crate) struct Gpu {
     adapter_name: String,
+    lost: std::sync::Arc<std::sync::atomic::AtomicBool>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     overlay_pipeline: wgpu::RenderPipeline,
@@ -109,6 +110,7 @@ struct CachedNcfPicture {
     viewport: RenderViewport,
     standalone: bool,
     picture: NcfPicture,
+    diagnostics: Vec<crate::RenderDiagnostic>,
     bytes: usize,
 }
 
@@ -162,6 +164,9 @@ impl NcfPictures {
         })?;
         let entry = self.entries.remove(index).expect("located NCF picture");
         let picture = entry.picture.clone();
+        for diagnostic in &entry.diagnostics {
+            crate::render_policy::record(diagnostic.clone());
+        }
         self.entries.push_back(entry);
         Some(picture)
     }
@@ -179,6 +184,7 @@ impl NcfPictures {
         viewport: RenderViewport,
         standalone: bool,
         picture: NcfPicture,
+        diagnostics: Vec<crate::RenderDiagnostic>,
     ) {
         let bytes = picture.bytes();
         if bytes > NCF_PICTURE_CACHE_BYTES {
@@ -195,6 +201,7 @@ impl NcfPictures {
             viewport,
             standalone,
             picture,
+            diagnostics,
             bytes,
         });
         self.bytes += bytes;
@@ -223,6 +230,7 @@ struct CachedEffect {
 }
 
 impl Gpu {
+    #[cfg(test)]
     pub(crate) fn new() -> Result<Self> {
         Self::new_for_backend(RenderBackend::Auto, RenderPainter::Auto)
     }
@@ -251,50 +259,80 @@ impl Gpu {
             ..Default::default()
         }))
         .context("request the native compositor device")?;
-        let overlay_pipeline = Self::make_pipeline(
-            &device,
-            ShaderKind::Point {
-                blend: Blend::SourceOver,
-                features: SourceFeatures::default(),
-                intermediate: false,
-            },
-            IDENTITY_EFFECT,
-            &[],
-        )?;
-        let background_pipeline = Self::compile_pipeline(
-            &device,
-            concat!(
-                include_str!("gpu/fullscreen.wgsl"),
-                "\n",
-                include_str!("gpu/background.wgsl")
-            ),
-            TARGET_FORMAT,
-            None,
-            EffectLayout::Sampled(0),
-        )?;
-        let exposure_pipeline = Self::compile_pipeline(
-            &device,
-            include_str!("exposure.wgsl"),
-            TARGET_FORMAT,
-            None,
-            EffectLayout::Inferred,
-        )?;
-        let shadow_tint = Self::compile_pipeline(
-            &device,
-            concat!(
-                include_str!("gpu/fullscreen.wgsl"),
-                "\n",
-                include_str!("gpu/shadow.wgsl")
-            ),
-            TARGET_FORMAT,
-            Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-            EffectLayout::Sampled(1),
-        )?;
+        let lost = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let loss_flag = std::sync::Arc::clone(&lost);
+        device.set_device_lost_callback(move |_, _| {
+            loss_flag.store(true, std::sync::atomic::Ordering::Release);
+        });
+        let pipelines = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<_> {
+            let overlay_pipeline = Self::make_pipeline(
+                &device,
+                ShaderKind::Point {
+                    blend: Blend::SourceOver,
+                    features: SourceFeatures::default(),
+                    intermediate: false,
+                },
+                IDENTITY_EFFECT,
+                &[],
+            )?;
+            let background_pipeline = Self::compile_pipeline(
+                &device,
+                concat!(
+                    include_str!("gpu/fullscreen.wgsl"),
+                    "\n",
+                    include_str!("gpu/background.wgsl")
+                ),
+                TARGET_FORMAT,
+                None,
+                EffectLayout::Sampled(0),
+            )?;
+            let exposure_pipeline = Self::compile_pipeline(
+                &device,
+                include_str!("exposure.wgsl"),
+                TARGET_FORMAT,
+                None,
+                EffectLayout::Inferred,
+            )?;
+            let shadow_tint = Self::compile_pipeline(
+                &device,
+                concat!(
+                    include_str!("gpu/fullscreen.wgsl"),
+                    "\n",
+                    include_str!("gpu/shadow.wgsl")
+                ),
+                TARGET_FORMAT,
+                Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                EffectLayout::Sampled(1),
+            )?;
+            Ok((
+                overlay_pipeline,
+                background_pipeline,
+                exposure_pipeline,
+                shadow_tint,
+            ))
+        }));
+        let (overlay_pipeline, background_pipeline, exposure_pipeline, shadow_tint) =
+            match pipelines {
+                Ok(result) if !lost.load(std::sync::atomic::Ordering::Acquire) => result?,
+                Err(payload) if !lost.load(std::sync::atomic::Ordering::Acquire) => {
+                    std::panic::resume_unwind(payload)
+                }
+                _ => return Err(crate::render_policy::DeviceLost.into()),
+            };
         let skia = if painter.resolve() == RenderPainter::Gpu {
-            Some(RefCell::new(SkiaGpu::new(&device, &queue)?))
+            Some(RefCell::new(
+                SkiaGpu::new(&device, &queue).map_err(crate::GpuArtworkFault)?,
+            ))
         } else {
             None
         };
+        if lost.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(if skia.is_some() {
+                crate::GpuArtworkFault(crate::render_policy::DeviceLost.into()).into()
+            } else {
+                crate::render_policy::DeviceLost.into()
+            });
+        }
         Ok(Self {
             skia,
             source_history: Default::default(),
@@ -307,6 +345,7 @@ impl Gpu {
             ncf_pictures: RefCell::default(),
             exposure_pipeline,
             adapter_name,
+            lost,
             device,
             queue,
             overlay_pipeline,
@@ -671,6 +710,10 @@ impl Gpu {
                 None
             }
         }
+    }
+
+    pub(crate) fn is_lost(&self) -> bool {
+        self.lost.load(std::sync::atomic::Ordering::Acquire)
     }
 
     pub(crate) fn adapter_name(&self) -> &str {
@@ -1120,7 +1163,15 @@ impl Gpu {
             pass.draw(0..3, 0..1);
         }
         let began = std::time::Instant::now();
-        let (mut pixels, readback_size, stride) = self.readback(commands, &target)?;
+        let (mut pixels, readback_size, stride) =
+            self.readback(commands, &target).map_err(|error| {
+                // The device callback can confirm loss while a mapping operation fails.
+                if self.is_lost() {
+                    error.context(crate::render_policy::DeviceLost)
+                } else {
+                    error
+                }
+            })?;
         stats.final_target_size = [target.width(), target.height()];
         stats.readback_size = readback_size;
         stats.readback_row_pitch = stride;
@@ -1491,6 +1542,11 @@ impl Gpu {
             .map_async(wgpu::MapMode::Read, move |result| {
                 let _ = tx.send(result);
             });
+        #[cfg(test)]
+        if crate::RENDER_TEST_READBACK_LOSS.replace(false) {
+            self.lost.store(true, std::sync::atomic::Ordering::Release);
+            anyhow::bail!("injected readback failure");
+        }
         self.device
             .poll(wgpu::PollType::Wait {
                 submission_index: Some(submission),
@@ -1909,19 +1965,23 @@ impl ScenePainter<'_> {
             self.stats.raster_hits += 1;
             return Ok(image);
         }
-        let image = scene.paint_prefix_on(
-            skia,
-            viewport,
-            standalone,
-            &self.gpu.ncf_reader,
-            count,
-            held,
-        )?;
+        let (image, diagnostics) = crate::render_policy::capture(|| {
+            scene.paint_prefix_on(
+                skia,
+                viewport,
+                standalone,
+                &self.gpu.ncf_reader,
+                count,
+                held,
+            )
+        });
+        let image = image?;
         self.gpu.ncf_pictures.borrow_mut().insert(
             scene,
             viewport,
             standalone,
             NcfPicture::Prefix(count, held, image.clone()),
+            diagnostics,
         );
         Ok(image)
     }
@@ -1956,37 +2016,40 @@ impl ScenePainter<'_> {
         }
         let gpu = self.gpu;
         let reader = &gpu.ncf_reader;
-        let art = if let Some(skia) = &gpu.skia {
-            let mut skia = skia.borrow_mut();
-            let static_count = scene.static_prefix();
-            let count = pose.map_or(static_count, |pose| scene.held_prefix(pose));
-            let held = (count > static_count).then_some(sample);
-            let prefix = (cached != Some(NcfPictureKind::Still) && count > 0)
-                .then(|| self.ncf_prefix(&mut skia, scene, viewport, standalone, count, held))
-                .transpose()?;
-            let art = scene.paint_frame_on(
-                &mut skia,
-                viewport,
-                time,
-                fps,
-                standalone,
-                reader,
-                prefix.as_ref().map(|image| (count, image)),
-                pose,
-            )?;
-            self.stats.ncf_gpu_paints += 1;
-            art
-        } else {
-            let raster = scene.paint_frame(viewport, time, fps, standalone, reader, pose)?;
-            let texture = self.gpu.upload(
-                raster.size[0],
-                raster.size[1],
-                &raster.rgba,
-                wgpu::TextureFormat::Rgba8Unorm,
-                wgpu::TextureUsages::TEXTURE_BINDING,
-            )?;
-            (texture, raster.origin)
-        };
+        let (art, diagnostics) = crate::render_policy::capture(|| -> Result<ArtworkTexture> {
+            Ok(if let Some(skia) = &gpu.skia {
+                let mut skia = skia.borrow_mut();
+                let static_count = scene.static_prefix();
+                let count = pose.map_or(static_count, |pose| scene.held_prefix(pose));
+                let held = (count > static_count).then_some(sample);
+                let prefix = (cached != Some(NcfPictureKind::Still) && count > 0)
+                    .then(|| self.ncf_prefix(&mut skia, scene, viewport, standalone, count, held))
+                    .transpose()?;
+                let art = scene.paint_frame_on(
+                    &mut skia,
+                    viewport,
+                    time,
+                    fps,
+                    standalone,
+                    reader,
+                    prefix.as_ref().map(|image| (count, image)),
+                    pose,
+                )?;
+                self.stats.ncf_gpu_paints += 1;
+                art
+            } else {
+                let raster = scene.paint_frame(viewport, time, fps, standalone, reader, pose)?;
+                let texture = self.gpu.upload(
+                    raster.size[0],
+                    raster.size[1],
+                    &raster.rgba,
+                    wgpu::TextureFormat::Rgba8Unorm,
+                    wgpu::TextureUsages::TEXTURE_BINDING,
+                )?;
+                (texture, raster.origin)
+            })
+        });
+        let art = art?;
         self.stats.raster_paints += 1;
         self.stats.graphic_uploads += 1;
         let picture = match cached {
@@ -1995,10 +2058,13 @@ impl ScenePainter<'_> {
             _ => None,
         };
         if let Some(picture) = picture {
-            self.gpu
-                .ncf_pictures
-                .borrow_mut()
-                .insert(scene, viewport, standalone, picture);
+            self.gpu.ncf_pictures.borrow_mut().insert(
+                scene,
+                viewport,
+                standalone,
+                picture,
+                diagnostics,
+            );
         }
         Ok(art)
     }

@@ -18,6 +18,25 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::render::text::edit::{EditGrapheme, EditLayout, EditLine};
 
 use crate::font_report::{FontReportBuilder, FontUse};
+use crate::render_policy::{self, RenderDiagnostic, RenderSourceLocation};
+
+fn report_text_recovery(
+    ctx: &PictureContext<'_>,
+    owner: Element<'_, '_>,
+    code: &str,
+    recovery: &str,
+    message: String,
+) {
+    let pos = owner.document().text_pos_at(owner.range().start);
+    let mut diagnostic = RenderDiagnostic::new(code, "render", message);
+    diagnostic.source = Some(RenderSourceLocation {
+        file: ctx.file.doc.path().to_path_buf(),
+        line: Some(pos.row),
+        column: Some(pos.col),
+    });
+    diagnostic.recovery = Some(recovery.into());
+    render_policy::record(diagnostic);
+}
 
 #[derive(Clone)]
 struct Style {
@@ -255,9 +274,22 @@ impl<'a, 'input> Paragraph<'a, 'input> {
         let face = match inherited {
             Some(style) => Arc::clone(&style.face),
             None => {
-                ctx.fonts
-                    .primary(ctx.file.doc.path(), node, &family, weight)?
-                    .0
+                let (face, substituted) =
+                    ctx.fonts
+                        .primary(ctx.file.doc.path(), node, &family, weight)?;
+                if substituted {
+                    report_text_recovery(
+                        ctx,
+                        node,
+                        "missing_font_family",
+                        "font_substitute",
+                        format!(
+                            "missing font family {family:?} at weight {weight}; substitute {:?}",
+                            face.family
+                        ),
+                    );
+                }
+                face
             }
         };
         let size = ctx
@@ -879,9 +911,11 @@ fn positioned<'a, 'input>(
         let copy = &paragraph.copy[glyph.cluster.clone()];
         let start = paragraph.source_offset(glyph.cluster.start);
         let end = paragraph.source_offset(glyph.cluster.end);
-        ctx.fonts.warn(
+        report_text_recovery(
             ctx,
             owner.owner,
+            "missing_glyph",
+            "missing_glyph",
             format!(
                 "missing glyph for {copy:?} at text bytes {start}..{end} for {:?} at weight {}",
                 owner.style.family, owner.style.weight

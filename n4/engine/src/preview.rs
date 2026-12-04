@@ -2,6 +2,7 @@
 use crate::{
     Engine, Frame, Project,
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
+    render_policy::{RenderDiagnostic, RenderMetadata, RenderPolicy},
     render_snapshot::RasterTarget,
 };
 use anyhow::{Context, Result, anyhow, ensure};
@@ -73,6 +74,8 @@ impl Preview {
 }
 
 pub struct Thumbnail {
+    pub render: Option<RenderMetadata>,
+    pub diagnostics: Vec<RenderDiagnostic>,
     pub size: [u32; 2],
     pub rgba: Arc<Vec<u8>>,
     /// Media identity for a source thumbnail. Composition thumbnails have their own shot clock.
@@ -90,6 +93,11 @@ impl Filmstrip {
         Self::open_with_proxies(project, width, Default::default())
     }
 
+    pub fn open_with_policy(project: Project, width: u32, policy: RenderPolicy) -> Result<Self> {
+        let assets = Arc::new(PreparedRasterAssets::prepare_pinned(&project)?);
+        Self::open_with_artwork_and_policy(project, width, Default::default(), assets, None, policy)
+    }
+
     pub fn open_with_proxies(
         project: Project,
         width: u32,
@@ -105,6 +113,24 @@ impl Filmstrip {
         proxies: crate::proxy::ProxyMap,
         raster_assets: Arc<PreparedRasterAssets>,
         text_layouts: Option<Arc<PreparedTextLayouts>>,
+    ) -> Result<Self> {
+        Self::open_with_artwork_and_policy(
+            project,
+            width,
+            proxies,
+            raster_assets,
+            text_layouts,
+            RenderPolicy::BestEffort,
+        )
+    }
+
+    pub(crate) fn open_with_artwork_and_policy(
+        project: Project,
+        width: u32,
+        proxies: crate::proxy::ProxyMap,
+        raster_assets: Arc<PreparedRasterAssets>,
+        text_layouts: Option<Arc<PreparedTextLayouts>>,
+        policy: RenderPolicy,
     ) -> Result<Self> {
         project.validate()?;
         ensure!(
@@ -151,10 +177,11 @@ impl Filmstrip {
                     || project.active_overlays(frame).next().is_some()
                 {
                     if compositor.is_none() {
-                        let mut engine = Engine::new_with_artwork(
+                        let mut engine = Engine::new_with_artwork_policy(
                             project.clone(),
                             Some(&raster_assets),
                             text_layouts.as_deref(),
+                            policy,
                         )?;
                         crate::proxy::install(&mut engine.sources, &proxies, project.fps)?;
                         compositor = Some(engine);
@@ -163,6 +190,8 @@ impl Filmstrip {
                     let picture = compositor.as_mut().unwrap().render_at_size(frame, target)?;
                     return Ok(Thumbnail {
                         size: picture.size,
+                        render: Some(picture.render),
+                        diagnostics: picture.diagnostics,
                         rgba: picture.rgba,
                         source: None,
                         source_frame: local,
@@ -173,11 +202,16 @@ impl Filmstrip {
                 let source = sources
                     .get(&(path.clone(), size))
                     .context("missing thumbnail source")?;
-                let ordinal = source.resolve(shot.source_in + local)?;
-                let (decoded, _) = reader.read(source, ordinal)?;
+                let (ordinal, (decoded, _)) = (|| {
+                    let ordinal = source.resolve(shot.source_in + local)?;
+                    Ok::<_, anyhow::Error>((ordinal, reader.read(source, ordinal)?))
+                })()
+                .map_err(|error| thumbnail_decode_failure(error, path))?;
                 Ok(Thumbnail {
                     size,
                     rgba: decoded.rgba,
+                    render: None,
+                    diagnostics: Vec::new(),
                     proxy: proxies.get(path).cloned(),
                     source: Some(path.clone()),
                     source_frame: ordinal,
@@ -185,6 +219,18 @@ impl Filmstrip {
             })
         })
     }
+}
+
+fn thumbnail_decode_failure(error: anyhow::Error, path: &std::path::Path) -> anyhow::Error {
+    use crate::render_policy::{RenderFailure, RenderSourceLocation};
+    let mut diagnostic =
+        RenderDiagnostic::new("media_decode_failed", "render", format!("{error:#}"));
+    diagnostic.source = Some(RenderSourceLocation {
+        file: path.to_owned(),
+        line: None,
+        column: None,
+    });
+    RenderFailure(vec![diagnostic]).into()
 }
 
 impl<T: Send + 'static, Request: Send + 'static> Latest<T, Request> {

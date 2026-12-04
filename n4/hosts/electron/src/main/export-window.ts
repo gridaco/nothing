@@ -37,29 +37,32 @@ export class ExportWindow {
     });
     function handle(
       channel: string,
-      arity: number,
-      action: (...args: number[]) => unknown,
+      action: (...args: unknown[]) => unknown,
     ) {
       contents.ipc.handle('n4.export.' + channel, (event, ...args: unknown[]) => {
         if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
-            event.senderFrame.url !== url || args.length !== arity ||
-            args.some(value => !Number.isSafeInteger(value) || Number(value) < 0)) {
+            event.senderFrame.url !== url || (channel !== 'start' && args.length !== 0)) {
           throw new Error('Invalid export window request');
         }
-        return action(...args.map(Number));
+        return action(...args);
       });
     }
-    handle('inspect', 0, async () => {
+    handle('inspect', async () => {
       const { revision, size, snapshot } = await viewer.inspectForExport();
       return { revision, size, name: snapshot.name, duration: snapshot.duration, fps: snapshot.fps };
     });
-    handle('start', 1, revision => {
+    handle('start', (...args) => {
+      const [revision, renderPolicy] = args;
+      if (args.length !== 2 || typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0 ||
+          (renderPolicy !== 'bestEffort' && renderPolicy !== 'strict')) {
+        throw new Error('Invalid export window request');
+      }
       if (this.closing) throw new Error('Export window is closing');
-      return viewer.startExport(revision!);
+      return viewer.startExport(revision, renderPolicy);
     });
-    handle('status', 0, () => viewer.exportStatus());
-    handle('cancel', 0, () => viewer.cancelExport());
-    handle('close', 0, () => { setImmediate(() => { if (!window.isDestroyed()) window.close(); }); });
+    handle('status', () => viewer.exportStatus());
+    handle('cancel', () => viewer.cancelExport());
+    handle('close', () => { setImmediate(() => { if (!window.isDestroyed()) window.close(); }); });
     let readyToClose = false;
     window.on('close', event => {
       if (readyToClose) return;

@@ -1,10 +1,13 @@
+import type { RenderFailureReply } from '@n4/host-kit/viewer';
+import type { RenderResult } from '@n4/host-kit/types';
+
 export interface RecentProject {
   id: string;
   path: string;
   name: string;
 }
 
-export interface CoverPicture {
+export interface CoverPicture extends RenderResult {
   width: number;
   height: number;
   rgba: Uint8Array<ArrayBuffer>;
@@ -17,7 +20,7 @@ export interface HomeBridge {
   open(): Promise<void>;
   create(): Promise<void>;
   openRecent(id: string): Promise<void>;
-  openPreview(id: string): Promise<number>;
-  previewFrame(id: string, tick: number): Promise<CoverPicture | null>;
+  openPreview(id: string): Promise<number | RenderFailureReply>;
+  previewFrame(id: string, tick: number): Promise<CoverPicture | null | RenderFailureReply>;
   cancelPreview(id: string): Promise<void>;
 }

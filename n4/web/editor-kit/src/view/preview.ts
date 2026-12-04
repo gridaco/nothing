@@ -6,6 +6,7 @@ export function imageData(picture: Picture) {
 }
 
 export interface PreviewEvents {
+  rendered?(picture: Picture): void;
   picture(frame: number, playing: boolean, revision: number): void;
   playback(playing: boolean, startFrame?: number): void;
   seeking?(active: boolean): void;
@@ -294,6 +295,7 @@ export function mountPreview(canvas: HTMLCanvasElement, bridge: ViewerBridge, do
     if (canvas.width !== picture.width) canvas.width = picture.width;
     if (canvas.height !== picture.height) canvas.height = picture.height;
     context.putImageData(imageData(picture), 0, 0);
+    events.rendered?.(picture);
     if (picture.pictureTargetGeneration !== undefined)
       canvas.dataset.pictureTargetGeneration = String(picture.pictureTargetGeneration);
     if (tentative) {

@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { ViewerBridge } from '../client/types.ts';
+import { connectViewer, type ViewerWire } from '../client/render-result.ts';
 
-export function exposeViewer(name = 'n4Viewer') {
+function viewerWire(): ViewerWire {
   // The parent can unmount its surfaces while the granted project stays open.
   // Hold one missed hint so the next mount reconciles with disk.
   const listeners = new Set<() => void>();
@@ -10,7 +10,7 @@ export function exposeViewer(name = 'n4Viewer') {
     pending = listeners.size === 0;
     for (const listener of listeners) listener();
   });
-  const bridge: ViewerBridge = {
+  const bridge: ViewerWire = {
     onProjectChange(listener) {
       listeners.add(listener);
       if (pending) {
@@ -43,5 +43,14 @@ export function exposeViewer(name = 'n4Viewer') {
     pathForFile: file => webUtils.getPathForFile(file),
     mediaPicture: (source, frame, width) => ipcRenderer.invoke('n4.viewer.mediaPicture', source, frame, width),
   };
-  contextBridge.exposeInMainWorld(name, bridge);
+  return bridge;
+}
+
+export function exposeViewer(name = 'n4Viewer') {
+  contextBridge.exposeInMainWorld(name, connectViewer(viewerWire()));
+}
+
+/** Pair with connectViewer in the renderer to retain typed errors across context isolation. */
+export function exposeViewerWire(name = 'n4Viewer') {
+  contextBridge.exposeInMainWorld(name, viewerWire());
 }

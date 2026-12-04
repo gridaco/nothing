@@ -173,13 +173,16 @@ mod graphite {
                     None,
                     Some("prepared NCF artwork"),
                 )
-                .context("create Skia artwork surface")?;
+                .context("create Skia artwork surface")
+                .map_err(crate::GpuArtworkFault)?;
                 let canvas = surface.canvas();
                 canvas.clear(Color::TRANSPARENT);
                 draw(canvas)?;
                 // This image shares the surface's backing. Dropping the surface freezes its
                 // contents and adds its pending work to the recorder before we snap it.
-                graphite::surfaces::as_image(&surface).context("create Skia artwork image")
+                graphite::surfaces::as_image(&surface)
+                    .context("create Skia artwork image")
+                    .map_err(|error| crate::GpuArtworkFault(error).into())
             })();
             self.submit(painted)
         }
@@ -217,7 +220,8 @@ mod graphite {
                     color_space,
                     None,
                 )
-                .context("wrap compositor texture for Skia")?;
+                .context("wrap compositor texture for Skia")
+                .map_err(crate::GpuArtworkFault)?;
                 let canvas = surface.canvas();
                 canvas.clear(Color::TRANSPARENT);
                 canvas.translate((-(origin[0] as f32), -(origin[1] as f32)));
@@ -244,17 +248,28 @@ mod graphite {
             let result = (|| {
                 let picture = painted?;
                 if let Some(id) = self.raster_images.0.borrow().failed {
-                    anyhow::bail!("upload image {id} for Skia drawing");
+                    return Err(crate::GpuArtworkFault(anyhow::anyhow!(
+                        "upload image {id} for Skia drawing"
+                    ))
+                    .into());
                 }
-                let mut recording = recording.context("record Skia drawing")?;
+                let mut recording = recording
+                    .context("record Skia drawing")
+                    .map_err(crate::GpuArtworkFault)?;
                 let status = self
                     .context
                     .insert_recording(&graphite::InsertRecordingInfo::new(&mut recording));
-                ensure!(
-                    status == graphite::InsertStatus::Success,
-                    "insert Skia drawing: {status:?}"
-                );
-                ensure!(self.context.submit(None), "submit Skia drawing");
+                if status != graphite::InsertStatus::Success {
+                    return Err(crate::GpuArtworkFault(anyhow::anyhow!(
+                        "insert Skia drawing: {status:?}"
+                    ))
+                    .into());
+                }
+                if !self.context.submit(None) {
+                    return Err(
+                        crate::GpuArtworkFault(anyhow::anyhow!("submit Skia drawing")).into(),
+                    );
+                }
                 self.context.check_async_work_completion();
                 Ok(picture)
             })();

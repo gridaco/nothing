@@ -275,12 +275,23 @@ fn project_font_report_groups_authored_sites_and_preserves_source() -> Result<()
         .output()?;
     let stderr = String::from_utf8(output.stderr)?;
     ensure!(output.status.success(), "render: {stderr}");
-    assert_eq!(stderr.matches("missing font family").count(), 1, "{stderr}");
+    assert_eq!(
+        stderr.matches("[missing_font_family]").count(),
+        2,
+        "{stderr}"
+    );
     assert!(stderr.contains("Absent Caption"), "{stderr}");
     assert!(stderr.contains("nested/caption.nothing:3:"), "{stderr}");
     assert!(stderr.contains("NCF Arithmetic"), "{stderr}");
-    assert!(stderr.contains("(1 more)"), "{stderr}");
     assert!(!stderr.contains("missing glyph"), "{stderr}");
+
+    let receipt: Value = serde_json::from_slice(&fs::read(root.join("frames/receipt.json"))?)?;
+    assert_eq!(receipt["diagnostics"].as_array().unwrap().len(), 2);
+    assert_eq!(receipt["diagnostics"][0]["ranges"], json!([[0, 2]]));
+    for frame in receipt["frames"].as_array().unwrap() {
+        assert_eq!(frame["diagnostics"][0]["code"], "missing_font_family");
+        assert_eq!(frame["diagnostics"][0]["recovery"], "font_substitute");
+    }
 
     let thumbnail = root.join("thumbnail.png");
     let output = Command::new(env!("CARGO_BIN_EXE_n4"))
@@ -291,7 +302,11 @@ fn project_font_report_groups_authored_sites_and_preserves_source() -> Result<()
         .output()?;
     let stderr = String::from_utf8(output.stderr)?;
     ensure!(output.status.success(), "thumbnail: {stderr}");
-    assert_eq!(stderr.matches("missing font family").count(), 1, "{stderr}");
+    assert_eq!(
+        stderr.matches("[missing_font_family]").count(),
+        2,
+        "{stderr}"
+    );
     assert!(
         read_png(&thumbnail)?
             .chunks_exact(4)
@@ -307,8 +322,35 @@ fn project_font_report_groups_authored_sites_and_preserves_source() -> Result<()
         .output()?;
     let stderr = String::from_utf8(output.stderr)?;
     ensure!(output.status.success(), "export: {stderr}");
-    assert_eq!(stderr.matches("missing font family").count(), 1, "{stderr}");
+    assert_eq!(
+        stderr.matches("[missing_font_family]").count(),
+        2,
+        "{stderr}"
+    );
+    let receipt: Value = serde_json::from_slice(&output.stdout)?;
+    assert_eq!(receipt["diagnostics"][0]["ranges"], json!([[0, 2]]));
     assert!(movie.metadata()?.len() > 0);
+
+    for (command, options, file) in [
+        ("render", vec!["--frames", "0"], "strict-frames"),
+        ("thumbnail", vec!["--frame", "0"], "strict-thumbnail.png"),
+        ("export", vec![], "strict-film.mp4"),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_n4"))
+            .arg(command)
+            .arg(root)
+            .args(options)
+            .args(["--strict", "--out"])
+            .arg(root.join(file))
+            .output()?;
+        let stderr = String::from_utf8(output.stderr)?;
+        assert!(
+            !output.status.success(),
+            "{command} accepted a substituted family"
+        );
+        assert!(stderr.contains("error [missing_font_family]"), "{stderr}");
+        assert!(!root.join(file).exists());
+    }
 
     fs::write(&manifest, format!("[{ARITHMETIC},{CAPTION_FACE}]"))?;
     assert_eq!(font_report()?, json!({"missingFamilies": []}));

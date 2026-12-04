@@ -6,12 +6,14 @@ use anyhow::{Context, Result, anyhow, bail, ensure};
 use n4_engine::{
     Frame, RevisionChange,
     editor::{EditorCommand, EditorError, EditorSession, EditorTransition, Saving},
+    export::failure_diagnostics,
     host::{ThumbnailTicket, Viewer},
     init_project,
     project_watch::ProjectWatch,
+    render_policy::{RenderDiagnostic, RenderFailure, RenderMetadata, RenderPolicy, diagnostics},
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderRequest, RenderSession, RenderSize,
-        RenderSnapshot, RenderSource, RenderStream, SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderRequest, RenderSession,
+        RenderSize, RenderSnapshot, RenderSource, RenderStream, SampleTime,
     },
     transport::ExportJob,
 };
@@ -119,10 +121,61 @@ enum Command {
     },
     Export {
         path: PathBuf,
+        #[serde(rename = "renderPolicy")]
+        render_policy: Option<WirePolicy>,
     },
     ExportStatus,
     CancelExport,
     Close,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum WirePolicy {
+    BestEffort,
+    Strict,
+}
+
+impl From<WirePolicy> for RenderPolicy {
+    fn from(policy: WirePolicy) -> Self {
+        match policy {
+            WirePolicy::BestEffort => Self::BestEffort,
+            WirePolicy::Strict => Self::Strict,
+        }
+    }
+}
+
+fn policy_name(policy: RenderPolicy) -> &'static str {
+    match policy {
+        RenderPolicy::BestEffort => "bestEffort",
+        RenderPolicy::Strict => "strict",
+    }
+}
+
+fn render_failure(error: anyhow::Error, code: &str, phase: &str) -> anyhow::Error {
+    if error.downcast_ref::<RenderFailure>().is_some() {
+        error
+    } else {
+        RenderFailure(vec![RenderDiagnostic::new(
+            code,
+            phase,
+            format!("{error:#}"),
+        )])
+        .into()
+    }
+}
+
+fn include_render(
+    fields: &mut Value,
+    render: Option<RenderMetadata>,
+    diagnostics: &[RenderDiagnostic],
+) {
+    if let Some(render) = render {
+        fields["render"] = json!(render);
+    }
+    if !diagnostics.is_empty() {
+        fields["diagnostics"] = json!(diagnostics);
+    }
 }
 
 fn write_control(fields: &Value) -> Result<()> {
@@ -143,12 +196,13 @@ fn reply(id: u64, mut fields: Value) -> Result<()> {
 
 fn reject(id: u64, err: anyhow::Error) -> Result<()> {
     if let Some(error) = err.downcast_ref::<EditorError>() {
-        return reply(
-            id,
-            json!({"ok":false, "error":error.message, "editorError":error}),
-        );
+        let mut fields = json!({"ok":false, "error":error.message, "editorError":error});
+        include_render(&mut fields, None, &error.diagnostics);
+        return reply(id, fields);
     }
-    reply(id, json!({"ok":false, "error":format!("{err:#}")}))
+    let mut fields = json!({"ok":false, "error":format!("{err:#}")});
+    include_render(&mut fields, None, &diagnostics(&err));
+    reply(id, fields)
 }
 
 #[derive(Clone, Copy)]
@@ -180,9 +234,10 @@ struct SkimRenderer {
 }
 
 impl SkimRenderer {
-    fn new() -> Result<Self> {
+    fn new(policy: RenderPolicy) -> Result<Self> {
         // A cancelled render can still be running while the stream replaces a queued seek.
-        let instance = RenderInstance::new(RenderBackend::Auto, 3)?;
+        let instance =
+            RenderInstance::new_with_policy(RenderBackend::Auto, RenderPainter::Auto, 3, policy)?;
         let session = instance.open_session()?;
         let stream = session.open_stream()?;
         Ok(Self {
@@ -214,6 +269,8 @@ impl SkimRenderer {
 struct Service {
     export: Option<ExportJob>,
     export_outcome: Value,
+    export_policy: Option<RenderPolicy>,
+    render_policy: RenderPolicy,
     session: Session,
     reopen_after_export: bool,
     generation: u64,
@@ -240,13 +297,13 @@ enum Session {
 
 impl Session {
     /// `editable` is how an editable session saves. A session without it only reads.
-    fn open(project: PathBuf, editable: Option<Saving>) -> Result<Self> {
+    fn open(project: PathBuf, editable: Option<Saving>, policy: RenderPolicy) -> Result<Self> {
         if let Some(saving) = editable {
-            return Ok(Self::Editable(EditorSession::open_unpresented(
-                &project, saving,
+            return Ok(Self::Editable(EditorSession::open_unpresented_with_policy(
+                &project, saving, policy,
             )?));
         }
-        let viewer = Viewer::open_unpresented(&project, 0)?;
+        let viewer = Viewer::open_unpresented_with_policy(&project, 0, policy)?;
         let watch = ProjectWatch::new(&viewer.snapshot.inputs)?;
         let mut id = [0u8; 16];
         getrandom::fill(&mut id).context("identify native session")?;
@@ -336,7 +393,11 @@ impl Service {
         self.export_outcome = match job.poll() {
             Ok(Some(report)) => json!({"state":"completed","report":report}),
             Err(_) if job.cancellation_requested() => json!({"state":"cancelled"}),
-            Err(err) => json!({"state":"failed","error":format!("{err:#}")}),
+            Err(err) => {
+                let err = render_failure(err, "export_failed", "export");
+                let diagnostics = failure_diagnostics(&err);
+                json!({"state":"failed","error":format!("{err:#}"),"diagnostics":diagnostics})
+            }
             Ok(None) => return,
         };
         self.export = None;
@@ -350,7 +411,11 @@ impl Service {
                 json!({"state":state,"rendered":job.rendered(),"frames":self.session.viewer().inspection.duration})
             },
         );
-        reply(id, json!({"status":status}))
+        let mut fields = json!({"status":status});
+        if let Some(policy) = self.export_policy {
+            fields["renderPolicy"] = json!(policy_name(policy));
+        }
+        reply(id, fields)
     }
 
     fn include_inspection(&self, fields: &mut Value) {
@@ -360,6 +425,8 @@ impl Service {
 
     fn include_document(&self, fields: &mut Value) {
         fields["protocol"] = json!(6);
+        fields["renderPolicy"] = json!(policy_name(self.render_policy));
+        fields["supportsStrictRender"] = json!(true);
         fields["pictureTargetGeneration"] = json!(self.picture_target_generation);
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
@@ -514,10 +581,9 @@ impl Service {
             picture.trace.revision == self.session.viewer().snapshot.revision,
             "wrong native revision"
         );
-        reply(
-            target.id,
-            self.queue_main_pixels(target, picture.size, picture.rgba)?,
-        )
+        let mut fields = self.queue_main_pixels(target, picture.size, picture.rgba)?;
+        include_render(&mut fields, Some(picture.render), &picture.diagnostics);
+        reply(target.id, fields)
     }
 
     fn finish_transition(
@@ -539,6 +605,7 @@ impl Service {
             generation: self.generation,
         };
         let mut metadata = self.queue_main_pixels(target, picture.size, picture.rgba)?;
+        include_render(&mut metadata, Some(picture.render), &picture.diagnostics);
         metadata["change"] = json!(change);
         self.include_inspection(&mut metadata);
         Ok(metadata)
@@ -620,6 +687,7 @@ impl Service {
                     generation: self.generation,
                 };
                 let mut fields = self.queue_main_pixels(target, picture.size, picture.rgba)?;
+                include_render(&mut fields, Some(picture.render), &picture.diagnostics);
                 fields["sessionId"] = json!(self.session.session_id());
                 fields["gesture"] = json!(request.gesture);
                 fields["sequence"] = json!(sequence);
@@ -677,6 +745,7 @@ impl Service {
             generation: self.generation,
         };
         let mut fields = self.queue_pixels(target, picture.size, picture.rgba.into())?;
+        include_render(&mut fields, Some(picture.render), &picture.diagnostics);
         fields["frames"] = json!(picture.frames);
         reply(id, fields)
     }
@@ -688,7 +757,7 @@ impl Service {
         let retained = viewer.retained_picture(target.frame);
         let skim = if retained.is_none() {
             if self.skim_renderer.is_none() {
-                self.skim_renderer = Some(SkimRenderer::new()?);
+                self.skim_renderer = Some(SkimRenderer::new(self.render_policy)?);
             }
             let renderer = self.skim_renderer.as_mut().expect("skim renderer");
             Some(renderer.submit(viewer, target.frame)?)
@@ -957,9 +1026,20 @@ impl Service {
                     json!({"revision":self.session.viewer().snapshot.revision,"generation":generation,"playing":false}),
                 )?;
             }
-            Command::Export { path } => {
+            Command::Export {
+                path,
+                render_policy,
+            } => {
                 self.advance(self.generation)?;
-                self.export = Some(self.session.viewer_mut().export_mp4(path)?);
+                let policy = render_policy
+                    .map(RenderPolicy::from)
+                    .unwrap_or(self.render_policy);
+                self.export = Some(
+                    self.session
+                        .viewer_mut()
+                        .export_mp4_with_policy(path, policy)?,
+                );
+                self.export_policy = Some(policy);
                 self.export_status(id)?;
             }
             Command::ExportStatus => self.export_status(id)?,
@@ -1029,6 +1109,7 @@ impl Service {
             match result {
                 Ok(thumb) => {
                     let mut fields = self.queue_pixels(target, thumb.size, thumb.rgba)?;
+                    include_render(&mut fields, thumb.render, &thumb.diagnostics);
                     fields["revision"] = json!(revision);
                     reply(target.id, fields)?;
                 }
@@ -1111,7 +1192,7 @@ fn frame_pipe() -> Result<File> {
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "usage: n4-host [--editor [--manual-save]] <project> | n4-host --init <directory> | n4-host --timeline-names <paths...> | n4-host --home-preview";
+    let usage = "usage: n4-host [--editor [--manual-save]] [--strict] <project> | n4-host --init <directory> | n4-host --timeline-names <paths...> | n4-host --home-preview [--strict]";
     let first = args.next().context(usage)?;
     if first == "--timeline-names" {
         let names: Vec<_> = args
@@ -1127,9 +1208,14 @@ fn main() -> Result<()> {
         return init_project(&directory);
     }
     if first == "--home-preview" {
+        let policy = match args.next() {
+            None => RenderPolicy::BestEffort,
+            Some(flag) if flag == "--strict" => RenderPolicy::Strict,
+            _ => bail!("{usage}"),
+        };
         ensure!(args.next().is_none(), "{usage}");
         let (pixels, requests) = channels(frame_pipe()?)?;
-        return home_preview::run(pixels, requests);
+        return home_preview::run(pixels, requests, policy);
     }
     let binary = frame_pipe()?;
     // An editable session writes each edit as it is made. With
@@ -1144,14 +1230,32 @@ fn main() -> Result<()> {
         editable = Some(Saving::Manual);
         project = args.next().context(usage)?;
     }
-    if args.next().is_some() {
-        bail!("{usage}");
-    }
-    let session = Session::open(project.into(), editable)?;
+    let policy = if project == "--strict" {
+        project = args.next().context(usage)?;
+        RenderPolicy::Strict
+    } else {
+        RenderPolicy::BestEffort
+    };
+    ensure!(args.next().is_none(), "{usage}");
     let (pixels, requests) = channels(binary)?;
+    let session = match Session::open(project.into(), editable, policy) {
+        Ok(session) => session,
+        Err(error) => {
+            if let Ok(line) = requests.recv() {
+                let id = serde_json::from_str::<Value>(&line?)
+                    .ok()
+                    .and_then(|value| value["id"].as_u64())
+                    .unwrap_or(0);
+                reject(id, render_failure(error, "source_open_failed", "capture"))?;
+            }
+            return Ok(());
+        }
+    };
     Service {
         export: None,
         export_outcome: json!({"state":"idle"}),
+        export_policy: None,
+        render_policy: policy,
         session,
         reopen_after_export: false,
         generation: 0,

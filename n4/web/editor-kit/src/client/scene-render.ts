@@ -2,6 +2,8 @@ import { stat } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import type { Readable } from 'node:stream';
+import type { RenderPolicy, RenderResult } from './types.ts';
+import { confirmRenderPolicy, renderResult, renderRequestError } from './render-result.ts';
 import { PayloadReader, spawnWorker } from './worker.ts';
 
 type Pair = readonly [number, number];
@@ -17,7 +19,7 @@ type Pending = {
   reject(error: Error): void;
 };
 
-export interface ScenePicture {
+export interface ScenePicture extends RenderResult {
   readonly width: number;
   readonly height: number;
   /** Caller-owned, tightly packed RGBA8, four bytes per pixel. */
@@ -68,12 +70,21 @@ export class SceneRenderClient {
   private stopped?: Error;
   private closing?: Promise<void>;
 
-  constructor(executable: string) {
+  private readonly renderPolicy?: RenderPolicy;
+
+  constructor(executable: string, renderPolicy?: RenderPolicy) {
     this.executable = executable;
+    this.renderPolicy = renderPolicy;
   }
 
   async openScene(scenePath: string): Promise<RenderableScene> {
     const { fields } = await this.request({ op: 'open', scene: resolve(scenePath) }).done;
+    try {
+      confirmRenderPolicy(this.renderPolicy, fields.renderPolicy);
+    } catch (error) {
+      await this.close();
+      throw error;
+    }
     const { handle, fps, frames } = fields;
     if (!positive(handle) || !positive(frames, 0xffffffff) || !Array.isArray(fps) ||
         fps.length !== 2 || !positive(fps[0], 0xffffffff) || !positive(fps[1], 0xffffffff)) {
@@ -125,7 +136,7 @@ export class SceneRenderClient {
   }
 
   private start() {
-    const child = spawnWorker(this.executable, ['--home-preview']);
+    const child = spawnWorker(this.executable, ['--home-preview', ...(this.renderPolicy === 'strict' ? ['--strict'] : [])]);
     let diagnostic = '';
     child.stderr!.setEncoding('utf8').on('data', data => { diagnostic = (diagnostic + data).slice(-4096); });
     child.once('error', error => this.fail(error));
@@ -175,16 +186,16 @@ export class SceneRenderClient {
         if (!positive(width, command.bounds[0]) || !positive(height, command.bounds[1]) ||
             bytes !== width * height * 4 || fields.frame !== command.frame)
           throw new Error('Invalid N4 scene picture');
-        picture = { width, height, rgba: await payload.read(bytes as number) };
-      } else if (bytes !== undefined) {
+        picture = { width, height, rgba: await payload.read(bytes as number), ...renderResult(fields) };
+      } else if (bytes !== undefined && bytes !== 0) {
         throw new Error('Unexpected N4 scene picture');
       }
       if (this.stopped) return;
-      this.pending.delete(id);
-      if (command.op === 'render' || command.op === 'open') this.activeRequests--;
-      if (!fields.ok) waiter.reject(new Error(String(fields.error)));
+      if (!fields.ok) waiter.reject(renderRequestError(fields));
       else if (fields.cancelled === true) waiter.reject(cancelled());
       else waiter.resolve({ fields, picture });
+      this.pending.delete(id);
+      if (command.op === 'render' || command.op === 'open') this.activeRequests--;
     }
   }
 }

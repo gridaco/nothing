@@ -222,6 +222,10 @@ impl ScenePainter<'_> {
         }
         // Devices agree to within noise, not exactly.
         crate::render::path_trace::device().hash(&mut hasher);
+        // Live artwork is sampled by the selected painter before path tracing.
+        if scene.models.iter().any(|model| !model.surfaces.is_empty()) {
+            self.gpu.skia.is_some().hash(&mut hasher);
+        }
         for model in &scene.models {
             let key = (model.source.clone(), model.prim.clone());
             let mesh = self
@@ -259,18 +263,21 @@ impl ScenePainter<'_> {
             },
         );
         Gpu::clear(self.commands, &texture, wgpu::Color::TRANSPARENT);
-        self.layers(
-            &surface.layers,
-            &texture,
-            surface.size.into(),
-            [0, 0],
-            None,
-            frame,
-        )?;
+        let (result, diagnostics) = crate::render_policy::capture(|| {
+            self.layers(
+                &surface.layers,
+                &texture,
+                surface.size.into(),
+                [0, 0],
+                None,
+                frame,
+            )
+        });
+        result?;
         let view = texture.create_view(&Default::default());
         self.cache
             .live_surfaces
-            .insert(surface, frame, self.time, view.clone());
+            .insert(surface, frame, self.time, view.clone(), diagnostics);
         Ok(view)
     }
 

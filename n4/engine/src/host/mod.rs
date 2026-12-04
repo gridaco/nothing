@@ -11,6 +11,7 @@ use crate::{
     inspect::Inspection,
     preview::{ClipThumbnails, Filmstrip, Thumbnail},
     project_watch::ProjectInputs,
+    render_policy::RenderPolicy,
     render_runtime::RenderSize,
     render_snapshot::RasterTarget,
     transport::{ComposedFrameCache, ExportJob, FrameCacheStats, Transport},
@@ -33,6 +34,7 @@ pub struct ProjectSnapshot {
     pub document: AuthoringDocument,
     pub inputs: ProjectInputs,
     pub revision: u64,
+    pub render_policy: RenderPolicy,
     pub(crate) raster_assets: Arc<PreparedRasterAssets>,
     pub(crate) text_layouts: Arc<PreparedTextLayouts>,
     audio_preparations: Arc<AtomicU64>,
@@ -40,6 +42,14 @@ pub struct ProjectSnapshot {
 
 impl ProjectSnapshot {
     pub fn load(path: &Path, revision: u64) -> Result<Arc<Self>> {
+        Self::load_with_policy(path, revision, RenderPolicy::BestEffort)
+    }
+
+    fn load_with_policy(
+        path: &Path,
+        revision: u64,
+        render_policy: RenderPolicy,
+    ) -> Result<Arc<Self>> {
         let (mut document, inputs) = ProjectInputs::load(path)?;
         let raster_assets = PreparedRasterAssets::prepare(&document.project, None, &inputs)
             .map_err(|error| error.context(inputs.clone()))?;
@@ -52,6 +62,7 @@ impl ProjectSnapshot {
             document,
             inputs,
             revision,
+            render_policy,
             raster_assets: Arc::new(raster_assets),
             text_layouts: Arc::new(text_layouts),
             audio_preparations: Arc::default(),
@@ -74,25 +85,29 @@ impl ProjectSnapshot {
     }
 
     pub fn prepare_sound(&self) -> Result<PreparedSound> {
-        PreparedSound::prepare(&self.document.project, &self.audio_preparations)
+        PreparedSound::prepare(&self.document.project, &self.audio_preparations).map_err(|error| {
+            crate::render_policy::into_failure(error, "audio_prepare_failed", "prepare")
+        })
     }
 
     pub fn open_transport(&self) -> Result<Transport> {
-        Transport::open_with_artwork(
+        Transport::open_with_artwork_policy(
             self.document.project.clone(),
             self.revision,
             Some(Arc::clone(&self.raster_assets)),
             Some(Arc::clone(&self.text_layouts)),
+            self.render_policy,
         )
     }
 
     pub fn open_filmstrip(&self, width: u32) -> Result<Filmstrip> {
-        Filmstrip::open_with_artwork(
+        Filmstrip::open_with_artwork_and_policy(
             self.document.project.clone(),
             width,
             Default::default(),
             Arc::clone(&self.raster_assets),
             Some(Arc::clone(&self.text_layouts)),
+            self.render_policy,
         )
     }
 }
@@ -173,6 +188,7 @@ impl PreparedSnapshot {
             document,
             inputs,
             revision: change.to_revision,
+            render_policy: previous.render_policy,
             raster_assets: Arc::new(raster_assets),
             text_layouts: Arc::new(text_layouts),
             audio_preparations: Arc::clone(&previous.audio_preparations),
@@ -266,6 +282,7 @@ impl Viewer {
             document,
             inputs,
             revision: change.to_revision,
+            render_policy: self.snapshot.render_policy,
             raster_assets: Arc::clone(&self.snapshot.raster_assets),
             text_layouts: Arc::clone(&self.snapshot.text_layouts),
             audio_preparations: Arc::clone(&self.snapshot.audio_preparations),
@@ -300,17 +317,33 @@ impl Viewer {
     }
 
     pub fn open(path: &Path, revision: u64) -> Result<Self> {
-        Self::open_with_presentation(path, revision, true)
+        Self::open_with_presentation(path, revision, true, RenderPolicy::BestEffort)
     }
 
     /// Wait for the remote presenter to supply its first sample and target.
     #[doc(hidden)]
     pub fn open_unpresented(path: &Path, revision: u64) -> Result<Self> {
-        Self::open_with_presentation(path, revision, false)
+        Self::open_unpresented_with_policy(path, revision, RenderPolicy::BestEffort)
     }
 
-    fn open_with_presentation(path: &Path, revision: u64, present: bool) -> Result<Self> {
-        let next = PreparedSnapshot::load(path, revision)?;
+    pub fn open_unpresented_with_policy(
+        path: &Path,
+        revision: u64,
+        policy: RenderPolicy,
+    ) -> Result<Self> {
+        Self::open_with_presentation(path, revision, false, policy)
+    }
+
+    fn open_with_presentation(
+        path: &Path,
+        revision: u64,
+        present: bool,
+        policy: RenderPolicy,
+    ) -> Result<Self> {
+        let next = PreparedSnapshot::prepare(
+            ProjectSnapshot::load_with_policy(path, revision, policy)?,
+            None,
+        )?;
         let mut controller = Controller::new(next.inspection.duration, next.inspection.fps);
         if present {
             controller
@@ -495,7 +528,16 @@ impl Viewer {
     }
 
     pub fn export_mp4(&mut self, path: PathBuf) -> Result<ExportJob> {
-        self.controller.export_mp4(path, self.prepared.mix_path())
+        self.export_mp4_with_policy(path, crate::render_policy::RenderPolicy::BestEffort)
+    }
+
+    pub fn export_mp4_with_policy(
+        &mut self,
+        path: PathBuf,
+        policy: crate::render_policy::RenderPolicy,
+    ) -> Result<ExportJob> {
+        self.controller
+            .export_mp4(path, self.prepared.mix_path(), policy)
     }
 
     pub fn request_thumbnail(
@@ -515,6 +557,7 @@ impl Viewer {
                     &self.inspection.placements,
                     Arc::clone(&self.snapshot.raster_assets),
                     Some(Arc::clone(&self.snapshot.text_layouts)),
+                    self.snapshot.render_policy,
                 )?));
             }
             let worker = self.clip_thumbnails.as_ref().unwrap();

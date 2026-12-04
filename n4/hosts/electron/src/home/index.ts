@@ -1,3 +1,4 @@
+import { unwrapRenderFailure } from '@n4/host-kit/viewer';
 import { createIcons, Folder, FolderOpen, Plus } from 'lucide';
 import { coverTicksPerSecond, type HomeBridge, type RecentProject, type CoverPicture } from './types.ts';
 
@@ -34,8 +35,13 @@ let loadingPosters = false;
 let hover: { card: Card; animation: number } | undefined;
 
 function openPreview(card: Card) {
-  card.ready ??= bridge.openPreview(card.id).catch(() => 0);
+  card.ready ??= bridge.openPreview(card.id).then(value => unwrapRenderFailure<number>(value));
   return card.ready;
+}
+
+function coverNotice(card: Card, message: string, state: 'failed' | 'recovered') {
+  card.canvas.parentElement!.dataset.coverState = state;
+  card.canvas.parentElement!.title = message;
 }
 
 function pixels(picture: CoverPicture) {
@@ -63,12 +69,13 @@ function loadPoster(card: Card) {
   card.posterRequest ??= (async () => {
     try {
       if (!await openPreview(card)) return;
-      const picture = await bridge.previewFrame(card.id, 0);
+      const picture = unwrapRenderFailure<CoverPicture | null>(await bridge.previewFrame(card.id, 0));
       if (!picture) return;
+      if (picture.diagnostics?.length) coverNotice(card, picture.diagnostics[0].message, 'recovered');
       card.poster = pixels(picture);
       if (hover?.card !== card || card.canvas.hidden) draw(card, card.poster, 0);
-    } catch {
-      // A cover is optional. Leave its project button available.
+    } catch (cause) {
+      coverNotice(card, errorMessage(cause), 'failed');
     }
   })();
   return card.posterRequest;
@@ -103,7 +110,7 @@ async function startHover(card: Card) {
   const current = { card, animation: 0 };
   hover = current;
   const poster = loadPoster(card);
-  const frames = await openPreview(card);
+  const frames = await openPreview(card).catch(() => 0);
   await poster;
   if (hover !== current) return;
   if (frames <= 1) {
@@ -119,10 +126,16 @@ async function startHover(card: Card) {
     if (tick > lastTick) {
       lastTick = tick;
       try {
-        const picture = await bridge.previewFrame(card.id, tick);
-        if (picture && hover === current) draw(card, pixels(picture), tick);
-      } catch {
-        if (hover === current) stopHover();
+        const picture = unwrapRenderFailure<CoverPicture | null>(await bridge.previewFrame(card.id, tick));
+        if (picture && hover === current) {
+          if (picture.diagnostics?.length) coverNotice(card, picture.diagnostics[0].message, 'recovered');
+          draw(card, pixels(picture), tick);
+        }
+      } catch (cause) {
+        if (hover === current) {
+          coverNotice(card, errorMessage(cause), 'failed');
+          stopHover();
+        }
         return;
       }
     }

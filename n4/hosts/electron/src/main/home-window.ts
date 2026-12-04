@@ -1,3 +1,4 @@
+import { renderFailureReply } from '@n4/host-kit/client';
 import { BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
@@ -88,13 +89,13 @@ export async function openHome(
   }));
   contents.ipc.handle('n4.home.preview.open', (event, id: string) => {
     checkOrigin(event);
-    return previews.open(id, recentPath(id));
+    return renderFailureReply(() => previews.open(id, recentPath(id)));
   });
   contents.ipc.handle('n4.home.preview.frame', (event, id: unknown, tick: unknown) => {
     checkOrigin(event);
     if (typeof id !== 'string' || typeof tick !== 'number' || !Number.isSafeInteger(tick) ||
         tick < 0 || tick > 0xffffffff) throw new Error('Invalid cover frame request');
-    return previews.frame(id, tick);
+    return renderFailureReply(() => previews.frame(id, tick));
   });
   contents.ipc.handle('n4.home.preview.cancel', (event, id: unknown) => {
     checkOrigin(event);

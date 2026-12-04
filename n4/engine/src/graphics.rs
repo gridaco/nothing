@@ -1052,6 +1052,32 @@ pub(crate) struct PaintCache {
     shaders: HashMap<PathBuf, String>,
 }
 
+impl PaintCache {
+    pub(crate) fn clear_device_resources(&mut self) {
+        self.progressive = None;
+        self.mesh_buffers.clear();
+        self.live_surfaces.clear();
+        self.textures.clear();
+        self.samples.clear();
+        self.sample_bytes = 0;
+    }
+
+    pub(crate) fn pinned_copy(&self) -> Self {
+        Self {
+            meshes: self.meshes.clone(),
+            pinned_images: self.pinned_images.clone(),
+            animations: self.animations.clone(),
+            rasters: self.rasters.clone(),
+            faces: self.faces.clone(),
+            text: self.text.clone(),
+            layouts: self.layouts.clone(),
+            shaders: self.shaders.clone(),
+            finals: self.finals.pinned_copy(),
+            ..Self::default()
+        }
+    }
+}
+
 /// CPU artwork held by a render snapshot. Contour measures and textures belong to each worker.
 pub(crate) struct SnapshotArtwork {
     meshes: HashMap<(PathBuf, String), Arc<nothing_spatial::Mesh>>,

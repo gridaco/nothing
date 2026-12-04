@@ -22,4 +22,11 @@ target/debug/n4 patch-detail examples/route-card --detail route.nothing \
 
 Use the returned source or the [Python SDK](../python/README.md) to publish a file. The scene source carries the exact frame and second key addresses. `inspect --placement` reports the selected occurrence and its shared definition.
 
+`render`, `thumbnail`, and `export` use best-effort rendering. Successful
+results can include structured diagnostics, and the CLI prints a summary to
+stderr. Use `--strict` to fail if the requested sample needs a substituted
+painter, a substitute for a missing font family, or a missing-glyph mark.
+Use `fonts` to inspect missing families across a project before rendering.
+[Render policy](../spec/render-requests.md#render-policy-and-diagnostics)
+
 The [command definitions](src/main.rs) live here. The [engine manifest](../engine/Cargo.toml) declares the binary and its features. The authoring references cover the project folder and timeline syntax. The editor control API defines the newline-delimited requests and replies. [Project guide](../format/spec/project-format.md) · [Timeline specification](../../timeline/spec/README.md) · [Editor control API](../spec/editor-session.md#control-api) · [CLI editor tests](../engine/tests/ncf_cutover.rs)

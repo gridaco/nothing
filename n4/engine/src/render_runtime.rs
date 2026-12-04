@@ -1,5 +1,7 @@
 //! Bounded, asynchronous picture requests over immutable render snapshots.
-use crate::{Engine, Frame, FrameRate, Project, render_snapshot::SourceSnapshot};
+use crate::{
+    Engine, Frame, FrameRate, Project, render_policy::RenderPolicy, render_snapshot::SourceSnapshot,
+};
 use anyhow::{Result, anyhow, ensure};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -7,7 +9,7 @@ use std::{
     path::Path,
     sync::{
         Arc, Condvar, Mutex,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread::{self, JoinHandle},
 };
@@ -23,7 +25,8 @@ pub enum RenderBackend {
 }
 
 /// How the Skia artwork painter produces pixels for the GPU compositor.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, serde::Deserialize, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum RenderPainter {
     /// Use the build's default, including its `N4_SKIA_GPU=0` override.
     #[default]
@@ -164,6 +167,7 @@ type PictureJob = Box<dyn FnOnce(&mut Prepared) -> Result<(Frame, String)> + Sen
 struct Job {
     id: RequestId,
     picture: PictureJob,
+    cancelled: Arc<AtomicBool>,
 }
 
 struct RequestState {
@@ -172,10 +176,14 @@ struct RequestState {
     running: bool,
     delivered: bool,
     completion: Option<RenderCompletion>,
+    cancelled: Arc<AtomicBool>,
 }
 
 impl RequestState {
     fn complete(&mut self, request: RequestId, outcome: RenderOutcome, adapter: Option<String>) {
+        if matches!(outcome, RenderOutcome::Cancelled) {
+            self.cancelled.store(true, Ordering::Release);
+        }
         self.completion = Some(RenderCompletion {
             request,
             snapshot: self.snapshot,
@@ -205,6 +213,7 @@ struct Shared {
     capacity: usize,
     backend: RenderBackend,
     painter: RenderPainter,
+    policy: RenderPolicy,
 }
 
 fn next_id() -> u64 {
@@ -226,7 +235,15 @@ impl RenderInstance {
         painter: RenderPainter,
         capacity: usize,
     ) -> Result<Self> {
-        let painter = painter.resolve();
+        Self::new_with_policy(backend, painter, capacity, RenderPolicy::default())
+    }
+
+    pub fn new_with_policy(
+        backend: RenderBackend,
+        painter: RenderPainter,
+        capacity: usize,
+        policy: RenderPolicy,
+    ) -> Result<Self> {
         ensure!(
             painter != RenderPainter::Gpu || cfg!(feature = "skia-gpu"),
             "GPU artwork painting is unavailable in this build"
@@ -242,6 +259,7 @@ impl RenderInstance {
             capacity,
             backend,
             painter,
+            policy,
         });
         let worker = {
             let shared = Arc::clone(&shared);
@@ -328,7 +346,9 @@ impl RenderSession {
         prepare: impl FnOnce() -> Result<SourceSnapshot>,
     ) -> Result<RenderSnapshot> {
         self.ensure_open()?;
-        let source = Arc::new(prepare()?);
+        let source = Arc::new(prepare().map_err(|error| {
+            crate::render_policy::into_failure(error, "render_source_open_failed", "capture")
+        })?);
         self.ensure_open()?;
         Ok(RenderSnapshot {
             id: SnapshotId {
@@ -545,6 +565,7 @@ impl Shared {
         let source = Arc::clone(&snapshot.source);
         let backend = self.backend;
         let painter = self.painter;
+        let policy = self.policy;
         let id = snapshot.id;
         self.admit(
             id,
@@ -560,7 +581,7 @@ impl Shared {
                     if prepared.len() == PREPARED_LIMIT {
                         prepared.pop_back();
                     }
-                    let mut evaluator = source.prepare(backend, painter)?;
+                    let mut evaluator = source.prepare_with_policy(backend, painter, policy)?;
                     evaluator.revision = id.revision;
                     (id, evaluator)
                 };
@@ -593,6 +614,7 @@ impl Shared {
         if let Some(stream) = stream {
             state.cancel_where(|request| request.stream == Some(stream));
         }
+        let cancelled = Arc::new(AtomicBool::new(false));
         state.requests.insert(
             id,
             RequestState {
@@ -601,9 +623,14 @@ impl Shared {
                 running: false,
                 delivered: false,
                 completion: None,
+                cancelled: Arc::clone(&cancelled),
             },
         );
-        let job = Job { id, picture };
+        let job = Job {
+            id,
+            picture,
+            cancelled,
+        };
         if stream.is_some() {
             state.interactive.push_back(job);
         } else {
@@ -616,6 +643,28 @@ impl Shared {
             taken: false,
         })
     }
+}
+
+thread_local! {
+    static RUNNING_CANCELLED: std::cell::RefCell<Option<Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
+}
+
+pub(crate) fn retry_cancelled() -> bool {
+    RUNNING_CANCELLED.with_borrow(|flag| {
+        flag.as_ref()
+            .is_some_and(|flag| flag.load(Ordering::Acquire))
+    })
+}
+
+pub(crate) fn with_retry_cancelled<T>(cancelled: Arc<AtomicBool>, work: impl FnOnce() -> T) -> T {
+    struct Restore(Option<Arc<AtomicBool>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            RUNNING_CANCELLED.set(self.0.take());
+        }
+    }
+    let _restore = Restore(RUNNING_CANCELLED.replace(Some(cancelled)));
+    work()
 }
 
 fn run_worker(shared: &Shared) {
@@ -646,11 +695,15 @@ fn run_worker(shared: &Shared) {
             }
         };
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            (job.picture)(&mut prepared)
+            with_retry_cancelled(job.cancelled, || (job.picture)(&mut prepared))
         }))
         .unwrap_or_else(|_| {
             prepared.clear();
-            Err(anyhow!("render evaluator panicked"))
+            Err(crate::render_policy::into_failure(
+                anyhow!("render evaluator panicked"),
+                "render_panicked",
+                "render",
+            ))
         });
         let mut state = shared.state.lock().unwrap();
         let request = state.requests.get_mut(&job.id).unwrap();

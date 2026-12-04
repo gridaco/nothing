@@ -1,5 +1,6 @@
 //! Interactive frame transport. Seeking, pausing and resuming share one engine and media cache.
 use crate::export::{ExportReport, write_mp4_with_progress};
+use crate::render_policy::RenderPolicy;
 use crate::{
     Engine, Frame, Project, RevisionChange,
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
@@ -23,6 +24,7 @@ const LOOKAHEAD: usize = 2;
 
 struct State<T> {
     generation: u64,
+    retry_cancelled: Arc<AtomicBool>,
     range: Range<u32>,
     target: RasterTarget,
     ready: VecDeque<Result<T>>,
@@ -59,6 +61,7 @@ impl<T> Queue<T> {
         Self {
             state: Mutex::new(State {
                 generation: 0,
+                retry_cancelled: Arc::default(),
                 range: 0..0,
                 target,
                 ready: VecDeque::with_capacity(LOOKAHEAD),
@@ -79,7 +82,7 @@ impl<T> Queue<T> {
 
     fn replace(&self, range: Range<u32>, trace_landing: bool, target: RasterTarget) {
         let mut state = self.state.lock().unwrap();
-        state.generation += 1;
+        state.advance_generation();
         state.range = range;
         state.target = target;
         state.ready.clear();
@@ -140,8 +143,9 @@ impl<T> Queue<T> {
             }
             #[cfg(feature = "host-audio")]
             if let Some(work) = state.artwork.take() {
+                let cancelled = Arc::clone(&state.retry_cancelled);
                 drop(state);
-                artwork(engine, work);
+                crate::render_runtime::with_retry_cancelled(cancelled, || artwork(engine, work));
                 continue;
             }
             // Parked on a Draft with nothing else to do: trace its Final and present it after.
@@ -151,17 +155,20 @@ impl<T> Queue<T> {
             {
                 let generation = state.generation;
                 let target = state.target;
+                let cancelled = Arc::clone(&state.retry_cancelled);
                 state.finishing = true;
                 // Under the lock, so a request to stop an earlier trace cannot land on this one
                 // and one meant for this one cannot be withdrawn.
                 self.interrupt(false);
                 drop(state);
-                let result = finish(engine, frame, target, &mut |preview| {
-                    let mut state = self.state.lock().unwrap();
-                    if state.generation == generation && !state.shutdown && state.no_artwork() {
-                        // A slow viewer only needs the latest sample for this seek.
-                        state.preview = Some(preview);
-                    }
+                let result = crate::render_runtime::with_retry_cancelled(cancelled, || {
+                    finish(engine, frame, target, &mut |preview| {
+                        let mut state = self.state.lock().unwrap();
+                        if state.generation == generation && !state.shutdown && state.no_artwork() {
+                            // A slow viewer only needs the latest sample for this seek.
+                            state.preview = Some(preview);
+                        }
+                    })
                 });
                 let mut state = self.state.lock().unwrap();
                 state.finishing = false;
@@ -187,9 +194,12 @@ impl<T> Queue<T> {
             let generation = state.generation;
             let target = state.target;
             let frame = state.range.next().expect("nonempty render range");
+            let cancelled = Arc::clone(&state.retry_cancelled);
             drop(state);
             // Decoding, GPU submission, and readback never hold the command mailbox.
-            let result = render(engine, frame, target);
+            let result = crate::render_runtime::with_retry_cancelled(cancelled, || {
+                render(engine, frame, target)
+            });
             let mut state = self.state.lock().unwrap();
             if state.generation == generation && !state.shutdown {
                 if result.is_err() {
@@ -209,6 +219,7 @@ impl<T> Queue<T> {
     fn stop(&self) {
         let mut state = self.state.lock().unwrap();
         state.shutdown = true;
+        state.retry_cancelled.store(true, Ordering::Release);
         if state.finishing {
             self.interrupt(true);
         }
@@ -225,6 +236,12 @@ impl<T> Queue<T> {
 }
 
 impl<T> State<T> {
+    fn advance_generation(&mut self) {
+        self.generation += 1;
+        self.retry_cancelled.store(true, Ordering::Release);
+        self.retry_cancelled = Arc::default();
+    }
+
     #[cfg(feature = "host-audio")]
     fn no_artwork(&self) -> bool {
         self.artwork.is_none()
@@ -239,21 +256,22 @@ impl<T> State<T> {
 #[derive(Default)]
 struct ExportProgress {
     rendered: AtomicU32,
-    cancelled: AtomicBool,
+    cancelled: Arc<AtomicBool>,
     /// Reaches a Final the export is tracing, which can take seconds a frame.
-    interrupt: Option<Interrupt>,
+    interrupt: Mutex<Option<Interrupt>>,
 }
 
 impl ExportProgress {
     fn cancel(&self) {
-        self.cancelled.store(true, Ordering::Relaxed);
-        if let Some(interrupt) = &self.interrupt {
+        self.cancelled.store(true, Ordering::Release);
+        if let Some(interrupt) = &*self.interrupt.lock().unwrap() {
             interrupt(true);
         }
     }
 }
 
 struct ExportWork {
+    policy: RenderPolicy,
     path: PathBuf,
     audio: Option<PathBuf>,
     progress: Arc<ExportProgress>,
@@ -262,16 +280,24 @@ struct ExportWork {
 
 impl ExportWork {
     fn run(&self, engine: &mut Engine) -> Result<ExportReport> {
-        // Withdraw a stop left by an earlier trace. One meant for this export sets
-        // `cancelled` first, so it is seen here or reaches the trace.
-        if let Some(interrupt) = &self.progress.interrupt {
-            interrupt(false);
-        }
+        crate::render_runtime::with_retry_cancelled(Arc::clone(&self.progress.cancelled), || {
+            self.render(engine)
+        })
+    }
+
+    fn render(&self, engine: &mut Engine) -> Result<ExportReport> {
         ensure!(
             !self.progress.cancelled.load(Ordering::Relaxed),
             "export cancelled"
         );
-        write_mp4_with_progress(engine, &self.path, self.audio.as_deref(), |n| {
+        let mut engine = engine.fork_with_policy(self.policy)?;
+        let cancel = engine.final_cancel();
+        *self.progress.interrupt.lock().unwrap() = Some(Arc::new(move |stop| {
+            if stop {
+                cancel.cancel()
+            }
+        }));
+        write_mp4_with_progress(&mut engine, &self.path, self.audio.as_deref(), |n| {
             self.progress.rendered.store(n, Ordering::Relaxed);
             ensure!(
                 !self.progress.cancelled.load(Ordering::Relaxed),
@@ -282,7 +308,7 @@ impl ExportWork {
     }
 }
 
-/// One export on the transport's accepted render engine.
+/// One delivery job using the transport's accepted inputs.
 pub struct ExportJob {
     progress: Arc<ExportProgress>,
     result: mpsc::Receiver<Result<ExportReport>>,
@@ -350,6 +376,22 @@ impl Transport {
         raster_assets: Option<Arc<PreparedRasterAssets>>,
         text_layouts: Option<Arc<PreparedTextLayouts>>,
     ) -> Result<Self> {
+        Self::open_with_artwork_policy(
+            project,
+            revision,
+            raster_assets,
+            text_layouts,
+            RenderPolicy::BestEffort,
+        )
+    }
+
+    pub(crate) fn open_with_artwork_policy(
+        project: Project,
+        revision: u64,
+        raster_assets: Option<Arc<PreparedRasterAssets>>,
+        text_layouts: Option<Arc<PreparedTextLayouts>>,
+        policy: RenderPolicy,
+    ) -> Result<Self> {
         let duration = project.duration()?;
         let shot_ends = project
             .shots
@@ -368,10 +410,11 @@ impl Transport {
         let thread = thread::Builder::new()
             .name("n4-transport".into())
             .spawn(move || {
-                let mut engine = match Engine::new_with_artwork(
+                let mut engine = match Engine::new_with_artwork_policy(
                     project,
                     raster_assets.as_deref(),
                     text_layouts.as_deref(),
+                    policy,
                 )
                 .and_then(|mut engine| {
                     engine.prepare_session_artwork()?;
@@ -384,6 +427,7 @@ impl Transport {
                     }
                 };
                 engine.revision = revision;
+                worker_cache.select(&engine);
                 // Finished path-traced pictures outlive this revision and this process.
                 let traces = Engine::path_trace_unavailable().is_none()
                     && engine.persist_finals_in_user_cache().is_ok();
@@ -509,6 +553,15 @@ impl Transport {
     /// Schedule delivery after any picture already in flight. The caller owns
     /// the prepared PCM spool for the lifetime of the job.
     pub fn export_mp4(&self, path: PathBuf, audio: Option<PathBuf>) -> Result<ExportJob> {
+        self.export_mp4_with_policy(path, audio, RenderPolicy::BestEffort)
+    }
+
+    pub fn export_mp4_with_policy(
+        &self,
+        path: PathBuf,
+        audio: Option<PathBuf>,
+        policy: RenderPolicy,
+    ) -> Result<ExportJob> {
         ensure!(
             self.thread
                 .as_ref()
@@ -521,7 +574,7 @@ impl Transport {
             "export already in progress"
         );
         ensure!(state.no_artwork(), "artwork edit already queued");
-        state.generation += 1;
+        state.advance_generation();
         state.range = 0..0;
         state.ready.clear();
         state.preview = None;
@@ -533,11 +586,12 @@ impl Transport {
         let (result, receive) = mpsc::sync_channel(1);
         let progress = Arc::new(ExportProgress {
             rendered: AtomicU32::new(0),
-            cancelled: AtomicBool::new(false),
-            interrupt: self.queue.interrupt.lock().unwrap().clone(),
+            cancelled: Arc::default(),
+            interrupt: Mutex::new(None),
         });
         state.export_progress = Some(Arc::clone(&progress));
         state.export = Some(ExportWork {
+            policy,
             path,
             audio,
             progress: Arc::clone(&progress),

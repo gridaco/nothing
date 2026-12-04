@@ -448,6 +448,8 @@ pub enum EditorCommand {
 pub struct EditorError {
     pub code: &'static str,
     pub message: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub diagnostics: Vec<crate::render_policy::RenderDiagnostic>,
 }
 
 impl EditorError {
@@ -455,11 +457,14 @@ impl EditorError {
         Self {
             code,
             message: message.into(),
+            diagnostics: Vec::new(),
         }
     }
 
     fn operation(error: anyhow::Error) -> Self {
-        Self::new("operationFailed", format!("{error:#}"))
+        let mut result = Self::new("operationFailed", format!("{error:#}"));
+        result.diagnostics = crate::render_policy::diagnostics(&error);
+        result
     }
 }
 
@@ -915,6 +920,16 @@ impl EditorSession {
     #[doc(hidden)]
     pub fn open_unpresented(path: &Path, saving: Saving) -> anyhow::Result<Self> {
         Self::open_with_presentation(path, saving, Viewer::open_unpresented)
+    }
+
+    pub fn open_unpresented_with_policy(
+        path: &Path,
+        saving: Saving,
+        policy: crate::render_policy::RenderPolicy,
+    ) -> anyhow::Result<Self> {
+        Self::open_with_presentation(path, saving, |path, revision| {
+            Viewer::open_unpresented_with_policy(path, revision, policy)
+        })
     }
 
     fn open_with_presentation(

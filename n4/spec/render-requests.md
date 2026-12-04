@@ -38,6 +38,38 @@ after editing a nested USD layer or reference.
 A caller can retain the returned RGBA bytes after taking a completion and
 across later requests. [Live reload](host-protocol.md#live-project-reload)
 
+## Render policy and diagnostics
+
+Best effort is the default. Engine preparation and picture evaluation use
+the same recovery policy for direct and scheduled callers. A recognized GPU
+artwork failure under automatic painter selection can retry the same sample
+with CPU artwork. The compositor still uses Metal on macOS. A recognized
+recoverable device loss can retry on a fresh device with the same selection.
+An explicit painter selection is honored. There is at most one recovery
+attempt per picture, including preparation, and it uses the same accepted
+inputs, sample, dimensions, and fidelity. Cancellation takes precedence over
+retry when the request is no longer wanted.
+
+A successful picture carries its actual painter, fidelity, and any sampled
+diagnostics. A diagnostic has a stable code and phase, a message, an
+optional source location, and the recovery when applicable. Cached artwork
+and pictures retain applicable diagnostics. Admission refusals and
+cancellations keep their existing semantics. Failures expose a diagnostic
+with the operation that failed. An unknown evaluator fault, unavailable
+pinned input, or unsupported authored feature fails the requested sample.
+
+Strict mode requires the initially selected painter and refuses a sampled
+missing-family substitution or missing-glyph mark. It permits ordinary
+font coverage fallback and matching a weight within a family. It permits
+rebuilding the device with the same rendering selection. Strictness belongs
+to the requested operation and does not change document validity. The
+whole-document font report remains available for preflight. A request that
+permits Draft can receive a labeled Draft in either mode. A required Final
+that cannot be completed fails in either mode. Device recovery covers picture
+composition and its readback. Failure while extracting live material textures
+for path tracing is a Final error.
+[Recovery contract](../wg/rfcs/0014-render-requests.md#recovery-and-strict-rendering) · [Native diagnostic transport](host-protocol.md#render-diagnostics)
+
 ## Output resolution and current support
 
 `RenderSize::Fit([width, height])` expresses bounds in output pixels. It can
@@ -107,6 +139,14 @@ The CLI `n4 render` submits exact samples and writes its PNGs and receipt
 in the requested order, including repeated frame numbers. The output directory
 is published after every frame succeeds. The optional `--final` mode follows
 the Cycles Final evaluator. [CLI](../cli/README.md) · [Path-traced Final](../wg/rfcs/0009-path-traced-final.md)
+
+The CLI `render`, `thumbnail`, and `export` commands accept `--strict`.
+Warnings go to stderr and successful receipts carry structured diagnostics.
+PNG batches and MP4 jobs publish atomically with one effective painter. If a
+painter switch occurs after frames were staged, the job discards staging and
+restarts once with the same accepted inputs. Movie delivery requires Final
+for path-traced scenes. The Electron export dialog can select strict rendering
+for that job independently of the viewer.
 
 The native sidecar uses a latest-only stream for timeline hover cache misses.
 Ordinary parked seeks, sequential playback, tentative canvas edits and movie

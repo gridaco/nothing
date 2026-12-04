@@ -13,6 +13,7 @@ struct Entry {
     local_frame: u32,
     sample: SampleTime,
     view: wgpu::TextureView,
+    diagnostics: Vec<crate::RenderDiagnostic>,
     bytes: usize,
 }
 
@@ -28,6 +29,9 @@ impl LiveSurfaceCache {
         })?;
         let entry = self.entries.remove(index)?;
         let view = entry.view.clone();
+        for diagnostic in &entry.diagnostics {
+            crate::render_policy::record(diagnostic.clone());
+        }
         self.entries.push_back(entry);
         Some(view)
     }
@@ -38,6 +42,7 @@ impl LiveSurfaceCache {
         frame: u32,
         time: SampleTime,
         view: wgpu::TextureView,
+        diagnostics: Vec<crate::RenderDiagnostic>,
     ) {
         // N4's live output is single-sampled RGBA8, with one mip and array layer.
         let texture = view.texture();
@@ -66,6 +71,7 @@ impl LiveSurfaceCache {
             local_frame: frame,
             sample: time,
             view,
+            diagnostics,
             bytes,
         });
         self.bytes += bytes;
@@ -153,11 +159,19 @@ mod tests {
         let time = |f| SampleTime::at(f, None, 0);
         let mut cache = LiveSurfaceCache::default();
         let s = surface(1);
-        for f in 0..64 {
-            cache.insert(&s, f, time(f), view(1));
+        let diagnostic = crate::RenderDiagnostic::new(
+            "missing_font_family",
+            "render",
+            "live artwork used a font substitute",
+        );
+        cache.insert(&s, 0, time(0), view(1), vec![diagnostic.clone()]);
+        for f in 1..64 {
+            cache.insert(&s, f, time(f), view(1), vec![]);
         }
-        let active = cache.get(&s, 0, time(0)).unwrap();
-        cache.insert(&s, 64, time(64), view(1));
+        let (active, diagnostics) = crate::render_policy::capture(|| cache.get(&s, 0, time(0)));
+        assert_eq!(diagnostics, vec![diagnostic]);
+        let active = active.unwrap();
+        cache.insert(&s, 64, time(64), view(1), vec![]);
         assert!(
             cache.get(&s, 1, time(1)).is_none(),
             "least recently used entry was evicted"
@@ -170,14 +184,14 @@ mod tests {
         assert_eq!(cache.entries.len(), 64);
         let large = surface(1024);
         for f in 0..9 {
-            cache.insert(&large, f, time(f), view(1024));
+            cache.insert(&large, f, time(f), view(1024), vec![]);
         }
         assert_eq!(cache.bytes, 32 << 20);
         assert_eq!(cache.entries.len(), 8);
         assert!(cache.get(&large, 0, time(0)).is_none());
         assert!(cache.get(&s, 0, time(0)).is_none());
         let huge = surface(3072);
-        cache.insert(&huge, 0, time(0), view(3072));
+        cache.insert(&huge, 0, time(0), view(3072), vec![]);
         assert!(cache.get(&huge, 0, time(0)).is_none());
         cache.retain(|item| item != &large);
         assert_eq!((cache.entries.len(), cache.bytes), (0, 0));

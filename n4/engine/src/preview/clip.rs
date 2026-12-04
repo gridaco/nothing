@@ -29,6 +29,7 @@ impl ClipThumbnails {
         placements: &[Placement],
         raster_assets: Arc<crate::graphics::PreparedRasterAssets>,
         text_layouts: Option<Arc<crate::graphics::PreparedTextLayouts>>,
+        policy: crate::render_policy::RenderPolicy,
     ) -> Result<Self> {
         let [width, height] = project.size;
         let longest = width.max(height);
@@ -52,21 +53,24 @@ impl ClipThumbnails {
                         .next()
                         .is_none()
                 {
-                    return media.read(
-                        &raster_assets.animations,
-                        source,
-                        size,
-                        project.fps,
-                        shot.source_in + local,
-                    );
+                    return media
+                        .read(
+                            &raster_assets.animations,
+                            source,
+                            size,
+                            project.fps,
+                            shot.source_in + local,
+                        )
+                        .map_err(|error| super::thumbnail_decode_failure(error, source));
                 }
                 let engine = match &mut compositor {
                     Some(engine) => engine,
                     None => {
-                        let mut engine = Engine::new_with_artwork(
+                        let mut engine = Engine::new_with_artwork_policy(
                             project.clone(),
                             Some(&raster_assets),
                             text_layouts.as_deref(),
+                            policy,
                         )?;
                         engine.prepare_session_artwork()?;
                         compositor.insert(engine)
@@ -78,6 +82,8 @@ impl ClipThumbnails {
                 let picture = engine.render_view_at(frame, Some(&view), None, None, target)?;
                 Ok(Thumbnail {
                     size: picture.size,
+                    render: Some(picture.render),
+                    diagnostics: picture.diagnostics,
                     rgba: picture.rgba,
                     source: None,
                     source_frame,
@@ -252,6 +258,8 @@ impl MediaThumbnails {
         Ok(Thumbnail {
             size: [width, height],
             rgba: decoded.rgba,
+            render: None,
+            diagnostics: Vec::new(),
             source: Some(path.to_owned()),
             source_frame: ordinal,
             proxy: None,
@@ -327,6 +335,7 @@ mod tests {
             &inspection.placements,
             Arc::default(),
             None,
+            crate::render_policy::RenderPolicy::BestEffort,
         )?;
         let sample = |path: &str| -> Result<Thumbnail> {
             let occurrence = inspection.placement(path).context("missing test clip")?;

@@ -1,11 +1,12 @@
 //! Sample explicit standalone scenes with a shared native renderer.
-use super::{reject, reply};
+use super::{include_render, policy_name, reject, render_failure, reply};
 use anyhow::{Context, Result, ensure};
 use n4_engine::{
     FrameRate,
+    render_policy::RenderPolicy,
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderRequest, RenderSession, RenderSnapshot,
-        RenderSource, SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderRequest, RenderSession,
+        RenderSnapshot, RenderSource, SampleTime,
     },
 };
 use serde::Deserialize;
@@ -56,17 +57,25 @@ struct Service {
     pending: HashMap<u64, (u32, RenderRequest)>,
     scenes: HashMap<u64, Scene>,
     renderer: RenderInstance,
+    policy: RenderPolicy,
     pixels: SyncSender<Arc<Vec<u8>>>,
 }
 
 pub(super) fn run(
     pixels: SyncSender<Arc<Vec<u8>>>,
     input: Receiver<io::Result<String>>,
+    policy: RenderPolicy,
 ) -> Result<()> {
     let mut service = Service {
         pending: HashMap::new(),
         scenes: HashMap::new(),
-        renderer: RenderInstance::new(RenderBackend::Auto, 8)?,
+        renderer: RenderInstance::new_with_policy(
+            RenderBackend::Auto,
+            RenderPainter::Auto,
+            8,
+            policy,
+        )?,
+        policy,
         pixels,
     };
     loop {
@@ -104,7 +113,9 @@ pub(super) fn run(
 impl Service {
     fn command(&mut self, Request { id, command }: Request) -> Result<()> {
         match command {
-            Command::Open { scene } => self.open(id, &scene),
+            Command::Open { scene } => self
+                .open(id, &scene)
+                .map_err(|error| render_failure(error, "source_open_failed", "capture")),
             Command::Render {
                 handle,
                 frame,
@@ -158,7 +169,7 @@ impl Service {
         self.scenes.insert(handle, Scene { session, snapshot });
         reply(
             handle,
-            json!({"handle":handle,"fps":[numerator,denominator],"frames":frames}),
+            json!({"handle":handle,"fps":[numerator,denominator],"frames":frames,"renderPolicy":policy_name(self.policy)}),
         )
     }
 
@@ -178,10 +189,10 @@ impl Service {
                     self.pixels
                         .send(picture.rgba)
                         .context("binary channel closed")?;
-                    reply(
-                        id,
-                        json!({"frame":frame,"width":width,"height":height,"bytes":bytes}),
-                    )?;
+                    let mut fields =
+                        json!({"frame":frame,"width":width,"height":height,"bytes":bytes});
+                    include_render(&mut fields, Some(picture.render), &picture.diagnostics);
+                    reply(id, fields)?;
                 }
                 RenderOutcome::Cancelled => reply(id, json!({"cancelled":true}))?,
                 RenderOutcome::Failed(error) => reject(id, error)?,

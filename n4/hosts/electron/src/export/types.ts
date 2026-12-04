@@ -1,4 +1,4 @@
-import type { ExportStatus } from '@n4/host-kit/types';
+import type { ExportStatus, RenderPolicy } from '@n4/host-kit/types';
 
 export interface ExportProject {
   name: string;
@@ -10,7 +10,7 @@ export interface ExportProject {
 
 export interface ExportDialogBridge {
   inspect(): Promise<ExportProject>;
-  startExport(revision: number): Promise<ExportStatus | null>;
+  startExport(revision: number, renderPolicy: RenderPolicy): Promise<ExportStatus | null>;
   exportStatus(): Promise<ExportStatus>;
   cancelExport(): Promise<ExportStatus>;
   requestClose(): Promise<void>;

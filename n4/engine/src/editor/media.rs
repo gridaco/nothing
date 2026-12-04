@@ -742,7 +742,11 @@ impl EditorSession {
                     self.media_preview = Some(MediaPreview {
                         source: source.to_owned(),
                         working,
-                        engine: crate::Engine::new(project).map_err(failed)?,
+                        engine: crate::Engine::new_with_policy(
+                            project,
+                            self.viewer.snapshot.render_policy,
+                        )
+                        .map_err(failed)?,
                         frames,
                     });
                 }
@@ -766,6 +770,8 @@ impl EditorSession {
         Ok(Some(MediaPicture {
             size,
             rgba,
+            render: picture.render,
+            diagnostics: picture.diagnostics,
             frame,
             frames: preview.frames,
         }))
@@ -827,6 +833,8 @@ const PICTURE_WIDTH: u32 = 1024;
 
 /// A picture of a media item, in RGBA rows.
 pub struct MediaPicture {
+    pub render: crate::render_policy::RenderMetadata,
+    pub diagnostics: Vec<crate::render_policy::RenderDiagnostic>,
     pub size: [u32; 2],
     pub rgba: Vec<u8>,
     /// The frame shown, held to the item's last.

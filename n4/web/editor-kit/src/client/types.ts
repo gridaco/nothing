@@ -37,7 +37,32 @@ export interface PictureTargetRequest {
   pictureTargetGeneration: number;
 }
 
-export interface Picture {
+export type RenderPolicy = 'bestEffort' | 'strict';
+
+export interface RenderDiagnostic {
+  code: string;
+  phase: string;
+  message: string;
+  source?: { file: string; line?: number; column?: number; element?: string };
+  recovery?: string;
+}
+
+export interface RenderMetadata {
+  painter?: string;
+  fidelity: string;
+}
+
+export interface RenderResult {
+  diagnostics?: RenderDiagnostic[];
+  render?: RenderMetadata;
+}
+
+export interface RenderDiagnosticRange {
+  diagnostic: RenderDiagnostic;
+  ranges: [number, number][];
+}
+
+export interface Picture extends RenderResult {
   frame: number;
   generation: number;
   revision: number;
@@ -590,7 +615,7 @@ export type EditorResult<C extends EditorCommand> = ResultForEditorOp<C['op']>;
 
 export type EditorReply<C extends EditorCommand = EditorCommand> =
   | { result: EditorResult<C>; transition?: ReopenedDocument; metadata?: MetadataDocument }
-  | { error: { code: string; message: string } };
+  | { error: { code: string; message: string; diagnostics?: RenderDiagnostic[] } };
 
 /**
  * Where a host shows the picture on its own surface, in the pixels of that
@@ -620,7 +645,7 @@ export interface HudTransform {
 export interface HudSample { hudVersion: number; transform?: HudTransform; tile: HudTile | null }
 
 /** A picture of one item of the media list at one of its frames. */
-export interface MediaPicture {
+export interface MediaPicture extends RenderResult {
   /** The frame shown, held to the item's last. */
   frame: number;
   frames: number;
@@ -636,13 +661,15 @@ export interface ExportReport {
   audio_sample_frames: number;
   audio_sample_rate: number;
   rgba_sha256: string;
+  diagnostics?: RenderDiagnosticRange[];
+  painter?: string;
 }
 
 export type ExportStatus =
   | { state: 'idle' | 'cancelled' }
   | { state: 'running' | 'cancelling'; rendered: number; frames: number }
   | { state: 'completed'; path: string; report: ExportReport }
-  | { state: 'failed'; error: string };
+  | { state: 'failed'; error: string; diagnostics?: RenderDiagnosticRange[] };
 
 /** Operations available to a renderer for the project granted by its parent window. */
 export interface ViewerBridge {

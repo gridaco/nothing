@@ -121,6 +121,18 @@ pub(crate) struct FinalStore {
 }
 
 impl FinalStore {
+    pub(crate) fn pinned_copy(&self) -> Self {
+        Self {
+            pictures: self.pictures.clone(),
+            order: self.order.clone(),
+            bytes: self.bytes,
+            pending: Vec::new(),
+            directory: self.directory.clone(),
+            budget: self.budget,
+            stored: self.stored,
+        }
+    }
+
     /// Keep finished pictures on disk as well, so they survive the process and a new revision.
     /// With a budget, the pictures used longest ago are deleted once the directory outgrows it.
     pub(crate) fn persist_in(&mut self, directory: PathBuf, budget: Option<u64>) -> Result<()> {
@@ -340,7 +352,7 @@ mod tests {
         // changes only with FORMAT or TRACER, which is when stored pictures must stop matching.
         let mut a = StableHasher::new();
         a.write(b"scene");
-        assert_eq!(a.finish(), 0x5f674d8c04bf9be6);
+        assert_eq!(a.finish(), 0xc5297a94d30ac431);
         Ok(())
     }
 

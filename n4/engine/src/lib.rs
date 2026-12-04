@@ -18,6 +18,7 @@ mod project;
 pub mod project_watch;
 pub mod proxy;
 mod render;
+pub mod render_policy;
 pub mod render_runtime;
 use render_snapshot::RasterTarget;
 mod render_snapshot;
@@ -31,6 +32,10 @@ mod shadow_tests;
 use anyhow::{Context, Result};
 use media::{IndexedVideo, assets::SourceProfiles};
 use render::{gpu::Gpu, text};
+use render_policy::{
+    GpuArtworkFault, RenderDiagnostic, RenderFailure, RenderFidelity, RenderMetadata, RenderPolicy,
+};
+use render_runtime::{RenderBackend, RenderPainter};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -55,6 +60,7 @@ pub struct Engine {
     revision: u64,
     worker: u64,
     gpu: Gpu,
+    render_selection: RenderSelection,
     sources: SourceProfiles,
     reader: media::VideoReader,
     paragraph: Option<text::Paragraph>,
@@ -93,6 +99,109 @@ pub struct Frame {
     pub size: [u32; 2],
     pub rgba: Arc<Vec<u8>>,
     pub trace: RenderTrace,
+    pub diagnostics: Vec<RenderDiagnostic>,
+    pub render: RenderMetadata,
+}
+
+#[derive(Clone)]
+struct RenderSelection {
+    backend: RenderBackend,
+    requested: RenderPainter,
+    effective: RenderPainter,
+    policy: RenderPolicy,
+    recovery: Option<RenderDiagnostic>,
+    recovered_during_prepare: bool,
+    device_generation: u64,
+}
+
+#[derive(Default)]
+struct PictureRecovery {
+    spent: bool,
+    device_notice: Option<RenderDiagnostic>,
+}
+
+impl PictureRecovery {
+    fn attach(&self, mut frame: Frame) -> Frame {
+        if let Some(notice) = &self.device_notice {
+            frame.diagnostics.push(notice.clone());
+        }
+        frame
+    }
+}
+
+impl RenderSelection {
+    fn open(
+        backend: RenderBackend,
+        requested: RenderPainter,
+        policy: RenderPolicy,
+    ) -> Result<(Self, Gpu)> {
+        Self::open_with(
+            backend,
+            requested,
+            requested.resolve(),
+            policy,
+            Gpu::new_for_backend,
+        )
+    }
+
+    fn open_with(
+        backend: RenderBackend,
+        requested: RenderPainter,
+        effective: RenderPainter,
+        policy: RenderPolicy,
+        mut open_device: impl FnMut(RenderBackend, RenderPainter) -> Result<Gpu>,
+    ) -> Result<(Self, Gpu)> {
+        let mut selection = Self {
+            backend,
+            requested,
+            effective,
+            policy,
+            recovery: None,
+            recovered_during_prepare: false,
+            device_generation: 0,
+        };
+        let gpu = match open_device(backend, effective) {
+            Ok(gpu) => gpu,
+            Err(error)
+                if !render_runtime::retry_cancelled()
+                    && (selection.can_use_cpu(&error)
+                        || error.is::<render_policy::DeviceLost>()) =>
+            {
+                let use_cpu = selection.can_use_cpu(&error);
+                let (code, painter, action) = if use_cpu {
+                    ("gpu_artwork_failed", RenderPainter::Cpu, "cpu_artwork")
+                } else {
+                    ("render_device_lost", effective, "device_recreated")
+                };
+                let mut notice = RenderDiagnostic::new(code, "prepare", format!("{error:#}"));
+                let gpu =
+                    open_device(backend, painter).map_err(|e| recovery_failure(&notice, e))?;
+                notice.recovery = Some(action.into());
+                selection.effective = painter;
+                selection.recovery = Some(notice);
+                selection.recovered_during_prepare = true;
+                gpu
+            }
+            Err(error) => {
+                let code = if error.is::<GpuArtworkFault>() {
+                    "gpu_artwork_failed"
+                } else if error.is::<render_policy::DeviceLost>() {
+                    "render_device_lost"
+                } else {
+                    "render_prepare_failed"
+                };
+                return Err(render_policy::into_failure(error, code, "prepare"));
+            }
+        };
+        Ok((selection, gpu))
+    }
+
+    fn can_use_cpu(&self, error: &anyhow::Error) -> bool {
+        self.requested == RenderPainter::Auto
+            && self.effective == RenderPainter::Gpu
+            && self.policy == RenderPolicy::BestEffort
+            && error.is::<GpuArtworkFault>()
+    }
 }
 
 fn next_worker_id() -> u64 {
@@ -102,13 +211,18 @@ fn next_worker_id() -> u64 {
 
 impl Engine {
     pub fn new(project: Project) -> Result<Self> {
-        Self::new_with_artwork(project, None, None)
+        Self::new_with_policy(project, RenderPolicy::default())
     }
 
-    fn new_with_artwork(
+    pub fn new_with_policy(project: Project, policy: RenderPolicy) -> Result<Self> {
+        Self::new_with_artwork_policy(project, None, None, policy)
+    }
+
+    fn new_with_artwork_policy(
         mut project: Project,
         raster_assets: Option<&graphics::PreparedRasterAssets>,
         text_layouts: Option<&graphics::PreparedTextLayouts>,
+        policy: RenderPolicy,
     ) -> Result<Self> {
         project.validate()?;
         let mut graphics = graphics::PaintCache::default();
@@ -130,7 +244,8 @@ impl Engine {
         let empty = SourceProfiles::new();
         let accepted = raster_assets.map_or(&empty, |assets| &assets.profiles);
         let sources = graphics.animations.profiles(&project, accepted, true)?;
-        let gpu = Gpu::new()?;
+        let (render_selection, gpu) =
+            RenderSelection::open(RenderBackend::Auto, RenderPainter::Auto, policy)?;
         for layers in project.graphic_scopes() {
             gpu.validate_effects(layers, &mut graphics, project.size)?;
         }
@@ -139,9 +254,38 @@ impl Engine {
             revision: 0,
             worker: next_worker_id(),
             gpu,
+            render_selection,
             sources,
             reader: Default::default(),
             paragraph: None,
+            graphics,
+            path_tracer: Default::default(),
+        })
+    }
+
+    pub fn render_policy(&self) -> RenderPolicy {
+        self.render_selection.policy
+    }
+
+    pub fn fork_with_policy(&self, policy: RenderPolicy) -> Result<Self> {
+        let (render_selection, gpu) = RenderSelection::open(
+            self.render_selection.backend,
+            self.render_selection.requested,
+            policy,
+        )?;
+        let mut graphics = self.graphics.pinned_copy();
+        for layers in self.project.graphic_scopes() {
+            gpu.validate_effects(layers, &mut graphics, self.project.size)?;
+        }
+        Ok(Self {
+            project: self.project.clone(),
+            revision: self.revision,
+            worker: next_worker_id(),
+            gpu,
+            render_selection,
+            sources: self.sources.clone(),
+            reader: Default::default(),
+            paragraph: self.paragraph.clone(),
             graphics,
             path_tracer: Default::default(),
         })
@@ -292,6 +436,7 @@ impl Engine {
         // Derived lookups use their content identities. Requests to trace speculative
         // scenes are private and must never appear in the accepted project's Final queue.
         let accepted = self.graphics.finals.take_pending();
+        let device_generation = self.render_selection.device_generation;
         let result = self.render_view_at(frame, None, Some(patch), None, target);
         if result.is_err() {
             // Their GPU draws are recorded with the frame. An abandoned command
@@ -299,8 +444,10 @@ impl Engine {
             self.graphics.live_surfaces.clear();
         }
         self.graphics.finals.take_pending();
-        for request in accepted {
-            self.graphics.finals.want(request);
+        if device_generation == self.render_selection.device_generation && !self.gpu.is_lost() {
+            for request in accepted {
+                self.graphics.finals.want(request);
+            }
         }
         result
     }
@@ -349,6 +496,7 @@ impl Engine {
     /// before. Returns the picture and the number of scenes traced by this call.
     pub fn render_final(&mut self, frame: u32) -> Result<(Frame, u32)> {
         self.trace_frame(frame, None)
+            .map_err(|error| render_policy::into_failure(error, "render_final_failed", "final"))
     }
 
     fn trace_frame(
@@ -366,13 +514,21 @@ impl Engine {
         mut publish: Option<&mut dyn FnMut(Frame)>,
     ) -> Result<(Frame, u32)> {
         let mut traced = 0;
+        let mut recovery = PictureRecovery::default();
         // A traced scene can sit behind another one only a few levels deep.
         for _ in 0..4 {
-            let picture = self.render_at_size(frame, target)?;
+            self.graphics.finals.take_pending();
+            let picture =
+                self.render_view_with_recovery(frame, None, None, None, target, &mut recovery)?;
             let pending = self.graphics.finals.take_pending();
             if pending.is_empty() {
+                anyhow::ensure!(
+                    picture.render.fidelity != RenderFidelity::Draft,
+                    "required Final remained a Draft at frame {frame}"
+                );
                 return Ok((picture, traced));
             }
+            let device_generation = self.render_selection.device_generation;
             for request in pending {
                 let mut artwork = Vec::with_capacity(request.models.len());
                 for model in &request.models {
@@ -399,7 +555,14 @@ impl Engine {
                                 size: request.size,
                                 rgba,
                             });
-                            let preview = self.render_at_size(frame, target);
+                            let preview = self.render_view_with_recovery(
+                                frame,
+                                None,
+                                None,
+                                None,
+                                target,
+                                &mut recovery,
+                            );
                             self.graphics.progressive = None;
                             self.graphics.finals.take_pending();
                             if let Ok(preview) = preview
@@ -418,6 +581,10 @@ impl Engine {
                 .context("path-traced Final")?;
                 self.graphics.finals.insert(request.key, finished)?;
                 traced += 1;
+                if self.render_selection.device_generation != device_generation {
+                    // Any remaining requests still hold textures from the old device.
+                    break;
+                }
             }
         }
         anyhow::bail!("path-traced scenes did not settle at frame {frame}")
@@ -431,6 +598,156 @@ impl Engine {
     }
 
     fn render_view_at(
+        &mut self,
+        frame: u32,
+        view: Option<&Project>,
+        pose: Option<&render::ncf::ArtworkPatch>,
+        fraction: Option<(u32, u32)>,
+        target: RasterTarget,
+    ) -> Result<Frame> {
+        self.render_view_with_recovery(
+            frame,
+            view,
+            pose,
+            fraction,
+            target,
+            &mut PictureRecovery::default(),
+        )
+    }
+
+    fn render_view_with_recovery(
+        &mut self,
+        frame: u32,
+        view: Option<&Project>,
+        pose: Option<&render::ncf::ArtworkPatch>,
+        fraction: Option<(u32, u32)>,
+        target: RasterTarget,
+        recovery: &mut PictureRecovery,
+    ) -> Result<Frame> {
+        recovery.spent |= std::mem::take(&mut self.render_selection.recovered_during_prepare);
+        let evaluated = self.render_attempt(frame, view, pose, fraction, target);
+        match evaluated {
+            Ok(frame) => Ok(recovery.attach(frame)),
+            Err(error) => {
+                let use_cpu = self.render_selection.can_use_cpu(&error);
+                let artwork_fault = error.is::<GpuArtworkFault>();
+                let lost = error.is::<render_policy::DeviceLost>();
+                if (!use_cpu && (artwork_fault || !lost))
+                    || recovery.spent
+                    || render_runtime::retry_cancelled()
+                {
+                    let code = if artwork_fault {
+                        "gpu_artwork_failed"
+                    } else if lost {
+                        "render_device_lost"
+                    } else {
+                        "render_failed"
+                    };
+                    if lost || self.gpu.is_lost() {
+                        self.device_dirty();
+                    }
+                    return Err(render_policy::into_failure(error, code, "render"));
+                }
+
+                let mut notice = RenderDiagnostic::new(
+                    if use_cpu {
+                        "gpu_artwork_failed"
+                    } else {
+                        "render_device_lost"
+                    },
+                    "render",
+                    format!("{error:#}"),
+                );
+                let painter = if use_cpu {
+                    RenderPainter::Cpu
+                } else {
+                    self.render_selection.effective
+                };
+                recovery.spent = true;
+                let gpu = Gpu::new_for_backend(self.render_selection.backend, painter)
+                    .map_err(|e| recovery_failure(&notice, e))?;
+                if render_runtime::retry_cancelled() {
+                    return Err(render_policy::into_failure(error, &notice.code, "render"));
+                }
+                self.device_dirty();
+                self.gpu = gpu;
+                self.render_selection.device_generation += 1;
+                self.render_selection.effective = painter;
+                if use_cpu {
+                    notice.recovery = Some("cpu_artwork".into());
+                    self.render_selection.recovery = Some(notice.clone());
+                }
+                let frame = self
+                    .render_attempt(frame, view, pose, fraction, target)
+                    .map_err(|e| recovery_failure(&notice, e))?;
+                if !use_cpu {
+                    notice.recovery = Some("device_recreated".into());
+                    recovery.device_notice = Some(notice);
+                }
+                Ok(recovery.attach(frame))
+            }
+        }
+    }
+
+    fn device_dirty(&mut self) {
+        self.graphics.finals.take_pending();
+        self.graphics.clear_device_resources();
+    }
+
+    fn render_attempt(
+        &mut self,
+        frame: u32,
+        view: Option<&Project>,
+        pose: Option<&render::ncf::ArtworkPatch>,
+        fraction: Option<(u32, u32)>,
+        target: RasterTarget,
+    ) -> Result<Frame> {
+        if self.gpu.is_lost() {
+            return Err(render_policy::DeviceLost.into());
+        }
+        #[cfg(test)]
+        if self.render_selection.effective == RenderPainter::Gpu
+            && RENDER_TEST_ARTWORK_FAILURE.get() == Some(frame)
+        {
+            RENDER_TEST_ARTWORK_FAILURE.set(None);
+            return Err(GpuArtworkFault(anyhow::anyhow!("injected artwork fault")).into());
+        }
+        let (result, mut diagnostics) = render_policy::capture(|| {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                self.render_view_once(frame, view, pose, fraction, target)
+            }));
+            match result {
+                Ok(result) => result,
+                Err(_) if self.gpu.is_lost() => Err(render_policy::DeviceLost.into()),
+                Err(_) => {
+                    self.device_dirty();
+                    Err(RenderFailure(vec![RenderDiagnostic::new(
+                        "render_panicked",
+                        "render",
+                        "render evaluator panicked",
+                    )])
+                    .into())
+                }
+            }
+        });
+        let mut frame = result?;
+        if self.gpu.is_lost() {
+            return Err(render_policy::DeviceLost.into());
+        }
+        if self.render_selection.policy == RenderPolicy::Strict && !diagnostics.is_empty() {
+            for diagnostic in &mut diagnostics {
+                diagnostic.recovery = None;
+            }
+            return Err(RenderFailure(diagnostics).into());
+        }
+        if let Some(notice) = &self.render_selection.recovery {
+            diagnostics.insert(0, notice.clone());
+        }
+        frame.diagnostics = diagnostics;
+        Ok(frame)
+    }
+
+    fn render_view_once(
         &mut self,
         frame: u32,
         view: Option<&Project>,
@@ -551,6 +868,17 @@ impl Engine {
         Ok(Frame {
             size: target.size,
             rgba: Arc::new(rgba),
+            diagnostics: Vec::new(),
+            render: RenderMetadata {
+                painter: Some(self.render_selection.effective),
+                fidelity: if graphics.path_traced_draft > 0 || graphics.path_traced_preview > 0 {
+                    RenderFidelity::Draft
+                } else if graphics.path_traced_final > 0 {
+                    RenderFidelity::Final
+                } else {
+                    RenderFidelity::Raster
+                },
+            },
             trace: RenderTrace {
                 revision: self.revision,
                 worker: self.worker,
@@ -568,6 +896,15 @@ impl Engine {
             },
         })
     }
+}
+
+fn recovery_failure(initial: &RenderDiagnostic, recovery: anyhow::Error) -> anyhow::Error {
+    let mut diagnostics = vec![initial.clone()];
+    let failure =
+        RenderDiagnostic::new("render_recovery_failed", "render", format!("{recovery:#}"));
+    diagnostics.extend(render_policy::diagnostics(&recovery));
+    diagnostics.push(failure);
+    RenderFailure(diagnostics).into()
 }
 
 struct RequestSources<'a> {
@@ -640,4 +977,278 @@ pub(crate) fn zeroed_bytes(len: usize) -> Result<Vec<u8>, std::collections::TryR
         pixels.set_len(len);
     }
     Ok(pixels)
+}
+
+#[cfg(test)]
+thread_local! {
+    static RENDER_TEST_ARTWORK_FAILURE: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+    static RENDER_TEST_READBACK_LOSS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+#[cfg(all(test, target_os = "macos", feature = "skia-gpu"))]
+mod render_policy_tests {
+    use super::*;
+    use crate::render_snapshot::SourceSnapshot;
+
+    fn options(path: &std::path::Path, policy: RenderPolicy) -> Result<Engine> {
+        SourceSnapshot::open(path, &render_snapshot::SnapshotSource::Project)?.prepare_with_policy(
+            RenderBackend::Metal,
+            RenderPainter::Gpu,
+            policy,
+        )
+    }
+
+    #[test]
+    fn prepare_retries_only_automatic_best_effort() -> Result<()> {
+        for (requested, policy, expected) in [
+            (RenderPainter::Auto, RenderPolicy::BestEffort, true),
+            (RenderPainter::Auto, RenderPolicy::Strict, false),
+            (RenderPainter::Gpu, RenderPolicy::BestEffort, false),
+        ] {
+            let mut attempts = Vec::new();
+            let result = RenderSelection::open_with(
+                RenderBackend::Metal,
+                requested,
+                RenderPainter::Gpu,
+                policy,
+                |backend, painter| {
+                    attempts.push(painter);
+                    if painter == RenderPainter::Gpu {
+                        Err(GpuArtworkFault(anyhow::anyhow!("injected prepare fault")).into())
+                    } else {
+                        Gpu::new_for_backend(backend, painter)
+                    }
+                },
+            );
+            if expected {
+                let (selection, _) = result?;
+                assert_eq!(attempts, [RenderPainter::Gpu, RenderPainter::Cpu]);
+                assert_eq!(selection.effective, RenderPainter::Cpu);
+                assert_eq!(
+                    selection.recovery.unwrap().recovery.as_deref(),
+                    Some("cpu_artwork")
+                );
+            } else {
+                assert_eq!(attempts, [RenderPainter::Gpu]);
+                let error = result.err().context("GPU failure should be terminal")?;
+                assert_eq!(
+                    render_policy::diagnostics(&error)[0].code,
+                    "gpu_artwork_failed"
+                );
+            }
+        }
+
+        let mut attempts = Vec::new();
+        let (selection, _) = RenderSelection::open_with(
+            RenderBackend::Metal,
+            RenderPainter::Cpu,
+            RenderPainter::Cpu,
+            RenderPolicy::Strict,
+            |backend, painter| {
+                attempts.push(painter);
+                if attempts.len() == 1 {
+                    Err(render_policy::DeviceLost.into())
+                } else {
+                    Gpu::new_for_backend(backend, painter)
+                }
+            },
+        )?;
+        assert_eq!(attempts, [RenderPainter::Cpu, RenderPainter::Cpu]);
+        assert_eq!(
+            selection.recovery.unwrap().recovery.as_deref(),
+            Some("device_recreated")
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn samples_recover_once_with_the_same_pixels_and_keep_the_revised_painter() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("sample.nothing");
+        std::fs::write(
+            &path,
+            r##"<scene width="64" height="36" background="#880044FF"/>"##,
+        )?;
+        let mut evaluator = options(&path, RenderPolicy::BestEffort)?;
+        evaluator.render_selection.requested = RenderPainter::Auto;
+        evaluator.revision = 17;
+        let target = RasterTarget::resolve(
+            evaluator.project(),
+            render_runtime::RenderSize::Fit([24, 24]),
+        )?;
+        RENDER_TEST_ARTWORK_FAILURE.set(Some(0));
+        let recovered = evaluator.render_at_size(0, target)?;
+        let again = evaluator.render_at_size(0, target)?;
+        assert_eq!(recovered.size, [24, 14]);
+        assert_eq!(recovered.rgba, again.rgba);
+        assert_eq!(recovered.trace.revision, 17);
+        assert_eq!(recovered.render.painter, Some(RenderPainter::Cpu));
+        assert_eq!(recovered.diagnostics, again.diagnostics);
+        assert_eq!(
+            recovered.diagnostics[0].recovery.as_deref(),
+            Some("cpu_artwork")
+        );
+
+        let mut strict = options(&path, RenderPolicy::Strict)?;
+        strict.render_selection.requested = RenderPainter::Auto;
+        RENDER_TEST_ARTWORK_FAILURE.set(Some(0));
+        let error = strict
+            .render_at_size(0, target)
+            .err()
+            .context("strict accepted recovery")?;
+        assert_eq!(
+            render_policy::diagnostics(&error)[0].code,
+            "gpu_artwork_failed"
+        );
+        assert_eq!(strict.render_selection.effective, RenderPainter::Gpu);
+
+        let mut cancelled = options(&path, RenderPolicy::BestEffort)?;
+        cancelled.render_selection.requested = RenderPainter::Auto;
+        RENDER_TEST_ARTWORK_FAILURE.set(Some(0));
+        let flag = Arc::new(std::sync::atomic::AtomicBool::new(true));
+        let error =
+            render_runtime::with_retry_cancelled(flag, || cancelled.render_at_size(0, target))
+                .err()
+                .context("cancelled picture performed recovery")?;
+        assert_eq!(
+            render_policy::diagnostics(&error)[0].code,
+            "gpu_artwork_failed"
+        );
+        assert_eq!(cancelled.render_selection.effective, RenderPainter::Gpu);
+        assert!(!render_runtime::retry_cancelled());
+        Ok(())
+    }
+
+    #[test]
+    fn final_passes_keep_one_recovery_budget_and_replay_the_device_notice() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let path = directory.path().join("sample.nothing");
+        std::fs::write(
+            &path,
+            r##"<scene width="64" height="36" background="#880044FF"/>"##,
+        )?;
+        let mut evaluator = options(&path, RenderPolicy::Strict)?;
+        let target = RasterTarget::native([64, 36]);
+        let mut recovery = PictureRecovery::default();
+        RENDER_TEST_READBACK_LOSS.set(true);
+        let first =
+            evaluator.render_view_with_recovery(0, None, None, None, target, &mut recovery)?;
+        assert_eq!(
+            first.diagnostics[0].recovery.as_deref(),
+            Some("device_recreated")
+        );
+        assert!(
+            first.diagnostics[0]
+                .message
+                .contains("injected readback failure")
+        );
+        let second =
+            evaluator.render_view_with_recovery(0, None, None, None, target, &mut recovery)?;
+        assert_eq!(first.diagnostics, second.diagnostics);
+        RENDER_TEST_READBACK_LOSS.set(true);
+        let error = evaluator
+            .render_view_with_recovery(0, None, None, None, target, &mut recovery)
+            .err()
+            .context("a later pass exceeded the retry budget")?;
+        assert_eq!(
+            render_policy::diagnostics(&error)[0].code,
+            "render_device_lost"
+        );
+        assert_eq!(evaluator.render_selection.device_generation, 1);
+        Ok(())
+    }
+
+    #[test]
+    fn sampled_font_diagnostics_follow_keys_and_survive_cached_prefixes() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        std::fs::write(
+            root.join("arithmetic.ttf"),
+            include_bytes!("../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
+        )?;
+        std::fs::write(
+            root.join("ncf-fonts.json"),
+            r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#,
+        )?;
+        let path = root.join("sample.nothing");
+        std::fs::write(
+            &path,
+            r##"<scene width="64" height="36" frame-rate="24">
+<shape><text font-family="Static Missing" font-size="12">A</text><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+<shape translate-x="12"><text font-family="NCF Arithmetic" font-weight="700" font-size="12">A
+<animate attributeName="font-family" fill="freeze"><key frame="0" value="NCF Arithmetic" ease="hold"/><key frame="1" value="Animated Missing"/></animate>
+</text><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></scene>"##,
+        )?;
+        let mut best = options(&path, RenderPolicy::BestEffort)?;
+        let frame0 = best.render(0)?;
+        let frame1 = best.render(1)?;
+        assert_eq!(frame0.diagnostics.len(), 1);
+        assert!(frame0.diagnostics[0].message.contains("Static Missing"));
+        assert_eq!(frame1.diagnostics.len(), 2);
+        assert!(
+            frame1
+                .diagnostics
+                .iter()
+                .any(|d| d.message.contains("Animated Missing"))
+        );
+        assert!(frame1.diagnostics.contains(&frame0.diagnostics[0]));
+        let mut strict = options(&path, RenderPolicy::Strict)?;
+        let error = strict
+            .render(0)
+            .err()
+            .context("strict accepted missing font")?;
+        let diagnostic = &render_policy::diagnostics(&error)[0];
+        assert_eq!(diagnostic.code, "missing_font_family");
+        assert_eq!(diagnostic.recovery, None);
+
+        std::fs::write(
+            &path,
+            r##"<scene width="64" height="36" frame-rate="24">
+<shape><rect width="32" height="18"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+<mask type="geometry"><shape><text font-family="Mask Missing" font-size="12">A</text></shape></mask>
+</shape></scene>"##,
+        )?;
+        let mut mask = options(&path, RenderPolicy::Strict)?;
+        let error = mask
+            .render(0)
+            .err()
+            .context("strict accepted a substituted mask font")?;
+        assert!(
+            render_policy::diagnostics(&error)[0]
+                .message
+                .contains("Mask Missing")
+        );
+
+        std::fs::write(
+            &path,
+            r##"<scene width="64" height="36" frame-rate="24">
+<shape><text font-family="NCF Arithmetic" font-size="12">Ж</text>
+<fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></scene>"##,
+        )?;
+        let mut exhausted = options(&path, RenderPolicy::BestEffort)?;
+        let picture = exhausted.render(0)?;
+        assert_eq!(picture.diagnostics.len(), 1);
+        assert_eq!(picture.diagnostics[0].code, "missing_glyph");
+        assert_eq!(
+            picture.diagnostics[0].recovery.as_deref(),
+            Some("missing_glyph")
+        );
+        let mut strict = options(&path, RenderPolicy::Strict)?;
+        let error = strict
+            .render(0)
+            .err()
+            .context("strict accepted a missing glyph")?;
+        assert_eq!(render_policy::diagnostics(&error)[0].code, "missing_glyph");
+
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../fixtures/fonts/PT_Serif/PTSerif-Regular.ttf");
+        std::fs::copy(fixture, root.join("fallback.ttf"))?;
+        std::fs::write(
+            root.join("ncf-fonts.json"),
+            r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"},{"family":"PT Serif","weight":400,"path":"fallback.ttf"}]"#,
+        )?;
+        let picture = options(&path, RenderPolicy::Strict)?.render(0)?;
+        assert!(picture.diagnostics.is_empty());
+        Ok(())
+    }
 }

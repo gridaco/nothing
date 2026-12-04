@@ -2,8 +2,12 @@ use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
 use n4_engine::{
     AuthoringDocument, Engine, FontReport, Frame, FrameRate, Project, init_project,
+    render_policy::{
+        RenderDiagnostic, RenderFailure, RenderPolicy, RenderSourceLocation, diagnostics,
+    },
     render_runtime::{
-        RenderBackend, RenderInstance, RenderOutcome, RenderSize, RenderSource, SampleTime,
+        RenderBackend, RenderInstance, RenderOutcome, RenderPainter, RenderSize, RenderSource,
+        SampleTime,
     },
 };
 #[cfg(feature = "host-audio")]
@@ -76,6 +80,9 @@ enum Command {
     },
     /// Inspect a media source or composed shot thumbnail at a project frame.
     Thumbnail {
+        /// Reject renderer and font substitutions for the requested output.
+        #[arg(long)]
+        strict: bool,
         project: PathBuf,
         #[arg(long)]
         frame: u32,
@@ -86,6 +93,9 @@ enum Command {
     },
     /// Export the pinned edit to a new H.264/AAC MP4.
     Export {
+        /// Reject renderer and font substitutions for the requested output.
+        #[arg(long)]
+        strict: bool,
         project: PathBuf,
         #[arg(long)]
         out: PathBuf,
@@ -104,6 +114,9 @@ enum Command {
     },
     /// Render exactly the requested frames, in order, through one engine instance.
     Render {
+        /// Reject renderer and font substitutions for the requested output.
+        #[arg(long)]
+        strict: bool,
         project: PathBuf,
         /// Sample a standalone .nothing scene at this output rate (e.g. 60 or 30000/1001).
         #[arg(long, value_parser = parse_rate)]
@@ -136,10 +149,19 @@ fn parse_rate(text: &str) -> Result<FrameRate> {
 
 fn load_project(path: &Path, fps: Option<FrameRate>) -> Result<Project> {
     let document = match fps {
-        Some(fps) => AuthoringDocument::load_at_rate(path, fps)?,
-        None => AuthoringDocument::load(path, None)?,
-    };
-    warn_missing_families(document.font_report()?);
+        Some(fps) => AuthoringDocument::load_at_rate(path, fps),
+        None => AuthoringDocument::load(path, None),
+    }
+    .map_err(|error| {
+        let mut diagnostic =
+            RenderDiagnostic::new("project_open_failed", "open", format!("{error:#}"));
+        diagnostic.source = Some(RenderSourceLocation {
+            file: path.to_owned(),
+            line: None,
+            column: None,
+        });
+        RenderFailure(vec![diagnostic])
+    })?;
     Ok(document.project)
 }
 
@@ -223,7 +245,60 @@ fn inspect_document(project: &Path, path: Option<&str>) -> Result<()> {
     Ok(())
 }
 
-fn main() -> Result<()> {
+fn mode(strict: bool) -> RenderPolicy {
+    if strict {
+        RenderPolicy::Strict
+    } else {
+        RenderPolicy::BestEffort
+    }
+}
+
+fn print_render_warnings<'a>(diagnostics: impl IntoIterator<Item = &'a RenderDiagnostic>) {
+    for diagnostic in diagnostics {
+        print_diagnostic("warning", diagnostic);
+    }
+}
+
+fn print_diagnostic(level: &str, diagnostic: &RenderDiagnostic) {
+    let mut stderr = std::io::stderr().lock();
+    let _ = write!(stderr, "{level} [{}]", diagnostic.code);
+    if let Some(source) = &diagnostic.source {
+        let _ = write!(stderr, " {}", source.file.display());
+        if let Some(line) = source.line {
+            let _ = write!(stderr, ":{line}");
+        }
+        if let Some(column) = source.column {
+            let _ = write!(stderr, ":{column}");
+        }
+    }
+    let _ = writeln!(stderr, ": {}", diagnostic.message);
+}
+
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            let diagnostics = diagnostics(&error);
+            if diagnostics.is_empty() {
+                eprintln!("error: {error:#}");
+            } else {
+                if let Some(context) = error
+                    .chain()
+                    .next()
+                    .filter(|cause| !cause.is::<RenderFailure>())
+                {
+                    eprintln!("error: {context}");
+                }
+                for diagnostic in &diagnostics {
+                    print_diagnostic("error", diagnostic);
+                }
+            }
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<()> {
     match Cli::parse().command {
         Command::Timeline {
             command: TimelineCommand::Rename { timeline, name },
@@ -289,16 +364,21 @@ fn main() -> Result<()> {
             Ok(())
         }
         Command::Thumbnail {
+            strict,
             project,
             frame,
             width,
             out,
         } => {
-            let filmstrip =
-                n4_engine::preview::Filmstrip::open(load_project(&project, None)?, width)?;
+            let filmstrip = n4_engine::preview::Filmstrip::open_with_policy(
+                load_project(&project, None)?,
+                width,
+                mode(strict),
+            )?;
             let image = filmstrip.wait(filmstrip.request(frame))?;
             save_png(&out, image.size, &image.rgba)?;
-            let receipt = match image.source {
+            print_render_warnings(&image.diagnostics);
+            let mut receipt = match image.source {
                 Some(source) => {
                     serde_json::json!({"project_frame":frame, "source":source, "source_frame":image.source_frame, "size":image.size})
                 }
@@ -306,12 +386,20 @@ fn main() -> Result<()> {
                     serde_json::json!({"project_frame":frame, "shot_frame":image.source_frame, "size":image.size})
                 }
             };
+            receipt["diagnostics"] = serde_json::to_value(&image.diagnostics)?;
+            receipt["render"] = serde_json::to_value(&image.render)?;
             println!("{receipt}");
             Ok(())
         }
-        Command::Export { project, out, fps } => {
-            let mut engine = Engine::new(load_project(&project, fps)?)?;
+        Command::Export {
+            project,
+            out,
+            fps,
+            strict,
+        } => {
+            let mut engine = Engine::new_with_policy(load_project(&project, fps)?, mode(strict))?;
             let report = n4_engine::export::write_mp4(&mut engine, &out)?;
+            print_render_warnings(report.diagnostics.iter().map(|entry| &entry.diagnostic));
             println!("{}", serde_json::to_string_pretty(&report)?);
             Ok(())
         }
@@ -321,12 +409,19 @@ fn main() -> Result<()> {
             manual_save,
         } => run_editor(&project, manual_save),
         Command::Render {
+            strict,
             project,
             fps,
             frames,
             trace_final,
             out,
-        } => render_images(load_project(&project, fps)?, frames, trace_final, out),
+        } => render_images(
+            load_project(&project, fps)?,
+            frames,
+            trace_final,
+            out,
+            mode(strict),
+        ),
     }
 }
 
@@ -409,6 +504,7 @@ fn render_images(
     frames: Vec<u32>,
     trace_final: bool,
     out: PathBuf,
+    policy: RenderPolicy,
 ) -> Result<()> {
     ensure!(
         !out.exists(),
@@ -416,15 +512,15 @@ fn render_images(
         out.display()
     );
     if trace_final {
-        let mut engine = Engine::new(project)?;
-        let adapter = engine.adapter_name().to_owned();
+        let mut engine = Engine::new_with_policy(project, policy)?;
         return write_render_images(frames, out, |number| {
             let (frame, _) = engine.render_final(number)?;
-            Ok((frame, adapter.clone()))
+            Ok((frame, engine.adapter_name().to_owned()))
         });
     }
 
-    let instance = RenderInstance::new(RenderBackend::Auto, 1)?;
+    let instance =
+        RenderInstance::new_with_policy(RenderBackend::Auto, RenderPainter::Auto, 1, policy)?;
     let session = instance.open_session()?;
     let snapshot = session.snapshot(&project, 0, RenderSource::Project)?;
     write_render_images(frames, out, |number| {
@@ -450,27 +546,45 @@ fn write_render_images(
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    let staging = tempfile::Builder::new()
-        .prefix(".n4-render-")
-        .tempdir_in(parent)
-        .with_context(|| format!("prepare output beside {}", out.display()))?;
-    let mut results = Vec::new();
-    let mut adapter = None;
-    for (i, number) in frames.into_iter().enumerate() {
-        let (f, name_of_adapter) =
-            render(number).with_context(|| format!("render frame {number}"))?;
-        adapter.get_or_insert(name_of_adapter);
-        let name = format!("{i:03}-f{number:04}.png");
-        save_png(&staging.path().join(&name), f.size, &f.rgba)?;
-        results.push(serde_json::json!({ "file": name, "trace": f.trace }));
-    }
-    let adapter = adapter.context("no frames requested")?;
-    let receipt = serde_json::json!({ "adapter": adapter, "frames": results });
+    let adapter = std::cell::RefCell::new(None);
+    let count = u32::try_from(frames.len()).context("too many requested frames")?;
+    let ((staging, results), painter, diagnostics) = n4_engine::export::render_delivery(
+        count,
+        |index| {
+            let (frame, name) = render(frames[index as usize])?;
+            *adapter.borrow_mut() = Some(name);
+            Ok(frame)
+        },
+        |sample| {
+            let staging = tempfile::Builder::new()
+                .prefix(".n4-render-")
+                .tempdir_in(parent)
+                .with_context(|| format!("prepare output beside {}", out.display()))?;
+            let mut results = Vec::new();
+            for (index, number) in frames.iter().enumerate() {
+                let frame =
+                    sample(index as u32).with_context(|| format!("render frame {number}"))?;
+                let name = format!("{index:03}-f{number:04}.png");
+                save_png(&staging.path().join(&name), frame.size, &frame.rgba)?;
+                results.push(serde_json::json!({
+                    "file": name, "trace": frame.trace, "diagnostics": frame.diagnostics,
+                    "render": frame.render,
+                }));
+            }
+            Ok((staging, results))
+        },
+    )?;
+    let adapter = adapter.into_inner().context("no frames requested")?;
+    let receipt = serde_json::json!({
+        "adapter": adapter, "frames": results, "painter": painter, "diagnostics": diagnostics,
+    });
     fs::write(
         staging.path().join("receipt.json"),
         serde_json::to_string_pretty(&receipt)?,
     )?;
-    fs::rename(staging.path(), &out).with_context(|| format!("publish {}", out.display()))?;
+    publish_render_directory(staging.path(), &out)
+        .with_context(|| format!("publish {}", out.display()))?;
+    print_render_warnings(diagnostics.iter().map(|entry| &entry.diagnostic));
     println!(
         "Rendered {} frame(s) on {} into {}",
         results.len(),
@@ -478,4 +592,28 @@ fn write_render_images(
         out.display()
     );
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn publish_render_directory(staging: &Path, output: &Path) -> std::io::Result<()> {
+    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    let staging = CString::new(staging.as_os_str().as_bytes())?;
+    let output = CString::new(output.as_os_str().as_bytes())?;
+    let result = unsafe { libc::renamex_np(staging.as_ptr(), output.as_ptr(), libc::RENAME_EXCL) };
+    if result == 0 {
+        Ok(())
+    } else {
+        Err(std::io::Error::last_os_error())
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn publish_render_directory(staging: &Path, output: &Path) -> std::io::Result<()> {
+    if output.exists() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "output exists",
+        ));
+    }
+    fs::rename(staging, output)
 }

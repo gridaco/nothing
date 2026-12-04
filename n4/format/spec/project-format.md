@@ -145,10 +145,11 @@ fallback are ordinary font resolution.
 The Rust API exposes the same inventory through `FontReport::load(path)`.
 An open `AuthoringDocument` already holds the result for its revision through
 `font_report()`. The `n4 validate` JSON receipt includes `missingFamilies`.
-`n4 render`, `n4 thumbnail`, and `n4 export` print one warning per missing
-family and continue with the resolved substitute. A broken pinned face or a
-text request with no usable face produces an error. Missing-glyph diagnostics
-identify uncovered text during shaping.
+Render results report substitutions and missing glyphs used by the sampled
+picture. `n4 render`, `n4 thumbnail`, and `n4 export` deliver a picture with
+those diagnostics by default. Pass `--strict` to fail an affected sample.
+A broken pinned face or a text request with no usable face produces an
+error. [Render policy](../../spec/render-requests.md#render-policy-and-diagnostics)
 
 ## Tools
 

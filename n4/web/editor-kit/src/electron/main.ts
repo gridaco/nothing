@@ -1,6 +1,7 @@
 import type { WebContents, IpcMainInvokeEvent } from 'electron';
 import { NativeSession } from '../client/index.ts';
-import type { EditorCommand, ExportStatus, HudView, PictureTargetRequest } from '../client/types.ts';
+import type { EditorCommand, ExportStatus, HudView, PictureTargetRequest, RenderPolicy } from '../client/types.ts';
+import { renderFailureReply } from '../client/render-result.ts';
 import { ViewerExport, type ChooseExportPath } from './export.ts';
 
 export interface BindingOptions {
@@ -8,6 +9,7 @@ export interface BindingOptions {
   project: string;
   rendererURL: string;
   editor?: boolean;
+  renderPolicy?: RenderPolicy;
   chooseExportPath?: ChooseExportPath;
 }
 
@@ -62,7 +64,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
 
   const operations = ['inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'setPictureTarget', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
-    contents.ipc.handle('n4.viewer.' + op, async (event: IpcMainInvokeEvent, ...args: unknown[]) => {
+    contents.ipc.handle('n4.viewer.' + op, (event: IpcMainInvokeEvent, ...args: unknown[]) => renderFailureReply(async () => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
           event.senderFrame.url !== options.rendererURL) throw new Error('Unknown viewer origin');
       if ((op === 'editor' || op === 'editorPreview' || op === 'hud' || op === 'mediaPicture') &&
@@ -107,7 +109,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
         const { signal } = childLifetime;
         const pending = shutdown.then(() => {
           signal.throwIfAborted();
-          return NativeSession.open(options.executable, options.project, signal, { editor: options.editor });
+          return NativeSession.open(options.executable, options.project, signal, { editor: options.editor, renderPolicy: options.renderPolicy });
         });
         opening = pending;
         void pending.then(session => {
@@ -160,7 +162,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
         case 'pause': return session.pause(Number(args[0]));
         default: return session[op](Number(args[0]), Number(args[1]));
       }
-    });
+    }));
   }
   const dispose = ({ closingWindow = false } = {}) => {
     if (disposal) return disposal;
@@ -180,9 +182,9 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
   contents.once('destroyed', onDestroyed);
   return Object.assign(dispose, {
     async inspectForExport() { return (await currentSession()).document; },
-    async startExport(revision: number) {
+    async startExport(revision: number, renderPolicy?: RenderPolicy) {
       const owner = exporting, session = await currentSession();
-      return owner.start(session, revision);
+      return owner.start(session, revision, renderPolicy);
     },
     exportStatus(): ExportStatus { return disposal ? { state: 'cancelled' } : exporting.status; },
     async cancelExport(): Promise<ExportStatus> {

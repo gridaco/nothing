@@ -19,6 +19,35 @@ playhead position. The editor’s `inspect` command includes the same
 
 A picture reply identifies its frame, revision, generation, dimensions, and byte count. Read the corresponding tightly packed RGBA8 bytes from inherited file descriptor 3 in reply order. A newer seek can supersede a pending one. Clients use transport generations to reject stale work. During playback, the client requests `next`, submits a returned picture, and acknowledges its frame and generation with `presented` before the next picture can leave the engine. [Client contract tests](../web/editor-kit/test/client.test.ts) · [Sidecar and CLI pixel comparison](../web/editor-kit/test/native-contract.mjs)
 
+### Render diagnostics
+
+Render diagnostics belong to the reply for the operation. The optional
+`diagnostics` array contains records with `code`, `phase`, `message`, and
+optional `source` and `recovery`. A source location identifies the authored
+file and any available line and column. A picture can report `render` with
+its effective `painter` and `fidelity`. Direct media decoding may omit the
+painter. Clients associate diagnostics with the same identity, generation,
+revision and gesture as the picture. They drain any promised bytes before
+discarding a stale picture and its diagnostics. A failed reply has
+`ok: false`, carries applicable diagnostics, and sends zero picture bytes.
+Cancellation and a superseded pull keep their distinct outcomes. An authored
+load failure is returned to the first request. Process launch and broken
+framing are transport errors.
+
+The viewer and standalone scene service default to best effort. Pass
+`--strict` before the project argument or after `--home-preview` to select
+strict mode for that process. `inspect` and standalone `open` acknowledge
+the selection as `renderPolicy` with `bestEffort` or `strict`. A client
+checks this acknowledgement before using a strict result.
+
+On the viewer connection, `inspect` reports `supportsStrictRender: true`
+when the host supports strict export. Check this capability before sending
+an `export` with `renderPolicy: "strict"`, then check the acknowledgement
+on the export reply. Export mode is scoped to the job. Export reports can
+aggregate diagnostics with affected half-open frame ranges. Hosts own the
+presentation of notices and can deduplicate them across successive
+pictures. [Render policy](render-requests.md#render-policy-and-diagnostics)
+
 ### Main viewer picture size
 
 Protocol 6 starts with native sampling at picture target generation zero.

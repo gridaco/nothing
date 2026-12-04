@@ -316,8 +316,18 @@ impl SourceSnapshot {
         })
     }
 
+    #[cfg(test)]
     pub(crate) fn prepare(&self, backend: RenderBackend, painter: RenderPainter) -> Result<Engine> {
-        let gpu = Gpu::new_for_backend(backend, painter)?;
+        self.prepare_with_policy(backend, painter, crate::RenderPolicy::default())
+    }
+
+    pub(crate) fn prepare_with_policy(
+        &self,
+        backend: RenderBackend,
+        painter: RenderPainter,
+        policy: crate::RenderPolicy,
+    ) -> Result<Engine> {
+        let (render_selection, gpu) = crate::RenderSelection::open(backend, painter, policy)?;
         let mut graphics = self.graphics.cache();
         for layers in self.project.graphic_scopes() {
             gpu.validate_effects(layers, &mut graphics, self.project.size)?;
@@ -327,6 +337,7 @@ impl SourceSnapshot {
             revision: 0,
             worker: crate::next_worker_id(),
             gpu,
+            render_selection,
             sources: self.sources.clone(),
             reader: Default::default(),
             paragraph: self.paragraph.clone(),

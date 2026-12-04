@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { exposeViewer } from '@n4/host-kit/electron-preload';
+import { exposeViewerWire } from '@n4/host-kit/electron-preload';
 import type { ViewerMenuAction, ViewerMenuState } from '../main/menu.ts';
 import type { AssistantAgent, AssistantLauncher } from '../assistant/types.ts';
 
-exposeViewer();
+exposeViewerWire();
 contextBridge.exposeInMainWorld('openN4Export', () => ipcRenderer.invoke('n4.viewer.openExport'));
 contextBridge.exposeInMainWorld('reportN4ViewerStartup', (error?: string) => ipcRenderer.send('n4.viewer.initialized', error));
 contextBridge.exposeInMainWorld('n4ViewerMenu', {

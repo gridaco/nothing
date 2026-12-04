@@ -281,12 +281,13 @@ impl Controller {
         &mut self,
         path: PathBuf,
         audio: Option<PathBuf>,
+        policy: crate::render_policy::RenderPolicy,
     ) -> Result<ExportJob> {
         self.pause();
         self.transport
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!("transport is not open"))?
-            .export_mp4(path, audio)
+            .export_mp4_with_policy(path, audio, policy)
     }
 
     pub fn toggle(&mut self) -> Result<()> {

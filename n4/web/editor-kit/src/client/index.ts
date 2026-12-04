@@ -3,11 +3,13 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
   AffineRows, EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudTransform, HudView, MediaPicture, Picture,
-  MetadataDocument, PictureTargetRequest, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
+  MetadataDocument, RenderDiagnostic, RenderPolicy, PictureTargetRequest, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
 import { continuesSession } from './live-reload.ts';
 import { sameEditorTarget } from './types.ts';
+import { confirmRenderPolicy, RenderRequestError, renderDiagnosticRanges, renderDiagnostics, renderRequestError, renderResult } from './render-result.ts';
+export { RenderRequestError, renderFailureReply } from './render-result.ts';
 import { PayloadReader, spawnWorker } from './worker.ts';
 
 type Json = Record<string, unknown>;
@@ -110,7 +112,7 @@ function picture(reply: Reply, expectedGeneration: number, expectedFrame?: numbe
   const pictureTargetGeneration = fields.pictureTargetGeneration === undefined ? undefined
     : integer(fields.pictureTargetGeneration, 'picture target generation');
   return { frame, generation, revision: integer(fields.revision, 'revision'),
-    width: Number(fields.width), height: Number(fields.height), rgba, ...(pictureTargetGeneration !== undefined && { pictureTargetGeneration }) };
+    width: Number(fields.width), height: Number(fields.height), rgba, ...renderResult(fields), ...(pictureTargetGeneration !== undefined && { pictureTargetGeneration }) };
 }
 
 export type NativeExportStatus = Exclude<ExportStatus, { state: 'completed' }>
@@ -391,11 +393,11 @@ function validateEditorResult(
   if (!valid) throw new Error('Invalid native editor result for ' + command.op);
 }
 
-class EditorRequestError extends Error {
-  readonly detail: { code: string; message: string };
-  constructor(code: string, message: string) {
-    super(message);
-    this.detail = { code, message };
+class EditorRequestError extends RenderRequestError {
+  readonly detail: { code: string; message: string; diagnostics?: RenderDiagnostic[] };
+  constructor(code: string, message: string, diagnostics?: RenderDiagnostic[]) {
+    super(message, diagnostics ?? []);
+    this.detail = { code, message, ...(diagnostics && { diagnostics }) };
   }
 }
 
@@ -420,12 +422,14 @@ function exportStatus(value: unknown): NativeExportStatus {
             audio_sample_frames: integer(report.audio_sample_frames, 'exported audio samples'),
             audio_sample_rate: integer(report.audio_sample_rate, 'exported audio sample rate'),
             rgba_sha256: report.rgba_sha256,
+            diagnostics: renderDiagnosticRanges(report.diagnostics),
+            painter: typeof report.painter === 'string' ? report.painter : undefined,
           } };
         }
         break;
       }
       case 'failed':
-        if (typeof value.error === 'string') return { state: 'failed', error: value.error };
+        if (typeof value.error === 'string') return { state: 'failed', error: value.error, diagnostics: renderDiagnosticRanges(value.diagnostics) };
         break;
     }
   }
@@ -442,9 +446,10 @@ export class NativeSession implements ViewerBridge {
   readonly closed: Promise<void>;
   private changeListeners = new Set<() => void>();
   private missedChange?: number;
+  private strictRenderAvailable = false;
 
-  private constructor(executable: string, project: string, signal?: AbortSignal, editor = false) {
-    this.child = spawnWorker(executable, editor ? ['--editor', project] : [project], signal);
+  private constructor(executable: string, project: string, signal?: AbortSignal, editor = false, policy?: RenderPolicy) {
+    this.child = spawnWorker(executable, [...(editor ? ['--editor'] : []), ...(policy === 'strict' ? ['--strict'] : []), project], signal);
     let diagnostic = '';
     this.child.stderr!.setEncoding('utf8').on('data', data => { diagnostic = (diagnostic + data).slice(-4096); });
     this.child.on('error', error => this.fail(error));
@@ -456,10 +461,12 @@ export class NativeSession implements ViewerBridge {
     void this.receive().catch(error => { this.fail(error); this.child.kill(); });
   }
 
-  static async open(executable: string, project: string, signal?: AbortSignal, options: { editor?: boolean } = {}): Promise<NativeSession> {
-    const session = new NativeSession(executable, project, signal, options.editor);
+  static async open(executable: string, project: string, signal?: AbortSignal, options: { editor?: boolean; renderPolicy?: RenderPolicy } = {}): Promise<NativeSession> {
+    const session = new NativeSession(executable, project, signal, options.editor, options.renderPolicy);
     try {
       const { fields } = await session.request('inspect');
+      confirmRenderPolicy(options.renderPolicy, fields.renderPolicy);
+      session.strictRenderAvailable = fields.supportsStrictRender === true;
       session.document = document(fields);
       if (Boolean(session.document.editable) !== Boolean(options.editor)) throw new Error('Unexpected native editor grant');
       return session;
@@ -492,10 +499,11 @@ export class NativeSession implements ViewerBridge {
       const id = integer(fields.id, 'request id'), pending = this.requests.get(id);
       if (!pending) throw new Error('Unknown N4 response id');
       if (fields.ok === false) {
+        if (fields.bytes !== undefined && fields.bytes !== 0) throw new Error('Unexpected failed N4 picture bytes');
         const editorError = fields.editorError;
         pending.reject(object(editorError) && typeof editorError.code === 'string' &&
-          typeof editorError.message === 'string' ? new EditorRequestError(editorError.code, editorError.message)
-          : new Error(String(fields.error)));
+          typeof editorError.message === 'string' ? new EditorRequestError(editorError.code, editorError.message, renderDiagnostics(fields.diagnostics))
+          : renderRequestError(fields));
       } else {
         let rgba: Uint8Array | undefined;
         if (fields.bytes !== undefined && fields.bytes !== 0) {
@@ -649,7 +657,7 @@ export class NativeSession implements ViewerBridge {
     if (shown.width > width || shown.width * shown.height * 4 !== shown.rgba.length)
       throw new Error('Host returned a mismatched media picture');
     return { frame: shown.frame, frames: integer(reply.fields.frames, 'frames'),
-      width: shown.width, height: shown.height, rgba: shown.rgba };
+      width: shown.width, height: shown.height, rgba: shown.rgba, ...renderResult(reply.fields) };
   }
 
   async seek(frame: number, generation = 1, previewOnly = false, target?: PictureTargetRequest) {
@@ -682,8 +690,12 @@ export class NativeSession implements ViewerBridge {
   }
   async presented(frame: number, generation: number) { await this.request('presented', { frame, generation }); }
 
-  async startExport(path: string, revision = this.document.revision) {
-    return exportStatus((await this.request('export', { path, revision })).fields.status);
+  async startExport(path: string, revision = this.document.revision, renderPolicy?: RenderPolicy) {
+    if (renderPolicy === 'strict' && !this.strictRenderAvailable)
+      throw new Error('N4 host does not support strict rendering');
+    const { fields } = await this.request('export', { path, revision, renderPolicy });
+    confirmRenderPolicy(renderPolicy, fields.renderPolicy ?? (object(fields.status) ? fields.status.renderPolicy : undefined));
+    return exportStatus(fields.status);
   }
 
   async exportStatus() { return exportStatus((await this.request('exportstatus')).fields.status); }

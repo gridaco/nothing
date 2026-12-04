@@ -18,6 +18,7 @@ const meter = document.querySelector<HTMLElement>('#export-meter')!;
 const progress = createRoot(document.querySelector<HTMLElement>('#export-progress')!);
 const percent = document.querySelector<HTMLElement>('[data-role=export-percent]')!;
 const start = document.querySelector<HTMLButtonElement>('[data-role=start-export]')!;
+const strict = document.querySelector<HTMLInputElement>('[data-role=strict-rendering]')!;
 const cancel = document.querySelector<HTMLButtonElement>('[data-role=cancel-export]')!;
 const close = document.querySelector<HTMLButtonElement>('[data-role=close-export]')!;
 
@@ -67,13 +68,13 @@ function showProgress(job: Extract<ExportStatus, { rendered: number }>) {
 }
 
 async function exportVideo() {
-  start.disabled = meter.hidden = true;
+  start.disabled = strict.disabled = meter.hidden = true;
   let completed = false;
   report('');
   try {
     const project = await bridge.inspect();
     showProject(project);
-    let job = await bridge.startExport(project.revision);
+    let job = await bridge.startExport(project.revision, strict.checked ? 'strict' : 'bestEffort');
     if (!job) return;
     while (active && (job.state === 'running' || job.state === 'cancelling')) {
       showProgress(job);
@@ -86,7 +87,9 @@ async function exportVideo() {
       case 'completed':
         completed = true;
         showMeter(100);
-        report('Exported ' + job.path.split(/[\\/]/).at(-1), 'success', job.path);
+        const messages = job.report.diagnostics?.map(({ diagnostic }) => diagnostic.message) ?? [];
+        const summary = messages.length ? ' · ' + [...new Set(messages)].join(' · ') : '';
+        report('Exported ' + job.path.split(/[\\/]/).at(-1) + summary, 'success', job.path);
         break;
       case 'cancelled': report('Export cancelled'); break;
       case 'failed': reportError(job.error); break;
@@ -97,7 +100,7 @@ async function exportVideo() {
   } finally {
     meter.hidden = !completed;
     cancel.hidden = true;
-    cancelling = cancel.disabled = close.hidden = start.disabled = false;
+    cancelling = cancel.disabled = close.hidden = start.disabled = strict.disabled = false;
     if (document.activeElement === document.body || document.activeElement === cancel) {
       start.focus({ preventScroll: true });
     }

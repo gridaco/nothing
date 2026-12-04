@@ -3,6 +3,7 @@ import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTa
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, magneticEditing, type EditingModel, type Hit, type Placement } from '../timeline/index.ts';
+export { connectViewer, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
 import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
 import type { MountMarkerDetails } from './timeline-markers.ts';
@@ -629,7 +630,22 @@ function mountDocument(
   }
   if (onCommandState)
     abort.signal.addEventListener('abort', timeline.subscribe(publishState), { once: true });
+  const shownDiagnostics = new Set<string>();
+  let diagnosticsRevision = pictureRevision;
+  function reportPicture(picture: import('../client/types.ts').RenderResult) {
+    if (diagnosticsRevision !== pictureRevision) {
+      diagnosticsRevision = pictureRevision;
+      shownDiagnostics.clear();
+    }
+    for (const diagnostic of picture.diagnostics ?? []) {
+      const key = JSON.stringify([diagnostic.code, diagnostic.source, diagnostic.recovery, diagnostic.message]);
+      if (shownDiagnostics.has(key)) continue;
+      shownDiagnostics.add(key);
+      options.onNotice?.(diagnostic.message);
+    }
+  }
   const preview = mountPreview(options.preview, bridge, doc, {
+    rendered: reportPicture,
     picture(frame, running, revision) {
       displayedFrame = frame;
       displayedRevision = revision;
@@ -668,8 +684,9 @@ function mountDocument(
       const first = pictureRevision;
       const picture = await bridge.thumbnail(frame, 0, placement.path);
       const last = first === pictureRevision ? doc.revision : requested;
-      return picture && sessionId === doc.sessionId &&
-        first <= picture.revision && picture.revision <= last ? imageData(picture) : null;
+      if (!picture || sessionId !== doc.sessionId || picture.revision < first || picture.revision > last) return null;
+      reportPicture(picture);
+      return imageData(picture);
     },
   });
   timeline.editing = options.editing ?? magneticEditing;
@@ -2009,6 +2026,7 @@ function mountDocument(
       }
       if (skim.width !== picture.width) skim.width = picture.width;
       if (skim.height !== picture.height) skim.height = picture.height;
+      reportPicture(picture);
       skimContext.putImageData(imageData({ ...picture, generation: 0, revision: doc.revision }), 0, 0);
       skim.dataset.source = item.source;
       skim.dataset.frame = String(picture.frame);

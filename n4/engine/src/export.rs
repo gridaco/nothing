@@ -1,6 +1,9 @@
 //! Offline SDR delivery. Audio is addressed in samples on a stereo 48 kHz bus.
 //! Pictures come from the same Engine call used for full-quality inspection.
-use crate::{Engine, FrameRate, Project};
+use crate::{
+    Engine, Frame, FrameRate, Project, render_policy::RenderDiagnostic,
+    render_runtime::RenderPainter,
+};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -284,12 +287,21 @@ fn parent_dir(path: &Path) -> &Path {
 }
 
 #[derive(Debug, Serialize)]
+pub struct ExportDiagnostic {
+    pub diagnostic: RenderDiagnostic,
+    /// Half-open ranges of output frame indexes.
+    pub ranges: Vec<[u32; 2]>,
+}
+
+#[derive(Debug, Serialize)]
 pub struct ExportReport {
     pub frames: u32,
     pub audio_sample_frames: u64,
     pub audio_sample_rate: u32,
     /// SHA-256 over all input RGBA frames fed to the encoder before chroma/transfer conversion.
     pub rgba_sha256: String,
+    pub painter: Option<RenderPainter>,
+    pub diagnostics: Vec<ExportDiagnostic>,
 }
 
 pub fn write_mp4(engine: &mut Engine, out: &Path) -> Result<ExportReport> {
@@ -299,6 +311,16 @@ pub fn write_mp4(engine: &mut Engine, out: &Path) -> Result<ExportReport> {
 /// Use the accepted mix when the caller already prepared this revision's audio.
 /// The checkpoint can stop the encode between pictures or before publication.
 pub(crate) fn write_mp4_with_progress(
+    engine: &mut Engine,
+    out: &Path,
+    prepared_audio: Option<&Path>,
+    mut checkpoint: impl FnMut(u32) -> Result<()>,
+) -> Result<ExportReport> {
+    write_movie(engine, out, prepared_audio, &mut checkpoint)
+        .map_err(|error| crate::render_policy::into_failure(error, "delivery_failed", "delivery"))
+}
+
+fn write_movie(
     engine: &mut Engine,
     out: &Path,
     prepared_audio: Option<&Path>,
@@ -320,10 +342,150 @@ pub(crate) fn write_mp4_with_progress(
     } else {
         work = tempfile::tempdir()?;
         let path = work.path().join("timeline.f32le");
-        write_pcm(&engine.project, &path)?;
+        write_pcm(&engine.project, &path).map_err(|error| {
+            crate::render_policy::into_failure(error, "audio_prepare_failed", "prepare")
+        })?;
         path
     };
-    checkpoint(0)?;
+    let ((movie, digest), painter, diagnostics) = render_delivery(
+        frames,
+        |number| {
+            checkpoint(number)?;
+            engine.render_final(number).map(|(frame, _)| frame)
+        },
+        |render| encode_attempt([width, height], fps, frames, &audio, out, render),
+    )?;
+    checkpoint(frames)?;
+    movie
+        .persist_noclobber(out)
+        .with_context(|| format!("publish {}", out.display()))?;
+    Ok(ExportReport {
+        frames,
+        audio_sample_frames: samples,
+        audio_sample_rate: SAMPLE_RATE,
+        rgba_sha256: digest,
+        painter,
+        diagnostics,
+    })
+}
+
+#[derive(Debug)]
+struct DeliveryPainterChanged;
+
+impl std::fmt::Display for DeliveryPainterChanged {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("artwork painter changed during delivery")
+    }
+}
+
+impl std::error::Error for DeliveryPainterChanged {}
+
+#[derive(Debug)]
+struct DeliveryFrame(u32);
+
+impl std::fmt::Display for DeliveryFrame {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "render delivery frame {}", self.0)
+    }
+}
+
+/// Failed render samples have a known output index even though no movie was published.
+pub fn failure_diagnostics(error: &anyhow::Error) -> Vec<ExportDiagnostic> {
+    let ranges = error
+        .downcast_ref::<DeliveryFrame>()
+        .map(|frame| vec![[frame.0, frame.0 + 1]])
+        .unwrap_or_default();
+    crate::render_policy::diagnostics(error)
+        .into_iter()
+        .map(|diagnostic| ExportDiagnostic {
+            diagnostic,
+            ranges: ranges.clone(),
+        })
+        .collect()
+}
+
+/// The staging callback owns its temporary output and discards it on error.
+pub fn render_delivery<T>(
+    frames: u32,
+    mut render: impl FnMut(u32) -> Result<Frame>,
+    mut stage: impl FnMut(&mut dyn FnMut(u32) -> Result<Frame>) -> Result<T>,
+) -> Result<(T, Option<RenderPainter>, Vec<ExportDiagnostic>)> {
+    let mut recovery = Vec::new();
+    for attempt in 0..=1 {
+        let mut painter = None;
+        let mut diagnostics: Vec<ExportDiagnostic> = Vec::new();
+        let mut sample = |number| {
+            let frame = render(number)
+                .map_err(|error| {
+                    crate::render_policy::into_failure(error, "delivery_sample_failed", "render")
+                })
+                .context(DeliveryFrame(number))?;
+            if let Some(previous) = painter
+                && Some(previous) != frame.render.painter
+            {
+                recovery.extend(
+                    frame
+                        .diagnostics
+                        .iter()
+                        .filter(|diagnostic| diagnostic.recovery.as_deref() == Some("cpu_artwork"))
+                        .cloned(),
+                );
+                return Err(DeliveryPainterChanged.into());
+            }
+            painter = painter.or(frame.render.painter);
+            for diagnostic in &frame.diagnostics {
+                if let Some(entry) = diagnostics
+                    .iter_mut()
+                    .find(|entry| entry.diagnostic == *diagnostic)
+                {
+                    let last = entry
+                        .ranges
+                        .last_mut()
+                        .expect("diagnostic starts with a range");
+                    if last[1] == number {
+                        last[1] += 1;
+                    } else if last[1] < number {
+                        entry.ranges.push([number, number + 1]);
+                    }
+                } else {
+                    diagnostics.push(ExportDiagnostic {
+                        diagnostic: diagnostic.clone(),
+                        ranges: vec![[number, number + 1]],
+                    });
+                }
+            }
+            Ok(frame)
+        };
+        match stage(&mut sample) {
+            Ok(delivery) => {
+                for diagnostic in recovery {
+                    if !diagnostics
+                        .iter()
+                        .any(|entry| entry.diagnostic == diagnostic)
+                    {
+                        diagnostics.push(ExportDiagnostic {
+                            diagnostic,
+                            ranges: vec![[0, frames]],
+                        });
+                    }
+                }
+                return Ok((delivery, painter, diagnostics));
+            }
+            Err(error) if attempt == 0 && error.is::<DeliveryPainterChanged>() => {}
+            Err(error) => return Err(error),
+        }
+    }
+    unreachable!("the final delivery attempt returns its outcome");
+}
+
+fn encode_attempt(
+    [width, height]: [u32; 2],
+    fps: FrameRate,
+    frames: u32,
+    audio: &Path,
+    out: &Path,
+    render: &mut dyn FnMut(u32) -> Result<Frame>,
+) -> Result<(NamedTempFile, String)> {
     let movie = NamedTempFile::new_in(parent_dir(out))?;
     let mut errors = tempfile::tempfile()?;
     let mut child = Command::new("ffmpeg")
@@ -351,7 +513,7 @@ pub(crate) fn write_mp4_with_progress(
             "2",
             "-i",
         ])
-        .arg(&audio)
+        .arg(audio)
         .args([
             "-map",
             "0:v:0",
@@ -404,12 +566,9 @@ pub(crate) fn write_mp4_with_progress(
         for number in 0..frames {
             // A path-traced scene is delivered as its Final, traced now if it is not stored.
             // A build that cannot trace fails here instead of delivering a Draft.
-            let (frame, _) = engine
-                .render_final(number)
-                .with_context(|| format!("render export frame {number}"))?;
+            let frame = render(number)?;
             pipe.write_all(&frame.rgba)
                 .context("feed compositor output to encoder")?;
-            checkpoint(number + 1)?;
         }
         Ok(())
     })();
@@ -433,14 +592,89 @@ pub(crate) fn write_mp4_with_progress(
         digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
         "invalid RGBA digest"
     );
-    checkpoint(frames)?;
-    movie
-        .persist_noclobber(out)
-        .with_context(|| format!("publish {}", out.display()))?;
-    Ok(ExportReport {
-        frames,
-        audio_sample_frames: samples,
-        audio_sample_rate: SAMPLE_RATE,
-        rgba_sha256: digest.into(),
-    })
+    Ok((movie, digest.into()))
+}
+
+#[cfg(all(test, target_os = "macos", feature = "skia-gpu"))]
+mod tests {
+    use super::*;
+    use crate::{
+        RENDER_TEST_ARTWORK_FAILURE,
+        render_policy::RenderPolicy,
+        render_runtime::RenderBackend,
+        render_snapshot::{SnapshotSource, SourceSnapshot},
+    };
+
+    #[test]
+    fn delivery_restarts_after_a_late_painter_switch() -> Result<()> {
+        let work = tempfile::tempdir()?;
+        let scene = work.path().join("source.nothing");
+        std::fs::write(
+            &scene,
+            r##"<scene width="16" height="16" frame-rate="24">
+                <sequence begin="0f" dur="2f" source-start="0s">
+                    <shape><rect width="16" height="16"/>
+                    <fill><paint><solid color="#00FF00FF"/></paint></fill></shape>
+                </sequence>
+            </scene>"##,
+        )?;
+        let source = SourceSnapshot::open(&scene, &SnapshotSource::Project)?;
+        let mut engine = source.prepare_with_policy(
+            RenderBackend::Metal,
+            RenderPainter::Gpu,
+            RenderPolicy::BestEffort,
+        )?;
+        engine.render_selection.requested = RenderPainter::Auto;
+        let path = work.path().join("movie.mp4");
+        let mut requested = Vec::new();
+        RENDER_TEST_ARTWORK_FAILURE.set(Some(1));
+        let report = write_mp4_with_progress(&mut engine, &path, None, |number| {
+            assert!(!path.exists());
+            requested.push(number);
+            Ok(())
+        })?;
+        assert_eq!(requested, [0, 0, 1, 0, 1, 2]);
+        assert_eq!(report.painter, Some(RenderPainter::Cpu));
+        assert_eq!(report.diagnostics.len(), 1);
+        assert_eq!(
+            report.diagnostics[0].diagnostic.recovery.as_deref(),
+            Some("cpu_artwork")
+        );
+        assert_eq!(report.diagnostics[0].ranges, [[0, 2]]);
+        let mut cpu = source.prepare_with_policy(
+            RenderBackend::Metal,
+            RenderPainter::Cpu,
+            RenderPolicy::BestEffort,
+        )?;
+        let clean = write_mp4(&mut cpu, &work.path().join("clean.mp4"))?;
+        assert_eq!(report.rgba_sha256, clean.rgba_sha256);
+
+        let mut strict = source.prepare_with_policy(
+            RenderBackend::Metal,
+            RenderPainter::Gpu,
+            RenderPolicy::Strict,
+        )?;
+        strict.render_selection.requested = RenderPainter::Auto;
+        let strict_path = work.path().join("strict.mp4");
+        RENDER_TEST_ARTWORK_FAILURE.set(Some(1));
+        let error = write_mp4(&mut strict, &strict_path).expect_err("strict rejects fallback");
+        let diagnostics = failure_diagnostics(&error);
+        assert_eq!(diagnostics[0].ranges, [[1, 2]]);
+        assert_eq!(diagnostics[0].diagnostic.code, "gpu_artwork_failed");
+        assert!(!strict_path.exists());
+
+        let published = std::fs::read(&path)?;
+        assert!(write_mp4(&mut engine, &path).is_err());
+        assert_eq!(std::fs::read(&path)?, published);
+
+        let cancelled = work.path().join("cancelled.mp4");
+        let error = write_mp4_with_progress(&mut engine, &cancelled, None, |number| {
+            ensure!(number == 0, "cancel after the first staged frame");
+            Ok(())
+        })
+        .expect_err("the checkpoint cancels delivery");
+        assert!(format!("{error:#}").contains("cancel after the first staged frame"));
+        assert!(!cancelled.exists());
+        Ok(())
+    }
 }

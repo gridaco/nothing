@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { NativeSession } from '../src/client/index.ts';
+import { NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
 
 // A process fixture exercises the actual control/pixel pipes, including EOF during an image.
 async function fake(body: string, run: (script: string) => Promise<void>) {
@@ -301,6 +301,110 @@ test('editable host validates viewport gestures, interaction feedback, transitio
       await assert.rejects(session.editor({op:'undo',revision:0}), /editor result/);
       assert.equal(session.document.revision, 0);
       await assert.rejects(session.hud(0, 0), /mismatched HUD tile/);
+    } finally { await session.close(); }
+  });
+});
+
+test('a typed render failure consumes no picture and the next frame retains diagnostics', async () => {
+  const diagnostic = { code: 'gpuArtFailure', phase: 'render', message: 'GPU artwork failed' };
+  await fake(`
+    const diagnostic = ${JSON.stringify(diagnostic)};
+    if (op === 'inspect') send(doc);
+    if (op === 'seek' && generation === 1) send({ok:false,error:diagnostic.message,diagnostics:[diagnostic],bytes:0});
+    if (op === 'seek' && generation === 2) {
+      send({revision:0,frame,generation,width:1,height:1,bytes:4,
+        render:{painter:'cpu',fidelity:'preview'},diagnostics:[{...diagnostic,recovery:'cpuArtwork'}]});
+      writeSync(3,Buffer.from([11,22,33,255]));
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      await assert.rejects(session.seek(0, 1), error =>
+        error instanceof RenderRequestError && error.diagnostics[0].code === diagnostic.code);
+      const frame = await session.seek(0, 2);
+      assert.deepEqual([...frame.rgba], [11,22,33,255]);
+      assert.deepEqual(frame.render, {painter:'cpu',fidelity:'preview'});
+      assert.deepEqual(frame.diagnostics, [{...diagnostic,recovery:'cpuArtwork'}]);
+    } finally { await session.close(); }
+  });
+});
+
+test('an invalid scene failure rejects the pending request', {timeout:5000}, async t => {
+  await fake("if(op==='open')send({ok:false,error:'scene failed',diagnostics:42});", async path => {
+    const spawn = childProcess.spawn;
+    const launcher = t.mock.method(childProcess, 'spawn', (executable: string, args: string[], options: SpawnOptions) => {
+      assert.deepEqual(args, ['--home-preview']);
+      return spawn(executable, [path, ...args], options);
+    });
+    syncBuiltinESMExports();
+    const client = new SceneRenderClient(process.execPath);
+    try {
+      await assert.rejects(client.openScene('fixture.nothing'), /Invalid N4 render diagnostics/);
+    } finally {
+      await client.close();
+      launcher.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+});
+
+test('a producer must acknowledge strict rendering before the client can open', async t => {
+  await fake("if(op==='inspect')send(doc)", async path => {
+    const spawn = childProcess.spawn;
+    const launcher = t.mock.method(childProcess, 'spawn', (executable: string, args: string[], options: SpawnOptions) => {
+      assert.deepEqual(args, ['--strict', 'fixture']);
+      return spawn(executable, [path, ...args], options);
+    });
+    syncBuiltinESMExports();
+    try {
+      await assert.rejects(NativeSession.open(process.execPath, 'fixture', undefined, {renderPolicy:'strict'}),
+        /did not acknowledge strict/);
+    } finally {
+      launcher.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+});
+
+test('strict exports require an explicit export capability before sending', async () => {
+  for (const inspection of ['doc', "{...doc,renderPolicy:'strict'}"]) {
+    await fake(`
+      if (op === 'inspect') send(${inspection});
+      if (op === 'export') process.exit(17);
+      if (op === 'seek') {
+        send({revision:0,frame,generation,width:1,height:1,bytes:4});
+        writeSync(3,Buffer.from([1,2,3,255]));
+      }
+      if (op === 'close') { send({}); break; }
+    `, async path => {
+      const session = await NativeSession.open(process.execPath, path);
+      try {
+        await assert.rejects(session.startExport('/unused.mp4', 0, 'strict'), /does not support strict/);
+        assert.deepEqual([...(await session.seek(0)).rgba], [1,2,3,255]);
+      } finally { await session.close(); }
+    });
+  }
+});
+
+test('a strict export acknowledges its policy without changing viewer policy', async () => {
+  await fake(`
+    if (op === 'inspect') send({...doc,renderPolicy:'bestEffort',supportsStrictRender:true});
+    if (op === 'export') {
+      const { renderPolicy } = JSON.parse(line);
+      if (renderPolicy !== 'strict') throw new Error('expected strict export');
+      send({renderPolicy,status:{state:'running',frames:1,rendered:0}});
+    }
+    if (op === 'seek') {
+      send({revision:0,frame,generation,width:1,height:1,bytes:4});
+      writeSync(3,Buffer.from([1,2,3,255]));
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      assert.deepEqual(await session.startExport('/unused.mp4', 0, 'strict'), {state:'running',frames:1,rendered:0});
+      assert.deepEqual([...(await session.seek(0)).rgba], [1,2,3,255]);
     } finally { await session.close(); }
   });
 });
