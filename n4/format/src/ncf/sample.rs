@@ -143,7 +143,16 @@ fn located<T>(node: Node, action: impl FnOnce() -> Result<T>) -> Result<T> {
     })
 }
 
-type Interpolation<T> = fn(&T, &T, f64) -> T;
+pub(super) fn parse_points(raw: &str) -> Result<Vec<[f64; 2]>> {
+    raw.split_ascii_whitespace()
+        .map(|pair| {
+            let (x, y) = pair.split_once(',').context("expected an x,y point pair")?;
+            Ok([finite(x)?, finite(y)?])
+        })
+        .collect()
+}
+
+type Interpolation<T> = fn(&T, &T, f64) -> Result<T>;
 
 impl Sample<'_> {
     /// Resolve camera selection in the scene clock, with defaults from the resolved viewport.
@@ -270,7 +279,13 @@ impl Sample<'_> {
             Some(raw) => parse(raw),
             None => check(default.with_context(|| format!("missing {name}"))?),
         })?;
-        self.property(owner, name, base, parse, Some(|a, b, u| linear(*a, *b, u)))
+        self.property(
+            owner,
+            name,
+            base,
+            parse,
+            Some(|a, b, u| Ok(linear(*a, *b, u))),
+        )
     }
 
     pub fn colour(&self, owner: Node, name: &str) -> Result<[f64; 4]> {
@@ -284,7 +299,30 @@ impl Sample<'_> {
             name,
             base,
             parse_colour,
-            Some(|a, b, u| std::array::from_fn(|index| linear(a[index], b[index], u))),
+            Some(|a, b, u| Ok(std::array::from_fn(|index| linear(a[index], b[index], u)))),
+        )
+    }
+
+    /// Sample geometry before measuring its contour or placing any attached children.
+    pub fn points(&self, owner: Node) -> Result<Vec<[f64; 2]>> {
+        let base = located(owner, || {
+            parse_points(owner.attribute("points").context("missing points")?)
+        })?;
+        self.property(
+            owner,
+            "points",
+            base,
+            parse_points,
+            Some(|a, b, u| {
+                ensure!(
+                    a.len() == b.len(),
+                    "continuous points keys need matching point counts"
+                );
+                Ok(a.iter()
+                    .zip(b)
+                    .map(|(p, q)| [linear(p[0], q[0], u), linear(p[1], q[1], u)])
+                    .collect())
+            }),
         )
     }
 
@@ -340,9 +378,9 @@ impl Sample<'_> {
             if let Some((index, progress)) = track.select(time) {
                 result = match progress {
                     None => values[index].clone(),
-                    Some(progress) => {
+                    Some(progress) => located(track.keys[index + 1].node, || {
                         interpolate.unwrap()(&values[index], &values[index + 1], progress)
-                    }
+                    })?,
                 };
                 priority = Some(start.clone());
             }

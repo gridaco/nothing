@@ -322,6 +322,17 @@ fn validate_node(node: Node) -> Result<()> {
                 .unwrap_or("");
             let value = node.attribute("value").context("missing key value")?;
             validate_value(target_kind, target, value, choices)?;
+            if target == "points"
+                && node.attribute("ease") != Some("hold")
+                && let Some(next) = node.next_sibling_element()
+            {
+                let next_value = next.attribute("value").context("missing next key value")?;
+                ensure!(
+                    value.split_ascii_whitespace().count()
+                        == next_value.split_ascii_whitespace().count(),
+                    "continuous points keys need matching point counts"
+                );
+            }
             if target == "f-stop"
                 && node.attribute("ease") != Some("hold")
                 && let Some(next) = node.next_sibling_element()
@@ -404,6 +415,9 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
                     .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')),
             "invalid camera ID {value:?}"
         ),
+        "points" => {
+            super::sample::parse_points(value)?;
+        }
         "color" | "background" | "stop-color" => {
             super::sample::parse_colour(value)?;
         }

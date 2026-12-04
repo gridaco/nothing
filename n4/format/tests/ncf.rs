@@ -697,3 +697,32 @@ fn path_fill_rule_edits_preserve_the_curve_and_host_attributes() -> anyhow::Resu
     }
     Ok(())
 }
+
+#[test]
+fn strings_keep_both_mounts_while_their_join_moves() -> anyhow::Result<()> {
+    let source = "<scene frame-rate='24'><shape><polyline points='-7,0 0,10 7,0'>
+      <animate attributeName='points' fill='freeze'>
+        <key frame='0' value='-7,0 0,10 7,0' ease='linear'/>
+        <key frame='4' value='-7,0 8,6 7,0' ease='hold'/>
+        <key frame='8' value='0,0 4,4'/>
+      </animate></polyline></shape></scene>";
+    let doc = NcfDocument::parse("suspension.nothing", source.into())?;
+    doc.validate()?;
+    let xml = doc.xml();
+    let wire = node_at(&xml, &[0, 0])?;
+    let rate = doc.frame_rate()?.unwrap();
+    let at = |t: &str| {
+        Sample {
+            time: Some(&seconds(t)?),
+            rate: Some(&rate),
+        }
+        .points(wire)
+    };
+    assert_eq!(at("1/12s")?, [[-7., 0.], [4., 8.], [7., 0.]]);
+    assert_eq!(at("1/4s")?, [[-7., 0.], [8., 6.], [7., 0.]]);
+    assert_eq!(at("1/3s")?, [[0., 0.], [4., 4.]]);
+    let bad = source.replace("ease='hold'", "ease='linear'");
+    let bad = NcfDocument::parse("bad.nothing", bad)?;
+    assert!(format!("{:#}", bad.validate().unwrap_err()).contains("matching point counts"));
+    Ok(())
+}

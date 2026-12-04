@@ -67,14 +67,14 @@ pub(super) fn resolve<'a, 'input>(
             (ctx.required(node, "x2")?, ctx.required(node, "y2")?),
         ),
         "polyline" | "polygon" => {
-            let points = ctx.string(node, "points", "")?;
-            let points = points
-                .split_whitespace()
-                .map(|pair| {
-                    let (x, y) = pair.split_once(',').context("expected an x,y point pair")?;
+            let points = ctx
+                .sample
+                .points(node)?
+                .into_iter()
+                .map(|[x, y]| {
                     Ok(Point::new(
-                        super::finite_scalar(x.parse()?)?,
-                        super::finite_scalar(y.parse()?)?,
+                        super::finite_scalar(x)?,
+                        super::finite_scalar(y)?,
                     ))
                 })
                 .collect::<Result<Vec<_>>>()?;
