@@ -1547,7 +1547,29 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
                 ctx.error(node, format!("unsupported drawable blend mode {mode}"))
             ),
         };
-        let has_backdrop = if let Some(adjustment) = child(node, "backdrop-filter") {
+        let backdrop_filter = child(node, "backdrop-filter");
+        if blend == BlendMode::SrcOver
+            && opacity == 1.
+            && mask.is_none()
+            && source_filter.is_none()
+            && backdrop_filter.is_none()
+            && let Some((element, geometry)) = &geometry
+            && !element.has_tag_name("text")
+            && let Some(fill) = child(node, "fill")
+            && elements(node)
+                .all(|item| item == *element || item == fill || item.has_tag_name("animate"))
+        {
+            let mut paints = elements(fill).filter(|paint| paint.has_tag_name("paint"));
+            if let Some(paint) = paints.next()
+                && paints.next().is_none()
+                && ctx.string(paint, "blend-mode", "normal")? == "normal"
+            {
+                // A single source-over draw needs no isolated layer. Recording an offscreen
+                // pass for each shape can cause GPU device loss in dense scenes.
+                return paint::stack(canvas, ctx, fill, &geometry.path, geometry.paint_bounds);
+            }
+        }
+        let has_backdrop = if let Some(adjustment) = backdrop_filter {
             backdrop::begin(
                 canvas,
                 ctx,

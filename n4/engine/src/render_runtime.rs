@@ -951,6 +951,56 @@ mod tests {
         Ok(())
     }
 
+    #[cfg(all(target_os = "macos", feature = "skia-gpu"))]
+    #[test]
+    fn fitted_cover_renders_a_dense_scene_with_gpu_artwork() -> Result<()> {
+        use std::fmt::Write as _;
+
+        let directory = tempfile::tempdir()?;
+        let mut artwork = String::from(
+            r##"<scene width="1920" height="1080" frame-rate="24" background="#0000FFFF">"##,
+        );
+        for y in 0..40 {
+            for x in 0..70 {
+                write!(
+                    artwork,
+                    r##"<shape translate-x="{}" translate-y="{}"><rect width="8" height="8"/>
+                    <fill><paint><solid color="#00FF00FF"/></paint></fill></shape>"##,
+                    27 + 24 * x,
+                    27 + 24 * y,
+                )?;
+            }
+        }
+        artwork.push_str("</scene>");
+        std::fs::write(directory.path().join("artwork.nothing"), artwork)?;
+        let cover = directory.path().join("thumbnail.nothing");
+        std::fs::write(
+            &cover,
+            r#"<scene width="1920" height="1080" frame-rate="24">
+                <sequence href="artwork.nothing" begin="0f" dur="1f" source-start="0s"/>
+            </scene>"#,
+        )?;
+
+        let instance =
+            RenderInstance::new_with_painter(RenderBackend::Metal, RenderPainter::Gpu, 1)?;
+        let session = instance.open_session()?;
+        let snapshot = session.open_snapshot(&cover, 0, RenderSource::Project)?;
+        let completion = session
+            .submit(&snapshot, SampleTime::Frame(0), [320, 180])?
+            .wait();
+        let frame = match completion.outcome {
+            RenderOutcome::Picture(frame) => frame,
+            RenderOutcome::Failed(error) => return Err(error),
+            RenderOutcome::Cancelled => anyhow::bail!("cover render was cancelled"),
+        };
+        assert_eq!(frame.size, [320, 180]);
+        assert_eq!(frame.trace.graphics.ncf_gpu_paints, 1);
+        assert_eq!(&frame.rgba[..4], &[0, 0, 255, 255]);
+        let center = (4 * 320 + 4) * 4;
+        assert_eq!(&frame.rgba[center..center + 4], &[0, 255, 0, 255]);
+        Ok(())
+    }
+
     #[cfg(not(feature = "skia-gpu"))]
     #[test]
     fn explicit_gpu_artwork_requires_the_build_feature() {
