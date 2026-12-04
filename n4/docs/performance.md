@@ -2,6 +2,34 @@
 
 Check the rendered picture as well as the timing. Compare the same project, frame targets, quality settings, and device. Capture both the pictures shown during a gesture and the exact picture reached on release.
 
+## L0 performance correctness
+
+Use L0 as the default for N4. Start with a violated invariant that explains
+the work. For example, a single normal stroke can use the existing
+source-over draw, and an isolated opacity group needs a conservative bound
+around its painted area. A guard belongs at L0 when the rendering semantics
+establish why it is safe for every input it accepts.
+
+Preserve the requested sample, revision, fidelity, and compositing behavior,
+including during editing. Check the rendered result against the applicable
+contract and report any pixel differences. Where practical, make a small
+repo-owned regression case assert both the result and the work invariant,
+such as the extent of a temporary layer. Use timings to measure the impact.
+
+## L1+ performance optimization
+
+Treat a new execution strategy as a separate design decision. Compare
+alternatives against a measured L0 baseline before committing to specialized
+hot paths, a persistent benchmark harness, or new memory or disk caches.
+Evaluate reuse and invalidation across edits and seeks even when the cache
+produces exact pictures.
+
+For an editing shortcut that changes pixels or displayed state, define
+which requests permit the approximation, how long it can be visible, and
+when the picture and edit state must be exact again. Verify the HUD and
+picture during the gesture, the committed result on release, and the
+restored state on cancellation.
+
 ## Choose a workload
 
 | Question | Workload |
@@ -146,6 +174,16 @@ Compare the sharp source, full blur, and moving focus band at matching scale. Me
 
 For history effects, check cold and out-of-order seeks and verify that history clears at cuts. For spatial scenes, separate import, material preparation, GPU passes, and composition. Alternate two cameras with the same model, then remove an object matte to compare coverage passes and scratch memory. [Spatial coverage](../engine/spatial/README.md)
 
+For NCF perspective planes, separate painting the plane artwork from projecting
+it. When a plane contains many small strokes or fades, check whether saving and
+restoring offscreen layers dominates paint time. A single normal stroke can draw
+directly. Check opacity over overlapping strokes and antialiased edges when
+reducing the area of a layer that still needs isolation.
+
 ## Qualifying a change
 
 Keep the command, fixture, cold-start conditions, and raw trace with the result. Compare an ordinary interaction and the suspected worst case. Report a median, a tail or individual slow cases, and a correctness check. Repeat on the same machine. [Regression tests](tests.md)
+
+Use external projects for local diagnosis. Isolate the behavior in a repo-owned
+scene for regression coverage, and keep the supplied project and its raw trace
+in local storage.

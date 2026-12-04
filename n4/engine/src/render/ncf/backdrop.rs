@@ -46,8 +46,33 @@ pub(super) fn begin(
     Ok(true)
 }
 
+pub(super) fn begin_group_replacement(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    owner: Element<'_, '_>,
+    mask: Option<Element<'_, '_>>,
+    opacity: f32,
+) -> Result<()> {
+    if owner.has_tag_name("group")
+        && mask.is_none()
+        && opacity < 1.
+        && !owner.descendants().any(|node| {
+            matches!(
+                node.tag_name().name(),
+                "backdrop-filter" | "box-shadow" | "filter" | "mask" | "sequence" | "text"
+            )
+        })
+        && let Ok(Some(bounds)) = super::drawable_bounds(ctx, owner)
+    {
+        // The original backdrop changes only within the children's painted bounds.
+        // A layer initialized from the backdrop can ignore its bounds hint.
+        clip_device_bounds(canvas, bounds);
+    }
+    begin_replacement(canvas, ctx, mask, opacity)
+}
+
 /// Draw against the original backdrop, then replace it through owner coverage.
-pub(super) fn begin_replacement(
+fn begin_replacement(
     canvas: &Canvas,
     ctx: &PictureContext<'_>,
     mask: Option<Element<'_, '_>>,
@@ -89,7 +114,8 @@ fn blur_geometry(
     let linear = ColorSpace::new_srgb_linear();
     let state = canvas.save();
     if let Some(path) = blur_region {
-        clip_blur_neighborhood(canvas, path, sigma);
+        let support = SUPPORT_SIGMAS * sigma;
+        clip_device_bounds(canvas, path.bounds().with_outset((support, support)));
     }
     // Work in linear light both for the Gaussian and for coverage at the
     // geometry edge. Return to the normal compositing space before drawing S.
@@ -117,10 +143,9 @@ fn blur_geometry(
     Ok(())
 }
 
-fn clip_blur_neighborhood(canvas: &Canvas, path: &Path, sigma: f32) {
+fn clip_device_bounds(canvas: &Canvas, bounds: Rect) {
     let local = canvas.local_to_device();
-    let support = SUPPORT_SIGMAS * sigma;
-    let bounds = path.bounds().with_outset((support, support));
+    // Keep an antialiasing margin in device pixels, independent of the current transform.
     let bounds = local.to_m33().map_rect(bounds).0.with_outset((4., 4.));
     if bounds.is_finite() {
         canvas.reset_matrix();
@@ -181,4 +206,78 @@ fn mask_shader(
         )
         .context("sample backdrop mask coverage")?;
     with_opacity(coverage, opacity)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::render::{
+        ncf::{Scene, attach, draw_children, view_rect},
+        path::rasterize_in,
+    };
+    use n4_format::ncf::{NcfDocument, Sample};
+    use std::{path::PathBuf, sync::Arc};
+
+    #[test]
+    fn pass_through_group_clips_its_layer_without_changing_pixels() -> Result<()> {
+        let document = NcfDocument::parse(
+            PathBuf::from("opacity.nothing"),
+            r##"<scene width="96" height="72">
+                <group opacity="0.5">
+                    <shape blend-mode="multiply">
+                        <path d="M0 7Q5 -2 13 3" />
+                        <stroke stroke-width="3" stroke-linecap="round">
+                            <paint><solid color="#DD764DC0" /></paint>
+                        </stroke>
+                    </shape>
+                </group>
+            </scene>"##
+                .into(),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(document),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        let xml = scene.file.doc.xml();
+        let owner = xml.root_element().first_element_child().unwrap();
+        let viewport = [96., 72.];
+        let host = attach::Host::scene(view_rect(viewport)?);
+        let ctx = PictureContext {
+            file: &scene.file,
+            fonts: &scene.fonts,
+            sample: Sample {
+                time: None,
+                rate: None,
+            },
+            viewport,
+            host: &host,
+            reader: None,
+            pose: None,
+        };
+        let paint = |bounded| {
+            rasterize_in([96, 72], [0; 2], Some(ColorSpace::new_srgb()), |canvas| {
+                canvas.clear(Color::from_argb(255, 49, 70, 96));
+                let mut stripe = Paint::default();
+                stripe.set_color(Color::from_argb(255, 124, 155, 180));
+                canvas.draw_rect(Rect::from_xywh(37., 0., 34., 72.), &stripe);
+                let save = canvas.save();
+                canvas.translate((31.25, 22.75));
+                canvas.rotate(18., None);
+                if bounded {
+                    begin_group_replacement(canvas, &ctx, owner, None, 0.5)?;
+                    let clip = canvas.device_clip_bounds().context("group clip is empty")?;
+                    assert!(clip.width() < 32 && clip.height() < 32, "{clip:?}");
+                } else {
+                    begin_replacement(canvas, &ctx, None, 0.5)?;
+                }
+                draw_children(canvas, &ctx, owner)?;
+                canvas.restore_to_count(save);
+                Ok(())
+            })
+        };
+        assert_eq!(paint(true)?.rgba, paint(false)?.rgba);
+        Ok(())
+    }
 }

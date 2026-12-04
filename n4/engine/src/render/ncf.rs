@@ -1555,18 +1555,21 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
             && backdrop_filter.is_none()
             && let Some((element, geometry)) = &geometry
             && !element.has_tag_name("text")
-            && let Some(fill) = child(node, "fill")
+            && let Some(stack) = child(node, "fill").or_else(|| child(node, "stroke"))
             && elements(node)
-                .all(|item| item == *element || item == fill || item.has_tag_name("animate"))
+                .all(|item| item == *element || item == stack || item.has_tag_name("animate"))
         {
-            let mut paints = elements(fill).filter(|paint| paint.has_tag_name("paint"));
+            let mut paints = elements(stack).filter(|paint| paint.has_tag_name("paint"));
             if let Some(paint) = paints.next()
                 && paints.next().is_none()
                 && ctx.string(paint, "blend-mode", "normal")? == "normal"
             {
-                // A single source-over draw needs no isolated layer. Recording an offscreen
-                // pass for each shape can cause GPU device loss in dense scenes.
-                return paint::stack(canvas, ctx, fill, &geometry.path, geometry.paint_bounds);
+                // A single source-over draw needs no isolated layer.
+                return if stack.has_tag_name("stroke") {
+                    draw_stroke(canvas, ctx, stack, geometry)
+                } else {
+                    paint::stack(canvas, ctx, stack, &geometry.path, geometry.paint_bounds)
+                };
             }
         }
         let has_backdrop = if let Some(adjustment) = backdrop_filter {
@@ -1583,7 +1586,7 @@ fn draw_owner(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) 
         };
         if pass_through {
             if !has_backdrop {
-                backdrop::begin_replacement(canvas, ctx, mask, opacity)?;
+                backdrop::begin_group_replacement(canvas, ctx, node, mask, opacity)?;
             }
         } else {
             let source_opacity = if has_backdrop { 1. } else { opacity };
@@ -1656,14 +1659,23 @@ fn draw_shape(
     }
     filter::box_shadows(canvas, ctx, shape, node, &geometry.path, true)?;
     for stroke in elements(shape).filter(|n| n.has_tag_name("stroke")) {
-        let coverage = geometry::stroke(ctx, stroke, geometry)
-            .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
-        paint::stack(canvas, ctx, stroke, &coverage, geometry.paint_bounds)?;
+        draw_stroke(canvas, ctx, stroke, geometry)?;
     }
     for drawable in attachments().filter(|n| n.range().start > node.range().start) {
         draw_owner(canvas, ctx, drawable)?;
     }
     Ok(())
+}
+
+fn draw_stroke(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    stroke: Element<'_, '_>,
+    geometry: &geometry::Geometry<'_, '_>,
+) -> Result<()> {
+    let coverage = geometry::stroke(ctx, stroke, geometry)
+        .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
+    paint::stack(canvas, ctx, stroke, &coverage, geometry.paint_bounds)
 }
 
 fn draw_mask(canvas: &Canvas, ctx: &PictureContext<'_>, mask: Element<'_, '_>) -> Result<()> {
@@ -3122,6 +3134,45 @@ mod tests {
             )?;
             assert_eq!(pixel(&raster, probe.0, probe.1)[3], alpha, "{start}..{end}");
         }
+        Ok(())
+    }
+
+    #[test]
+    fn pass_through_opacity_covers_overlapping_strokes_once() -> Result<()> {
+        let scene = source(
+            r##"<scene width="72" height="48" background="#000000FF">
+              <group translate-x="0.25" translate-y="0.25" opacity="0.5">
+                <shape>
+                  <path d="M8 16H32"/>
+                  <stroke stroke-width="4" stroke-linecap="round">
+                    <paint><solid color="#FFFFFFFF"/></paint>
+                  </stroke>
+                </shape>
+                <shape>
+                  <path d="M20 8V24"/>
+                  <stroke stroke-width="4" stroke-linecap="round">
+                    <paint><solid color="#FFFFFFFF"/></paint>
+                  </stroke>
+                </shape>
+              </group>
+            </scene>"##,
+        )?;
+        let raster = scene.paint_frame(
+            [72, 48],
+            SampleTime::at(0, None, 0),
+            FrameRate(24, 1),
+            true,
+            &RefCell::default(),
+            None,
+        )?;
+        for (x, y) in [(12, 16), (20, 16), (20, 10)] {
+            let [r, g, b, a] = pixel(&raster, x, y);
+            assert!(r.abs_diff(128) <= 1 && r == g && g == b && a == 255);
+        }
+        let [r, g, b, a] = pixel(&raster, 6, 16);
+        assert!((1..127).contains(&r) && r == g && g == b && a == 255);
+        assert_eq!(pixel(&raster, 5, 16), [0, 0, 0, 255]);
+        assert_eq!(pixel(&raster, 56, 32), [0, 0, 0, 255]);
         Ok(())
     }
 
