@@ -17,7 +17,7 @@ fn main() {
         );
         println!("cargo:rustc-cfg=n4_openusd");
     }
-    if let Some(libdir) = std::env::var_os("DEP_N4CYCLES_LIBDIR") {
+    if let Some(libdir) = std::env::var_os("DEP_CYCLES_RS_LIBDIR") {
         println!(
             "cargo:rustc-link-arg=-Wl,-rpath,{}",
             PathBuf::from(libdir).display()

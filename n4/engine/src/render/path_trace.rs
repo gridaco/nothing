@@ -38,9 +38,8 @@ pub(crate) fn device() -> String {
 pub(crate) fn unavailable() -> Option<&'static str> {
     #[cfg(feature = "cycles")]
     {
-        (!nothing_spatial_cycles::available()).then_some(
-            "this build has no Cycles bundle; run adapters/cycles/tools/provision.sh and rebuild",
-        )
+        (!cycles_rs::available())
+            .then_some("this build has no Cycles bundle; provision libs/cycles-rs and rebuild")
     }
     #[cfg(not(feature = "cycles"))]
     {
@@ -82,14 +81,12 @@ mod cycles {
     use super::*;
     use crate::graphics::{FinalModel, SurfaceRole};
     use anyhow::{Context, ensure};
-    use nothing_spatial_cycles::{
-        Artwork, ImageId, LightId, MaterialId, ObjectId, Recipe, Session, pose,
-    };
+    use cycles_rs::{ImageId, LightId, ObjectId, Outputs, Recipe, Session, SurfaceTexture};
+    use nothing_spatial_cycles::{materials, objects, pose};
     use std::hash::{Hash, Hasher};
 
     struct Model {
-        materials: Vec<MaterialId>,
-        objects: Vec<ObjectId>,
+        objects: Vec<Option<ObjectId>>,
         images: Vec<ImageId>,
     }
 
@@ -175,37 +172,33 @@ mod cycles {
                 }
                 let artwork = |slot: &str| {
                     let Some(i) = model.surfaces.iter().position(|s| s.slot == slot) else {
-                        return Artwork::None;
+                        return SurfaceTexture::None;
                     };
                     let s = &model.surfaces[i];
                     match s.role {
-                        SurfaceRole::BaseColor => Artwork::BaseColor(images[i]),
-                        SurfaceRole::Emissive => Artwork::Emission {
+                        SurfaceRole::BaseColor => SurfaceTexture::BaseColor(images[i]),
+                        SurfaceRole::Emissive => SurfaceTexture::Emission {
                             image: images[i],
                             scale: s.emission,
                             glow: s.glow,
                         },
                         // Shown as authored, lighting nothing.
-                        SurfaceRole::Unlit => Artwork::Emission {
+                        SurfaceRole::Unlit => SurfaceTexture::Emission {
                             image: images[i],
                             scale: 1.,
                             glow: 0.,
                         },
                     }
                 };
-                let materials = session.materials(mesh, &artwork)?;
-                let objects = session.model(mesh, &materials, index as u32 + 1)?;
-                models.push(Model {
-                    materials,
-                    objects,
-                    images,
-                });
+                let materials = materials(&mut session, mesh, artwork)?;
+                let objects = objects(&mut session, mesh, &materials, index as u32 + 1)?;
+                models.push(Model { objects, images });
             }
             let lights = request
                 .rects
                 .iter()
                 .map(|r| session.rect_light(r.center, r.edge_u, r.edge_v, r.radiance, false))
-                .collect();
+                .collect::<Result<_>>()?;
             Ok(Self {
                 signature,
                 session,
@@ -216,14 +209,17 @@ mod cycles {
             })
         }
 
-        fn place(&mut self, model: &FinalModel, state: usize, mesh: &Mesh) {
+        fn place(&mut self, model: &FinalModel, state: usize, mesh: &Mesh) -> Result<()> {
             let instance = pose::rigid(model.position, model.rotation_degrees);
             let overrides: Vec<(&str, [f32; 3])> =
                 model.parts.iter().map(|(p, r)| (p.as_str(), *r)).collect();
             let world = pose::part_transforms(mesh, &instance, &overrides);
             for (object, m) in self.models[state].objects.iter().zip(&world) {
-                self.session.transform(*object, m);
+                if let Some(object) = object {
+                    self.session.transform(*object, m)?;
+                }
             }
+            Ok(())
         }
     }
 
@@ -265,7 +261,7 @@ mod cycles {
                 let mesh = meshes
                     .get(&model.mesh)
                     .context("mesh for a path-traced model")?;
-                scene.place(model, m, mesh);
+                scene.place(model, m, mesh)?;
                 for (s, (surface, rgba)) in model.surfaces.iter().zip(pixels).enumerate() {
                     let size = [surface.texture.width(), surface.texture.height()];
                     scene.session.update_image(
@@ -274,7 +270,6 @@ mod cycles {
                         &unassociated(rgba),
                     )?;
                 }
-                let _ = &scene.models[m].materials;
             }
             for (i, r) in request.rects.iter().enumerate() {
                 if scene.rects[i] != rect_values(r) {
@@ -284,7 +279,7 @@ mod cycles {
                         r.edge_u,
                         r.edge_v,
                         r.radiance,
-                    );
+                    )?;
                     scene.rects[i] = rect_values(r);
                 }
             }
@@ -299,7 +294,8 @@ mod cycles {
                 y,
                 z.map(|v| -v),
                 request.fov_y_degrees,
-            );
+                0.01,
+            )?;
             let ids: Vec<u32> = request
                 .mattes
                 .iter()
@@ -319,15 +315,12 @@ mod cycles {
                 // A frame's sample pattern follows from its identity, never from render order.
                 seed: (request.recipe.seed ^ request.key.0 as u32) & 0x7fff_ffff,
             };
-            let frame = scene.session.render_with(
-                request.size,
-                &recipe,
-                nothing_spatial_cycles::Outputs {
-                    mask_pass_ids: &ids,
-                    stop: Some(self.cancel.flag()),
-                    ..Default::default()
-                },
-            )?;
+            let outputs = Outputs {
+                mask_pass_ids: &ids,
+                stop: Some(self.cancel.flag()),
+                ..Default::default()
+            };
+            let frame = scene.session.render_with(request.size, &recipe, outputs)?;
             ensure!(
                 frame.color.len() == (request.size[0] * request.size[1] * 4) as usize,
                 "Cycles returned an unexpected picture size"
@@ -396,9 +389,6 @@ mod tests {
 mod revision {
     #[test]
     fn stored_pictures_are_keyed_by_the_bridge_that_is_linked() {
-        assert_eq!(
-            crate::graphics::FINAL_TRACER,
-            nothing_spatial_cycles::REVISION
-        );
+        assert_eq!(crate::graphics::FINAL_TRACER, cycles_rs::REVISION);
     }
 }

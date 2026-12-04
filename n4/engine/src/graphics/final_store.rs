@@ -12,7 +12,7 @@ use std::sync::Arc;
 const FORMAT: u64 = 2;
 /// What traces the pictures. It is part of every key, so pictures from another Cycles release or
 /// another bridge are not mistaken for this one's. It must equal the bridge crate's `REVISION`.
-pub(crate) const TRACER: &str = "cycles 5.3.0, n4 bridge 1";
+pub(crate) const TRACER: &str = "cycles 5.3.0, n4 bridge 2";
 const MAGIC: &[u8; 8] = b"N4FINAL1";
 const MEMORY_BUDGET: usize = 1 << 30;
 

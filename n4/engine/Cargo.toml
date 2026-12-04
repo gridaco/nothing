@@ -8,8 +8,8 @@ default-run = "n4"
 [features]
 default = ["openusd", "skia-gpu"]
 openusd = ["nothing-openusd/sdk"]
-# Path-traced Final through a provisioned Cycles bundle. See adapters/cycles/README.md.
-cycles = ["dep:nothing-spatial-cycles"]
+# Path-traced Final through the optional cycles-rs bundle.
+cycles = ["dep:cycles-rs", "dep:nothing-spatial-cycles"]
 # Rectangles, paths and text are drawn by Skia on the compositor's wgpu device. Without this
 # feature, or with `N4_SKIA_GPU=0` at run time, Skia paints them on the CPU and the engine uploads
 # the pixels. The two differ slightly on antialiased edges.
@@ -43,6 +43,7 @@ n4-format = { path = "../format" }
 nothing-spatial = { path = "spatial/scene" }
 nothing-openusd = { path = "../adapters/openusd", default-features = false }
 nothing-spatial-wgpu = { path = "spatial/wgpu" }
+cycles-rs = { path = "../../libs/cycles-rs", optional = true }
 nothing-spatial-cycles = { path = "../adapters/cycles", optional = true }
 anyhow = "1"
 getrandom = { version = "0.4", optional = true }

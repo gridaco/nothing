@@ -18,7 +18,7 @@ Run `just fixtures` before calling engine or Python tests that use shared media.
 | Cache reuse and selective reload | `just test-invalidation`. Compares frames, thumbnails, and waveforms with a fresh session. |
 | Scripted authoring | Build with `just host-native`, then run `PYTHONPATH=python python3 -B -m unittest discover -s python/tests`. |
 | USD import or spatial rendering | Run the CPU reader tests with the OpenUSD SDK and the spatial renderer tests on Metal. [OpenUSD setup and checks](../adapters/openusd/PROFILE.md#local-sdk-and-tests) · [Spatial coverage](../engine/spatial/README.md) |
-| Path-traced Final | Run the isolated [Cycles adapter checks](../adapters/cycles/README.md) with the optional bundle. The original project integration witness (`b95c2ded:n4/engine/tests/path_trace.rs`) records the 3D authoring case. |
+| Path-traced Final | Run the [N4 integration checks](../adapters/cycles/README.md#qualify-the-integration) and [standalone bridge checks](../../libs/cycles-rs/README.md#build-and-render) with the optional bundle. The original project integration witness (`b95c2ded:n4/engine/tests/path_trace.rs`) records the 3D authoring case. |
 
 To run one engine integration test that needs SDL audio support and native decoding:
 

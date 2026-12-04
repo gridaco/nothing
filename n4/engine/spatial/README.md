@@ -22,7 +22,7 @@ cargo run --locked -p nothing-spatial-wgpu --example headless
 | Stage import and motion | The [reader tests](../../adapters/openusd/tests/rigid.rs) check hierarchy, rigid time samples, material subsets, indexed UVs and packaging. The [import profile](../../adapters/openusd/PROFILE.md) lists supported geometry, sampling modes and diagnostics. Stage time codes are explicit. The N4 shot controls the recorder at its authored pivot. |
 | Rasterization and lighting | The [studio tests](wgpu/tests/studio.rs) check shadows, reflections, texture channels and tangent normals. The engine relight test (`b95c2ded:n4/engine/tests/studio_relight.rs`) checks that changing and restoring the shot's light restores its pixels. |
 | Live surface sampling | A [single USD card with a video surface](../src/graphics/live_surface_cache.rs) exercises cache invalidation when the frame rate changes. The [recorder display](../../fixtures/usd/recorder-display.md) qualifies material bindings at the importer boundary. |
-| Path-traced Final | The [Cycles adapter tests](../../adapters/cycles/tests/bridge.rs) exercise the bridge with a provisioned bundle. The [qualification receipt](../../adapters/cycles/verification/macos-arm64.json) records one arm64 run. |
+| Path-traced Final | The [N4 adapter tests](../../adapters/cycles/tests/bridge.rs) exercise spatial conversion with a provisioned bundle. The [standalone bridge tests](../../../libs/cycles-rs/tests/bridge.rs) exercise the renderer directly. The [qualification receipt](../../adapters/cycles/verification/macos-arm64.json) records one arm64 run. |
 
 ## Updating coverage
 

@@ -80,14 +80,11 @@ In that study the bridge rendered this shot from the importer's data and was com
 
 ## Build
 
-Cycles is optional and is not downloaded by an ordinary build.
+The [standalone cycles-rs library](../../../libs/cycles-rs/README.md) owns the optional Cycles bundle and its provisioning. From `n4/`, provision the bundle and build the engine with its `cycles` feature.
 
 ```sh
-adapters/cycles/tools/provision.sh                    # about 2.6 GB into .local/cycles
-cargo build --release -p n4-engine --features cycles --bin n4
-python3 adapters/cycles/shots/field-unit-reflection/make_project.py
-just finish .local/examples/field-unit-reflection
-N4_CYCLES=1 just inspect .local/examples/field-unit-reflection
+../libs/cycles-rs/tools/provision.sh
+cargo build --locked --release -p n4-engine --features cycles --bin n4
 ```
 
-The provisioning script replaces Cycles' precompiled image library, which statically includes LGPL-3 code, with a build that has none. The bundle's notices still need review before any release.
+Use the [N4 adapter qualification](../../adapters/cycles/README.md#qualify-the-integration) to check the engine's scene conversion. The historical Field Unit workflow is recorded alongside that guide.

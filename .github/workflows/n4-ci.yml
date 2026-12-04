@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "n4/**"
+      - "libs/cycles-rs/**"
       - "bin/check-fixtures"
       - "fixtures/fonts"
       - "ncf/conformance/attached-drawables/01-road-arrow.nothing"
@@ -27,6 +28,7 @@ on:
   pull_request:
     paths:
       - "n4/**"
+      - "libs/cycles-rs/**"
       - "bin/check-fixtures"
       - "fixtures/fonts"
       - "ncf/conformance/attached-drawables/01-road-arrow.nothing"
@@ -72,6 +74,7 @@ jobs:
       - name: Build portable Rust crates and smoke-test the format index
         run: |
           cargo build --locked --no-default-features -p n4-format -p n4-editor-hud -p nothing-openusd
+          cargo check --locked -p nothing-spatial-cycles --lib
           cargo test --locked -p n4-format --test index
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:

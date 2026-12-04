@@ -1,10 +1,9 @@
 //! Headless host for the Cycles intake spike. It stands in for N4: it loads the asset through the
 //! importer, evaluates one shot at a frame, hands the evaluated scene to Cycles and writes receipts.
 use anyhow::{Context, Result, bail, ensure};
+use cycles_rs::{Frame, ImageId, LightId, ObjectId, Recipe, Session, SurfaceTexture};
 use nothing_spatial::Mesh;
-use nothing_spatial_cycles::{
-    Artwork, Frame, ImageId, LightId, MaterialId, ObjectId, Recipe, Session,
-};
+use nothing_spatial_cycles::{SpatialMaterial, materials, objects};
 use serde_json::{Value, json};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -92,8 +91,8 @@ static SNAPSHOTS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 
 struct Model {
     mesh: Mesh,
-    materials: Vec<MaterialId>,
-    objects: Vec<ObjectId>,
+    materials: Vec<SpatialMaterial>,
+    objects: Vec<Option<ObjectId>>,
 }
 
 struct Shot {
@@ -165,21 +164,21 @@ impl Shot {
         let display = session.image([2, 2], true, &[0u8; 16])?;
         let art = |slot: &str| {
             if slot == display_slot {
-                Artwork::Emission {
+                SurfaceTexture::Emission {
                     image: display,
                     scale,
                     glow,
                 }
             } else if slot == plate_slot {
-                Artwork::BaseColor(plate)
+                SurfaceTexture::BaseColor(plate)
             } else {
-                Artwork::None
+                SurfaceTexture::None
             }
         };
-        let materials = session.materials(&product_mesh, &art)?;
-        let objects = session.model(&product_mesh, &materials, 1)?;
-        let ground_materials = session.materials(&ground_mesh, &|_| Artwork::None)?;
-        session.model(&ground_mesh, &ground_materials, 2)?;
+        let product_materials = materials(&mut session, &product_mesh, art)?;
+        let product_objects = objects(&mut session, &product_mesh, &product_materials, 1)?;
+        let ground_materials = materials(&mut session, &ground_mesh, |_| SurfaceTexture::None)?;
+        objects(&mut session, &ground_mesh, &ground_materials, 2)?;
         let mut lights = Vec::new();
         for l in spec["lights"]["rects"].as_array().unwrap() {
             lights.push(session.rect_light(
@@ -188,7 +187,7 @@ impl Shot {
                 v3(&l["v"]),
                 v3(&l["radiance"]),
                 false,
-            ));
+            )?);
         }
         session.background(v3(&spec["lights"]["background"]), false);
         timings["scene_build_seconds"] = json!(t.elapsed().as_secs_f64());
@@ -207,8 +206,8 @@ impl Shot {
             session,
             product: Model {
                 mesh: product_mesh,
-                materials,
-                objects,
+                materials: product_materials,
+                objects: product_objects,
             },
             display,
             lights,
@@ -217,7 +216,7 @@ impl Shot {
     }
 
     /// Evaluate the shot at a frame: hinge pose and camera. Artwork is set separately.
-    fn pose(&mut self, frame: f32) {
+    fn pose(&mut self, frame: f32) -> Result<()> {
         let hinge = self.spec["hinge"]["part"].as_str().unwrap();
         let axis = self.spec["hinge"]["axis"].as_u64().unwrap_or(0) as usize;
         let angle = key(&self.spec["hinge"]["keys"], frame);
@@ -234,7 +233,9 @@ impl Shot {
             });
         }
         for (object, m) in self.product.objects.iter().zip(&world) {
-            self.session.transform(*object, m);
+            if let Some(object) = object {
+                self.session.transform(*object, m)?;
+            }
         }
         let cam = &self.spec["camera"];
         let [x, y, z] = euler(v3(&cam["rotation"]));
@@ -244,7 +245,7 @@ impl Shot {
             cam["fov_y"].as_f64().unwrap() as f32
         };
         self.session
-            .camera(v3(&cam["position"]), x, y, [-z[0], -z[1], -z[2]], fov);
+            .camera(v3(&cam["position"]), x, y, [-z[0], -z[1], -z[2]], fov, 0.01)
     }
 
     fn artwork(&mut self, dir: &Path, frame: u32) -> Result<()> {
@@ -320,8 +321,8 @@ fn calib(args: &[String]) -> Result<()> {
         ],
         pivot: [0.; 3],
     });
-    let mats = s.materials(&mesh, &|_| Artwork::None)?;
-    s.model(&mesh, &mats, 1)?;
+    let mats = materials(&mut s, &mesh, |_| SurfaceTexture::None)?;
+    objects(&mut s, &mesh, &mats, 1)?;
     s.background([0.; 3], false);
     // Camera 2 m above, looking straight down.
     s.camera(
@@ -330,7 +331,8 @@ fn calib(args: &[String]) -> Result<()> {
         [0., 0., -1.],
         [0., -1., 0.],
         40.,
-    );
+        0.01,
+    )?;
     let r = Recipe {
         samples: 256,
         max_bounces: 1,
@@ -344,7 +346,7 @@ fn calib(args: &[String]) -> Result<()> {
         [f.color[i], f.color[i + 1], f.color[i + 2], f.color[i + 3]]
     };
     // 1. Distant light straight down with irradiance 3.0: expect radiance = albedo * E / pi = 0.4775.
-    let _sun = s.distant_light([0., -1., 0.], [3., 3., 3.], 0.);
+    s.distant_light([0., -1., 0.], [3., 3., 3.], 0.)?;
     let f = s.render(size, &r, &[1])?;
     println!(
         "distant E=3 on albedo 0.5: centre radiance {:?} (expect 0.4775), mask centre {}",
@@ -360,8 +362,9 @@ fn calib(args: &[String]) -> Result<()> {
         [0., 0., -1.],
         [0., -1., 0.],
         40.,
-    );
-    s2.rect_light([0., 0., 0.], [0., 0., 1.], [1., 0., 0.], [2., 2., 2.], true);
+        0.01,
+    )?;
+    s2.rect_light([0., 0., 0.], [0., 0., 1.], [1., 0., 0.], [2., 2., 2.], true)?;
     let f = s2.render(size, &r, &[])?;
     println!(
         "rect light radiance 2 seen directly (emitting +Y): {:?} (expect 2.0)",
@@ -369,8 +372,8 @@ fn calib(args: &[String]) -> Result<()> {
     );
     // 3. Same light lighting the floor from 1 m above, emitting -Y. Large-source check only.
     let mut s3 = Session::new(device, 0)?;
-    let mats = s3.materials(&mesh, &|_| Artwork::None)?;
-    s3.model(&mesh, &mats, 1)?;
+    let mats = materials(&mut s3, &mesh, |_| SurfaceTexture::None)?;
+    objects(&mut s3, &mesh, &mats, 1)?;
     s3.background([0.; 3], false);
     s3.camera(
         [0., 2., 0.],
@@ -378,14 +381,15 @@ fn calib(args: &[String]) -> Result<()> {
         [0., 0., -1.],
         [0., -1., 0.],
         40.,
-    );
+        0.01,
+    )?;
     s3.rect_light(
         [0., 1., 0.],
         [0.2, 0., 0.],
         [0., 0., 0.2],
         [10., 10., 10.],
         false,
-    );
+    )?;
     let f = s3.render(size, &r, &[])?;
     // Small source: E ~= L * A / d^2 = 10 * 0.04 = 0.4; radiance = 0.5 * 0.4 / pi = 0.0637.
     println!(
@@ -434,7 +438,7 @@ fn render(args: &[String]) -> Result<()> {
     let mut rows = Vec::new();
     for (n, &f) in frames.iter().enumerate() {
         let t = Instant::now();
-        shot.pose(freeze_pose.unwrap_or(f as f32));
+        shot.pose(freeze_pose.unwrap_or(f as f32))?;
         shot.artwork(&art, freeze.unwrap_or(f))?;
         let seed = if flag(args, "--fixed-seed") {
             r.seed
@@ -505,7 +509,7 @@ fn edits(args: &[String]) -> Result<()> {
         rows.push(json!({"edit": label, "samples": samples, "wall_seconds": wall, "sync_seconds": f.timing.sync_seconds, "render_seconds": f.timing.render_seconds}));
         Ok(())
     };
-    shot.pose(frame as f32);
+    shot.pose(frame as f32)?;
     shot.artwork(&base, frame)?;
     run(&mut shot, "cold: first render in process", 1, None)?;
     run(&mut shot, "no change, 1 sample", 1, None)?;
@@ -548,7 +552,7 @@ fn edits(args: &[String]) -> Result<()> {
     )?;
     shot.artwork(&base, frame)?;
     for round in 0..3 {
-        shot.pose(frame as f32 + 1. + round as f32);
+        shot.pose(frame as f32 + 1. + round as f32)?;
         run(
             &mut shot,
             &format!("hinge and camera to next frame (round {round})"),
@@ -556,7 +560,7 @@ fn edits(args: &[String]) -> Result<()> {
             None,
         )?;
     }
-    shot.pose(frame as f32);
+    shot.pose(frame as f32)?;
     run(&mut shot, "pose restored, 1 sample", 1, None)?;
     // Move and resize the key light.
     let l = &shot.spec["lights"]["rects"][0].clone();
@@ -573,7 +577,7 @@ fn edits(args: &[String]) -> Result<()> {
         [u[0] * 0.5, u[1] * 0.5, u[2] * 0.5],
         v,
         [rad[0] * 2., rad[1] * 2., rad[2] * 2.],
-    );
+    )?;
     run(&mut shot, "key light moved and halved, 1 sample", 1, None)?;
     run(
         &mut shot,
@@ -581,7 +585,7 @@ fn edits(args: &[String]) -> Result<()> {
         r.samples,
         Some("edit-3-light"),
     )?;
-    shot.session.update_rect_light(key, c, u, v, rad);
+    shot.session.update_rect_light(key, c, u, v, rad)?;
     // Change one material value: make the first non-display slot glossier.
     let slot = arg(args, "--material-slot").map(str::to_string);
     if let Some(slot) = slot {
@@ -594,8 +598,7 @@ fn edits(args: &[String]) -> Result<()> {
             .context("slot")?;
         let mut m = shot.product.mesh.materials[i].clone();
         m.roughness = (m.roughness * 0.4).max(0.05);
-        let id = shot.product.materials[i];
-        shot.session.update_material(id, &m, Artwork::None);
+        shot.product.materials[i].update(&mut shot.session, &m, SurfaceTexture::None)?;
         run(
             &mut shot,
             "one material roughness changed, 1 sample",
@@ -633,7 +636,7 @@ fn masks(args: &[String]) -> Result<()> {
     let frame: u32 = arg(args, "--frame").map_or(25, |s| s.parse().unwrap());
     let r = recipe(args);
     let size = shot.size;
-    shot.pose(frame as f32);
+    shot.pose(frame as f32)?;
     let base = shot.dir.join("artwork/base");
     shot.artwork(&base, frame)?;
     let t = Instant::now();
@@ -642,8 +645,8 @@ fn masks(args: &[String]) -> Result<()> {
     save(&out, "beauty", &beauty)?;
     // Projected floor: hide the product from camera rays only. It still shadows and reflects.
     let objects = shot.product.objects.clone();
-    for o in &objects {
-        shot.session.camera_visible(*o, false);
+    for o in objects.iter().flatten() {
+        shot.session.camera_visible(*o, false)?;
     }
     let mut rows = Vec::new();
     for samples in [4u32, 16, 64] {
@@ -668,8 +671,8 @@ fn masks(args: &[String]) -> Result<()> {
         );
         rows.push(json!({"samples": samples, "wall_seconds": wall, "sync_seconds": p.timing.sync_seconds}));
     }
-    for o in &objects {
-        shot.session.camera_visible(*o, true);
+    for o in objects.iter().flatten() {
+        shot.session.camera_visible(*o, true)?;
     }
     let t = Instant::now();
     let again = shot.session.render(size, &r, &[1, 2])?;
@@ -693,7 +696,7 @@ fn masks(args: &[String]) -> Result<()> {
 /// Features the first pass of the spike left untested: stopping a render, in-progress pictures,
 /// depth, Cryptomatte against the bridge's own masks, and texture maps.
 fn features(args: &[String]) -> Result<()> {
-    use nothing_spatial_cycles::Outputs;
+    use cycles_rs::Outputs;
     let shot_path = PathBuf::from(arg(args, "--shot").context("--shot")?);
     let out = PathBuf::from(arg(args, "--out").context("--out")?);
     std::fs::create_dir_all(&out)?;
@@ -706,7 +709,7 @@ fn features(args: &[String]) -> Result<()> {
     )?;
     let size = shot.size;
     let pixels = (size[0] * size[1]) as usize;
-    shot.pose(25.);
+    shot.pose(25.)?;
     let base = shot.dir.join("artwork/base");
     shot.artwork(&base, 25)?;
     let r = recipe(args);
@@ -728,29 +731,25 @@ fn features(args: &[String]) -> Result<()> {
         ..r.clone()
     };
     let start = Instant::now();
-    let (first_snapshot, cancel_at, snapshots, progress_at_cancel, result) =
-        std::thread::scope(|scope| {
-            let watcher = scope.spawn(move || {
-                let mut first = None;
-                let mut buffer = vec![0f32; pixels * 4];
-                loop {
-                    std::thread::sleep(std::time::Duration::from_millis(10));
-                    if first.is_none() && monitor.snapshots() > 0 && monitor.snapshot(&mut buffer) {
-                        first = Some(start.elapsed().as_secs_f64());
-                    }
-                    if start.elapsed().as_secs_f64() > 3.0 {
-                        let p = monitor.progress();
-                        let n = monitor.snapshots();
-                        let at = start.elapsed().as_secs_f64();
-                        monitor.cancel();
-                        return (first, at, n, p);
-                    }
-                }
-            });
-            let result = shot.session.render(size, &long, &[]);
-            let (first, at, n, p) = watcher.join().unwrap();
-            (first, at, n, p, result)
+    let mut first_snapshot = None;
+    let mut snapshots = 0;
+    let (cancel_at, progress_at_cancel, result) = std::thread::scope(|scope| {
+        let watcher = scope.spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            let progress = monitor.progress();
+            let at = start.elapsed().as_secs_f64();
+            monitor.cancel();
+            (at, progress)
         });
+        let result = shot
+            .session
+            .render_progressive(size, &long, Outputs::default(), &mut |_| {
+                first_snapshot.get_or_insert_with(|| start.elapsed().as_secs_f64());
+                snapshots += 1;
+            });
+        let (at, progress) = watcher.join().unwrap();
+        (at, progress, result)
+    });
     let returned = start.elapsed().as_secs_f64();
     println!(
         "cancel: requested at {cancel_at:.3}s with progress {progress_at_cancel:.3}; render returned at {returned:.3}s ({}); first in-progress picture at {:?}s; {snapshots} pictures before cancel",
@@ -901,8 +900,8 @@ fn textures(args: &[String]) -> Result<()> {
         ],
         pivot: [0.; 3],
     });
-    let mats = s.materials(&mesh, &|_| Artwork::None)?;
-    s.model(&mesh, &mats, 1)?;
+    let mut mats = materials(&mut s, &mesh, |_| SurfaceTexture::None)?;
+    objects(&mut s, &mesh, &mats, 1)?;
     s.background([0.; 3], false);
     s.camera(
         [0., 2., 0.],
@@ -910,8 +909,9 @@ fn textures(args: &[String]) -> Result<()> {
         [0., 0., -1.],
         [0., -1., 0.],
         40.,
-    );
-    s.distant_light([0., -1., 0.], [3., 3., 3.], 0.);
+        0.01,
+    )?;
+    s.distant_light([0., -1., 0.], [3., 3., 3.], 0.)?;
     let r = Recipe {
         samples: 256,
         max_bounces: 1,
@@ -938,7 +938,7 @@ fn textures(args: &[String]) -> Result<()> {
     let mut edited = mesh.materials[0].clone();
     edited.clearcoat = 0.0;
     edited.roughness = 0.9;
-    s.update_material(mats[0], &edited, Artwork::None);
+    mats[0].update(&mut s, &edited, SurfaceTexture::None)?;
     let g = s.render(size, &r, &[])?;
     println!(
         "after a material edit: left {:.4}, right {:.4} (maps kept if unchanged)",
