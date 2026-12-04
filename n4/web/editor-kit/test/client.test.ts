@@ -6,6 +6,30 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 import { NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
+import { spawnWorker } from '../src/client/worker.ts';
+
+test('packaged workers use their own media-tool path and source workers inherit the host environment', async t => {
+  const runtime = await mkdtemp(join(tmpdir(), 'n4-runtime-'));
+  t.after(() => rm(runtime, { recursive: true, force: true }));
+  const executable = join(runtime, 'n4-host');
+  const workerEnvironments: SpawnOptions['env'][] = [];
+  const launcher = t.mock.method(childProcess, 'spawn',
+    (_executable: string, _args: string[], options: SpawnOptions) => {
+      workerEnvironments.push(options.env);
+    });
+  syncBuiltinESMExports();
+  t.after(() => {
+    launcher.mock.restore();
+    syncBuiltinESMExports();
+  });
+
+  spawnWorker(executable, []);
+  await writeFile(join(runtime, 'n4-runtime.json'), '{}');
+  spawnWorker(executable, []);
+  spawnWorker('n4-host', []);
+
+  assert.deepEqual(workerEnvironments, [undefined, { PATH: runtime }, undefined]);
+});
 
 // A process fixture exercises the actual control/pixel pipes, including EOF during an image.
 async function fake(body: string, run: (script: string) => Promise<void>) {

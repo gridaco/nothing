@@ -1,0 +1,205 @@
+import { execFileSync } from 'node:child_process';
+import {
+  constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+} from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+
+const { values: { version, output } } = parseArgs({
+  options: { version: { type: 'string' }, output: { type: 'string' } },
+});
+if (!version || !output) throw new Error('Usage: node package-js.mjs --version VERSION --output DIR');
+
+const n4 = fileURLToPath(new URL('../../', import.meta.url));
+const repository = 'https://github.com/gridaco/nothing';
+const runtimePackage = '@nothing-sdk/n4-darwin-arm64';
+const sdkName = '@nothing-sdk/n4-editor';
+const selectorName = '@nothing-sdk/n4';
+const workspacePath = join(n4, 'package.json');
+const workspace = readJson(workspacePath);
+
+function readJson(path) {
+  return JSON.parse(readFileSync(path, 'utf8'));
+}
+
+function writeManifest(directory, name, description, repositoryDirectory, fields) {
+  const manifest = {
+    name,
+    version,
+    description,
+    license: 'Apache-2.0',
+    type: 'module',
+    repository: { type: 'git', url: 'git+' + repository + '.git', directory: repositoryDirectory },
+    engines: workspace.engines,
+    publishConfig: { access: 'public', tag: 'next' },
+    ...fields,
+  };
+  copyFileSync(join(n4, 'LICENSE'), join(directory, 'LICENSE'));
+  writeFileSync(join(directory, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
+}
+
+function stageSdk(directory, staging) {
+  const sdk = join(n4, 'web', 'editor-kit');
+  const input = join(sdk, 'src');
+  const dist = join(directory, 'dist');
+  const sourceManifest = readJson(join(sdk, 'package.json'));
+  const require = createRequire(workspacePath);
+  const compiler = require.resolve('typescript/package.json');
+  const tsc = readJson(compiler);
+  if (tsc.version !== workspace.devDependencies.typescript) {
+    throw new Error('Install the pinned N4 TypeScript compiler before packaging');
+  }
+
+  const tsconfig = join(staging, 'tsconfig.json');
+  writeFileSync(tsconfig, JSON.stringify({
+    extends: join(n4, 'tsconfig.json'),
+    compilerOptions: {
+      rootDir: input,
+      outDir: dist,
+      noEmit: false,
+      declaration: true,
+      rewriteRelativeImportExtensions: true,
+      typeRoots: [join(n4, 'node_modules', '@types')],
+    },
+    include: [join(input, '**', '*.ts')],
+  }));
+  execFileSync(process.execPath, [resolve(dirname(compiler), tsc.bin.tsc), '--project', tsconfig], { stdio: 'inherit' });
+
+  const exports = {};
+  for (const [key, target] of Object.entries(sourceManifest.exports)) {
+    if (typeof target !== 'string' || !target.startsWith('./src/')) {
+      throw new Error('Unsupported SDK source export ' + key);
+    }
+    const file = relative(input, resolve(sdk, target));
+    if (file.startsWith('..' + sep)) throw new Error('SDK export escapes src ' + key);
+    const published = './dist/' + file.split(sep).join('/');
+    if (file.endsWith('.css')) {
+      const destination = join(dist, file);
+      mkdirSync(dirname(destination), { recursive: true });
+      copyFileSync(join(input, file), destination);
+      writeFileSync(destination + '.d.ts', 'export {};\n');
+      exports[key] = { types: published + '.d.ts', default: published };
+    } else if (file.endsWith('.ts')) {
+      const module = published.slice(0, -3);
+      exports[key] = { types: module + '.d.ts', default: module + '.js' };
+    } else {
+      throw new Error('Unsupported SDK source export ' + key);
+    }
+  }
+
+  const readme = readFileSync(join(sdk, 'README.md'), 'utf8')
+    .replace('`@n4/host-kit` is a source package in the pnpm workspace.', '`@nothing-sdk/n4-editor` is the N4 editor SDK.')
+    .replaceAll('@n4/host-kit', sdkName)
+    .replace(/\]\(([^\s):]+)\)/g, (link, href) => {
+      if (href.startsWith('#')) return link;
+      const [file, anchor] = href.split('#');
+      const target = relative(resolve(n4, '..'), resolve(sdk, file)).split(sep).join('/');
+      return '](' + repository + '/blob/main/' + target + (anchor ? '#' + anchor : '') + ')';
+    });
+  writeFileSync(join(directory, 'README.md'), readme);
+  writeManifest(directory, sdkName, 'Embed the N4 video editor in an Electron host.', 'n4/web/editor-kit', {
+    files: ['dist'],
+    exports,
+    peerDependencies: sourceManifest.peerDependencies,
+    peerDependenciesMeta: sourceManifest.peerDependenciesMeta,
+  });
+  return Object.values(exports).flatMap(Object.values);
+}
+
+function stageSelector(directory) {
+  mkdirSync(directory);
+  writeFileSync(join(directory, 'index.js'), `import { accessSync, constants } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { optionalDependencies } = require('./package.json');
+const nativePackage = '${runtimePackage}';
+
+export function resolveRuntime() {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') {
+    throw new Error('This N4 preview supports Apple Silicon macOS.');
+  }
+
+  let manifestPath;
+  try {
+    manifestPath = require.resolve(nativePackage + '/package.json');
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error;
+    throw new Error('The N4 runtime is missing. Install @nothing-sdk/n4 with optional dependencies.', { cause: error });
+  }
+
+  const { name, version } = require(manifestPath);
+  if (name !== nativePackage || version !== optionalDependencies[nativePackage]) {
+    throw new Error('The installed N4 runtime does not match the selector version.');
+  }
+
+  const directory = join(dirname(manifestPath), 'native');
+  accessSync(join(directory, 'n4-runtime.json'), constants.R_OK);
+  const executable = join(directory, 'n4-host');
+  accessSync(executable, constants.X_OK);
+  return { directory, executable, version };
+}
+`);
+  writeFileSync(join(directory, 'index.d.ts'), `export interface NativeRuntime {
+  /** Directory containing the worker, media tools, and runtime metadata. */
+  readonly directory: string;
+  readonly executable: string;
+  readonly version: string;
+}
+
+export function resolveRuntime(): NativeRuntime;
+`);
+  writeFileSync(join(directory, 'README.md'), `# N4 runtime selector
+
+This prerelease selects the Apple Silicon macOS N4 editor runtime from the
+exact version declared as an optional dependency. Install it with the matching
+N4 editor SDK prerelease.
+
+Import \`resolveRuntime\` from \`@nothing-sdk/n4\`. Pass the returned absolute
+\`executable\` path to the editor SDK's Main binding. The selector throws if the
+platform or runtime is unavailable.
+
+[N4 source and host contract](${repository}/tree/main/n4)
+`);
+  writeManifest(directory, selectorName, 'Select the native N4 editor runtime for this machine', 'n4', {
+    exports: { '.': { types: './index.d.ts', default: './index.js' }, './package.json': './package.json' },
+    files: ['index.js', 'index.d.ts'],
+    optionalDependencies: { [runtimePackage]: version },
+  });
+  return ['./index.js', './index.d.ts'];
+}
+
+function pack(staging, directory, name, entryPoints) {
+  const [packed] = JSON.parse(execFileSync('npm', [
+    'pack', directory, '--json', '--ignore-scripts', '--logs-max=0',
+    '--cache', join(staging, 'npm-cache'), '--pack-destination', staging,
+  ], { encoding: 'utf8' }));
+  if (packed.name !== name || packed.version !== version) throw new Error('Unexpected npm tarball identity');
+  const files = new Set(packed.files.map(({ path }) => path));
+  for (const file of [...entryPoints.map(entry => entry.slice(2)), 'package.json', 'README.md', 'LICENSE']) {
+    if (!files.has(file)) throw new Error('Required file omitted from ' + name + ': ' + file);
+  }
+  return packed;
+}
+
+const staging = mkdtempSync(join(tmpdir(), 'n4-js-packages-'));
+try {
+  const sdk = join(staging, 'sdk');
+  const selector = join(staging, 'selector');
+  const packages = [
+    pack(staging, sdk, sdkName, stageSdk(sdk, staging)),
+    pack(staging, selector, selectorName, stageSelector(selector)),
+  ];
+  mkdirSync(output, { recursive: true });
+  for (const { name, filename, integrity, size } of packages) {
+    const file = resolve(output, filename);
+    copyFileSync(join(staging, filename), file, constants.COPYFILE_EXCL);
+    console.log(JSON.stringify({ name, version, file, integrity, size }));
+  }
+} finally {
+  rmSync(staging, { recursive: true, force: true });
+}

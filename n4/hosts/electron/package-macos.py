@@ -20,12 +20,15 @@ def run(*args):
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
 
 
-def copy_runtime(host, native):
+def copy_runtime(host, native, *, media_bin=None):
     """Install each dependency at a loader-relative path, preserving USD schema discovery."""
     native.mkdir()
     roots = [(host, native / "n4-host")]
     for tool in ("ffmpeg", "ffprobe"):
-        roots.append((Path(shutil.which(tool)), native / tool))
+        executable = media_bin / tool if media_bin is not None else shutil.which(tool)
+        if executable is None:
+            raise FileNotFoundError(f"Required media tool not found: {tool}")
+        roots.append((Path(executable), native / tool))
     search = [Path(p) for p in rpaths(host) if Path(p).is_absolute()]
     sdk = next((p for p in search if (p / "usd/plugInfo.json").is_file()), None)
     todo = deque(roots)

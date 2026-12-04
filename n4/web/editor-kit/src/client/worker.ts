@@ -1,8 +1,15 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { dirname, isAbsolute, join } from 'node:path';
 import type { Readable } from 'node:stream';
 
 export function spawnWorker(executable: string, args: string[], signal?: AbortSignal) {
-  return spawn(executable, args, { stdio: ['pipe', 'pipe', 'pipe', 'pipe'], signal });
+  const runtime = dirname(executable);
+  // A packaged worker runs the media tools shipped alongside it.
+  const env = isAbsolute(executable) && existsSync(join(runtime, 'n4-runtime.json'))
+    ? { PATH: runtime }
+    : undefined;
+  return spawn(executable, args, { stdio: ['pipe', 'pipe', 'pipe', 'pipe'], signal, env });
 }
 
 /** fd 3 carries ordered, tightly packed RGBA8; a read can span multiple OS chunks. */
