@@ -1,10 +1,10 @@
 import { app, BrowserWindow, Menu, type IpcMainEvent, type MenuItemConstructorOptions } from 'electron';
 
-export type ViewerMenuAction = 'save' | 'reopen' | 'undo' | 'redo';
+export type ViewerMenuAction = 'save' | 'reopen' | 'rename' | 'undo' | 'redo';
 export type ViewerMenuState = Record<ViewerMenuAction, boolean>;
 
 const viewers = new Map<BrowserWindow, ViewerMenuState>();
-const actions = ['save', 'reopen', 'undo', 'redo'] as const;
+const actions = ['save', 'reopen', 'rename', 'undo', 'redo'] as const;
 
 function updateMenu(win: BrowserWindow | null) {
   const state = win && viewers.get(win);
@@ -17,7 +17,7 @@ function updateMenu(win: BrowserWindow | null) {
 
 export function installApplicationMenu() {
   const mac = process.platform === 'darwin';
-  const command = (id: ViewerMenuAction, label: string, accelerator: string): MenuItemConstructorOptions => ({
+  const command = (id: ViewerMenuAction, label: string, accelerator?: string): MenuItemConstructorOptions => ({
     id, label, accelerator, enabled: false,
     click(_item, win) {
       if (!(win instanceof BrowserWindow) || win.isDestroyed()) return;
@@ -33,6 +33,7 @@ export function installApplicationMenu() {
     ...(mac ? [{ role: 'appMenu' as const }] : []),
     { label: 'File', submenu: [
       command('save', 'Save', 'CommandOrControl+S'),
+      command('rename', 'Rename Project…'),
       command('reopen', 'Reload Project from Disk', 'CommandOrControl+R'),
       { type: 'separator' },
       { role: mac ? 'close' : 'quit' },
@@ -56,7 +57,7 @@ export function installApplicationMenu() {
 export function bindViewerMenu(win: BrowserWindow, accept: (event: IpcMainEvent) => boolean) {
   const contents = win.webContents;
   const reset = () => {
-    viewers.set(win, { save: false, reopen: false, undo: false, redo: false });
+    viewers.set(win, { save: false, reopen: false, rename: false, undo: false, redo: false });
     if (win.isFocused()) updateMenu(win);
   };
   reset();

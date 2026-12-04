@@ -43,15 +43,15 @@ a row changes that placement.
 The first line of every new `.timeline` file, including a nested composition,
 is exactly `#timeline 0.9`, followed by LF or CRLF. The `#` is the first byte.
 The file is UTF-8. The first content line after the signature declares the
-composition's frame rate and size.
+composition's frame rate, size and optional name.
 
 Readers check line one for the `#timeline` token before stripping comments.
 If line one begins with that token after optional spaces or tabs, the whole
 line must match the exact signature. A malformed or unsupported signature is
 an error before any composition settings or placements are read. Outside the
 signature, an unquoted `#` starts a comment through the end of the line. A `#`
-inside a quoted path or marker label is literal. Readers skip blank lines and
-comment-only lines when reading the composition.
+inside a quoted path, composition name or marker label is literal. Readers
+skip blank lines and comment-only lines when reading the composition.
 
 The signature identifies the timeline grammar and semantics. Preserve it
 during film edits. Change it only when migrating the file to another
@@ -104,11 +104,30 @@ The host documents its supported media encodings. [N4 film authoring](../../n4/f
 
 ## Composition settings
 
-The settings line is `composition fps <numerator>/<denominator> size <width>x<height>`.
+Write `composition fps <numerator>/<denominator> size <width>x<height>`.
+The line may end with one `name <string>` field.
+
+```text
+composition fps 24/1 size 1920x1080 name "Opening Titles"
+```
+
 The frame rate is a positive rational no greater than 240 fps, such as
 `24000/1001`. The numerator and denominator each fit in an unsigned
 32-bit integer. Canvas dimensions are integers from 1 through 8192 pixels
 per axis.
+
+The name is a display label. Write it as a double-quoted JSON string, using
+escapes such as `\"` for a quote. The decoded name must be nonblank and free
+of control characters. The optional field belongs to the composition whose
+file declares it.
+
+The opened root composition supplies the video project's display name. If
+the root is unnamed, use its folder's name, even when a child declares a
+name. A child opened directly follows the same rule as any root. References
+continue to resolve by path after a rename.
+
+Earlier 0.9 readers require the composition line without the optional
+`name` field. Removing that field preserves timing and references.
 
 ## Rows
 
@@ -168,7 +187,7 @@ lie inside the child composition. Picture and sound are cut to that window.
 - **Reuse.** A composition can be placed more than once. Each use shows the same edit, and a change to its index reaches every use.
 - **Rate and size.** Every index declares both, so any composition opens as a film on its own. The frame rate numerator and denominator and both canvas dimensions must match the containing composition's settings.
 - **Track.** A composition is placed on V1.
-- **Name.** A composition is named by its folder. The header carries no name.
+- **Reference.** The placement names the child by its folder path. The child's optional display name stays with its own index.
 
 ## Timeline markers
 

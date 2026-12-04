@@ -9,6 +9,64 @@ use std::fs;
 mod editor_timeline;
 
 #[test]
+fn timeline_names_are_editable_in_a_working_draft_and_undoable() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    editor_timeline::write(temp.path(), editor_timeline::MASTER)?;
+    let mut session = EditorSession::open_saving(temp.path(), n4_engine::editor::Saving::Manual)?;
+    let original_name = session.dispatch(EditorCommand::Inspect)?["name"].clone();
+    session.dispatch(EditorCommand::SetTrackEnabled {
+        revision: 0,
+        scope: "root".into(),
+        track: "V2".into(),
+        enabled: false,
+    })?;
+    let rename = session.dispatch(EditorCommand::RenameTimeline {
+        revision: 1,
+        scope: None,
+        name: "Second Cut".into(),
+    })?;
+    assert_eq!(
+        rename["change"]["damage"],
+        json!({"picture":{"kind":"none"}, "audio":{"kind":"none"}})
+    );
+    assert_eq!(
+        session.dispatch(EditorCommand::Inspect)?["name"],
+        "Second Cut"
+    );
+    session.dispatch(EditorCommand::Undo { revision: 2 })?;
+    assert_eq!(
+        session.dispatch(EditorCommand::Inspect)?["name"],
+        original_name
+    );
+    assert!(session.state().dirty && session.state().can_undo);
+    assert!(
+        !session
+            .state()
+            .tracks
+            .iter()
+            .find(|track| track.track == "V2")
+            .unwrap()
+            .enabled
+    );
+    session.dispatch(EditorCommand::Undo { revision: 3 })?;
+    assert!(!session.state().dirty);
+    session.dispatch(EditorCommand::RenameTimeline {
+        revision: 4,
+        scope: Some("V1:analysis@64".into()),
+        name: "The Deep".into(),
+    })?;
+    assert_eq!(
+        session.dispatch(EditorCommand::Inspect)?["name"],
+        original_name
+    );
+    session.dispatch(EditorCommand::Save { revision: 5 })?;
+    let nested = temp.path().join("analysis");
+    let name = n4_engine::read_timeline_name(&nested)?;
+    assert_eq!(name.as_deref(), Some("The Deep"));
+    Ok(())
+}
+
+#[test]
 fn public_root_overlay_edit_preserves_nested_artwork_and_round_trips() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let master = temp.path().join("composition.timeline");

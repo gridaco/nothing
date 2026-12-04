@@ -196,6 +196,10 @@ export class Editor {
   async undo() { await this.requireEditable().undo(); }
   async redo() { await this.requireEditable().redo(); }
   async save() { await this.requireEditable().save(); }
+  /** Rename the root timeline or the timeline at a composition occurrence. */
+  async renameTimeline(name: string, scope?: string) {
+    await this.requireEditable().renameTimeline(name, scope);
+  }
 
   private requireMounted() {
     this.requireOpen();
@@ -325,7 +329,7 @@ export class Editor {
 }
 
 type ViewerEditorCommand = Extract<EditorCommand, {
-  op: 'select' | 'enterScope' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
+  op: 'select' | 'enterScope' | 'renameTimeline' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
     'viewportInput' | 'nudgeSelection' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
     'removeKey' | 'setEasing' | 'placeMedia' | 'remove' | 'addMarker' | 'setMarker' |
@@ -335,6 +339,7 @@ type ViewerEditorCommand = Extract<EditorCommand, {
 
 function mayReplacePreview(request: ViewerEditorCommand, state: EditorState) {
   switch (request.op) {
+    case 'renameTimeline': return true;
     case 'remove': return (request.targets ?? state.selections).some(target => target.kind !== 'marker');
     case 'undo': return state.undoReplacesPreview ?? state.canUndo;
     case 'redo': return state.redoReplacesPreview ?? state.canRedo;
@@ -1152,11 +1157,11 @@ function mountDocument(
             options.preview.dataset.revision = String(doc.revision);
           }
           timeline.updateMetadata(doc.snapshot);
-          // The marker reply carries the frame when it ran. Presentation still owns the playhead.
+          // Metadata replies carry the frame when they ran. Presentation still owns the playhead.
           acceptState(state, { installed: true, keepPlayhead: true });
           options.onRefresh?.(doc, change);
         } else {
-          const keepPlayhead = request.op === 'addMarker' || request.op === 'setMarker' ||
+          const keepPlayhead = request.op === 'renameTimeline' || request.op === 'addMarker' || request.op === 'setMarker' ||
             request.op === 'undo' || request.op === 'redo' || request.op === 'setResizeMode' ||
             request.op === 'setPointTool';
           acceptState(state, { keepPlayhead });
@@ -2247,6 +2252,7 @@ function mountDocument(
     },
     editor: editor && {
       undo: () => runEditor(revision => ({op: 'undo', revision})),
+      renameTimeline: (name: string, scope?: string) => runEditor(revision => ({op: 'renameTimeline', revision, name, scope})),
       /** What Delete does. `alternate` is what Shift-Delete does. */
       remove: removeSelected,
       redo: () => runEditor(revision => ({op: 'redo', revision})),

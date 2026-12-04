@@ -72,6 +72,32 @@ fn timeline_conformance_reads_quoted_hashes_and_comments() -> Result<()> {
 }
 
 #[test]
+fn timeline_conformance_uses_the_opened_root_name() -> Result<()> {
+    for (case, name, child_definition) in [
+        ("composition-name", "Opening Titles", "reprise"),
+        ("composition-name/unnamed", "unnamed", "../reprise"),
+    ] {
+        let document = AuthoringDocument::load(&conformance_index(case), None)?;
+        let inspection = document.inspection()?;
+        assert_eq!(inspection.name, name, "{case}");
+        assert_eq!(inspection.placements.len(), 1, "{case}");
+        let placement = &inspection.placements[0];
+        assert_eq!(placement.name, "reprise", "{case}");
+        assert_eq!(placement.path, "V1:reprise@0", "{case}");
+        assert_eq!(
+            placement.definition.as_deref(),
+            Some(child_definition),
+            "{case}"
+        );
+        assert_eq!(placement.children.len(), 1, "{case}");
+    }
+
+    let child = AuthoringDocument::load(&conformance_index("composition-name/reprise"), None)?;
+    assert_eq!(child.inspection()?.name, r#"Reprise "B" #2"#);
+    Ok(())
+}
+
+#[test]
 fn timeline_conformance_resolves_nested_inpoints() -> Result<()> {
     let document = AuthoringDocument::load(&conformance_index("nested-in-point"), None)?;
     let inspection = document.inspection()?;

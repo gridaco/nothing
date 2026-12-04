@@ -1,5 +1,6 @@
 //! Read and write composition index syntax.
 use anyhow::{Context, Result, bail, ensure};
+use std::ops::Range;
 
 mod markers;
 pub use markers::{
@@ -64,11 +65,15 @@ pub fn written(reference: &str) -> String {
     }
 }
 
-/// The part of a line before its comment. A `#` inside double quotes belongs to a name.
-fn code_of(raw: &str) -> &str {
+/// The part of a line before its comment. Header names and marker labels use JSON escapes.
+fn code_of(raw: &str, json_strings: bool) -> &str {
     let mut quoted = false;
-    for (at, c) in raw.char_indices() {
+    let mut chars = raw.char_indices();
+    while let Some((at, c)) = chars.next() {
         match c {
+            '\\' if quoted && json_strings => {
+                chars.next();
+            }
             '"' => quoted = !quoted,
             '#' if !quoted => return &raw[..at],
             _ => {}
@@ -157,16 +162,22 @@ fn pair(value: &str, separator: char) -> Result<(u32, u32)> {
 pub struct Header {
     pub fps: (u32, u32),
     pub size: [u32; 2],
+    pub name: Option<String>,
+}
+
+struct ParsedHeader {
+    settings: Header,
+    name_range: Option<Range<usize>>,
 }
 
 const SIGNATURE: &str = "#timeline 0.9";
 
 /// Parse a standalone composition settings line. Use [read_header] for a complete index.
 pub fn composition_header(line: &str) -> Result<Header> {
-    composition_settings(line, true)
+    Ok(composition_settings(code_of(line, true).trim_end(), true)?.settings)
 }
 
-fn composition_settings(line: &str, allow_inline_version: bool) -> Result<Header> {
+fn composition_settings(line: &str, allow_inline_version: bool) -> Result<ParsedHeader> {
     let words: Vec<_> = line.split_ascii_whitespace().collect();
     let settings = match words.as_slice() {
         ["composition", "version", version, settings @ ..] if allow_inline_version => {
@@ -179,21 +190,57 @@ fn composition_settings(line: &str, allow_inline_version: bool) -> Result<Header
         ["composition", settings @ ..] => settings,
         _ => bail!("expected a composition header"),
     };
-    let ["fps", fps, "size", size] = settings else {
+    let ["fps", fps, "size", size, suffix @ ..] = settings else {
         bail!("expected 'composition fps <numerator>/<denominator> size <width>x<height>'");
     };
     let (numerator, denominator) = pair(fps, '/')?;
     let (width, height) = pair(size, 'x')?;
-    Ok(Header {
-        fps: (numerator, denominator),
-        size: [width, height],
+    let (name, name_range) = match suffix {
+        [] => (None, None),
+        [key @ "name", ..] => {
+            let key_end = key.as_ptr() as usize - line.as_ptr() as usize + key.len();
+            let encoded = line[key_end..].trim_start_matches(|c: char| c.is_ascii_whitespace());
+            let name: String = serde_json::from_str(encoded)
+                .context("expected a double-quoted composition name")?;
+            validate_name(&name)?;
+            let from = line.len() - encoded.len();
+            (Some(name), Some(from..line.len()))
+        }
+        _ => bail!("expected an optional 'name <string>' after the composition size"),
+    };
+    Ok(ParsedHeader {
+        settings: Header {
+            fps: (numerator, denominator),
+            size: [width, height],
+            name,
+        },
+        name_range,
     })
+}
+
+fn validate_name(name: &str) -> Result<()> {
+    ensure!(
+        !name.trim().is_empty() && !name.chars().any(char::is_control),
+        "a composition name must be nonblank and free of control characters"
+    );
+    Ok(())
 }
 
 /// Validate the first-line signature, then read the composition settings and remaining lines.
 pub fn read_header(
     source: &str,
 ) -> Result<(IndexLine<'_>, Header, impl Iterator<Item = IndexLine<'_>>)> {
+    let (line, header, content) = read_parsed_header(source)?;
+    Ok((line, header.settings, content))
+}
+
+fn read_parsed_header(
+    source: &str,
+) -> Result<(
+    IndexLine<'_>,
+    ParsedHeader,
+    impl Iterator<Item = IndexLine<'_>>,
+)> {
     let first = source.split_inclusive('\n').next().unwrap_or_default();
     let body = first
         .strip_suffix("\r\n")
@@ -239,21 +286,38 @@ pub fn lines(source: &str) -> impl Iterator<Item = IndexLine<'_>> {
         .split_inclusive('\n')
         .enumerate()
         .scan(0, |offset, (index, raw)| {
+            let json_strings = matches!(
+                raw.split_ascii_whitespace().next(),
+                Some("composition" | "marker")
+            );
             let line = IndexLine {
                 number: index + 1,
                 offset: *offset,
                 raw,
-                code: if markers::is_marker(raw) {
-                    markers::code_of(raw)
-                } else {
-                    code_of(raw)
-                }
-                .trim_end(),
+                code: code_of(raw, json_strings).trim_end(),
             };
             *offset += raw.len();
             Some(line)
         })
         .filter(|line| !line.code.is_empty())
+}
+
+/// Set the composition name without rewriting other header fields or placement rows.
+pub fn rename_timeline(bytes: &[u8], name: &str) -> Result<Vec<u8>> {
+    validate_name(name)?;
+    let source = std::str::from_utf8(bytes)?;
+    let (line, header, _) = read_parsed_header(source)?;
+    if header.settings.name.as_deref() == Some(name) {
+        return Ok(bytes.to_vec());
+    }
+    let mut encoded = serde_json::to_string(name)?;
+    let span = header.name_range.unwrap_or_else(|| {
+        encoded.insert_str(0, " name ");
+        line.code.len()..line.code.len()
+    });
+    let mut updated = source.to_owned();
+    updated.replace_range(line.offset + span.start..line.offset + span.end, &encoded);
+    Ok(updated.into_bytes())
 }
 
 /// The `track <name> on|off` lines after the header. Each switches one overlay
@@ -471,7 +535,7 @@ pub fn write_row_with_reference(
 
 /// The original spelling of the target, including any quotes.
 pub fn written_reference(raw: &str) -> Result<&str> {
-    let words = words_of(code_of(raw));
+    let words = words_of(code_of(raw, false));
     let target = words.get(2).context("expected a placement target")?;
     Ok(&raw[target.clone()])
 }
@@ -491,7 +555,7 @@ pub fn rewrite_row(
     track: Option<&str>,
     inpoint: u32,
 ) -> Result<String> {
-    let words = words_of(code_of(raw));
+    let words = words_of(code_of(raw, false));
     let [span, lane, name, ..] = words.as_slice() else {
         bail!("expected '[start,end) <track> <detail-id>'");
     };

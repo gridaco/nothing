@@ -4,6 +4,27 @@ An N4 film opens from its folder or its `composition.timeline` index. The
 index places scenes, media and nested compositions. Each NCF scene defines
 artwork on its own clock. [Timeline format specification](../../../timeline/spec/README.md) · [Working film](../../examples/route-card)
 
+## Project display name
+
+The opened `composition.timeline` supplies the video project's display name
+through the optional `name` field on its composition line.
+
+```text
+composition fps 24/1 size 1920x1080 name "Opening Titles"
+```
+
+An unnamed root displays its folder name. A standalone NCF scene displays
+its filename. Placement references and addresses keep their existing paths
+when a display name changes. Choose **File → Rename Project…** to edit the
+opened timeline's name, or use the CLI to rename any timeline by path.
+
+```sh
+n4 timeline rename ./ident/reprise/composition.timeline "Opening Titles"
+```
+
+A folder path selects its `composition.timeline`.
+[Composition settings](../../../timeline/spec/README.md#composition-settings)
+
 ## Optional project cover
 
 A host can look for `thumbnail.nothing` beside the project entry point.

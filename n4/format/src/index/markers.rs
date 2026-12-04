@@ -1,5 +1,5 @@
 //! Editorial annotations stored on timeline rulers and placements.
-use super::{IndexLine, id, lines, placement, read_header, take_track_directives};
+use super::{IndexLine, code_of, id, lines, placement, read_header, take_track_directives};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::HashSet, fmt, ops::Range};
@@ -196,24 +196,6 @@ pub(super) fn is_marker(code: &str) -> bool {
     code.split_ascii_whitespace().next() == Some("marker")
 }
 
-/// Marker labels use JSON escaping. Other index strings retain their path grammar.
-pub(super) fn code_of(raw: &str) -> &str {
-    let (mut quoted, mut escaped) = (false, false);
-    for (at, c) in raw.char_indices() {
-        if escaped {
-            escaped = false;
-        } else {
-            match c {
-                '\\' if quoted => escaped = true,
-                '"' => quoted = !quoted,
-                '#' if !quoted => return &raw[..at],
-                _ => {}
-            }
-        }
-    }
-    raw
-}
-
 struct ParsedMarker {
     marker: Marker,
     identifier: Range<usize>,
@@ -366,7 +348,7 @@ pub fn read_markers(source: &str) -> Result<Vec<MarkerSite>> {
 
 /// Update a marker line's changed fields while preserving indentation, comments and line endings.
 pub fn rewrite_marker(raw: &str, marker: &Marker) -> Result<String> {
-    let code = code_of(raw).trim_end();
+    let code = code_of(raw, true).trim_end();
     let old = ParsedMarker::parse(code)?;
     let mut result = raw.to_owned();
     if old.marker.label != marker.label {

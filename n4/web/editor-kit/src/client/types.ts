@@ -346,6 +346,7 @@ export type EditorCommand =
   | { op: 'clearSelection' }
   | { op: 'seek'; frame: number }
   | { op: 'enterScope'; revision: number; scope: string }
+  | { op: 'renameTimeline'; revision: number; name: string; scope?: string }
   | { op: 'addMarker'; revision: number; scope: string; occurrence?: string; markerId?: string; span: MarkerSpan; label?: string }
   | { op: 'setMarker'; revision: number; file: string; markerId: string; span: MarkerSpan; label?: string }
   /**
@@ -578,7 +579,7 @@ type ResultForEditorOp<Op extends EditorCommand['op']> =
   Op extends 'listMedia' ? { items: MediaItem[] } :
   Op extends 'importMedia' ? { sources: string[] } :
   Op extends 'landMedia' ? MediaLanding :
-  Op extends 'addMarker' | 'setMarker' | 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
+  Op extends 'renameTimeline' | 'addMarker' | 'setMarker' | 'setTrackEnabled' | 'movePlacement' | 'updatePlacementMove' | 'cancelPlacementMove' |
     'updateTransform' | 'finishTransform' | 'cancelTransform' | 'transformLayer' | 'nudgeSelection' | 'viewportInput' | 'setProperty' | 'setKeyed' | 'moveKey' | 'removeKey' |
     'setEasing' | 'placeMedia' | 'remove' | 'undo' | 'redo' | 'reload' | 'centerPivot' | 'setGeometryAnchor' |
     'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit' ? EditorEditResult :

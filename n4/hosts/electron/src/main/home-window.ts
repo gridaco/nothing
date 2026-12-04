@@ -63,9 +63,9 @@ export async function openHome(
     if (!selection.canceled && !home.isDestroyed()) await openProject(selection.filePaths[0], home, intent);
   }
 
-  contents.ipc.handle('n4.home.recent', event => {
+  contents.ipc.handle('n4.home.recent', async event => {
     checkOrigin(event);
-    return recent.list().map(project => {
+    return (await recent.list(executable)).map(project => {
       let id = recentIds.get(project.path);
       if (!id) {
         id = randomUUID();
@@ -74,9 +74,9 @@ export async function openHome(
       return { ...project, id };
     });
   });
-  function recentProject(id: unknown) {
+  function recentPath(id: unknown) {
     if (typeof id !== 'string') throw new Error('Invalid recent project ID');
-    const project = recent.list().find(project => recentIds.get(project.path) === id);
+    const project = recent.paths().find(path => recentIds.get(path) === id);
     if (!project) throw new Error('This project is no longer at its saved location.');
     return project;
   }
@@ -84,12 +84,11 @@ export async function openHome(
   contents.ipc.handle('n4.home.open', event => choose(event, () => pick('open')));
   contents.ipc.handle('n4.home.create', event => choose(event, () => pick('create')));
   contents.ipc.handle('n4.home.openRecent', (event, id: unknown) => choose(event, async () => {
-    const project = recentProject(id);
-    await openProject(project.path, home, 'recent');
+    await openProject(recentPath(id), home, 'recent');
   }));
   contents.ipc.handle('n4.home.preview.open', (event, id: string) => {
     checkOrigin(event);
-    return previews.open(id, recentProject(id).path);
+    return previews.open(id, recentPath(id));
   });
   contents.ipc.handle('n4.home.preview.frame', (event, id: unknown, tick: unknown) => {
     checkOrigin(event);

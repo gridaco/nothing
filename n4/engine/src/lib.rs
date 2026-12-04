@@ -44,7 +44,7 @@ pub use plan::{CameraSelection, FrameRequest, OverlayFrameRequest, VideoFrameReq
 pub use project::{
     AuthoringDocument, Background, Backplate, FrameRate, GraphicsPlacement, Lane, OccurrenceRanges,
     OutputDamage, Project, ProjectDamage, RevisionChange, Shot, TimelineChange, Title,
-    init_project, lane,
+    init_project, lane, read_timeline_name, rename_timeline,
 };
 pub use render::path_trace::FinalCancel;
 

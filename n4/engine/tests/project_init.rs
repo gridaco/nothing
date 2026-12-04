@@ -37,6 +37,108 @@ fn assert_starter(project: &Path) {
     assert!(!project.join(".git").exists());
 }
 
+fn rename_timeline(entry: &Path, title: &str) -> std::io::Result<std::process::Output> {
+    Command::new(env!("CARGO_BIN_EXE_n4"))
+        .args(["timeline", "rename"])
+        .arg(entry)
+        .arg(title)
+        .output()
+}
+
+#[test]
+fn cli_renames_a_timeline_in_place_independently_of_its_uses() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let film = temp.path().join("untitled");
+    let child = film.join("chapter");
+    n4_engine::init_project(&child)?;
+    let root_index = film.join("composition.timeline");
+    let child_index = child.join("composition.timeline");
+    let original_child = fs::read(&child_index)?;
+    let index = concat!(
+        "#timeline 0.9\r\n",
+        "# opening edit\r\n",
+        "composition fps 24/1 size 1920x1080  # canvas\r\n",
+        "[0,48) V1 chapter # nested edit\r\n",
+    );
+    fs::write(&root_index, index)?;
+    let scene = child.join("main.nothing");
+    let original_scene = fs::read(&scene)?;
+    let name = |entry: &Path| -> anyhow::Result<_> {
+        Ok(n4_engine::AuthoringDocument::load(entry, None)?
+            .inspection()?
+            .name)
+    };
+    assert_eq!(name(&film)?, "untitled");
+    let relative = Command::new(env!("CARGO_BIN_EXE_n4"))
+        .args(["inspect", "."])
+        .current_dir(&film)
+        .output()?;
+    assert!(relative.status.success(), "{relative:?}");
+    let relative: serde_json::Value = serde_json::from_slice(&relative.stdout)?;
+    assert_eq!(relative["name"], "untitled");
+
+    for (entry, title) in [
+        (root_index.as_path(), "Act I"),
+        (film.as_path(), r#"Act II "서울" #2"#),
+    ] {
+        let result = rename_timeline(entry, title)?;
+        assert!(result.status.success(), "{entry:?}: {result:?}");
+    }
+    assert_eq!(fs::read(&child_index)?, original_child);
+    let result = rename_timeline(&child_index, "Alternate film")?;
+    assert!(result.status.success(), "{result:?}");
+
+    for (entry, title) in [
+        (film.as_path(), "line\nbreak"),
+        (scene.as_path(), "A study"),
+    ] {
+        let result = rename_timeline(entry, title)?;
+        assert!(!result.status.success(), "{entry:?}: {result:?}");
+    }
+
+    let inspection = n4_engine::AuthoringDocument::load(&root_index, None)?.inspection()?;
+    assert_eq!(inspection.name, r#"Act II "서울" #2"#);
+    assert_eq!(inspection.placements[0].name, "chapter");
+    assert_eq!(
+        inspection.placements[0].definition.as_deref(),
+        Some("chapter")
+    );
+    assert_eq!(name(&child)?, "Alternate film");
+    assert_eq!(name(&scene)?, "main.nothing");
+    assert_eq!(fs::read(&scene)?, original_scene);
+    assert_eq!(
+        fs::read_to_string(&root_index)?,
+        index.replace(
+            "1920x1080  # canvas",
+            r#"1920x1080 name "Act II \"서울\" #2"  # canvas"#,
+        ),
+    );
+    assert_eq!(
+        fs::read_to_string(&child_index)?,
+        std::str::from_utf8(&original_child)?
+            .replace("size 1920x1080", r#"size 1920x1080 name "Alternate film""#),
+    );
+    assert!(!film.join("project.name").exists());
+    assert!(!child.join("project.name").exists());
+    assert!(!child.join("main.nothing.name").exists());
+    Ok(())
+}
+
+#[test]
+fn cli_renames_any_timeline_without_loading_its_references() -> anyhow::Result<()> {
+    let temp = tempfile::tempdir()?;
+    let alternate = temp.path().join("alternate.timeline");
+    let unsigned = "composition fps 24/1 size 1920x1080\n[0,48) V1 missing.nothing\n";
+    fs::write(&alternate, unsigned)?;
+    let result = rename_timeline(&alternate, "Alternate cut")?;
+    assert!(result.status.success(), "{result:?}");
+    assert_eq!(
+        fs::read_to_string(&alternate)?,
+        unsigned.replace("size 1920x1080", r#"size 1920x1080 name "Alternate cut""#),
+    );
+    Ok(())
+}
+
 #[test]
 fn cli_creates_and_validates_an_offline_starter() {
     let workspace = tempfile::tempdir().unwrap();

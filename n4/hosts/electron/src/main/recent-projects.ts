@@ -1,8 +1,11 @@
+import { execFile } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, isAbsolute, join } from 'node:path';
+import { promisify } from 'node:util';
 
 const recentLimit = 12;
+const runNative = promisify(execFile);
 
 function projectPath(path: string): string | undefined {
   if (!isAbsolute(path)) return;
@@ -27,15 +30,26 @@ export class RecentProjects {
     this.file = join(userData, 'recent-projects.json');
   }
 
-  list() {
-    return this.read().map(path => ({ path, name: basename(path) || path }));
+  async list(executable: string) {
+    const paths = this.paths();
+    if (!paths.length) return [];
+    let names: (string | null)[] = [];
+    try {
+      const { stdout } = await runNative(executable, ['--timeline-names', ...paths]);
+      const result: unknown = JSON.parse(stdout);
+      if (Array.isArray(result) && result.length === paths.length &&
+          result.every(name => name === null || typeof name === 'string')) names = result;
+    } catch {
+      // Keep a project reachable by its usual label if the native reader is unavailable.
+    }
+    return paths.map((path, i) => ({ path, name: names[i] ?? (basename(path) || path) }));
   }
 
   record(path: string): void {
     const directory = projectPath(path);
     if (!directory) return;
 
-    const paths = [directory, ...this.read().filter(entry => entry !== directory)].slice(0, recentLimit);
+    const paths = [directory, ...this.paths().filter(entry => entry !== directory)].slice(0, recentLimit);
     const pending = `${this.file}.${randomUUID()}.tmp`;
     try {
       mkdirSync(this.userData, { recursive: true });
@@ -51,7 +65,7 @@ export class RecentProjects {
     }
   }
 
-  private read(): string[] {
+  paths(): string[] {
     try {
       const entries: unknown = JSON.parse(readFileSync(this.file, 'utf8'));
       if (!Array.isArray(entries)) return [];

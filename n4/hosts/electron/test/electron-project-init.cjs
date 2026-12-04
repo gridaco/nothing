@@ -1,5 +1,5 @@
 // Run after just host-build with pnpm exec electron hosts/electron/test/electron-project-init.cjs.
-const { app, dialog } = require('electron');
+const { app, dialog, Menu } = require('electron');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
@@ -8,6 +8,7 @@ const { basename, join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const [scenario, root] = process.argv.slice(2);
+const renamed = 'First "Cut" #2';
 
 function fail(error) {
   console.error(error);
@@ -154,6 +155,7 @@ function runScenario() {
       }, 'saved recent projects');
       assert.deepEqual(paths, [secondFilm, firstFilm], 'The last opened project should come first after restarting');
       const starter = `${entries}.find(button => button.dataset.path === ${JSON.stringify(firstFilm)})`;
+      assert.equal(await run(`(${starter}).querySelector('.home-project-name').textContent`), renamed);
       await waitFor(() => run(`(() => {
         const cover = (${starter})?.querySelector('[data-role=home-preview]');
         return cover && !cover.hidden && cover.dataset.tick === '0' && cover.width > 0 && cover.height > 0;
@@ -166,7 +168,7 @@ function runScenario() {
     if (home) assert.ok(homeWindow, 'Wait for a home action before opening the viewer');
     const expectedFrame = reopen ? '7' : '0';
     await waitFor(() => win.webContents.executeJavaScript(`document.querySelector('[data-role=preview]').dataset.frame === ${JSON.stringify(expectedFrame)}
-      && document.querySelector('h1').textContent === ${JSON.stringify(basename(film))}
+      && document.querySelector('h1').textContent === ${JSON.stringify(film === firstFilm && !createsFilm ? renamed : basename(film))}
       && !document.querySelector('[data-role=assistant-toggle]').hidden`), 'the requested frame in an editable project');
     if (homeWindow) await waitFor(() => homeWindow.isDestroyed(), 'the home window to close after opening the project');
     assert.deepEqual(calls, {
@@ -183,6 +185,48 @@ function runScenario() {
       }
     } else {
       assert.deepEqual(readFileSync(index), priorIndex);
+    }
+    const menu = Menu.getApplicationMenu();
+    if (standalone) assert.equal(menu.getMenuItemById('rename').enabled, false);
+    if (scenario === 'home-create') {
+      const before = readFileSync(index, 'utf8');
+      const named = before.replace(/^composition [^\r\n]+/m,
+        settings => `${settings} name ${JSON.stringify(renamed)}`);
+      assert.notEqual(named, before);
+      const item = menu.getMenuItemById('rename');
+      await waitFor(() => item.enabled, 'the Rename Project menu item');
+      item.click(item, win);
+      const run = script => win.webContents.executeJavaScript(script);
+      const titleIs = title => run(`document.querySelector('h1').textContent === ${JSON.stringify(title)}`);
+      await waitFor(() => run("document.querySelector('#rename-project').open"), 'the project name field');
+      const leakedKeys = await run(`(() => {
+        const button = document.querySelector('#rename-project button[type=button]');
+        const keys = [];
+        const receive = event => keys.push(event.key);
+        button.focus();
+        window.addEventListener('keydown', receive);
+        for (const key of ['Delete', 'Backspace', 'z']) {
+          const code = key === 'z' ? 'KeyZ' : key;
+          button.dispatchEvent(new KeyboardEvent('keydown', { key, code, bubbles: true, ctrlKey: key === 'z' }));
+        }
+        window.removeEventListener('keydown', receive);
+        return keys;
+      })()`);
+      assert.deepEqual(leakedKeys, [], 'Rename dialog keystrokes should stay out of timeline shortcuts');
+      await run(`document.querySelector('#project-name').value = ${JSON.stringify(renamed)}; document.querySelector('#rename-project form').requestSubmit()`);
+      await waitFor(() => titleIs(renamed), 'the renamed project in the open viewer');
+      assert.equal(readFileSync(index, 'utf8'), named);
+      assert.ok(!readdirSync(film).includes('project.name'), 'Renaming should only edit the timeline');
+      const undo = menu.getMenuItemById('undo');
+      await waitFor(() => undo.enabled, 'undo for the rename');
+      undo.click(undo, win);
+      await waitFor(() => titleIs(basename(film)), 'undo to restore the fallback name');
+      assert.equal(readFileSync(index, 'utf8'), before);
+      const redo = menu.getMenuItemById('redo');
+      await waitFor(() => redo.enabled, 'redo for the rename');
+      redo.click(redo, win);
+      await waitFor(() => titleIs(renamed), 'redo to restore the authored name');
+      assert.equal(readFileSync(index, 'utf8'), named);
     }
     verified = true;
     win.close();

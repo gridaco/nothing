@@ -83,6 +83,7 @@ async function openProject(project: string, {
   const start = args.find(a => /^--frame=\d+$/.test(a));
   if (createFilm) url.searchParams.set('frame', '0');
   else if (start) url.searchParams.set('frame', start.slice(8));
+  if (standalone) url.searchParams.set('standalone', '1');
   if (args.includes('--measure-transform-preview')) url.searchParams.set('measureTransformPreview', '1');
   // --editing=tracks trims an edge alone, as Premiere and Resolve do. The default ripples.
   const editing = args.find(a => /^--editing=(magnetic|tracks)$/.test(a));

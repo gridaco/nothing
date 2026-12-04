@@ -28,6 +28,42 @@ use std::{
 /// The fixed name of a composition's index file.
 pub(crate) use n4_format::index::INDEX;
 
+fn timeline_file(path: &Path) -> Result<PathBuf> {
+    let file = Project::entry_path(path);
+    ensure!(
+        file.extension()
+            .is_some_and(|extension| extension == "timeline"),
+        "expected a .timeline file or composition folder, got {}",
+        path.display()
+    );
+    Ok(file)
+}
+
+/// Read the authored label without opening the assets or nested timelines.
+pub fn read_timeline_name(path: &Path) -> Result<Option<String>> {
+    let file = timeline_file(path)?;
+    let source = fs::read_to_string(&file).with_context(|| format!("read {}", file.display()))?;
+    let (_, header, _) =
+        read_header(&source).with_context(|| format!("read {}", file.display()))?;
+    Ok(header.name)
+}
+
+/// Rename one timeline in place, including a timeline placed in another project.
+pub fn rename_timeline(path: &Path, name: &str) -> Result<()> {
+    let file = timeline_file(path)?;
+    let file = file
+        .canonicalize()
+        .with_context(|| format!("open {}", file.display()))?;
+    let baseline = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
+    let bytes = n4_format::index::rename_timeline(&baseline, name)
+        .with_context(|| format!("rename {}", file.display()))?;
+    if bytes != baseline {
+        super::storage::write_document(&file, &baseline, &bytes, || Ok(()))
+            .with_context(|| format!("save {}", file.display()))?;
+    }
+    Ok(())
+}
+
 enum Target {
     Composition(usize),
     /// A Nothing scene, including its extension, by its path from the opened folder.
@@ -53,6 +89,7 @@ struct Row {
 struct Index {
     file: PathBuf,
     bytes: Arc<[u8]>,
+    name: Option<String>,
     /// Its folder as written from the opened folder. Empty for the opened one.
     key: String,
     /// The overlay and sound tracks this index switches off.
@@ -254,6 +291,7 @@ impl<'a> Reader<'a> {
         Ok(Index {
             file: file.to_path_buf(),
             bytes: bytes.into(),
+            name: settings.name,
             key: relative(&self.root, dir),
             off,
             rows,
@@ -660,9 +698,22 @@ pub(super) fn read_in(
             "detail {name:?} is not placed in this film"
         );
     }
-    let name = root
-        .file_name()
-        .map_or_else(|| "film".into(), |name| name.to_string_lossy().into_owned());
+    let name = indexes[opened].name.clone().unwrap_or_else(|| {
+        let folder_name = |path: &Path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        };
+        folder_name(&root)
+            .or_else(|| {
+                let directory = if root.as_os_str().is_empty() {
+                    Path::new(".")
+                } else {
+                    &root
+                };
+                folder_name(&directory.canonicalize().ok()?)
+            })
+            .unwrap_or_else(|| "film".into())
+    });
     // A placed composition is a definition. Its rows are listed on its own clock,
     // whole, so a row that some use cuts or hides is still found here.
     let mut compositions = BTreeMap::new();

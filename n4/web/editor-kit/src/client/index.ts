@@ -301,6 +301,7 @@ function validateEditorResult(
   if (!object(result)) throw new Error('Invalid native editor reply');
   let valid;
   switch (command.op) {
+    case 'renameTimeline':
     case 'addMarker':
     case 'setMarker':
     case 'setTrackEnabled':

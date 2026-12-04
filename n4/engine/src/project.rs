@@ -17,14 +17,14 @@ mod init;
 mod markers;
 mod ncf;
 pub(crate) mod ncf_audio;
-#[cfg(any(test, feature = "host-audio"))]
-pub(crate) mod storage;
-#[cfg(feature = "host-audio")]
-pub(crate) use markers::MarkerDocument;
 mod rows;
+pub(crate) mod storage;
 pub(crate) use composition::{INDEX, normalize, relative};
+pub use composition::{read_timeline_name, rename_timeline};
 pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, TimelineChange};
 pub use init::init_project;
+#[cfg(feature = "host-audio")]
+pub(crate) use markers::MarkerDocument;
 #[cfg(feature = "host-audio")]
 pub(crate) use rows::MarkerOwner;
 pub use rows::{

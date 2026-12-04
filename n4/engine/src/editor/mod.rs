@@ -408,6 +408,12 @@ pub enum EditorCommand {
         #[serde(default)]
         attached: bool,
     },
+    /// Set the name on the opened timeline or on the composition at a scope.
+    RenameTimeline {
+        revision: u64,
+        scope: Option<String>,
+        name: String,
+    },
     Undo {
         revision: u64,
     },
@@ -1766,6 +1772,33 @@ impl EditorSession {
         Ok(transition)
     }
 
+    fn rename_timeline(&mut self, scope: &str, name: &str) -> Result<EditResult, EditorError> {
+        let file = if scope == ROOT {
+            Project::is_composition(&self.path).then(|| self.path.clone())
+        } else {
+            self.composition_of(scope)
+                .and_then(|key| self.viewer.snapshot.document.composition_index(key))
+                .map(Path::to_owned)
+        };
+        let file = file.ok_or_else(|| {
+            EditorError::new("unsupportedScope", "the requested scope has no timeline")
+        })?;
+        let current = self.working.get(&file).ok_or_else(|| {
+            EditorError::new("operationFailed", "the timeline is not part of the edit")
+        })?;
+        let bytes =
+            n4_format::index::rename_timeline(current, name).map_err(EditorError::operation)?;
+        if bytes == **current {
+            return Ok(self.result(None));
+        }
+        let mut files = Drafts::clone(&self.working);
+        files.insert(file, bytes.into());
+        let (previous, selection) = self.edit_baseline();
+        let transition = self.install_edit(Arc::new(files))?;
+        self.remember(previous, selection);
+        Ok(self.result(Some(transition)))
+    }
+
     fn toggle_track(
         &mut self,
         scope: &str,
@@ -3070,6 +3103,15 @@ impl EditorSession {
                 self.check_revision(revision)?;
                 self.no_placement_move()?;
                 finish_edit(self.remove(targets, close, attached)?)
+            }
+            EditorCommand::RenameTimeline {
+                revision,
+                scope,
+                name,
+            } => {
+                self.check_revision(revision)?;
+                self.no_placement_move()?;
+                finish_edit(self.rename_timeline(scope.as_deref().unwrap_or(ROOT), &name)?)
             }
             EditorCommand::Undo { revision } => {
                 self.check_revision(revision)?;

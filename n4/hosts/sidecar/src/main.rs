@@ -555,6 +555,7 @@ impl Service {
         if matches!(
             command,
             EditorCommand::SetTrackEnabled { .. }
+                | EditorCommand::RenameTimeline { .. }
                 | EditorCommand::Undo { .. }
                 | EditorCommand::Redo { .. }
                 | EditorCommand::Reload { .. }
@@ -1110,8 +1111,16 @@ fn frame_pipe() -> Result<File> {
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "usage: n4-host [--editor [--manual-save]] <project> | n4-host --init <directory> | n4-host --home-preview";
+    let usage = "usage: n4-host [--editor [--manual-save]] <project> | n4-host --init <directory> | n4-host --timeline-names <paths...> | n4-host --home-preview";
     let first = args.next().context(usage)?;
+    if first == "--timeline-names" {
+        let names: Vec<_> = args
+            .map(PathBuf::from)
+            .map(|file| n4_engine::read_timeline_name(&file).ok().flatten())
+            .collect();
+        println!("{}", serde_json::to_string(&names)?);
+        return Ok(());
+    }
     if first == "--init" {
         let directory = PathBuf::from(args.next().context(usage)?);
         ensure!(args.next().is_none(), "{usage}");

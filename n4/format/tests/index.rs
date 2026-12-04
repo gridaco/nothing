@@ -1,9 +1,62 @@
 use n4_format::index::{
-    composition_header, is_ncf, lines, placement, placements, read_header, rewrite_row,
-    set_track_enabled, take_track_directives, write_header,
+    composition_header, is_ncf, lines, placement, placements, read_header, rename_timeline,
+    rewrite_row, set_track_enabled, take_track_directives, write_header,
 };
 
 const SOURCE: &str = include_str!("fixtures/index/source-preserving.timeline");
+
+#[test]
+fn composition_name_round_trips_in_the_settings_line() -> anyhow::Result<()> {
+    let settings = "composition\tfps 24/1\tsize 960x540";
+    let body = "  # settings\r\n\r\n[0,1) V1 plate.nothing\r\n";
+    for prefix in ["#timeline 0.9\r\n# film\r\n", "# unsigned film\r\n"] {
+        let source = format!("{prefix}{settings}{body}");
+        let renamed = rename_timeline(source.as_bytes(), "Reprise \"B\" #2")?;
+        let expected = format!(r#"{prefix}{settings} name "Reprise \"B\" #2"{body}"#);
+        assert_eq!(renamed, expected.as_bytes());
+
+        let (line, header, _) = read_header(&expected)?;
+        assert!(line.code.ends_with(r#"name "Reprise \"B\" #2""#));
+        assert_eq!(header.name.as_deref(), Some("Reprise \"B\" #2"));
+
+        let edited = rename_timeline(&renamed, "Last shot")?;
+        assert_eq!(
+            edited,
+            format!(r#"{prefix}{settings} name "Last shot"{body}"#).as_bytes()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn renaming_to_the_same_name_preserves_its_authored_escapes() -> anyhow::Result<()> {
+    let source = br#"composition fps 24/1 size 960x540 name "Opening\u0020titles"  # name"#;
+    assert_eq!(rename_timeline(source, "Opening titles")?, source);
+    Ok(())
+}
+
+#[test]
+fn composition_names_require_one_nonblank_json_string_without_controls() {
+    for name in [
+        r#" "" "#,
+        r#" "  " "#,
+        r#" "A\nB" "#,
+        r#" "A\u007fB" "#,
+        " unquoted",
+        " null",
+        r#" "first" name "second" "#,
+        r#" "unfinished "#,
+    ] {
+        let source = format!("#timeline 0.9\ncomposition fps 24/1 size 960x540 name{name}\n");
+        assert!(read_header(&source).is_err(), "{source}");
+    }
+    for name in ["", "\u{00a0}", "A\nB", "A\u{007f}B"] {
+        assert!(
+            rename_timeline(SOURCE.as_bytes(), name).is_err(),
+            "{name:?}"
+        );
+    }
+}
 
 #[test]
 fn new_indexes_declare_the_current_version_and_edits_preserve_it() -> anyhow::Result<()> {

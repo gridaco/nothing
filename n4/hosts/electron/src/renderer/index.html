@@ -66,6 +66,16 @@
     </div>
     <div class="viewer-timeline-content" data-role="timeline-root"></div>
   </section>
+  <dialog id="rename-project" class="viewer-font-dialog" aria-labelledby="rename-label" role="dialog">
+    <form class="flex flex-col gap-3" method="dialog">
+      <label id="rename-label" for="project-name">Project name</label>
+      <input id="project-name" class="rounded border px-2 py-1" type="text" required autofocus>
+      <div class="flex justify-end gap-2">
+        <button class="ui-button" data-variant="outline" type="button">Cancel</button>
+        <button class="ui-button" data-variant="default" type="submit">Rename</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="missing-font-details" class="viewer-font-dialog" data-role="missing-font-details"
     aria-labelledby="missing-font-title" role="dialog">
     <div class="viewer-font-header">

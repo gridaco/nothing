@@ -101,11 +101,28 @@ async function mount() {
   let refreshing = false;
   let editorState: EditorState | undefined;
   let mounted = false;
+  const timelineProject = params.get('standalone') !== '1';
   let zoomState: ZoomState | undefined;
   let previewZoom: ReturnType<typeof mountPreviewZoom> | undefined;
   let menuState: ViewerMenuState | undefined;
   let documentProblem: string | undefined;
   const showMissingFonts = mountMissingFonts(toolbar, document.querySelector<HTMLDialogElement>('[data-role=missing-font-details]')!);
+  const rename = document.querySelector<HTMLDialogElement>('#rename-project')!;
+  const nameInput = rename.querySelector('input')!;
+  rename.addEventListener('keydown', event => event.stopPropagation());
+  rename.querySelector('button[type=button]')!.addEventListener('click', () => rename.close());
+  rename.querySelector('form')!.onsubmit = event => {
+    event.preventDefault();
+    if (!nameInput.value.trim()) {
+      nameInput.setCustomValidity('Enter a project name.');
+      nameInput.reportValidity();
+      return;
+    }
+    const name = nameInput.value;
+    rename.close();
+    void session.renameTimeline(name).catch(diagnostic);
+  };
+  nameInput.oninput = () => nameInput.setCustomValidity('');
   function showDocument(doc: ViewerDocument) {
     title.textContent = doc.snapshot.name;
     showMissingFonts(doc);
@@ -118,9 +135,10 @@ async function mount() {
       redo: edit && !!editorState?.canRedo,
       save: edit && !!editorState?.dirty && (!editorState.autosave || !!editorState.unsaved),
       reopen: mounted && !refreshing,
+      rename: edit && timelineProject,
     };
     if (!menuState || next.undo !== menuState.undo || next.redo !== menuState.redo ||
-        next.save !== menuState.save || next.reopen !== menuState.reopen) {
+        next.save !== menuState.save || next.reopen !== menuState.reopen || next.rename !== menuState.rename) {
       menuState = next;
       window.n4ViewerMenu.update(next);
     }
@@ -270,8 +288,13 @@ async function mount() {
     }
   }
   function runMenuAction(action: ViewerMenuAction) {
-    if (!menuState?.[action]) return;
-    if (action === 'reopen') {
+    if (!menuState?.[action] || rename.open) return;
+    if (action === 'rename') {
+      nameInput.value = title.textContent ?? '';
+      nameInput.setCustomValidity('');
+      rename.showModal();
+      nameInput.select();
+    } else if (action === 'reopen') {
       void preview.reopen().catch(diagnostic);
     } else {
       const result = session[action]();

@@ -33,6 +33,11 @@ struct Cli {
 enum Command {
     /// Create a project from the bundled blank starter.
     Init { directory: PathBuf },
+    /// Edit timeline files.
+    Timeline {
+        #[command(subcommand)]
+        command: TimelineCommand,
+    },
     /// Print the accepted hierarchy, shared definitions and their authored keyframes.
     Inspect {
         project: PathBuf,
@@ -111,6 +116,16 @@ enum Command {
         /// A new directory for the PNG frames and JSON receipt.
         #[arg(long)]
         out: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum TimelineCommand {
+    /// Set a timeline's display name without moving the file.
+    Rename {
+        timeline: PathBuf,
+        #[arg(allow_hyphen_values = true)]
+        name: String,
     },
 }
 
@@ -210,6 +225,9 @@ fn inspect_document(project: &Path, path: Option<&str>) -> Result<()> {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        Command::Timeline {
+            command: TimelineCommand::Rename { timeline, name },
+        } => n4_engine::rename_timeline(&timeline, &name),
         Command::Init { directory } => {
             init_project(&directory)?;
             println!("Created N4 project at {}", directory.display());
