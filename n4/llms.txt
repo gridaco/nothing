@@ -16,7 +16,7 @@ cd "$work/film"
 "$N4_BIN" inspect .
 ```
 
-The generated film starts with a blank `main.nothing` scene and a separate `thumbnail.nothing` cover. Its `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. The timeline owns the timing of its rows. Each `.nothing` scene owns its artwork, keys, and any cuts inside it. For a worked example, copy [Route Card](examples/route-card/README.md).
+The generated film starts with a blank `main.nothing` scene. Its `thumbnail.nothing` cover samples the first frame of that scene. The generated `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. The timeline owns the timing of its rows. Each `.nothing` scene owns its artwork, keys, and any cuts inside it. For a worked example, copy [Route Card](examples/route-card/README.md).
 
 A placement such as `[0,64) V1 map.nothing` plays `map.nothing` for frames 0 through 63. A placement can also name a nested composition folder. Editing a shared scene changes every use. Duplicate the scene and retarget one row to edit artwork for just that use. Asset paths are relative to the file that names them.
 

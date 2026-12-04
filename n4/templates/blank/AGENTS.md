@@ -2,7 +2,7 @@
 
 Start with [composition.timeline](composition.timeline) for the timeline and [main.nothing](main.nothing) for the artwork. The initial film has one two-second shot at 24 fps. Edit the NCF scene to make the shot and the index to change when it plays.
 
-Edit [thumbnail.nothing](thumbnail.nothing) to customize the cover shown in Recent Projects.
+Recent Projects uses the first frame of `main.nothing` as the starter cover. Edit the cover scene to choose a different picture. [Starter cover](thumbnail.nothing)
 
 Use the [N4 film skill](.agents/skills/n4-film/SKILL.md) for artwork, timing, and checking an edit. The [local guide](llms.txt) shows how to run the CLI from this folder or review in the viewer.
 

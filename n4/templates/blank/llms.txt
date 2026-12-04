@@ -17,7 +17,7 @@
 
 The timeline header sets the canvas size and output rate. `[0,48) V1 main.nothing` places `main.nothing` on Video 1 for frames 0 through 47. The scene owns its artwork and animation on its authored clock. Asset paths are relative to the file that names them.
 
-Edit `thumbnail.nothing` to change this project's cover in Recent Projects. It has its own viewport and clock, independent of the film's timeline.
+The starter cover samples frame zero of `main.nothing`. Edit `thumbnail.nothing` to choose a different cover for Recent Projects. The cover has its own viewport and clock.
 
 ## Review an edit
 
