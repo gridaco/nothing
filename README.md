@@ -16,6 +16,7 @@ repository root.
 | [N4](./n4/README.md) | The active native video editing engine, with CLI, SDL and Electron hosts. |
 | [NCF](./ncf/README.md) | The text scene format for editable graphics, animation and video. [The .nothing scene format manual](https://nothing.graphics/docs/format) covers authoring, reference and the Level 1 specification. |
 | [Grida FlatBuffers](./gfbs/README.md) | The schema and tooling for existing `.grida` files. |
+| [cycles-rs](./libs/cycles-rs/README.md) | Rust bindings for standalone Cycles. |
 | [Website](./www/README.md) | The nothing.graphics site and documentation build. |
 
 N4 is where native `.nothing` rendering and editing will be developed.

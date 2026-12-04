@@ -1,0 +1,26 @@
+diff --git a/src/device/metal/queue.mm b/src/device/metal/queue.mm
+--- a/src/device/metal/queue.mm
++++ b/src/device/metal/queue.mm
+@@ -266,17 +266,10 @@
+ ConcurrentStatesParams MetalDeviceQueue::concurrent_states_params() const
+ {
++  /* Embedded builds cap in-flight paths to bound memory use. The queue applies
++   * any explicit CYCLES_CONCURRENT_STATES_* overrides after these defaults. */
+   ConcurrentStatesParams params;
+-  params.baseline = 4194304;
+-
+-  /* Increasing the state count doesn't notably benefit M1-family systems. */
+-  if (MetalInfo::get_apple_gpu_architecture(metal_device_->mtlDevice) == APPLE_M1) {
+-    params.min = params.baseline;
+-    params.max = params.baseline;
+-    return params;
+-  }
+-
+-  /* Keep 10% of the working set free, and only grow within half of the remaining memory.
+-   * Limit to 4x the baseline, we see diminishing returns after that. */
+-  params.max = params.baseline * 4;
++  params.baseline = 1048576;
++  params.min = 65536;
++  params.max = 1048576;
+   return params;
+ }

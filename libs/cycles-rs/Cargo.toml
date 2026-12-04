@@ -1,0 +1,15 @@
+[package]
+name = "cycles-rs"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Rust bindings for embedding the standalone Cycles renderer"
+publish = false
+links = "cycles_rs"
+
+[features]
+# Fail the build if it cannot link the pinned native bundle.
+require-sdk = []
+
+[dependencies]
+anyhow = "1"
