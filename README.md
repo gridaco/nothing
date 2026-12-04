@@ -14,7 +14,7 @@ repository root.
 | [N2](./n2/README.md) | The existing 2D and Web rendering work, including the native renderer, Grida WASM and reftest tooling. |
 | [N3](https://github.com/gridaco/n3) | The 3D mesh editor for hard-surface modeling, developed in a separate repository. |
 | [N4](./n4/README.md) | The active native video editing engine, with CLI, SDL and Electron hosts. |
-| [NCF](./ncf/README.md) | The `.nothing` text scene format for editable graphics, animation and video. Includes the Level 1 draft and an SVG previewer. |
+| [NCF](./ncf/README.md) | The text scene format for editable graphics, animation and video. [The .nothing scene format manual](https://nothing.graphics/docs/format) covers authoring, reference and the Level 1 specification. |
 | [Grida FlatBuffers](./gfbs/README.md) | The schema and tooling for existing `.grida` files. |
 | [Website](./www/README.md) | The nothing.graphics site and documentation build. |
 

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isMarkdownPreferred, rewritePath } from "fumadocs-core/negotiation";
-import { docsContentRoute, docsRoute } from "@/lib/shared";
+import { getNegotiator, rewritePath } from "fumadocs-core/negotiation";
+import {
+  docsContentRoute,
+  docsRoute,
+  formatCompactTextRoute,
+  formatFullTextRoute,
+} from "@/lib/shared";
 
 const { rewrite: rewriteDocs } = rewritePath(
   `${docsRoute}{/*path}`,
@@ -10,20 +15,38 @@ const { rewrite: rewriteSuffix } = rewritePath(
   `${docsRoute}{/*path}.md`,
   `${docsContentRoute}{/*path}/content.md`
 );
+const html = "text/html";
 
-export default function proxy(request: NextRequest) {
-  const result = rewriteSuffix(request.nextUrl.pathname);
-  if (result) {
-    return NextResponse.rewrite(new URL(result, request.nextUrl));
+export function proxy(request: NextRequest) {
+  const pathname = request.nextUrl.pathname;
+  if (
+    !["GET", "HEAD"].includes(request.method) ||
+    pathname === formatCompactTextRoute ||
+    pathname === formatFullTextRoute
+  ) {
+    return NextResponse.next();
   }
 
-  if (isMarkdownPreferred(request)) {
-    const result = rewriteDocs(request.nextUrl.pathname);
+  const suffix = rewriteSuffix(pathname);
+  if (suffix) return NextResponse.rewrite(new URL(suffix, request.nextUrl));
 
-    if (result) {
-      return NextResponse.rewrite(new URL(result, request.nextUrl));
-    }
-  }
+  const result = rewriteDocs(pathname);
+  if (!result) return NextResponse.next();
 
-  return NextResponse.next();
+  const [preferred] = getNegotiator(request).mediaTypes([
+    html,
+    "text/markdown",
+    "text/x-markdown",
+    "text/plain",
+  ]);
+  const response =
+    preferred && preferred !== html
+      ? NextResponse.rewrite(new URL(result, request.nextUrl))
+      : NextResponse.next();
+  response.headers.append("Vary", "Accept");
+  return response;
 }
+
+export const config = {
+  matcher: ["/docs/:path*", "/docs.md"],
+};

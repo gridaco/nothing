@@ -1,6 +1,37 @@
-# The website builds from www/ and reads the published working-group docs.
+# The website reads the published working-group and scene format docs.
 # Keep other projects and fixture corpora out of CLI deployments.
 /*
 
 !docs
 !www
+!ncf
+/ncf/*
+!/ncf/AGENT_READINESS.md
+!/ncf/CHANGELOG.md
+!/ncf/llms.txt
+!/ncf/spec
+/ncf/spec/*
+!/ncf/spec/README.md
+!/ncf/spec/perspective-camera-optics.md
+!/ncf/spec/type-model.md
+!/ncf/spec/animation.md
+!/ncf/spec/attached-drawables.md
+!/ncf/spec/boxed-geometry.md
+!/ncf/spec/contour-trim.md
+!/ncf/spec/filters.md
+!/ncf/spec/fonts.md
+!/ncf/spec/graphics.md
+!/ncf/spec/sequences.md
+!/ncf/spec/spatial.md
+!/ncf/spec/text.md
+!/ncf/docs
+/ncf/docs/*
+!/ncf/docs/guides
+!/ncf/docs/reference
+!/ncf/docs/media
+/www/public/format
+/www/.format-staging-*
+
+# Working copies sit beside published chapters in some local checkouts.
+**/*.plan.md
+**/*.tmp.md

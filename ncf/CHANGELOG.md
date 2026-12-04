@@ -1,6 +1,9 @@
 # Changelog
 
-Records changes to the format and its public tooling.
+Records changes to the format and its public tooling. Version 0.9.0 names the
+ratified internal Level 1 rehearsal. Unreleased collects decisions since
+the first review draft. The rehearsal and its manual have no format release
+tag, XML version attribute, or file migration. [Level 1 specification](spec/README.md)
 
 ## [Unreleased]
 
@@ -56,3 +59,11 @@ Records changes to the format and its public tooling.
   exercises these contracts together.
 - First [Level 1 review draft](spec/README.md), with a fixed-canvas SVG
   exchange case and source-preserving edit expectations. [Rectangle case](conformance/rectangle.md)
+
+
+## Documentation
+
+- 2026-12-04. Added authoring guides, a structural reference, exact XML
+  lookup, and checked visual examples for the rehearsal. This changes the
+  authoring documentation. Format behavior follows the decisions above and
+  the specification. [Guides](docs/guides/index.md) · [Reference](docs/reference/index.md)

@@ -1,0 +1,6 @@
+<scene width="120" height="80">
+  <shape>
+    <text x="4" y="24" font-family="NCF Arithmetic" font-size="20" inline-size="44" line-height="26">AA ЖЖ</text>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+</scene>

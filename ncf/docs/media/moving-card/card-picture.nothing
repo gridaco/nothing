@@ -1,0 +1,14 @@
+<scene width="180" height="72" frame-rate="24" background="#142838FF">
+  <animate attributeName="background" fill="freeze">
+    <key frame="0" value="#142838FF" ease="linear"/>
+    <key frame="48" value="#945858FF"/>
+  </animate>
+  <shape translate-x="0">
+    <rect anchor-u="0" anchor-v="0" offset-x="60" offset-y="0" width="4" height="72"/>
+    <fill><paint><solid color="#55E0B8FF"/></paint></fill>
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="96" value="96"/>
+    </animate>
+  </shape>
+</scene>

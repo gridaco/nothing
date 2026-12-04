@@ -1,0 +1,21 @@
+<scene width="208" height="64">
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="8" offset-y="8" width="88" height="48" corner-radius="12"/>
+    <fill>
+      <paint>
+        <gradient type="linear" gradientUnits="userSpaceOnUse" x1="24" y1="32" x2="80" y2="32">
+          <stop offset="0" stop-color="#193661FF"/>
+          <stop offset="1" stop-color="#4ABCC0FF"/>
+        </gradient>
+      </paint>
+    </fill>
+    <stroke stroke-width="2"><paint><solid color="#122947FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="112" offset-y="8" width="88" height="48" corner-radius="12"/>
+    <fill>
+      <paint><solid color="#193661FF"/></paint>
+      <paint><solid color="#4ABCC080"/></paint>
+    </fill>
+  </shape>
+</scene>

@@ -1,0 +1,21 @@
+<scene width="304" height="64">
+  <shape>
+    <boolean type="subtraction">
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="0" offset-y="0" width="96" height="64"/></shape>
+      <shape><circle offset-x="48" offset-y="32" r="16"/></shape>
+    </boolean>
+    <fill><paint><solid color="#3366FFFF"/></paint></fill>
+  </shape>
+  <!-- Both letters and the enclosing card remain editable. -->
+  <shape>
+    <boolean type="subtraction">
+      <shape><rect anchor-u="0" anchor-v="0" offset-x="104" offset-y="0" width="200" height="64" corner-radius="8"/></shape>
+      <shape><text x="204" y="48" text-anchor="middle" font-family="PT Serif" font-weight="700" font-size="44">BOOK</text></shape>
+    </boolean>
+    <fill><paint><solid color="#29547EFF"/></paint></fill>
+  </shape>
+  <shape>
+    <line x1="112" y1="36" x2="296" y2="36"/>
+    <stroke stroke-width="2"><paint><solid color="#FFFFFFFF"/></paint></stroke>
+  </shape>
+</scene>

@@ -1,6 +1,12 @@
-# .nothing expanded authoring reference
+# The .nothing scene format full-text manual
 
-> Deferred. The compact authoring guide and working specifications are available today.
+> Version 0.9.0 is the ratified internal rehearsal of Level 1.
 
-- [Compact authoring guide](llms.txt)
-- [Working specifications](spec/README.md)
+- [Download the complete scene format manual](https://nothing.graphics/docs/format/llms-full.txt)
+- [Read the online manual](https://nothing.graphics/docs/format)
+- [Read the compact authoring guide](llms.txt)
+
+In a repository checkout, start with the [guides](docs/guides/index.md),
+[XML reference](docs/reference/index.md), or
+[Level 1 specification](spec/README.md). To build the same text response
+locally, follow the [website instructions](../www/README.md).

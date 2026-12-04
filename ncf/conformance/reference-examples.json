@@ -1,0 +1,329 @@
+[
+  {
+    "id": "centered-rectangle",
+    "description": "The shape owns the rotation. The rectangle owns its local width. The shape’s translation and the rectangle’s default center registration keep the painted rectangle centered at (32, 24).",
+    "source": "ncf/conformance/boxed-geometry/centered-rectangle.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 80, "height": 56},
+    "resources": [],
+    "fonts": [],
+    "registrationBoxes": [[56, 8, 66, 14], [56, 21, 66, 27], [51, 40, 61, 46]],
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Frame 0 · Initial pose",
+        "description": "A 12 × 8 white rectangle centered at (32, 24). Three smaller registration examples sit to its right.",
+        "paintedBox": [26, 20, 38, 28]
+      },
+      {
+        "frame": 4,
+        "label": "Frame 4 · Quarter turn",
+        "description": "The rectangle turns 90° clockwise. Its painted extent is 8 × 12 and its center stays at (32, 24).",
+        "paintedBox": [28, 18, 36, 30]
+      },
+      {
+        "frame": 8,
+        "label": "Frame 8 · Wider rectangle",
+        "description": "The local width increases to 20 while the quarter turn holds. The painted extent is 8 × 20 and its center stays at (32, 24).",
+        "paintedBox": [28, 14, 36, 34]
+      }
+    ]
+  },
+  {
+    "id": "first-scene",
+    "source": "ncf/conformance/first-scene.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 64, "height": 64},
+    "resources": [],
+    "fonts": [],
+    "excerpt": "scene",
+    "paintedColor": [205, 104, 67, 255],
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Still · Centered rectangle",
+        "description": "A terracotta rectangle occupies x from 8 to 48 and y from 8 to 48 on a transparent 64 × 64 canvas.",
+        "time": "0s",
+        "paintedBox": [8, 8, 48, 48]
+      }
+    ]
+  },
+  {
+    "id": "moving-locator",
+    "source": "ncf/conformance/attached-drawables/01-road-arrow.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 128, "height": 96},
+    "resources": [],
+    "fonts": [],
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Frame 0 · Start",
+        "description": "An amber marker sits at the start of a dark road. The white stripe has zero length.",
+        "pixels": [{"at": [18, 16], "rgba": [255, 194, 61, 255]}, {"at": [50, 16], "rgba": [44, 49, 60, 255]}]
+      },
+      {
+        "frame": 12,
+        "label": "Frame 12 · Halfway",
+        "description": "The stripe has painted 50 of the road’s 100 local units. The marker points right from (66, 16).",
+        "pixels": [
+          {"at": [68, 16], "rgba": [255, 194, 61, 255]},
+          {"at": [60, 16], "rgba": [244, 244, 245, 255]},
+          {"at": [76, 30], "rgba": [44, 49, 60, 255]}
+        ]
+      },
+      {
+        "frame": 18,
+        "label": "Frame 18 · Around the corner",
+        "description": "The stripe runs 15 units down the vertical leg. The marker points down from (76, 31).",
+        "pixels": [
+          {"at": [76, 34], "rgba": [255, 194, 61, 255]},
+          {"at": [76, 24], "rgba": [244, 244, 245, 255]},
+          {"at": [76, 50], "rgba": [44, 49, 60, 255]}
+        ]
+      },
+      {
+        "frame": 24,
+        "label": "Frame 24 · End",
+        "description": "The stripe covers both legs. The marker points off the end of the vertical leg at (76, 56).",
+        "pixels": [
+          {"at": [76, 59], "rgba": [255, 194, 61, 255]},
+          {"at": [76, 50], "rgba": [244, 244, 245, 255]},
+          {"at": [91, 56], "rgba": [16, 18, 22, 255]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "signature-trim",
+    "source": "ncf/conformance/signature-write-on.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 260, "height": 160},
+    "resources": [],
+    "fonts": [],
+    "frames": [
+      {
+        "frame": 24,
+        "label": "Frame 24 · Opening loop",
+        "description": "Dark blue ink forms the opening loop. The later letter strokes and the underline are still blank.",
+        "pixels": [
+          {"at": [24, 91], "rgba": [23, 63, 91, 255]},
+          {"at": [55, 110], "rgba": [23, 63, 91, 255]},
+          {"at": [161, 102], "rgba": [255, 255, 255, 255]},
+          {"at": [40, 139], "rgba": [255, 255, 255, 255]}
+        ]
+      },
+      {
+        "frame": 72,
+        "label": "Frame 72 · Final letter",
+        "description": "The stroke reaches the final letter and the underline is still absent. The pen lift adds zero length.",
+        "pixels": [
+          {"at": [206, 93], "rgba": [23, 63, 91, 255]},
+          {"at": [222, 85], "rgba": [255, 255, 255, 255]},
+          {"at": [40, 139], "rgba": [255, 255, 255, 255]}
+        ]
+      },
+      {
+        "frame": 84,
+        "label": "Frame 84 · Underline in progress",
+        "description": "The lettering is complete. A separate ink stroke grows from left to right beneath it.",
+        "pixels": [
+          {"at": [222, 85], "rgba": [23, 63, 91, 255]},
+          {"at": [40, 139], "rgba": [23, 63, 91, 255]},
+          {"at": [131, 125], "rgba": [23, 63, 91, 255]},
+          {"at": [180, 124], "rgba": [255, 255, 255, 255]}
+        ]
+      },
+      {
+        "frame": 96,
+        "label": "Frame 96 · Complete signature",
+        "description": "The blue underline reaches its rounded final cap beneath the completed lettering.",
+        "pixels": [
+          {"at": [222, 85], "rgba": [23, 63, 91, 255]},
+          {"at": [131, 125], "rgba": [23, 63, 91, 255]},
+          {"at": [242, 117], "rgba": [23, 63, 91, 255]},
+          {"at": [245, 117], "rgba": [255, 255, 255, 255]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "source-and-backdrop",
+    "source": "ncf/conformance/backdrop/panel.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 64, "height": 32},
+    "resources": [],
+    "fonts": [],
+    "excerpt": "scene",
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Frame 0 · Frosted panel",
+        "description": "A sharp white stripe diffuses under the tinted panel. A thin red shadow extends to the panel’s right, and a yellow stripe paints sharply above the result.",
+        "pixels": [
+          {"at": [21, 2], "rgba": [255, 255, 255, 255]},
+          {"at": [28, 14], "rgba": [255, 255, 0, 255]},
+          {"at": [21, 14], "range": [[50, 50, 50, 255], [200, 200, 200, 255]]},
+          {"at": [25, 14], "range": [[25, 25, 25, 255], [200, 200, 200, 255]]},
+          {"at": [51, 16], "rgba": [48, 0, 0, 255]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "editable-caption",
+    "source": "ncf/conformance/fonts/caption.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 120, "height": 80},
+    "resources": [],
+    "fonts": [
+      {"binding": "NCF Arithmetic@400", "path": "ncf/conformance/attached-drawables/arithmetic.ttf"},
+      {"binding": "PT Serif@400", "path": "fixtures/fonts/PT_Serif/PTSerif-Regular.ttf"}
+    ],
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Still · Wrapped caption",
+        "description": "The two square primary glyphs share the first baseline. The two Cyrillic characters use the fallback face and wrap to the second baseline.",
+        "time": "0s",
+        "pixels": [
+          {"at": [6, 15], "rgba": [255, 255, 255, 255]},
+          {"at": [26, 19], "rgba": [255, 255, 255, 255]},
+          {"at": [32, 19], "rgba": [0, 0, 0, 0]},
+          {"at": [6, 32], "rgba": [0, 0, 0, 0]},
+          {"at": [13, 42], "range": [[255, 255, 255, 1], [255, 255, 255, 255]]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "camera-cuts",
+    "source": "ncf/conformance/cameras/index.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 100, "height": 80},
+    "resources": ["ncf/conformance/cameras/child.nothing"],
+    "fonts": [],
+    "excerpt": "scene",
+    "frames": [
+      {
+        "frame": 11,
+        "label": "Frame 11 · Wide",
+        "description": "The red marker sits near (32, 22). The red square inside the referenced child scene is already framed before placement.",
+        "pixels": [
+          {"at": [32, 22], "rgba": [233, 52, 52, 255]},
+          {"at": [80, 22], "rgba": [233, 52, 52, 255]},
+          {"at": [0, 0], "rgba": [16, 24, 32, 255]}
+        ]
+      },
+      {
+        "frame": 12,
+        "label": "Frame 12 · Tracking",
+        "description": "A held key cuts to the 2× zoom of the tracking camera. The red marker moves to (44, 44).",
+        "pixels": [
+          {"at": [44, 44], "rgba": [233, 52, 52, 255]},
+          {"at": [32, 22], "rgba": [16, 24, 32, 255]},
+          {"at": [0, 0], "rgba": [16, 24, 32, 255]}
+        ]
+      },
+      {
+        "frame": 24,
+        "label": "Frame 24 · Rolled",
+        "description": "The next held key cuts to a rolled view. The red marker appears at (32, 58).",
+        "pixels": [
+          {"at": [32, 58], "rgba": [233, 52, 52, 255]},
+          {"at": [44, 44], "rgba": [16, 24, 32, 255]},
+          {"at": [0, 0], "rgba": [16, 24, 32, 255]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "paint-stack",
+    "source": "ncf/conformance/gradient-paint-stack.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 208, "height": 64},
+    "resources": [],
+    "fonts": [],
+    "excerpt": "scene",
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Still · Ramp and paint stack",
+        "description": "The outlined swatch at the left transitions from navy to teal. The swatch at the right uses a translucent teal paint over solid navy.",
+        "time": "0s",
+        "pixels": [
+          {"at": [16, 32], "rgba": [25, 54, 97, 255]},
+          {"at": [52, 32], "range": [[48, 119, 143, 255], [52, 123, 147, 255]]},
+          {"at": [86, 32], "rgba": [74, 188, 192, 255]},
+          {"at": [52, 8], "rgba": [18, 41, 71, 255]},
+          {"at": [4, 32], "rgba": [0, 0, 0, 0]},
+          {"at": [144, 32], "range": [[48, 119, 143, 255], [52, 123, 147, 255]]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "editable-cutout",
+    "source": "ncf/conformance/cutout.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 304, "height": 64},
+    "resources": [],
+    "fonts": [{"binding": "PT Serif@700", "path": "fixtures/fonts/PT_Serif/PTSerif-Bold.ttf"}],
+    "excerpt": "boolean",
+    "excerptOccurrence": 2,
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Still · Circle and letter cutouts",
+        "description": "A blue block has a circular hole. An adjacent blue card has holes in the shape of BOOK, crossed by a white rule painted later.",
+        "time": "0s",
+        "pixels": [
+          {"at": [8, 32], "rgba": [51, 102, 255, 255]},
+          {"at": [48, 32], "rgba": [0, 0, 0, 0]},
+          {"at": [148, 30], "rgba": [0, 0, 0, 0]},
+          {"at": [185, 24], "rgba": [41, 84, 126, 255]},
+          {"at": [148, 36], "rgba": [255, 255, 255, 255]}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "moving-card",
+    "source": "ncf/examples/composition-card.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 320, "height": 200},
+    "resources": ["ncf/examples/card-picture.nothing"],
+    "fonts": [
+      {"binding": "PT Serif@400", "path": "fixtures/fonts/PT_Serif/PTSerif-Regular.ttf"},
+      {"binding": "PT Serif@700", "path": "fixtures/fonts/PT_Serif/PTSerif-Bold.ttf"}
+    ],
+    "excerpt": "sequence",
+    "excerptOccurrence": 2,
+    "frames": [
+      {
+        "frame": 12,
+        "label": "Frame 12 · Distinct in-points",
+        "description": "Two masked windows show different times of the same picture. A progress line is halfway revealed beneath the caption Status READY.",
+        "pixels": [
+          {"at": [55, 52], "rgba": [52, 52, 64, 255]},
+          {"at": [210, 52], "rgba": [116, 76, 80, 255]},
+          {"at": [64, 174], "rgba": [85, 224, 184, 255]},
+          {"at": [83, 174], "rgba": [104, 120, 130, 255]}
+        ]
+      },
+      {
+        "frame": 24,
+        "label": "Frame 24 · Full progress stripe",
+        "description": "The left and right panels show source frames 24 and 48. The word WAIT appears in green and the progress stripe reaches the bend’s upper tip.",
+        "pixels": [
+          {"at": [55, 52], "rgba": [84, 64, 72, 255]},
+          {"at": [210, 52], "rgba": [148, 88, 88, 255]},
+          {"at": [102, 32], "rgba": [85, 224, 184, 255]},
+          {"at": [274, 32], "rgba": [85, 224, 184, 255]},
+          {"at": [96, 136], "rgba": [85, 224, 184, 255]},
+          {"at": [0, 0], "rgba": [0, 0, 0, 0]}
+        ]
+      }
+    ]
+  }
+]

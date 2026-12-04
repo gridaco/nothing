@@ -1,0 +1,20 @@
+{
+  "id": "source-and-backdrop",
+  "source": "ncf/conformance/backdrop/panel.nothing",
+  "sourceSha256": "0c3478dce16900377a2c2ee3f4f7355a568c74b3502dd91fab1277251ea3b8e3",
+  "resourceSha256": {},
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 64,
+    "height": 32
+  },
+  "xml": "<scene width=\"64\" height=\"32\" frame-rate=\"24\" background=\"#000000FF\">\n  <shape>\n    <rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"20\" width=\"4\" height=\"32\"/>\n    <fill><paint><solid color=\"#FFFFFFFF\"/></paint></fill>\n  </shape>\n  <shape>\n    <rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"10\" offset-y=\"6\" width=\"40\" height=\"18\" corner-radius=\"3\"/>\n    <backdrop-filter><blur sigma=\"3\"/></backdrop-filter>\n    <fill><paint><solid color=\"#3080C030\"/></paint></fill>\n    <filter><drop-shadow dx=\"4\" dy=\"2\" sigma=\"0\" color=\"#FF0000FF\"/></filter>\n  </shape>\n  <shape>\n    <rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"28\" width=\"2\" height=\"32\"/>\n    <fill><paint><solid color=\"#FFFF00FF\"/></paint></fill>\n  </shape>\n</scene>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Frame 0 · Frosted panel",
+      "description": "A sharp white stripe diffuses under the tinted panel. A thin red shadow extends to the panel’s right, and a yellow stripe paints sharply above the result.",
+      "src": "/format/source-and-backdrop/0.webp"
+    }
+  ]
+}

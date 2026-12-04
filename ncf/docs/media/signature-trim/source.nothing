@@ -1,0 +1,14 @@
+<scene width="260" height="160" frame-rate="24" background="#FFFFFFFF">
+  <shape>
+    <path d="M24 91 C59 87 105 60 107 33 C109 14 86 21 74 52 C61 86 65 115 40 119 C23 122 27 102 48 101 C68 99 78 117 98 106 C109 100 117 89 120 81 C123 70 109 72 103 86 C95 104 104 112 115 103 C125 96 131 81 125 78 C120 76 118 87 130 89 C137 90 148 83 153 76 C148 85 134 109 147 109 C160 109 176 85 184 74 C178 84 163 110 176 109 C190 109 203 92 223 85 M40 140 C85 127 159 121 202 124 C217 125 232 122 243 117"/>
+    <stroke stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="96" value="1"/>
+        </animate>
+      </trim>
+      <paint><solid color="#173F5BFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

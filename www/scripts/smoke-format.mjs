@@ -1,0 +1,369 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { readdir } from "node:fs/promises";
+
+const origin = process.env.FORMAT_SMOKE_ORIGIN ?? "http://127.0.0.1:3419";
+const canonicalOrigin = "https://nothing.graphics";
+const format = "/docs/format";
+const reference = `${format}/reference`;
+const markdownPath = (path) => `/llms.mdx${path}/content.md`;
+
+async function request(path, options) {
+  return fetch(new URL(path, origin), {
+    redirect: "error",
+    signal: AbortSignal.timeout(15_000),
+    ...options,
+  });
+}
+
+async function checkedResponse(path, mime, options) {
+  const response = await request(path, options);
+  assert.ok(response.ok, `${path} returned HTTP ${response.status}`);
+  if (mime) {
+    const contentType = response.headers.get("content-type")?.split(";")[0];
+    assert.equal(contentType, mime, `${path} content type`);
+  }
+  return response;
+}
+
+async function read(path, mime) {
+  return (await checkedResponse(path, mime)).text();
+}
+
+function withoutScripts(html) {
+  return html.replaceAll(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+}
+
+function canonicalLink(path) {
+  return `[Canonical page](${canonicalOrigin}${path})`;
+}
+
+async function search(query) {
+  return JSON.parse(
+    await read(
+      `/api/search?${new URLSearchParams({ query })}`,
+      "application/json"
+    )
+  );
+}
+
+async function checkSearch(query, expected) {
+  const results = await search(query);
+  const matches = results.slice(0, expected.length).map(({ url, content }) => ({
+    url,
+    kind: content.split(" · ").at(-1),
+  }));
+  assert.deepEqual(
+    matches.sort((a, b) => a.url.localeCompare(b.url)),
+    expected
+      .map(([suffix, kind]) => ({ url: `${reference}/${suffix}`, kind }))
+      .sort((a, b) => a.url.localeCompare(b.url)),
+    `Exact XML hits for ${query}`
+  );
+  return results;
+}
+
+const [home, docs, siteIndex, compact, full, siteFull, sitemap, robots] =
+  await Promise.all([
+    read("/", "text/html"),
+    read("/docs", "text/html"),
+    read("/llms.txt", "text/plain"),
+    read(`${format}/llms.txt`, "text/plain"),
+    read(`${format}/llms-full.txt`, "text/plain"),
+    read("/llms-full.txt", "text/plain"),
+    read("/sitemap.xml", "application/xml"),
+    read("/robots.txt", "text/plain"),
+  ]);
+
+assert.ok(withoutScripts(home).includes(`href="${format}"`));
+assert.ok(withoutScripts(docs).includes(`href="${format}"`));
+assert.equal(
+  await read("/docs.md", "text/markdown"),
+  await read(markdownPath("/docs"), "text/markdown")
+);
+assert.ok(siteIndex.startsWith("# Nothing documentation"));
+assert.ok(siteIndex.includes(`${canonicalOrigin}${format}/llms.txt`));
+assert.ok(siteIndex.includes(`${canonicalOrigin}${format}/llms-full.txt`));
+assert.match(compact, /# Authoring \.nothing Level 1/);
+assert.ok(compact.includes(`${canonicalOrigin}${format}/spec/`));
+assert.ok(full.includes(canonicalLink(format)));
+assert.ok(siteFull.includes(canonicalLink("/docs/wg")));
+assert.ok(!full.includes(canonicalLink("/docs/wg")));
+assert.match(robots, /User-Agent: \*/i);
+assert.match(robots, /^Allow: \/$/m);
+assert.ok(robots.includes(`Sitemap: ${canonicalOrigin}/sitemap.xml`));
+assert.doesNotMatch(sitemap, /\.(?:plan|tmp)<\/loc>/);
+assert.doesNotMatch(
+  sitemap,
+  /<lastmod>/,
+  "Sitemap does not assign build dates to pages"
+);
+
+const pages = new Set(
+  [
+    ...sitemap.matchAll(
+      /<loc>https:\/\/nothing\.graphics(\/docs\/format[^<]*)<\/loc>/g
+    ),
+  ].map(([, path]) => path)
+);
+for (const required of [
+  "",
+  "/spec",
+  "/spec/animation",
+  "/spec/attached-drawables",
+  "/spec/boxed-geometry",
+  "/spec/contour-trim",
+  "/spec/filters",
+  "/spec/fonts",
+  "/spec/graphics",
+  "/spec/perspective-camera-optics",
+  "/spec/sequences",
+  "/spec/spatial",
+  "/spec/text",
+  "/spec/type-model",
+  "/changelog",
+  "/implementation-support",
+  "/guides/first-scene",
+  "/guides/animate-a-property",
+  "/guides/paints-and-strokes",
+  "/guides/rotate-and-resize",
+  "/guides/sequences-and-audio",
+  "/guides/editable-text",
+  "/reference/rect",
+  "/reference/scene",
+  "/reference/plane",
+]) {
+  assert.ok(
+    pages.has(format + required),
+    `Sitemap missing ${format + required}`
+  );
+}
+
+const pageByPath = new Map();
+const markdownByPath = new Map();
+const paths = [...pages];
+for (let cursor = 0; cursor < paths.length; cursor += 12) {
+  await Promise.all(
+    paths.slice(cursor, cursor + 12).map(async (path) => {
+      const [response, markdown] = await Promise.all([
+        checkedResponse(path, "text/html"),
+        read(markdownPath(path), "text/markdown"),
+      ]);
+      assert.notEqual(response.headers.get("x-robots-tag"), "noindex");
+      const html = withoutScripts(await response.text());
+      assert.equal(
+        [...html.matchAll(/<h1\b/g)].length,
+        1,
+        `${path} has one page title`
+      );
+      assert.ok(
+        html.includes(`rel="canonical" href="${canonicalOrigin}${path}"`),
+        `${path} canonical HTML URL`
+      );
+      assert.ok(
+        html.includes(`href="${markdownPath(path)}"`),
+        `${path} server-rendered Markdown link`
+      );
+      assert.ok(
+        markdown.includes(canonicalLink(path)),
+        `${path} canonical Markdown URL`
+      );
+      assert.ok(
+        full.includes(markdown.trimEnd()),
+        `${path} complete in scoped export`
+      );
+      pageByPath.set(path, html);
+      markdownByPath.set(path, markdown);
+    })
+  );
+}
+
+function checkFormatLink(from, destination) {
+  const url = new URL(destination, canonicalOrigin + from);
+  if (url.origin !== canonicalOrigin || !url.pathname.startsWith(format))
+    return;
+  if ([`${format}/llms.txt`, `${format}/llms-full.txt`].includes(url.pathname))
+    return;
+  const target = pageByPath.get(url.pathname);
+  assert.ok(target, `${from} links to unknown format page ${destination}`);
+  if (url.hash) {
+    const id = decodeURIComponent(url.hash.slice(1));
+    assert.ok(
+      target.includes(`id="${id}"`) || target.includes(`name="${id}"`),
+      `${from} links to unknown anchor ${destination}`
+    );
+  }
+}
+
+for (const [path, html] of pageByPath) {
+  for (const [, href] of html.matchAll(/\bhref="([^"]+)"/g)) {
+    if (href.startsWith(format)) checkFormatLink(path, href);
+  }
+  const markdown = markdownByPath.get(path);
+  for (const [, href] of markdown.matchAll(/\]\(([^()\s]+)\)/g)) {
+    assert.match(
+      href,
+      /^[a-z][\w+.-]*:/i,
+      `${path} Markdown link must be standalone`
+    );
+    checkFormatLink(path, href);
+  }
+}
+
+for (const [index, title] of [
+  ["elements", "Elements"],
+  ["attributes", "Attributes"],
+  ["types", "Abstract types"],
+  ["mixins", "Mixins"],
+]) {
+  const page = `${reference}/${index}`;
+  assert.ok(markdownByPath.get(page).startsWith(`# ${title}\n`));
+}
+
+const rectangle = `${reference}/rect`;
+assert.ok(
+  pageByPath
+    .get(rectangle)
+    .includes("<title>&lt;rect&gt; element | .nothing scene format</title>")
+);
+assert.ok(
+  pageByPath.get(rectangle).includes('id="centered-rectangle-example"')
+);
+assert.ok(
+  markdownByPath.get(`${format}/spec`).includes("Source and names"),
+  "Source and diagnostics rule appears in the export"
+);
+const firstScene = `${format}/guides/first-scene`;
+const firstSceneMarkdown = markdownByPath.get(firstScene);
+assert.ok(
+  firstSceneMarkdown.includes('width="40"'),
+  "First-scene journey includes runnable XML"
+);
+assert.ok(
+  firstSceneMarkdown.indexOf("```xml") <
+    firstSceneMarkdown.indexOf("## Examples"),
+  "First-scene instructions precede its rendered example in Markdown"
+);
+const firstSceneHTML = pageByPath.get(firstScene);
+assert.match(
+  firstSceneHTML,
+  /Save the complete example below[\s\S]+id="first-scene-example"/,
+  "First-scene instructions precede its rendered example in HTML"
+);
+
+const negotiated = await checkedResponse(rectangle, "text/markdown", {
+  headers: { Accept: "text/markdown, text/html;q=0.5" },
+});
+assert.match(negotiated.headers.get("vary") ?? "", /\bAccept\b/i);
+assert.equal(
+  negotiated.headers.get("link"),
+  `<${canonicalOrigin}${rectangle}>; rel="canonical"`
+);
+assert.equal(await negotiated.text(), markdownByPath.get(rectangle));
+const htmlPreferred = await checkedResponse(rectangle, "text/html", {
+  headers: { Accept: "text/html;q=1, text/markdown;q=0.5" },
+});
+assert.match(htmlPreferred.headers.get("vary") ?? "", /\bAccept\b/i);
+assert.equal(
+  await read(`${rectangle}.md`, "text/markdown"),
+  markdownByPath.get(rectangle)
+);
+assert.equal((await request(`/llms.mdx${rectangle}/typo.md`)).status, 404);
+assert.equal(
+  (await request(markdownPath(`${reference}/does-not-exist`))).status,
+  404
+);
+
+const manifests = new Map();
+for (const [path, html] of pageByPath) {
+  const markdown = markdownByPath.get(path);
+  for (const content of [withoutScripts(html), markdown]) {
+    assert.ok(
+      !content.includes("/blob/main/ncf/docs/media/"),
+      `${path} renders the website gallery in place of the GitHub preview`
+    );
+  }
+  assert.ok(!markdown.includes("<!-- ncf-example -->"), path);
+  for (const [, id] of html.matchAll(
+    /href="\/format\/([^/]+)\/source\.nothing"/g
+  )) {
+    if (!manifests.has(id)) {
+      const manifest = JSON.parse(
+        await read(`/format/${id}/example.json`, "application/json")
+      );
+      const source = await checkedResponse(`/format/${id}/source.nothing`);
+      const sourceBytes = Buffer.from(await source.arrayBuffer());
+      assert.equal(
+        createHash("sha256").update(sourceBytes).digest("hex"),
+        manifest.sourceSha256
+      );
+      for (const frame of manifest.frames) {
+        const image = await checkedResponse(frame.src, "image/webp");
+        assert.ok((await image.arrayBuffer()).byteLength > 0);
+      }
+      for (const [resource, url] of Object.entries(manifest.downloads ?? {})) {
+        const download = await checkedResponse(url);
+        const bytes = Buffer.from(await download.arrayBuffer());
+        assert.equal(
+          createHash("sha256").update(bytes).digest("hex"),
+          manifest.resourceSha256[resource]
+        );
+      }
+      manifests.set(id, manifest);
+    }
+    for (const frame of manifests.get(id).frames) {
+      assert.equal(
+        withoutScripts(html).split(`src="${frame.src}"`).length - 1,
+        1,
+        `${path} server renders ${frame.src} once`
+      );
+      assert.equal(
+        markdown.split(`${canonicalOrigin}${frame.src}`).length - 1,
+        1,
+        `${path} Markdown links to ${frame.src} once`
+      );
+      assert.ok(markdown.includes(frame.description));
+    }
+    assert.ok(
+      markdown.includes(`${canonicalOrigin}/format/${id}/source.nothing`)
+    );
+  }
+}
+const checkedMedia = await readdir(
+  new URL("../../ncf/docs/media/", import.meta.url),
+  { withFileTypes: true }
+);
+assert.deepEqual(
+  [...manifests.keys()].sort(),
+  checkedMedia
+    .filter((entry) => entry.isDirectory())
+    .map(({ name }) => name)
+    .sort(),
+  "Every checked gallery has a page and served assets"
+);
+
+await checkSearch("fill", [
+  ["attributes#fill", "Attribute"],
+  ["elements#fill", "Element"],
+]);
+const tagResults = await checkSearch("<fill>", [["elements#fill", "Element"]]);
+assert.ok(
+  !tagResults.some(({ content }) => content === "`fill` · Attribute"),
+  "An explicit XML tag keeps element lookup distinct from the attribute"
+);
+await checkSearch("anchor-u", [["attributes#anchor-u", "Attribute"]]);
+await checkSearch("attributeName", [["attributes#attributename", "Attribute"]]);
+await checkSearch("width", [["attributes#width", "Attribute"]]);
+await checkSearch("value", [["attributes#value", "Attribute"]]);
+await checkSearch("text.value", [["attributes#textvalue", "Animation target"]]);
+const generalResults = await search("rotate or resize");
+assert.ok(
+  generalResults.some(
+    ({ url }) => url === `${format}/guides/rotate-and-resize`
+  ),
+  "Full-text search finds the rotation and resize guide"
+);
+
+console.log(
+  `Format smoke check passed for ${pages.size} pages, ${manifests.size} rendered examples, and HTML, Markdown, text exports, and search.`
+);

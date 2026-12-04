@@ -1,13 +1,14 @@
 # NCF Level 1 specification
 
-**First review draft.** A `.nothing` file describes an editable 2D scene. The same
+**Ratified internal rehearsal · 0.9.0.** A `.nothing` file describes an editable 2D scene. The same
 source can be opened as artwork, sampled at a time, or placed in another
 composition. Level 1 defines the meaning of the source independently of any
 renderer, editor, or conversion tool. “Level 1” names this specification. It
-introduces no version attribute or file migration.
+introduces no version attribute or file migration. The first review draft and
+subsequent contract decisions are listed under Unreleased. [Changelog](../CHANGELOG.md)
 
 Start here for the document contract. The chapters below define how its
-contents evaluate. A rule marked open identifies a limit of this draft.
+contents evaluate. A rule marked open identifies a limit of Level 1.
 
 | Chapter                           | What it defines                                                                                                   |
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
@@ -23,6 +24,9 @@ contents evaluate. A rule marked open identifies a limit of this draft.
 | [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
 
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
+
+The [scene format type model](type-model.md) defines the structural reference
+for all 32 Level 1 elements and the explicitly labeled spatial trial.
 
 ## A complete document
 

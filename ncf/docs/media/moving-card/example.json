@@ -1,0 +1,43 @@
+{
+  "id": "moving-card",
+  "source": "ncf/examples/composition-card.nothing",
+  "sourceSha256": "fe48dfe7957dfbfda93032956b87666f485386c4046d75c1babd10bc183ff014",
+  "resourceSha256": {
+    "fixtures/fonts/PT_Serif/PTSerif-Bold.ttf": "e868267095de0f61d908dfc18de98c5fc7b9185c8505a814f0fbb8eac627ecc5",
+    "fixtures/fonts/PT_Serif/PTSerif-Regular.ttf": "13d9f82f41fcd7d2813dc0a44a9639dec0c1e9a922ab96c7de8dec467c3dec55",
+    "ncf/examples/card-picture.nothing": "a55b7e36c2e0b14baec9e8f9d1c8c7512c86bdca320028dcbc0ff8f3b1e7f926"
+  },
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 320,
+    "height": 200
+  },
+  "xml": "      <sequence href=\"./card-picture.nothing\" begin=\"0f\" dur=\"72f\" source-start=\"1s\" translate-x=\"16\" translate-y=\"16\">\n        <animate attributeName=\"translate-x\" fill=\"freeze\">\n          <key frame=\"0\" value=\"16\" ease=\"linear\"/>\n          <key frame=\"24\" value=\"4\"/>\n        </animate>\n      </sequence>",
+  "frames": [
+    {
+      "frame": 12,
+      "label": "Frame 12 · Distinct in-points",
+      "description": "Two masked windows show different times of the same picture. A progress line is halfway revealed beneath the caption Status READY.",
+      "src": "/format/moving-card/12.webp"
+    },
+    {
+      "frame": 24,
+      "label": "Frame 24 · Full progress stripe",
+      "description": "The left and right panels show source frames 24 and 48. The word WAIT appears in green and the progress stripe reaches the bend’s upper tip.",
+      "src": "/format/moving-card/24.webp"
+    }
+  ],
+  "fontBindings": [
+    {
+      "binding": "PT Serif@400",
+      "path": "fixtures/fonts/PT_Serif/PTSerif-Regular.ttf"
+    },
+    {
+      "binding": "PT Serif@700",
+      "path": "fixtures/fonts/PT_Serif/PTSerif-Bold.ttf"
+    }
+  ],
+  "downloads": {
+    "ncf/examples/card-picture.nothing": "/format/moving-card/card-picture.nothing"
+  }
+}

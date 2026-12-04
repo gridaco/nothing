@@ -1,0 +1,332 @@
+{
+  "shape": {
+    "source": "boxed-geometry/centered-rectangle.nothing",
+    "firstLine": "<shape translate-x=\"56\" translate-y=\"8\">",
+    "description": "Translate the shape to (56, 8) and set both rectangle anchors to zero. The top-left corner of the white rectangle lands at (56, 8)."
+  },
+  "rect": {
+    "referenceExample": "centered-rectangle",
+    "source": "boxed-geometry/centered-rectangle.nothing",
+    "firstLine": "<rect width=\"10\" height=\"6\" anchor-u=\"0\" anchor-v=\"0\"/>",
+    "description": "Set the rectangle to 10 local units wide and 6 high. With both anchor values at zero, its top-left corner sits at the shape’s local origin."
+  },
+  "group": {
+    "source": "attached-drawables/09-groups.nothing",
+    "firstLine": "<group rotate=\"90\">",
+    "description": "Turn a group 90° clockwise about its local origin. In the complete scene the child circle uses the host shape’s top-right corner as its locator. The group’s turn carries the circle from (300, 100) to (100, 300)."
+  },
+  "registration": {
+    "source": "boxed-geometry/centered-rectangle.nothing",
+    "firstLine": "<shape translate-x=\"56\" translate-y=\"24\">",
+    "title": "Pin a rectangle by its left midpoint",
+    "description": "Registration belongs to `<rect>`, `<circle>`, and `<ellipse>`. Write `anchor-u=\"0\"` on the rectangle to select its left edge. The omitted `anchor-v` still selects halfway down. The shape places that left midpoint at (56, 24), and the white rectangle extends from x = 56 to 66 and y = 21 to 27. Set `anchor-v=\"0\"` as well to place the top-left corner at the shape origin. Use `offset-x` or `offset-y` on the geometry when the selected point needs to sit away from the origin."
+  },
+  "transform": {
+    "source": "boxed-geometry/centered-rectangle.nothing",
+    "firstLine": "<shape translate-x=\"32\" translate-y=\"24\">",
+    "title": "Turn a rectangle around its center",
+    "description": "Transform attributes belong to `<shape>`, `<group>`, and `<sequence>`. Here the shape translates to (32, 24) and keys its own `rotate` attribute. At frame 0 the painted rectangle is 12 × 8. At frame 4 it has turned 90° clockwise and paints an 8 × 12 area. The shape’s default pivot is local (0, 0), the point where the rectangle’s default registration places its center. The center therefore stays at (32, 24) during the turn."
+  },
+  "geometry": {
+    "source": "boxed-geometry/centered-rectangle.nothing",
+    "firstLine": "<rect width=\"12\" height=\"8\">",
+    "title": "Widen a rectangle in its own coordinates",
+    "description": "Key `width` inside the `<rect>` that defines the shape’s contour. Between frames 4 and 8, the local width grows from 12 to 20 and the local height stays 8. The complete scene holds the containing shape at a quarter turn, so the painted area grows vertically from 8 × 12 to 8 × 20."
+  },
+  "drawable": {
+    "source": "blending/plate.nothing",
+    "firstLine": "<group opacity=\"0.5\">",
+    "title": "Apply opacity to overlapping shapes together",
+    "description": "Shapes, groups, and sequence placements are drawables. Put overlapping shapes in a group to give their assembled result one opacity. This group multiplies its opacity of 0.5 by a half-alpha mask. Along y = 20, sample x = 8, 24, and 40 to see the same gray value of about 96 in the left shape, the overlap, and the right shape."
+  },
+  "locator": {
+    "source": "boxed-geometry/rotated-ellipse.nothing",
+    "firstLine": "<shape u=\"1\" v=\"0.5\">",
+    "title": "Attach a marker to a moving box edge",
+    "description": "On a child shape, `u=\"1\"` and `v=\"0.5\"` select the right midpoint of the host’s local bounding box. The blue circle marks that point. At frame 4 the ellipse’s sampled bounds place the attachment at local (28, 4). The host’s quarter turn and translation carry it to scene (60, 52)."
+  },
+  "blending": {
+    "source": "blending/plate.nothing",
+    "firstLine": "<group>",
+    "title": "Multiply a shape against the scene background",
+    "description": "Place a Multiply shape in a group with the default `pass-through` mode. Its gray paint multiplies with the scene’s gray background, giving approximately 64 in each RGB channel at (8, 4). The next group in the complete scene uses `normal` and starts its contents on transparency, giving gray 128 at (24, 4)."
+  },
+  "drawable-effects": {
+    "source": "blending/source-filter.nothing",
+    "firstLine": "<group blend-mode=\"pass-through\">",
+    "title": "Blur a group as a unit",
+    "description": "Put a source `<filter>` directly under the group to blur its assembled contents. The filter isolates the Multiply shape even at frame 0, when sigma is zero, so both (20, 20) and (44, 20) are yellow. By frame 4, with sigma 4, the blur reaches the blue background at (20, 13)."
+  },
+  "scene": {
+    "referenceExample": "first-scene",
+    "source": "first-scene.nothing",
+    "firstLine": "<scene width=\"64\" height=\"64\">",
+    "title": "Give a still its own canvas",
+    "description": "Set both canvas dimensions to 64. With no scene background, the terracotta rectangle at x = 8–48 and y = 8–48 appears on transparency.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "camera": {
+    "referenceExample": "camera-cuts",
+    "source": "cameras/index.nothing",
+    "firstLine": "<camera id=\"tracking\" center-x=\"30\" center-y=\"20\" zoom=\"2\">",
+    "title": "Cut to a tracking view",
+    "description": "The scene’s held camera track selects tracking at frame 12. By then the horizontal center has reached 35. The red marker covers (44, 44) in the sampled viewport.",
+    "evidence": "conformance/README.md#camera-cuts"
+  },
+  "plane": {
+    "source": "cameras/perspective-focus.nothing",
+    "firstLine": "<plane translate-x=\"-225\" translate-z=\"-1000\" rotate-y=\"30\">",
+    "title": "Tilt artwork across three focus depths",
+    "description": "The spatial trial tilts three stationary marks through axial depths of 1000, 1150, and 1300 scene units. At frames 0, 12 and 24, the near, middle, and far mark respectively has the highest peak intensity. Their projected centers stay fixed.",
+    "evidence": "conformance/README.md#perspective-focus-pull"
+  },
+  "circle": {
+    "source": "boxed-geometry/rotated-ellipse.nothing",
+    "firstLine": "<circle r=\"2\"/>",
+    "title": "Mark a drawable’s local origin",
+    "description": "A radius of 2 makes the marker four units across. The first marker’s shape has no locator or translation. Its white center is at the enclosing shape’s scene origin (64, 24).",
+    "evidence": "conformance/boxed-geometry/README.md#a-rotated-ellipse-with-two-children",
+    "afterLine": "<shape>"
+  },
+  "ellipse": {
+    "source": "boxed-geometry/rotated-ellipse.nothing",
+    "firstLine": "<ellipse rx=\"8\" ry=\"4\" anchor-v=\"-0.5\" offset-x=\"16\" offset-y=\"-4\">",
+    "title": "Resize an off-center ellipse with an attached marker",
+    "description": "At frame 4 the horizontal radius is 8 and the vertical radius is 4. After the shape’s rotation, the ellipse center is at (60, 44) and the blue marker stays on the sampled box edge at (60, 52).",
+    "evidence": "conformance/boxed-geometry/README.md#a-rotated-ellipse-with-two-children"
+  },
+  "line": {
+    "source": "cutout.nothing",
+    "firstLine": "<line x1=\"112\" y1=\"36\" x2=\"296\" y2=\"36\"/>",
+    "title": "Set the endpoints of a rule",
+    "description": "The sibling stroke paints horizontally at y = 36 from x = 112 to 296. The rule paints over the neighboring card, including its letter-shaped holes. With PT Serif Bold bound, (148, 36) is white.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "polyline": {
+    "source": "attached-drawables/01-road-arrow.nothing",
+    "firstLine": "<polyline points=\"0,0 60,0 60,40\"/>",
+    "title": "Define a road with one bend",
+    "description": "The first leg runs 60 units right and the second runs 40 down. At frame 18 the progress stripe has traveled 75 units, so its tip sits 15 units down the second leg.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "polygon": {
+    "source": "attached-drawables/01-road-arrow.nothing",
+    "firstLine": "<polygon points=\"-2,-6 8,0 -2,6\"/>",
+    "title": "Close an arrowhead",
+    "description": "Write three vertices for the amber arrowhead. The closing segment is the vertical base from (−2, 6) to (−2, −6). At frame 18 the parent shape has moved and turned the arrow to point down the road.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "points": {
+    "source": "attached-drawables/02-markers.nothing",
+    "firstLine": "<polyline points=\"80,250 230,110 400,230 560,100\">",
+    "title": "Move the same vertices and their markers",
+    "description": "Four pairs define a three-segment open contour. At frame 30 the second pair changes to (250, 260), and the drawable attached to vertex 1 follows it. Each continuous segment retains four pairs.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "path": {
+    "source": "compound-trim.nothing",
+    "firstLine": "<path d=\"M8 10h48 M72 10h16\"/>",
+    "title": "Draw two disconnected segments",
+    "description": "Each M starts a subpath and each h draws a relative horizontal segment. The first length is 48 and the second is 16. Both lengths count toward the one stroke trim. The move between them does not add length.",
+    "evidence": "spec/contour-trim.md#paths-with-several-subpaths"
+  },
+  "boolean": {
+    "referenceExample": "editable-cutout",
+    "source": "cutout.nothing",
+    "firstLine": "<boolean type=\"subtraction\">",
+    "title": "Cut editable copy through the card",
+    "description": "Use a rectangle as the first operand and laid-out text as the second. With PT Serif Bold bound, the card is blue at (185, 24), clear inside the letter at (148, 30), and crosses a later white rule at (148, 36).",
+    "evidence": "conformance/README.md#published-reference-examples",
+    "beforeLine": "<shape><rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"104\" offset-y=\"0\" width=\"200\" height=\"64\" corner-radius=\"8\"/></shape>"
+  },
+  "fill": {
+    "source": "gradient-paint-stack.nothing",
+    "firstLine": "<fill>",
+    "title": "Place two paints in one fill",
+    "description": "The right swatch places translucent teal above opaque navy. Sample around (144, 32) for approximately (50, 121, 145, 255). Move the navy to the top to restore its opaque color.",
+    "evidence": "conformance/README.md#published-reference-examples",
+    "afterLine": "<rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"112\" offset-y=\"8\" width=\"88\" height=\"48\" corner-radius=\"12\"/>"
+  },
+  "stroke": {
+    "referenceExample": "signature-trim",
+    "source": "attached-drawables/01-road-arrow.nothing",
+    "firstLine": "<stroke stroke-width=\"12\">",
+    "title": "Keep a full casing beneath a reveal",
+    "description": "The dark casing paints the whole 100-unit road. The narrow, light sibling begins empty. At frame 12, (60, 16) is light and (76, 30) is still dark.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "trim": {
+    "referenceExample": "signature-trim",
+    "source": "composition-card.nothing",
+    "firstLine": "<trim start=\"0\" end=\"0\">",
+    "title": "Reveal one stripe along a bend",
+    "description": "At frame 12 the narrow stripe has covered half the 120-unit contour, ending at (76, 174). At frame 24 it reaches (96, 134). The wider casing stays complete.",
+    "collection": "examples",
+    "evidence": "conformance/composition-card.md"
+  },
+  "paint": {
+    "referenceExample": "paint-stack",
+    "source": "gradient-paint-stack.nothing",
+    "firstLine": "<paint><solid color=\"#4ABCC080\"/></paint>",
+    "title": "Overlay a translucent color",
+    "description": "The upper paint layers half-alpha teal over navy. At (144, 32), the result is approximately (50, 121, 145, 255).",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "solid": {
+    "source": "first-scene.nothing",
+    "firstLine": "<fill><paint><solid color=\"#CD6843FF\"/></paint></fill>",
+    "title": "Supply a color and alpha",
+    "description": "Read the color as red 205, green 104, blue 67, and alpha 255. At the center of the rectangle the same opaque terracotta is visible.",
+    "evidence": "conformance/README.md#published-reference-examples",
+    "element": "solid"
+  },
+  "image": {
+    "source": "linked-artwork/scene.nothing",
+    "firstLine": "<fill><paint><image href=\"./mark.svg\"/></paint></fill>",
+    "title": "Use an editable SVG as paint",
+    "description": "Resolve the SVG beside the declaring scene. At base the first shape fits it into the rectangle at (4, 8) with extent 80 × 40. At frame 12 the shape moves down to y = 20 with the same source image.",
+    "collection": "examples",
+    "evidence": "conformance/README.md#a-linked-svg-with-no-intrinsic-aspect-ratio",
+    "element": "image",
+    "afterLine": "<rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"4\" offset-y=\"8\" width=\"80\" height=\"40\"/>"
+  },
+  "gradient": {
+    "referenceExample": "paint-stack",
+    "source": "gradient-paint-stack.nothing",
+    "firstLine": "<gradient type=\"linear\" gradientUnits=\"userSpaceOnUse\" x1=\"24\" y1=\"32\" x2=\"80\" y2=\"32\">",
+    "title": "Run a local ramp from navy to teal",
+    "description": "Choose local coordinates and place the endpoints at x = 24 and x = 80. At x = 52 the ramp is halfway between colors. At x = 86 it holds the last color.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "stop": {
+    "source": "gradient-paint-stack.nothing",
+    "firstLine": "<stop offset=\"1\" stop-color=\"#4ABCC0FF\"/>",
+    "title": "Set the final ramp color",
+    "description": "Place opaque teal at ramp position one. At (86, 32), beyond the endpoint of the left swatch’s gradient, the paint stays teal.",
+    "evidence": "conformance/README.md#published-reference-examples"
+  },
+  "mask": {
+    "source": "backdrop/scopes.nothing",
+    "firstLine": "<mask type=\"geometry\"><shape><rect anchor-u=\"0\" anchor-v=\"0\" width=\"12\" height=\"12\"/></shape></mask>",
+    "title": "Limit a backdrop read to a rectangle",
+    "description": "The placement’s geometry mask bounds its effect in placement coordinates. At frame 1, (22, 16) is gray inside the mask and (29, 16) stays black outside it.",
+    "evidence": "conformance/README.md#layer-effects"
+  },
+  "filter": {
+    "referenceExample": "source-and-backdrop",
+    "source": "inner-shadows.nothing",
+    "firstLine": "<filter>",
+    "title": "Shade the source, then cast its shadow",
+    "description": "The inner shadow tints the linked image while preserving alpha. The drop shadow then uses that alpha. The cast stays at alpha 128 at (160, 71) throughout the inner-offset animation.",
+    "collection": "examples",
+    "evidence": "conformance/README.md#layer-effects"
+  },
+  "backdrop-filter": {
+    "referenceExample": "source-and-backdrop",
+    "source": "backdrop/panel.nothing",
+    "firstLine": "<backdrop-filter><blur sigma=\"3\"/></backdrop-filter>",
+    "title": "Blur earlier paint through the panel",
+    "description": "The earlier white stripe stays white at (21, 2) outside the panel, darkens at (21, 14) inside it, and spreads light to (25, 14). A separate source filter casts the red shadow.",
+    "evidence": "conformance/README.md#layer-effects"
+  },
+  "blur": {
+    "referenceExample": "source-and-backdrop",
+    "source": "backdrop/camera.nothing",
+    "firstLine": "<backdrop-filter><blur sigma=\"2\"/></backdrop-filter>",
+    "title": "Measure a local blur under camera zoom",
+    "description": "The camera zoom of two maps local sigma 2 to four picture pixels. At (35, 16), alpha is about 24 in this backdrop example.",
+    "evidence": "conformance/README.md#layer-effects",
+    "element": "blur"
+  },
+  "gaussian-blur": {
+    "source": "layer-filters.nothing",
+    "firstLine": "<blur sigma=\"0\">",
+    "title": "Key the standard deviation",
+    "description": "The source blur starts at sigma 0 and reaches 8 at frame 24. At the midpoint frame 12 its standard deviation is 4 local units.",
+    "collection": "examples",
+    "evidence": "conformance/README.md#layer-effects"
+  },
+  "drop-shadow": {
+    "source": "inner-shadows.nothing",
+    "firstLine": "<drop-shadow dx=\"0\" dy=\"44\" sigma=\"0\" color=\"#F9AB52FF\"/>",
+    "title": "Move a sharp cast below the input",
+    "description": "With sigma zero, the translucent source at (160, 27) casts a sharp shadow at (160, 71). This source and cast both have alpha 128.",
+    "collection": "examples",
+    "evidence": "conformance/README.md#layer-effects"
+  },
+  "shadow-style": {
+    "source": "inner-shadows.nothing",
+    "firstLine": "<drop-shadow dx=\"0\" dy=\"44\" sigma=\"0\" color=\"#F9AB52FF\"/>",
+    "title": "Set a shared tint and displacement",
+    "description": "Use an opaque amber tint and a positive y offset. With zero blur the partial alpha at (160, 27) is reproduced 44 units below at (160, 71).",
+    "collection": "examples",
+    "evidence": "conformance/README.md#layer-effects"
+  },
+  "inner-shadow": {
+    "source": "inner-shadows.nothing",
+    "firstLine": "<inner-shadow dx=\"0\" dy=\"0\" sigma=\"0\" color=\"#FF0000FF\">",
+    "title": "Slide tint across the image without changing alpha",
+    "description": "At frame 0, (129, 27) is teal. At frame 12 the keyed offset is 6 and that point turns red. The neighboring translucent area at (160, 27) still has alpha 128.",
+    "collection": "examples",
+    "evidence": "conformance/README.md#layer-effects"
+  },
+  "box-shadow": {
+    "source": "inner-shadows.nothing",
+    "firstLine": "<box-shadow inset=\"true\" dx=\"8\" dy=\"0\" sigma=\"0\" spread=\"2\" color=\"#B34FE9FF\"/>",
+    "title": "Put an inset shadow on an unfilled panel",
+    "description": "The purple band paints at (21, 35) while (35, 35) stays transparent. At (16, 35) the mint stroke paints over the shadow.",
+    "collection": "examples",
+    "evidence": "conformance/README.md#layer-effects"
+  },
+  "sequence": {
+    "referenceExample": "moving-card",
+    "source": "composition-card.nothing",
+    "firstLine": "<sequence href=\"./card-picture.nothing\" begin=\"0f\" dur=\"72f\" source-start=\"1s\" translate-x=\"16\" translate-y=\"16\">",
+    "title": "Slip a nested picture while preserving its parent cut",
+    "description": "At parent frame 24, the right placement is one second into the cut and samples its source at two seconds. Change the source start from 1s to 1.25s and the stripe advances from x = 272 to 278 without moving the cut.",
+    "collection": "examples",
+    "evidence": "conformance/composition-card.md"
+  },
+  "animate": {
+    "referenceExample": "moving-locator",
+    "source": "boxed-geometry/centered-rectangle.nothing",
+    "firstLine": "<animate attributeName=\"rotate\" fill=\"freeze\">",
+    "title": "Turn a shape and hold its final angle",
+    "description": "Key rotation on the owning shape. The turn reaches 45° at frame 2 and 90° at frame 4. Freeze retains the final angle while the rectangle’s separate width track runs through frame 8.",
+    "evidence": "conformance/boxed-geometry/README.md#a-centered-rectangle-rotates-and-widens"
+  },
+  "key": {
+    "source": "boxed-geometry/centered-rectangle.nothing",
+    "firstLine": "<key frame=\"0\" value=\"0\" ease=\"linear\"/>",
+    "title": "Set the outgoing ease for a turn",
+    "description": "The first rotation key starts at zero degrees. Linear ease reaches 45° halfway to the 90° key at frame 4.",
+    "evidence": "conformance/boxed-geometry/README.md#a-centered-rectangle-rotates-and-widens"
+  },
+  "text": {
+    "referenceExample": "editable-caption",
+    "source": "composition-card.nothing",
+    "firstLine": "<text x=\"160\" y=\"128\" text-anchor=\"middle\" font-family=\"PT Serif\" font-size=\"24\" inline-size=\"288\" line-height=\"30\">Status <span font-weight=\"700\">READY<fill><paint><solid color=\"#2060E0FF\">",
+    "title": "Keep a caption centered through a copy change",
+    "description": "Set the line anchor to x = 160 and the first baseline to y = 128. With PT Serif Regular and Bold bound, seek to frame 24 for “Status WAIT.” Narrow the inline size to 90 and the lines center separately at baselines 128 and 158.",
+    "collection": "examples",
+    "evidence": "conformance/composition-card.md"
+  },
+  "span": {
+    "source": "composition-card.nothing",
+    "firstLine": "<text x=\"160\" y=\"128\" text-anchor=\"middle\" font-family=\"PT Serif\" font-size=\"24\" inline-size=\"288\" line-height=\"30\">Status <span font-weight=\"700\">READY<fill><paint><solid color=\"#2060E0FF\">",
+    "title": "Keep one word bold and colored",
+    "description": "Apply weight 700 and a local fill to the same text range. At frame 24 the leaf span reads WAIT. The trailing period stays outside this range and uses the surrounding regular face and fill.",
+    "collection": "examples",
+    "evidence": "conformance/composition-card.md",
+    "element": "span"
+  },
+  "text-copy": {
+    "source": "composition-card.nothing",
+    "firstLine": "</solid></paint></fill><animate attributeName=\"value\" fill=\"freeze\">",
+    "title": "Replace a leaf range with a held string",
+    "description": "The span reads READY at frame 12 and WAIT at frame 24. Edit the second key to HOLD to change only that key’s replacement string.",
+    "collection": "examples",
+    "evidence": "conformance/composition-card.md",
+    "element": "animate"
+  }
+}

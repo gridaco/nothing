@@ -1,0 +1,21 @@
+{
+  "id": "paint-stack",
+  "source": "ncf/conformance/gradient-paint-stack.nothing",
+  "sourceSha256": "20c77413d16f41251dc36da3b1a9f81c50c11f1c1e64504965a5505223f6bf1a",
+  "resourceSha256": {},
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 208,
+    "height": 64
+  },
+  "xml": "<scene width=\"208\" height=\"64\">\n  <shape>\n    <rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"8\" offset-y=\"8\" width=\"88\" height=\"48\" corner-radius=\"12\"/>\n    <fill>\n      <paint>\n        <gradient type=\"linear\" gradientUnits=\"userSpaceOnUse\" x1=\"24\" y1=\"32\" x2=\"80\" y2=\"32\">\n          <stop offset=\"0\" stop-color=\"#193661FF\"/>\n          <stop offset=\"1\" stop-color=\"#4ABCC0FF\"/>\n        </gradient>\n      </paint>\n    </fill>\n    <stroke stroke-width=\"2\"><paint><solid color=\"#122947FF\"/></paint></stroke>\n  </shape>\n  <shape>\n    <rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"112\" offset-y=\"8\" width=\"88\" height=\"48\" corner-radius=\"12\"/>\n    <fill>\n      <paint><solid color=\"#193661FF\"/></paint>\n      <paint><solid color=\"#4ABCC080\"/></paint>\n    </fill>\n  </shape>\n</scene>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Still · Ramp and paint stack",
+      "description": "The outlined swatch at the left transitions from navy to teal. The swatch at the right uses a translucent teal paint over solid navy.",
+      "src": "/format/paint-stack/0.webp",
+      "time": "0s"
+    }
+  ]
+}

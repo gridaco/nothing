@@ -1,0 +1,1 @@
+{"name":"@nothing/format-reference","private":true,"type":"module","scripts":{"generate":"node generate.mjs","check":"node generate.mjs --check","test":"node --test"},"dependencies":{"webidl2":"24.5.0"}}

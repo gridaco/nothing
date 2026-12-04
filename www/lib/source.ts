@@ -1,27 +1,94 @@
-import { docs, workingGroup } from "collections/server";
+import {
+  docs,
+  formatGuides,
+  formatReference,
+  formatResources,
+  formatSpec,
+  workingGroup,
+} from "collections/server";
 import { loader } from "fumadocs-core/source";
+import { toFumadocsSource } from "fumadocs-mdx/runtime/server";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
 import { posix } from "node:path";
+import { getFormatExample, getFormatExampleMarkdown } from "./format-examples";
+import { formatResourceFiles } from "./format-links";
 import {
   docsContentRoute,
   docsImageRoute,
   docsRoute,
+  formatRoute,
   gitConfig,
+  repositoryUrl,
+  siteOrigin,
 } from "./shared";
+
+const specSource = formatSpec.toFumadocsSource({ baseDir: "format/spec" });
+specSource.files = specSource.files.map((file) =>
+  file.path === "format/spec/README.md"
+    ? { ...file, path: "format/spec/index.md" }
+    : file
+);
+
+const resourcesSource = toFumadocsSource(formatResources, []);
+resourcesSource.files = resourcesSource.files.map((file) => ({
+  ...file,
+  path: `format/${formatResourceFiles[file.path].slug}.md`,
+}));
 
 // See https://fumadocs.dev/docs/headless/source-api for more info
 export const source = loader({
   baseUrl: docsRoute,
   source: {
     root: docs.toFumadocsSource(),
+    formatSpec: specSource,
+    formatResources: resourcesSource,
+    formatGuides: formatGuides.toFumadocsSource({ baseDir: "format/guides" }),
+    formatReference: formatReference.toFumadocsSource({
+      baseDir: "format/reference",
+    }),
     workingGroup: workingGroup.toFumadocsSource({ baseDir: "wg" }),
   },
   plugins: [lucideIconsPlugin()],
 });
 
-export function getPageGitHubPath(page: (typeof source)["$inferPage"]) {
+type DocPage = (typeof source)["$inferPage"];
+
+export function isFormatPage(page: DocPage) {
+  return page.url === formatRoute || page.url.startsWith(`${formatRoute}/`);
+}
+
+export function getFormatPageExample(page: DocPage) {
+  const id =
+    page.type === "formatGuides" || page.type === "formatReference"
+      ? page.data.referenceExample
+      : undefined;
+  if (id) {
+    const example = getFormatExample(id);
+    // The first-scene guide already displays these exact source bytes inline.
+    return page.url === `${formatRoute}/guides/first-scene`
+      ? { ...example, xml: "" }
+      : example;
+  }
+}
+
+export function getPageGitHubPath(page: DocPage) {
+  if (page.type === "formatResources") {
+    const resource = Object.entries(formatResourceFiles).find(
+      ([, { slug }]) => slug === page.slugs.at(-1)
+    );
+    if (!resource) throw new Error(`Unknown format resource ${page.path}`);
+    return `ncf/${resource[0]}`;
+  }
   if (page.type === "workingGroup") {
     return `docs/${page.path}`;
+  }
+  if (page.type === "formatSpec") {
+    return page.path === "format/spec/index.md"
+      ? "ncf/spec/README.md"
+      : page.path.replace("format/spec/", "ncf/spec/");
+  }
+  if (page.type === "formatGuides" || page.type === "formatReference") {
+    return page.path.replace("format/", "ncf/docs/");
   }
 
   return `www/content/docs/${page.path}`;
@@ -31,6 +98,11 @@ export function resolvePageHref(
   page: (typeof source)["$inferPage"],
   href: string
 ) {
+  if (href.startsWith(`${siteOrigin}/`)) {
+    const local = href.slice(siteOrigin.length);
+    if (local.startsWith(`${page.url}#`)) return local.slice(page.url.length);
+    return local;
+  }
   const resolved = source.resolveHref(href, page);
   if (resolved !== href || !/^\.{1,2}\//.test(href)) return resolved;
 
@@ -93,10 +165,36 @@ export function getPageMarkdownUrl(page: (typeof source)["$inferPage"]) {
   };
 }
 
-export async function getLLMText(page: (typeof source)["$inferPage"]) {
+export async function getLLMText(page: DocPage) {
   const processed = await page.data.getText("processed");
+  const example = getFormatPageExample(page);
+  const { title, description } = page.data;
+  const heading =
+    page.type === "formatReference" && /^<[a-z][\w-]*>$/.test(title)
+      ? `\`${title}\``
+      : title;
+  const intro =
+    isFormatPage(page) || page.slugs.length === 0 ? description : undefined;
+  const exampleMarkdown = example
+    ? getFormatExampleMarkdown(example).trimEnd()
+    : "";
+  const sections =
+    page.type === "formatGuides"
+      ? [processed.trimEnd(), exampleMarkdown]
+      : [exampleMarkdown, processed.trimEnd()];
+  const content = sections.filter(Boolean).join("\n\n");
 
-  return `# ${page.data.title} (${page.url})
+  return `# ${heading}
 
-${processed}`;
+[Canonical page](${siteOrigin}${page.url})${
+    isFormatPage(page)
+      ? ` · [Page source on GitHub](${repositoryUrl(getPageGitHubPath(page))})`
+      : ""
+  }
+
+${intro ? `${intro}\n\n` : ""}${content}\n`;
+}
+
+export async function getFullText(pages: DocPage[]) {
+  return (await Promise.all(pages.map(getLLMText))).join("\n\n");
 }

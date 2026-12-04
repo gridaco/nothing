@@ -1,0 +1,625 @@
+// Structural reference for Level 1 and the separately marked spatial trial.
+// Annotation conventions are documented in type-model.md.
+
+enum Facing { "none", "auto" };
+enum DrawableBlend { "normal", "multiply", "screen", "pass-through" };
+
+[Title="Transform", Summary="Move, scale, skew, or rotate a drawable in its parent.", Spec="spatial.md#local-to-parent", Meaning="Scale, then skew, then rotate around the local pivot. Translation moves the result along the parent’s axes."]
+interface mixin Transform {
+  [Xml="translate-x", Unit="parent units", Default="0", Keys=Scalar, Meaning="Horizontal translation."]
+  attribute double translateX;
+  [Xml="translate-y", Unit="parent units", Default="0", Keys=Scalar, Meaning="Vertical translation."]
+  attribute double translateY;
+  [Xml="pivot-x", Unit="local units", Default="0", Keys=Scalar, Meaning="Horizontal coordinate of the transform pivot."]
+  attribute double pivotX;
+  [Xml="pivot-y", Unit="local units", Default="0", Keys=Scalar, Meaning="Vertical coordinate of the transform pivot."]
+  attribute double pivotY;
+  [Xml="scale-x", Unit="factor", Default="1", Keys=Scalar, Meaning="Local horizontal scale. Negative values reflect the axis."]
+  attribute double scaleX;
+  [Xml="scale-y", Unit="factor", Default="1", Keys=Scalar, Meaning="Local vertical scale. Negative values reflect the axis."]
+  attribute double scaleY;
+  [Xml="skew-x", Unit="degrees", Default="0", Keys=Scalar, Meaning="Horizontal shear angle, strictly between −90 and 90."]
+  attribute double skewX;
+  [Unit="degrees", Default="0", Keys=Scalar, Meaning="Rotation about the drawable pivot, clockwise in default scene coordinates."]
+  attribute double rotate;
+};
+
+[Title="Locator", Summary="Attach a drawable to host bounds, a contour position, or a vertex.", Spec="attached-drawables.md#locators", Meaning="A locator uses the nearest host shape’s sampled geometry. `u` and `v` can be used together. `along` and `vertex` each select a point by themselves."]
+interface mixin Locator {
+  [Unit="fraction of host width", Keys=Scalar, Constraint="A track requires an authored base. Omission leaves this axis at the parent origin.", Meaning="Horizontal share measured from the left of the host bounds. Values outside [0, 1] select a point outside those bounds."]
+  attribute double u;
+  [Unit="fraction of host height", Keys=Scalar, Constraint="A track requires an authored base. Omission leaves this axis at the parent origin.", Meaning="Vertical share measured from the top of the host bounds. Values outside [0, 1] select a point outside those bounds."]
+  attribute double v;
+  [Unit="fraction of contour length", Keys=Scalar, Constraint="A track requires an authored base.", Meaning="Share of the directed contour length. Open contours use [0, 1]. Closed contours wrap across laps."]
+  attribute double along;
+  [Unit="vertex index", Keys=Scalar, Constraint="A track requires an authored base.", Meaning="Zero-based vertex and fractional distance along its following segment. Open contours with n vertices admit [0, n − 1]. Closed contours wrap every n vertices."]
+  attribute double vertex;
+  [Default="none", Keys=Hold, Constraint="Auto facing requires along or vertex.", Meaning="Facing relative to the host contour."]
+  attribute Facing orient;
+};
+
+[Title="Blending", Summary="Set the compositing mode and opacity of a drawable.", Spec="spatial.md#compositing-and-coverage", Meaning="Blend mode determines what the drawable paints into. Opacity applies once to the completed visual result."]
+interface mixin Blending {
+  [Unit="fraction", Default="1", Keys=Scalar, Meaning="Opacity from 0 to 1, applied once to the completed visual result."]
+  attribute double opacity;
+  [Xml="blend-mode", Keys=Hold, Meaning="Blend the assembled drawable into its enclosing paint scope."]
+  attribute DrawableBlend blendMode;
+};
+
+[Title="Drawable effects", Summary="Filter or mask a drawable or blur the picture behind it.", Spec="filters.md", Meaning="A source filter acts on the assembled drawable. A backdrop filter acts on earlier paint. A mask sets how much of the result contributes."]
+interface mixin DrawableEffects {
+  [Order="Independent of its position among siblings.", Meaning="Source-image operations on the assembled drawable."]
+  readonly attribute Filter? sourceFilter;
+  [Order="Independent of its position among siblings.", Spec="filters.md#backdrop-blur", Meaning="Blur the accumulated picture at this drawable's paint position."]
+  readonly attribute BackdropFilter? backdropFilter;
+  [Order="Independent of its position among siblings.", Spec="graphics.md#mask-on-a-shape", Meaning="Coverage from one source shape."]
+  readonly attribute Mask? mask;
+};
+
+[Title="Registration", Summary="Choose which point of a rectangle, circle, or ellipse sits at the local offset.", Spec="boxed-geometry.md#size-registration-and-offset", Meaning="Anchor fractions select a point relative to the unpainted geometry bounds. The two offset attributes give that point’s drawable-local coordinates."]
+interface mixin Registration {
+  [Xml="anchor-u", Unit="fraction of width", Default="0.5", Keys=Scalar, Meaning="Horizontal registration. Zero selects the left edge and one the right edge. Values outside that interval extrapolate."]
+  attribute double anchorU;
+  [Xml="anchor-v", Unit="fraction of height", Default="0.5", Keys=Scalar, Meaning="Vertical registration. Zero selects the top edge and one the bottom edge. Values outside that interval extrapolate."]
+  attribute double anchorV;
+  [Xml="offset-x", Unit="local units", Default="0", Keys=Scalar, Meaning="Horizontal coordinate of the registered point."]
+  attribute double offsetX;
+  [Xml="offset-y", Unit="local units", Default="0", Keys=Scalar, Meaning="Vertical coordinate of the registered point."]
+  attribute double offsetY;
+};
+
+[Abstract, Title="Drawable", Summary="Shared structure for elements that contribute to a composition.", Spec="spatial.md#local-to-parent", Meaning="A drawable participates in its parent’s paint order and carries its own transform and appearance controls."]
+interface Drawable {};
+
+Drawable includes Transform;
+Drawable includes Locator;
+Drawable includes Blending;
+Drawable includes DrawableEffects;
+
+[Abstract, Title="Geometry", Summary="The family of elements that supply a shape’s contour.", Spec="graphics.md#shapes", Meaning="Each shape has exactly one geometry child, such as a rectangle or path. That contour is evaluated in the shape’s local coordinates."]
+interface Geometry {};
+
+[Xml="shape", Title="Shape", Spec="graphics.md#shapes", Parents="scene group sequence shape boolean mask", TrialParents="plane", DefaultOverride="blendMode=normal",
+ Summary="Place and paint a single geometry as a drawable.",
+ Meaning="The `<shape>` element owns exactly one geometry child and carries its paint, transform and attachments. Set rotation on the shape and dimensions and registration on its geometry.",
+ Constraint="Use at most one locator kind. `u` and `v` form one kind, `along` a second, and `vertex` a third. A locator uses the nearest enclosing shape or the scene viewport."]
+interface Shape : Drawable {
+  [Order="Its position divides attached drawables into those painted below and above the host.", Meaning="Select the host contour."]
+  readonly attribute Geometry geometry;
+  [Order="Document order, below or above the host according to each child's position relative to geometry.", Spec="attached-drawables.md#order-and-compositing", Meaning="Drawables attached to this shape."]
+  readonly attribute FrozenArray<(Shape or Group or Sequence)> attachments;
+  [Order="Before all strokes.", Spec="graphics.md#paint", Meaning="Paint the interior."]
+  readonly attribute Fill? fill;
+  [Order="Document order after fill and inset shadows.", Spec="graphics.md#paint", Meaning="Paint a band along the contour."]
+  readonly attribute FrozenArray<Stroke> strokes;
+  [Order="Document order within outer or inset shadows. Outers precede fill and insets follow fill.", Spec="filters.md#outer-box-shadows", Constraint="Requires rectangle geometry.", Meaning="Shadow from the underlying rectangle."]
+  readonly attribute FrozenArray<BoxShadow> boxShadows;
+};
+
+[Xml="rect", Title="Rectangle", Spec="boxed-geometry.md#size-registration-and-offset", Parents="shape",
+ Summary="Define a rectangle with optional rounded corners as a shape’s geometry.",
+ Meaning="The `<rect>` element defines the rectangular contour of a [shape](./shape.md). With default registration and offsets, its center sits at the shape’s local origin. Set rotation on the owning shape."]
+interface Rect : Geometry {
+  [Unit="local units", Required, Keys=Scalar, Meaning="Nonnegative rectangle width."]
+  attribute double width;
+  [Unit="local units", Required, Keys=Scalar, Meaning="Nonnegative rectangle height."]
+  attribute double height;
+  [Xml="corner-radius", Unit="local units", Default="0", Keys=Scalar, Spec="graphics.md#rectangle-corners", Meaning="Shared nonnegative circular corner radius."]
+  attribute double cornerRadius;
+  [Xml="corner-top-left-radius", Unit="local units", Default="sampled corner-radius", Keys=Scalar, Spec="graphics.md#rectangle-corners", Meaning="Nonnegative radius of the local top-left corner."]
+  attribute double cornerTopLeftRadius;
+  [Xml="corner-top-right-radius", Unit="local units", Default="sampled corner-radius", Keys=Scalar, Spec="graphics.md#rectangle-corners", Meaning="Nonnegative radius of the local top-right corner."]
+  attribute double cornerTopRightRadius;
+  [Xml="corner-bottom-right-radius", Unit="local units", Default="sampled corner-radius", Keys=Scalar, Spec="graphics.md#rectangle-corners", Meaning="Nonnegative radius of the local bottom-right corner."]
+  attribute double cornerBottomRightRadius;
+  [Xml="corner-bottom-left-radius", Unit="local units", Default="sampled corner-radius", Keys=Scalar, Spec="graphics.md#rectangle-corners", Meaning="Nonnegative radius of the local bottom-left corner."]
+  attribute double cornerBottomLeftRadius;
+};
+
+Rect includes Registration;
+
+[Xml="group", Title="Group", Spec="spatial.md#groups", Parents="scene group sequence shape", TrialParents="plane", DefaultOverride="blendMode=pass-through",
+ Summary="Transform an ordered set of drawables together.",
+ Meaning="The `<group>` element gives its child drawables shared local coordinates and uses its enclosing composition’s clock. Later drawable children paint over earlier ones.",
+ Constraint="A backdrop filter requires an explicit mask. Use at most one locator kind. `u` and `v` form one kind, `along` a second, and `vertex` a third. A locator uses the nearest enclosing shape or the scene viewport."]
+interface Group : Drawable {
+  [Order="Document order, bottom to top.", Meaning="Drawables that share the group's transform and clock."]
+  readonly attribute FrozenArray<(Shape or Group or Sequence)> drawables;
+};
+
+
+// Document, cameras, and spatial trial.
+
+enum Projection { "2d", "perspective" };
+
+[Xml="scene", Title="Scene", Spec="README.md#a-complete-document", Parents="document",
+ Summary="Declare the canvas, clock, views and root drawing order of a complete document.",
+ Meaning="Use one unnamespaced `<scene>` root in a UTF-8 XML 1.0 file. Drawables paint over the scene background in source order.",
+ Constraint="Unknown elements, declarations of a DTD, and processing instructions require a diagnostic. Opaque extension attributes survive unrelated edits. A standalone sample needs a resolved viewport. Supply a frame rate when any placement or track is present."]
+interface Scene {
+  [Unit="scene units", Spec="README.md#canvas-and-clock", Meaning="Positive finite canvas width.", Constraint="Canvas dimensions are supplied together. With both omitted, use the caller's viewport."]
+  attribute double width;
+  [Unit="scene units", Spec="README.md#canvas-and-clock", Meaning="Positive finite canvas height.", Constraint="Canvas dimensions are supplied together. With both omitted, use the caller's viewport."]
+  attribute double height;
+  [Grammar="#RRGGBBAA", Default="#00000000", Keys=Color, Spec="README.md#canvas-and-clock", Meaning="Fill the resolved viewport once beneath the artwork, using eight hexadecimal digits in RGBA order."]
+  attribute DOMString background;
+  [Xml="frame-rate", Grammar="Positive integer or ratio of two positive integers in frames per second, such as 24 or 30000/1001.", Spec="README.md#canvas-and-clock", Meaning="Authored clock rate. Required if there is a placement or property track anywhere in the document."]
+  attribute DOMString frameRate;
+  [Grammar="Case-sensitive camera ID", Keys=Hold, Spec="spatial.md#cameras", Meaning="Choose the scene's base view. Required when the scene has camera declarations. With no cameras use the identity view."]
+  attribute DOMString camera;
+  [Xml="meters-per-unit", Unit="meters per scene unit", Default="0.001", Status=Trial, Spec="../rfcs/spatial-camera-focus.md#proposed-authoring-inputs", Meaning="Positive metric scale for the spatial trial."]
+  attribute double metersPerUnit;
+  [Order="Document order from bottom to top.", Meaning="Root drawables in a Level 1 scene."]
+  readonly attribute FrozenArray<Drawable> drawables;
+  [Order="Declarations occupy no paint slot.", Spec="spatial.md#cameras", Meaning="Named cameras. Supply a base camera ID when any are present."]
+  readonly attribute FrozenArray<Camera> cameras;
+  [Status=Trial, Order="Depth order from far to near per ray. At equal depth the later plane paints over the earlier one.", Spec="../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork", Meaning="Planes are the root drawables in a spatial trial scene.", Constraint="Use planes instead of direct Level 1 drawables with the spatial projection."]
+  readonly attribute FrozenArray<Plane> planes;
+};
+
+[Xml="camera", Title="Camera", Spec="spatial.md#cameras", Parents="scene",
+ Summary="Define a named view that the scene may select.",
+ Meaning="A Level 1 camera frames the composition in its viewport. Name it with an ID and select it on the scene. Center, zoom, and roll can be animated independently of the artwork.",
+ Constraint="The perspective trial proposes additional authoring fields separately from Level 1. Its focus behavior has been ratified under the [perspective optics contract](../../spec/perspective-camera-optics.md). A trial scene may not mix 2D and spatial cameras. The linked RFC also discusses orthographic projection, which is outside this trial."]
+interface Camera {
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Meaning="Case-sensitive name unique among the scene's cameras."]
+  attribute DOMString id;
+  [Xml="center-x", Unit="scene units", Default="viewport center x", Keys=Scalar, Meaning="Scene x coordinate framed at viewport center by a 2D camera."]
+  attribute double centerX;
+  [Xml="center-y", Unit="scene units", Default="viewport center y", Keys=Scalar, Meaning="Scene y coordinate framed at viewport center by a 2D camera."]
+  attribute double centerY;
+  [Unit="factor", Default="1", Keys=Scalar, Meaning="Strictly positive 2D magnification. A value of 2 doubles distances from the framed center."]
+  attribute double zoom;
+  [Unit="degrees", Default="0", Keys=Scalar, Meaning="Clockwise rotation of the camera axes. At positive 90 degrees in 2D, a point right of the camera center appears above viewport center."]
+  attribute double roll;
+  [Default="2d", Status=Trial, Spec="../rfcs/spatial-cameras.md#scene-and-camera-selection", Meaning="Select the trial projection profile. Cut between named cameras with held scene selector keys."]
+  attribute Projection projection;
+  [Xml="position-x", Unit="scene units", Default="half the viewport width", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-cameras.md#camera-fields", Meaning="Horizontal coordinate of the perspective optical center."]
+  attribute double positionX;
+  [Xml="position-y", Unit="scene units", Default="half the viewport height", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-cameras.md#camera-fields", Meaning="Vertical coordinate of the perspective optical center."]
+  attribute double positionY;
+  [Xml="position-z", Unit="scene units", Default="1000", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-cameras.md#camera-fields", Meaning="Depth coordinate of the perspective optical center."]
+  attribute double positionZ;
+  [Xml="rotate-x", Unit="degrees", Default="0", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-cameras.md#camera-fields", Meaning="Perspective camera orientation about the x axis."]
+  attribute double rotateX;
+  [Xml="rotate-y", Unit="degrees", Default="0", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-cameras.md#camera-fields", Meaning="Perspective camera orientation about the y axis."]
+  attribute double rotateY;
+  [Xml="clip-near", Unit="scene units", Default="0.1", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-cameras.md#camera-fields", Meaning="Positive inclusive minimum axial depth. It must be below clip-far."]
+  attribute double clipNear;
+  [Xml="clip-far", Unit="scene units", Default="100000", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-cameras.md#camera-fields", Meaning="Positive inclusive maximum axial depth. It must exceed clip-near."]
+  attribute double clipFar;
+  [Xml="focal-length-mm", Unit="millimeters", Default="50", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-cameras.md#camera-fields", Meaning="Positive effective focal length for the rectilinear perspective lens."]
+  attribute double focalLength;
+  [Xml="sensor-width-mm", Unit="millimeters", Default="36", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-cameras.md#camera-fields", Meaning="Positive active width of the perspective sensor."]
+  attribute double sensorWidth;
+  [Xml="f-stop", Unit="dimensionless f-number", Default="0", Keys=Focus, Status=Trial, Spec="../rfcs/spatial-camera-focus.md#proposed-authoring-inputs", Meaning="Positive lens f-number or zero for pinhole rendering. A segment between zero and a positive value requires hold."]
+  attribute double aperture;
+  [Xml="focus-distance", Unit="scene units", Default="1000", Keys=Scalar, Status=Trial, Spec="../rfcs/spatial-camera-focus.md#proposed-authoring-inputs", Meaning="Positive axial distance from the optical center to the focus plane."]
+  attribute double focusDistance;
+};
+
+[Xml="plane", Title="Plane", Status=Trial, Spec="../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork", Parents="scene",
+ Summary="Place a 2D paint scope on a surface in the spatial trial.",
+ Meaning="The proposed `<plane>` element carries 2D artwork on a double-sided surface. Each sample has the depth of its intersection with the plane.",
+ Constraint="Planes have no intrinsic bounds. Art on the same plane shares its paint scope. A referenced scene first resolves its own view. [Ratified perspective optics](../../spec/perspective-camera-optics.md)"]
+interface Plane {
+  [Xml="translate-x", Unit="scene units", Default="0", Keys=Scalar, Meaning="Horizontal translation of the plane origin."]
+  attribute double translateX;
+  [Xml="translate-y", Unit="scene units", Default="0", Keys=Scalar, Meaning="Vertical translation of the plane origin."]
+  attribute double translateY;
+  [Xml="translate-z", Unit="scene units", Default="0", Keys=Scalar, Meaning="Depth translation of the plane origin."]
+  attribute double translateZ;
+  [Xml="rotate-x", Unit="degrees", Default="0", Keys=Scalar, Meaning="Signed angle about the x axis."]
+  attribute double rotateX;
+  [Xml="rotate-y", Unit="degrees", Default="0", Keys=Scalar, Meaning="Signed angle about the y axis."]
+  attribute double rotateY;
+  [Unit="degrees", Default="0", Keys=Scalar, Meaning="In-plane angle, clockwise in default scene coordinates."]
+  attribute double rotate;
+  [Order="Document order over transparent black in plane-local coordinates.", Meaning="Level 1 artwork on this surface."]
+  readonly attribute FrozenArray<Drawable> drawables;
+};
+
+// Geometry.
+
+[Xml="circle", Title="Circle", Spec="boxed-geometry.md#size-registration-and-offset", Parents="shape",
+ Summary="Define a circular contour in a registered local box.",
+ Meaning="A circle's registration box has width and height equal to twice its radius. The default registration places the center at the local origin."]
+interface Circle : Geometry {
+  [Unit="local units", Required, Keys=Scalar, Meaning="Nonnegative circle radius. Zero produces no filled area."]
+  attribute double r;
+};
+
+Circle includes Registration;
+
+[Xml="ellipse", Title="Ellipse", Spec="boxed-geometry.md#size-registration-and-offset", Parents="shape",
+ Summary="Define an oval contour in a registered local box.",
+ Meaning="An ellipse's registration box is twice the horizontal radius wide and twice the vertical radius high."]
+interface Ellipse : Geometry {
+  [Unit="local units", Required, Keys=Scalar, Meaning="Nonnegative horizontal radius. Zero produces no filled area."]
+  attribute double rx;
+  [Unit="local units", Required, Keys=Scalar, Meaning="Nonnegative vertical radius. Zero produces no filled area."]
+  attribute double ry;
+};
+
+Ellipse includes Registration;
+
+[Xml="line", Title="Line", Spec="graphics.md#shapes", Parents="shape",
+ Summary="Connect two authored endpoints with a straight open contour.",
+ Meaning="A line starts at (x1, y1) and ends at (x2, y2). Use a stroke to paint the resulting segment."]
+interface Line : Geometry {
+  [Unit="local units", Required, Keys=Scalar, Meaning="Horizontal coordinate of the first endpoint."]
+  attribute double x1;
+  [Unit="local units", Required, Keys=Scalar, Meaning="Vertical coordinate of the first endpoint."]
+  attribute double y1;
+  [Unit="local units", Required, Keys=Scalar, Meaning="Horizontal coordinate of the second endpoint."]
+  attribute double x2;
+  [Unit="local units", Required, Keys=Scalar, Meaning="Vertical coordinate of the second endpoint."]
+  attribute double y2;
+};
+
+[Title="Points", Summary="Supply vertices in traversal order.", Spec="graphics.md#shapes", Meaning="A point list supplies ordered local coordinates for straight contour segments."]
+interface mixin Points {
+  [Required, Grammar="Whitespace-separated x,y pairs of finite local coordinates.", Keys=PointList, Meaning="Authored vertices. An empty list gives no bounds or contour.", Constraint="Continuous segments require the same number of pairs. A held key may change the number of vertices."]
+  attribute DOMString points;
+};
+
+[Xml="polyline", Title="Polyline", Spec="graphics.md#shapes", Parents="shape",
+ Summary="Follow successive local vertices with straight segments.",
+ Meaning="A polyline connects its points in source order and leaves the contour open."]
+interface Polyline : Geometry {};
+
+Polyline includes Points;
+
+[Xml="polygon", Title="Polygon", Spec="graphics.md#shapes", Parents="shape",
+ Summary="Connect local vertices into a closed contour.",
+ Meaning="A polygon follows its points in order and closes from the last point back to the first."]
+interface Polygon : Geometry {};
+
+Polygon includes Points;
+
+enum FillRule { "nonzero", "evenodd" };
+
+[Xml="path", Title="Path", Spec="graphics.md#path-data", Parents="shape",
+ Summary="Describe editable contours using SVG path commands.",
+ Meaning="A path can carry curves, arcs and multiple subpaths. Its winding rule determines filled regions."]
+interface Path : Geometry {
+  [Required, Grammar="SVG 2 XML path data", Keys=Path, Meaning="Absolute or relative commands, with implicit repetition admitted.", Constraint="Continuous key segments require matching expanded commands and coordinate modes. For arc flags, any nonzero interpolated value is true."]
+  attribute DOMString d;
+  [Xml="fill-rule", Default="nonzero", Keys=Hold, Meaning="Winding rule for the path interior. The rule also applies when this path supplies a filled mask or boolean region."]
+  attribute FillRule fillRule;
+};
+
+enum BooleanOperation { "union", "intersection", "subtraction", "exclusion" };
+
+[Xml="boolean", Title="Boolean", Spec="graphics.md#boolean-geometry", Parents="shape",
+ Summary="Combine editable operand shapes into one closed region.",
+ Meaning="A boolean uses its operands' transformed geometry. The enclosing shape paints the resulting region.",
+ Constraint="Use the closed regions admitted by the boolean contract. An operand's paints, appearance effects and attachments do not affect that region."]
+interface BooleanGeometry : Geometry {
+  [Xml="type", Required, Keys=Hold, Meaning="Choose union, intersection, ordered subtraction or odd-parity exclusion."]
+  attribute BooleanOperation operation;
+  [Min="2", Order="Document order. Subtraction removes all later regions from the first operand.", Meaning="Shapes supplying the input regions."]
+  readonly attribute FrozenArray<Shape> operands;
+};
+
+// Paint, stroke and mask.
+
+enum PaintBlend { "normal", "multiply", "screen" };
+enum StrokeAlignment { "center", "inside", "outside" };
+enum StrokeCap { "butt", "round", "square" };
+enum StrokeJoin { "miter", "round", "bevel" };
+enum GradientKind { "linear", "radial", "sweep", "diamond" };
+enum GradientCoordinates { "userSpaceOnUse" };
+enum MaskKind { "geometry", "alpha", "luminance" };
+
+[Xml="fill", Title="Fill", Spec="graphics.md#paint", Parents="shape span",
+ Summary="Apply a stack of paints to the interior or to a span's assigned glyphs.",
+ Meaning="A fill paints the shape's interior. Under a span it supplies the local stack for glyphs assigned to that span.",
+ Constraint="A shape has at most one fill. A span's fill replaces its inherited stack for the span's range. Descendant spans can supply their own. [Span paint order](../../spec/text.md#appearance-and-editing)"]
+interface Fill {
+  [Min="1", Order="Document order, bottom to top.", Meaning="Paint layers applied through the operation's coverage."]
+  readonly attribute FrozenArray<Paint> paints;
+};
+
+[Xml="stroke", Title="Stroke", Spec="graphics.md#paint", Parents="shape",
+ Summary="Expand a shape's contour into an independently painted band.",
+ Meaning="A stroke paints the owning shape's contour with its own width, styling, optional trim and paint stack. The shape can have several strokes.",
+ Constraint="Inside and outside alignment occupy one side of a simple closed contour. Open contours use centered alignment. A trim selects coverage for this stroke alone."]
+interface Stroke {
+  [Xml="stroke-width", Unit="local units", Required, Keys=Scalar, Meaning="Nonnegative width. Zero gives no coverage."]
+  attribute double width;
+  [Xml="stroke-align", Default="center", Keys=Hold, Meaning="Place the band across, inside or outside the contour."]
+  attribute StrokeAlignment alignment;
+  [Xml="stroke-linecap", Default="butt", Keys=Hold, Meaning="Shape of the endpoint at an open end, including an end created by trim."]
+  attribute StrokeCap linecap;
+  [Xml="stroke-linejoin", Default="miter", Keys=Hold, Meaning="Shape of a join between segments."]
+  attribute StrokeJoin linejoin;
+  [Xml="stroke-miterlimit", Unit="ratio", Default="4", Keys=Scalar, Meaning="Maximum miter ratio. A miter beyond this limit becomes a bevel."]
+  attribute double miterLimit;
+  [Min="1", Order="Document order, bottom to top.", Meaning="Paints clipped to the expanded and potentially trimmed stroke."]
+  readonly attribute FrozenArray<Paint> paints;
+  [Order="Independent of its position among paints.", Spec="contour-trim.md#directed-contour-and-distance", Meaning="Select an interval on the contour for this stroke."]
+  readonly attribute Trim? trim;
+};
+
+[Xml="trim", Title="Trim", Spec="contour-trim.md#directed-contour-and-distance", Parents="stroke",
+ Summary="Select a drawn distance interval for one stroke.",
+ Meaning="Trim measures along sampled geometry in its authored contour direction, through subpaths in order. The fill and sibling strokes keep their original geometry.",
+ Constraint="Open and compound contours use positions in [0, 1]. A single closed contour uses signed unwrapped laps. An end at or before the start produces no stroke coverage. Diagnose trim on text or boolean geometry."]
+interface Trim {
+  [Unit="fraction of total local contour length", Required, Keys=Scalar, Meaning="Start of the selected interval."]
+  attribute double start;
+  [Unit="fraction of total local contour length", Required, Keys=Scalar, Meaning="End of the selected interval."]
+  attribute double end;
+};
+
+[Xml="paint", Title="Paint", Spec="graphics.md#paint", Parents="fill stroke",
+ Summary="Add one typed value to a fill or stroke's paint stack.",
+ Meaning="Use each paint for a single solid, image, or gradient. Its position in the stack determines which layers are beneath it."]
+interface Paint {
+  [Xml="blend-mode", Default="normal", Keys=Hold, Meaning="Blend this layer into the paint below. The bottom paint's mode composites the assembled stack into its destination."]
+  attribute PaintBlend blendMode;
+  [Order="Exactly one value.", Meaning="Choose the source of this paint layer."]
+  readonly attribute (Solid or ImagePaint or Gradient) value;
+};
+
+[Xml="solid", Title="Solid", Spec="graphics.md#paint", Parents="paint",
+ Summary="Use one RGBA color throughout a paint's coverage.",
+ Meaning="A solid paint contributes a single color and its authored alpha through the selected operation's coverage."]
+interface Solid {
+  [Required, Grammar="#RRGGBBAA", Keys=Color, Meaning="Eight hexadecimal digits giving encoded sRGB followed by linear alpha."]
+  attribute DOMString color;
+};
+
+[Xml="image", Title="Image", Spec="graphics.md#paint", Parents="paint",
+ Summary="Paint a still raster or SVG asset through the owning operation.",
+ Meaning="An image paint fits source artwork to the local geometry bounds. It uses the asset as an independent still image, with its own intrinsic proportions and alpha.",
+ Constraint="A strict sample needs the referenced resource. A still SVG uses its own internal IDs and may use embedded data. Scripting, interaction and external asset loading inside the SVG are disabled."]
+interface ImagePaint {
+  [Required, Grammar="Asset reference relative to the declaring document", Meaning="Path to the still image."]
+  attribute DOMString href;
+  [Grammar="xMidYMid slice", Keys=Hold, Meaning="The defined fit centers the asset and scales it uniformly to cover both axes of the geometry bounds before applying coverage.", Constraint="Other fit values are outside this profile. The linked still image examples also use this fit when the attribute is omitted."]
+  attribute DOMString preserveAspectRatio;
+};
+
+[Xml="gradient", Title="Gradient", Spec="graphics.md#paint", Parents="paint",
+ Summary="Map an ordered color ramp into a shape's local coordinates.",
+ Meaning="A gradient gives each point a ramp position, then evaluates its ordered stops using straight sRGB channels and alpha.",
+ Constraint="Supply the points and positive radii required by the sampled type. A linear gradient requires distinct endpoints. Linear and radial authors explicitly set gradientUnits to userSpaceOnUse."]
+interface Gradient {
+  [Xml="type", Required, Keys=Hold, Meaning="Choose the geometry that maps local positions onto the ramp."]
+  attribute GradientKind gradientKind;
+  [Keys=Hold, Meaning="Local coordinates. Required for linear and radial gradients."]
+  attribute GradientCoordinates gradientUnits;
+  [Unit="local units", Keys=Scalar, Meaning="Center x coordinate, required for radial, sweep and diamond gradients."]
+  attribute double cx;
+  [Unit="local units", Keys=Scalar, Meaning="Center y coordinate, required for radial, sweep and diamond gradients."]
+  attribute double cy;
+  [Unit="local units", Keys=Scalar, Meaning="Positive radius, required for a radial gradient."]
+  attribute double r;
+  [Unit="local units", Keys=Scalar, Meaning="Positive horizontal radius, required for a diamond gradient."]
+  attribute double rx;
+  [Unit="local units", Keys=Scalar, Meaning="Positive vertical radius, required for a diamond gradient."]
+  attribute double ry;
+  [Unit="local units", Keys=Scalar, Meaning="Horizontal coordinate of the first endpoint, required for a linear gradient."]
+  attribute double x1;
+  [Unit="local units", Keys=Scalar, Meaning="Vertical coordinate of the first endpoint, required for a linear gradient."]
+  attribute double y1;
+  [Unit="local units", Keys=Scalar, Meaning="Horizontal coordinate of the second endpoint, required for a linear gradient."]
+  attribute double x2;
+  [Unit="local units", Keys=Scalar, Meaning="Vertical coordinate of the second endpoint, required for a linear gradient."]
+  attribute double y2;
+  [Order="Document order. Effective offsets never decrease, and later stops win at a shared position.", Meaning="Zero stops give transparent paint. One stop gives a consistent color across the ramp."]
+  readonly attribute FrozenArray<Stop> stops;
+};
+
+[Xml="stop", Title="Stop", Spec="graphics.md#paint", Parents="gradient",
+ Summary="Define one color and position on a gradient ramp.",
+ Meaning="A stop owns its position and color independently. Animation never sorts the authored stop children."]
+interface Stop {
+  [Unit="fraction of ramp length", Required, Keys=Scalar, Meaning="Authored position from zero to one. The effective value is at least the previous effective position."]
+  attribute double offset;
+  [Xml="stop-color", Required, Grammar="#RRGGBBAA", Keys=Color, Meaning="Eight hexadecimal digits giving encoded sRGB followed by linear alpha."]
+  attribute DOMString stopColor;
+};
+
+[Xml="mask", Title="Mask", Spec="graphics.md#mask-on-a-shape", Parents="shape group sequence",
+ Summary="Limit a drawable's assembled picture with one local source shape.",
+ Meaning="The nested shape supplies geometry, alpha or luminance coverage. The mask applies once in the owning drawable's coordinates. It occupies no paint slot."]
+interface Mask {
+  [Xml="type", Required, Keys=Hold, Meaning="Geometry uses the transformed filled region. Alpha uses rendered opacity. Luminance multiplies rendered alpha by weighted straight sRGB brightness."]
+  attribute MaskKind maskKind;
+  [Order="The source participates only through the selected coverage rule.", Meaning="A source shape with its own properties and tracks."]
+  readonly attribute Shape source;
+};
+
+// Source effects, backdrop effects, and shadows.
+
+[Xml="filter", Title="Filter", Spec="filters.md", Parents="shape group sequence",
+ Summary="Process an assembled drawable through ordered image operations.",
+ Meaning="A source filter processes the owner's assembled local picture, before its mask and opacity. A nonempty filter isolates its input even at a sample that has an identity blur."]
+interface Filter {
+  [Order="Document order. Each operation receives the preceding operation's entire result.", Spec="filters.md#operations", Meaning="Operations may repeat. An empty list returns its input."]
+  readonly attribute FrozenArray<(Blur or DropShadow or InnerShadow)> operations;
+};
+
+[Xml="backdrop-filter", Title="Backdrop filter", Spec="filters.md#backdrop-blur", Parents="shape group sequence",
+ Summary="Blur accumulated paint at a drawable's position in its parent scope.",
+ Meaning="A backdrop filter samples earlier paint in its parent scope. The owner can paint its own content and carry an independent source filter.",
+ Constraint="A group or sequence requires an explicit mask. A shape can use its filled geometry as the default aperture. A shape mask further limits the effect within that filled geometry. The declaration's position among the owner's children has no effect on evaluation order."]
+interface BackdropFilter {
+  [Order="Applied to earlier paint before the owner paints its own picture.", Meaning="One blur determines the backdrop kernel."]
+  readonly attribute Blur blur;
+};
+
+[Title="Gaussian blur", Summary="Share the Gaussian radius parameter across blur and shadow operations.", Spec="filters.md#operations", Meaning="The Gaussian uses a standard deviation in the owning drawable's local units."]
+interface mixin GaussianBlur {
+  [Unit="local units", Default="0", Keys=Scalar, Meaning="Nonnegative Gaussian standard deviation. Zero copies the input to the blur stage."]
+  attribute double sigma;
+};
+
+[Xml="blur", Title="Blur", Spec="filters.md#operations", Parents="filter backdrop-filter",
+ Summary="Apply one isotropic Gaussian convolution.",
+ Meaning="Under a source filter, blur the previous image in premultiplied linear sRGB with transparent black beyond its image. Under a backdrop filter, read accumulated paint using the parent scope's sampling boundary.",
+ Constraint="A source filter admits repeated blur steps. A backdrop filter requires exactly one. [Backdrop blur](../../spec/filters.md#backdrop-blur)"]
+interface Blur {};
+
+Blur includes GaussianBlur;
+
+[Title="Shadow style", Summary="Set local shadow offsets and tint.", Spec="filters.md#operations", Meaning="Offsets are signed. A tint includes encoded sRGB color and alpha."]
+interface mixin ShadowStyle {
+  [Unit="local units", Default="0", Keys=Scalar, Meaning="Horizontal displacement, positive to the right."]
+  attribute double dx;
+  [Unit="local units", Default="0", Keys=Scalar, Meaning="Vertical displacement, positive down."]
+  attribute double dy;
+  [Required, Grammar="#RRGGBBAA", Keys=Color, Meaning="Required shadow tint in encoded sRGB with linear alpha. The filter converts the sampled color to its working space."]
+  attribute DOMString color;
+};
+
+[Xml="drop-shadow", Title="Drop shadow", Spec="filters.md#operations", Parents="filter",
+ Summary="Composite the input above a tinted, offset blur of its alpha.",
+ Meaning="A drop shadow blurs and offsets the input alpha, tints it, then composites the input above it. The next filter operation receives both."]
+interface DropShadow {};
+
+DropShadow includes GaussianBlur;
+DropShadow includes ShadowStyle;
+
+[Xml="inner-shadow", Title="Inner shadow", Spec="filters.md#operations", Parents="filter",
+ Summary="Tint the previous image inside its alpha silhouette.",
+ Meaning="An inner shadow uses offset blurred alpha to shade the previous image along its inner edges. Every input pixel retains its alpha."]
+interface InnerShadow {};
+
+InnerShadow includes GaussianBlur;
+InnerShadow includes ShadowStyle;
+
+enum ShadowInset { "false", "true" };
+
+[Xml="box-shadow", Title="Box shadow", Spec="filters.md#outer-box-shadows", Parents="shape",
+ Summary="Cast an independent shadow from sampled rectangle geometry.",
+ Meaning="A box shadow uses the shape's rounded rectangle as its caster. A shape may have multiple box shadows, including on a rectangle with no fill.",
+ Constraint="Requires rectangle geometry. Outer shadows paint behind the fill. Inset shadows paint after the fill and before every stroke. Paint in document order within each kind."]
+interface BoxShadow {
+  [Default="false", Keys=Hold, Spec="filters.md#inset-box-shadows", Meaning="True shades inside the rectangle. False casts outside the rectangle."]
+  attribute ShadowInset inset;
+  [Unit="local units", Default="0", Keys=Scalar, Meaning="Positive spread grows an outer caster or shrinks an inset opening. Negative spread reverses the adjustment."]
+  attribute double spread;
+};
+
+BoxShadow includes GaussianBlur;
+BoxShadow includes ShadowStyle;
+
+// Editable text and font layout.
+
+enum TextDirection { "ltr", "rtl" };
+enum TextAnchor { "start", "middle", "end" };
+
+[Title="Text copy", Summary="Replace authored literal copy with held keys on a leaf text owner.", Spec="text.md#content-and-ownership", Meaning="A text or span that contains no child spans can key its direct character data."]
+interface mixin TextCopy {
+  [Target, Grammar="Literal Unicode character data", Default="direct character data", Keys=Hold, Meaning="Replace the copy at the key's time. In an XML key value, write LF and tab as character references.", Constraint="A track requires an owner with no child spans. The base is the concatenated direct character data after XML processing."]
+  attribute DOMString value;
+};
+
+[Xml="text", Title="Text", Spec="text.md#content-and-ownership", Parents="shape",
+ Summary="Lay out editable Unicode copy as glyph geometry for a shape.",
+ Meaning="A text element owns paragraph settings and copy. It contributes glyph outlines to the owning shape. Direct copy and child spans join without extra separators.",
+ Constraint="Character data beside span or animation children, including indentation, is significant. Resolve [font input and fallback](../../spec/fonts.md#face-selection-and-fallback) before sampling geometry or paint."]
+interface TextGeometry : Geometry {
+  [Unit="local units", Default="0", Keys=Scalar, Spec="text.md#typeface-and-paragraph", Meaning="Horizontal anchor for each line."]
+  attribute double x;
+  [Unit="local units", Default="0", Keys=Scalar, Spec="text.md#typeface-and-paragraph", Meaning="Vertical position of the first alphabetic baseline."]
+  attribute double y;
+  [Xml="font-family", Required, Grammar="One nonempty family name", Keys=Hold, Spec="fonts.md#authored-request", Meaning="Requested family resolved in the sample's font environment."]
+  attribute DOMString fontFamily;
+  [Xml="font-size", Unit="local units", Required, Keys=Scalar, Spec="text.md#typeface-and-paragraph", Meaning="Positive em size."]
+  attribute double fontSize;
+  [Xml="font-weight", Grammar="Exact integer from 1 to 1000", Default="400", Keys=Hold, Spec="fonts.md#authored-request", Meaning="Requested face weight."]
+  attribute DOMString fontWeight;
+  [Xml="text-anchor", Default="start", Keys=Hold, Spec="text.md#typeface-and-paragraph", Meaning="Align each line's advance at x. Start anchors the left edge in LTR and the right edge in RTL. End anchors the opposite edge. Middle anchors the midpoint."]
+  attribute TextAnchor textAnchor;
+  [Default="ltr", Keys=Hold, Spec="text.md#typeface-and-paragraph", Meaning="Paragraph base direction for bidirectional layout."]
+  attribute TextDirection direction;
+  [Xml="inline-size", Unit="local units", Default="natural line width", Keys=Scalar, Spec="text.md#typeface-and-paragraph", Meaning="Positive available width for soft wrapping.", Constraint="A track requires an authored finite width."]
+  attribute double inlineSize;
+  [Xml="line-height", Unit="local units", Default="1.2 times the sampled text font size", Keys=Scalar, Spec="text.md#typeface-and-paragraph", Meaning="Positive distance between successive baselines."]
+  attribute double lineHeight;
+  [Order="Document order interleaved with literal character data.", Meaning="Editable copy ranges that can supply a local style."]
+  readonly attribute FrozenArray<Span> spans;
+};
+
+TextGeometry includes TextCopy;
+
+[Xml="span", Title="Span", Spec="text.md#content-and-ownership", Parents="text span",
+ Summary="Own a stable text range with optional local style and copy keys.",
+ Meaning="A span keeps its authored range through reflow. Nested spans inherit each font field from the nearest specified ancestor independently.",
+ Constraint="Literal copy, including spaces beside elements, is significant. A span's paint boundary does not break shaping. Diagnose a shaped cluster crossing differently assigned fills. [Span appearance](../../spec/text.md#appearance-and-editing)"]
+interface Span {
+  [Xml="font-family", Grammar="One nonempty family name", Default="inherit sampled family", Keys=Hold, Spec="fonts.md#authored-request", Meaning="Override the requested family on this range."]
+  attribute DOMString fontFamily;
+  [Xml="font-size", Unit="local units", Default="inherit sampled size", Keys=Scalar, Spec="text.md#typeface-and-paragraph", Meaning="Override this range's positive em size."]
+  attribute double fontSize;
+  [Xml="font-weight", Grammar="Exact integer from 1 to 1000", Default="inherit sampled weight", Keys=Hold, Spec="fonts.md#authored-request", Meaning="Override the requested face weight on this range."]
+  attribute DOMString fontWeight;
+  [Order="Document order interleaved with literal character data.", Meaning="Nested text ranges."]
+  readonly attribute FrozenArray<Span> spans;
+  [Order="Apply stacks in their owning spans' preorder, after the shape fill and before the shape strokes.", Spec="text.md#appearance-and-editing", Meaning="Local paint stack. When absent, use the nearest enclosing span fill or the shape fill."]
+  readonly attribute Fill? fill;
+};
+
+Span includes TextCopy;
+
+// Composition and property tracks.
+
+[Xml="sequence", Title="Sequence", Spec="sequences.md#sequence", Parents="scene group sequence shape", TrialParents="plane",
+ DefaultOverride="blendMode=normal", ValuesOverride="blendMode=normal,multiply,screen",
+ Summary="Place referenced media or inline artwork on a parent timeline.",
+ Meaning="A sequence places one source for a bounded interval and maps its local time independently. Placement tracks, mask and filter use the parent clock. Its contents use mapped source time.",
+ Constraint="When href is present, omit inline drawables. A backdrop filter requires an explicit mask. Locator kinds are mutually exclusive, with u and v counting as a single kind. An exact second value uses an integer, decimal, or integer fraction with a positive denominator."]
+interface Sequence : Drawable {
+  [Required, Grammar="Integer frames with f, or exact seconds with s", Meaning="Start on the placement's parent clock. Resolve frame counts at the enclosing scene's authored rate."]
+  attribute DOMString begin;
+  [Required, Grammar="Integer frames with f, or exact seconds with s", Meaning="Positive duration on the parent clock. The sequence is inactive at its end boundary."]
+  attribute DOMString dur;
+  [Xml="source-start", Required, Grammar="Exact seconds with s", Meaning="Source instant at the placement's beginning. Seconds can be an integer, decimal, or integer fraction."]
+  attribute DOMString sourceStart;
+  [Grammar="Asset reference relative to the declaring document", Meaning="Optional referenced audio, footage or scene. Omit for inline content."]
+  attribute DOMString href;
+  [Unit="linear amplitude factor", Default="1", Keys=Scalar, Spec="sequences.md#audio-sampling-and-mixing", Meaning="Nonnegative per-channel gain before mixing into the parent. One leaves amplitude unchanged."]
+  attribute double gain;
+  [Order="Document paint order. Resolve these children on the mapped source clock.", Meaning="Inline source drawables, allowed only without href."]
+  readonly attribute FrozenArray<Drawable> drawables;
+};
+
+enum TrackFill { "remove", "freeze" };
+enum KeyEase { "hold", "linear", "spline" };
+
+[Xml="animate", Title="Animate", Spec="animation.md#authoring", Parents="property",
+ Summary="Key one property on the enclosing XML element.",
+ Meaning="A property track is a direct child of the element that owns the value. Tracks add no paint or mixing slot. Base evaluation uses the authored value or its defined default.",
+ Constraint="The selected property needs a valid base. Some bases are mandatory even when the property can be omitted without a track. At a sample, the latest contributing first-key time wins, with ties resolved by later declaration order."]
+interface Animate {
+  [Required, Grammar="Case-sensitive keyable property name on the enclosing owner", Meaning="Select the XML attribute or an animation-only target such as the literal copy value on leaf text."]
+  attribute DOMString attributeName;
+  [Default="remove", Spec="animation.md#evaluation", Meaning="Remove releases the property when the final iteration finishes. Freeze retains the last value."]
+  attribute TrackFill fill;
+  [Grammar="Positive integer", Default="1", Spec="animation.md#evaluation", Meaning="Number of iterations. An interior repeat boundary uses the first key again."]
+  attribute DOMString repeatCount;
+  [Min="2", Order="Strictly increasing resolved instants. Equal times are invalid even with different address forms.", Spec="animation.md#key-addresses", Meaning="The first key starts the track and the last defines the iteration endpoint."]
+  readonly attribute FrozenArray<Key> keys;
+};
+
+[Xml="key", Title="Key", Spec="animation.md#key-addresses", Parents="animate",
+ Summary="Assign a typed value at an exact composition instant.",
+ Meaning="A key owns a typed value and one address. Editing the frame rate moves frame-addressed keys in seconds and leaves exact-time keys at their authored instants.",
+ Constraint="Supply exactly one of frame and time. Each nonfinal key specifies outgoing ease. The final key carries only address and value."]
+interface Key {
+  [Grammar="Integer frame index", Meaning="Frame number on the owning composition's clock, whose zero is the first frame."]
+  attribute DOMString frame;
+  [Grammar="Exact integer, decimal, or integer fraction with positive denominator and s suffix", Meaning="Exact address in seconds, such as 1/24s or 0.5s."]
+  attribute DOMString time;
+  [Required, Grammar="Target property's grammar, units and range", Meaning="Value at the addressed instant."]
+  attribute DOMString value;
+  [Spec="animation.md#evaluation", Meaning="Required on each nonfinal key. Hold keeps the left value, linear uses the raw interval fraction, and spline uses a cubic Bézier for that fraction."]
+  attribute KeyEase ease;
+  [Grammar="Four space-separated Bézier coordinates x1 y1 x2 y2, each in [0, 1]", Spec="animation.md#evaluation", Meaning="Required with spline ease and used only for that outgoing segment."]
+  attribute DOMString keySplines;
+};

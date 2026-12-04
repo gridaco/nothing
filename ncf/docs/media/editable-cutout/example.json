@@ -1,0 +1,29 @@
+{
+  "id": "editable-cutout",
+  "source": "ncf/conformance/cutout.nothing",
+  "sourceSha256": "80b2383aff8b916372310797de9caa173237395fbf9cf59be6e7a44ac4dde35d",
+  "resourceSha256": {
+    "fixtures/fonts/PT_Serif/PTSerif-Bold.ttf": "e868267095de0f61d908dfc18de98c5fc7b9185c8505a814f0fbb8eac627ecc5"
+  },
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 304,
+    "height": 64
+  },
+  "xml": "    <boolean type=\"subtraction\">\n      <shape><rect anchor-u=\"0\" anchor-v=\"0\" offset-x=\"104\" offset-y=\"0\" width=\"200\" height=\"64\" corner-radius=\"8\"/></shape>\n      <shape><text x=\"204\" y=\"48\" text-anchor=\"middle\" font-family=\"PT Serif\" font-weight=\"700\" font-size=\"44\">BOOK</text></shape>\n    </boolean>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Still · Circle and letter cutouts",
+      "description": "A blue block has a circular hole. An adjacent blue card has holes in the shape of BOOK, crossed by a white rule painted later.",
+      "src": "/format/editable-cutout/0.webp",
+      "time": "0s"
+    }
+  ],
+  "fontBindings": [
+    {
+      "binding": "PT Serif@700",
+      "path": "fixtures/fonts/PT_Serif/PTSerif-Bold.ttf"
+    }
+  ]
+}

@@ -1,11 +1,32 @@
-# Agent readiness
+# Implementation support
 
-| Task                                | Evidence in this draft                                                                                                                                                                                                  |
+The specification defines the 0.9.0 Level 1 rehearsal. This page records
+what has been exercised in the standalone preview and N4. A successful
+vocabulary check establishes recognized spelling and ownership. Pixel and
+round-trip checks establish behavior for their specific samples and edits.
+[Level 1 specification](spec/README.md) · [Conformance cases](conformance/README.md)
+
+| Task                                | Evidence                                                                                                                                                                                                  |
 | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Author a scene from a compact guide | The [guide](llms.txt) covers the document, graphics, property tracks and sequences. The [generated vocabulary](docs/vocabulary.md) lists spellings by owner.                                                            |
+| Author a scene from a compact guide | The [compact guide](llms.txt), [runnable first scene](docs/guides/first-scene.md) and [worked guides](docs/guides/index.md) cover authoring and predicted results.                                                            |
 | Find a property to patch            | The [fixed-viewport rectangle](conformance/rectangle.md) identifies the exact source bytes for a width edit. The [gradient and stroke cases](conformance/README.md) identify a key and expected samples after its edit. |
-| Check example spellings             | Run `python3 ncf/tools/vocabulary.py --check` from the repository root. It checks example vocabulary and table freshness.                                                                                         |
-| Check expected meaning              | The [graphics and timing cases](conformance/README.md) and [SVG exchange pair](conformance/rectangle.md) supply acceptance criteria.                                                                                    |
+| Check example spellings             | Run `python3 ncf/tools/vocabulary.py --check` from the repository root. It checks example vocabulary and table freshness. Run `npm --prefix ncf/tools/reference run check` after installing the reference tool’s pinned dependencies to check the generated reference and model coverage.                                                                                         |
+| Check expected meaning              | Start with the [element and attribute reference](docs/reference/index.md) and the owning contract. The [graphics and timing cases](conformance/README.md) and [SVG exchange pair](conformance/rectangle.md) supply acceptance criteria.                                                                                    |
+
+## What the hosts exercise
+
+| Operation | Standalone preview | N4 |
+| --- | --- | --- |
+| Recognize or diagnose source | The CLI reports XML source locations for unsupported sampled operations. Best-effort attachment checks exercise documented degradations. [Preview profile](tools/ncf-preview/README.md#preview-coverage) | The native validator accepted the complete canonical specimen. The validator and Metal sample are distinct checks. [Review set](examples/README.md) |
+| Sample pictures and animation | The CLI samples 2D scenes and nested local picture placements. Its coverage includes the checked examples below. Decoded audio and video, bidirectional text, sweep gradients, and diamond gradients are outside its current preview profile. [Preview profile](tools/ncf-preview/README.md#preview-coverage) | The native CLI rendered checked font, mask and nested-clock cases on Apple M2 Pro Metal. The complete specimen's diamond gradient produced a diagnostic at frame 0. [Moving card](conformance/composition-card.md) |
+| Edit and reopen source | Edit the XML and resample. The CLI writes one picture as SVG. [Preview CLI](tools/ncf-preview/README.md) | Native tests exercise single-key edits and save/reopen, including a missing font and the perspective focus trial. [Editor checks](../n4/engine/tests/ncf_properties.rs) · [Font tests](conformance/fonts/README.md) |
+| Trial perspective optics | The perspective-only trial is sampled into a raster picture embedded in SVG. [Focus trial](conformance/README.md#perspective-focus-pull) | Native tests measure defocus and exercise selection, picking and focus-key edits. [Optical measurements](../n4/format/tests/perspective_optics.rs) |
+
+The [perspective optics](spec/perspective-camera-optics.md) are ratified.
+Spatial authoring syntax, units and defaults remain under review, including
+the trial `plane` element. [Spatial camera RFC](rfcs/spatial-cameras.md)
+
+## Reproducible observations
 
 For a rectangle, circle or ellipse, the compact guide shows how to register and offset its geometry within the drawable. The centered-rectangle case isolates rotation, a width change and each omitted registration axis. The clearance and rotated-ellipse cases give hand-calculated edge and center positions for checking animation, attachment and a single-key edit. Both readers implement the geometry contract. The vocabulary check covers spellings and ownership. [Boxed geometry](spec/boxed-geometry.md) · [Scenes and expected samples](conformance/boxed-geometry/)
 
@@ -41,7 +62,30 @@ The cubic trim probe checks the endpoint at half the contour length and
 the change in coverage when an author switches from a butt cap to a round cap.
 The closed-rail probe checks the join where a translucent band crosses the
 seam and the butt caps at its two tips.
-Editor save/reopen, full canonical-specimen rendering, and round-trip SVG
+
+On 2026-12-04 the standalone preview produced SVGs for 14 of the 15 scenes
+in the [Level 1 review set](examples/README.md). The smoke test used frame 0
+for scenes with an authored frame rate, base values otherwise, and a
+320 × 224 caller viewport for the nested graphic. It used the default font
+environment and checked successful SVG export. The canonical specimen
+stopped at its sweep gradient. The native N4 validator accepted the same
+scene, and the Metal render stopped at its diamond gradient on frame 0.
+Full-specimen publication needs a renderer that supports both gradient
+types and independent observations for the chosen samples.
+
+The same day's moving-card preflight bound PT Serif Regular 400 and Bold 700
+to the same fixture files in both renderers. Preview and N4 on Apple M2 Pro
+Metal matched the two expected panel colors at frame 24 and alpha 128 in
+the panel at frame 60. N4's seek from frame 60 back to frame 12 reproduced
+its first frame-12 RGBA buffer. [Moving-card sample contract](conformance/composition-card.md)
+
+The [published reference manifest](conformance/reference-examples.json)
+records exact sample times, viewports, bound resources, and independent
+observations for the manual's ten rendered examples. It includes the centered
+rectangle at frames 0, 4 and 8. The checker verifies the expected geometry and
+compares the decoded WebPs to fresh rasters. [Reference checks](conformance/README.md#published-reference-examples)
+
+Editor save/reopen of the full canonical specimen and round-trip SVG
 conversion still need implementation evidence.
 
 The [layer blend fixtures](conformance/README.md#drawable-blending) distinguish isolated and pass-through artwork, once-only coverage and a source blur animated from zero.

@@ -1,0 +1,21 @@
+{
+  "id": "first-scene",
+  "source": "ncf/conformance/first-scene.nothing",
+  "sourceSha256": "dc87f1dc0cc5920e38e6d242d82105f816d63715739359979642ecfcce0a1c79",
+  "resourceSha256": {},
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 64,
+    "height": 64
+  },
+  "xml": "<scene width=\"64\" height=\"64\">\n  <shape translate-x=\"28\" translate-y=\"28\">\n    <rect width=\"40\" height=\"40\"/>\n    <fill><paint><solid color=\"#CD6843FF\"/></paint></fill>\n  </shape>\n</scene>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Still · Centered rectangle",
+      "description": "A terracotta rectangle occupies x from 8 to 48 and y from 8 to 48 on a transparent 64 × 64 canvas.",
+      "src": "/format/first-scene/0.webp",
+      "time": "0s"
+    }
+  ]
+}

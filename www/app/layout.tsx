@@ -1,3 +1,4 @@
+import { siteOrigin } from "@/lib/shared";
 import { RootProvider } from "fumadocs-ui/provider/next";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
@@ -14,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://nothing.graphics"),
+  metadataBase: new URL(siteOrigin),
   title: {
     default: "Nothing — the Grida graphics engine",
     template: "%s · Nothing",
@@ -25,7 +26,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     siteName: "Nothing",
-    url: "https://nothing.graphics",
+    url: siteOrigin,
     title: "Nothing — the Grida graphics engine",
     description:
       "A Rust-first 2D graphics engine with a WebAssembly SDK for the web.",
