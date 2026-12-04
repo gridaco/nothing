@@ -28,7 +28,8 @@ search and checks the source and image bytes for published visual examples.
 
 Run `FORMAT_SMOKE_ORIGIN=https://nothing.graphics pnpm smoke:format` to
 include the hosted response-header checks. Vercel appends `Accept` to the
-framework's `Vary` header for negotiated documentation URLs.
+framework's `Vary` header for negotiated documentation URLs. Successful
+Vercel deployments also run the focused GET and HEAD check.
 
 The [scene format manual](https://nothing.graphics/docs/format) has a
 [compact authoring guide](https://nothing.graphics/docs/format/llms.txt)
