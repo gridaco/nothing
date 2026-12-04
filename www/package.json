@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "node scripts/prepare-format.mjs && next build",
-    "dev": "node scripts/prepare-format.mjs && next dev",
+    "build": "node scripts/prepare-format.mjs && node scripts/prepare-n4.mjs && next build",
+    "dev": "node scripts/prepare-format.mjs && node scripts/prepare-n4.mjs && next dev",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings",
@@ -13,7 +13,7 @@
     "smoke:format": "node scripts/smoke-format.mjs",
     "start": "next start",
     "test:format": "node --test scripts/format.test.mjs",
-    "types:check": "next typegen && fumadocs-mdx && tsc --noEmit"
+    "types:check": "node scripts/prepare-n4.mjs && next typegen && fumadocs-mdx && tsc --noEmit"
   },
   "dependencies": {
     "cnfast": "^0.0.8",

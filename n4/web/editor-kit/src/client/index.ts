@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
@@ -8,12 +8,14 @@ import type {
 import type { Placement } from '../timeline/index.ts';
 import { continuesSession } from './live-reload.ts';
 import { sameEditorTarget } from './types.ts';
+import { PayloadReader, spawnWorker } from './worker.ts';
 
 type Json = Record<string, unknown>;
 type Reply = { fields: Json; rgba?: Uint8Array };
 type Waiter = { resolve: (reply: Reply) => void; reject: (error: Error) => void };
 export * from './types.ts';
 export { LiveReload } from './live-reload.ts';
+export { findProjectCover, SceneRenderClient, type RenderableScene, type ScenePicture } from './scene-render.ts';
 
 function integer(value: unknown, name: string, max = Number.MAX_SAFE_INTEGER): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0 || value > max)
@@ -427,30 +429,6 @@ function exportStatus(value: unknown): NativeExportStatus {
   throw new Error('Invalid N4 export status');
 }
 
-/** fd 3 carries ordered, tightly packed RGBA8; a read can span multiple OS chunks. */
-class PayloadReader {
-  private readonly chunks: AsyncIterator<Buffer>;
-  private carry = Buffer.alloc(0) as Buffer;
-  constructor(stream: Readable) { this.chunks = stream[Symbol.asyncIterator](); }
-
-  async read(bytes: number): Promise<Uint8Array> {
-    const image = new Uint8Array(bytes);
-    let offset = 0;
-    while (offset < bytes) {
-      if (!this.carry.length) {
-        const next = await this.chunks.next();
-        if (next.done) throw new Error('Truncated native picture');
-        this.carry = next.value;
-      }
-      const count = Math.min(bytes - offset, this.carry.length);
-      image.set(this.carry.subarray(0, count), offset);
-      this.carry = this.carry.subarray(count);
-      offset += count;
-    }
-    return image;
-  }
-}
-
 export class NativeSession implements ViewerBridge {
   document!: ViewerDocument;
   private readonly child: ChildProcess;
@@ -463,8 +441,7 @@ export class NativeSession implements ViewerBridge {
   private missedChange?: number;
 
   private constructor(executable: string, project: string, signal?: AbortSignal, editor = false) {
-    this.child = spawn(executable, editor ? ['--editor', project] : [project],
-      { stdio: ['pipe', 'pipe', 'pipe', 'pipe'], signal });
+    this.child = spawnWorker(executable, editor ? ['--editor', project] : [project], signal);
     let diagnostic = '';
     this.child.stderr!.setEncoding('utf8').on('data', data => { diagnostic = (diagnostic + data).slice(-4096); });
     this.child.on('error', error => this.fail(error));

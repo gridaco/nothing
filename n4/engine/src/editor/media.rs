@@ -299,7 +299,7 @@ impl EditorSession {
                             sound: false,
                         });
                     }
-                } else if is_ncf(&source) {
+                } else if source != "thumbnail.nothing" && is_ncf(&source) {
                     if let Some(bytes) = self.text(&path)
                         && let Ok(frames) = ncf_duration(&path, &bytes, fps)
                     {

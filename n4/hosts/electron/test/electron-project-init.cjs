@@ -153,7 +153,12 @@ function runScenario() {
         return list.length ? list : false;
       }, 'saved recent projects');
       assert.deepEqual(paths, [secondFilm, firstFilm], 'The last opened project should come first after restarting');
-      await run(`${entries}.find(button => button.dataset.path === ${JSON.stringify(firstFilm)}).click()`);
+      const starter = `${entries}.find(button => button.dataset.path === ${JSON.stringify(firstFilm)})`;
+      await waitFor(() => run(`(() => {
+        const cover = (${starter})?.querySelector('[data-role=home-preview]');
+        return cover && !cover.hidden && cover.dataset.tick === '0' && cover.width > 0 && cover.height > 0;
+      })()`), 'the generated starter cover in Recent Projects');
+      await run(`${starter}.click()`);
     }
   }
 
@@ -173,7 +178,7 @@ function runScenario() {
       reopen: [],
     }[scenario]);
     if (createsFilm) {
-      for (const file of ['composition.timeline', 'main.nothing', 'AGENTS.md', 'llms.txt', 'alpha.txt', '.agents/skills/n4-film/SKILL.md']) {
+      for (const file of ['composition.timeline', 'main.nothing', 'thumbnail.nothing', 'AGENTS.md', 'llms.txt', 'alpha.txt', '.agents/skills/n4-film/SKILL.md']) {
         assert.ok(readFileSync(join(film, file)).length, `${file} should be initialized`);
       }
     } else {

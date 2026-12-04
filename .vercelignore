@@ -5,6 +5,9 @@
 !docs
 !/llms.txt
 !www
+!n4
+/n4/*
+!/n4/llms.txt
 !ncf
 /ncf/*
 !/ncf/AGENT_READINESS.md
@@ -31,6 +34,7 @@
 !/ncf/docs/reference
 !/ncf/docs/media
 /www/public/format
+/www/content/docs/n4/index.md
 /www/.format-staging-*
 
 # Working copies sit beside published chapters in some local checkouts.

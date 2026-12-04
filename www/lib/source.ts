@@ -18,6 +18,7 @@ import {
   docsRoute,
   formatRoute,
   gitConfig,
+  n4Route,
   repositoryUrl,
   siteOrigin,
 } from "./shared";
@@ -72,6 +73,7 @@ export function getFormatPageExample(page: DocPage) {
 }
 
 export function getPageGitHubPath(page: DocPage) {
+  if (page.url === n4Route) return "n4/llms.txt";
   if (page.type === "formatResources") {
     const resource = Object.entries(formatResourceFiles).find(
       ([, { slug }]) => slug === page.slugs.at(-1)
@@ -187,7 +189,7 @@ export async function getLLMText(page: DocPage) {
   return `# ${heading}
 
 [Canonical page](${siteOrigin}${page.url})${
-    isFormatPage(page)
+    isFormatPage(page) || page.url === n4Route
       ? ` · [Page source on GitHub](${repositoryUrl(getPageGitHubPath(page))})`
       : ""
   }

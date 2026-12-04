@@ -8,8 +8,8 @@ import { posix } from "node:path";
 import {
   formatResourceFiles,
   formatSpecFiles,
-  resolveFormatLink,
-  formatPagePath,
+  publishedPagePath,
+  resolvePublishedLink,
 } from "./lib/format-links";
 
 const publishedMarkdown = [
@@ -114,7 +114,7 @@ export const formatReference = defineDocs({
 
 export default defineConfig({
   mdxOptions: {
-    remarkPlugins: (plugins) => [remarkFormatLinks, ...plugins],
+    remarkPlugins: (plugins) => [remarkPublishedLinks, ...plugins],
     rehypeCodeOptions: {
       themes: {
         light: "github-light",
@@ -140,13 +140,16 @@ type MarkdownNode = {
   children?: MarkdownNode[];
 };
 
-function remarkFormatLinks() {
+function remarkPublishedLinks() {
   return (tree: MarkdownNode, file: { path: string; data: object }) => {
     const path = file.path.replaceAll("\\", "/");
     const repoPath =
       /(?:^|\/)(ncf\/.+)$/.exec(path)?.[1] ??
-      /(?:^|\/)(content\/docs\/(?:format\/)?index\.mdx)$/.exec(path)?.[1];
-    if (!repoPath || !formatPagePath(repoPath)) return;
+      /(?:^|\/)(content\/docs\/(?:format\/)?index\.mdx)$/.exec(path)?.[1] ??
+      (/(?:^|\/)content\/docs\/n4\/index\.md$/.test(path)
+        ? "n4/llms.txt"
+        : undefined);
+    if (!repoPath || !publishedPagePath(repoPath)) return;
 
     const { frontmatter } = file.data as {
       frontmatter?: { referenceExample?: string };
@@ -192,7 +195,7 @@ function remarkFormatLinks() {
     const currentPath = repoPath;
     function visit(node: MarkdownNode) {
       if (node.url && ["link", "definition", "image"].includes(node.type)) {
-        node.url = resolveFormatLink(node.url, currentPath);
+        node.url = resolvePublishedLink(node.url, currentPath);
       }
       node.children?.forEach(visit);
     }

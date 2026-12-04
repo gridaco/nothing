@@ -4,8 +4,9 @@ Use this record to check whether an agent can finish a film task through public 
 
 | Workflow | Evidence |
 | --- | --- |
-| Start a blank film with local authoring guidance | `n4 init` creates the bundled [blank film](templates/blank/) with project instructions and the [N4 film skill](skills/n4-film/SKILL.md). |
+| Start a blank film with local authoring guidance | `n4 init` creates the bundled [blank film](templates/blank/) with a starter cover, project instructions, and the [N4 film skill](skills/n4-film/SKILL.md). The [initializer tests](engine/tests/project_init.rs) verify the generated files through the CLI and host. |
 | Copy a project and find the frames to review | The [editable example catalog](examples/README.md) provides source edits and review frames for attachments, paint stacks, and camera cuts. |
+| Author and verify an optional project cover | Edit the generated `thumbnail.nothing` or add one beside an existing project entry point. Pass the cover path to `n4 validate` and `n4 render`. `just host-test` checks cover discovery and renders frame zero with the main scene offline. `just electron-editor-test` checks the starter poster, hover playback, and frame-zero restoration. [Cover contract](format/spec/project-format.md#optional-project-cover) · [Headless cover test](web/editor-kit/test/scene-render-native.mjs) · [Electron cover test](hosts/electron/test/electron-home-previews.cjs) |
 | Validate authored files before rendering | The CLI reports project errors. [Format tests](format/tests/) exercise authored input and [Python tests](python/tests/) exercise validated writes. |
 | Inspect and revise a live edit | The [headless editor](spec/editor-session.md) exposes selection, geometry, history, and saving. [NCF tests](engine/tests/ncf_cutover.rs) drive the session. |
 | Review exact frames and deliver a movie | The [engine guide](engine/README.md#build-and-run) shows frame rendering and MP4 export. [NCF tests](engine/tests/ncf_cutover.rs) compare live pictures with encoder inputs. |

@@ -9,6 +9,7 @@ const expectEdgeHeaders = !["localhost", "127.0.0.1", "[::1]"].includes(
 );
 const canonicalOrigin = "https://nothing.graphics";
 const format = "/docs/format";
+const n4 = "/docs/n4";
 const reference = `${format}/reference`;
 const markdownPath = (path) => `/llms.mdx${path}/content.md`;
 
@@ -109,6 +110,7 @@ const [
 
 assert.ok(withoutScripts(home).includes(`href="${format}"`));
 assert.ok(withoutScripts(docs).includes(`href="${format}"`));
+assert.ok(withoutScripts(docs).includes(`href="${n4}"`));
 assert.ok(
   withoutScripts(home).includes(`rel="canonical" href="${canonicalOrigin}"`),
   "Homepage declares the same canonical URL as the sitemap"
@@ -129,6 +131,8 @@ for (const path of [
   "/docs",
   "/docs/llms.txt",
   "/docs/wg.md",
+  n4,
+  `${n4}/llms.txt`,
   format,
   `${format}/llms.txt`,
   `${format}/llms-full.txt`,
@@ -141,6 +145,7 @@ for (const path of [
   );
 }
 assert.match(docsIndex, /^# Nothing documentation\n/);
+assert.ok(docsIndex.includes(`${canonicalOrigin}${n4})`));
 assert.equal(
   await read("/docs/llms.txt", "text/plain", {
     headers: { Accept: "text/markdown" },
@@ -162,6 +167,7 @@ assert.match(compact, /# Authoring \.nothing Level 1/);
 assert.ok(compact.includes(`${canonicalOrigin}${format}/spec/`));
 assert.ok(full.includes(canonicalLink(format)));
 assert.ok(siteFull.includes(canonicalLink("/docs/wg")));
+assert.ok(siteFull.includes(canonicalLink(n4)));
 assert.ok(!full.includes(canonicalLink("/docs/wg")));
 assert.match(robots, /User-Agent: \*/i);
 assert.match(robots, /^Allow: \/$/m);
@@ -182,12 +188,42 @@ assert.equal(
   locations.length,
   "Sitemap URLs are unique"
 );
-for (const path of ["", "/docs", "/docs/wg"]) {
+for (const path of ["", "/docs", "/docs/wg", n4]) {
   assert.ok(
     locations.includes(`${canonicalOrigin}${path}`),
     `Sitemap missing ${path || "/"}`
   );
 }
+
+const [n4Html, n4Markdown, n4Plain, n4Search] = await Promise.all([
+  read(n4, "text/html"),
+  read(`${n4}.md`, "text/markdown"),
+  checkedResponse(`${n4}/llms.txt`, "text/plain", {
+    headers: { Accept: "text/markdown" },
+  }),
+  search("N4 film authoring"),
+]);
+const n4Page = withoutScripts(n4Html);
+const coverSource =
+  "https://github.com/gridaco/nothing/blob/main/n4/examples/route-card/thumbnail.nothing";
+assert.ok(n4Page.includes(`rel="canonical" href="${canonicalOrigin}${n4}"`));
+assert.ok(n4Page.includes('id="author-a-project-cover"'));
+assert.ok(n4Page.includes(`href="${coverSource}"`));
+checkMarkdownDiscovery(n4, n4Page);
+assert.match(n4Markdown, /^# N4 film authoring\n/);
+assert.ok(n4Markdown.includes(canonicalLink(n4)));
+assert.ok(n4Markdown.includes(coverSource));
+assert.ok(n4Markdown.includes(`${canonicalOrigin}${format}/spec`));
+assert.equal(
+  n4Plain.headers.get("link"),
+  `<${canonicalOrigin}${n4}>; rel="canonical"`
+);
+assert.equal(await n4Plain.text(), n4Markdown);
+assert.equal(
+  await read(n4, "text/markdown", { headers: { Accept: "text/markdown" } }),
+  n4Markdown
+);
+assert.ok(n4Search.some(({ url }) => url === n4));
 for (const location of locations) {
   const url = new URL(location);
   assert.equal(url.origin, canonicalOrigin);

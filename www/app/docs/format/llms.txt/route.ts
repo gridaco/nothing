@@ -1,4 +1,4 @@
-import { resolveFormatLink } from "@/lib/format-links";
+import { resolvePublishedLink } from "@/lib/format-links";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -8,7 +8,7 @@ export async function GET() {
   const compactGuide = await readFile(join(process.cwd(), "../ncf/llms.txt"), "utf8");
   const standaloneGuide = compactGuide.replace(
     /\]\(([^\s()]+)\)/g,
-    (_link, href: string) => `](${resolveFormatLink(href, "ncf/llms.txt")})`
+    (_link, href: string) => `](${resolvePublishedLink(href, "ncf/llms.txt")})`
   );
 
   return new Response(standaloneGuide, {

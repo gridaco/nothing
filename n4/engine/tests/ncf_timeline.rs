@@ -199,6 +199,54 @@ fn the_media_library_places_an_existing_nothing_source_on_a_picture_track() -> R
     Ok(())
 }
 
+#[test]
+#[cfg(all(target_os = "macos", feature = "host-audio"))]
+fn media_listing_skips_only_the_root_project_cover() -> Result<()> {
+    use n4_engine::editor::{EditorCommand, EditorSession};
+    use serde_json::{Value, json};
+
+    let project = tempfile::tempdir()?;
+    let root = project.path();
+    fs::create_dir(root.join("art"))?;
+    fs::write(
+        root.join("composition.timeline"),
+        "composition fps 24/1 size 40x32\n[0,5) V1 artwork.nothing\n",
+    )?;
+    for source in [
+        "artwork.nothing",
+        "thumbnail.nothing",
+        "art/thumbnail.nothing",
+    ] {
+        fs::write(root.join(source), "<scene width='40' height='32'/>")?;
+    }
+
+    let mut editor = EditorSession::open(root)?;
+    let mut send = |mut request: Value| -> Result<Value> {
+        request["revision"] = editor.state().revision.into();
+        let command: EditorCommand = serde_json::from_value(request)?;
+        Ok(editor.dispatch(command)?)
+    };
+    let listed = send(json!({"op": "listMedia"}))?;
+    let sources: Vec<_> = listed["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["source"].as_str().unwrap())
+        .collect();
+    assert_eq!(sources, ["art/thumbnail.nothing", "artwork.nothing"]);
+
+    let placed = send(json!({
+        "op": "placeMedia", "source": "thumbnail.nothing", "track": "V2", "frame": 1, "length": 1
+    }))?;
+    assert_eq!(placed["placed"]["rows"][0]["track"], "V2");
+    send(json!({"op": "save"}))?;
+    assert!(
+        fs::read_to_string(root.join("composition.timeline"))?
+            .contains("[1,2) V2 thumbnail.nothing")
+    );
+    Ok(())
+}
+
 #[cfg(all(target_os = "macos", feature = "host-audio"))]
 #[test]
 fn an_image_drop_rotates_about_its_center_and_removing_its_drawable_keeps_the_row() -> Result<()> {

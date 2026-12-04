@@ -11,7 +11,8 @@
 ## Projects
 
 - [N4](https://github.com/gridaco/nothing/blob/main/n4/README.md): The native video editing engine and its CLI and desktop hosts.
-- [N4 film authoring guide](https://raw.githubusercontent.com/gridaco/nothing/main/n4/llms.txt): Create, validate, review, and export an editable film.
+- [N4 film authoring guide](https://nothing.graphics/docs/n4): Create, validate, review, and export an editable film.
+- [N4 film authoring guide as plain text](https://nothing.graphics/docs/n4/llms.txt)
 - [N2](https://github.com/gridaco/nothing/blob/main/n2/README.md): The native 2D and Web renderer, Grida WASM, and rendering tests.
 - [N3](https://github.com/gridaco/n3): The 3D mesh editor for hard-surface modeling, developed in a separate repository.
 - [Grida FlatBuffers](https://github.com/gridaco/nothing/blob/main/gfbs/README.md): The schema and tooling for existing .grida files.

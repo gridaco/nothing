@@ -106,3 +106,38 @@ Canvas editing uses the optional `ViewerBridge.editorPreview` method. On a bridg
 An editor command can return `result.feedback` with a `kind`, stable `code`, and user-facing `message`. For example, the engine uses `unsupportedCanvasText` when it recognizes a text edit on the canvas and the copy has named spans. The viewer forwards each response through the optional `onEditorFeedback` callback after applying its state. Hosts decide where to display the message, how long it stays, and how assistive technology announces it. [Feedback type](src/client/types.ts) · [Viewer options](src/view/viewer.ts)
 
 Import `NativeSession` from `@n4/host-kit/client`. Open with `await NativeSession.open(executable, project)`. Its `document.snapshot` contains the placements and shared definitions. Use increasing transport generations for overlapping seeks. Await the exact release frame and acknowledge playback pictures with `presented`. The viewer's presenter handles acknowledgments when embedding the UI. Call `await session.close()` when finished. [Client](src/client/index.ts) · [Host protocol](../../spec/host-protocol.md)
+
+### Standalone scene pictures
+
+Use the Node-only client to sample an explicit standalone NCF scene. The
+client starts one worker when it opens its first scene. Each open captures
+a read-only snapshot with its own clock. Hosts supply an exact zero-based
+frame and fit bounds in pixels. The picture reports actual dimensions and
+caller-owned, tightly packed RGBA8.
+
+```ts
+import { SceneRenderClient, findProjectCover } from '@n4/host-kit/client';
+
+const renderer = new SceneRenderClient(executable);
+try {
+  const coverPath = await findProjectCover(projectPath);
+  if (coverPath) {
+    const scene = await renderer.openScene(coverPath);
+    try {
+      const picture = await scene.renderFrame(0, [320, 180]);
+      showPicture(picture);
+    } finally {
+      await scene.close();
+    }
+  }
+} finally {
+  await renderer.close();
+}
+```
+
+The lookup helper returns `null` when the optional cover is absent. Pass any
+standalone `.nothing` path directly to `openScene` for other uses. The caller
+chooses paths, timing and presentation. Pass an `AbortSignal` to
+`renderFrame` to cancel that request. Close one scene to release its
+snapshot while other open scenes remain usable. Reopen the file to pick up
+changes. [Optional cover convention](../../format/spec/project-format.md#optional-project-cover) · [Render requests](../../spec/render-requests.md)

@@ -16,7 +16,7 @@ cd "$work/film"
 "$N4_BIN" inspect .
 ```
 
-The generated film starts with one blank `.nothing` scene. Its `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. For a worked example, copy Route Card. The timeline owns the timing of its rows. Each `.nothing` scene owns its artwork, keys, and any cuts inside it. [Route Card](examples/route-card/README.md)
+The generated film starts with a blank `main.nothing` scene and a separate `thumbnail.nothing` cover. Its `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. The timeline owns the timing of its rows. Each `.nothing` scene owns its artwork, keys, and any cuts inside it. For a worked example, copy [Route Card](examples/route-card/README.md).
 
 A placement such as `[0,64) V1 map.nothing` plays `map.nothing` for frames 0 through 63. A placement can also name a nested composition folder. Editing a shared scene changes every use. Duplicate the scene and retarget one row to edit artwork for just that use. Asset paths are relative to the file that names them.
 
@@ -33,6 +33,16 @@ review=$(mktemp -d)
 "$N4_BIN" export . --out "$review/film.mp4"
 ```
 
+## Author a project cover
+
+Edit the starter `thumbnail.nothing` or add one beside an existing project's `composition.timeline` or standalone scene. A cover is optional and has its own viewport and clock. Electron Recent Projects shows frame zero and can animate the cover on hover. Check the cover directly and sample a later in-range frame if it animates. [Project cover convention](format/spec/project-format.md#optional-project-cover) · [Route Card cover](examples/route-card/thumbnail.nothing)
+
+```sh
+"$N4_BIN" validate thumbnail.nothing
+review=$(mktemp -d)
+"$N4_BIN" render thumbnail.nothing --frames 0 --out "$review/cover"
+```
+
 ## Reference
 
 - [Hinge Study, an animated transform reference with editable NCF examples and on-screen source](examples/hinge-study/README.md)
@@ -43,7 +53,8 @@ review=$(mktemp -d)
 - [UI Assembly perspective camera cuts and a close-up focus pull](examples/ui-assembly/README.md)
 - [Bundled blank template](templates/blank/)
 - [Timeline syntax and relative references](format/spec/project-format.md)
-- [NCF artwork, masking, animation, and exact time](../ncf/spec/README.md)
+- [Published NCF manual for artwork, masking, animation, and exact time](https://nothing.graphics/docs/format)
+- [NCF specification in this repository](../ncf/spec/README.md)
 - [Python SDK for generated artwork and validated writes](python/README.md)
 - [Headless edit-session commands](spec/editor-session.md)
 - [Editable examples](examples/README.md)

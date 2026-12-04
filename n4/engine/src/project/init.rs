@@ -13,6 +13,10 @@ const STARTER_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../../templates/blank/main.nothing"),
     ),
     (
+        "thumbnail.nothing",
+        include_bytes!("../../../templates/blank/thumbnail.nothing"),
+    ),
+    (
         "AGENTS.md",
         include_bytes!("../../../templates/blank/AGENTS.md"),
     ),

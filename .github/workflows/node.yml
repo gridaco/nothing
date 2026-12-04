@@ -10,6 +10,7 @@ on:
       - ".vercelignore"
       - "docs/wg/**"
       - "llms.txt"
+      - "n4/llms.txt"
       - "ncf/AGENT_READINESS.md"
       - "ncf/CHANGELOG.md"
       - "ncf/llms.txt"
@@ -24,6 +25,7 @@ on:
       - ".vercelignore"
       - "docs/wg/**"
       - "llms.txt"
+      - "n4/llms.txt"
       - "ncf/AGENT_READINESS.md"
       - "ncf/CHANGELOG.md"
       - "ncf/llms.txt"
@@ -83,7 +85,7 @@ jobs:
       - name: Build website
         run: pnpm build
 
-      - name: Smoke-test scene format documentation
+      - name: Smoke-test scene format and N4 documentation
         run: |
           node ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3419 &
           server_pid=$!

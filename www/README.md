@@ -35,6 +35,12 @@ The [scene format manual](https://nothing.graphics/docs/format) has a
 [compact authoring guide](https://nothing.graphics/docs/format/llms.txt)
 and a [complete scene format text export](https://nothing.graphics/docs/format/llms-full.txt).
 
+The [N4 film authoring guide](https://nothing.graphics/docs/n4) is generated
+from [N4's text guide](../n4/llms.txt) and is available in
+[plain text](https://nothing.graphics/docs/n4/llms.txt). Development and
+production builds stage this guide before loading the docs collection. To
+refresh it during a running development session, run `node scripts/prepare-n4.mjs`.
+
 Edit the [repository-root text index](../llms.txt) to update the
 [published index](https://nothing.graphics/llms.txt). The website serves its
 bytes directly in development and prerenders them during production builds.

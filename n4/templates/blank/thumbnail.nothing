@@ -1,0 +1,15 @@
+<scene width="320" height="180" background="#111720FF">
+  <shape translate-x="154" translate-y="84" rotate="-8">
+    <rect width="164" height="92" corner-radius="11"/>
+    <fill><paint><solid color="#365283FF"/></paint></fill>
+  </shape>
+  <shape translate-x="166" translate-y="94" rotate="7">
+    <rect width="164" height="92" corner-radius="11"/>
+    <fill><paint><solid color="#202F49FF"/></paint></fill>
+    <stroke stroke-width="2"><paint><solid color="#7296D9FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M153 72 L188 94 L153 116 Z"/>
+    <fill><paint><solid color="#DDEBFFFF"/></paint></fill>
+  </shape>
+</scene>

@@ -10,6 +10,10 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../templates/blank/main.nothing"),
     ),
     (
+        "thumbnail.nothing",
+        include_bytes!("../../templates/blank/thumbnail.nothing"),
+    ),
+    (
         "AGENTS.md",
         include_bytes!("../../templates/blank/AGENTS.md"),
     ),
@@ -47,12 +51,14 @@ fn cli_creates_and_validates_an_offline_starter() {
     assert!(output.status.success(), "{output:?}");
     assert_starter(&project);
 
-    let output = Command::new(n4)
-        .arg("validate")
-        .arg(&project)
-        .output()
-        .unwrap();
-    assert!(output.status.success(), "{output:?}");
+    for path in [project.clone(), project.join("thumbnail.nothing")] {
+        let output = Command::new(n4)
+            .arg("validate")
+            .arg(&path)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}: {output:?}", path.display());
+    }
 
     let repeat = Command::new(n4).arg("init").arg(&project).output().unwrap();
     assert!(!repeat.status.success(), "{repeat:?}");
@@ -64,21 +70,23 @@ fn cli_creates_and_validates_an_offline_starter() {
 
 #[test]
 fn a_conflict_preserves_existing_files_and_leaves_no_partial_project() {
-    let project = tempfile::tempdir().unwrap();
-    let agents = project.path().join("AGENTS.md");
-    fs::write(&agents, "Existing project instructions").unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_n4"))
-        .arg("init")
-        .arg(project.path())
-        .output()
-        .unwrap();
-    assert!(!output.status.success(), "{output:?}");
-    assert!(String::from_utf8_lossy(&output.stderr).contains("AGENTS.md"));
-    assert_eq!(
-        fs::read_to_string(agents).unwrap(),
-        "Existing project instructions"
-    );
-    assert_eq!(fs::read_dir(project.path()).unwrap().count(), 1);
+    for name in ["AGENTS.md", "thumbnail.nothing"] {
+        let project = tempfile::tempdir().unwrap();
+        let existing = project.path().join(name);
+        fs::write(&existing, "Existing project file").unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_n4"))
+            .arg("init")
+            .arg(project.path())
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stderr).contains(name));
+        assert_eq!(
+            fs::read_to_string(existing).unwrap(),
+            "Existing project file"
+        );
+        assert_eq!(fs::read_dir(project.path()).unwrap().count(), 1);
+    }
 }
 
 #[test]

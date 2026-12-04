@@ -4,6 +4,7 @@
 # generated content
 .source
 /public/format/
+/content/docs/n4/index.md
 /.format-staging-*/
 
 # test & build

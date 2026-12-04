@@ -7,11 +7,17 @@
 - [Project instructions](AGENTS.md)
 - [Timeline](composition.timeline)
 - [Starter scene](main.nothing)
+- [Starter cover](thumbnail.nothing)
 - [Authoring skill](.agents/skills/n4-film/SKILL.md)
 - [Place and turn artwork](.agents/skills/n4-film/SKILL.md#place-and-turn-artwork)
+- [Author a project cover](.agents/skills/n4-film/SKILL.md#author-a-project-cover)
+- [Published N4 film authoring guide](https://nothing.graphics/docs/n4)
+- [Published .nothing authoring guide](https://nothing.graphics/docs/format/llms.txt)
 - [Build handoff notes](alpha.txt)
 
 The timeline header sets the canvas size and output rate. `[0,48) V1 main.nothing` places `main.nothing` on Video 1 for frames 0 through 47. The scene owns its artwork and animation on its authored clock. Asset paths are relative to the file that names them.
+
+Edit `thumbnail.nothing` to change this project's cover in Recent Projects. It has its own viewport and clock, independent of the film's timeline.
 
 ## Review an edit
 

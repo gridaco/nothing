@@ -3,6 +3,7 @@ import {
   docsRoute,
   formatCompactTextRoute,
   formatRoute,
+  n4Route,
   repositoryUrl,
   siteOrigin,
 } from "./shared";
@@ -50,9 +51,10 @@ export const formatResourceFiles: Record<
   },
 };
 
-export function formatPagePath(repoPath: string) {
+export function publishedPagePath(repoPath: string) {
   if (repoPath === "content/docs/index.mdx") return docsRoute;
   if (repoPath === "content/docs/format/index.mdx") return formatRoute;
+  if (repoPath === "n4/llms.txt") return n4Route;
   if (repoPath === "ncf/llms.txt") return formatCompactTextRoute;
 
   const chapter = repoPath.replace(/^ncf\/spec\//, "");
@@ -75,15 +77,15 @@ export function formatPagePath(repoPath: string) {
     return `${formatRoute}/${resource.slug}`;
 }
 
-export function resolveFormatLink(url: string, repoPath: string) {
+export function resolvePublishedLink(url: string, repoPath: string) {
   if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) return url;
   if (url.startsWith("/")) return new URL(url, siteOrigin).href;
 
   const [, path, suffix = ""] = /^([^?#]*)([?#].*)?$/.exec(url) ?? [];
-  if (!path) return `${siteOrigin}${formatPagePath(repoPath)}${suffix}`;
+  if (!path) return `${siteOrigin}${publishedPagePath(repoPath)}${suffix}`;
 
   const target = posix.join(posix.dirname(repoPath), path);
-  const page = formatPagePath(target);
+  const page = publishedPagePath(target);
   if (page) return `${siteOrigin}${page}${suffix}`;
 
   const mediaRoot = "ncf/docs/media/";

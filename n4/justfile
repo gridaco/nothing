@@ -55,9 +55,11 @@ host-test: host-native host-deps
     @pnpm run typecheck && pnpm test
     @node --test web/editor-kit/test/timeline-native.ts
     @node web/editor-kit/test/native-contract.mjs
+    @node web/editor-kit/test/scene-render-native.mjs
 
 # Exercise home previews, hover, editing and HUD rendering in a visible Electron window.
 electron-editor-test: host-build
+    @pnpm exec electron hosts/electron/test/electron-project-init.cjs
     @pnpm exec electron hosts/electron/test/electron-home-previews.cjs
     @pnpm exec electron hosts/electron/test/electron-skim.cjs
     @N4_TEST_DENSITY=2 pnpm exec electron hosts/electron/test/electron-skim.cjs

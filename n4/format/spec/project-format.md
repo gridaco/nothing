@@ -37,6 +37,7 @@ A host can look for `thumbnail.nothing` beside the project entry point.
 For a film folder this is beside `composition.timeline`. For a standalone
 scene it is beside the opened `.nothing` file. This is an N4 project
 convention that hosts may choose to support.
+The N4 initializer includes an editable starter cover.
 
 The cover is a standalone NCF scene with its own viewport and clock. It can
 be a still, contain animation, or reference other scenes with `<sequence>`.

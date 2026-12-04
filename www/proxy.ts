@@ -6,6 +6,7 @@ import {
   docsRoute,
   formatCompactTextRoute,
   formatFullTextRoute,
+  n4TextRoute,
 } from "@/lib/shared";
 
 const { rewrite: rewriteDocs } = rewritePath(
@@ -24,7 +25,8 @@ export function proxy(request: NextRequest) {
     !["GET", "HEAD"].includes(request.method) ||
     pathname === docsIndexTextRoute ||
     pathname === formatCompactTextRoute ||
-    pathname === formatFullTextRoute
+    pathname === formatFullTextRoute ||
+    pathname === n4TextRoute
   ) {
     return NextResponse.next();
   }

@@ -1,11 +1,11 @@
-//! Preview recent-project covers with one native renderer per home window.
+//! Sample explicit standalone scenes with a shared native renderer.
 use super::{reject, reply};
 use anyhow::{Context, Result, ensure};
 use n4_engine::{
     FrameRate,
     render_runtime::{
         RenderBackend, RenderInstance, RenderOutcome, RenderRequest, RenderSession, RenderSnapshot,
-        RenderSource, RenderStream, SampleTime,
+        RenderSource, SampleTime,
     },
 };
 use serde::Deserialize;
@@ -32,29 +32,29 @@ struct Request {
 #[serde(tag = "op", rename_all = "lowercase")]
 enum Command {
     Open {
-        project: PathBuf,
+        scene: PathBuf,
     },
     Render {
         handle: u64,
         frame: u32,
         bounds: [u32; 2],
-        #[serde(default)]
-        preview: bool,
     },
     Cancel {
         request: u64,
     },
+    Close {
+        handle: u64,
+    },
 }
 
-struct Cover {
-    snapshot: RenderSnapshot,
-    stream: RenderStream,
+struct Scene {
     session: RenderSession,
+    snapshot: RenderSnapshot,
 }
 
 struct Service {
     pending: HashMap<u64, (u32, RenderRequest)>,
-    covers: HashMap<u64, Cover>,
+    scenes: HashMap<u64, Scene>,
     renderer: RenderInstance,
     pixels: SyncSender<Arc<Vec<u8>>>,
 }
@@ -65,7 +65,7 @@ pub(super) fn run(
 ) -> Result<()> {
     let mut service = Service {
         pending: HashMap::new(),
-        covers: HashMap::new(),
+        scenes: HashMap::new(),
         renderer: RenderInstance::new(RenderBackend::Auto, 8)?,
         pixels,
     };
@@ -104,24 +104,21 @@ pub(super) fn run(
 impl Service {
     fn command(&mut self, Request { id, command }: Request) -> Result<()> {
         match command {
-            Command::Open { project } => self.open(id, &project),
+            Command::Open { scene } => self.open(id, &scene),
             Command::Render {
                 handle,
                 frame,
                 bounds,
-                preview,
             } => {
                 ensure!(
                     !self.pending.contains_key(&id),
                     "render ID is already in use"
                 );
-                let cover = self.covers.get(&handle).context("unknown preview handle")?;
-                let sample = SampleTime::Frame(frame);
-                let request = if preview {
-                    cover.stream.submit(&cover.snapshot, sample, bounds)?
-                } else {
-                    cover.session.submit(&cover.snapshot, sample, bounds)?
-                };
+                let scene = self.scenes.get(&handle).context("unknown scene handle")?;
+                let request =
+                    scene
+                        .session
+                        .submit(&scene.snapshot, SampleTime::Frame(frame), bounds)?;
                 self.pending.insert(id, (frame, request));
                 Ok(())
             }
@@ -131,48 +128,37 @@ impl Service {
                 }
                 reply(id, json!({}))
             }
+            Command::Close { handle } => {
+                // Dropping the session cancels its requests. Keep them pending
+                // here until poll delivers each terminal reply.
+                self.scenes.remove(&handle);
+                reply(id, json!({}))
+            }
         }
     }
 
-    fn open(&mut self, handle: u64, project: &Path) -> Result<()> {
+    fn open(&mut self, handle: u64, source: &Path) -> Result<()> {
         ensure!(
-            !self.covers.contains_key(&handle),
-            "preview handle is already in use"
+            !self.scenes.contains_key(&handle),
+            "scene handle is already in use"
         );
-        let root = match fs::metadata(project) {
-            Ok(entry) if entry.is_dir() => project,
-            Ok(entry) if entry.is_file() => project
-                .parent()
-                .context("project needs a parent directory")?,
-            Ok(_) => return reply(handle, json!({"available":false})),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                return reply(handle, json!({"available":false}));
-            }
-            Err(error) => return Err(error).context("inspect recent project"),
-        };
-        let source = root.join("thumbnail.nothing");
-        if !source.try_exists()? {
-            return reply(handle, json!({"available":false}));
-        }
-
-        // A standalone cover uses the project directory's font bindings and
-        // opens only its own dependencies. Its main timeline can be offline.
+        ensure!(
+            source
+                .extension()
+                .is_some_and(|extension| extension == "nothing")
+                && fs::metadata(source)
+                    .with_context(|| format!("inspect scene {}", source.display()))?
+                    .is_file(),
+            "expected a standalone .nothing file"
+        );
         let session = self.renderer.open_session()?;
-        let snapshot = session.open_snapshot(&source, 0, RenderSource::Project)?;
+        let snapshot = session.open_snapshot(source, 0, RenderSource::Project)?;
         let FrameRate(numerator, denominator) = snapshot.frame_rate();
         let frames = snapshot.frame_count()?;
-        let stream = session.open_stream()?;
-        self.covers.insert(
-            handle,
-            Cover {
-                snapshot,
-                stream,
-                session,
-            },
-        );
+        self.scenes.insert(handle, Scene { session, snapshot });
         reply(
             handle,
-            json!({"available":true,"handle":handle,"fps":[numerator,denominator],"frames":frames}),
+            json!({"handle":handle,"fps":[numerator,denominator],"frames":frames}),
         )
     }
 

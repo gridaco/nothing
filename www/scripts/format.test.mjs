@@ -70,7 +70,7 @@ test("staging replaces only the format media directory", async (context) => {
   );
 });
 
-test("ordinary Markdown links resolve format media to their public routes", async () => {
+test("Markdown links resolve published guides, format media, and repository sources", async () => {
   // Next resolves extensionless TypeScript imports. Use the same source in Node.
   const hooks = registerHooks({
     resolve(specifier, context, next) {
@@ -81,27 +81,45 @@ test("ordinary Markdown links resolve format media to their public routes", asyn
     },
   });
   try {
-    const { resolveFormatLink } = await import("../lib/format-links.ts");
+    const { resolvePublishedLink } = await import("../lib/format-links.ts");
     const page = "ncf/docs/reference/rect.md";
     assert.equal(
-      resolveFormatLink("../media/centered-rectangle/4.webp", page),
+      resolvePublishedLink("../media/centered-rectangle/4.webp", page),
       "https://nothing.graphics/format/centered-rectangle/4.webp"
     );
     assert.equal(
-      resolveFormatLink("../media/camera-cuts/child.nothing?dl=1#scene", page),
+      resolvePublishedLink(
+        "../media/camera-cuts/child.nothing?dl=1#scene",
+        page
+      ),
       "https://nothing.graphics/format/camera-cuts/child.nothing?dl=1#scene"
     );
     assert.equal(
-      resolveFormatLink("../media/centered-rectangle/example.json", page),
+      resolvePublishedLink("../media/centered-rectangle/example.json", page),
       "https://nothing.graphics/format/centered-rectangle/example.json"
     );
     assert.equal(
-      resolveFormatLink("../../conformance/rectangle.nothing", page),
+      resolvePublishedLink("../../conformance/rectangle.nothing", page),
       "https://github.com/gridaco/nothing/blob/main/ncf/conformance/rectangle.nothing"
     );
     assert.equal(
-      resolveFormatLink("../guides/first-scene.md#render", page),
+      resolvePublishedLink("../guides/first-scene.md#render", page),
       "https://nothing.graphics/docs/format/guides/first-scene#render"
+    );
+    assert.equal(
+      resolvePublishedLink("../ncf/spec/README.md", "n4/llms.txt"),
+      "https://nothing.graphics/docs/format/spec"
+    );
+    assert.equal(
+      resolvePublishedLink(
+        "examples/route-card/thumbnail.nothing",
+        "n4/llms.txt"
+      ),
+      "https://github.com/gridaco/nothing/blob/main/n4/examples/route-card/thumbnail.nothing"
+    );
+    assert.equal(
+      resolvePublishedLink("templates/blank/", "n4/llms.txt"),
+      "https://github.com/gridaco/nothing/tree/main/n4/templates/blank/"
     );
   } finally {
     hooks.deregister();
