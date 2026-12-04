@@ -15,7 +15,15 @@ use std::{
 };
 
 #[derive(Parser)]
-#[command(about = "N4 headless native frame study")]
+#[command(
+    about = "N4 headless native frame study",
+    after_help = "Run 'n4 <command> --help' for command options.
+
+Online documentation:
+  N4 authoring guide and examples    https://nothing.graphics/docs/n4
+  .nothing scene format (NCF)        https://nothing.graphics/docs/format
+  .timeline composition format      https://nothing.graphics/docs/timeline"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
