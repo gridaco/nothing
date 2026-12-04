@@ -1,0 +1,41 @@
+<scene width="640" height="360" frame-rate="24" camera="rail" meters-per-unit="0.001">
+  <camera id="rail" projection="perspective" position-x="0" position-y="0" position-z="0"
+          focal-length-mm="45" sensor-width-mm="36" f-stop="1.6" focus-distance="255">
+    <animate attributeName="focus-distance" fill="freeze">
+      <key frame="16" value="255" ease="spline" keySplines="0.4 0 0.3 1"/>
+      <key frame="30" value="371"/>
+    </animate>
+  </camera>
+  <plane rotate-y="40" translate-z="-320" translate-y="-15">
+    <shape>
+      <path d="M-102 -26 C-65 -26 -62 37 -39 37 S-8 -13 12 -13 S44 36 80 36"/>
+      <stroke stroke-width="1.1" stroke-linecap="round"><paint><solid color="#737F8DFF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M-101 -36 V-22 M-98 -34 V-24 M-41 30 V40 M10 -21 V-10 M74 28 V38 M78 27 V39"/>
+      <stroke stroke-width="1.4"><paint><solid color="#A0A5ADFF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M-102 -30 C-65 -30 -62 33 -39 33 S-8 -17 12 -17 S44 32 80 32"/>
+      <stroke stroke-width="1.8" stroke-linecap="round"><paint><solid color="#8796A7FF"/></paint></stroke>
+      <group along="0">
+        <animate attributeName="along" fill="freeze">
+          <key frame="0" value="0" ease="spline" keySplines="0.35 0 0.45 1"/>
+          <key frame="39" value="1"/>
+        </animate>
+        <shape>
+          <circle r="4.8"/>
+          <fill><paint><solid color="#3465F3FF"/></paint></fill>
+          <animate attributeName="scale-x" fill="freeze">
+            <key frame="39" value="1" ease="spline" keySplines="0.62 0 0.75 0.45"/>
+            <key frame="47" value="13"/>
+          </animate>
+          <animate attributeName="scale-y" fill="freeze">
+            <key frame="39" value="1" ease="spline" keySplines="0.62 0 0.75 0.45"/>
+            <key frame="47" value="12.8"/>
+          </animate>
+        </shape>
+      </group>
+    </shape>
+  </plane>
+</scene>

@@ -426,7 +426,7 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - [ ] **Carry a handle gesture across a change from outside.** It ends with its move kept, and the pointer holds nothing until it is pressed again. A dragged number goes on.
   - [ ] **Say what changed outside, and let it be taken back.** The change shows in the picture and the timeline marks its frames. Nothing names the layer or the value, and an outside change is no step of history.
   - [x] **Open a local agent beside the film.** The Electron Assistant uses the film directory with Codex or Claude Code over ACP. Smoke test (`b95c2ded:n4/hosts/electron/test/electron-assistant.cjs`)
-  - [x] **Start a film with local agent guidance.** The CLI and Electron create the same [blank starter](../../templates/blank/) and bundle the [film authoring skill](../../skills/n4-film/SKILL.md).
+  - [x] **Start a film with local agent guidance.** The CLI and Electron create the same [editable starter](../../templates/blank/README.md) and bundle the [film authoring skill](../../skills/n4-film/SKILL.md).
   - [x] **Open or resume a film from the Electron welcome screen.** Starting without a path offers open, create, and recent projects. [Startup smoke test](../../hosts/electron/test/electron-project-init.cjs)
   - [ ] **Define a project thumbnail for the welcome screen.** Decide how a film exposes its cover image and when it changes. Recent entries leave that space blank.
   - [x] **Send a comment with editor context.** [Controls and capture](#editor-context-in-assistant)

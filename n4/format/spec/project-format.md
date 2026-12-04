@@ -4,6 +4,22 @@ An N4 film opens from its folder or its `composition.timeline` index. The
 index places scenes, media and nested compositions. Each NCF scene defines
 artwork on its own clock. [Timeline format specification](../../../timeline/spec/README.md) · [Working film](../../examples/route-card)
 
+## Project layout
+
+`n4 init` creates `composition.timeline` at the project root, a camera close-up, nine motion studies, a word and
+a bouncing period in `scenes/`, and a short WAV tap in `assets/`. The base
+scene supplies the word and the cover. The tap starts muted. The generated
+`README.md`, `AGENTS.md`, `llms.txt`, `alpha.txt`, and bundled film skill explain
+how to edit, render, and review it.
+[Starter film](../../templates/blank/README.md)
+
+Use `scenes/` for authored artwork and `assets/` for referenced media. These
+directory names are optional. Each reference resolves relative to the file
+that declares it. Add `scripts/` for project automation and a local output
+directory such as `.exports/` as needed. Add `shaders/` if your authoring
+workflow uses external shader sources. Keep any pinned `ncf-fonts.json` beside
+the entry point you open.
+
 ## Project display name
 
 The opened `composition.timeline` supplies the video project's display name

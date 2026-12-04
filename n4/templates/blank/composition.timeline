@@ -1,3 +1,10 @@
 #timeline 0.9
 composition fps 24/1 size 1920x1080
-[0,48) V1 main.nothing
+track V2 on
+track A1 off
+
+[0,48) V1 scenes/studies.nothing
+[48,72) V1 scenes/macro.nothing
+[72,108) V1 scenes/main.nothing
+[72,108) V2 scenes/period.nothing
+[88,92) A1 assets/cue.wav

@@ -10,7 +10,7 @@ target/debug/n4 inspect examples/route-card --placement 'V2:route.nothing@52'
 target/debug/n4 --help
 ```
 
-`n4 init <directory>` creates a film with a timeline and blank `.nothing` scene. The initializer can create the destination directory and preserves existing files. The generated film opens in the viewer and includes local instructions for editing it. [Blank template](../templates/blank/) · [Authoring skill](../skills/n4-film/SKILL.md)
+`n4 init <directory>` creates a 4.5-second teaser with a focus pull, a motion study grid, an editable word, a bouncing period, and a muted tap. The initializer can create the destination directory and preserves existing files. The generated film opens in the viewer and includes local instructions for editing it. [Starter film](../templates/blank/README.md) · [Authoring skill](../skills/n4-film/SKILL.md)
 
 `read-detail PROJECT --detail ID` returns `{"source": ...}` with the exact authored text. `patch-detail` reads pending source from stdin and returns the same shape with one attribute patched. Use the project-relative scene path for `ID`. Element indexes count XML element children from zero. A patch preserves the rest of the source. `validate PROJECT --detail ID` checks a pending scene supplied on stdin.
 

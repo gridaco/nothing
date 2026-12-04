@@ -1,0 +1,21 @@
+<scene width="1920" height="1080" frame-rate="24" background="#FFFFFFFF"
+       camera="detail" meters-per-unit="0.001">
+  <camera id="detail" projection="perspective" position-x="36" position-y="41" position-z="0"
+          focal-length-mm="55" sensor-width-mm="36"
+          f-stop="2.8" focus-distance="466">
+    <animate attributeName="focus-distance" fill="freeze">
+      <key frame="2" value="466" ease="spline" keySplines="0.45 0 0.35 1"/>
+      <key frame="17" value="336"/>
+    </animate>
+    <animate attributeName="position-x" fill="freeze">
+      <key frame="17" value="36" ease="spline" keySplines="0.45 0 0.8 0.7"/>
+      <key frame="23" value="50"/>
+    </animate>
+  </camera>
+  <plane rotate-y="50" translate-z="-400">
+    <group translate-x="-1180" translate-y="-550">
+      <sequence href="main.nothing" begin="0f" dur="24f" source-start="0s"/>
+      <sequence href="period.nothing" begin="0f" dur="24f" source-start="1.5s"/>
+    </group>
+  </plane>
+</scene>

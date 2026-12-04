@@ -1,0 +1,21 @@
+<scene width="1920" height="1080" frame-rate="24">
+  <shape translate-x="1266" translate-y="-32" pivot-x="0" pivot-y="22">
+    <circle r="22"/>
+    <fill><paint><solid color="#2655EDFF"/></paint></fill>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="-32" ease="spline" keySplines="0.33 0 0.67 0.33"/>
+      <key frame="16" value="598" ease="spline" keySplines="0.33 0.67 0.67 1"/>
+      <key frame="23" value="480" ease="spline" keySplines="0.33 0 0.67 0.33"/>
+      <key frame="30" value="598"/>
+    </animate>
+    <animate attributeName="scale-y" fill="freeze">
+      <key frame="0" value="1" ease="linear"/>
+      <key frame="15" value="1.13" ease="linear"/>
+      <key frame="16" value="0.72" ease="linear"/>
+      <key frame="19" value="1" ease="linear"/>
+      <key frame="29" value="1" ease="linear"/>
+      <key frame="30" value="0.9" ease="linear"/>
+      <key frame="32" value="1"/>
+    </animate>
+  </shape>
+</scene>

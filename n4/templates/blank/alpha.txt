@@ -15,9 +15,10 @@ Build a small review from the film folder with n4 on PATH:
     review=$(mktemp -d)
     n4 validate .
     n4 inspect . > "$review/inspect.json"
-    n4 render . --frames 0,24,47 --out "$review/frames"
+    n4 render . --frames 0,24,47,65,72,88,107 --out "$review/frames"
     n4 export . --out "$review/film.mp4"
 
-The frame list above fits the blank starter. Choose frames that show the
-actual change. For an earlier authoring format, follow the NCF migration
-guide in the N4 checkout. Keep the source and a rendered reference together.
+The frame list above samples the start, landing, bounce, and end of the starter.
+Choose frames that show the actual change. For an earlier authoring format,
+follow the NCF migration guide in the N4 checkout. Keep the source and a
+rendered reference together.

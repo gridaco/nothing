@@ -6,12 +6,36 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../templates/blank/composition.timeline"),
     ),
     (
-        "main.nothing",
-        include_bytes!("../../templates/blank/main.nothing"),
+        "scenes/center.nothing",
+        include_bytes!("../../templates/blank/scenes/center.nothing"),
+    ),
+    (
+        "scenes/studies.nothing",
+        include_bytes!("../../templates/blank/scenes/studies.nothing"),
+    ),
+    (
+        "scenes/macro.nothing",
+        include_bytes!("../../templates/blank/scenes/macro.nothing"),
+    ),
+    (
+        "scenes/main.nothing",
+        include_bytes!("../../templates/blank/scenes/main.nothing"),
+    ),
+    (
+        "scenes/period.nothing",
+        include_bytes!("../../templates/blank/scenes/period.nothing"),
+    ),
+    (
+        "assets/cue.wav",
+        include_bytes!("../../templates/blank/assets/cue.wav"),
     ),
     (
         "thumbnail.nothing",
         include_bytes!("../../templates/blank/thumbnail.nothing"),
+    ),
+    (
+        "README.md",
+        include_bytes!("../../templates/blank/README.md"),
     ),
     (
         "AGENTS.md",
@@ -61,7 +85,7 @@ fn cli_renames_a_timeline_in_place_independently_of_its_uses() -> anyhow::Result
         "[0,48) V1 chapter # nested edit\r\n",
     );
     fs::write(&root_index, index)?;
-    let scene = child.join("main.nothing");
+    let scene = child.join("scenes/main.nothing");
     let original_scene = fs::read(&scene)?;
     let name = |entry: &Path| -> anyhow::Result<_> {
         Ok(n4_engine::AuthoringDocument::load(entry, None)?
@@ -158,7 +182,9 @@ fn cli_creates_and_validates_an_offline_starter() {
             .starts_with(b"#timeline 0.9\n")
     );
 
-    for path in [project.clone(), project.join("thumbnail.nothing")] {
+    let moved = workspace.path().join("moved film");
+    fs::rename(&project, &moved).unwrap();
+    for path in [moved.clone(), moved.join("thumbnail.nothing")] {
         let output = Command::new(n4)
             .arg("validate")
             .arg(&path)
@@ -167,19 +193,49 @@ fn cli_creates_and_validates_an_offline_starter() {
         assert!(output.status.success(), "{}: {output:?}", path.display());
     }
 
-    let repeat = Command::new(n4).arg("init").arg(&project).output().unwrap();
+    let inspection = n4_engine::AuthoringDocument::load(&moved, None)
+        .unwrap()
+        .inspection()
+        .unwrap();
+    assert_eq!(inspection.duration, 108);
+    let rows: Vec<_> = inspection
+        .placements
+        .iter()
+        .map(|placement| {
+            (
+                placement.definition.as_deref(),
+                placement.track.as_str(),
+                placement.local,
+                placement.enabled,
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (Some("scenes/studies.nothing"), "V1", [0, 48], true),
+            (Some("scenes/macro.nothing"), "V1", [48, 72], true),
+            (Some("scenes/main.nothing"), "V1", [72, 108], true),
+            (Some("scenes/period.nothing"), "V2", [72, 108], true),
+            (Some("assets/cue.wav"), "A1", [88, 92], false),
+        ]
+    );
+
+    let repeat = Command::new(n4).arg("init").arg(&moved).output().unwrap();
     assert!(!repeat.status.success(), "{repeat:?}");
     assert!(
         String::from_utf8_lossy(&repeat.stderr).contains("composition.timeline already exists")
     );
-    assert_starter(&project);
+    assert_starter(&moved);
 }
 
 #[test]
 fn a_conflict_preserves_existing_files_and_leaves_no_partial_project() {
-    for name in ["AGENTS.md", "thumbnail.nothing"] {
+    for name in ["AGENTS.md", "thumbnail.nothing", "assets/cue.wav"] {
         let project = tempfile::tempdir().unwrap();
         let existing = project.path().join(name);
+        let parent = existing.parent().unwrap();
+        fs::create_dir_all(parent).unwrap();
         fs::write(&existing, "Existing project file").unwrap();
         let output = Command::new(env!("CARGO_BIN_EXE_n4"))
             .arg("init")
@@ -189,9 +245,10 @@ fn a_conflict_preserves_existing_files_and_leaves_no_partial_project() {
         assert!(!output.status.success(), "{output:?}");
         assert!(String::from_utf8_lossy(&output.stderr).contains(name));
         assert_eq!(
-            fs::read_to_string(existing).unwrap(),
+            fs::read_to_string(&existing).unwrap(),
             "Existing project file"
         );
+        assert_eq!(fs::read_dir(parent).unwrap().count(), 1);
         assert_eq!(fs::read_dir(project.path()).unwrap().count(), 1);
     }
 }

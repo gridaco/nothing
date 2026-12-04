@@ -14,7 +14,7 @@ just editor examples/route-card --frame=24
 
 Run `just editor` without a path to see the welcome screen. Choose **Open Project**, **New Project**, or a recent film. Open a timeline folder or a standalone `.nothing` scene. New projects start at frame 0. You can also pass a path directly. If the path is an empty folder, confirm **Create Project** to initialize it.
 
-The starter includes an editable cover for Recent Projects and build handoff notes for render and migration checks. [Starter cover](../../templates/blank/thumbnail.nothing) · [Build handoff notes](../../templates/blank/alpha.txt)
+The starter opens at the first frame of a short editable film. Its cover for Recent Projects samples the base scene. [Starter film](../../templates/blank/README.md) · [Build handoff notes](../../templates/blank/alpha.txt)
 
 If the version check fails with `ENOEXEC` while switching pnpm versions on macOS, check `command -v pnpm`. Put the directory containing the pinned npm installation ahead of any older pnpm on `PATH`, then verify the version again before running `just editor`.
 

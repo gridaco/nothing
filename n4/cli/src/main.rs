@@ -35,7 +35,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Create a project from the bundled blank starter.
+    /// Create a project from the bundled editable starter.
     Init { directory: PathBuf },
     /// Edit timeline files.
     Timeline {

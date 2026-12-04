@@ -16,7 +16,7 @@ cd "$work/film"
 "$N4_BIN" inspect .
 ```
 
-The generated film starts with a blank `main.nothing` scene. Its `thumbnail.nothing` cover samples the first frame of that scene. The generated `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. The timeline owns the timing of its rows. Each `.nothing` scene owns its artwork, keys, and any cuts inside it. For a worked example, copy [Route Card](examples/route-card/README.md).
+The generated film opens on a blue bead, pulls back across nine motion studies and cuts to a close-up of the type, then places an editable word on `V1`, a bouncing period on `V2`, and a muted tap on `A1`. Its cover samples frame 0 of the base scene. The generated `README.md`, `AGENTS.md`, `llms.txt`, and project skill explain how to edit and review it. The timeline owns the timing of its rows. Each `.nothing` scene owns its artwork, keys, and any cuts inside it. For a larger example, copy [Route Card](examples/route-card/README.md).
 
 A placement such as `[0,64) V1 map.nothing` plays `map.nothing` for frames 0 through 63. A placement can also name a nested composition folder. Editing a shared scene changes every use. Duplicate the scene and retarget one row to edit artwork for just that use. Asset paths are relative to the file that names them.
 
@@ -26,12 +26,12 @@ A plain rectangle turns around its center. Use its geometry registration to choo
 
 Write `marker music-in at 42f "Music enters"` for a ruler cue, or `marker review range [42f,76f) "Check the mix"` for a span. Put a cue in the nested timeline that owns it so each use maps its time through the relevant in-point. [Marker syntax](../timeline/spec/README.md#timeline-markers)
 
-Validate again after editing. Choose frames that show the change and inspect the images before exporting. The frames below sample the starter shot. Use a fresh review directory for each pass.
+Validate again after editing. Choose frames that show the change and inspect the images before exporting. The frames below sample the starter’s opening, landing, bounce, and end. Use a fresh review directory for each pass.
 
 ```sh
 "$N4_BIN" validate .
 review=$(mktemp -d)
-"$N4_BIN" render . --frames 0,24,47 --out "$review/frames"
+"$N4_BIN" render . --frames 0,24,47,65,72,88,107 --out "$review/frames"
 "$N4_BIN" export . --out "$review/film.mp4"
 ```
 
@@ -53,7 +53,7 @@ review=$(mktemp -d)
 - [Night Glass with layered paints, exact-time keys, and live text cutouts](examples/night-glass/README.md)
 - [Signal Atlas nested scenes and camera cuts](examples/signal-atlas/README.md)
 - [UI Assembly perspective camera cuts and a close-up focus pull](examples/ui-assembly/README.md)
-- [Bundled blank template](templates/blank/)
+- [Bundled starter film](templates/blank/README.md)
 - [Timeline syntax and relative references](../timeline/spec/README.md)
 - [Published NCF manual for artwork, masking, animation, and exact time](https://nothing.graphics/docs/format)
 - [NCF specification in this repository](../ncf/spec/README.md)

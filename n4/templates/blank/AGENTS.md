@@ -1,8 +1,8 @@
 # Working on this N4 film
 
-Start with [composition.timeline](composition.timeline) for the timeline and [main.nothing](main.nothing) for the artwork. The initial film has one two-second shot at 24 fps. Edit the NCF scene to make the shot and the index to change when it plays.
+Start with [composition.timeline](composition.timeline) for the timing and [scenes/main.nothing](scenes/main.nothing) for the word. The 4.5-second teaser opens on a blue bead. The camera pulls back across [nine motion studies](scenes/studies.nothing) before cutting to a close-up of the type. For a first edit, change the word, then validate and render frame 72. [Quick start](README.md)
 
-Recent Projects uses the first frame of `main.nothing` as the starter cover. Edit the cover scene to choose a different picture. [Starter cover](thumbnail.nothing)
+The `V2` row adds the bouncing period. The `A1` row starts muted and places a tap at frame 88. Recent Projects uses frame 0 of the base scene. [Starter cover](thumbnail.nothing)
 
 Use the [N4 film skill](.agents/skills/n4-film/SKILL.md) for artwork, timing, and checking an edit. The [local guide](llms.txt) shows how to run the CLI from this folder or review in the viewer.
 

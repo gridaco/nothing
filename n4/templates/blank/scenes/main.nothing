@@ -1,0 +1,6 @@
+<scene width="1920" height="1080" frame-rate="24" background="#FFFFFFFF">
+  <shape>
+    <text x="1232" y="620" text-anchor="end" font-family="Georgia" font-size="252">Hello</text>
+    <fill><paint><solid color="#17181BFF"/></paint></fill>
+  </shape>
+</scene>

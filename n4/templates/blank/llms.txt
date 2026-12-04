@@ -4,9 +4,13 @@
 
 ## Edit the film
 
+[Camera close-up](scenes/macro.nothing) moves focus between two parts of one tilted plane. Compare project frames 50 and 65.
+
+- [Quick start](README.md)
 - [Project instructions](AGENTS.md)
 - [Timeline](composition.timeline)
-- [Starter scene](main.nothing)
+- [Base scene](scenes/main.nothing)
+- [Bouncing period](scenes/period.nothing)
 - [Starter cover](thumbnail.nothing)
 - [Authoring skill](.agents/skills/n4-film/SKILL.md)
 - [Place and turn artwork](.agents/skills/n4-film/SKILL.md#place-and-turn-artwork)
@@ -15,9 +19,9 @@
 - [Published .nothing authoring guide](https://nothing.graphics/docs/format/llms.txt)
 - [Build handoff notes](alpha.txt)
 
-The timeline header sets the canvas size and output rate. `[0,48) V1 main.nothing` places `main.nothing` on Video 1 for frames 0 through 47. The scene owns its artwork and animation on its authored clock. Asset paths are relative to the file that names them.
+The [grid camera](scenes/studies.nothing) pulls back across nine kinetic studies. Its [center tile](scenes/center.nothing) focuses independently. Frame 48 cuts to the camera close-up. `[72,108) V1 scenes/main.nothing` places the word on white. `[72,108) V2 scenes/period.nothing` adds the bouncing period. `[88,92) A1 assets/cue.wav` places the tap when the period lands. `track V2 on` shows the period and `track A1 off` mutes the tap.
 
-The starter cover samples frame zero of `main.nothing`. Edit `thumbnail.nothing` to choose a different cover for Recent Projects. The cover has its own viewport and clock.
+Each scene owns its artwork and animation. The timeline’s `scenes/` and `assets/` paths are relative to `composition.timeline`. The cover samples frame 0 of the base scene through its own reference to `scenes/main.nothing`.
 
 ## Review an edit
 
@@ -27,7 +31,7 @@ With `n4` available on PATH, run these commands from this film folder. If `N4_BI
 n4 validate .
 n4 inspect .
 review=$(mktemp -d)
-n4 render . --frames 0,24,47 --out "$review/frames"
+n4 render . --frames 0,24,47,65,72,88,107 --out "$review/frames"
 ```
 
 Pick frames that show the changed timing or appearance. If the CLI is unavailable, review the same frames in the N4 viewer.
@@ -39,7 +43,7 @@ Use the captured `projectFrame` and exact `occurrence` to find the intended use 
 From the film folder, use the captured occurrence and project frame in place of the example values below. If the editor supplies `N4_BIN`, use `"$N4_BIN"` in place of `n4`.
 
 ```sh
-n4 inspect . --placement 'V1:main.nothing@0'
+n4 inspect . --placement 'V1:main.nothing@72'
 review=$(mktemp -d)
 n4 render . --frames 24 --out "$review/frames"
 ```

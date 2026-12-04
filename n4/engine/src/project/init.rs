@@ -9,8 +9,32 @@ use tempfile::NamedTempFile;
 
 const STARTER_FILES: &[(&str, &[u8])] = &[
     (
-        "main.nothing",
-        include_bytes!("../../../templates/blank/main.nothing"),
+        "README.md",
+        include_bytes!("../../../templates/blank/README.md"),
+    ),
+    (
+        "scenes/center.nothing",
+        include_bytes!("../../../templates/blank/scenes/center.nothing"),
+    ),
+    (
+        "scenes/studies.nothing",
+        include_bytes!("../../../templates/blank/scenes/studies.nothing"),
+    ),
+    (
+        "scenes/macro.nothing",
+        include_bytes!("../../../templates/blank/scenes/macro.nothing"),
+    ),
+    (
+        "scenes/main.nothing",
+        include_bytes!("../../../templates/blank/scenes/main.nothing"),
+    ),
+    (
+        "scenes/period.nothing",
+        include_bytes!("../../../templates/blank/scenes/period.nothing"),
+    ),
+    (
+        "assets/cue.wav",
+        include_bytes!("../../../templates/blank/assets/cue.wav"),
     ),
     (
         "thumbnail.nothing",
@@ -61,8 +85,8 @@ fn write_starter(directory: &Path) -> Result<()> {
     let mut files = Vec::new();
     let mut directories = Vec::new();
     let result = (|| {
-        // Claim the same first file in every invocation. Publish the index once its
-        // scene and the guidance are in place, so the viewer sees a complete film.
+        // Claim the same root file in every invocation. Publish the index once
+        // its sources and guidance are in place, so the viewer sees a complete film.
         for &(name, bytes) in STARTER_FILES {
             let relative = Path::new(name);
             let mut parent = directory.to_path_buf();

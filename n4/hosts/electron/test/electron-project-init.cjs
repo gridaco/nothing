@@ -180,15 +180,30 @@ function runScenario() {
       reopen: [],
     }[scenario]);
     if (createsFilm) {
-      for (const file of ['composition.timeline', 'main.nothing', 'thumbnail.nothing', 'AGENTS.md', 'llms.txt', 'alpha.txt', '.agents/skills/n4-film/SKILL.md']) {
+      for (const file of [
+        'composition.timeline', 'thumbnail.nothing', 'scenes/main.nothing', 'scenes/macro.nothing', 'scenes/studies.nothing', 'scenes/center.nothing', 'scenes/period.nothing',
+        'assets/cue.wav', 'README.md', 'AGENTS.md', 'llms.txt', 'alpha.txt',
+        '.agents/skills/n4-film/SKILL.md',
+      ]) {
         assert.ok(readFileSync(join(film, file)).length, `${file} should be initialized`);
       }
+      await waitFor(
+        () => win.webContents.executeJavaScript(`
+          document.querySelector('[data-role=timeline]')?.getAttribute('aria-valuemax') === '107' &&
+          document.querySelector('[data-role=timeline-track-toggle][data-track=V2]')?.dataset.state === 'shown' &&
+          document.querySelector('[data-role=timeline-track-toggle][data-track=A1]')?.dataset.state === 'muted'`),
+        'the 108-frame starter with its overlay shown and audio cue muted',
+      );
     } else {
       assert.deepEqual(readFileSync(index), priorIndex);
     }
     const menu = Menu.getApplicationMenu();
     if (standalone) assert.equal(menu.getMenuItemById('rename').enabled, false);
     if (scenario === 'home-create') {
+      // The application menu follows the focused window. The home window just closed.
+      if (process.platform === 'darwin') app.focus({ steal: true });
+      win.focus();
+      await waitFor(() => win.isFocused(), 'the project window to own the application menu');
       const before = readFileSync(index, 'utf8');
       const named = before.replace(/^composition [^\r\n]+/m,
         settings => `${settings} name ${JSON.stringify(renamed)}`);
