@@ -12,6 +12,7 @@ use std::{
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::Arc,
 };
 use tempfile::NamedTempFile;
 
@@ -351,9 +352,14 @@ fn write_movie(
         frames,
         |number| {
             checkpoint(number)?;
+            // Movie delivery requires a Final from path-traced scenes.
             engine.render_final(number).map(|(frame, _)| frame)
         },
-        |render| encode_attempt([width, height], fps, frames, &audio, out, render),
+        |render| {
+            encode_attempt([width, height], fps, frames, &audio, out, |number| {
+                Ok(render(number)?.rgba)
+            })
+        },
     )?;
     checkpoint(frames)?;
     movie
@@ -484,7 +490,7 @@ fn encode_attempt(
     frames: u32,
     audio: &Path,
     out: &Path,
-    render: &mut dyn FnMut(u32) -> Result<Frame>,
+    mut render_rgba: impl FnMut(u32) -> Result<Arc<Vec<u8>>>,
 ) -> Result<(NamedTempFile, String)> {
     let movie = NamedTempFile::new_in(parent_dir(out))?;
     let mut errors = tempfile::tempfile()?;
@@ -545,16 +551,9 @@ fn encode_attempt(
             "mp4",
         ])
         .arg(movie.path())
+        // Hash the original RGBA packets from the one mapped video stream.
         .args([
-            "-map",
-            "0:v:0",
-            "-c:v",
-            "copy",
-            "-f",
-            "streamhash",
-            "-hash",
-            "sha256",
-            "pipe:1",
+            "-map", "0:v:0", "-c:v", "copy", "-f", "hash", "-hash", "sha256", "pipe:1",
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -564,10 +563,8 @@ fn encode_attempt(
     let result = (|| -> Result<()> {
         let mut pipe = child.stdin.take().context("encoder input closed")?;
         for number in 0..frames {
-            // A path-traced scene is delivered as its Final, traced now if it is not stored.
-            // A build that cannot trace fails here instead of delivering a Draft.
-            let frame = render(number)?;
-            pipe.write_all(&frame.rgba)
+            let rgba = render_rgba(number)?;
+            pipe.write_all(&rgba)
                 .context("feed compositor output to encoder")?;
         }
         Ok(())
@@ -586,13 +583,37 @@ fn encode_attempt(
     );
     let digest = std::str::from_utf8(&output.stdout)?
         .trim()
-        .strip_prefix("0,v,SHA256=")
+        .strip_prefix("SHA256=")
         .context("encoder did not return RGBA stream digest")?;
     ensure!(
         digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit()),
         "invalid RGBA digest"
     );
     Ok((movie, digest.into()))
+}
+
+#[test]
+fn delivery_digest_matches_the_raw_rgba_input() -> Result<()> {
+    let work = tempfile::tempdir()?;
+    let audio = work.path().join("silent.f32le");
+    let fps = FrameRate(24, 1);
+    let frames = 2;
+    let samples = sample_boundary(fps, frames)? as usize;
+    std::fs::write(&audio, vec![0; samples * BYTES_PER_SAMPLE_FRAME])?;
+    let colors = [[255, 0, 0, 255], [0, 0, 255, 255]];
+    let (_, digest) = encode_attempt(
+        [16, 16],
+        fps,
+        frames,
+        &audio,
+        &work.path().join("movie.mp4"),
+        |number| Ok(Arc::new(colors[number as usize].repeat(16 * 16))),
+    )?;
+    assert_eq!(
+        digest,
+        "47c115548380fad8ce9a00f975f3a9d2adfb9471f19743c9b5ec39840f92dda0"
+    );
+    Ok(())
 }
 
 #[cfg(all(test, target_os = "macos", feature = "skia-gpu"))]

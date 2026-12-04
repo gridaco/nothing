@@ -4,6 +4,11 @@ Test behavior at the boundary that owns it. Use Rust or the CLI for engine behav
 
 Contributor CI builds the portable Rust crates and Electron harness and smoke-tests the format index and host transport on Linux x64, Windows x64, and macOS arm64. The macOS runner also builds the CLI, sidecar, and SDL player and checks the examples and CLI-backed timeline. Ubuntu runs the broader format, HUD, SDK-free USD, editor-kit, and CPU engine suites. Issue #4 tracks Direct3D 12 and Vulkan rendering, the Windows sidecar, and packaged desktop smoke tests. [Workflow](../../.github/workflows/n4-ci.yml) · [Native port issue](https://github.com/gridaco/n4/issues/4)
 
+Contributor CI and the npm release build share the FFmpeg version and source
+checksum. Contributor CI enables `libx264` for fixture generation and MP4
+export tests. The npm release workflow tests the installed runtime with its
+bundled LGPL build. [FFmpeg pin](../tools/ffmpeg.json) · [Release workflow](../../.github/workflows/release.yml)
+
 ## Running the current suites
 
 Run `just fixtures` before calling engine or Python tests that use shared media. The focused NCF editor tests carry or generate their own inputs. [Fixture setup](../fixtures/README.md#prepare-fixtures)

@@ -91,7 +91,18 @@ jobs:
           node --test web/editor-kit/test/client.test.ts
       - name: Install macOS native tools
         if: runner.os == 'macOS'
-        run: brew install ffmpeg sdl2 webp just ninja
+        run: brew install x264 pkgconf sdl2 webp just ninja
+      - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
+        if: runner.os == 'macOS'
+        with:
+          python-version: '3.12'
+      - name: Build pinned FFmpeg for the macOS smoke tests
+        if: runner.os == 'macOS'
+        run: |
+          ffmpeg_prefix="$RUNNER_TEMP/n4-ffmpeg"
+          python3.12 -B tools/build-ffmpeg.py --build-dir "$RUNNER_TEMP/n4-ffmpeg-build" --prefix "$ffmpeg_prefix"
+          printf '%s\n' "$ffmpeg_prefix/bin" >> "$GITHUB_PATH"
+          printf 'FFMPEG_DIR=%s\n' "$ffmpeg_prefix" >> "$GITHUB_ENV"
       - name: Build the macOS CLI, sidecar, and SDL player
         if: runner.os == 'macOS'
         run: |
@@ -142,7 +153,13 @@ jobs:
       - name: Install CPU engine and fixture dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg libfontconfig-dev libfreetype-dev libwebp-dev pkg-config python3.12-venv
+          sudo apt-get install -y --no-install-recommends \
+            libfontconfig-dev libfreetype-dev libwebp-dev libx264-dev nasm pkg-config python3.12-venv zlib1g-dev
+      - name: Build pinned FFmpeg for the Ubuntu behavior tests
+        run: |
+          ffmpeg_prefix="$RUNNER_TEMP/n4-ffmpeg"
+          python3.12 -B tools/build-ffmpeg.py --build-dir "$RUNNER_TEMP/n4-ffmpeg-build" --prefix "$ffmpeg_prefix"
+          printf '%s\n' "$ffmpeg_prefix/bin" >> "$GITHUB_PATH"
       - name: Generate shared fixtures
         run: |
           python3.12 -m venv .venv
@@ -161,3 +178,4 @@ jobs:
           cargo test --locked -p n4-engine --no-default-features --lib render::image::tests
           cargo test --locked -p n4-engine --no-default-features --lib render::ncf::tests
           cargo test --locked -p n4-engine --no-default-features --lib media::
+          cargo test --locked -p n4-engine --no-default-features --lib export::delivery_digest_matches_the_raw_rgba_input

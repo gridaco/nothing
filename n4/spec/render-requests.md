@@ -147,6 +147,8 @@ painter switch occurs after frames were staged, the job discards staging and
 restarts once with the same accepted inputs. Movie delivery requires Final
 for path-traced scenes. The Electron export dialog can select strict rendering
 for that job independently of the viewer.
+The MP4 export report's `rgba_sha256` hashes the RGBA bytes of all delivered
+frames in order, before color conversion and encoding.
 
 The native sidecar uses a latest-only stream for timeline hover cache misses.
 Ordinary parked seeks, sequential playback, tentative canvas edits and movie

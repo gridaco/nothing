@@ -16,7 +16,17 @@ pub(super) fn compile() {
         });
     let mut compiler = cc::Build::new();
     if let Some(prefix) = prefix {
-        compiler.include(prefix.join("include"));
+        let include = prefix.join("include");
+        // A new FFmpeg release can be installed at the same prefix.
+        println!(
+            "cargo:rerun-if-changed={}",
+            include.join("libavutil/ffversion.h").display()
+        );
+        if prefix.is_symlink() {
+            // Package managers can switch a symlink to headers with older timestamps.
+            println!("cargo:rerun-if-changed={}", prefix.display());
+        }
+        compiler.include(include);
         println!(
             "cargo:rustc-link-search=native={}",
             prefix.join("lib").display()

@@ -2,7 +2,6 @@
 """Build the redistributable Apple Silicon npm runtime from pinned inputs."""
 
 import argparse
-import hashlib
 import importlib.util
 import json
 import os
@@ -11,6 +10,7 @@ import platform
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 
@@ -19,16 +19,24 @@ from runtime_notices import copy_runtime_notices
 
 TOOLS = Path(__file__).resolve().parent
 N4 = TOOLS.parents[1]
+sys.path.insert(0, str(TOOLS.parent))
+from source_archive import digest, download
+
+
 RUST_TARGET = "aarch64-apple-darwin"
 MACOS_FLOOR = "13.0"
 FEATURES = ("host-audio", "native-decode", "skia-gpu")
 PACKAGE = "@nothing-sdk/n4-darwin-arm64"
-FFMPEG_SOURCE = "ffmpeg-7.1.6.tar.xz"
+FFMPEG_CONFIG = TOOLS.parent / "ffmpeg.json"
+FFMPEG_PIN = json.loads(FFMPEG_CONFIG.read_text(encoding="utf-8"))
+FFMPEG_VERSION = FFMPEG_PIN["version"]
+FFMPEG_FOLDER = f"ffmpeg-{FFMPEG_VERSION}"
+FFMPEG_SOURCE = f"{FFMPEG_FOLDER}.tar.xz"
 SYSTEM_PATHS = ("/usr/lib/", "/System/Library/", "/Library/Apple/")
 SOURCES = {
     FFMPEG_SOURCE: {
-        "url": "https://ffmpeg.org/releases/ffmpeg-7.1.6.tar.xz",
-        "sha256": "d1406dea139dba8b99409d78222272fe25fe30cc5dad7e11c70874f45e4ed17f",
+        "url": f"https://ffmpeg.org/releases/{FFMPEG_SOURCE}",
+        "sha256": FFMPEG_PIN["sha256"],
         "license": "LGPL-2.1-or-later",
     },
     "SDL2-2.32.10.tar.gz": {
@@ -50,29 +58,6 @@ def output(*args, **kwargs):
 
 def dump(path, payload):
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-
-def digest(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-
-def download(cache, name, url, checksum):
-    cache.mkdir(parents=True, exist_ok=True)
-    path = cache / name
-    if not path.exists():
-        with tempfile.TemporaryDirectory(dir=cache) as temporary:
-            received = Path(temporary) / name
-            subprocess.run([
-                "curl", "--fail", "--location", "--silent", "--show-error", "--retry", "3",
-                "--proto", "=https", "--proto-redir", "=https", "--output", received, url,
-            ], check=True)
-            if digest(received) != checksum:
-                raise ValueError(f"SHA-256 mismatch for {url}")
-            received.replace(path)
-    if digest(path) != checksum:
-        raise ValueError(f"SHA-256 mismatch for {path}")
-    return path
 
 
 def build_worker(source, build, prefix, jobs):
@@ -171,7 +156,7 @@ def stage_runtime(source, package, host, prefix):
 def copy_media_notices(source, extracted, downloads, package):
     third = package / "third-party"
     for name, folder, files in (
-        ("ffmpeg", "ffmpeg-7.1.6", ("COPYING.LGPLv2.1", "LICENSE.md")),
+        ("ffmpeg", FFMPEG_FOLDER, ("COPYING.LGPLv2.1", "LICENSE.md")),
         ("sdl2", "SDL2-2.32.10", ("LICENSE.txt",)),
         ("webp", "libwebp-1.6.0", ("COPYING", "PATENTS")),
     ):
@@ -181,17 +166,19 @@ def copy_media_notices(source, extracted, downloads, package):
             shutil.copyfile(extracted / folder / file, destination / file)
     shutil.copyfile(downloads / FFMPEG_SOURCE, third / "ffmpeg" / FFMPEG_SOURCE)
     shutil.copyfile(TOOLS / "build-native-deps.sh", third / "build-native-deps.sh")
+    shutil.copyfile(FFMPEG_CONFIG, third / FFMPEG_CONFIG.name)
     dump(third / "native-sources.json", SOURCES)
     shutil.copyfile(source / "LICENSE", package / "LICENSE")
     (package / "THIRD_PARTY_NOTICES.md").write_text(
-        """# Third-party notices
+        f"""# Third-party notices
 
 N4 is distributed under the Apache License, Version 2.0. See LICENSE.
 
-This package dynamically links FFmpeg 7.1.6 under the GNU Lesser General
+This package dynamically links FFmpeg {FFMPEG_VERSION} under the GNU Lesser General
 Public License, version 2.1 or later. The exact matching unmodified source is
-included in third-party/ffmpeg. The shared-library build configuration is in
-third-party/build-native-deps.sh. It disables GPL and nonfree components.
+included in third-party/ffmpeg. The build recipe and its pin are in
+third-party/build-native-deps.sh and third-party/ffmpeg.json. The recipe
+disables GPL and nonfree components.
 
 The package includes SDL 2.32.10 under the zlib license and libwebp 1.6.0 under
 its BSD-style license with the upstream patent notice. See third-party/sdl2,
@@ -219,8 +206,11 @@ def pack_runtime(package, work, build, version, out):
     ))
     if packed["name"] != PACKAGE or packed["version"] != version:
         raise ValueError("Unexpected native tarball identity")
-    expected = {"native/n4-host", "native/ffmpeg", "native/ffprobe", "native/n4-runtime.json",
-                "native-closure.json", f"third-party/ffmpeg/{FFMPEG_SOURCE}"}
+    expected = {
+        "native/n4-host", "native/ffmpeg", "native/ffprobe", "native/n4-runtime.json",
+        "native-closure.json", "third-party/build-native-deps.sh",
+        f"third-party/{FFMPEG_CONFIG.name}", f"third-party/ffmpeg/{FFMPEG_SOURCE}",
+    }
     packed_files = {entry["path"] for entry in packed["files"]}
     if not expected <= packed_files:
         raise ValueError(f"Files missing from native tarball: {sorted(expected - packed_files)}")
@@ -251,10 +241,10 @@ def package_native(source, version, out, build):
             archive = download(downloads, name, pin["url"], pin["sha256"])
             with tarfile.open(archive) as tar:
                 tar.extractall(extracted, filter="data")
-        subprocess.run(
-            ["bash", TOOLS / "build-native-deps.sh", extracted, work / "native-build", prefix, str(jobs)],
-            check=True, env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": MACOS_FLOOR},
-        )
+        subprocess.run([
+            "bash", TOOLS / "build-native-deps.sh", extracted, work / "native-build",
+            prefix, str(jobs), FFMPEG_CONFIG,
+        ], check=True, env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": MACOS_FLOOR})
         host, metadata = build_worker(source, build, prefix, jobs)
 
         package = work / "package"
@@ -267,7 +257,7 @@ def package_native(source, version, out, build):
         )
         dump(package / "native/n4-runtime.json", {
             "version": version, "target": "darwin-arm64", "platform": "darwin", "arch": "arm64",
-            "minimumMacOS": MACOS_FLOOR, "protocol": 6, "ffmpeg": "7.1.6",
+            "minimumMacOS": MACOS_FLOOR, "protocol": 6, "ffmpeg": FFMPEG_VERSION,
             "mpeg4Export": False, "sourceRevision": revision,
         })
         dump(package / "native-build.json", {

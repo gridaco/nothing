@@ -89,15 +89,7 @@ fn stream_hash(raw: &Path) -> Result<String> {
             "-i",
         ])
         .arg(raw)
-        .args([
-            "-c:v",
-            "copy",
-            "-f",
-            "streamhash",
-            "-hash",
-            "sha256",
-            "pipe:1",
-        ])
+        .args(["-c:v", "copy", "-f", "hash", "-hash", "sha256", "pipe:1"])
         .output()?;
     ensure!(
         out.status.success(),
@@ -106,7 +98,7 @@ fn stream_hash(raw: &Path) -> Result<String> {
     );
     Ok(std::str::from_utf8(&out.stdout)?
         .trim()
-        .strip_prefix("0,v,SHA256=")
+        .strip_prefix("SHA256=")
         .context("missing stream hash")?
         .into())
 }

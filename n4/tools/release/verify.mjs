@@ -21,8 +21,9 @@ const native = '@nothing-sdk/n4-darwin-arm64';
 const selector = '@nothing-sdk/n4';
 const sdk = '@nothing-sdk/n4-editor';
 const npmRegistry = 'https://registry.npmjs.org';
-const scratch = mkdtempSync(join(tmpdir(), 'n4-npm-verify-'));
 const requireWorkspace = createRequire(new URL('../../package.json', import.meta.url));
+const { version: ffmpegVersion } = requireWorkspace('./tools/ffmpeg.json');
+const scratch = mkdtempSync(join(tmpdir(), 'n4-npm-verify-'));
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
 const tarball = name => resolve(artifacts, name.slice(1).replace('/', '-') + '-' + version + '.tgz');
 const installedManifest = name => json(join(scratch, 'node_modules', name, 'package.json'));
@@ -106,6 +107,7 @@ async function verifySelector() {
   const manifest = json(join(runtime.directory, 'n4-runtime.json'));
   assert.equal(manifest.version, version);
   assert.equal(manifest.target, 'darwin-arm64');
+  assert.equal(manifest.ffmpeg, ffmpegVersion, 'The package must declare the pinned FFmpeg version');
   return runtime;
 }
 
@@ -124,6 +126,10 @@ async function verifyRuntime(runtime) {
   const run = (file, args) => execFileSync(file, args, {
     cwd: scratch, env: { PATH: process.env.PATH }, timeout: 30_000,
   });
+  for (const tool of ['ffmpeg', 'ffprobe']) {
+    const reported = run(join(directory, tool), ['-version']).toString('utf8').split(/\s+/, 3)[2];
+    assert.equal(reported, ffmpegVersion, `Bundled ${tool} version differs from the pin`);
+  }
   run(host, ['--init', project]);
   const ffmpeg = join(directory, 'ffmpeg');
   run(ffmpeg, [

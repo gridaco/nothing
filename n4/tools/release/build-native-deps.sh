@@ -6,8 +6,18 @@ sources=$1
 build=$2
 prefix=$3
 jobs=$4
+# The published build recipe ships with a copy of the source pin beside it.
+ffmpeg_config="${5:-$(dirname "${BASH_SOURCE[0]}")/ffmpeg.json}"
+ffmpeg_version="$(python3 - "$ffmpeg_config" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as config:
+    print(json.load(config)["version"])
+PY
+)"
 sdk="$(xcrun --sdk macosx --show-sdk-path)"
-ffmpeg_source="$sources/ffmpeg-7.1.6"
+ffmpeg_source="$sources/ffmpeg-$ffmpeg_version"
 ffmpeg_build="$build/ffmpeg"
 
 export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}" SDKROOT="$sdk"
