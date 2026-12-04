@@ -155,8 +155,9 @@ What is true right now, so a session does not infer it from ambition.
 
 ## Skills
 
-Agent skills live in `.agents/skills/` (`.claude/skills` symlinks to it):
-engine loops and doctrine — `render-perf`, `render-reftest`, `io-svg`,
+Agent skills live in `.agents/skills/` (`.claude/skills` symlinks to it).
+For N2 performance work, load [`render-perf-n2`](../.agents/skills/render-perf-n2/SKILL.md).
+Other engine loops and doctrine include `render-reftest`, `io-svg`,
 `io-grida`, `dev-render-htmlcss-feature`, `dev-render-htmlcss-svg-feature`,
 `research`, `fixtures`, `docs-wg` — plus craft doctrine carried from grida
 (`naming`, `sdk-design`, `sdk-seam`, `etiology`, `pedantic`, `links`,
