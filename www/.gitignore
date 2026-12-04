@@ -3,6 +3,8 @@
 
 # generated content
 .source
+/public/format/
+/.format-staging-*/
 
 # test & build
 /coverage

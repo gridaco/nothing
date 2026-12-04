@@ -1,0 +1,18 @@
+{
+  "title": "Specification",
+  "pages": [
+    "graphics",
+    "boxed-geometry",
+    "filters",
+    "animation",
+    "sequences",
+    "attached-drawables",
+    "spatial",
+    "fonts",
+    "text",
+    "contour-trim",
+    "type-model",
+    "perspective-camera-optics",
+    "..."
+  ]
+}

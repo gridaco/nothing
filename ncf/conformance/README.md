@@ -9,6 +9,56 @@ The [compound-path scene](compound-path.nothing) repeats two same-direction rect
 The [boxed geometry cases](boxed-geometry/README.md) distinguish proportional
 registration from fixed clearance during a resize, track children of a rotated ellipse as its width reaches zero, and test a centered rectangle before and after independent angle and width changes.
 
+## Published reference examples
+
+The [reference example manifest](reference-examples.json) records the sampled
+scene, viewport, addresses, local resources, explicit font bindings and
+independently prescribed pixel observations. The checker tests those
+observations against the rendered RGBA pixels before encoding, then compares
+the decoded delivery images to those pixels. The generated JSON carries the
+selected XML excerpt verbatim, optional example description, sample captions,
+and hashes of the complete source and declared resources. Each example bundles
+the complete scene as `source.nothing` and preserves scene-relative asset
+paths. The manifest identifies the pinned fonts to supply to the preview CLI.
+The fonts stay in their fixture locations.
+
+| Published example | Derivation for the image checks |
+| --- | --- |
+| First scene | Subtract and add half the 40-unit rectangle extent on both axes of its translated center (28, 28), giving the painted interval [8, 48) on each axis. |
+| Centered rectangle | The [boxed geometry cases](boxed-geometry/README.md) give the painted intervals and independent registration boxes. |
+| Road arrow | The authored legs have lengths 60 and 40. The [attachment expectation](attached-drawables/01-road-arrow.expect) gives the translated origin and bearing of the marker. Probe inside the arrow and on each side of the stripe’s endpoint. |
+| Signature | The [hand-authored path](signature-write-on.nothing) uses cubic Bézier segments for both the lettering and its underline. Summing chord lengths at 1,000 equal parameter intervals per cubic gives approximately 691 and 205 units, putting the pen lift just after frame 74 of 96. Check ink at the opening, letter end and underline, and white where the reveal has yet to arrive. |
+| Paint swatches | The linear ramp samples both endpoint colors outside [24, 80] and their midpoint mix near x = 52. The separate solid stack composites the upper paint at alpha 128/255 onto opaque navy. |
+| Editable cutouts | Probe inside and outside the circular cutter, the hollow O, a transparent letter stem and the later white rule. The [reparenting and text cases](#reorder-or-reparent) also exercise edits to the operands. |
+| Frosted panel | The [layer effect observations](#layer-effects) identify the white exterior stripe, its darker interior, lift on the neighboring dark pixel, the sharp yellow foreground, and the shadow tinted by the panel’s alpha. |
+| Caption | The [font case](fonts/README.md) gives independent font advances and baseline locations. Probe the opaque square letters, the gap between baselines and the fallback glyph ink. |
+| Camera cuts | The [camera positions](#camera-cuts) come from applying the selected camera map to the marker center. The viewport background stays fixed. |
+| Moving card | The [card observations](composition-card.md) derive the two source clocks, the sampled background colors, and the stripe positions from the authored keys and placement transforms. |
+
+Use resvg 0.44.0 and Pillow 10.4.0. Regeneration also uses cwebp 1.6.0 from
+the [WebP CLI release](https://developers.google.com/speed/webp/docs/precompiled).
+From the repository root:
+
+```sh
+git submodule update --init --checkout third_party/externals/fixtures
+bin/check-fixtures
+(cd ncf && cargo install --locked resvg --version '=0.44.0')
+python3 -m pip install Pillow==10.4.0
+(cd ncf && cargo build --locked -p ncf-preview)
+python3 ncf/conformance/reference_examples.py ncf/target/debug/ncf-preview --write
+python3 ncf/conformance/reference_examples.py ncf/target/debug/ncf-preview --check
+python3 -B ncf/conformance/test_reference_examples.py ncf/target/debug/ncf-preview
+```
+
+Review and commit the generated WebPs, manifests, and downloadable source
+copies in [docs/media](../docs/media/). If a case or frame is retired, remove
+its obsolete output deliberately before regenerating. The CI check renders
+with closed font environments and verifies the media tree, source bytes,
+metadata, and lossless image pixels in place. The website stages this checked
+bundle during development and build and serves it at `/format/`.
+
+## Running the wider conformance cases
+
 These cases give expected observations for implementers of the review draft.
 They cover document structure, sampled values, rendering, and source patches.
 Use a transparent destination for shape samples unless a case supplies a

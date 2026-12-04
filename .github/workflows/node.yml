@@ -8,12 +8,26 @@ on:
       - ".github/workflows/node.yml"
       - ".vercelignore"
       - "docs/wg/**"
+      - "ncf/AGENT_READINESS.md"
+      - "ncf/CHANGELOG.md"
+      - "ncf/llms.txt"
+      - "ncf/spec/*.md"
+      - "ncf/docs/guides/**"
+      - "ncf/docs/reference/**"
+      - "ncf/docs/media/**"
       - "www/**"
   pull_request:
     paths:
       - ".github/workflows/node.yml"
       - ".vercelignore"
       - "docs/wg/**"
+      - "ncf/AGENT_READINESS.md"
+      - "ncf/CHANGELOG.md"
+      - "ncf/llms.txt"
+      - "ncf/spec/*.md"
+      - "ncf/docs/guides/**"
+      - "ncf/docs/reference/**"
+      - "ncf/docs/media/**"
       - "www/**"
 
 concurrency:
@@ -56,5 +70,17 @@ jobs:
       - name: Type-check website
         run: pnpm types:check
 
+      - name: Test format media preparation and links
+        run: pnpm test:format
+
       - name: Build website
         run: pnpm build
+
+      - name: Smoke-test scene format documentation
+        run: |
+          node ./node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3419 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          curl --fail --silent --show-error --retry 20 --retry-connrefused --retry-delay 1 \
+            --max-time 5 --output /dev/null http://127.0.0.1:3419/docs/format/reference
+          pnpm smoke:format

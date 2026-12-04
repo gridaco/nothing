@@ -1,0 +1,6 @@
+<scene width="64" height="64">
+  <shape translate-x="28" translate-y="28">
+    <rect width="40" height="40"/>
+    <fill><paint><solid color="#CD6843FF"/></paint></fill>
+  </shape>
+</scene>

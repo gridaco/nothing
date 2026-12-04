@@ -1,0 +1,15 @@
+{
+  "title": "Reference",
+  "pages": [
+    "elements",
+    "attributes",
+    "types",
+    "mixins",
+    "---Articles---",
+    "shape",
+    "rect",
+    "group",
+    "..."
+  ],
+  "defaultOpen": true
+}

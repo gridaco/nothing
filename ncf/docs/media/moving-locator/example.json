@@ -1,0 +1,38 @@
+{
+  "id": "moving-locator",
+  "source": "ncf/conformance/attached-drawables/01-road-arrow.nothing",
+  "sourceSha256": "f3a22abd54cf062912c1b97b70c2834f14774aac80b53b3b39191b96e901703d",
+  "resourceSha256": {},
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 128,
+    "height": 96
+  },
+  "xml": "  <shape translate-x=\"16\" translate-y=\"16\">\n    <polyline points=\"0,0 60,0 60,40\"/>\n    <stroke stroke-width=\"12\">\n      <paint><solid color=\"#2C313CFF\"/></paint>\n    </stroke>\n    <stroke stroke-width=\"6\">\n      <trim start=\"0\" end=\"0\">\n        <animate attributeName=\"end\" fill=\"freeze\">\n          <key frame=\"0\" value=\"0\" ease=\"linear\"/>\n          <key frame=\"24\" value=\"1\"/>\n        </animate>\n      </trim>\n      <paint><solid color=\"#F4F4F5FF\"/></paint>\n    </stroke>\n    <shape along=\"0\" orient=\"auto\">\n      <polygon points=\"-2,-6 8,0 -2,6\"/>\n      <fill><paint><solid color=\"#FFC23DFF\"/></paint></fill>\n      <animate attributeName=\"along\" fill=\"freeze\">\n        <key frame=\"0\" value=\"0\" ease=\"linear\"/>\n        <key frame=\"24\" value=\"1\"/>\n      </animate>\n    </shape>\n  </shape>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Frame 0 · Start",
+      "description": "An amber marker sits at the start of a dark road. The white stripe has zero length.",
+      "src": "/format/moving-locator/0.webp"
+    },
+    {
+      "frame": 12,
+      "label": "Frame 12 · Halfway",
+      "description": "The stripe has painted 50 of the road’s 100 local units. The marker points right from (66, 16).",
+      "src": "/format/moving-locator/12.webp"
+    },
+    {
+      "frame": 18,
+      "label": "Frame 18 · Around the corner",
+      "description": "The stripe runs 15 units down the vertical leg. The marker points down from (76, 31).",
+      "src": "/format/moving-locator/18.webp"
+    },
+    {
+      "frame": 24,
+      "label": "Frame 24 · End",
+      "description": "The stripe covers both legs. The marker points off the end of the vertical leg at (76, 56).",
+      "src": "/format/moving-locator/24.webp"
+    }
+  ]
+}

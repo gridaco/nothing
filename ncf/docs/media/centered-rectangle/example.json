@@ -1,0 +1,33 @@
+{
+  "id": "centered-rectangle",
+  "source": "ncf/conformance/boxed-geometry/centered-rectangle.nothing",
+  "sourceSha256": "e753964b1a9f0e8c6da44dd6bebf86cf7ca5c74ab7e0706288ea12a095496dad",
+  "resourceSha256": {},
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 80,
+    "height": 56
+  },
+  "xml": "  <shape translate-x=\"32\" translate-y=\"24\">\n    <animate attributeName=\"rotate\" fill=\"freeze\">\n      <key frame=\"0\" value=\"0\" ease=\"linear\"/>\n      <key frame=\"4\" value=\"90\"/>\n    </animate>\n    <rect width=\"12\" height=\"8\">\n      <animate attributeName=\"width\" fill=\"freeze\">\n        <key frame=\"4\" value=\"12\" ease=\"linear\"/>\n        <key frame=\"8\" value=\"20\"/>\n      </animate>\n    </rect>\n    <fill><paint><solid color=\"#FFFFFFFF\"/></paint></fill>\n  </shape>",
+  "frames": [
+    {
+      "frame": 0,
+      "label": "Frame 0 · Initial pose",
+      "description": "A 12 × 8 white rectangle centered at (32, 24). Three smaller registration examples sit to its right.",
+      "src": "/format/centered-rectangle/0.webp"
+    },
+    {
+      "frame": 4,
+      "label": "Frame 4 · Quarter turn",
+      "description": "The rectangle turns 90° clockwise. Its painted extent is 8 × 12 and its center stays at (32, 24).",
+      "src": "/format/centered-rectangle/4.webp"
+    },
+    {
+      "frame": 8,
+      "label": "Frame 8 · Wider rectangle",
+      "description": "The local width increases to 20 while the quarter turn holds. The painted extent is 8 × 20 and its center stays at (32, 24).",
+      "src": "/format/centered-rectangle/8.webp"
+    }
+  ],
+  "description": "The shape owns the rotation. The rectangle owns its local width. The shape’s translation and the rectangle’s default center registration keep the painted rectangle centered at (32, 24)."
+}

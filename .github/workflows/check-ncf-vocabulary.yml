@@ -38,3 +38,22 @@ jobs:
       - run: cargo build --locked -p ncf-preview
         working-directory: ncf
       - run: python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
+
+  reference-media:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Set up shared fixtures
+        run: |
+          git submodule update --init --checkout third_party/externals/fixtures
+          bin/check-fixtures
+      - run: python -m pip install Pillow==10.4.0
+      - run: cargo install --locked resvg --version '=0.44.0'
+        working-directory: ncf
+      - run: cargo build --locked -p ncf-preview
+        working-directory: ncf
+      - run: python ncf/conformance/reference_examples.py ncf/target/debug/ncf-preview --check
+      - run: python -B ncf/conformance/test_reference_examples.py ncf/target/debug/ncf-preview

@@ -15,6 +15,9 @@ export default function HomePage() {
           <Link href="/docs" className="button button--primary">
             Documentation <ArrowRight size={15} aria-hidden="true" />
           </Link>
+          <Link href="/docs/format" className="button">
+            .nothing scene format
+          </Link>
           <a
             href="https://github.com/gridaco/nothing"
             className="button"

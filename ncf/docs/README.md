@@ -1,9 +1,18 @@
 # Documentation
 
-Design rationale, worked explanations, and migration notes belong here.
-[Format contracts](../spec/README.md)
+The authoring manual covers the ratified 0.9.0 internal rehearsal. This
+directory contains its guides and generated reference, along with design
+rationale and migration notes. [Online manual](https://nothing.graphics/docs/format) · [Full text](https://nothing.graphics/docs/format/llms-full.txt) · [Format contracts](../spec/README.md)
 
-- [Keyword table](vocabulary.md) lists element and attribute spellings by owner.
+- [Format reference](reference/index.md) is generated from the [structural model](../spec/scene.webidl) and [source-backed example definitions](../tools/reference/examples.json). It indexes XML elements and attributes, abstract types, and mixins. The normative chapters define evaluation behavior. [Format contracts](../spec/README.md)
+
+- [Guides](guides/index.md) are authored walkthroughs that explain how to make specific edits and predict what moves.
+
+- [Implementation support](../AGENT_READINESS.md) records which hosts validate, render and edit specific operations.
+
+- [Keyword table](vocabulary.md) is generated from the [vocabulary inventory](../spec/vocabulary.tsv) and lists element and attribute spellings by owner.
+
+- [Documentation media](media/) contains the checked output manifests, lossless images, and source downloads. Edit the original scene and the sample definitions, then regenerate the bundle. CI renders scenes with their pinned fonts and checks independent pixel observations. The website stages the checked bundle for development and builds. [Published reference examples](../conformance/README.md#published-reference-examples)
 
 - [From .n0.xml to .nothing](n0-xml-migration.md) identifies the legacy readers and the source and layout behavior a migration needs to account for.
 

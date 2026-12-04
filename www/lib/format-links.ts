@@ -1,0 +1,109 @@
+import { posix } from "node:path";
+import {
+  docsRoute,
+  formatCompactTextRoute,
+  formatRoute,
+  repositoryUrl,
+  siteOrigin,
+} from "./shared";
+
+export const formatSpecFiles: Record<string, string> = {
+  "README.md":
+    "The Level 1 document contract for source, diagnostics, canvas, clocks and scene order.",
+  "graphics.md":
+    "Drawable geometry, paint stacks, strokes, gradients, images and coverage.",
+  "boxed-geometry.md":
+    "Sizing, registration and offsets for rectangles, circles and ellipses.",
+  "filters.md": "Ordered source filters, backdrop blur and rectangle shadows.",
+  "animation.md":
+    "Property ownership, key addresses, interpolation and fill behavior.",
+  "sequences.md": "Placement timing, nested scene clocks and audio mixing.",
+  "attached-drawables.md":
+    "Attach artwork to a shape’s bounds, contour or authored vertices.",
+  "spatial.md": "Local coordinates, cameras, group isolation and compositing.",
+  "fonts.md":
+    "Resolve font families, weights, coverage fallback and font inputs.",
+  "text.md":
+    "Editable copy, styled spans, line layout and held replacement keys.",
+  "contour-trim.md":
+    "Reveal a stroke over an interval of the original contour’s length.",
+  "type-model.md":
+    "Structural declarations for XML elements, properties, inheritance and child slots.",
+  "perspective-camera-optics.md":
+    "Ratified optical behavior for perspective cameras, including focus and defocus.",
+};
+
+export const formatResourceFiles: Record<
+  string,
+  { slug: string; title: string; description: string }
+> = {
+  "CHANGELOG.md": {
+    slug: "changelog",
+    title: "Changelog",
+    description: "Contract and tooling changes during the Level 1 rehearsal.",
+  },
+  "AGENT_READINESS.md": {
+    slug: "implementation-support",
+    title: "Implementation support",
+    description:
+      "Evidence for authoring, rendering and editing .nothing scenes.",
+  },
+};
+
+export function formatPagePath(repoPath: string) {
+  if (repoPath === "content/docs/index.mdx") return docsRoute;
+  if (repoPath === "content/docs/format/index.mdx") return formatRoute;
+  if (repoPath === "ncf/llms.txt") return formatCompactTextRoute;
+
+  const chapter = repoPath.replace(/^ncf\/spec\//, "");
+  if (
+    Object.hasOwn(formatSpecFiles, chapter) &&
+    repoPath.startsWith("ncf/spec/")
+  ) {
+    return `${formatRoute}/spec${chapter === "README.md" ? "" : `/${chapter.slice(0, -3)}`}`;
+  }
+
+  const article = /^ncf\/docs\/(guides|reference)\/(.+)\.mdx?$/.exec(repoPath);
+  if (article) {
+    const [, section, slug] = article;
+    if (/\.(?:plan|tmp)$/.test(slug)) return;
+    return `${formatRoute}/${section}${slug === "index" ? "" : `/${slug}`}`;
+  }
+
+  const resource = formatResourceFiles[repoPath.replace(/^ncf\//, "")];
+  if (resource && repoPath.startsWith("ncf/"))
+    return `${formatRoute}/${resource.slug}`;
+}
+
+export function resolveFormatLink(url: string, repoPath: string) {
+  if (/^(?:[a-z][a-z\d+.-]*:|\/\/)/i.test(url)) return url;
+  if (url.startsWith("/")) return new URL(url, siteOrigin).href;
+
+  const [, path, suffix = ""] = /^([^?#]*)([?#].*)?$/.exec(url) ?? [];
+  if (!path) return `${siteOrigin}${formatPagePath(repoPath)}${suffix}`;
+
+  const target = posix.join(posix.dirname(repoPath), path);
+  const page = formatPagePath(target);
+  if (page) return `${siteOrigin}${page}${suffix}`;
+
+  const mediaRoot = "ncf/docs/media/";
+  if (target.startsWith(mediaRoot)) {
+    return new URL(
+      `/format/${target.slice(mediaRoot.length)}${suffix}`,
+      siteOrigin
+    ).href;
+  }
+
+  return formatRepositoryUrl(target) + suffix;
+}
+
+export function formatRepositoryUrl(path: string) {
+  // The root fixtures/fonts entry is a symlink to the shared fixtures repository.
+  if (path.startsWith("fixtures/fonts/")) {
+    return new URL(
+      path.replace(/^fixtures\//, ""),
+      "https://github.com/gridaco/fixtures/blob/main/"
+    ).href;
+  }
+  return repositoryUrl(path, path.endsWith("/") ? "tree" : "blob");
+}

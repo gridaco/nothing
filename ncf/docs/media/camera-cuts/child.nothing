@@ -1,0 +1,7 @@
+<scene width="16" height="16" background="#213040FF" camera="close">
+  <camera id="close" center-x="5" center-y="6" zoom="2"/>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="5" offset-y="6" width="2" height="2"/>
+    <fill><paint><solid color="#E93434FF"/></paint></fill>
+  </shape>
+</scene>

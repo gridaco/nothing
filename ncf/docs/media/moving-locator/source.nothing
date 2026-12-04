@@ -1,0 +1,27 @@
+<!-- The road from the draft's stroke-trim chapter, with an arrowhead riding the end of the stripe.
+     `along` uses the measure the trim uses, so the same two keys drive both. -->
+<scene frame-rate="24" width="128" height="96" background="#101216FF">
+  <shape translate-x="16" translate-y="16">
+    <polyline points="0,0 60,0 60,40"/>
+    <stroke stroke-width="12">
+      <paint><solid color="#2C313CFF"/></paint>
+    </stroke>
+    <stroke stroke-width="6">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="24" value="1"/>
+        </animate>
+      </trim>
+      <paint><solid color="#F4F4F5FF"/></paint>
+    </stroke>
+    <shape along="0" orient="auto">
+      <polygon points="-2,-6 8,0 -2,6"/>
+      <fill><paint><solid color="#FFC23DFF"/></paint></fill>
+      <animate attributeName="along" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="24" value="1"/>
+      </animate>
+    </shape>
+  </shape>
+</scene>

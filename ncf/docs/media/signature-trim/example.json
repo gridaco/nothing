@@ -1,0 +1,38 @@
+{
+  "id": "signature-trim",
+  "source": "ncf/conformance/signature-write-on.nothing",
+  "sourceSha256": "a3c32f55d0d4e6d159cd2669065109c99acdc13cf3ae6c30f368e0f0f1ed00ea",
+  "resourceSha256": {},
+  "renderer": "ncf-preview",
+  "viewport": {
+    "width": 260,
+    "height": 160
+  },
+  "xml": "  <shape>\n    <path d=\"M24 91 C59 87 105 60 107 33 C109 14 86 21 74 52 C61 86 65 115 40 119 C23 122 27 102 48 101 C68 99 78 117 98 106 C109 100 117 89 120 81 C123 70 109 72 103 86 C95 104 104 112 115 103 C125 96 131 81 125 78 C120 76 118 87 130 89 C137 90 148 83 153 76 C148 85 134 109 147 109 C160 109 176 85 184 74 C178 84 163 110 176 109 C190 109 203 92 223 85 M40 140 C85 127 159 121 202 124 C217 125 232 122 243 117\"/>\n    <stroke stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n      <trim start=\"0\" end=\"0\">\n        <animate attributeName=\"end\" fill=\"freeze\">\n          <key frame=\"0\" value=\"0\" ease=\"linear\"/>\n          <key frame=\"96\" value=\"1\"/>\n        </animate>\n      </trim>\n      <paint><solid color=\"#173F5BFF\"/></paint>\n    </stroke>\n  </shape>",
+  "frames": [
+    {
+      "frame": 24,
+      "label": "Frame 24 · Opening loop",
+      "description": "Dark blue ink forms the opening loop. The later letter strokes and the underline are still blank.",
+      "src": "/format/signature-trim/24.webp"
+    },
+    {
+      "frame": 72,
+      "label": "Frame 72 · Final letter",
+      "description": "The stroke reaches the final letter and the underline is still absent. The pen lift adds zero length.",
+      "src": "/format/signature-trim/72.webp"
+    },
+    {
+      "frame": 84,
+      "label": "Frame 84 · Underline in progress",
+      "description": "The lettering is complete. A separate ink stroke grows from left to right beneath it.",
+      "src": "/format/signature-trim/84.webp"
+    },
+    {
+      "frame": 96,
+      "label": "Frame 96 · Complete signature",
+      "description": "The blue underline reaches its rounded final cap beneath the completed lettering.",
+      "src": "/format/signature-trim/96.webp"
+    }
+  ]
+}

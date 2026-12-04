@@ -1,6 +1,13 @@
 # .nothing
 
-**[Read the Level 1 specification](spec/README.md)** for the first review draft, or start with the [compact authoring guide](llms.txt).
+**[Read The .nothing scene format](https://nothing.graphics/docs/format)** for
+the authoring guides, XML reference, and normative chapters. In this checkout,
+start with the [compact authoring guide](llms.txt) or the
+[Level 1 specification](spec/README.md).
+
+Version 0.9.0 is the ratified internal rehearsal. Level 1 names the contract
+that began as the first review draft. The changelog tracks its contract and
+tooling changes under Unreleased. The XML has no version field. [Changelog](CHANGELOG.md)
 
 To see an authored frame, run the [Rust SVG preview CLI](tools/ncf-preview/README.md).
 It samples a scene at an explicit time and emits a standalone SVG. The
@@ -16,7 +23,7 @@ scene and apply the same shader to any primitive.
 Level 1 represents visual instructions with styles and component instances
 already flattened into editable elements. Agents can patch those elements
 directly in text, and designers can reach the same properties through a
-visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides this review draft.
+visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides Level 1.
 
 One stroke can reveal all contours of a path in drawing order. [Compound trim](spec/contour-trim.md#paths-with-several-subpaths)
 
@@ -122,17 +129,20 @@ is deferred. The earlier `.n0.xml` dialect has its own tools and fixtures.
 
 ## Layout
 
-| Directory                               | Contents                                             |
-| --------------------------------------- | ---------------------------------------------------- |
-| [`spec/`](spec/README.md)               | Format specifications and draft contracts            |
-| [`docs/`](docs/README.md)               | Design rationale and supporting documentation        |
-| [`rfcs/`](rfcs/README.md)               | Idea-stage proposals for discussion                  |
-| [`conformance/`](conformance/README.md) | Tests of observable format behavior                  |
-| [`fixtures/`](fixtures/README.md)       | Shared inputs and expected outputs used by the tests |
-| [`examples/`](examples/README.md)       | Sample documents for readers and authors             |
+| Location | What contributors maintain there |
+| --- | --- |
+| [Format specification](spec/README.md) | Normative Level 1 behavior lives in the chapters. The [structural model](spec/scene.webidl) describes XML ownership, types, defaults, and keyability. The [vocabulary inventory](spec/vocabulary.tsv) records permitted spellings by owner. |
+| [Format documentation](docs/README.md) | Author guides, supporting rationale, and migration notes are authored. The XML reference and keyword table are generated from format-owned inputs. |
+| [Format RFCs](rfcs/README.md) and [repository working groups](../docs/wg/index.md) | Format proposals and their decision history live in `ncf/rfcs/`. Repository-wide research and working-group records live in `docs/wg/`. Accepted format behavior belongs in the specification. |
+| [Conformance](conformance/README.md) and [format fixtures](fixtures/README.md) | Case-specific scenes and independently prescribed observations stay with their cases. Reusable format test inputs stay in `ncf/fixtures/`. Shared fonts come from the pinned [repository fixtures](../fixtures/), with the synthetic arithmetic font beside its conformance case. |
+| [Format examples](examples/README.md) and [N4 examples](../n4/examples/) | `ncf/examples/` owns canonical format authoring specimens. A documentation example may also originate in conformance. N4 owns product and engine examples under `n4/examples/`. |
+| [Format tools](tools/) | `ncf/tools/` owns the reference generator, vocabulary tooling, and standalone Rust SVG preview. |
+| [Checked documentation media](docs/media/) | The generated bundle holds manifests, sampled lossless WebPs, and downloadable source copies. The format CI verifies the bundle against authored scenes and independent expectations. |
+| [Website publishing](../www/README.md) | `www/` adapts format-owned content for the public manual, search, and text exports. Development and builds stage checked media at `/format/`. |
+| [Changelog](CHANGELOG.md) and [source migrations](migrations/README.md) | The changelog records format and tooling decisions. `ncf/migrations/` owns dated source rewrites for scenes authored under earlier contracts. [Release status](RELEASING.md) |
 
 ## Start here
 
 - Contributor workflow and repository instructions. [CONTRIBUTING.md](CONTRIBUTING.md) · [AGENTS.md](AGENTS.md)
-- Compact authoring guide, deferred expanded reference, and readiness evidence. [llms.txt](llms.txt) · [llms-full.txt](llms-full.txt) · [AGENT_READINESS.md](AGENT_READINESS.md)
-- Issue tracking, change history, and release procedures. [ISSUES.md](ISSUES.md) · [CHANGELOG.md](CHANGELOG.md) · [RELEASING.md](RELEASING.md)
+- Compact authoring guide, full-text manual, and implementation evidence. [llms.txt](llms.txt) · [llms-full.txt](llms-full.txt) · [Implementation support](AGENT_READINESS.md)
+- Issue tracking, change history, and release status. [ISSUES.md](ISSUES.md) · [CHANGELOG.md](CHANGELOG.md) · [RELEASING.md](RELEASING.md)

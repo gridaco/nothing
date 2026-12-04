@@ -1,0 +1,16 @@
+<scene width="64" height="32" frame-rate="24" background="#000000FF">
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="20" width="4" height="32"/>
+    <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+  </shape>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="10" offset-y="6" width="40" height="18" corner-radius="3"/>
+    <backdrop-filter><blur sigma="3"/></backdrop-filter>
+    <fill><paint><solid color="#3080C030"/></paint></fill>
+    <filter><drop-shadow dx="4" dy="2" sigma="0" color="#FF0000FF"/></filter>
+  </shape>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="28" width="2" height="32"/>
+    <fill><paint><solid color="#FFFF00FF"/></paint></fill>
+  </shape>
+</scene>

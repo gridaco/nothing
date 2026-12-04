@@ -3,15 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "next build",
-    "dev": "next dev",
+    "build": "node scripts/prepare-format.mjs && next build",
+    "dev": "node scripts/prepare-format.mjs && next dev",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "lint": "oxlint --deny-warnings",
     "lint:fix": "oxlint --fix",
     "postinstall": "fumadocs-mdx",
+    "smoke:format": "node scripts/smoke-format.mjs",
     "start": "next start",
-    "types:check": "fumadocs-mdx && next typegen && tsc --noEmit"
+    "test:format": "node --test scripts/format.test.mjs",
+    "types:check": "next typegen && fumadocs-mdx && tsc --noEmit"
   },
   "dependencies": {
     "cnfast": "^0.0.8",

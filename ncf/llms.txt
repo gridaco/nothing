@@ -1,6 +1,8 @@
 # Authoring .nothing Level 1
 
-> Level 1 review draft of the n0 scene format. Use this guide to write a scene, predict what it does at a particular time, or patch a property in an existing file. The canonical specimen uses this vocabulary. [Boxed geometry](spec/boxed-geometry.md)
+> Version 0.9.0 is the ratified internal rehearsal of the .nothing scene format. Use this guide to write a scene, predict what it does at a particular time, or patch an owned property. The XML has no version field.
+
+[Make a complete scene](docs/guides/first-scene.md) · [Look up an element](docs/reference/elements.md) · [Look up an attribute](docs/reference/attributes.md) · [Download the full manual](https://nothing.graphics/docs/format/llms-full.txt)
 
 ## Start with the owner
 
@@ -139,7 +141,7 @@ Choose the source around the intended edit. For a backdrop that moves or swaps a
 
 Resolve a reference from its declaring file. A movie starts at its native display size. A referenced scene uses its declared canvas, or the enclosing viewport if it omits dimensions. Inline children and referenced content use source time. The placement's own tracks and mask use parent time. Inline content inherits the scene rate. A referenced timed scene declares its own rate. Preserve the exact mapped instant when it falls between that scene's frames. Picture and sound share this mapping. For aligned sample grids and matching channel layouts, sum overlapping audio per channel at each output sample. Key `gain` on the sequence for an audio fade. It is a nonnegative linear multiplier with a base of 1. A compound clip applies its gain once to the mix of its children.
 
-## Draft scope
+## Scope
 
 For the first SVG interchange case, give both scenes the same fixed viewport. Write `anchor-u="0" anchor-v="0"` and map the SVG rectangle's `x` and `y` to NCF `offset-x` and `offset-y` on the rectangle and keep its `width` and `height`. An opaque SVG `#RRGGBB` color acquires the alpha byte `FF` in NCF. [Rectangle exchange pair](conformance/rectangle.md)
 
@@ -147,11 +149,11 @@ Plain groups pass through. Set blend-mode="normal" on a group to isolate its chi
 
 To study these owners together, edit one panel and a caption in the [moving card](examples/composition-card.nothing) and compare [expected samples](conformance/composition-card.md). An editor can produce timing from a transcript or generate keys from a preset. The scene stores the resulting copy, sources, properties and keys. Automatic fit constraints, selectors over generated lines, arbitrary geometry branches, and host shaders remain open.
 
-## Working references
+## References
 
 Preview a timed scene from the repo root with `cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- path/to/scene.nothing --frame 24 -o ncf/target/preview.svg`. Use `--time 1/3s` for an exact time. [Supported preview operations](tools/ncf-preview/README.md)
 
-The specification defines authoring behavior. The expanded single-file reference is deferred. [Canonical specimen](examples/canonical-draft.nothing) · [llms-full.txt](llms-full.txt)
+The specification defines authoring behavior. Implementation support records which operations the standalone preview and N4 exercise. [Canonical specimen](examples/canonical-draft.nothing) · [Implementation support](AGENT_READINESS.md)
 
 - [Format layout](README.md)
 - [Design doctrine (review draft)](DOCTRINE.md)
@@ -163,5 +165,5 @@ The specification defines authoring behavior. The expanded single-file reference
 - [Supporting documentation](docs/README.md)
 - [Conformance](conformance/README.md)
 - [Examples](examples/README.md)
-- [Agent readiness](AGENT_READINESS.md)
+- [Changelog](CHANGELOG.md)
 - [Contributing](CONTRIBUTING.md)

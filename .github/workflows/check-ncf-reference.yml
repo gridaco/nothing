@@ -1,0 +1,49 @@
+name: Check NCF reference
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ncf/spec/**"
+      - "ncf/rfcs/spatial-cameras.md"
+      - "ncf/rfcs/spatial-camera-focus.md"
+      - "ncf/tools/reference/**"
+      - "ncf/docs/guides/**/*.md"
+      - "ncf/docs/media/**/*.webp"
+      - "ncf/docs/reference/**"
+      - "ncf/docs/vocabulary.md"
+      - "ncf/conformance/**"
+      - "ncf/examples/**"
+      - ".github/workflows/check-ncf-reference.yml"
+  pull_request:
+    paths:
+      - "ncf/spec/**"
+      - "ncf/rfcs/spatial-cameras.md"
+      - "ncf/rfcs/spatial-camera-focus.md"
+      - "ncf/tools/reference/**"
+      - "ncf/docs/guides/**/*.md"
+      - "ncf/docs/media/**/*.webp"
+      - "ncf/docs/reference/**"
+      - "ncf/docs/vocabulary.md"
+      - "ncf/conformance/**"
+      - "ncf/examples/**"
+      - ".github/workflows/check-ncf-reference.yml"
+
+defaults:
+  run:
+    working-directory: ncf/tools/reference
+
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: ncf/tools/reference/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm test

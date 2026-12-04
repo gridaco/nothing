@@ -17,9 +17,25 @@ Production checks:
 pnpm fmt:check
 pnpm types:check
 pnpm lint
+pnpm test:format
 pnpm build
 ```
 
-Vercel builds from `www/` and reads the shared working-group documents from
-`docs/wg/`. The deployment install command uses the pnpm version declared in
-this project's package manifest. [Deployment configuration](./vercel.json)
+After the production build, start `pnpm start --hostname 127.0.0.1 --port 3419`
+in one terminal and run `pnpm smoke:format` in another. The check crawls the
+manual, verifies canonical and Markdown delivery, exercises exact-name
+search and checks the source and image bytes for published visual examples.
+
+The [scene format manual](https://nothing.graphics/docs/format) has a
+[compact authoring guide](https://nothing.graphics/docs/format/llms.txt)
+and a [complete scene format text export](https://nothing.graphics/docs/format/llms-full.txt).
+The [site-wide text index](https://nothing.graphics/llms.txt) links to both.
+
+Vercel builds from `www/` and reads working-group documents from `docs/wg/`,
+selected contracts from `ncf/spec/`, guides from `ncf/docs/guides/` and
+generated articles from `ncf/docs/reference/`. The compact guide, changelog and
+implementation evidence come from `ncf/`. Development and production builds
+copy checked scene sources and frame samples from `ncf/docs/media/` into the
+generated `www/public/format/` directory for delivery at `/format/`. Restart
+the dev server after regenerating the media. The deployment install command
+uses the pnpm version declared in this project's package manifest. [Deployment configuration](./vercel.json)

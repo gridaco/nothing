@@ -1,0 +1,28 @@
+<scene width="100" height="80" frame-rate="24" background="#101820FF" camera="wide">
+  <camera id="wide"/>
+  <camera id="tracking" center-x="30" center-y="20" zoom="2">
+    <animate attributeName="center-x" fill="freeze">
+      <key frame="0" value="30" ease="linear"/>
+      <key frame="24" value="40"/>
+    </animate>
+  </camera>
+  <camera id="rolled" roll="90"/>
+  <camera id="beyond" center-x="110"/>
+  <animate attributeName="camera" fill="freeze">
+    <key frame="0" value="wide" ease="hold"/>
+    <key frame="12" value="tracking" ease="hold"/>
+    <key frame="24" value="rolled" ease="hold"/>
+    <key frame="36" value="wide" ease="hold"/>
+    <key frame="48" value="beyond"/>
+  </animate>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="30" offset-y="20" width="4" height="4"/>
+    <fill><paint><solid color="#E93434FF"/></paint></fill>
+  </shape>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="108" offset-y="38" width="4" height="4"/>
+    <fill><paint><solid color="#45CF80FF"/></paint></fill>
+  </shape>
+  <sequence href="child.nothing" begin="0f" dur="49f" source-start="0s"
+            translate-x="70" translate-y="12"/>
+</scene>
