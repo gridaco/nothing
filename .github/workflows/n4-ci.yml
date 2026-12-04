@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "n4/**"
+      - "timeline/conformance/**"
       - "libs/cycles-rs/**"
       - "bin/check-fixtures"
       - "fixtures/fonts"
@@ -28,6 +29,7 @@ on:
   pull_request:
     paths:
       - "n4/**"
+      - "timeline/conformance/**"
       - "libs/cycles-rs/**"
       - "bin/check-fixtures"
       - "fixtures/fonts"

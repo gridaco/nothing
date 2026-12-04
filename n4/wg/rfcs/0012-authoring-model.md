@@ -20,7 +20,7 @@ Six findings block property editing and are marked **first**.
 | | The same types are the file vocabulary, the render input and the cache key. | [Project model](../../engine/src/project.rs) |
 | | Time has several units and clocks. Rows and keys count frames, a sound detail counts samples at the engine's fixed 48 kHz, and a `<video>` reads another clock than its siblings. | [Sound clip](../../engine/src/export.rs) |
 | | The artwork XML borrows SVG names with other meanings. | XML vocabulary (`b95c2ded:n4/format/spec/sequence-xml.md`) |
-| | No file carries a version. | [Format](../../format/spec/project-format.md) |
+| | No file carries a version. | [Current timeline version policy](../../../timeline/spec/README.md#timeline-format-version) |
 | | Every edit rereads and reparses the whole film. This is not measured on a long film. | [Editor session](../../engine/src/editor/mod.rs) |
 | | Colour is 8-bit sRGB bytes at every level, and text colour has no alpha. | [Layer model](../../engine/src/graphics.rs) |
 
@@ -274,7 +274,7 @@ Ids are not required, so a film written by hand stays short. This is [question 4
 
 - **One vocabulary.** The names in the XML are the names in the model, the inspector and the wire. The JSON layer vocabulary is retired.
 - **The reader keeps positions.** XML is read straight into the authored tree with the byte range of every element and attribute, so an edit rewrites one value and leaves the rest of the file as written.
-- **Media is placed directly.** A row names a movie or a sound file. The one-line JSON details for footage and sound go away, and a source's starting point is the row's in-point, in frames. Built in E2: a row names the file with its extension, in double quotes where its path has a space. The details still open until a sound's level has a home on the row. [Format](../../format/spec/project-format.md#media-in-a-row)
+- **Media is placed directly.** A row names a movie or a sound file. The one-line JSON details for footage and sound go away, and a source's starting point is the row's in-point, in frames. Built in E2: a row names the file with its extension, in double quotes where its path has a space. The details still open until a sound's level has a home on the row. [Format](../../../timeline/spec/README.md#media-in-a-row)
 - **Frames are the unit of time in every file**, at the rate in the header. Samples leave the format. A film has one rate, and changing it is a tool's job.
 - **One clock rule.** Every layer reads the clock of its parent, a `<video>` included.
 - **Every file states a version:** `composition 1 fps 24/1 size 960x540`, and `<sequence version="1">`.

@@ -2,10 +2,149 @@ use anyhow::Result;
 use n4_engine::{
     AuthoringDocument, Engine, FontReport, FrameRate, Project, export::sample_boundary,
 };
+use n4_format::ncf::{frame_time, rate_parts, seconds};
 use serde_json::json;
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 const HEADER: &str = "composition fps 30000/1001 size 64x36\n";
+
+fn conformance_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../timeline/conformance")
+}
+
+fn conformance_index(case: &str) -> PathBuf {
+    conformance_root().join(case).join("composition.timeline")
+}
+
+#[test]
+fn timeline_conformance_reads_signed_and_unversioned_indexes() -> Result<()> {
+    for case in ["signature", "legacy-unversioned"] {
+        let document = AuthoringDocument::load(&conformance_index(case), None)?;
+        let inspection = document.inspection()?;
+        assert_eq!(inspection.fps, FrameRate(24, 1), "{case}");
+        assert_eq!(document.project.size, [64, 36], "{case}");
+        assert_eq!(inspection.duration, 24, "{case}");
+        assert_eq!(inspection.placements.len(), 1, "{case}");
+        let placement = &inspection.placements[0];
+        assert_eq!(placement.track, "V1", "{case}");
+        assert_eq!(placement.project, [0, 24], "{case}");
+        assert_eq!(placement.inpoint, 0, "{case}");
+        assert_eq!(
+            placement.definition.as_deref(),
+            Some("../card.nothing"),
+            "{case}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn timeline_conformance_rejects_unknown_format_versions() -> Result<()> {
+    let entry = conformance_index("unsupported-signature");
+    let error = AuthoringDocument::load(&entry, None)
+        .err()
+        .expect("unknown version must fail");
+    assert!(
+        format!("{error:#}").contains("line 1: unknown timeline format version \"2.0\""),
+        "{error:#}"
+    );
+    Ok(())
+}
+
+#[test]
+fn timeline_conformance_reads_quoted_hashes_and_comments() -> Result<()> {
+    let document = AuthoringDocument::load(&conformance_index("quoted-hash"), None)?;
+    let inspection = document.inspection()?;
+    assert_eq!(inspection.placements.len(), 1);
+    assert_eq!(
+        inspection.placements[0].definition.as_deref(),
+        Some("take #2.nothing")
+    );
+    assert_eq!(inspection.marker_occurrences.len(), 1);
+    assert_eq!(
+        inspection.marker_occurrences[0].label.as_deref(),
+        Some("Take #2")
+    );
+    Ok(())
+}
+
+#[test]
+fn timeline_conformance_resolves_nested_inpoints() -> Result<()> {
+    let document = AuthoringDocument::load(&conformance_index("nested-in-point"), None)?;
+    let inspection = document.inspection()?;
+    assert_eq!(inspection.duration, 16);
+    assert_eq!(inspection.placements.len(), 1);
+    let parent = &inspection.placements[0];
+    assert_eq!((parent.project, parent.inpoint), ([10, 16], 4));
+    assert_eq!(parent.children.len(), 1);
+    let leaf = &parent.children[0];
+    assert_eq!(
+        (leaf.local, leaf.project, leaf.inpoint),
+        ([2, 12], [10, 16], 8)
+    );
+
+    let scene = document.ncf_source("../card.nothing").expect("card source");
+    let authored_rate = scene.frame_rate()?.expect("card frame rate");
+    let (numerator, denominator) = rate_parts(&authored_rate)?;
+    assert_eq!((numerator, denominator), (30, 1));
+    assert_eq!(document.project.shots.len(), 2);
+    assert_eq!(document.project.shots[0].duration, 10);
+    let shot = &document.project.shots[1];
+    assert_eq!(shot.duration, 6);
+    let FrameRate(n, d) = document.project.fps;
+    assert_eq!(frame_time(shot.inpoint, n, d), seconds("1/3s")?);
+    assert_eq!(
+        frame_time(shot.inpoint, n, d),
+        frame_time(10, numerator, denominator)
+    );
+    assert_eq!(
+        frame_time(shot.inpoint + shot.duration - 1, n, d),
+        seconds("13/24s")?
+    );
+    Ok(())
+}
+
+#[test]
+fn nested_indexes_check_their_own_signature() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().join("film");
+    let child = root.join("reprise");
+    fs::create_dir_all(&child)?;
+    fs::copy(
+        conformance_index("nested-in-point"),
+        root.join("composition.timeline"),
+    )?;
+    fs::copy(
+        conformance_root().join("card.nothing"),
+        temp.path().join("card.nothing"),
+    )?;
+    let child_index = child.join("composition.timeline");
+    let original = fs::read_to_string(conformance_index("nested-in-point/reprise"))?;
+    let (_, unsigned) = original.split_once('\n').expect("signed nested fixture");
+    fs::write(&child_index, unsigned)?;
+    assert_eq!(
+        AuthoringDocument::load(&root, None)?.inspection()?.duration,
+        16
+    );
+
+    fs::write(&child_index, format!("#timeline 2.0\n{unsigned}"))?;
+    let error = AuthoringDocument::load(&root, None)
+        .err()
+        .expect("unknown nested version must fail");
+    let diagnostic = format!("{error:#}");
+    assert!(
+        diagnostic.contains("reprise/composition.timeline"),
+        "{diagnostic}"
+    );
+    assert!(
+        diagnostic.contains("line 1: unknown timeline format version \"2.0\""),
+        "{diagnostic}"
+    );
+    Ok(())
+}
 
 fn index(dir: &Path, header: &str, rows: &str) -> Result<()> {
     fs::create_dir_all(dir)?;

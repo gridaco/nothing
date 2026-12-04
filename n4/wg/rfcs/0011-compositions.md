@@ -1,8 +1,8 @@
 # RFC 0011 — One kind of composition, placed by reference
 
-The examples and migration record below use the original `composition.n4` spelling. The current filename and conversion instructions are in the [composition index specification](../../format/spec/project-format.md).
+The examples and migration record below use the original `composition.n4` spelling. The current filename and version migration rules are in the [composition index specification](../../../timeline/spec/README.md).
 
-**Status** — Accepted November 30, 2026 with the recommended defaults below, and implemented. All six steps of the [migration](#migration) are done. The engine, the editor, the tools, the examples and the tests use composition folders, and the reader no longer opens the older layout. [Format](../../format/spec/project-format.md)
+**Status** — Accepted November 30, 2026 with the recommended defaults below, and implemented. All six steps of the [migration](#migration) are done. The engine, the editor, the tools, the examples and the tests use composition folders, and the reader no longer opens the older layout. [Format](../../../timeline/spec/README.md)
 
 A film is a directory an agent and a person both edit as text. This proposal makes every level of that directory follow one pattern. A **composition** is a folder with an index file. The index places artwork, media and other compositions on a clock of its own. The film is the composition you open. A composition placed inside another is the same kind of thing, read by the same rules.
 
@@ -14,7 +14,7 @@ N4 has three things that hold time, each with its own rules.
 | --- | --- | --- | --- | --- |
 | The master | `project.proj` | Yes | No, it is the root | No |
 | A nested sequence | Indented rows under a V1 row | No, its rows must fill the parent | No, its name must be unique | No, the reader rejects an in-point |
-| A detail | `sequences/<id>.xml` or `.json` | No | Yes | Yes, since the [in-point](../../format/spec/project-format.md) |
+| A detail | `sequences/<id>.xml` or `.json` | No | Yes | Yes, since the [in-point](../../../timeline/spec/README.md#in-point) |
 
 The middle row is the weak one. In Signal Atlas the `analysis` shot is an edit inside the edit. A creator cannot place it a second time, show its last two seconds, or hand it to an agent as a unit. An editor that reorders shots has to carry its indented block of text. Each of those is ordinary work on a clip in every tool surveyed below.
 
@@ -104,7 +104,7 @@ composition fps 24/1 size 960x540
 
 `analysis` is now placed like any shot. `[64,100) V1 analysis in 28` shows its last 36 frames. A second row can place it again.
 
-The example is what the converter wrote, so one thing could still be tidied by hand. `sounding.xml` could move into `analysis/`, with its asset paths rewritten as `../assets/…`. Its two sound rows have since been tidied: each names `assets/pings.wav`, and the second reads it from frame 128. [Media in a row](../../format/spec/project-format.md#media-in-a-row)
+The example is what the converter wrote, so one thing could still be tidied by hand. `sounding.xml` could move into `analysis/`, with its asset paths rewritten as `../assets/…`. Its two sound rows have since been tidied: each names `assets/pings.wav`, and the second reads it from frame 128. [Media in a row](../../../timeline/spec/README.md#media-in-a-row)
 
 ## Rules for a text an agent edits
 

@@ -10,6 +10,7 @@ import {
   formatSpecFiles,
   publishedPagePath,
   resolvePublishedLink,
+  timelineSpecPath,
 } from "./lib/format-links";
 
 const publishedMarkdown = [
@@ -66,6 +67,24 @@ export const formatSpec = defineDocs({
     postprocess: {
       includeProcessedMarkdown: true,
     },
+  },
+  meta: { schema: metaSchema },
+});
+
+export const timelineSpec = defineDocs({
+  dir: "../timeline/spec",
+  docs: {
+    files: ["README.md"],
+    schema: ({ source }) =>
+      pageSchema.extend({
+        title: pageSchema.shape.title.default(
+          /^# (.+)$/m.exec(source)?.[1] ?? ".timeline format"
+        ),
+        description: pageSchema.shape.description.default(
+          "The composition index format for placements, tracks, and editorial time."
+        ),
+      }),
+    postprocess: { includeProcessedMarkdown: true },
   },
   meta: { schema: metaSchema },
 });
@@ -145,6 +164,9 @@ function remarkPublishedLinks() {
     const path = file.path.replaceAll("\\", "/");
     const repoPath =
       /(?:^|\/)(ncf\/.+)$/.exec(path)?.[1] ??
+      (path.endsWith(`/${timelineSpecPath}`) || path === timelineSpecPath
+        ? timelineSpecPath
+        : undefined) ??
       /(?:^|\/)(content\/docs\/(?:format\/)?index\.mdx)$/.exec(path)?.[1] ??
       (/(?:^|\/)content\/docs\/n4\/index\.md$/.test(path)
         ? "n4/llms.txt"
@@ -180,6 +202,7 @@ function remarkPublishedLinks() {
     if (
       (repoPath.startsWith("ncf/spec/") ||
         repoPath.startsWith("ncf/docs/reference/") ||
+        repoPath === timelineSpecPath ||
         resourceRepoPaths.has(repoPath)) &&
       tree.children
     ) {

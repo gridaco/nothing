@@ -27,7 +27,7 @@ if (size !== '960x540') {
     if (basename(name) !== 'composition.timeline') continue;
     const index = join(project, name);
     const original = readFileSync(index, 'utf8');
-    assert.ok(original.startsWith('composition fps 24/1 size 960x540\n'));
+    assert.ok(original.startsWith('#timeline 0.9\ncomposition fps 24/1 size 960x540\n'));
     writeFileSync(index, original.replace('size 960x540', `size ${size}`));
   }
 }

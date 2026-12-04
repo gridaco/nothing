@@ -6,7 +6,10 @@ import {
   n4Route,
   repositoryUrl,
   siteOrigin,
+  timelineRoute,
 } from "./shared";
+
+export const timelineSpecPath = "timeline/spec/README.md";
 
 export const formatSpecFiles: Record<string, string> = {
   "README.md":
@@ -55,6 +58,7 @@ export function publishedPagePath(repoPath: string) {
   if (repoPath === "content/docs/index.mdx") return docsRoute;
   if (repoPath === "content/docs/format/index.mdx") return formatRoute;
   if (repoPath === "n4/llms.txt") return n4Route;
+  if (repoPath === timelineSpecPath) return timelineRoute;
   if (repoPath === "ncf/llms.txt") return formatCompactTextRoute;
 
   const chapter = repoPath.replace(/^ncf\/spec\//, "");

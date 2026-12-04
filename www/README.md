@@ -41,6 +41,9 @@ from [N4's text guide](../n4/llms.txt) and is available in
 production builds stage this guide before loading the docs collection. To
 refresh it during a running development session, run `node scripts/prepare-n4.mjs`.
 
+The site publishes the canonical [.timeline specification](../timeline/spec/README.md)
+at [/docs/timeline](https://nothing.graphics/docs/timeline).
+
 Edit the [repository-root text index](../llms.txt) to update the
 [published index](https://nothing.graphics/llms.txt). The website serves its
 bytes directly in development and prerenders them during production builds.

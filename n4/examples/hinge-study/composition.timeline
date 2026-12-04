@@ -1,3 +1,4 @@
+#timeline 0.9
 composition fps 24/1 size 1280x720
 marker place at 0f "Move in parent space"
 marker turn at 240f "Turn about the center"

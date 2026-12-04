@@ -4,7 +4,9 @@ Follow these contracts when changing the format, engine or a host.
 
 | Current contract | What it owns | Executable evidence |
 | --- | --- | --- |
-| [Composition index](../format/spec/project-format.md) and [NCF 2D scenes](../../ncf/spec/README.md) | Placement identity, clocks, artwork and asset references | [Format tests](../format/tests), [index tests](../engine/tests/index.rs), [SDK edits](../python/tests/test_authoring.py) |
+| [.timeline composition index](../../timeline/spec/README.md) | Placement identity, clocks, tracks, source references, and markers | [Format tests](../format/tests/index.rs), [index tests](../engine/tests/index.rs) |
+| [NCF 2D scenes](../../ncf/spec/README.md) | Artwork, scene time, and asset references | [NCF tests](../format/tests/ncf.rs), [SDK edits](../python/tests/test_authoring.py) |
+| [N4 project guide](../format/spec/project-format.md) | Project covers, font bindings, and media profiles | [Project initialization](../engine/tests/project_init.rs) |
 | [Perspective camera optics](../../ncf/spec/perspective-camera-optics.md) | Spatial trial for projected 2D planes, camera selection, clip depths and circular-aperture focus | [UI Assembly](../examples/ui-assembly/README.md), [focus fixture](../../ncf/conformance/cameras/perspective-focus.nothing), [optical measurements](../format/tests/perspective_optics.rs) |
 | [Primary raster image import](image-formats.md) | PNG, JPEG, WebP and GIF stills. Seekable WebP and GIF footage with alpha | [Media tests](../engine/src/media/tests.rs), [image renderer tests](../engine/src/render/image/tests.rs) |
 | [Editor session](editor-session.md) | Revision-scoped picking and selection, HUD, edit commands, history and writeback | [NCF command pipe](../engine/tests/ncf_cutover.rs), [geometry](../engine/src/editor/geometry.rs), [media placement](../engine/tests/ncf_timeline.rs) |

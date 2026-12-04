@@ -33,6 +33,11 @@
 !/ncf/docs/guides
 !/ncf/docs/reference
 !/ncf/docs/media
+!/timeline
+/timeline/*
+!/timeline/spec
+/timeline/spec/*
+!/timeline/spec/README.md
 /www/public/format
 /www/content/docs/n4/index.md
 /www/.format-staging-*

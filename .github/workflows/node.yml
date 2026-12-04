@@ -18,6 +18,7 @@ on:
       - "ncf/docs/guides/**"
       - "ncf/docs/reference/**"
       - "ncf/docs/media/**"
+      - "timeline/spec/README.md"
       - "www/**"
   pull_request:
     paths:
@@ -33,6 +34,7 @@ on:
       - "ncf/docs/guides/**"
       - "ncf/docs/reference/**"
       - "ncf/docs/media/**"
+      - "timeline/spec/README.md"
       - "www/**"
 
 concurrency:

@@ -4,6 +4,7 @@ export const docsRoute = "/docs";
 export const docsIndexTextRoute = `${docsRoute}/llms.txt`;
 export const n4Route = `${docsRoute}/n4`;
 export const n4TextRoute = `${n4Route}/llms.txt`;
+export const timelineRoute = `${docsRoute}/timeline`;
 export const formatRoute = `${docsRoute}/format`;
 export const formatCompactTextRoute = `${formatRoute}/llms.txt`;
 export const formatFullTextRoute = `${formatRoute}/llms-full.txt`;

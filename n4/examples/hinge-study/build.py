@@ -143,7 +143,7 @@ def chapter_page(number, entry):
 
 def outputs():
     pages = {}
-    timeline = ["composition fps 24/1 size 1280x720"]
+    timeline = ["#timeline 0.9", "composition fps 24/1 size 1280x720"]
     clips = []
     for i, entry in enumerate(CHAPTERS):
         key, title, _, _ = entry

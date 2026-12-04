@@ -3,7 +3,7 @@ use super::{AuthoringDocument, Drafts, INDEX, relative};
 use crate::inspect::{Layout, Placement};
 use anyhow::{Context, Result, ensure};
 use n4_format::index::{
-    Marker, composition_header, lines, placements, read_markers, take_track_directives,
+    Marker, lines, placements, read_header, read_markers, take_track_directives,
 };
 use std::{
     collections::{BTreeMap, HashMap},
@@ -24,8 +24,8 @@ impl MarkerDocument {
 }
 
 fn read_rows(source: &str) -> Result<Vec<usize>> {
-    let mut code = lines(source).peekable();
-    composition_header(code.next().context("the timeline has no header")?.code)?;
+    let (_, _, code) = read_header(source)?;
+    let mut code = code.peekable();
     take_track_directives(&mut code)?;
     Ok(placements(code)?
         .0
@@ -38,6 +38,10 @@ impl MarkerPatch {
     fn read(before: &[u8], after: &[u8]) -> Result<Self> {
         let before = std::str::from_utf8(before)?;
         let after = std::str::from_utf8(after)?;
+        ensure!(
+            before.split_inclusive('\n').next() == after.split_inclusive('\n').next(),
+            "a marker edit changed the first line of the timeline"
+        );
         let content = |source| {
             lines(source)
                 .filter(|line| !line.is_marker())

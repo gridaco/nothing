@@ -1,0 +1,4 @@
+#timeline 0.9
+composition fps 24/1 size 64x36
+marker review at 0f "Take #2" # marker comment
+[0,24) V1 "take #2.nothing" # placement comment

@@ -1,5 +1,5 @@
 //! Editorial annotations stored on timeline rulers and placements.
-use super::{IndexLine, composition_header, id, lines, placement, take_track_directives};
+use super::{IndexLine, id, lines, placement, read_header, take_track_directives};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 use std::{cmp::Ordering, collections::HashSet, fmt, ops::Range};
@@ -298,9 +298,9 @@ fn read<'a>(
     IndexLine<'a>,
     Option<IndexLine<'a>>,
 )> {
-    let mut code = lines(source).peekable();
-    let header = code.next().context("the index is empty")?;
-    let fps = composition_header(header.code)?.fps;
+    let (header, settings, code) = read_header(source)?;
+    let mut code = code.peekable();
+    let fps = settings.fps;
     let last_switch = take_track_directives(&mut code)?
         .last()
         .map(|(line, ..)| *line);

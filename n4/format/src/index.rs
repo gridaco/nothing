@@ -159,10 +159,27 @@ pub struct Header {
     pub size: [u32; 2],
 }
 
-/// The first line of a composition index: `composition fps 24/1 size 960x540`.
+const SIGNATURE: &str = "#timeline 0.9";
+
+/// Parse a standalone composition settings line. Use [read_header] for a complete index.
 pub fn composition_header(line: &str) -> Result<Header> {
+    composition_settings(line, true)
+}
+
+fn composition_settings(line: &str, allow_inline_version: bool) -> Result<Header> {
     let words: Vec<_> = line.split_ascii_whitespace().collect();
-    let ["composition", "fps", fps, "size", size] = words.as_slice() else {
+    let settings = match words.as_slice() {
+        ["composition", "version", version, settings @ ..] if allow_inline_version => {
+            ensure!(
+                *version == "1",
+                "unknown timeline format version {version:?}"
+            );
+            settings
+        }
+        ["composition", settings @ ..] => settings,
+        _ => bail!("expected a composition header"),
+    };
+    let ["fps", fps, "size", size] = settings else {
         bail!("expected 'composition fps <numerator>/<denominator> size <width>x<height>'");
     };
     let (numerator, denominator) = pair(fps, '/')?;
@@ -171,6 +188,36 @@ pub fn composition_header(line: &str) -> Result<Header> {
         fps: (numerator, denominator),
         size: [width, height],
     })
+}
+
+/// Validate the first-line signature, then read the composition settings and remaining lines.
+pub fn read_header(
+    source: &str,
+) -> Result<(IndexLine<'_>, Header, impl Iterator<Item = IndexLine<'_>>)> {
+    let first = source.split_inclusive('\n').next().unwrap_or_default();
+    let body = first
+        .strip_suffix("\r\n")
+        .or_else(|| first.strip_suffix('\n'));
+    let signed = first
+        .trim_start_matches([' ', '\t'])
+        .strip_prefix("#timeline")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_ascii_whitespace()));
+    if signed && body != Some(SIGNATURE) {
+        if let Some(version) = body.and_then(|line| line.strip_prefix("#timeline "))
+            && let Some((major, minor)) = version.split_once('.')
+            && [major, minor]
+                .iter()
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        {
+            bail!("line 1: unknown timeline format version {version:?}");
+        }
+        bail!("line 1: expected '{SIGNATURE}'");
+    }
+    let mut content = lines(source);
+    let line = content.next().context("the index is empty")?;
+    let settings = composition_settings(line.code, !signed)
+        .with_context(|| format!("line {}", line.number))?;
+    Ok((line, settings, content))
 }
 
 #[derive(Clone, Copy)]
@@ -248,10 +295,8 @@ pub fn set_track_enabled(bytes: &[u8], track: &str, enabled: bool) -> Result<Vec
         lane(track).is_some_and(Lane::is_free),
         "a switch names an overlay track such as V2 or a sound track such as A1, not {track}"
     );
-    let mut lines = lines(std::str::from_utf8(bytes)?).peekable();
-    let header_line = lines.next().context("the index is empty")?;
-    composition_header(header_line.code).with_context(|| format!("line {}", header_line.number))?;
-    let directives = take_track_directives(&mut lines)?;
+    let (header_line, _, lines) = read_header(std::str::from_utf8(bytes)?)?;
+    let directives = take_track_directives(&mut lines.peekable())?;
     let mut result = bytes.to_vec();
     match directives.iter().find(|(_, name, _)| *name == track) {
         Some((line, _, previous)) if *previous != enabled => {
@@ -400,9 +445,9 @@ pub fn placements<'a>(
     Ok((rows, length))
 }
 
-/// Spell the settings line of a new index without a line ending.
+/// Spell the signature and settings of a new index without a trailing line ending.
 pub fn write_header((numerator, denominator): (u32, u32), [width, height]: [u32; 2]) -> String {
-    format!("composition fps {numerator}/{denominator} size {width}x{height}")
+    format!("{SIGNATURE}\ncomposition fps {numerator}/{denominator} size {width}x{height}")
 }
 
 /// Spell a new placement without a line ending.

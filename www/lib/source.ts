@@ -4,6 +4,7 @@ import {
   formatReference,
   formatResources,
   formatSpec,
+  timelineSpec,
   workingGroup,
 } from "collections/server";
 import { loader } from "fumadocs-core/source";
@@ -11,7 +12,7 @@ import { toFumadocsSource } from "fumadocs-mdx/runtime/server";
 import { lucideIconsPlugin } from "fumadocs-core/source/lucide-icons";
 import { posix } from "node:path";
 import { getFormatExample, getFormatExampleMarkdown } from "./format-examples";
-import { formatResourceFiles } from "./format-links";
+import { formatResourceFiles, timelineSpecPath } from "./format-links";
 import {
   docsContentRoute,
   docsImageRoute,
@@ -36,6 +37,12 @@ resourcesSource.files = resourcesSource.files.map((file) => ({
   path: `format/${formatResourceFiles[file.path].slug}.md`,
 }));
 
+const timelineSource = timelineSpec.toFumadocsSource();
+timelineSource.files = timelineSource.files.map((file) => ({
+  ...file,
+  path: "timeline.md",
+}));
+
 // See https://fumadocs.dev/docs/headless/source-api for more info
 export const source = loader({
   baseUrl: docsRoute,
@@ -47,6 +54,7 @@ export const source = loader({
     formatReference: formatReference.toFumadocsSource({
       baseDir: "format/reference",
     }),
+    timelineSpec: timelineSource,
     workingGroup: workingGroup.toFumadocsSource({ baseDir: "wg" }),
   },
   plugins: [lucideIconsPlugin()],
@@ -74,6 +82,7 @@ export function getFormatPageExample(page: DocPage) {
 
 export function getPageGitHubPath(page: DocPage) {
   if (page.url === n4Route) return "n4/llms.txt";
+  if (page.type === "timelineSpec") return timelineSpecPath;
   if (page.type === "formatResources") {
     const resource = Object.entries(formatResourceFiles).find(
       ([, { slug }]) => slug === page.slugs.at(-1)
@@ -189,7 +198,7 @@ export async function getLLMText(page: DocPage) {
   return `# ${heading}
 
 [Canonical page](${siteOrigin}${page.url})${
-    isFormatPage(page) || page.url === n4Route
+    isFormatPage(page) || page.url === n4Route || page.type === "timelineSpec"
       ? ` · [Page source on GitHub](${repositoryUrl(getPageGitHubPath(page))})`
       : ""
   }

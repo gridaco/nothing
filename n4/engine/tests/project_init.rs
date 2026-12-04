@@ -50,6 +50,11 @@ fn cli_creates_and_validates_an_offline_starter() {
         .unwrap();
     assert!(output.status.success(), "{output:?}");
     assert_starter(&project);
+    assert!(
+        fs::read(project.join("composition.timeline"))
+            .unwrap()
+            .starts_with(b"#timeline 0.9\n")
+    );
 
     for path in [project.clone(), project.join("thumbnail.nothing")] {
         let output = Command::new(n4)

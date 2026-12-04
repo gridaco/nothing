@@ -3,9 +3,7 @@
 //! clock of its own, each by a path relative to the index. The film is the
 //! composition that was opened.
 use super::ncf_audio;
-use super::rows::{
-    Lane, composition_header, leaf_name, lines, read_ncf_source, take_track_directives,
-};
+use super::rows::{Lane, leaf_name, read_ncf_source, take_track_directives};
 use super::{
     AuthoringDocument, Background, CompositionFile, DetailFile, Drafts, FrameRate,
     GraphicsPlacement, Project, Shot, Title,
@@ -17,7 +15,7 @@ use crate::render::ncf::Scene as NcfScene;
 use anyhow::{Context, Result, bail, ensure};
 use n4_format::{
     fonts::FontBindings,
-    index::{Marker, is_ncf, read_markers},
+    index::{Marker, is_ncf, read_header, read_markers},
     ncf::NcfDocument,
 };
 use std::{
@@ -122,11 +120,8 @@ impl<'a> Reader<'a> {
         captured: bool,
     ) -> Result<(Self, usize)> {
         let root = normalize(directory);
-        let first = lines(std::str::from_utf8(draft)?)
-            .next()
-            .context("the index is empty")?;
-        let header =
-            composition_header(first.code).with_context(|| format!("line {}", first.number))?;
+        let (_, header, _) = read_header(std::str::from_utf8(draft)?)
+            .with_context(|| format!("read {}", root.join(INDEX).display()))?;
         let project = Project {
             fps: FrameRate(header.fps.0, header.fps.1),
             size: header.size,
@@ -196,10 +191,8 @@ impl<'a> Reader<'a> {
             }
         };
         let source = std::str::from_utf8(bytes)?;
-        let mut code = lines(source).peekable();
-        let first = code.next().context("the index is empty")?;
-        let settings =
-            composition_header(first.code).with_context(|| format!("line {}", first.number))?;
+        let (first, settings, code) = read_header(source)?;
+        let mut code = code.peekable();
         ensure!(
             FrameRate(settings.fps.0, settings.fps.1) == self.project.fps
                 && settings.size == self.project.size,

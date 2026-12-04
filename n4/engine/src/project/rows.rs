@@ -7,9 +7,7 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 
 use n4_format::index::{self, MarkerSite, MarkerSpan, MarkerTime, reference};
 pub use n4_format::index::{Lane, is_media, lane, leaf_name, set_track_enabled};
-pub(super) use n4_format::index::{
-    Placement, composition_header, lines, placement, take_track_directives,
-};
+pub(super) use n4_format::index::{Placement, placement, take_track_directives};
 
 /// A index with placement rows rewritten.
 pub struct MovedPlacement {
@@ -28,17 +26,14 @@ struct IndexRows<'a> {
     rows: Vec<(Placement<'a>, String)>,
     markers: Vec<MarkerSite>,
     marker_ends: HashMap<usize, usize>,
-    fps: (u32, u32),
+    header: index::Header,
 }
 
 impl<'a> IndexRows<'a> {
     fn read(bytes: &'a [u8]) -> Result<Self> {
         let source = std::str::from_utf8(bytes)?;
-        let mut code = lines(source).peekable();
-        let header_line = code.next().context("the index is empty")?;
-        let fps = composition_header(header_line.code)
-            .with_context(|| format!("line {}", header_line.number))?
-            .fps;
+        let (_, header, code) = index::read_header(source)?;
+        let mut code = code.peekable();
         take_track_directives(&mut code)?;
         let markers = index::read_markers(source)?;
         let marker_ends = markers
@@ -67,7 +62,7 @@ impl<'a> IndexRows<'a> {
             rows,
             markers,
             marker_ends,
-            fps,
+            header,
         })
     }
 
@@ -804,7 +799,8 @@ pub fn remove_rows(
     };
     shots.sort_unstable();
     let marker_lines = if close {
-        table.rewrite_ruler_markers(|marker| remove_marker_time(marker, &shots, table.fps))?
+        table
+            .rewrite_ruler_markers(|marker| remove_marker_time(marker, &shots, table.header.fps))?
     } else {
         HashMap::new()
     };
@@ -908,7 +904,7 @@ pub fn place_rows(bytes: &[u8], frame: u32, edit: PictureEdit, new: &[NewRow]) -
                     (row.start >= at).then(|| i64::from(row.start) + i64::from(shot.length))
                 })?;
                 marker_lines = table.rewrite_ruler_markers(|marker| {
-                    insert_marker_time(marker, at, shot.length, table.fps).map(Some)
+                    insert_marker_time(marker, at, shot.length, table.header.fps).map(Some)
                 })?;
             }
             PictureEdit::Overwrite => {
@@ -1071,7 +1067,7 @@ impl IndexRows<'_> {
         };
         let left_end = on_source(from)?;
         let right_start = on_source(until)?;
-        let before = |a: MarkerTime, b: MarkerTime| a.compare(b, self.fps).is_lt();
+        let before = |a: MarkerTime, b: MarkerTime| a.compare(b, self.header.fps).is_lt();
         let mut ids: std::collections::HashSet<String> = self
             .markers
             .iter()
@@ -1244,8 +1240,7 @@ fn remove_marker_time(
 /// The rate, the size and the length an index states, without reading what it places.
 pub fn index_extent(bytes: &[u8]) -> Result<(FrameRate, [u32; 2], u32)> {
     let table = IndexRows::read(bytes)?;
-    let first = lines(table.source).next().context("the index is empty")?;
-    let header = composition_header(first.code)?;
+    let header = table.header;
     let length = table.rows.iter().map(|(row, _)| row.end).max();
     Ok((
         FrameRate(header.fps.0, header.fps.1),
@@ -1289,6 +1284,27 @@ mod tests {
         "[128,192) V2 transmission\n",
         "[128,192) A1 reprise\n",
     );
+
+    #[test]
+    fn timeline_row_edits_preserve_the_signature_at_line_one() -> anyhow::Result<()> {
+        let header = concat!(
+            "#timeline 0.9\r\n",
+            "# before settings\r\n",
+            "composition fps 24/1 size 64x36\r\n",
+        );
+        let source = format!("{header}[0,24) V1 first.nothing\r\n[24,48) V1 second.nothing\r\n");
+        let moved = reorder_placement(source.as_bytes(), "V1:second.nothing@24", 0)?;
+        assert_eq!(
+            moved.bytes,
+            format!("{header}[0,24) V1 second.nothing\r\n[24,48) V1 first.nothing\r\n").as_bytes()
+        );
+        let removed = super::remove_rows(&moved.bytes, &[&moved.path], true, false)?;
+        assert_eq!(
+            removed.bytes,
+            format!("{header}[0,24) V1 first.nothing\r\n").as_bytes()
+        );
+        Ok(())
+    }
 
     #[test]
     fn a_slide_carries_placement_markers_but_leaves_the_ruler() {

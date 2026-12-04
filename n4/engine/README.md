@@ -1,6 +1,6 @@
 # Native engine
 
-`n4-engine` evaluates a project at a requested frame and hosts the shared Rust editor session. The CLI, SDL player and Electron sidecar use this crate. [Engine API](src/lib.rs) · [Public file format](../format/spec/project-format.md) · [Editor contract](../spec/editor-session.md)
+`n4-engine` evaluates a project at a requested frame and hosts the shared Rust editor session. The CLI, SDL player and Electron sidecar use this crate. [Engine API](src/lib.rs) · [N4 project guide](../format/spec/project-format.md) · [Timeline specification](../../timeline/spec/README.md) · [Editor contract](../spec/editor-session.md)
 
 ## Build and run
 

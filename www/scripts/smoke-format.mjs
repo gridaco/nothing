@@ -10,6 +10,7 @@ const expectEdgeHeaders = !["localhost", "127.0.0.1", "[::1]"].includes(
 const canonicalOrigin = "https://nothing.graphics";
 const format = "/docs/format";
 const n4 = "/docs/n4";
+const timeline = "/docs/timeline";
 const reference = `${format}/reference`;
 const markdownPath = (path) => `/llms.mdx${path}/content.md`;
 
@@ -111,6 +112,7 @@ const [
 assert.ok(withoutScripts(home).includes(`href="${format}"`));
 assert.ok(withoutScripts(docs).includes(`href="${format}"`));
 assert.ok(withoutScripts(docs).includes(`href="${n4}"`));
+assert.ok(withoutScripts(docs).includes(`href="${timeline}"`));
 assert.ok(
   withoutScripts(home).includes(`rel="canonical" href="${canonicalOrigin}"`),
   "Homepage declares the same canonical URL as the sitemap"
@@ -133,6 +135,7 @@ for (const path of [
   "/docs/wg.md",
   n4,
   `${n4}/llms.txt`,
+  timeline,
   format,
   `${format}/llms.txt`,
   `${format}/llms-full.txt`,
@@ -188,7 +191,7 @@ assert.equal(
   locations.length,
   "Sitemap URLs are unique"
 );
-for (const path of ["", "/docs", "/docs/wg", n4]) {
+for (const path of ["", "/docs", "/docs/wg", n4, timeline]) {
   assert.ok(
     locations.includes(`${canonicalOrigin}${path}`),
     `Sitemap missing ${path || "/"}`
@@ -224,6 +227,22 @@ assert.equal(
   n4Markdown
 );
 assert.ok(n4Search.some(({ url }) => url === n4));
+
+const [timelineHtml, timelineMarkdown] = await Promise.all([
+  read(timeline, "text/html"),
+  read(`${timeline}.md`, "text/markdown"),
+]);
+const timelinePage = withoutScripts(timelineHtml);
+assert.equal([...timelinePage.matchAll(/<h1\b/g)].length, 1);
+assert.ok(timelinePage.includes('id="timeline-markers"'));
+assert.ok(
+  timelinePage.includes(`rel="canonical" href="${canonicalOrigin}${timeline}"`)
+);
+assert.ok(n4Page.includes(`href="${timeline}#timeline-markers"`));
+assert.ok(timelineMarkdown.includes(canonicalLink(timeline)));
+assert.ok(timelineMarkdown.includes("#timeline 0.9"));
+checkMarkdownDiscovery(timeline, timelinePage);
+
 for (const location of locations) {
   const url = new URL(location);
   assert.equal(url.origin, canonicalOrigin);

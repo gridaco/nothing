@@ -1,3 +1,4 @@
+#timeline 0.9
 composition fps 24/1 size 960x540
 marker sweep range [0.5s,1.5s) "Reflection crosses the glass"
 [0,72) V1 glass.nothing

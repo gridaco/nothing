@@ -1,3 +1,4 @@
+#timeline 0.9
 composition fps 24/1 size 800x450
 marker route-check at 24f "Check the first reveal"
 [0,96) V1 map.nothing

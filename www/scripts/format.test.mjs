@@ -112,6 +112,20 @@ test("Markdown links resolve published guides, format media, and repository sour
     );
     assert.equal(
       resolvePublishedLink(
+        "../timeline/spec/README.md#timeline-markers",
+        "n4/llms.txt"
+      ),
+      "https://nothing.graphics/docs/timeline#timeline-markers"
+    );
+    assert.equal(
+      resolvePublishedLink(
+        "../../ncf/spec/sequences.md",
+        "timeline/spec/README.md"
+      ),
+      "https://nothing.graphics/docs/format/spec/sequences"
+    );
+    assert.equal(
+      resolvePublishedLink(
         "examples/route-card/thumbnail.nothing",
         "n4/llms.txt"
       ),

@@ -1,9 +1,66 @@
 use n4_format::index::{
-    composition_header, is_ncf, lines, placement, placements, rewrite_row, set_track_enabled,
-    take_track_directives,
+    composition_header, is_ncf, lines, placement, placements, read_header, rewrite_row,
+    set_track_enabled, take_track_directives, write_header,
 };
 
 const SOURCE: &str = include_str!("fixtures/index/source-preserving.timeline");
+
+#[test]
+fn new_indexes_declare_the_current_version_and_edits_preserve_it() -> anyhow::Result<()> {
+    let settings = write_header((30_000, 1001), [960, 540]);
+    assert_eq!(
+        settings,
+        "#timeline 0.9\ncomposition fps 30000/1001 size 960x540"
+    );
+    let versioned = format!("#timeline 0.9\n{SOURCE}");
+    for source in [versioned.clone(), versioned.replace('\n', "\r\n")] {
+        let (line, header, _) = read_header(&source)?;
+        assert_eq!(line.number, 3);
+        assert_eq!(header.fps, (30_000, 1001));
+        assert_eq!(header.size, [960, 540]);
+        assert_eq!(
+            set_track_enabled(source.as_bytes(), "A1", true)?,
+            source.replace("track A1 off", "track A1 on").as_bytes()
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn unsupported_format_versions_are_rejected() {
+    for version in ["2.0", "0.1", "1.0"] {
+        let source = format!("#timeline {version}\ninvalid settings\n");
+        let error = read_header(&source).err().expect("unknown format version");
+        assert_eq!(
+            error.to_string(),
+            format!("line 1: unknown timeline format version {version:?}")
+        );
+    }
+    for signature in [
+        "#timeline",
+        "#timeline 0.9 # comment",
+        " #timeline 0.9",
+        "#timeline 0",
+    ] {
+        let source = format!("{signature}\ncomposition fps 24/1 size 960x540\n");
+        let error = read_header(&source).err().expect("malformed signature");
+        assert_eq!(error.to_string(), "line 1: expected '#timeline 0.9'");
+    }
+}
+
+#[test]
+fn interim_inline_header_remains_readable_in_an_unsigned_file() -> anyhow::Result<()> {
+    let source = SOURCE.replace("composition fps", "composition version 1 fps");
+    let (_, header, _) = read_header(&source)?;
+    assert_eq!(header.fps, (30_000, 1001));
+    assert_eq!(header.size, [960, 540]);
+    assert_eq!(
+        set_track_enabled(source.as_bytes(), "A1", true)?,
+        source.replace("track A1 off", "track A1 on").as_bytes()
+    );
+    assert!(read_header(&format!("#timeline 0.9\n{source}")).is_err());
+    Ok(())
+}
 
 #[test]
 fn composition_index_preserves_reference_timing_and_comments() -> anyhow::Result<()> {

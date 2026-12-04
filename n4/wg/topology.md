@@ -4,7 +4,7 @@ N4 builds from `n4/`. This layout defines the ownership of each layer.
 
 | Path | Responsibility |
 | --- | --- |
-| `format/` | Own the persisted N4 film, its normative specification, reference reader and writer, compatibility cases, and migrations. |
+| `format/` | Own N4 project conventions, the Rust readers and writers for film sources, compatibility tests, and migrations. |
 | `engine/` | Evaluate authored projects, schedule playback, render, mix, and export. Keep the editor kernel and HUD painter in `src/editor/`, the [HUD interaction crate](../engine/hud/README.md) in `hud/`, rendering in `src/render/`, and spatial scene data and its wgpu renderer under `spatial/`. |
 | `adapters/` | N4-owned integration with FFmpeg, WebP, OpenUSD, and Cycles. The engine decides which source frame to sample or when a rendered Final is valid. |
 | `cli/` | The headless `n4` executable, including `n4 editor`. |
@@ -18,15 +18,15 @@ N4 builds from `n4/`. This layout defines the ownership of each layer.
 | `examples/` | Copyable films with documented asset provenance. |
 | `fixtures/` | Shared test inputs grouped by format, with provenance and expected properties. |
 | `tools/` | Repository maintenance and checks spanning multiple hosts. |
-| `spec/` | Index public contracts and own those for interfaces such as the editor and host protocol. Link to the normative file format under `format/spec/`. |
+| `spec/` | Index public contracts and own those for interfaces such as the editor and host protocol. |
 | `docs/` | User guides for authoring, running, and embedding N4. |
 | `wg/` | Working-group decisions, RFCs, and research, outside the served guides. |
 
 ## The saved film
 
-`format/spec/` defines how to interpret a film folder, its composition indexes and visual detail files. This includes relative references, placement and time conventions, units, and the meaning of omitted fields. `format/src/` holds the reference Rust reader, authored document types, structural validation, and source-preserving write operations. The engine consumes this layer. Reading or checking these rules should require neither a GPU nor a media decoder.
+The [.timeline specification](../../timeline/spec/README.md) owns the composition index, its relative references, and its placement clocks. The [NCF specification](../../ncf/spec/README.md) owns the referenced scenes and their clocks. The [N4 project guide](../format/spec/project-format.md) owns film-folder conventions. The engine consumes the Rust readers, document types, validation, and source-preserving write operations in `format/src/`. Reading and checking these rules requires neither a GPU nor a media decoder.
 
-Keep valid and invalid film fixtures, round-trip cases, and historical inputs under `format/tests/`. Keep converters for actual format transitions under `format/migrations/`. A change to what existing bytes mean, which files are accepted, or what a conforming writer must preserve gets a specification change and a case in the same review. For a breaking change, retain an old input and record how a user opens or converts it, including any loss. An implementation fix that restores specified behavior needs a regression case.
+Keep portable examples of timeline rules in [timeline conformance](../../timeline/conformance/README.md). Keep N4 round-trip cases and historical film inputs under `format/tests/`, and conversion tools under `format/migrations/`. A change to what existing bytes mean, which files are accepted, or what a conforming writer must preserve gets a specification change and a case in the same review. For a breaking change, retain an old input and record how a user opens or converts it, including any loss. An implementation fix that restores specified behavior needs a regression case.
 
 For example, the format defines a placement's half-open frame interval and how to rewrite its endpoints while preserving surrounding text. The editor decides which placements move during a ripple trim. The engine evaluates which layers are visible at the resulting frame. Keep the saved-file cases with the format, undo tests with the editor, and rendered-frame checks with the engine.
 

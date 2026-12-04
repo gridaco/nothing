@@ -1,3 +1,4 @@
+#timeline 0.9
 composition fps 24/1 size 960x540
 marker high-water range [60f,74f) "High water"
 [0,120) V1 tide.nothing

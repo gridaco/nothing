@@ -1,35 +1,8 @@
 # Authoring a film
 
-A film opens from its folder or its `composition.timeline` index. The index places files and other compositions on tracks over frame intervals. Each NCF scene defines the artwork on its own clock. [Working film](../../examples/route-card) · [Design record](../../wg/rfcs/0011-compositions.md)
-
-```text
-ident/
-  composition.timeline
-  intro.nothing
-  strap.nothing
-  reprise/
-    composition.timeline
-    close.nothing
-```
-
-`ident/composition.timeline`:
-
-```text
-composition fps 24/1 size 960x540
-[0,48) V1 intro.nothing
-[8,32) V2 strap.nothing
-[48,96) V1 reprise
-```
-
-`ident/reprise/composition.timeline`:
-
-```text
-composition fps 24/1 size 960x540
-[0,24) V1 ../intro.nothing
-[24,48) V1 close.nothing
-```
-
-`reprise` is a nested composition. Film frame 55 reads local frame 7 of the second use of `intro`. Editing `intro.nothing` affects both uses. Editing a row changes that placement. Outside a quoted path, `#` starts a comment.
+An N4 film opens from its folder or its `composition.timeline` index. The
+index places scenes, media and nested compositions. Each NCF scene defines
+artwork on its own clock. [Timeline format specification](../../../timeline/spec/README.md) · [Working film](../../examples/route-card)
 
 ## Optional project cover
 
@@ -49,102 +22,48 @@ Pass the cover path directly to `n4 validate` or `n4 render` to check it
 outside the welcome window.
 [Route Card cover](../../examples/route-card/thumbnail.nothing) · [Electron behavior](../../hosts/electron/README.md#recent-project-covers)
 
-## What a row places
+## Timeline authoring
 
-A row names its target by a path relative to its own index. An extensionless target names a composition folder. A shared scene is written with its path, such as `../intro.nothing` or `../shared/logo.nothing`. There are no search paths.
+New N4 timelines start with `#timeline 0.9`. Existing unversioned files
+remain readable and keep their original header during ordinary edits.
 
-| Target | Written as | Kind |
-| --- | --- | --- |
-| A folder holding `composition.timeline` | The folder's name | A composition |
-| `<name>.nothing` | The file's name including `.nothing` | An editable NCF scene on a picture track |
-| A movie or a sound | The file's name with its extension | Media, placed as it is |
+### Timeline format version
 
-For a target without an extension, each path segment is either `..` or a name made of ASCII letters, digits, underscores and hyphens. Report missing targets by path and composition cycles by their folder chain.
+See [Timeline format version](../../../timeline/spec/README.md#timeline-format-version).
 
-## Media in a row
+### What a row places
 
-A media row names its file as it is on disk:
+See [What a row places](../../../timeline/spec/README.md#what-a-row-places).
 
-```text
-[0,128) A1 assets/pings.wav
-[128,192) A1 assets/pings.wav in 128
-[192,240) V1 "footage/harbour take 2.mov" in 36
-```
+### Media in a row
 
-- **A movie on V1** fills the frame. It must have the shape of the film. An animated GIF or WebP is a movie.
-- **A sound on a sound track** plays from the file. A movie can be named there for its sound.
-- **Where it starts** is the row's [in-point](#in-point), in frames. A file states no time of its own.
-- **Quotes.** Put the path in double quotes when it holds a space or a `#`. A path cannot hold a double quote.
-- **Images and overlays.** Use an image paint inside an NCF scene for still images. Place picture-only footage in an NCF sequence for a movie above V1. An explicitly muted NCF sequence can carry a movie's picture while a sound row places its soundtrack.
+Use an image paint inside an NCF scene for still images. Place picture-only
+footage in an NCF sequence for a movie above V1. An explicitly muted NCF
+sequence can carry a movie's picture while a sound row places its soundtrack.
+N4 treats animated GIF and WebP as movies and maps timeline sound boundaries
+onto the stereo mix sample clock. The editor writes media rows when media is
+dropped on the timeline. [Media row syntax](../../../timeline/spec/README.md#media-in-a-row) · [Bringing media in](../../spec/editor-session.md#bringing-media-in)
 
-The editor writes these rows when media is dropped on the timeline. [Bringing media in](../../spec/editor-session.md#bringing-media-in)
+### Rows
 
-## Rows
+See [Rows and track switches](../../../timeline/spec/README.md#rows).
 
-| Row | Meaning |
-| --- | --- |
-| `V1` | The base picture. A row places artwork, a movie or a composition. Where no V1 row plays, the picture is black. |
-| `V2`, `V3`, … | Graphics above the base picture. A higher track paints over a lower one. An overlay can cross a base-picture cut. |
-| `A1`, `A2`, … | Sound. A row names the sound file. The tracks are mixed together. The engine maps project-frame boundaries onto the stereo mix sample clock. |
+### In-point
 
-Intervals are half-open integer project frames. At 24/1 fps, `[0,48)` lasts two seconds. The header takes a positive rational rate up to 240 fps, such as `24000/1001`, and integer canvas dimensions from 1 to 8192 pixels per axis. Order placement rows by start frame.
+See [In-point](../../../timeline/spec/README.md#in-point).
 
-Rows on a track must be disjoint. Any track may have gaps. The last row on any track determines the composition length, so sound or artwork can continue over black after the last shot. Number picture tracks from `V1` and sound tracks from `A1` without leading zeros.
+### A composition placed in another
 
-An overlay or a sound track can be switched off. Write `track V3 off` or `track A1 off` on a line of its own after the header, one line for each track. The rows of that track stay in the edit. Its overlays are not painted and its sounds are left out of the mix, in the preview and in the export. A composition placed inside keeps its own switches. `V1` has no switch.
+See [A composition placed in another](../../../timeline/spec/README.md#a-composition-placed-in-another).
 
-```text
-composition fps 24/1 size 960x540
-track V2 off
-track A2 off
-[0,48) V1 intro.nothing
-```
+### Timeline markers
 
-To put an edit inside an edit, place a composition.
-
-## In-point
-
-A row may end with `in <frames>`. Convert the count from the containing index's frame rate to elapsed seconds, then sample the source at that offset. Without an in-point the source starts at zero. At 24 fps, `in 12` starts half a second into the scene, even when the scene authors its keys at 30 fps. `[117,326) V1 talk.nothing in 12` samples the same source times as `[105,326) V1 talk.nothing` with its first 12 frames trimmed. Artwork, movies and sound use that same offset. Reuse the source at another offset with a separate row.
-
-## A composition placed in another
-
-A composition has a clock that starts at zero and a length, which is the end of its last row on any track. A row shows a window of it: `[64,100) V1 reprise in 12` shows frames 12 to 47 of `reprise`. The window must lie inside the composition. Shots, overlays and sound inside are cut to the window.
-
-- **Reuse.** A composition can be placed more than once. Each use shows the same edit, and a change to its index reaches every use.
-- **Rate and size.** Every index declares both, so any composition opens as a film on its own. A placed composition must match the film that places it.
-- **Track.** A composition is placed on V1.
-- **Name.** A composition is named by its folder. The header carries no name.
-
-## Timeline markers
-
-Write a ruler marker at the top level after the header and any track switches. Indent by two spaces under the placement to mark this use of its source.
-
-```text
-composition fps 24/1 size 960x540
-marker intro at 0f "Opening beat"
-marker sound-check range [24f,72f) "Check the dialogue"
-[0,96) V1 opening.nothing in 8
-  marker logo at 32f "Logo lands"
-```
-
-An ID is a short name of ASCII letters, digits, underscores and hyphens, unique within the file. A point uses `at`. A range uses `range [start,end)` and has positive length. Addresses are nonnegative. A time ending in `f` counts frames at the rate declared by this timeline; seconds accept integers, decimals and fractions, for example `1s`, `0.5s` and `1/48000s`. The exact seconds numerator and positive denominator each fit within JavaScript's safe integer range. Labels are optional double-quoted strings with JSON escaping.
-
-A placement marker uses source time. In the example, `logo` appears at timeline frame 24. Trimming can hide an annotation while keeping its authored time. A nested timeline defines its own ruler markers in its own file. Every use projects those markers into its parent using the placement start and source in-point, within the half-open source window. Editing the child definition updates all those uses. Marker ranges can overlap, share a start, and cover empty space. Markers do not set the composition's duration or contribute picture or audio.
+See [Timeline markers](../../../timeline/spec/README.md#timeline-markers).
 
 ## NCF scenes
 
-Place an editable NCF scene by its explicit path on V1 or an overlay track.
-The timeline row owns that use's interval and in-point. Both are measured on
-the timeline's clock. At project frame `f`, the scene receives exact seconds
-equal to `(f - row-start + in-point) / timeline-fps`. Its authored `frame-rate`
-resolves its own frame-based keys and sequences. Reusing the same file shares
-artwork. Trimming a row keeps the other uses' timing.
-
-```text
-composition fps 30/1 size 960x540
-[0,60) V1 titles.nothing
-[60,120) V1 titles.nothing in 15
-```
+Place an NCF scene by its path on a picture track. The timeline controls the
+interval and in-point of each use. [Scene placement and timing](../../../timeline/spec/README.md#ncf-scenes)
 
 An NCF master can also open directly. Its `width` and `height` establish the
 native viewport. The farthest root-clock sequence end defines the output range.
