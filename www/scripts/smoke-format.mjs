@@ -38,6 +38,17 @@ function canonicalLink(path) {
   return `[Canonical page](${canonicalOrigin}${path})`;
 }
 
+function checkVary(response, ...expected) {
+  const tokens = new Set(
+    (response.headers.get("vary") ?? "")
+      .split(",")
+      .map((token) => token.trim().toLowerCase())
+  );
+  for (const name of expected) {
+    assert.ok(tokens.has(name), `${response.url} is missing Vary: ${name}`);
+  }
+}
+
 async function search(query) {
   return JSON.parse(
     await read(
@@ -254,7 +265,7 @@ assert.match(
 const negotiated = await checkedResponse(rectangle, "text/markdown", {
   headers: { Accept: "text/markdown, text/html;q=0.5" },
 });
-assert.match(negotiated.headers.get("vary") ?? "", /\bAccept\b/i);
+checkVary(negotiated, "accept");
 assert.equal(
   negotiated.headers.get("link"),
   `<${canonicalOrigin}${rectangle}>; rel="canonical"`
@@ -263,7 +274,19 @@ assert.equal(await negotiated.text(), markdownByPath.get(rectangle));
 const htmlPreferred = await checkedResponse(rectangle, "text/html", {
   headers: { Accept: "text/html;q=1, text/markdown;q=0.5" },
 });
-assert.match(htmlPreferred.headers.get("vary") ?? "", /\bAccept\b/i);
+checkVary(
+  htmlPreferred,
+  "accept",
+  "rsc",
+  "next-router-state-tree",
+  "next-router-prefetch",
+  "next-router-segment-prefetch"
+);
+const htmlHead = await checkedResponse(rectangle, "text/html", {
+  method: "HEAD",
+  headers: { Accept: "text/html" },
+});
+checkVary(htmlHead, "accept", "rsc");
 assert.equal(
   await read(`${rectangle}.md`, "text/markdown"),
   markdownByPath.get(rectangle)

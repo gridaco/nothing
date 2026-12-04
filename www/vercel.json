@@ -1,5 +1,20 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "installCommand": "npx --yes \"$(node -p 'require(\"./package.json\").packageManager')\" install --frozen-lockfile",
-  "buildCommand": "npm run build"
+  "buildCommand": "npm run build",
+  "routes": [
+    {
+      "src": "^/docs(?:/(?!.*\\.(?:md|txt)$).*)?$",
+      "methods": ["GET", "HEAD"],
+      "continue": true,
+      "transforms": [
+        {
+          "type": "response.headers",
+          "op": "append",
+          "target": { "key": "Vary" },
+          "args": "Accept"
+        }
+      ]
+    }
+  ]
 }
