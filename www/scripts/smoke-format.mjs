@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
+import { checkFormatNegotiation } from "./smoke-format-edge.mjs";
 
 const origin = process.env.FORMAT_SMOKE_ORIGIN ?? "http://127.0.0.1:3419";
+const expectEdgeHeaders = !["localhost", "127.0.0.1", "[::1]"].includes(
+  new URL(origin).hostname
+);
 const canonicalOrigin = "https://nothing.graphics";
 const format = "/docs/format";
 const reference = `${format}/reference`;
@@ -36,17 +40,6 @@ function withoutScripts(html) {
 
 function canonicalLink(path) {
   return `[Canonical page](${canonicalOrigin}${path})`;
-}
-
-function checkVary(response, ...expected) {
-  const tokens = new Set(
-    (response.headers.get("vary") ?? "")
-      .split(",")
-      .map((token) => token.trim().toLowerCase())
-  );
-  for (const name of expected) {
-    assert.ok(tokens.has(name), `${response.url} is missing Vary: ${name}`);
-  }
 }
 
 async function search(query) {
@@ -262,31 +255,10 @@ assert.match(
   "First-scene instructions precede its rendered example in HTML"
 );
 
-const negotiated = await checkedResponse(rectangle, "text/markdown", {
-  headers: { Accept: "text/markdown, text/html;q=0.5" },
-});
-checkVary(negotiated, "accept");
 assert.equal(
-  negotiated.headers.get("link"),
-  `<${canonicalOrigin}${rectangle}>; rel="canonical"`
+  await checkFormatNegotiation(checkedResponse, { expectEdgeHeaders }),
+  markdownByPath.get(rectangle)
 );
-assert.equal(await negotiated.text(), markdownByPath.get(rectangle));
-const htmlPreferred = await checkedResponse(rectangle, "text/html", {
-  headers: { Accept: "text/html;q=1, text/markdown;q=0.5" },
-});
-checkVary(
-  htmlPreferred,
-  "accept",
-  "rsc",
-  "next-router-state-tree",
-  "next-router-prefetch",
-  "next-router-segment-prefetch"
-);
-const htmlHead = await checkedResponse(rectangle, "text/html", {
-  method: "HEAD",
-  headers: { Accept: "text/html" },
-});
-checkVary(htmlHead, "accept", "rsc");
 assert.equal(
   await read(`${rectangle}.md`, "text/markdown"),
   markdownByPath.get(rectangle)
