@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { NativeSession } from '@n4/host-kit/client';
+import { PreviewViewport } from '../src/view/viewport.ts';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const bin = process.env.N4_HOST_BIN || join(root, 'target/debug/n4-host');
@@ -309,6 +310,79 @@ async function checkPictureTargets() {
   }
 }
 
+async function checkFractionalSpatialTarget() {
+  const directory = join(temp, 'fractional-spatial');
+  mkdirSync(directory);
+  copyFileSync(join(root, 'fixtures/usd/enamels.usda'), join(directory, 'enamels.usda'));
+  const project = join(directory, 'main.nothing');
+  const changeViewport = (width, height) => writeFileSync(project,
+    `<scene xmlns:n4="https://nothing.graphics/ns/n4-spatial-trial"
+            width="${width}" height="${height}" frame-rate="24" meters-per-unit="1" camera="close">
+      <camera id="close" projection="perspective" focal-length-mm="57" sensor-width-mm="36"
+              position-x="3.35" position-y="-3.55" position-z="4.9" rotate-x="29.44" rotate-y="34.36"/>
+      <n4:studio samples="1">
+        <n4:mesh href="enamels.usda" prim="/Swatch"/>
+        <n4:rect-light center="-3.3 -5.4 3.1" aim="0 -0.2 0" size="4 2"
+                       intensity="12" color="#FFEDDDFF"/>
+      </n4:studio>
+    </scene>`);
+  changeViewport(95.5, 63.5);
+  let session;
+  try {
+    session = await NativeSession.open(bin, project);
+  } catch (error) {
+    if (!String(error).includes('mesh import requires an OpenUSD SDK')) throw error;
+    console.log('Skipped fractional spatial studio checks because this build has no OpenUSD SDK');
+    return;
+  }
+  try {
+    const viewport = new PreviewViewport(session.document.size);
+    viewport.resize([32, 24], 1);
+    const selectedTarget = () => viewport.targetForDocument(session.document.nativePictureOnly);
+    assert.equal(session.document.nativePictureOnly, true);
+    assert.deepEqual(viewport.pictureTarget, {kind: 'fit', width: 32, height: 21});
+    assert.deepEqual(selectedTarget(), {kind: 'native'});
+    const initial = await session.seek(0, 1, false, {
+      pictureTarget: selectedTarget(), pictureTargetGeneration: 1,
+    });
+    assert.deepEqual([initial.width, initial.height], [96, 64]);
+    assert.equal(initial.pictureTargetGeneration, 1);
+
+    for (const zoom of [2, 0.25]) {
+      viewport.zoomTo(zoom);
+      assert.deepEqual(selectedTarget(), {kind: 'native'});
+    }
+    const fit = viewport.pictureTarget;
+    assert.deepEqual(fit, {kind: 'fit', width: 24, height: 16});
+    await assert.rejects(session.setPictureTarget({pictureTarget: fit, pictureTargetGeneration: 2}),
+      /fractional spatial studio viewport supports only native output/);
+    const retained = await session.seek(0, 2);
+    assert.equal(retained.pictureTargetGeneration, 1);
+    assert.equal(digest(retained.rgba), digest(initial.rgba));
+
+    changeViewport(96, 64);
+    const integer = await session.reopen();
+    assert.equal(integer.nativePictureOnly, undefined);
+    const fitted = await session.setPictureTarget({pictureTarget: selectedTarget(), pictureTargetGeneration: 2});
+    assert.equal(fitted.pictureTargetGeneration, 2);
+    assert.deepEqual([fitted.width, fitted.height], [24, 16]);
+
+    changeViewport(97.5, 64.5);
+    const reloaded = await session.reopen();
+    assert.equal(reloaded.nativePictureOnly, true);
+    assert.deepEqual(reloaded.size, [98, 65]);
+    assert.deepEqual([reloaded.parked.width, reloaded.parked.height], reloaded.size);
+    assert.equal(reloaded.parked.frame, 0);
+    viewport.setPicture(reloaded.size);
+    const native = await session.setPictureTarget({pictureTarget: selectedTarget(), pictureTargetGeneration: 3});
+    assert.equal(native.pictureTargetGeneration, 3);
+    assert.equal(digest(native.rgba), digest(reloaded.parked.rgba));
+    console.log('Checked fractional spatial native selection, fit refusal and reload fallback');
+  } finally {
+    await session.close();
+  }
+}
+
 async function checkReplacedFootage() {
   const project = join(temp, 'footage');
   mkdirSync(project);
@@ -351,6 +425,7 @@ try {
   await checkEditableReport(temp);
   await checkReplacedFootage();
   await checkPictureTargets();
+  await checkFractionalSpatialTarget();
 } finally {
   rmSync(temp, {recursive: true, force: true});
 }

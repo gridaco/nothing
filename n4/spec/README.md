@@ -16,4 +16,4 @@ Follow these contracts when changing the format, engine or a host.
 
 Use the [regression guide](../docs/tests.md) and [performance guide](../docs/performance.md) to choose a check. The [working group](../wg/README.md) holds design decisions, research and proposals. Planned work and open decisions are in the [backlog](../wg/todos/README.md).
 
-The [Path-traced Final design](../wg/rfcs/0009-path-traced-final.md) records the previous spatial authoring workflow. The optional [Cycles adapter](../adapters/cycles/README.md) has isolated checks. Project authoring depends on an NCF 3D contract.
+The [standalone spatial studio trial](spatial-trial.md) opens an imported USD asset and lights through N4 and uses the optional [Cycles adapter](../adapters/cycles/README.md) for its Final. The [Path-traced Final design](../wg/rfcs/0009-path-traced-final.md) records the earlier spatial authoring workflow.

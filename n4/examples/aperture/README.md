@@ -1,0 +1,24 @@
+# Aperture
+
+N4 imports a machined lens mount and its floor from a separate [OpenUSD asset](studio/aperture.usda). The [shot](studio/main.nothing) supplies one perspective camera and three area lights. The mount's bore reveals the floor, and the softboxes reflect in the metal.
+
+From `n4/` on a Metal-capable Mac, install the [OpenUSD SDK](../../adapters/openusd/PROFILE.md#local-sdk-and-tests) and [provision the Cycles bundle](../../../libs/cycles-rs/README.md#build-and-render). Open the shot in the native viewer and wait for its title to show Final.
+
+```sh
+OPENUSD_DIR="$PWD/target/openusd-sdk" N4_CYCLES=1 just inspect examples/aperture/studio/main.nothing
+```
+
+Render a fresh Final through the headless CLI.
+
+```sh
+OPENUSD_DIR="$PWD/target/openusd-sdk" cargo build --locked -p n4-engine --features cycles --bin n4
+mkdir -p .local/aperture
+target/debug/n4 render examples/aperture/studio/main.nothing \
+  --frames 0 --final --out .local/aperture/final
+```
+
+The receipt should report `path_traced_final` equal to one. Edit the first light's `intensity` in the scene, then reopen or render into a fresh destination. Its reflection and contribution to the floor should change.
+
+The namespaced studio is an N4 trial for a standalone shot with a static pinhole camera. Scene lengths follow `meters-per-unit`. The core NCF vocabulary has its own release process. [N4 spatial trial](../../spec/spatial-trial.md)
+
+The original mesh and shot are dedicated to the public domain under [CC0 1.0](../../LICENSES/CC0-1.0.txt). Material colors live in the USD asset. The example uses no textures, fonts, or downloaded artwork.

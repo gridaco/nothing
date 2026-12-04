@@ -18,6 +18,8 @@ export interface ViewerDocument {
   sessionId: string;
   revision: number;
   size: [number, number];
+  /** The renderer supports only native sampling for this document. */
+  nativePictureOnly?: true;
   snapshot: Inspection;
   /**
    * The loudness of each sound placement, by its address: peaks from 0 to 255,

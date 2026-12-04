@@ -17,9 +17,13 @@ generated media first. Use `cp -RL` for a self-contained copy under
 `.local/examples/` and open it with `just editor PATH`. Example scenes
 request installed fonts by family. UI Assembly uses Menlo for its route IDs.
 
-All six examples include a `thumbnail.nothing` cover. Open a project once
-to see its cover in Recent Projects. Animated covers play on hover when
-motion is enabled. [Project cover convention](../format/spec/project-format.md#optional-project-cover)
+## Spatial reference
+
+[Recorder](recorder/README.md) orbits an imported OpenUSD model and shows how N4 transitions from wgpu Draft to Cycles Final. [Aperture](aperture/README.md) is the small still for checking the same render path. Follow each example's instructions to verify it with the optional spatial SDKs.
+
+All eight examples include a `thumbnail.nothing` cover. Open a project once
+to see its cover in Recent Projects. Aperture uses a still. The other covers
+animate on hover when motion is enabled. [Project cover convention](../format/spec/project-format.md#optional-project-cover)
 
 ## What a public example is
 

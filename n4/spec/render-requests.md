@@ -25,7 +25,8 @@ rational time in seconds. Fractional-frame samples with authored exposure
 are currently unsupported. Request native canvas pixels with
 `RenderSize::Native` or supply output bounds between 1 and 8192 pixels per
 axis. Bounded output fits the authored viewport and preserves its aspect
-ratio to the nearest pixel. The completion reports the actual pixel size.
+ratio to the nearest pixel. Fractional viewports in the spatial studio
+trial require native output. The completion reports the actual pixel size.
 
 The picture uses the captured inputs. Authored scene data, prepared raster
 artwork, and resolved fonts keep their accepted content across edits. An
@@ -104,7 +105,8 @@ fn render_pair(first: &Path, second: &Path) -> anyhow::Result<[RenderCompletion;
 
 The CLI `n4 render` submits exact samples and writes its PNGs and receipt
 in the requested order, including repeated frame numbers. The output directory
-is published after every frame succeeds. [CLI](../cli/README.md)
+is published after every frame succeeds. The optional `--final` mode follows
+the Cycles Final evaluator. [CLI](../cli/README.md) · [Path-traced Final](../wg/rfcs/0009-path-traced-final.md)
 
 The native sidecar uses a latest-only stream for timeline hover cache misses.
 Ordinary parked seeks, sequential playback, tentative canvas edits and movie

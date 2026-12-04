@@ -26,6 +26,7 @@ struct State<T> {
     range: Range<u32>,
     target: RasterTarget,
     ready: VecDeque<Result<T>>,
+    preview: Option<T>,
     trace_landing: bool,
     export: Option<ExportWork>,
     export_progress: Option<Arc<ExportProgress>>,
@@ -61,6 +62,7 @@ impl<T> Queue<T> {
                 range: 0..0,
                 target,
                 ready: VecDeque::with_capacity(LOOKAHEAD),
+                preview: None,
                 trace_landing: false,
                 export: None,
                 export_progress: None,
@@ -81,6 +83,7 @@ impl<T> Queue<T> {
         state.range = range;
         state.target = target;
         state.ready.clear();
+        state.preview = None;
         state.trace_landing = trace_landing;
         state.finish = None;
         if state.finishing {
@@ -91,7 +94,10 @@ impl<T> Queue<T> {
 
     fn pop(&self) -> Result<Option<T>> {
         let mut state = self.state.lock().unwrap();
-        let item = state.ready.pop_front();
+        let item = state
+            .ready
+            .pop_front()
+            .or_else(|| state.preview.take().map(Ok));
         if item.is_some() {
             self.changed.notify_one();
         }
@@ -116,7 +122,7 @@ impl<T> Queue<T> {
         mut render: impl FnMut(&mut E, u32, RasterTarget) -> Result<T>,
         mut export: impl FnMut(&mut E, &ExportWork) -> Result<ExportReport>,
         is_draft: impl Fn(&T) -> bool,
-        mut finish: impl FnMut(&mut E, u32, RasterTarget) -> Result<T>,
+        mut finish: impl FnMut(&mut E, u32, RasterTarget, &mut dyn FnMut(T)) -> Result<T>,
         #[cfg(feature = "host-audio")] mut artwork: impl FnMut(&mut E, artwork::Work),
     ) {
         loop {
@@ -150,9 +156,16 @@ impl<T> Queue<T> {
                 // and one meant for this one cannot be withdrawn.
                 self.interrupt(false);
                 drop(state);
-                let result = finish(engine, frame, target);
+                let result = finish(engine, frame, target, &mut |preview| {
+                    let mut state = self.state.lock().unwrap();
+                    if state.generation == generation && !state.shutdown && state.no_artwork() {
+                        // A slow viewer only needs the latest sample for this seek.
+                        state.preview = Some(preview);
+                    }
+                });
                 let mut state = self.state.lock().unwrap();
                 state.finishing = false;
+                state.preview = None;
                 // Moving on interrupts the trace; its error is not the new request's.
                 if state.generation == generation && !state.shutdown {
                     if result.is_err() && !state.no_artwork() {
@@ -393,8 +406,10 @@ impl Transport {
                         },
                         |worker, job| job.run(&mut worker.engine),
                         |picture: &Frame| traces && picture.trace.graphics.path_traced_draft > 0,
-                        |worker, frame, target| {
-                            worker.cache.finish(&mut worker.engine, frame, target)
+                        |worker, frame, target, preview| {
+                            worker
+                                .cache
+                                .finish(&mut worker.engine, frame, target, preview)
                         },
                         #[cfg(feature = "host-audio")]
                         |worker, work| work.run(worker),
@@ -509,6 +524,7 @@ impl Transport {
         state.generation += 1;
         state.range = 0..0;
         state.ready.clear();
+        state.preview = None;
         state.finish = None;
         // The export does not wait behind a Final traced for a parked frame.
         if state.finishing {
@@ -600,7 +616,7 @@ mod tests {
                 },
                 |_, _| unreachable!(),
                 |_| false,
-                |_, _, _| unreachable!(),
+                |_, _, _, _| unreachable!(),
                 #[cfg(feature = "host-audio")]
                 |_, _| unreachable!(),
             )
@@ -642,7 +658,7 @@ mod tests {
                 },
                 |_, _| unreachable!(),
                 |_| false,
-                |_, _, _| unreachable!(),
+                |_, _, _, _| unreachable!(),
                 #[cfg(feature = "host-audio")]
                 |_, _| unreachable!(),
             )
@@ -693,7 +709,7 @@ mod tests {
                 },
                 |_, _| unreachable!(),
                 |_| false,
-                |_, _, _| unreachable!(),
+                |_, _, _, _| unreachable!(),
                 #[cfg(feature = "host-audio")]
                 |_, _| unreachable!(),
             )
@@ -738,9 +754,14 @@ mod tests {
                 |_, _| unreachable!(),
                 // Odd frames stand for path-traced scenes without a Final.
                 |n: &u32| n % 2 == 1,
-                |_, n, _| {
+                |_, n, _, publish| {
+                    publish(n + 20);
+                    publish(n + 40);
                     finishing_tx.send(n)?;
                     let finished = allow.recv_timeout(Duration::from_secs(2))?;
+                    if !finished {
+                        publish(n + 60);
+                    }
                     ensure!(finished, "render cancelled");
                     Ok(n + 100)
                 },
@@ -761,6 +782,8 @@ mod tests {
         queue.replace(5..6, true, RasterTarget::native([1, 1]));
         assert_eq!(next(&queue)?, 5);
         assert_eq!(finishing.recv_timeout(Duration::from_secs(2))?, 5);
+        assert_eq!(next(&queue)?, 45);
+        assert!(queue.pop()?.is_none());
         allow_tx.send(true)?;
         assert_eq!(next(&queue)?, 105);
         // An even frame needs no Final, and a Draft passed during playback does not start one.

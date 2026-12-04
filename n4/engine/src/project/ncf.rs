@@ -1,4 +1,6 @@
 //! Open a standalone NCF master on the native project's sampling grid.
+mod spatial;
+
 use super::{AuthoringDocument, Background, DetailFile, Drafts, FrameRate, Project, Shot};
 use super::{ncf_audio, normalize};
 use crate::{
@@ -76,39 +78,61 @@ pub(super) fn standalone_in(
         "{} exceeds the native output dimension limit",
         path.display()
     );
-    let mut dependency = |path: &Path| observe(path, InputOwner::Shot(0));
     let root = font_root
         .or(path.parent())
         .context("scene needs a parent directory")?;
-    let fonts = FontBindings::load(root, &mut dependency)?;
-    let mut references = BTreeMap::new();
-    let scene = Arc::new(Scene::prepare(
-        Arc::clone(&document),
-        Arc::new(fonts),
-        &mut |source| {
-            let source = normalize(source);
-            let document = super::rows::read_ncf_source(&source, drafts, None)?;
-            references.insert(source, Arc::clone(&document));
-            Ok(document)
-        },
-        &mut dependency,
-    )?);
-    let audio = ncf_audio::clips(
-        &document,
-        ncf_audio::Window {
-            fps,
-            project_frames: duration,
-            frames: [0, duration],
-            inpoint: 0,
-            enabled: true,
-        },
-        &mut |source| {
-            references
-                .get(&normalize(source))
-                .cloned()
-                .with_context(|| format!("NCF reference {} was not prepared", source.display()))
-        },
-    )?;
+    let mut prepared_scenes = BTreeMap::new();
+    let (graphics, cameras, camera, audio, fonts) = if let Some((graphic, camera)) =
+        spatial::studio(&document, dimensions, &rate)?
+    {
+        let selected = camera.id().to_owned();
+        (
+            vec![graphic],
+            vec![camera],
+            Some(selected),
+            vec![],
+            crate::font_report::AuthoredFontReport::collect(root, []),
+        )
+    } else {
+        let mut dependency = |path: &Path| observe(path, InputOwner::Shot(0));
+        let fonts = FontBindings::load(root, &mut dependency)?;
+        let mut references = BTreeMap::new();
+        let scene = Arc::new(Scene::prepare(
+            Arc::clone(&document),
+            Arc::new(fonts),
+            &mut |source| {
+                let source = normalize(source);
+                let document = super::rows::read_ncf_source(&source, drafts, None)?;
+                references.insert(source, Arc::clone(&document));
+                Ok(document)
+            },
+            &mut dependency,
+        )?);
+        let audio = ncf_audio::clips(
+            &document,
+            ncf_audio::Window {
+                fps,
+                project_frames: duration,
+                frames: [0, duration],
+                inpoint: 0,
+                enabled: true,
+            },
+            &mut |source| {
+                references
+                    .get(&normalize(source))
+                    .cloned()
+                    .with_context(|| format!("NCF reference {} was not prepared", source.display()))
+            },
+        )?;
+        prepared_scenes.insert(path.to_owned(), Arc::clone(&scene));
+        (
+            vec![scene.standalone_graphic(fps)],
+            vec![],
+            None,
+            audio,
+            crate::font_report::AuthoredFontReport::collect(root, [&scene]),
+        )
+    };
     let mut placement = Placement::new("", 0, "scene", "V1", [0, duration], Some(key.clone()))?;
     placement.owner = Some(InputOwner::Shot(0));
     let detail = DetailFile {
@@ -119,8 +143,8 @@ pub(super) fn standalone_in(
         size: dimensions.map(|size| size.ceil() as u32),
         fps,
         shots: vec![Shot {
-            cameras: vec![],
-            camera: None,
+            cameras,
+            camera,
             camera_cuts: vec![],
             name: None,
             source: None,
@@ -132,7 +156,7 @@ pub(super) fn standalone_in(
                 grain: 0,
                 seed: 0,
             }),
-            graphics: vec![scene.standalone_graphic(fps)],
+            graphics,
         }],
         overlays: vec![],
         title: Default::default(),
@@ -142,7 +166,7 @@ pub(super) fn standalone_in(
     };
     Ok(AuthoringDocument {
         project,
-        fonts: crate::font_report::AuthoredFontReport::collect(root, [&scene]),
+        fonts,
         layout: Layout {
             name: key.clone(),
             placements: vec![placement],
@@ -152,7 +176,7 @@ pub(super) fn standalone_in(
         details: [(key, detail)].into(),
         media: Default::default(),
         compositions: Default::default(),
-        prepared_scenes: [(path.to_owned(), Arc::clone(&scene))].into(),
+        prepared_scenes,
         indexes: Default::default(),
         picture_root: root.to_owned(),
     })

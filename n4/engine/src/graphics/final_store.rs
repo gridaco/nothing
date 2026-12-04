@@ -51,6 +51,13 @@ pub(crate) struct FinalPicture {
     pub mattes: Vec<Vec<u8>>,
 }
 
+/// Incomplete colour for one interactive composite. It cannot be written to the Final store.
+pub(crate) struct ProgressivePicture {
+    pub key: FinalKey,
+    pub size: [u32; 2],
+    pub rgba: Vec<u8>,
+}
+
 // Only a build with a path tracer reads a request.
 #[cfg_attr(not(feature = "cycles"), allow(dead_code))]
 pub(crate) struct FinalSurface {

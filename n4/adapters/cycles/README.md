@@ -5,24 +5,26 @@ into render requests for [cycles-rs](../../../libs/cycles-rs/README.md).
 N4 selects which frame to trace, composites the result, and admits completed
 pictures to its Final cache.
 
-## Provision
+## Run Recorder
 
 On Apple Silicon macOS, provision [OpenUSD](../openusd/PROFILE.md#local-sdk-and-tests)
 and the [Cycles bundle](../../../libs/cycles-rs/README.md#build-and-render).
-From `n4/`, build the headless CLI with its optional Cycles feature.
-
-```sh
-../libs/cycles-rs/tools/provision.sh
-cargo build --locked --release -p n4-engine --features cycles --bin n4
-```
+Use [Recorder](../../examples/recorder/README.md) to exercise progressive
+preview and Final through N4. [Aperture](../../examples/aperture/README.md)
+is the minimal still. The native host and headless CLI both use the same
+renderer.
 
 ## Qualify the integration
 
-From `n4/`, require the bundle to verify spatial texture mapping and
-material updates through the adapter.
+From `n4/`, run the material translation test and the Recorder test with a
+fresh Final store. The Recorder test requires the OpenUSD and Cycles bundles
+and a Metal device. Set `LIBRARY_PATH="$(sdl2-config --prefix)/lib"` when SDL
+comes from Homebrew.
 
 ```sh
 cargo test --locked -p nothing-spatial-cycles --features cycles-rs/require-sdk --test bridge
+N4_FINAL_STORE="$(mktemp -d)" cargo test --locked -p n4-engine \
+  --features cycles,host-audio --test spatial_studio -- --ignored --nocapture
 ```
 
 The [headless calibration example](examples/spike/main.rs) checks spatial

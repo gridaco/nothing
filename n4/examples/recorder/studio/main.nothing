@@ -1,0 +1,39 @@
+<scene xmlns:n4="https://nothing.graphics/ns/n4-spatial-trial"
+       width="1600" height="900" frame-rate="24" meters-per-unit="1" camera="orbit">
+  <camera id="orbit" projection="perspective" focal-length-mm="40" sensor-width-mm="36"
+          position-x="0.258" position-y="-0.20" position-z="0.49"
+          rotate-x="12.2267" rotate-y="27.7682">
+    <animate attributeName="position-x" fill="freeze">
+      <key frame="0" value="0.258" ease="spline" keySplines="0.3 0 0.7 1"/>
+      <key frame="119" value="-0.185"/>
+    </animate>
+    <animate attributeName="position-y" fill="freeze">
+      <key frame="0" value="-0.20" ease="linear"/>
+      <key frame="56" value="-0.174" ease="linear"/>
+      <key frame="119" value="-0.185"/>
+    </animate>
+    <animate attributeName="position-z" fill="freeze">
+      <key frame="0" value="0.49" ease="spline" keySplines="0.32 0 0.65 1"/>
+      <key frame="59" value="0.445" ease="spline" keySplines="0.35 0 0.65 1"/>
+      <key frame="119" value="0.455"/>
+    </animate>
+    <animate attributeName="rotate-x" fill="freeze">
+      <key frame="0" value="12.2267" ease="linear"/>
+      <key frame="119" value="12.0667"/>
+    </animate>
+    <animate attributeName="rotate-y" fill="freeze">
+      <key frame="0" value="27.7682" ease="spline" keySplines="0.3 0 0.7 1"/>
+      <key frame="119" value="-22.1263"/>
+    </animate>
+  </camera>
+  <n4:studio samples="64">
+    <n4:mesh href="recorder.usdc" prim="/World/Studio"/>
+    <n4:mesh href="recorder.usdc" prim="/World/Recorder"/>
+    <n4:rect-light center="-0.36 -0.52 0.34" aim="0 -0.05 0" size="0.5 0.3"
+                   intensity="11" color="#FFF0DCFF"/>
+    <n4:rect-light center="0.12 -0.34 -0.40" aim="0 -0.08 0" size="0.52 0.08"
+                   intensity="14" color="#E2EAFFFF"/>
+    <n4:rect-light center="0.34 -0.20 0.22" aim="0 -0.06 0" size="0.24 0.18"
+                   intensity="3.5" color="#D3E1FFFF"/>
+  </n4:studio>
+</scene>

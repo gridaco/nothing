@@ -160,8 +160,9 @@ impl ComposedFrameCache {
         engine: &mut Engine,
         frame: u32,
         target: RasterTarget,
+        preview: &mut dyn FnMut(Frame),
     ) -> Result<Frame> {
-        let (picture, _) = engine.trace_frame_at_size(frame, target)?;
+        let (picture, _) = engine.trace_frame_at_size(frame, target, Some(preview))?;
         self.put(&picture, target);
         Ok(picture)
     }

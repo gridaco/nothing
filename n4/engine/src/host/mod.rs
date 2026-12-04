@@ -58,6 +58,21 @@ impl ProjectSnapshot {
         }))
     }
 
+    fn native_picture_only(&self) -> bool {
+        let project = &self.document.project;
+        let studio = matches!(
+            project.shots.as_slice(),
+            [shot] if matches!(shot.graphics.as_slice(),
+                [graphic] if matches!(graphic.content, crate::graphics::Content::Scene3d(_)))
+        );
+        studio
+            && self
+                .document
+                .standalone_scene()
+                .and_then(|scene| scene.viewport().ok().flatten())
+                .is_some_and(|viewport| viewport != project.size.map(f64::from))
+    }
+
     pub fn prepare_sound(&self) -> Result<PreparedSound> {
         PreparedSound::prepare(&self.document.project, &self.audio_preparations)
     }
@@ -346,6 +361,11 @@ impl Viewer {
     }
 
     #[doc(hidden)]
+    pub fn native_picture_only(&self) -> bool {
+        self.snapshot.native_picture_only()
+    }
+
+    #[doc(hidden)]
     pub fn picture_size(&self) -> RenderSize {
         self.controller.picture_size()
     }
@@ -356,6 +376,10 @@ impl Viewer {
 
     /// Validate a presentation target without touching playback or moving the cursor.
     pub fn set_picture_size(&mut self, size: RenderSize) -> Result<()> {
+        ensure!(
+            size == RenderSize::Native || !self.native_picture_only(),
+            "a fractional spatial studio viewport supports only native output"
+        );
         let target = RasterTarget::resolve(&self.snapshot.document.project, size)?;
         self.controller.set_picture_target(size, target);
         Ok(())
@@ -392,7 +416,11 @@ impl Viewer {
             .or(self.controller.displayed)
             .unwrap_or(self.controller.cursor)
             .min(next.inspection.duration - 1);
-        let picture_size = self.picture_size();
+        let picture_size = if next.snapshot.native_picture_only() {
+            RenderSize::Native
+        } else {
+            self.picture_size()
+        };
         let target = RasterTarget::resolve(&next.snapshot.document.project, picture_size)?;
         let park = || -> Result<Frame> {
             next.transport.seek_sized(cursor, target, true)?;

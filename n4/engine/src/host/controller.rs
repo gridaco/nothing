@@ -229,6 +229,7 @@ impl Controller {
         self.upcoming = None;
         self.playback_target_pending = false;
         self.seeking = None;
+        self.awaiting_final = false;
     }
     fn seek(&mut self, frame: u32) -> Result<()> {
         let dragging = self.dragging();
@@ -302,9 +303,16 @@ impl Controller {
     }
     /// The final landing frame supersedes any outstanding intermediate scrub.
     pub fn park(&mut self, target: u32) -> Result<()> {
+        let target = target.min(self.duration - 1);
+        if self.mode == Mode::Parked
+            && self.cursor == target
+            && (self.awaiting_final || self.seeking == Some(target))
+        {
+            return Ok(());
+        }
         self.pause_output();
         self.mode = Mode::Parked;
-        self.cursor = target.min(self.duration - 1);
+        self.cursor = target;
         // A Draft reached by playing or dragging has no Final on its way: the transport traces
         // one only for a frame it was parked on. Ask for the frame again.
         let stale_draft =
@@ -340,7 +348,8 @@ impl Controller {
         let frame = self.next_picture()?;
         if let Some(frame) = &frame {
             self.playback_target_pending = false;
-            self.draft_shown = frame.trace.graphics.path_traced_draft > 0;
+            let paint = &frame.trace.graphics;
+            self.draft_shown = paint.path_traced_draft > 0 || paint.path_traced_preview > 0;
         }
         Ok(frame)
     }
@@ -361,9 +370,10 @@ impl Controller {
                     return Ok(None);
                 };
                 self.seeking = None;
-                // The transport follows a parked Draft with its Final for the same frame.
-                self.awaiting_final =
-                    !self.dragging() && frame.trace.graphics.path_traced_draft > 0;
+                // The transport can follow a parked Draft with progressive samples and a Final.
+                let paint = &frame.trace.graphics;
+                self.awaiting_final = !self.dragging()
+                    && (paint.path_traced_draft > 0 || paint.path_traced_preview > 0);
                 if self.dragging() && self.cursor != frame.trace.request.timeline_frame {
                     self.seek(self.cursor)?;
                 }

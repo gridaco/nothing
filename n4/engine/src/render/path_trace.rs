@@ -92,6 +92,7 @@ mod cycles {
 
     struct Scene {
         signature: u64,
+        progressive: bool,
         session: Session,
         models: Vec<Model>,
         lights: Vec<LightId>,
@@ -159,8 +160,17 @@ mod cycles {
     }
 
     impl Scene {
-        fn build(request: &FinalRequest, meshes: &Meshes, signature: u64) -> Result<Self> {
-            let mut session = Session::new(&super::device(), 0)?;
+        fn build(
+            request: &FinalRequest,
+            meshes: &Meshes,
+            signature: u64,
+            progressive: bool,
+        ) -> Result<Self> {
+            let mut session = if progressive {
+                Session::with_snapshots(&super::device(), 0)?
+            } else {
+                Session::new(&super::device(), 0)?
+            };
             let mut models = Vec::new();
             for (index, model) in request.models.iter().enumerate() {
                 let mesh = meshes
@@ -201,6 +211,7 @@ mod cycles {
                 .collect::<Result<_>>()?;
             Ok(Self {
                 signature,
+                progressive,
                 session,
                 models,
                 lights,
@@ -234,6 +245,7 @@ mod cycles {
             request: &FinalRequest,
             meshes: &Meshes,
             artwork: Vec<Vec<Vec<u8>>>,
+            preview: Option<&mut dyn FnMut(Vec<u8>)>,
         ) -> Result<FinalPicture> {
             // Building a scene and uploading artwork is not worth starting for a picture
             // nobody waits for any more.
@@ -245,17 +257,22 @@ mod cycles {
                 "path-traced Final was interrupted"
             );
             let signature = signature(request);
-            let index = match self.scenes.iter().position(|s| s.signature == signature) {
-                Some(index) => index,
-                None => {
-                    // Each session holds device memory; keep the two most recent scenes.
-                    if self.scenes.len() >= 2 {
-                        self.scenes.remove(0);
+            let progressive = preview.is_some();
+            let index =
+                match self.scenes.iter().position(|scene| {
+                    scene.signature == signature && scene.progressive == progressive
+                }) {
+                    Some(index) => index,
+                    None => {
+                        // Each session holds device memory; keep the two most recent scenes.
+                        if self.scenes.len() >= 2 {
+                            self.scenes.remove(0);
+                        }
+                        self.scenes
+                            .push(Scene::build(request, meshes, signature, progressive)?);
+                        self.scenes.len() - 1
                     }
-                    self.scenes.push(Scene::build(request, meshes, signature)?);
-                    self.scenes.len() - 1
-                }
-            };
+                };
             let scene = &mut self.scenes[index];
             for (m, (model, pixels)) in request.models.iter().zip(artwork).enumerate() {
                 let mesh = meshes
@@ -320,7 +337,15 @@ mod cycles {
                 stop: Some(self.cancel.flag()),
                 ..Default::default()
             };
-            let frame = scene.session.render_with(request.size, &recipe, outputs)?;
+            let frame = if let Some(preview) = preview {
+                scene
+                    .session
+                    .render_progressive(request.size, &recipe, outputs, &mut |linear| {
+                        preview(finish(linear, request.exposure_ev));
+                    })
+            } else {
+                scene.session.render_with(request.size, &recipe, outputs)
+            }?;
             ensure!(
                 frame.color.len() == (request.size[0] * request.size[1] * 4) as usize,
                 "Cycles returned an unexpected picture size"
@@ -360,6 +385,7 @@ impl PathTracer {
         _: &FinalRequest,
         _: &Meshes,
         _: Vec<Vec<Vec<u8>>>,
+        _: Option<&mut dyn FnMut(Vec<u8>)>,
     ) -> Result<FinalPicture> {
         anyhow::bail!("{}", unavailable().unwrap())
     }

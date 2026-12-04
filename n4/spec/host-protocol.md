@@ -56,6 +56,10 @@ Panning at constant zoom reuses the same whole picture. HUD rendering and
 pointer mapping continue to use the authored picture and measured view.
 Export selects its own resolution. [Render sizing contract](render-requests.md#output-resolution-and-current-support)
 
+A document with `nativePictureOnly: true` requires native sampling. This
+applies to the fractional-viewport spatial studio trial. A viewer can
+display it at any zoom by scaling the delivered native raster.
+
 ### Timeline hover
 
 A `seek` with `previewOnly: true` samples the accepted project for timeline

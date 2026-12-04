@@ -513,7 +513,7 @@ function mountDocument(
   function syncPictureTarget() {
     targetFrame = undefined;
     const previous = preview.pictureTargetGeneration;
-    preview.setPictureTarget(viewport.pictureTarget);
+    preview.setPictureTarget(viewport.targetForDocument(doc.nativePictureOnly));
     if (preview.pictureTargetGeneration === previous) return;
     if (textView) {
       textView.after = 0;

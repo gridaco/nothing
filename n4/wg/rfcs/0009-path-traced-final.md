@@ -76,15 +76,17 @@ In that study the bridge rendered this shot from the importer's data and was com
 - **First start.** The first render on a machine compiles Cycles' GPU programs: about three minutes on the M4 Pro, then about a second. What invalidates that cache is not characterised.
 - **Memory.** The bridge caps Cycles' path pool at about a million paths (0.5 GB). Denoising adds about 2.9 GB at 1080p.
 - **Cycles' C++ API is undocumented and unstable.** The bridge is pinned to v5.3.0; an upgrade needs re-qualification.
-- **Not built:** in-progress pictures in the viewer (the bridge can deliver them, at a cost of about 0.6 s a frame); path-traced text planes and distant lights; projected mattes; signing of the Cycles bundle; any machine other than the one above.
+- **Viewer refinement.** Parked frames can show up to four intermediate Cycles pictures per second. A seek supersedes the active trace and its pending preview. The Final store receives only completed pictures. Scenes using object mattes hold their Draft until Cycles supplies the finished picture and its mattes. [Recorder example](../../examples/recorder/README.md)
+- **Remaining spatial limits.** Path-traced text planes, distant lights, projected mattes, and signing the Cycles bundle remain open.
 
 ## Build
 
-The [standalone cycles-rs library](../../../libs/cycles-rs/README.md) owns the optional Cycles bundle and its provisioning. From `n4/`, provision the bundle and build the engine with its `cycles` feature.
+Cycles is optional and is not downloaded by an ordinary build.
 
 ```sh
 ../libs/cycles-rs/tools/provision.sh
 cargo build --locked --release -p n4-engine --features cycles --bin n4
+N4_CYCLES=1 just inspect examples/recorder/studio/main.nothing
 ```
 
-Use the [N4 adapter qualification](../../adapters/cycles/README.md#qualify-the-integration) to check the engine's scene conversion. The historical Field Unit workflow is recorded alongside that guide.
+The [standalone library](../../../libs/cycles-rs/README.md) owns provisioning. Its script replaces Cycles' precompiled image library with a build that omits HEIF support. The bundle carries dependency notices.

@@ -57,7 +57,11 @@ pub fn is_core_attribute(owner: &str, name: &str) -> bool {
     VOCABULARY.attributes.contains_key(&(owner, name))
 }
 
-pub(super) fn validate(document: &Document, path: &Path) -> Result<()> {
+pub(super) fn validate(
+    document: &Document,
+    path: &Path,
+    root_extension: Option<(&str, &str)>,
+) -> Result<()> {
     let scene = document.root_element();
     viewport(scene).with_context(|| location(path, scene))?;
     let rate = scene_rate(scene).with_context(|| location(path, scene))?;
@@ -72,6 +76,13 @@ pub(super) fn validate(document: &Document, path: &Path) -> Result<()> {
             );
         }
         if !node.is_element() {
+            continue;
+        }
+        if let Some(extension) = root_extension
+            && node
+                .ancestors()
+                .any(|owner| owner.parent_element() == Some(scene) && owner.has_tag_name(extension))
+        {
             continue;
         }
         let validate = || {

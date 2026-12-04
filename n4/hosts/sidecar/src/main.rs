@@ -365,6 +365,9 @@ impl Service {
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
         fields["snapshot"] = json!(self.session.viewer().inspection);
         fields["size"] = json!(self.session.viewer().snapshot.document.project.size);
+        if self.session.viewer().native_picture_only() {
+            fields["nativePictureOnly"] = json!(true);
+        }
         if matches!(self.session, Session::Editable(_)) {
             fields["editable"] = json!(true);
         }

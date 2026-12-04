@@ -48,10 +48,12 @@ export class PreviewViewport {
   get zoom() { return this.level ?? this.fitScale * this.density; }
 
   /** Sample the whole picture at display density, even when the pane clips it. */
-  get pictureTarget(): PictureTarget | undefined {
+  get pictureTarget(): PictureTarget | undefined { return this.targetForDocument(); }
+
+  targetForDocument(nativePictureOnly = false): PictureTarget | undefined {
     if (this.pane[0] <= 0 || this.pane[1] <= 0 || this.surface[0] <= 0 || this.surface[1] <= 0) return;
     const zoom = this.zoom;
-    if (zoom >= 1) return { kind: 'native' };
+    if (nativePictureOnly || zoom >= 1) return { kind: 'native' };
     const [width, height] = this.picture.map(extent => Math.max(1, Math.round(extent * zoom)));
     return { kind: 'fit', width, height };
   }

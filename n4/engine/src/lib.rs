@@ -348,10 +348,23 @@ impl Engine {
     /// with the recipe authored on the scene. The result does not depend on what was rendered
     /// before. Returns the picture and the number of scenes traced by this call.
     pub fn render_final(&mut self, frame: u32) -> Result<(Frame, u32)> {
-        self.trace_frame_at_size(frame, RasterTarget::native(self.project.size))
+        self.trace_frame(frame, None)
     }
 
-    fn trace_frame_at_size(&mut self, frame: u32, target: RasterTarget) -> Result<(Frame, u32)> {
+    fn trace_frame(
+        &mut self,
+        frame: u32,
+        publish: Option<&mut dyn FnMut(Frame)>,
+    ) -> Result<(Frame, u32)> {
+        self.trace_frame_at_size(frame, RasterTarget::native(self.project.size), publish)
+    }
+
+    fn trace_frame_at_size(
+        &mut self,
+        frame: u32,
+        target: RasterTarget,
+        mut publish: Option<&mut dyn FnMut(Frame)>,
+    ) -> Result<(Frame, u32)> {
         let mut traced = 0;
         // A traced scene can sit behind another one only a few levels deep.
         for _ in 0..4 {
@@ -369,10 +382,40 @@ impl Engine {
                     }
                     artwork.push(pixels);
                 }
-                let finished = self
-                    .path_tracer
-                    .render(&request, &self.graphics.meshes, artwork)
-                    .context("path-traced Final")?;
+                let finished = if let Some(publish) = publish.as_deref_mut()
+                    && request.mattes.is_empty()
+                {
+                    // The callback recomposites on this engine's thread while Cycles samples
+                    // on its device thread. Keep the active tracer and its cancellation handle.
+                    let mut tracer = std::mem::take(&mut self.path_tracer);
+                    let meshes = self.graphics.meshes.clone();
+                    let result = tracer.render(
+                        &request,
+                        &meshes,
+                        artwork,
+                        Some(&mut |rgba| {
+                            self.graphics.progressive = Some(graphics::ProgressivePicture {
+                                key: request.key,
+                                size: request.size,
+                                rgba,
+                            });
+                            let preview = self.render_at_size(frame, target);
+                            self.graphics.progressive = None;
+                            self.graphics.finals.take_pending();
+                            if let Ok(preview) = preview
+                                && preview.trace.graphics.path_traced_preview > 0
+                            {
+                                publish(preview);
+                            }
+                        }),
+                    );
+                    self.path_tracer = tracer;
+                    result
+                } else {
+                    self.path_tracer
+                        .render(&request, &self.graphics.meshes, artwork, None)
+                }
+                .context("path-traced Final")?;
                 self.graphics.finals.insert(request.key, finished)?;
                 traced += 1;
             }

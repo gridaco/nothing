@@ -117,6 +117,7 @@ impl Transport {
             result,
         });
         if state.finishing {
+            state.preview = None;
             self.queue.interrupt(true);
         }
         self.queue.changed.notify_one();

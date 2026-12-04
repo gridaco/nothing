@@ -96,6 +96,21 @@ pub(crate) fn rect_lights(scene: &Scene3d) -> Vec<RectLight> {
         .collect()
 }
 
+fn traced_color(gpu: &Gpu, size: wgpu::Extent3d, rgba: &[u8]) -> wgpu::Texture {
+    let color = gpu.render_texture("path-traced spatial group", size);
+    gpu.queue.write_texture(
+        color.as_image_copy(),
+        rgba,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(size.width * 4),
+            rows_per_image: None,
+        },
+        size,
+    );
+    color
+}
+
 /// The resolved group and matte array for a finished picture, as fresh textures.
 fn final_textures(gpu: &Gpu, picture: &FinalPicture) -> (wgpu::Texture, Option<wgpu::Texture>) {
     let [width, height] = picture.size;
@@ -104,17 +119,7 @@ fn final_textures(gpu: &Gpu, picture: &FinalPicture) -> (wgpu::Texture, Option<w
         height,
         depth_or_array_layers: 1,
     };
-    let color = gpu.render_texture("path-traced spatial group", size);
-    gpu.queue.write_texture(
-        color.as_image_copy(),
-        &picture.rgba,
-        wgpu::TexelCopyBufferLayout {
-            offset: 0,
-            bytes_per_row: Some(width * 4),
-            rows_per_image: None,
-        },
-        size,
-    );
+    let color = traced_color(gpu, size, &picture.rgba);
     if picture.mattes.is_empty() {
         return (color, None);
     }
@@ -298,6 +303,19 @@ impl ScenePainter<'_> {
         {
             self.stats.path_traced_final += 1;
             return Ok(final_textures(gpu, &picture));
+        }
+        if let Some(picture) = &self.cache.progressive
+            && final_key == Some(picture.key)
+            && picture.size == final_size
+            && mattes.is_empty()
+        {
+            self.stats.path_traced_preview += 1;
+            let extent = wgpu::Extent3d {
+                width: final_size[0],
+                height: final_size[1],
+                depth_or_array_layers: 1,
+            };
+            return Ok((traced_color(gpu, extent, &picture.rgba), None));
         }
         let mut final_models = Vec::new();
         let mut planes = Vec::new();

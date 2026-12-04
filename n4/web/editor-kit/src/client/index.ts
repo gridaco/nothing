@@ -89,6 +89,7 @@ function document(fields: Json): ViewerDocument {
         !(Array.isArray(snapshot.markerOccurrences) && snapshot.markerOccurrences.every(timelineMarker))) ||
       !Object.values(snapshot.definitions).every(d => object(d) && Array.isArray(d.layers) && d.layers.every(layer)) ||
       typeof snapshot.name !== 'string' || !object(waveforms) ||
+      (fields.nativePictureOnly !== undefined && fields.nativePictureOnly !== true) ||
       !Object.values(waveforms).every(peaks => Array.isArray(peaks) && peaks.every(v => Number.isFinite(v))))
     throw new Error('Invalid N4 host handshake or inspection');
   const width = integer(size[0], 'width', 8192), height = integer(size[1], 'height', 8192);
@@ -96,7 +97,8 @@ function document(fields: Json): ViewerDocument {
       snapshot.fps.some(v => !integer(v, 'fps'))) throw new Error('Empty N4 project profile');
   return { sessionId: fields.sessionId, revision: integer(fields.revision, 'revision'), size: [width, height],
     snapshot: snapshot as unknown as ViewerDocument['snapshot'], waveforms: waveforms as ViewerDocument['waveforms'],
-    ...(fields.editable === true && { editable: true as const }) };
+    ...(fields.editable === true && { editable: true as const }),
+    ...(fields.nativePictureOnly === true && { nativePictureOnly: true as const }) };
 }
 
 function picture(reply: Reply, expectedGeneration: number, expectedFrame?: number): Picture {

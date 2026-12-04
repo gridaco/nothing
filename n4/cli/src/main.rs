@@ -97,6 +97,9 @@ enum Command {
         fps: Option<FrameRate>,
         #[arg(long, value_delimiter = ',', required = true)]
         frames: Vec<u32>,
+        /// Trace pending spatial scenes through Cycles before writing the frame.
+        #[arg(long = "final")]
+        trace_final: bool,
         /// A new directory for the PNG frames and JSON receipt.
         #[arg(long)]
         out: PathBuf,
@@ -295,8 +298,9 @@ fn main() -> Result<()> {
             project,
             fps,
             frames,
+            trace_final,
             out,
-        } => render_images(load_project(&project, fps)?, frames, out),
+        } => render_images(load_project(&project, fps)?, frames, trace_final, out),
     }
 }
 
@@ -374,12 +378,26 @@ fn editor_reply(session: &mut n4_engine::editor::EditorSession, line: &str) -> s
     }
 }
 
-fn render_images(project: Project, frames: Vec<u32>, out: PathBuf) -> Result<()> {
+fn render_images(
+    project: Project,
+    frames: Vec<u32>,
+    trace_final: bool,
+    out: PathBuf,
+) -> Result<()> {
     ensure!(
         !out.exists(),
         "choose a new output directory: {}",
         out.display()
     );
+    if trace_final {
+        let mut engine = Engine::new(project)?;
+        let adapter = engine.adapter_name().to_owned();
+        return write_render_images(frames, out, |number| {
+            let (frame, _) = engine.render_final(number)?;
+            Ok((frame, adapter.clone()))
+        });
+    }
+
     let instance = RenderInstance::new(RenderBackend::Auto, 1)?;
     let session = instance.open_session()?;
     let snapshot = session.snapshot(&project, 0, RenderSource::Project)?;

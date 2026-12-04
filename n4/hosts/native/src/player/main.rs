@@ -296,7 +296,9 @@ fn action(
 /// Say which picture of a path-traced scene this is; other pictures need no label.
 fn final_label(frame: &n4_engine::Frame) -> &'static str {
     let paint = &frame.trace.graphics;
-    if paint.path_traced_draft > 0 {
+    if paint.path_traced_preview > 0 {
+        " — Cycles · refining"
+    } else if paint.path_traced_draft > 0 {
         match n4_engine::Engine::path_trace_unavailable() {
             None => " — Draft · tracing Final",
             Some(_) => " — Draft · no path tracer in this build",

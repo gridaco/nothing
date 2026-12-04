@@ -1,0 +1,15 @@
+<scene xmlns:n4="https://nothing.graphics/ns/n4-spatial-trial"
+       width="960" height="640" frame-rate="24" meters-per-unit="1" camera="close">
+  <camera id="close" projection="perspective" focal-length-mm="57" sensor-width-mm="36"
+          position-x="3.35" position-y="-3.55" position-z="4.9" rotate-x="29.44" rotate-y="34.36"/>
+  <n4:studio samples="48">
+    <n4:mesh href="aperture.usda" prim="/Aperture"/>
+    <n4:mesh href="aperture.usda" prim="/Floor"/>
+    <n4:rect-light center="-3.3 -5.4 3.1" aim="0 -0.2 0" size="4 2"
+                   intensity="12" color="#FFEDDDFF"/>
+    <n4:rect-light center="1 -4.1 -3.1" aim="0 -0.2 0" size="3 1.1"
+                   intensity="17" color="#D7EAFFFF"/>
+    <n4:rect-light center="4 -2.7 0.7" aim="0 -0.2 0" size="2.2 2.8"
+                   intensity="5" color="#ECF6FFFF"/>
+  </n4:studio>
+</scene>

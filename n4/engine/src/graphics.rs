@@ -33,7 +33,7 @@ mod spatial;
 pub(crate) use final_store::TRACER as FINAL_TRACER;
 pub(crate) use final_store::{
     FinalKey, FinalModel, FinalPicture, FinalRect, FinalRequest, FinalStore, FinalSurface,
-    StableHasher,
+    ProgressivePicture, StableHasher,
 };
 pub use spatial::{
     AmbientLight, DistantLight, LiveSurface, MatteCoverage, ObjectMatte, PathTrace, RectLight,
@@ -1014,6 +1014,9 @@ pub struct PaintStats {
     /// Path-traced scenes drawn by the rasterizer because their Final is not rendered yet.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub path_traced_draft: u32,
+    /// Path-traced scenes composited from intermediate Cycles samples.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub path_traced_preview: u32,
 }
 
 fn is_zero(count: &u32) -> bool {
@@ -1026,6 +1029,7 @@ const TRANSIENT_TEXTURE_ENTRIES: usize = 64;
 #[derive(Default)]
 pub(crate) struct PaintCache {
     pub(crate) finals: FinalStore,
+    pub(crate) progressive: Option<ProgressivePicture>,
     /// Content identity of prepared meshes. Holding the mesh keeps its address from being
     /// reused by a different one.
     pub(crate) mesh_hashes: HashMap<(PathBuf, String), (Arc<nothing_spatial::Mesh>, u64)>,
