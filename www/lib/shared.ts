@@ -1,6 +1,7 @@
 export const siteOrigin = "https://nothing.graphics";
 export const appName = "Nothing";
 export const docsRoute = "/docs";
+export const docsIndexTextRoute = `${docsRoute}/llms.txt`;
 export const formatRoute = `${docsRoute}/format`;
 export const formatCompactTextRoute = `${formatRoute}/llms.txt`;
 export const formatFullTextRoute = `${formatRoute}/llms-full.txt`;

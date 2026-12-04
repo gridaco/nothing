@@ -1,8 +1,9 @@
-# The website reads the published working-group and scene format docs.
+# The website reads the root text index and the published documentation.
 # Keep other projects and fixture corpora out of CLI deployments.
 /*
 
 !docs
+!/llms.txt
 !www
 !ncf
 /ncf/*

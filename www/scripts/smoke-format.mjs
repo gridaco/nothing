@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readdir } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { checkFormatNegotiation } from "./smoke-format-edge.mjs";
 
 const origin = process.env.FORMAT_SMOKE_ORIGIN ?? "http://127.0.0.1:3419";
@@ -30,8 +30,8 @@ async function checkedResponse(path, mime, options) {
   return response;
 }
 
-async function read(path, mime) {
-  return (await checkedResponse(path, mime)).text();
+async function read(path, mime, options) {
+  return (await checkedResponse(path, mime, options)).text();
 }
 
 function withoutScripts(html) {
@@ -40,6 +40,22 @@ function withoutScripts(html) {
 
 function canonicalLink(path) {
   return `[Canonical page](${canonicalOrigin}${path})`;
+}
+
+function checkMarkdownDiscovery(path, html) {
+  const markdown = markdownPath(path);
+  assert.ok(
+    [...html.matchAll(/<a\b[^>]*>/g)].some(([tag]) =>
+      tag.includes(`href="${markdown}"`)
+    ),
+    `${path} server-rendered Markdown link`
+  );
+  assert.ok(
+    html.includes(
+      `rel="alternate" type="text/markdown" href="${canonicalOrigin}${markdown}"`
+    ),
+    `${path} Markdown alternate metadata`
+  );
 }
 
 async function search(query) {
@@ -67,27 +83,81 @@ async function checkSearch(query, expected) {
   return results;
 }
 
-const [home, docs, siteIndex, compact, full, siteFull, sitemap, robots] =
-  await Promise.all([
-    read("/", "text/html"),
-    read("/docs", "text/html"),
-    read("/llms.txt", "text/plain"),
-    read(`${format}/llms.txt`, "text/plain"),
-    read(`${format}/llms-full.txt`, "text/plain"),
-    read("/llms-full.txt", "text/plain"),
-    read("/sitemap.xml", "application/xml"),
-    read("/robots.txt", "text/plain"),
-  ]);
+const [
+  home,
+  docs,
+  siteIndex,
+  docsIndex,
+  compact,
+  full,
+  siteFull,
+  sitemap,
+  robots,
+] = await Promise.all([
+  read("/", "text/html"),
+  read("/docs", "text/html"),
+  checkedResponse("/llms.txt", "text/plain").then(async (response) =>
+    Buffer.from(await response.arrayBuffer())
+  ),
+  read("/docs/llms.txt", "text/plain"),
+  read(`${format}/llms.txt`, "text/plain"),
+  read(`${format}/llms-full.txt`, "text/plain"),
+  read("/llms-full.txt", "text/plain"),
+  read("/sitemap.xml", "application/xml"),
+  read("/robots.txt", "text/plain"),
+]);
 
 assert.ok(withoutScripts(home).includes(`href="${format}"`));
 assert.ok(withoutScripts(docs).includes(`href="${format}"`));
+assert.ok(
+  withoutScripts(home).includes(`rel="canonical" href="${canonicalOrigin}"`),
+  "Homepage declares the same canonical URL as the sitemap"
+);
+assert.ok(withoutScripts(docs).includes('href="/llms.txt"'));
+assert.ok(withoutScripts(docs).includes('href="/docs/llms.txt"'));
+assert.ok(withoutScripts(docs).includes('href="/llms-full.txt"'));
 assert.equal(
   await read("/docs.md", "text/markdown"),
   await read(markdownPath("/docs"), "text/markdown")
 );
-assert.ok(siteIndex.startsWith("# Nothing documentation"));
-assert.ok(siteIndex.includes(`${canonicalOrigin}${format}/llms.txt`));
-assert.ok(siteIndex.includes(`${canonicalOrigin}${format}/llms-full.txt`));
+assert.deepEqual(
+  siteIndex,
+  await readFile(new URL("../../llms.txt", import.meta.url)),
+  "The website serves the repository index byte for byte"
+);
+for (const path of [
+  "/docs",
+  "/docs/llms.txt",
+  "/docs/wg.md",
+  format,
+  `${format}/llms.txt`,
+  `${format}/llms-full.txt`,
+  "/llms-full.txt",
+  "/sitemap.xml",
+]) {
+  assert.ok(
+    siteIndex.includes(`${canonicalOrigin}${path})`),
+    `Text index links to ${path}`
+  );
+}
+assert.match(docsIndex, /^# Nothing documentation\n/);
+assert.equal(
+  await read("/docs/llms.txt", "text/plain", {
+    headers: { Accept: "text/markdown" },
+  }),
+  docsIndex,
+  "Documentation index keeps its representation for Markdown requests"
+);
+assert.ok(
+  (await read("/docs/wg.md", "text/markdown")).includes(
+    canonicalLink("/docs/wg")
+  ),
+  "The project index links to the working-group landing in Markdown"
+);
+checkMarkdownDiscovery(
+  "/docs/wg",
+  withoutScripts(await read("/docs/wg", "text/html"))
+);
 assert.match(compact, /# Authoring \.nothing Level 1/);
 assert.ok(compact.includes(`${canonicalOrigin}${format}/spec/`));
 assert.ok(full.includes(canonicalLink(format)));
@@ -95,6 +165,7 @@ assert.ok(siteFull.includes(canonicalLink("/docs/wg")));
 assert.ok(!full.includes(canonicalLink("/docs/wg")));
 assert.match(robots, /User-Agent: \*/i);
 assert.match(robots, /^Allow: \/$/m);
+assert.doesNotMatch(robots, /^Disallow:[ \t]*\S/im);
 assert.ok(robots.includes(`Sitemap: ${canonicalOrigin}/sitemap.xml`));
 assert.doesNotMatch(sitemap, /\.(?:plan|tmp)<\/loc>/);
 assert.doesNotMatch(
@@ -103,12 +174,37 @@ assert.doesNotMatch(
   "Sitemap does not assign build dates to pages"
 );
 
+const locations = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(
+  ([, url]) => url
+);
+assert.equal(
+  new Set(locations).size,
+  locations.length,
+  "Sitemap URLs are unique"
+);
+for (const path of ["", "/docs", "/docs/wg"]) {
+  assert.ok(
+    locations.includes(`${canonicalOrigin}${path}`),
+    `Sitemap missing ${path || "/"}`
+  );
+}
+for (const location of locations) {
+  const url = new URL(location);
+  assert.equal(url.origin, canonicalOrigin);
+  assert.doesNotMatch(url.pathname, /^\/(?:api|llms\.mdx|og)(?:\/|$)/);
+  assert.doesNotMatch(url.pathname, /\.(?:md|txt)$/);
+  assert.equal(url.search + url.hash, "");
+  if (url.pathname === "/docs" || url.pathname.startsWith("/docs/")) {
+    assert.ok(
+      docsIndex.includes(`](${location})`),
+      `Documentation index missing ${location}`
+    );
+  }
+}
 const pages = new Set(
-  [
-    ...sitemap.matchAll(
-      /<loc>https:\/\/nothing\.graphics(\/docs\/format[^<]*)<\/loc>/g
-    ),
-  ].map(([, path]) => path)
+  locations
+    .map((location) => new URL(location).pathname)
+    .filter((path) => path === format || path.startsWith(`${format}/`))
 );
 for (const required of [
   "",
@@ -164,10 +260,7 @@ for (let cursor = 0; cursor < paths.length; cursor += 12) {
         html.includes(`rel="canonical" href="${canonicalOrigin}${path}"`),
         `${path} canonical HTML URL`
       );
-      assert.ok(
-        html.includes(`href="${markdownPath(path)}"`),
-        `${path} server-rendered Markdown link`
-      );
+      checkMarkdownDiscovery(path, html);
       assert.ok(
         markdown.includes(canonicalLink(path)),
         `${path} canonical Markdown URL`

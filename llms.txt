@@ -1,0 +1,26 @@
+# Nothing
+
+> Nothing is a graphics project building a general-purpose 2D and 3D rendering engine and editor. The repository hosts the N2 renderer, the N4 video editing engine, the .nothing scene format, and shared specifications and research.
+
+## The .nothing scene format
+
+- [Scene format manual](https://nothing.graphics/docs/format): Authoring guides, element and attribute references, and the Level 1 specification.
+- [Compact authoring guide](https://nothing.graphics/docs/format/llms.txt): A short guide to writing and editing .nothing scenes.
+- [Complete scene format manual as plain text](https://nothing.graphics/docs/format/llms-full.txt)
+
+## Projects
+
+- [N4](https://github.com/gridaco/nothing/blob/main/n4/README.md): The native video editing engine and its CLI and desktop hosts.
+- [N4 film authoring guide](https://raw.githubusercontent.com/gridaco/nothing/main/n4/llms.txt): Create, validate, review, and export an editable film.
+- [N2](https://github.com/gridaco/nothing/blob/main/n2/README.md): The native 2D and Web renderer, Grida WASM, and rendering tests.
+- [N3](https://github.com/gridaco/n3): The 3D mesh editor for hard-surface modeling, developed in a separate repository.
+- [Grida FlatBuffers](https://github.com/gridaco/nothing/blob/main/gfbs/README.md): The schema and tooling for existing .grida files.
+
+## Documentation and source
+
+- [Documentation](https://nothing.graphics/docs): Browse the public documentation.
+- [Working-group documents](https://nothing.graphics/docs/wg.md): Shared specifications, research, and domain studies.
+- [Detailed documentation index](https://nothing.graphics/docs/llms.txt): Individual published pages with descriptions, including the working-group collection.
+- [Complete site documentation as plain text](https://nothing.graphics/llms-full.txt): All published documentation, including the working-group collection.
+- [Sitemap](https://nothing.graphics/sitemap.xml): Individual public page URLs.
+- [Repository](https://github.com/gridaco/nothing): Source code, contributor entry points, and shared fixtures.

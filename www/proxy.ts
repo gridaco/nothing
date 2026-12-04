@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getNegotiator, rewritePath } from "fumadocs-core/negotiation";
 import {
   docsContentRoute,
+  docsIndexTextRoute,
   docsRoute,
   formatCompactTextRoute,
   formatFullTextRoute,
@@ -21,6 +22,7 @@ export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname;
   if (
     !["GET", "HEAD"].includes(request.method) ||
+    pathname === docsIndexTextRoute ||
     pathname === formatCompactTextRoute ||
     pathname === formatFullTextRoute
   ) {

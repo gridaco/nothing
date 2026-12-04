@@ -34,7 +34,12 @@ Vercel deployments also run the focused GET and HEAD check.
 The [scene format manual](https://nothing.graphics/docs/format) has a
 [compact authoring guide](https://nothing.graphics/docs/format/llms.txt)
 and a [complete scene format text export](https://nothing.graphics/docs/format/llms-full.txt).
-The [site-wide text index](https://nothing.graphics/llms.txt) links to both.
+
+Edit the [repository-root text index](../llms.txt) to update the
+[published index](https://nothing.graphics/llms.txt). The website serves its
+bytes directly in development and prerenders them during production builds.
+The [detailed documentation index](https://nothing.graphics/docs/llms.txt)
+lists individual published pages with descriptions from the docs collections.
 
 Vercel builds from `www/` and reads working-group documents from `docs/wg/`,
 selected contracts from `ncf/spec/`, guides from `ncf/docs/guides/` and

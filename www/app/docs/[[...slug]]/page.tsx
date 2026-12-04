@@ -59,7 +59,9 @@ export default async function Page(props: PageProps<"/docs/[[...slug]]">) {
         {page.data.description}
       </DocsDescription>
       <div className="flex flex-row gap-2 items-center border-b pb-6">
-        {isFormatPage(page) && <a className="text-sm underline" href={markdownUrl}>Read as Markdown</a>}
+        <a className="text-sm underline" href={markdownUrl}>
+          Read as Markdown
+        </a>
         <MarkdownCopyButton markdownUrl={markdownUrl} />
         <ViewOptionsPopover
           markdownUrl={markdownUrl}
@@ -104,7 +106,9 @@ export async function generateMetadata(
     description,
     alternates: {
       canonical: page.url,
-      types: isFormat ? { "text/markdown": `${siteOrigin}${getPageMarkdownUrl(page).url}` } : undefined,
+      types: {
+        "text/markdown": `${siteOrigin}${getPageMarkdownUrl(page).url}`,
+      },
     },
     openGraph: {
       type: "website",

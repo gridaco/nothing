@@ -26,6 +26,9 @@ editor behavior. The [archive](./archive/README.md) records completed
 research and experiments. For repository rules and project entry points, see
 [AGENTS.md](./AGENTS.md).
 
+The [plain-text documentation index](./llms.txt) links to project guides and
+complete documentation exports.
+
 Unless otherwise noted, project-authored code is available under
 [MIT](./LICENSE-MIT) or [Apache-2.0](./LICENSE-APACHE), at your option.
 [N4 code and documentation](./n4/LICENSE) use Apache-2.0. N4 example films and
