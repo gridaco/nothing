@@ -1,6 +1,7 @@
 """Download source archives and verify their pinned SHA-256 digests."""
 
 import hashlib
+from pathlib import Path
 import subprocess
 import tempfile
 
