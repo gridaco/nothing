@@ -18,9 +18,12 @@ such as the extent of a temporary layer. Use timings to measure the impact.
 
 ## L1+ performance optimization
 
-Treat a new execution strategy as a separate design decision. Compare
-alternatives against a measured L0 baseline before committing to specialized
-hot paths, a persistent benchmark harness, or new memory or disk caches.
+Treat a new execution strategy as a separate design decision. Before trying
+a heuristic that could affect the picture or edit state, establish a
+reviewed golden test on the existing path so unintended changes are visible.
+
+Compare alternatives against a measured L0 baseline before committing to
+specialized hot paths, a persistent benchmark harness, or new memory or disk caches.
 Evaluate reuse and invalidation across edits and seeks even when the cache
 produces exact pictures.
 
