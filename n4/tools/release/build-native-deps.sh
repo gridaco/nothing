@@ -31,6 +31,8 @@ PY
 )"
 ffmpeg_source="$sources/ffmpeg-$ffmpeg_version"
 ffmpeg_build="$build/ffmpeg"
+configure="$ffmpeg_source/configure"
+make_command=make
 
 unset PKG_CONFIG_PATH PKG_CONFIG_LIBDIR DYLD_LIBRARY_PATH LD_LIBRARY_PATH LIBRARY_PATH
 unset CPATH CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
@@ -68,7 +70,11 @@ case "$host" in
     # MSYS ships a different link.exe. Only the MSVC linker can produce the
     # import libraries for this target.
     export PATH="$(cygpath -u "$N4_MSVC_BIN"):$PATH"
-    command -v make >/dev/null || pacman -S --needed --noconfirm make
+    [[ -x /usr/bin/make.exe ]] || pacman -S --needed --noconfirm make
+    make_command=/usr/bin/make
+    # Match the native MSYS2 build path used by the Windows playback check.
+    ffmpeg_build="$ffmpeg_source"
+    configure=./configure
     nasm="$(command -v nasm || true)"
     if [[ -z "$nasm" ]]; then
       pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-nasm
@@ -86,25 +92,24 @@ esac
 mkdir -p "$ffmpeg_build"
 (
   cd "$ffmpeg_build"
-  "$ffmpeg_source/configure" \
+  "$configure" \
     "--prefix=$prefix/ffmpeg" \
     --enable-shared --disable-static \
     --disable-autodetect --disable-network --disable-doc --disable-debug \
     --disable-ffplay --disable-gpl --disable-nonfree \
     "${ffmpeg_args[@]}"
-  make -j"$jobs"
+  "$make_command" -j"$jobs"
   if $windows; then
     # FFmpeg's Windows header install rule can exceed the MSYS shell's command
     # length. Install the versioned DLLs and copy the C adapter inputs separately.
-    make install-progs install-libs
+    "$make_command" install-progs install-libs
     cp "$prefix/ffmpeg/bin/"*.lib "$prefix/ffmpeg/lib/"
     for library in libavcodec libavfilter libavformat libavutil; do
       mkdir -p "$prefix/ffmpeg/include/$library"
       cp "$ffmpeg_source/$library/"*.h "$prefix/ffmpeg/include/$library/"
     done
-    cp libavutil/avconfig.h libavutil/ffversion.h "$prefix/ffmpeg/include/libavutil/"
   else
-    make install
+    "$make_command" install
   fi
 )
 
