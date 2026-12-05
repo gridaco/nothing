@@ -8,7 +8,8 @@ import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
+import { execNpm } from './npm.mjs';
+import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const { values: { version, artifacts, registry } } = parseArgs({
   options: {
@@ -19,6 +20,7 @@ assert(version && artifacts, 'Usage: node verify.mjs --version VERSION --artifac
 const target = hostTarget();
 assert(Object.hasOwn(targets, target), 'Unsupported N4 verification target: ' + target);
 const { name: native } = targets[target];
+const windows = process.platform === 'win32';
 const npmRegistry = 'https://registry.npmjs.org';
 const requireWorkspace = createRequire(new URL('../../package.json', import.meta.url));
 const { version: ffmpegVersion } = requireWorkspace('./tools/ffmpeg.json');
@@ -35,15 +37,23 @@ function install() {
   const globalConfig = join(scratch, 'global.npmrc');
   writeFileSync(userConfig, '');
   writeFileSync(globalConfig, '');
-  const sources = registry ? [selector + '@' + version, sdk + '@' + version] :
+  const sources = registry ? [selector, sdk] :
     [native, selector, sdk].map(tarball);
-  execFileSync('npm', [
+  execNpm([
     'install', ...(registry ? [] : ['--offline']),
     '--registry', npmRegistry, '--userconfig', userConfig, '--globalconfig', globalConfig,
     '--cache', join(scratch, 'npm-cache'), '--ignore-scripts', '--legacy-peer-deps',
     '--no-audit', '--no-fund', ...sources,
   ], {
-    cwd: scratch, env: { HOME: scratch, PATH: process.env.PATH },
+    cwd: scratch,
+    env: {
+      HOME: scratch, PATH: process.env.PATH,
+      ...(windows && {
+        SystemRoot: process.env.SystemRoot,
+        USERPROFILE: scratch, APPDATA: scratch, LOCALAPPDATA: scratch,
+        TEMP: scratch, TMP: scratch,
+      }),
+    },
     stdio: 'inherit', timeout: 120_000,
   });
 
@@ -51,8 +61,8 @@ function install() {
   for (const name of [native, selector, sdk]) {
     const integrity = 'sha512-' + createHash('sha512').update(readFileSync(tarball(name))).digest('base64');
     const pkg = packages['node_modules/' + name];
-    assert.equal(pkg?.integrity, integrity, name + ' differs from the tested tarball');
-    assert.equal(pkg.version, version);
+    assert.equal(pkg?.version, version, name + ' did not install the release version');
+    assert.equal(pkg.integrity, integrity, name + ' differs from the tested tarball');
     const manifest = installedManifest(name);
     assert.equal(manifest.name, name);
     assert.equal(manifest.version, version);
@@ -102,7 +112,7 @@ async function verifySelector() {
   const { resolveRuntime } = await importInstalled(selector);
   const runtime = resolveRuntime();
   assert.equal(runtime.version, version);
-  assert.equal(runtime.executable, join(runtime.directory, 'n4-host'));
+  assert.equal(runtime.executable, join(runtime.directory, executableName('n4-host')));
   const manifest = json(join(runtime.directory, 'n4-runtime.json'));
   assert.equal(manifest.version, version);
   assert.equal(manifest.target, target);
@@ -116,23 +126,28 @@ async function verifyRuntime(runtime) {
   const { NativeSession } = await importInstalled(sdk + '/client');
   const directory = join(scratch, 'Relocated Runtime');
   cpSync(runtime.directory, directory, { recursive: true });
-  const host = join(directory, 'n4-host');
+  const host = join(directory, executableName('n4-host'));
 
   const project = join(scratch, 'Smoke Film');
   mkdirSync(project);
-  process.env.PATH = '/usr/bin:/bin';
+  process.env.PATH = windows ? directory : '/usr/bin:/bin';
   for (const name of Object.keys(process.env))
     if (/^(?:DYLD_|LD_)/.test(name)) delete process.env[name];
   // A worker that relies on system media tools must fail this check.
   const run = (file, args) => execFileSync(file, args, {
-    cwd: scratch, env: { PATH: process.env.PATH }, timeout: 30_000,
+    cwd: scratch,
+    env: {
+      PATH: process.env.PATH,
+      ...(windows && { SystemRoot: process.env.SystemRoot, TEMP: scratch, TMP: scratch }),
+    },
+    timeout: 30_000,
   });
   for (const tool of ['ffmpeg', 'ffprobe']) {
-    const reported = run(join(directory, tool), ['-version']).toString('utf8').split(/\s+/, 3)[2];
+    const reported = run(join(directory, executableName(tool)), ['-version']).toString('utf8').split(/\s+/, 3)[2];
     assert.equal(reported, ffmpegVersion, `Bundled ${tool} version differs from the pin`);
   }
   run(host, ['--init', project]);
-  const ffmpeg = join(directory, 'ffmpeg');
+  const ffmpeg = join(directory, executableName('ffmpeg'));
   run(ffmpeg, [
     '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=160x90:r=24:d=1',
     '-f', 'lavfi', '-i', 'color=c=white:s=160x90:r=24:d=1',
@@ -192,9 +207,15 @@ async function verifyRuntime(runtime) {
     await session?.closed;
   }
 
-  execFileSync(requireWorkspace('electron'), [join(import.meta.dirname, 'verify-electron.cjs'), project], {
+  const electron = requireWorkspace('electron');
+  const electronOptions = {
     cwd: scratch, env: { ...process.env, N4_HOST_BIN: host }, stdio: 'inherit', timeout: 90_000,
-  });
+  };
+  execFileSync(electron, [join(import.meta.dirname, 'verify-electron.cjs'), project], electronOptions);
+  if (windows) {
+    const mediaSmoke = join(import.meta.dirname, '../../hosts/electron/test/electron-frame-pipe.cjs');
+    execFileSync(electron, [mediaSmoke, '--media'], electronOptions);
+  }
 }
 
 try {

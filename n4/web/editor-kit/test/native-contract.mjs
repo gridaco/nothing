@@ -1,6 +1,6 @@
 // Run explicitly on a machine with the native engine, Metal and FFmpeg installed.
 import assert from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -455,6 +455,10 @@ async function checkReplacedFootage() {
 }
 
 try {
+  const missingPipe = spawnSync(bin, ['--home-preview'], {encoding: 'utf8', timeout: 5000});
+  assert.equal(missingPipe.status, 1, missingPipe.error?.message ?? missingPipe.stderr);
+  assert.match(missingPipe.stderr, /n4-host expects an inherited binary pipe on descriptor 3/);
+
   writeFileSync(join(temp, 'composition.timeline'),
     'composition fps 24/1 size 640x360\n[0,96) V1 survey.nothing\n[0,96) A1 bed.wav\n');
   writeFileSync(join(temp, 'survey.nothing'), '<scene background="#eeebdeff">' +

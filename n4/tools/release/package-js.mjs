@@ -1,13 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import {
-  constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { sdk as sdkName, selector as selectorName, selectorDependencies, targets } from './targets.mjs';
+import { execNpm } from './npm.mjs';
+import { executableName, sdk as sdkName, selector as selectorName, selectorDependencies, targets } from './targets.mjs';
 
 const { values: { version, output } } = parseArgs({
   options: { version: { type: 'string' }, output: { type: 'string' } },
@@ -23,6 +24,10 @@ function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
+function readText(path) {
+  return readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
+}
+
 function writeManifest(directory, name, description, repositoryDirectory, fields) {
   const manifest = {
     name,
@@ -32,10 +37,10 @@ function writeManifest(directory, name, description, repositoryDirectory, fields
     type: 'module',
     repository: { type: 'git', url: 'git+' + repository + '.git', directory: repositoryDirectory },
     engines: workspace.engines,
-    publishConfig: { access: 'public', tag: 'next' },
+    publishConfig: { access: 'public', tag: 'latest' },
     ...fields,
   };
-  copyFileSync(join(n4, 'LICENSE'), join(directory, 'LICENSE'));
+  writeFileSync(join(directory, 'LICENSE'), readText(join(n4, 'LICENSE')));
   writeFileSync(join(directory, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
 }
 
@@ -52,19 +57,33 @@ function stageSdk(directory, staging) {
   }
 
   const tsconfig = join(staging, 'tsconfig.json');
+  const compilerPath = file => file.split(sep).join('/');
+  // The temp directory and sources can be on different Windows drives.
+  const files = readdirSync(input, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.ts'))
+    .map(entry => compilerPath(join(entry.parentPath, entry.name))).sort();
   writeFileSync(tsconfig, JSON.stringify({
-    extends: join(n4, 'tsconfig.json'),
+    extends: compilerPath(join(n4, 'tsconfig.json')),
     compilerOptions: {
-      rootDir: input,
-      outDir: dist,
+      rootDir: compilerPath(input),
+      outDir: compilerPath(dist),
       noEmit: false,
+      newLine: 'lf',
       declaration: true,
       rewriteRelativeImportExtensions: true,
-      typeRoots: [join(n4, 'node_modules', '@types')],
+      typeRoots: [compilerPath(join(n4, 'node_modules', '@types'))],
     },
-    include: [join(input, '**', '*.ts')],
+    include: [],
+    files,
   }));
   execFileSync(process.execPath, [resolve(dirname(compiler), tsc.bin.tsc), '--project', tsconfig], { stdio: 'inherit' });
+
+  // TypeScript can retain CRLF in multiline source text even with newLine set to LF.
+  for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = join(entry.parentPath, entry.name);
+    writeFileSync(file, readText(file));
+  }
 
   const exports = {};
   for (const [key, target] of Object.entries(sourceManifest.exports)) {
@@ -77,7 +96,7 @@ function stageSdk(directory, staging) {
     if (file.endsWith('.css')) {
       const destination = join(dist, file);
       mkdirSync(dirname(destination), { recursive: true });
-      copyFileSync(join(input, file), destination);
+      writeFileSync(destination, readText(join(input, file)));
       writeFileSync(destination + '.d.ts', 'export {};\n');
       exports[key] = { types: published + '.d.ts', default: published };
     } else if (file.endsWith('.ts')) {
@@ -88,7 +107,7 @@ function stageSdk(directory, staging) {
     }
   }
 
-  const readme = readFileSync(join(sdk, 'README.md'), 'utf8')
+  const readme = readText(join(sdk, 'README.md'))
     .replace('`@n4/host-kit` is a source package in the pnpm workspace.', '`@nothing-sdk/n4-editor` is the N4 editor SDK.')
     .replaceAll('@n4/host-kit', sdkName)
     .replace(/\]\(([^\s):]+)\)/g, (link, href) => {
@@ -109,7 +128,9 @@ function stageSdk(directory, staging) {
 
 function stageSelector(directory) {
   mkdirSync(directory);
-  const nativePackages = Object.fromEntries(Object.values(targets).map(({ os, cpu, name }) => [os + '-' + cpu, name]));
+  const nativePackages = Object.fromEntries(Object.values(targets).map(({ os, cpu, name }) => [
+    os + '-' + cpu, { name, executable: executableName('n4-host', os) },
+  ]));
   writeFileSync(join(directory, 'index.js'), `import { accessSync, constants } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -120,11 +141,12 @@ const nativePackages = ${JSON.stringify(nativePackages)};
 
 export function resolveRuntime() {
   const platform = process.platform + '-' + process.arch;
-  const nativePackage = nativePackages[platform];
-  if (!nativePackage || (process.platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime)) {
-    throw new Error('This N4 preview supports Apple Silicon macOS and Linux x64 with glibc.');
+  const target = nativePackages[platform];
+  if (!target || (process.platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime)) {
+    throw new Error('This N4 preview supports Apple Silicon macOS, Linux x64 with glibc, and Windows x64.');
   }
 
+  const nativePackage = target.name;
   let manifestPath;
   try {
     manifestPath = require.resolve(nativePackage + '/package.json');
@@ -140,7 +162,7 @@ export function resolveRuntime() {
 
   const directory = join(dirname(manifestPath), 'native');
   accessSync(join(directory, 'n4-runtime.json'), constants.R_OK);
-  const executable = join(directory, 'n4-host');
+  const executable = join(directory, target.executable);
   accessSync(executable, constants.X_OK);
   return { directory, executable, version };
 }
@@ -156,9 +178,12 @@ export function resolveRuntime(): NativeRuntime;
 `);
   writeFileSync(join(directory, 'README.md'), `# N4 runtime selector
 
-This package selects the N4 editor runtime for Apple Silicon macOS or Linux
-x64 with glibc. Install it with the matching N4 editor SDK. The selector pins
-each optional native package to the same version.
+This package selects the N4 editor runtime for Apple Silicon macOS, Linux
+x64 with glibc, and Windows x64. Install it with the matching N4 editor SDK.
+The selector pins each optional native package to the same version.
+
+The Windows runtime requires Direct3D 12 and the Microsoft Visual C++ v14 x64
+Redistributable on a supported x64 edition of Windows 10 or 11.
 
 Import \`resolveRuntime\` from \`@nothing-sdk/n4\`. Pass the returned absolute
 \`executable\` path to the editor SDK's Main binding. The selector throws if the
@@ -175,7 +200,7 @@ platform or runtime is unavailable.
 }
 
 function pack(staging, directory, name, entryPoints) {
-  const [packed] = JSON.parse(execFileSync('npm', [
+  const [packed] = JSON.parse(execNpm([
     'pack', directory, '--json', '--ignore-scripts', '--logs-max=0',
     '--cache', join(staging, 'npm-cache'), '--pack-destination', staging,
   ], { encoding: 'utf8' }));

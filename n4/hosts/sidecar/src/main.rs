@@ -1269,9 +1269,63 @@ fn frame_pipe() -> Result<File> {
     Ok(unsafe { File::from_raw_fd(fd) })
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 fn frame_pipe() -> Result<File> {
-    bail!("the embedded host currently requires Unix file descriptors")
+    use std::os::windows::io::BorrowedHandle;
+
+    const FD: libc::c_int = 3;
+    // Node supplies this extra stdio slot through the child CRT's descriptor table.
+    let raw = {
+        #[cfg(target_env = "msvc")]
+        {
+            type InvalidParameterHandler =
+                extern "C" fn(*const u16, *const u16, *const u16, u32, usize);
+            unsafe extern "C" {
+                fn _set_thread_local_invalid_parameter_handler(
+                    handler: Option<InvalidParameterHandler>,
+                ) -> Option<InvalidParameterHandler>;
+            }
+            extern "C" fn missing_descriptor(
+                _: *const u16,
+                _: *const u16,
+                _: *const u16,
+                _: u32,
+                _: usize,
+            ) {
+            }
+
+            // MSVC's CRT normally terminates on a missing fd. Let this lookup
+            // return an error so a misconfigured launch reports a diagnostic.
+            unsafe {
+                let previous =
+                    _set_thread_local_invalid_parameter_handler(Some(missing_descriptor));
+                let raw = libc::get_osfhandle(FD);
+                _set_thread_local_invalid_parameter_handler(previous);
+                raw
+            }
+        }
+        #[cfg(not(target_env = "msvc"))]
+        unsafe {
+            libc::get_osfhandle(FD)
+        }
+    };
+    ensure!(
+        !matches!(raw, -2..=0),
+        "n4-host expects an inherited binary pipe on descriptor 3"
+    );
+
+    // The CRT owns the original handle. Duplicate it as a non-inheritable Rust
+    // handle, then close the CRT descriptor before any media subprocess can inherit it.
+    let handle = unsafe { BorrowedHandle::borrow_raw(raw as _) }.try_clone_to_owned();
+    let closed = unsafe { libc::close(FD) };
+    let handle = handle.context("duplicate the inherited picture pipe")?;
+    ensure!(closed == 0, "close the inherited picture pipe descriptor");
+    Ok(File::from(handle))
+}
+
+#[cfg(not(any(unix, windows)))]
+fn frame_pipe() -> Result<File> {
+    bail!("the embedded host currently requires Unix or Windows pipe support")
 }
 
 enum OpeningUpdate {

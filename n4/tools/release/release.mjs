@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
+import { execNpm } from './npm.mjs';
 import { hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const n4 = resolve(import.meta.dirname, '../..');
@@ -37,6 +38,10 @@ function run(file, args) {
   execFileSync(file, args, { cwd: n4, stdio: 'inherit' });
 }
 
+function runNpm(args) {
+  execNpm(args, { cwd: n4, stdio: 'inherit' });
+}
+
 function read(file, args) {
   return execFileSync(file, args, { cwd: n4, encoding: 'utf8' }).trim();
 }
@@ -52,6 +57,8 @@ function describePackages(directory, packages) {
     const pkg = JSON.parse(read('tar', ['-xOzf', path, 'package/package.json']));
     if (pkg.name !== name || pkg.version !== version)
       throw new Error(filename + ' has a mismatched package name or version');
+    if (pkg.publishConfig?.access !== 'public' || pkg.publishConfig?.tag !== 'latest')
+      throw new Error(filename + ' must publish publicly under the latest tag');
     if (name === selector && !isDeepStrictEqual(pkg.optionalDependencies, selectorDependencies(version)))
       throw new Error('N4 selector must pin every native payload to the same version');
     const native = nativeTargets.find(target => target.name === name);
@@ -79,12 +86,12 @@ async function registryState(name) {
     throw new Error('Unexpected npm registry response for ' + name);
   const entry = metadata.versions[version];
   if (entry && !entry.dist?.integrity) throw new Error('Missing registry integrity for ' + name + '@' + version);
-  return { integrity: entry?.dist.integrity, next: metadata['dist-tags'].next };
+  return { integrity: entry?.dist.integrity, latest: metadata['dist-tags'].latest };
 }
 
 function isLaterRelease(taggedVersion) {
   const tagged = semver.exec(taggedVersion);
-  if (!tagged) throw new Error('Cannot compare the existing next tag version ' + taggedVersion);
+  if (!tagged) throw new Error('Cannot compare the existing latest tag version ' + taggedVersion);
   for (const index of [1, 2, 3]) {
     if (tagged[index] !== release[index]) return BigInt(tagged[index]) > BigInt(release[index]);
   }
@@ -109,11 +116,12 @@ if (command === 'build') {
   if (!native) throw new Error('Unsupported N4 package build target: ' + target);
   const dirty = read('git', ['status', '--porcelain']) !== '';
   mkdirSync(output);
-  run('pnpm', ['run', 'typecheck']);
-  run('pnpm', ['test']);
-  run('pnpm', ['run', 'bundle']);
+  for (const script of ['typecheck', 'test', 'bundle']) {
+    if (process.platform === 'win32') runNpm(['run', script]);
+    else run('pnpm', ['run', script]);
+  }
   run(process.execPath, [join(import.meta.dirname, 'package-js.mjs'), '--version', version, '--output', output]);
-  run('python3', ['-B', join(import.meta.dirname, 'package-native.py'),
+  run(process.platform === 'win32' ? 'python' : 'python3', ['-B', join(import.meta.dirname, 'package-native.py'),
     '--version', version, '--output', output, '--build-dir', buildDir]);
   const artifacts = describePackages(output, [native.name, selector, sdk]);
   run(process.execPath, [join(import.meta.dirname, 'verify.mjs'), '--version', version, '--artifacts', output]);
@@ -159,30 +167,34 @@ if (command === 'build') {
   if (manifest.version !== version || manifest.commit !== commit || manifest.dirty !== false ||
       !isDeepStrictEqual(manifest.targets, Object.keys(targets)) || !isDeepStrictEqual(manifest.artifacts, artifacts))
     throw new Error('The tarballs must match a verified build of this exact clean revision');
-  const published = await Promise.all(artifacts.map(({ name }) => registryState(name)));
-  for (const [index, { name, integrity }] of artifacts.entries()) {
+  // Check Windows publishing access before advancing existing native package tags.
+  const windows = targets['win32-x64'].name;
+  const publicationOrder = [artifacts.find(({ name }) => name === windows),
+    ...artifacts.filter(({ name }) => name !== windows)];
+  const published = await Promise.all(publicationOrder.map(({ name }) => registryState(name)));
+  for (const [index, { name, integrity }] of publicationOrder.entries()) {
     const remote = published[index];
     if (remote.integrity && remote.integrity !== integrity)
       throw new Error('npm already has different bytes for ' + name + '@' + version);
-    if (remote.next && isLaterRelease(remote.next))
-      throw new Error(name + '@next already points to newer release ' + remote.next);
-    if (remote.integrity && remote.next !== version)
-      throw new Error(name + '@next must point to ' + version + ' before retrying a partial release');
+    if (remote.latest && isLaterRelease(remote.latest))
+      throw new Error(name + '@latest already points to newer release ' + remote.latest);
+    if (remote.integrity && remote.latest !== version)
+      throw new Error(name + '@latest must point to ' + version + ' before retrying a partial release');
   }
-  for (const [index, { name, filename, integrity }] of artifacts.entries()) {
+  for (const [index, { name, filename, integrity }] of publicationOrder.entries()) {
     if (published[index].integrity === integrity) {
       console.log(name + '@' + version + ' is already published with the verified integrity');
       continue;
     }
-    run('npm', ['publish', join(output, filename), '--tag', 'next', '--access', 'public',
+    runNpm(['publish', join(output, filename), '--tag', 'latest', '--access', 'public',
       '--ignore-scripts', '--registry', registry]);
     // npm can accept the upload before the public registry serves it.
     const deadline = Date.now() + registryVisibilityTimeout;
     for (;;) {
       const remote = await registryState(name);
-      if (remote.integrity === integrity && remote.next === version) break;
+      if (remote.integrity === integrity && remote.latest === version) break;
       if (Date.now() >= deadline || (remote.integrity && remote.integrity !== integrity))
-        throw new Error('Could not confirm published integrity and next tag for ' + name + '@' + version);
+        throw new Error('Could not confirm published integrity and latest tag for ' + name + '@' + version);
       await setTimeout(10_000);
     }
   }
