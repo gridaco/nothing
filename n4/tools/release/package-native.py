@@ -109,6 +109,12 @@ def build_worker(source, build, prefix, jobs, rust_target, system, features):
         # the C media adapters. Both are selected by the native toolchains.
         for name in ("CC", "CXX"):
             env.pop(name, None)
+        # Skia clones source dependencies inside Cargo's registry. Some of
+        # their file names exceed Git for Windows' default path limit there.
+        git_config_count = int(env.get("GIT_CONFIG_COUNT", "0"))
+        env[f"GIT_CONFIG_KEY_{git_config_count}"] = "core.longpaths"
+        env[f"GIT_CONFIG_VALUE_{git_config_count}"] = "true"
+        env["GIT_CONFIG_COUNT"] = str(git_config_count + 1)
         link_args = []
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join((f"-Lnative={sdl_lib}", *link_args))
     subprocess.run([
