@@ -188,7 +188,7 @@ jobs:
         with:
           name: n4-npm
           path: ${{ runner.temp }}/n4-npm
-      - name: Publish native payloads, selector, and SDK
+      - name: Publish native payloads, selector, and SDK to latest
         env:
           VERSION: ${{ needs.assemble.outputs.version }}
         run: node n4/tools/release/release.mjs publish --version "$VERSION" --output "$RUNNER_TEMP/n4-npm"
@@ -220,7 +220,7 @@ jobs:
         with:
           name: n4-npm
           path: ${{ runner.temp }}/n4-npm
-      - name: Install from npm and verify the matched packages
+      - name: Install the default npm packages and verify the matched release
         shell: bash
         env:
           VERSION: ${{ needs.assemble.outputs.version }}

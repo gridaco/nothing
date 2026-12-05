@@ -235,7 +235,7 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
         "description": f"N4 native editor runtime for {target}",
         "os": [system], "cpu": [arch], "exports": {"./package.json": "./package.json"},
         "files": ["native", "native-closure.json", "third-party", "THIRD_PARTY_NOTICES.md", "native-build.json"],
-        "publishConfig": {"access": "public", "tag": "next"},
+        "publishConfig": {"access": "public", "tag": "latest"},
         "repository": {"type": "git", "url": "git+https://github.com/gridaco/nothing.git", "directory": "n4"},
     }
     if system == "linux":

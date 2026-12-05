@@ -37,7 +37,7 @@ function install() {
   const globalConfig = join(scratch, 'global.npmrc');
   writeFileSync(userConfig, '');
   writeFileSync(globalConfig, '');
-  const sources = registry ? [selector + '@' + version, sdk + '@' + version] :
+  const sources = registry ? [selector, sdk] :
     [native, selector, sdk].map(tarball);
   execNpm([
     'install', ...(registry ? [] : ['--offline']),
@@ -61,8 +61,8 @@ function install() {
   for (const name of [native, selector, sdk]) {
     const integrity = 'sha512-' + createHash('sha512').update(readFileSync(tarball(name))).digest('base64');
     const pkg = packages['node_modules/' + name];
-    assert.equal(pkg?.integrity, integrity, name + ' differs from the tested tarball');
-    assert.equal(pkg.version, version);
+    assert.equal(pkg?.version, version, name + ' did not install the release version');
+    assert.equal(pkg.integrity, integrity, name + ' differs from the tested tarball');
     const manifest = installedManifest(name);
     assert.equal(manifest.name, name);
     assert.equal(manifest.version, version);

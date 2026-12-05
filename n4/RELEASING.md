@@ -13,7 +13,7 @@ graphics and playback checks.
 
 The npm release builds the macOS arm64, Linux x64 GNU, and Windows x64
 runtimes, selector, and editor SDK from one revision and publishes matching
-versions under `next`. The selector pins each native runtime as an exact
+versions under `latest`. The selector pins each native runtime as an exact
 optional dependency.
 The npm version follows the NCF major and minor format version. The patch
 version advances as needed for N4 package releases on the same format line.
@@ -65,7 +65,7 @@ node tools/release/verify.mjs --version "$version" --artifacts "$release_dir/npm
 ```
 
 With npm 11.15 or newer, stage the same tarballs with
-`npm stage publish <tarball> --tag next --access public`. Check the staged
+`npm stage publish <tarball> --tag latest --access public`. Check the staged
 integrity against the manifest before approving all native payloads first,
 the selector second, and the editor SDK last. Run the registry verification
 command once the full package set is public.
@@ -82,9 +82,11 @@ to accept only those tags and require reviewer approval.
 An authorized maintainer pushes `n4-v<version>` on the reviewed `main`
 revision. The [release workflow](../.github/workflows/release.yml) builds and
 verifies the candidate before approval. The approved job publishes the exact
-tarballs in dependency order and a separate job checks a fresh registry
-install of the same tarball contents. The publish job allows up to 30 minutes
-per upload for npm to serve the expected integrity and `next` tag. Publish one
-increasing version at a time. After a partial upload, rerun the failed jobs to
-reuse the original candidate. The publisher skips an existing package when its
-integrity matches and its `next` tag points to the release version.
+tarballs in dependency order. A separate job installs the selector and editor
+SDK by package name and checks that the default install resolves the release
+version and matches the verified tarball contents. The publish job allows up
+to 30 minutes per upload for npm to serve the expected integrity and `latest`
+tag. Publish one increasing version at a time. After a partial upload, rerun the
+failed jobs to reuse the original candidate. The publisher skips an existing
+package when its integrity matches and its `latest` tag points to the release
+version.

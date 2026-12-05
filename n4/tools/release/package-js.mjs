@@ -37,7 +37,7 @@ function writeManifest(directory, name, description, repositoryDirectory, fields
     type: 'module',
     repository: { type: 'git', url: 'git+' + repository + '.git', directory: repositoryDirectory },
     engines: workspace.engines,
-    publishConfig: { access: 'public', tag: 'next' },
+    publishConfig: { access: 'public', tag: 'latest' },
     ...fields,
   };
   writeFileSync(join(directory, 'LICENSE'), readText(join(n4, 'LICENSE')));
