@@ -2,10 +2,12 @@
 use crate::{
     Engine, Frame, Project,
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
-    render_policy::{RenderDiagnostic, RenderMetadata, RenderPolicy},
+    media::{IndexedVideo, VideoReader},
+    render_policy::{self, RenderDiagnostic, RenderMetadata, RenderPolicy},
     render_snapshot::RasterTarget,
 };
 use anyhow::{Context, Result, anyhow, ensure};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 
@@ -79,10 +81,32 @@ pub struct Thumbnail {
     pub size: [u32; 2],
     pub rgba: Arc<Vec<u8>>,
     /// Media identity for a source thumbnail. Composition thumbnails have their own shot clock.
-    pub source: Option<std::path::PathBuf>,
+    pub source: Option<PathBuf>,
     /// Presentation ordinal for media, shot-local frame for a composition.
     pub source_frame: u32,
-    pub proxy: Option<std::path::PathBuf>,
+    pub proxy: Option<PathBuf>,
+}
+
+impl Thumbnail {
+    fn read_source(
+        reader: &mut VideoReader,
+        source: &IndexedVideo,
+        path: &Path,
+        tick: u32,
+        proxy: Option<PathBuf>,
+    ) -> Result<Self> {
+        let source_frame = source.resolve(tick)?;
+        let (decoded, diagnostics) = render_policy::capture(|| reader.read(source, source_frame));
+        Ok(Self {
+            render: None,
+            diagnostics,
+            size: source.size(),
+            rgba: decoded?.0.rgba,
+            source: Some(path.to_owned()),
+            source_frame,
+            proxy,
+        })
+    }
 }
 
 pub type Filmstrip = Latest<Thumbnail>;
@@ -167,7 +191,7 @@ impl Filmstrip {
             let mut source_proxies = proxies.clone();
             source_proxies.retain(|path, _| sources.contains_key(&(path.clone(), size)));
             crate::proxy::install(&mut sources, &source_proxies, project.fps)?;
-            let mut reader = crate::media::VideoReader::default();
+            let mut reader = VideoReader::default();
             let mut compositor = None;
             Ok(move |(frame, _)| {
                 let (shot, local) = project.shot_at(frame)?;
@@ -202,27 +226,24 @@ impl Filmstrip {
                 let source = sources
                     .get(&(path.clone(), size))
                     .context("missing thumbnail source")?;
-                let (ordinal, (decoded, _)) = (|| {
-                    let ordinal = source.resolve(shot.source_in + local)?;
-                    Ok::<_, anyhow::Error>((ordinal, reader.read(source, ordinal)?))
-                })()
-                .map_err(|error| thumbnail_decode_failure(error, path))?;
-                Ok(Thumbnail {
-                    size,
-                    rgba: decoded.rgba,
-                    render: None,
-                    diagnostics: Vec::new(),
-                    proxy: proxies.get(path).cloned(),
-                    source: Some(path.clone()),
-                    source_frame: ordinal,
-                })
+                Thumbnail::read_source(
+                    &mut reader,
+                    source,
+                    path,
+                    shot.source_in + local,
+                    proxies.get(path).cloned(),
+                )
+                .map_err(|error| thumbnail_decode_failure(error, path))
             })
         })
     }
 }
 
-fn thumbnail_decode_failure(error: anyhow::Error, path: &std::path::Path) -> anyhow::Error {
+fn thumbnail_decode_failure(error: anyhow::Error, path: &Path) -> anyhow::Error {
     use crate::render_policy::{RenderFailure, RenderSourceLocation};
+    if error.is::<RenderFailure>() {
+        return error;
+    }
     let mut diagnostic =
         RenderDiagnostic::new("media_decode_failed", "render", format!("{error:#}"));
     diagnostic.source = Some(RenderSourceLocation {

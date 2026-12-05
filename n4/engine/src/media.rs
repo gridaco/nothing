@@ -1,5 +1,5 @@
 //! Project-rate presentation lookup, decode profiles and bounded worker-local frame caches.
-use crate::{FrameRate, MAX_SURFACE_DIMENSION};
+use crate::{FrameRate, MAX_SURFACE_DIMENSION, render_policy};
 use anyhow::{Context, Result, ensure};
 use n4_format::ncf::ExactTime;
 use std::{
@@ -134,6 +134,11 @@ impl VideoReader {
         source: &IndexedVideo,
         ordinal: u32,
     ) -> Result<(DecodedFrame, bool)> {
+        if let Backend::Movie(movie) = &source.backend
+            && let Some(notice) = &movie.color_notice
+        {
+            render_policy::record(notice.clone());
+        }
         if let Some(i) = self
             .recent
             .iter()

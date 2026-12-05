@@ -734,11 +734,19 @@ impl Engine {
         if self.gpu.is_lost() {
             return Err(render_policy::DeviceLost.into());
         }
-        if self.render_selection.policy == RenderPolicy::Strict && !diagnostics.is_empty() {
-            for diagnostic in &mut diagnostics {
-                diagnostic.recovery = None;
+        if self.render_selection.policy == RenderPolicy::Strict {
+            let failures = diagnostics
+                .iter()
+                .filter(|diagnostic| diagnostic.code != render_policy::SOURCE_COLOR_ASSUMED)
+                .cloned()
+                .map(|mut diagnostic| {
+                    diagnostic.recovery = None;
+                    diagnostic
+                })
+                .collect::<Vec<_>>();
+            if !failures.is_empty() {
+                return Err(RenderFailure(failures).into());
             }
-            return Err(RenderFailure(diagnostics).into());
         }
         if let Some(notice) = &self.render_selection.recovery {
             diagnostics.insert(0, notice.clone());

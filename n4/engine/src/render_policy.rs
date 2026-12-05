@@ -4,6 +4,8 @@ use std::path::PathBuf;
 
 use crate::render_runtime::RenderPainter;
 
+pub(crate) const SOURCE_COLOR_ASSUMED: &str = "source_color_assumed";
+
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RenderPolicy {

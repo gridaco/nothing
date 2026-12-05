@@ -81,6 +81,12 @@ N4 treats animated GIF and WebP as movies and maps timeline sound boundaries
 onto the stereo mix sample clock. The editor writes media rows when media is
 dropped on the timeline. [Media row syntax](../../../timeline/spec/README.md#media-in-a-row) · [Bringing media in](../../spec/editor-session.md#bringing-media-in)
 
+For 8-bit H.264 `yuv420p` footage with a coded long edge of at least 1280 pixels
+and short edge of at least 720 pixels, N4 assumes limited-range Rec.709 when
+the stream and every frame have no color tags. N4 reports the assumption for
+the source and uses the same interpretation for preview, thumbnails, and
+export. Tagged profiles follow their declared interpretation when supported.
+
 ### Rows
 
 See [Rows and track switches](../../../timeline/spec/README.md#rows).

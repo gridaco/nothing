@@ -240,6 +240,7 @@ Bringing media in came second. It builds on E1 and needs nothing from the proper
   - An import copies into `assets/`, as Final Cut Pro copies into its library by default. Linking is a flag of the command.
   - A still lasts five seconds, as in Premiere and Resolve.
 - **Short of the plan:**
+  - [ ] **Save a color interpretation override for a footage source.** Let a user correct an assumed input profile. Every use of the source shares the saved interpretation across preview, thumbnails, and export.
   - [ ] **Retire the one-line details for a movie and a sound.** They still open, because a sound's level has no other home until E6, and the engine's own fixtures use the JSON vocabulary until the format changes. The examples, the editor and the format page use rows.
   - [ ] **Give every layer the clock of its parent.** A `<video>` still reads the clock of its shot from inside a timed group. This changes what existing films show, and belongs with the one kind of key in E4. A dropped movie is a top-level layer, where both clocks agree.
   - [ ] **Add a layer to an artwork file that exists.** A drop writes a new file with one layer. Adding into a file comes with the title and the rectangle of E5.

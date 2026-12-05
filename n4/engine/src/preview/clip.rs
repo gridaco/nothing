@@ -231,7 +231,7 @@ impl MediaThumbnails {
         &mut self,
         animations: &media::assets::PreparedAnimations,
         path: &Path,
-        [width, height]: [u32; 2],
+        size: [u32; 2],
         fps: crate::FrameRate,
         tick: u32,
     ) -> Result<Thumbnail> {
@@ -239,7 +239,7 @@ impl MediaThumbnails {
             if let Some(index) = self.profiles.iter().position(|(source, _)| source == path) {
                 self.profiles.remove(index).expect("known profile")
             } else {
-                let index = animations.profile(path, [width, height], fps)?;
+                let index = animations.profile(path, size, fps)?;
                 if self.profiles.len() == MEDIA_PROFILES {
                     self.profiles.pop_front();
                     self.reader.retain_sources(|key| {
@@ -253,17 +253,7 @@ impl MediaThumbnails {
         self.profiles.push_back(profile);
         let (_, index) = self.profiles.back().expect("installed profile");
         self.reader.begin_frame([index]);
-        let ordinal = index.resolve(tick)?;
-        let (decoded, _) = self.reader.read(index, ordinal)?;
-        Ok(Thumbnail {
-            size: [width, height],
-            rgba: decoded.rgba,
-            render: None,
-            diagnostics: Vec::new(),
-            source: Some(path.to_owned()),
-            source_frame: ordinal,
-            proxy: None,
-        })
+        Thumbnail::read_source(&mut self.reader, index, path, tick, None)
     }
 }
 
