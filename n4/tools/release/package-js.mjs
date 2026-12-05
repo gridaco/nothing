@@ -78,6 +78,13 @@ function stageSdk(directory, staging) {
   }));
   execFileSync(process.execPath, [resolve(dirname(compiler), tsc.bin.tsc), '--project', tsconfig], { stdio: 'inherit' });
 
+  // TypeScript can retain CRLF in multiline source text even with newLine set to LF.
+  for (const entry of readdirSync(dist, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const file = join(entry.parentPath, entry.name);
+    writeFileSync(file, readText(file));
+  }
+
   const exports = {};
   for (const [key, target] of Object.entries(sourceManifest.exports)) {
     if (typeof target !== 'string' || !target.startsWith('./src/')) {
