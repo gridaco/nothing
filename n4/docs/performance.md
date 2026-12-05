@@ -183,6 +183,9 @@ restoring offscreen layers dominates paint time. A single normal stroke can draw
 directly. Check opacity over overlapping strokes and antialiased edges when
 reducing the area of a layer that still needs isolation.
 
+The CPU perspective resolver validates planes with a zero texture dimension,
+then skips them before tracing rays because they cannot contribute a hit.
+
 ## Qualifying a change
 
 Keep the command, fixture, cold-start conditions, and raw trace with the result. Compare an ordinary interaction and the suspected worst case. Report a median, a tail or individual slow cases, and a correctness check. Repeat on the same machine. [Regression tests](tests.md)

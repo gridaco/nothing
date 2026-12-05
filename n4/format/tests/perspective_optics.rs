@@ -1,6 +1,58 @@
-//! Measure the optical footprint in the rendered alpha channel. Subtract the
-//! focused mark's own variance to isolate the contribution from the lens.
+//! Check perspective compositing and the optical footprint of defocus.
 use n4_format::ncf::perspective::{Camera, Plane, PlanePose, Texture, render};
+
+#[test]
+fn empty_textures_leave_compositing_unchanged_and_still_require_validation() {
+    let mut camera = Camera {
+        position: [0.; 3],
+        rotation: [0.; 3],
+        focal_length_mm: 36.,
+        sensor_width_mm: 36.,
+        f_stop: 0.,
+        focus_distance: 100.,
+        meters_per_unit: 0.001,
+        clip_near: 1.,
+        clip_far: 1000.,
+    };
+    let plane = |width, height, rgba| Plane {
+        pose: PlanePose {
+            translation: [0., 0., -100.],
+            rotation: [0.; 3],
+        },
+        texture: Texture {
+            origin: [-50.; 2],
+            pixels_per_unit: 0.02,
+            width,
+            height,
+            rgba,
+        },
+    };
+    let red = || plane(2, 2, [128, 0, 0, 128].repeat(4));
+    let blue = || plane(2, 2, [0, 0, 128, 128].repeat(4));
+    let empty_width = || plane(0, 2, Vec::new());
+    let empty_height = || plane(2, 0, Vec::new());
+    let resolve = |camera: &Camera, planes: &[Plane]| {
+        render(camera, [4.; 2], [4; 2], planes, [0, 64, 0, 128])
+    };
+
+    for f_stop in [0., 4.] {
+        camera.f_stop = f_stop;
+        let with_empty = [empty_width(), red(), empty_height(), blue()];
+        assert_eq!(
+            resolve(&camera, &with_empty).unwrap(),
+            resolve(&camera, &[red(), blue()]).unwrap(),
+        );
+        assert_eq!(
+            resolve(&camera, &[red(), empty_height()]).unwrap(),
+            resolve(&camera, &[red()]).unwrap(),
+        );
+        assert_eq!(
+            resolve(&camera, &[empty_width(), empty_height()]).unwrap(),
+            resolve(&camera, &[]).unwrap(),
+        );
+    }
+    assert!(resolve(&camera, &[plane(0, 2, vec![0; 4])]).is_err());
+}
 
 #[test]
 fn matched_framing_and_aperture_diameter_predict_the_defocus_footprint() {

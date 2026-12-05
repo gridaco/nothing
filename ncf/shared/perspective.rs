@@ -246,6 +246,9 @@ pub fn render(
             {
                 return Err("invalid perspective plane texture or pose".into());
             }
+            if t.width == 0 || t.height == 0 {
+                continue;
+            }
             let to_view = |v| view.map(|axis| dot(axis, v));
             let axes = rotation_axes(p.pose.rotation).map(to_view);
             let local = sub(origin, to_view(sub(p.pose.translation, camera.position)));
