@@ -121,7 +121,7 @@ async function openProject(project: string, {
     project: projectPath,
     editor: true,
     rendererURL: url.href,
-    chooseExportPath: name => exportWindow.choosePath(name),
+    chooseExportDestination: name => exportWindow.chooseDestination(name),
   });
   const startup = home && Promise.withResolvers<string | undefined>();
   let closing = false;

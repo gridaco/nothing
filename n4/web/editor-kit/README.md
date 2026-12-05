@@ -83,7 +83,7 @@ The standalone `mountViewer(bridge, options)` API disposes its own surfaces.
 Call `disposeBinding()` when replacing the project grant.
 [Parent integration test](test/parent-consumer.mjs) · [Harness renderer](../../hosts/electron/src/renderer/index.ts)
 
-To offer export, pass a `chooseExportPath` save-dialog callback to `bindViewer`. Main can then call `startExport(revision)`, `exportStatus()` and `cancelExport()` on the returned binding. [Export window](../../hosts/electron/src/main/export-window.ts)
+To offer export, pass a `chooseExportDestination` save-dialog callback to `bindViewer`. Return `null` for cancellation or `{ path }` for an absolute destination. Include `replaceExisting: true` only when the host has authorized replacement of the exact path in its save dialog. The SDK preserves the existing file until export succeeds and ignores replacement permission for paths where it appends `.mp4`. The legacy `chooseExportPath` callback remains available for exports that require a new filename. Main can call `startExport(revision)`, `exportStatus()` and `cancelExport()` on the returned binding. [Export window](../../hosts/electron/src/main/export-window.ts)
 
 Editable previews expose `preview.inspect` for read-only document state, a snapshot of the accepted preview and its coordinate mapping, and preview or timeline hit testing. A host can retain the preview snapshot across a gesture and use `isCurrent()` to check its document revision later. The media pane's `itemAt()` reports the item and source frame shown at a client position. The Electron host uses these reads to assemble its own comment attachments. [Electron capture](../../hosts/electron/src/renderer/editor-comment-capture.ts)
 

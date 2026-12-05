@@ -34,7 +34,7 @@ If the version check fails with `ENOEXEC` while switching pnpm versions on macOS
 | Inspect the picture | Choose Fit or 100% from the Inspector zoom menu. Pinch or use Command/Control-wheel to zoom around the pointer. Wheel or middle-drag to pan. Shift+1 or Shift+Z fits the pane and Shift+0 shows one screen pixel per picture pixel. |
 | Browse media | Skim a browser entry to preview its source. Drop an entry on the timeline to place it. |
 | Check the mix | The stereo master meter beside the timeline shows left and right sample peaks in dBFS during playback and timeline skimming. It measures before monitor attenuation and holds each peak for one second. |
-| Export | Click **Export**, choose a new filename, and follow progress or cancel in the export window. The sidecar exports the accepted revision to H.264/AAC MP4. |
+| Export | Click **Export**, choose a filename, and follow progress or cancel in the export window. Confirm **Replace** to replace an existing MP4 after the new export succeeds. The sidecar exports the accepted revision to H.264/AAC MP4. |
 
 ## Recent project covers
 

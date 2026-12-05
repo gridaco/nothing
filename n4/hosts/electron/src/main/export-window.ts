@@ -1,5 +1,5 @@
 import { BrowserWindow, dialog } from 'electron';
-import type { bindViewer } from '@n4/host-kit/electron-main';
+import type { bindViewer, ExportDestination } from '@n4/host-kit/electron-main';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -92,7 +92,7 @@ export class ExportWindow {
     }
   }
 
-  async choosePath(suggestedName: string) {
+  async chooseDestination(suggestedName: string): Promise<ExportDestination | null> {
     const owner = this.child;
     if (!owner || owner.isDestroyed() || this.closing) return null;
     const result = await dialog.showSaveDialog(owner, {
@@ -100,10 +100,10 @@ export class ExportWindow {
       defaultPath: suggestedName,
       buttonLabel: 'Export',
       filters: [{ name: 'MP4 video', extensions: ['mp4'] }],
-      message: 'Choose a new filename.',
-      properties: ['createDirectory'],
+      properties: ['createDirectory', 'showOverwriteConfirmation'],
     });
-    return result.canceled || owner !== this.child || this.closing ? null : result.filePath ?? null;
+    if (result.canceled || !result.filePath || owner !== this.child || this.closing) return null;
+    return { path: result.filePath, replaceExisting: true };
   }
 
   dispose() {

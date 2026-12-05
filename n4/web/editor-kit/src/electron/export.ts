@@ -1,10 +1,26 @@
-import { link, lstat, mkdtemp, rm } from 'node:fs/promises';
+import { link, lstat, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { NativeSession } from '../client/index.ts';
 import type { ExportStatus, RenderPolicy } from '../client/types.ts';
 
 export type ChooseExportPath = (suggestedName: string) => Promise<string | null>;
+
+export interface ExportDestination {
+  path: string;
+  /** The host has approval to replace a file at this exact MP4 path. */
+  replaceExisting?: boolean;
+}
+
+export type ChooseExportDestination = (suggestedName: string) => Promise<ExportDestination | null>;
+type ChooseDestination = (suggestedName: string) => Promise<ExportDestination | string | null>;
+
+function destinationStat(path: string) {
+  return lstat(path, { bigint: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return undefined;
+    throw error;
+  });
+}
 
 function suggestedName(name: string) {
   const basename = name.replace(/[/\\:*?<>|"\u0000-\u001f]/g, '-').replace(/[. ]+$/g, '').trim();
@@ -19,24 +35,29 @@ export class ViewerExport {
   private cancelBeforeStart = false;
   private session?: NativeSession;
   private completion?: Promise<void>;
-  private readonly choosePath?: ChooseExportPath;
+  private readonly chooseDestination?: ChooseDestination;
 
-  constructor(choosePath?: ChooseExportPath) {
-    this.choosePath = choosePath;
+  constructor(chooseDestination?: ChooseDestination) {
+    this.chooseDestination = chooseDestination;
   }
 
   async start(session: NativeSession, revision: number, renderPolicy?: RenderPolicy): Promise<ExportStatus | null> {
-    if (!this.choosePath) throw new Error('Export is unavailable in this window.');
+    if (!this.chooseDestination) throw new Error('Export is unavailable in this window.');
     if (this.revoked || revision !== session.document.revision) throw new Error('The selected project revision is no longer open.');
     if (this.choosing || this.completion) throw new Error('An export is already in progress.');
     this.choosing = true;
     this.cancelBeforeStart = false;
     try {
-      const selected = await this.choosePath(suggestedName(session.document.snapshot.name));
+      const selected = await this.chooseDestination(suggestedName(session.document.snapshot.name));
       if (this.revoked) throw new Error('Viewer document closed.');
       if (!selected || this.cancelBeforeStart) return null;
-      if (!isAbsolute(selected)) throw new Error('Choose an absolute path for the MP4 export.');
-      const destination = /\.mp4$/i.test(selected) ? selected : selected + '.mp4';
+      const path = typeof selected === 'string' ? selected : selected.path;
+      if (!isAbsolute(path)) throw new Error('Choose an absolute path for the MP4 export.');
+      const isMp4 = /\.mp4$/i.test(path);
+      const destination = {
+        path: isMp4 ? path : path + '.mp4',
+        replaceExisting: isMp4 && typeof selected !== 'string' && selected.replaceExisting === true,
+      };
       const started = Promise.withResolvers<ExportStatus>();
       this.completion = Promise.resolve().then(() => this.run(session, revision, destination, started, renderPolicy));
       return await started.promise;
@@ -48,19 +69,17 @@ export class ViewerExport {
   private async run(
     session: NativeSession,
     revision: number,
-    destination: string,
+    { path: destination, replaceExisting }: ExportDestination,
     started: ReturnType<typeof Promise.withResolvers<ExportStatus>>,
     renderPolicy?: RenderPolicy,
   ) {
     let directory: string | undefined;
     let terminal: ExportStatus = { state: 'cancelled' };
     try {
-      const exists = await lstat(destination).then(() => true, (error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return false;
-        throw error;
-      });
+      const existing = await destinationStat(destination);
       if (this.revoked || this.cancelBeforeStart) return;
-      if (exists) throw new Error('That file already exists. Choose a new filename.');
+      if (existing && (!replaceExisting || !existing.isFile()))
+        throw new Error('That file already exists. Choose a new filename.');
       directory = await mkdtemp(join(dirname(destination), '.n4-export-'));
       if (this.revoked || this.cancelBeforeStart) return;
       const staged = join(directory, 'video.mp4');
@@ -75,12 +94,21 @@ export class ViewerExport {
       if (!this.revoked) {
         switch (native.state) {
           case 'completed':
-            // The staging directory lives beside the destination so this is
-            // atomic and another process cannot be overwritten during publication.
-            await link(staged, destination).catch((error: NodeJS.ErrnoException) => {
-              if (error.code === 'EEXIST') throw new Error('That file already exists. Choose a new filename.');
-              throw error;
-            });
+            if (existing) {
+              const current = await destinationStat(destination);
+              if (this.revoked || this.cancelBeforeStart) return;
+              if (!current?.isFile() || current.dev !== existing.dev || current.ino !== existing.ino ||
+                  current.ctimeNs !== existing.ctimeNs || current.mtimeNs !== existing.mtimeNs ||
+                  current.size !== existing.size)
+                throw new Error('The export destination changed. Choose it again.');
+              // Commit the completed MP4 atomically. The previous file stays in place until here.
+              await rename(staged, destination);
+            } else {
+              await link(staged, destination).catch((error: NodeJS.ErrnoException) => {
+                if (error.code === 'EEXIST') throw new Error('That file already exists. Choose a new filename.');
+                throw error;
+              });
+            }
             terminal = { ...native, path: destination };
             break;
           case 'failed':

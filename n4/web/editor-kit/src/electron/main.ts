@@ -2,8 +2,10 @@ import type { WebContents, IpcMainInvokeEvent } from 'electron';
 import { NativeSession } from '../client/index.ts';
 import type { AudioSkimRequest, EditorCommand, ExportStatus, HudView, PictureTargetRequest, RenderPolicy } from '../client/types.ts';
 import { renderFailureReply } from '../client/render-result.ts';
-import { ViewerExport, type ChooseExportPath } from './export.ts';
+import { ViewerExport, type ChooseExportDestination, type ChooseExportPath } from './export.ts';
 import { MoviePreview } from './movie-preview.ts';
+
+export type { ChooseExportDestination, ExportDestination } from './export.ts';
 
 export interface BindingOptions {
   executable: string;
@@ -12,6 +14,8 @@ export interface BindingOptions {
   editor?: boolean;
   renderPolicy?: RenderPolicy;
   chooseExportPath?: ChooseExportPath;
+  /** Preferred when the host can confirm replacement of an existing file. */
+  chooseExportDestination?: ChooseExportDestination;
 }
 
 function pictureTargetRequest(value: object): PictureTargetRequest {
@@ -43,7 +47,8 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
   let childLifetime: AbortController | undefined;
   let moviePreview: MoviePreview | undefined;
   let movieSources = new Set<string>();
-  let exporting = new ViewerExport(options.chooseExportPath);
+  const chooseExport = options.chooseExportDestination ?? options.chooseExportPath;
+  let exporting = new ViewerExport(chooseExport);
   let shutdown = Promise.resolve();
   let disposal: Promise<void> | undefined;
   function release() {
@@ -56,7 +61,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     opening = undefined;
     activeSession = undefined;
     childLifetime = undefined;
-    exporting = new ViewerExport(options.chooseExportPath);
+    exporting = new ViewerExport(chooseExport);
     const cleanup = (async () => {
       // A graceful close releases the accepted mix and cancels any encoder.
       // NativeSession times out and terminates a worker that fails to respond.
