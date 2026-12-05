@@ -108,9 +108,26 @@ jobs:
           Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
           Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
           $env:N4_MSVC_BIN = Split-Path (Get-Command link.exe -CommandType Application).Source
-          $llvmBin = Join-Path $env:ProgramFiles 'LLVM/bin'
+          # Skia builds from source against the runner's MSVC STL, which requires Clang 22.
+          $llvmVersion = '22.1.8'
+          $llvmInstaller = Join-Path $env:RUNNER_TEMP "LLVM-$llvmVersion-win64.exe"
+          $llvmUrl = "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvmVersion/LLVM-$llvmVersion-win64.exe"
+          curl.exe --fail --show-error --silent --location --retry 3 $llvmUrl --output $llvmInstaller
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -Algorithm SHA256 $llvmInstaller).Hash -ne
+              '16e5709785fef73c854646241c4a92c5cd574318d1b33c63330dd7721903e55c') {
+            throw 'Could not verify the LLVM Windows x64 installer'
+          }
+          $env:LLVM_HOME = Join-Path $env:RUNNER_TEMP "llvm-$llvmVersion"
+          $install = Start-Process -FilePath $llvmInstaller -ArgumentList '/S', "/D=$env:LLVM_HOME" -Wait -PassThru
+          $llvmBin = Join-Path $env:LLVM_HOME 'bin'
+          $env:CLANG_PATH = Join-Path $llvmBin 'clang.exe'
+          if ($install.ExitCode -ne 0 -or -not (Test-Path $env:CLANG_PATH) -or
+              -not (Test-Path (Join-Path $llvmBin 'libclang.dll'))) {
+            throw 'Could not install the pinned LLVM Windows x64 toolchain'
+          }
           $env:LIBCLANG_PATH = $llvmBin
           $env:Path = "$llvmBin;$env:Path"
+          & $env:CLANG_PATH --version
           node tools/release/release.mjs build --version $env:VERSION --output (Join-Path $env:RUNNER_TEMP 'n4-npm')
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
