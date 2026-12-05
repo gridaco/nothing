@@ -14,15 +14,15 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.once('quit', () => rmSync(root, { recursive: true, force: true }));
 
-const scene = (color) => `<scene width="64" height="36" background="${color}"/>\n`;
+const scene = (color, width = 64, height = 36) => `<scene width="${width}" height="${height}" background="${color}"/>\n`;
 const color = (hex) => [...Buffer.from(hex.slice(1), 'hex')];
 
 function makeProject(name, main, poster, changed, shortCover = false) {
   const path = join(root, name);
   mkdirSync(path);
   const files = {
-    'composition.timeline': 'composition fps 24/1 size 64x36\n[0,24) V1 main.nothing\n',
-    'main.nothing': scene(main),
+    'composition.timeline': 'composition fps 24/1 size 1920x1080\n[0,24) V1 main.nothing\n',
+    'main.nothing': scene(main, 1920, 1080),
   };
   if (poster) {
     files['poster.nothing'] = scene(poster);
@@ -48,6 +48,7 @@ process.argv.splice(2);
 let home;
 let held;
 let opening = false;
+let startupHeld = false;
 const homeOpened = performance.now();
 const metrics = {};
 const timeout = setTimeout(() => fail(new Error('Electron home preview timed out')), 65_000);
@@ -99,6 +100,54 @@ function watchPreviewReplies(webContents) {
       }
       return reply;
     });
+  };
+}
+
+function holdStartup(win, holdPicture) {
+  const ipc = win.webContents.ipc;
+  const register = ipc.handle.bind(ipc);
+  const inspection = Promise.withResolvers();
+  const allowInspection = Promise.withResolvers();
+  const picture = holdPicture && Promise.withResolvers();
+  const allowPicture = Promise.withResolvers();
+  const acceptedPicture = holdPicture && Promise.withResolvers();
+  const allowAcceptedPicture = Promise.withResolvers();
+  ipc.handle = (channel, listener) => {
+    if (picture && channel === 'n4.viewer.openingPicture') {
+      return register(channel, async (event, request) => {
+        const reply = await listener(event, request);
+        picture.resolve({ reply, target: request.pictureTarget });
+        await allowPicture.promise;
+        return reply;
+      });
+    }
+    if (acceptedPicture && (channel === 'n4.viewer.seek' || channel === 'n4.viewer.setPictureTarget')) {
+      return register(channel, async (event, ...args) => {
+        const reply = await listener(event, ...args);
+        if (reply?.rgba?.byteLength) {
+          acceptedPicture.resolve();
+          await allowAcceptedPicture.promise;
+        }
+        return reply;
+      });
+    }
+    if (acceptedPicture && channel === 'n4.viewer.editor') {
+      return register(channel, (event, command) => {
+        if (command.op === 'reload') throw new Error('Fixture rejected reload');
+        return listener(event, command);
+      });
+    }
+    if (channel !== 'n4.viewer.inspect') return register(channel, listener);
+    return register(channel, async (event, ...args) => {
+      inspection.resolve();
+      await allowInspection.promise;
+      if (!win.isDestroyed()) return listener(event, ...args);
+    });
+  };
+  return {
+    inspection: inspection.promise, allowInspection: allowInspection.resolve,
+    picture: picture && picture.promise, allowPicture: allowPicture.resolve,
+    acceptedPicture: acceptedPicture && acceptedPicture.promise, allowAcceptedPicture: allowAcceptedPicture.resolve,
   };
 }
 
@@ -182,35 +231,101 @@ async function verifyHome(win) {
 
   opening = true;
   await js(`(${row(b)}).click()`);
+  await waitFor(() => js(`!(${row(b)}).disabled`), 'Home to resume after cancelling editor startup');
+  assert.equal(await js("document.querySelector('[data-role=home-error]').hidden"), true);
+  const paths = (await js('window.n4Home.recent()')).map(project => project.path);
+  assert.deepEqual(paths, projects.map(project => project.path), 'A cancelled startup does not change recents');
+  await move(row(b));
+  await waitFor(() => hasPicture(b, b.changed, true), 'a live Home cover after cancelling startup', diagnostic);
+  await move(outside);
+  await js(`(${row(b)}).click()`);
 }
 
-async function verifyViewer(win) {
+async function verifyViewer(win, pending) {
   assert.ok(opening, 'An editor window should only open after choosing the recent project');
   const js = source => win.webContents.executeJavaScript(source);
+  if (!pending.picture) {
+    try {
+      await pending.inspection;
+      await waitFor(() => win.isVisible(), 'a visible editor shell while inspection is pending');
+      assert.equal(home.isDestroyed(), false, 'Home remains available during startup');
+      const recent = await home.webContents.executeJavaScript('window.n4Home.recent()');
+      const chosen = recent.find(project => project.path === b.path);
+      assert.equal(await home.webContents.executeJavaScript(`window.n4Home.openPreview(${JSON.stringify(chosen.id)})`), 0,
+        'Home suspends cover preparation during startup');
+      const cancel = "document.querySelector('[data-role=cancel-startup]')";
+      await waitFor(() => win.webContents.executeJavaScript(`!!${cancel}?.getClientRects().length`), 'the startup cancel control');
+      await win.webContents.executeJavaScript(`${cancel}.click()`);
+      await waitFor(() => win.isDestroyed(), 'the cancelled editor to close');
+    } finally { pending.allowInspection(); }
+    return;
+  }
+
+  let openingSize;
+  try {
+    await pending.inspection;
+    const { reply, target } = await pending.picture;
+    assert.ok(reply?.rgba?.byteLength, 'The original pane has an actual opening picture waiting');
+    openingSize = [reply.width, reply.height];
+    const [width, height] = win.getContentSize();
+    win.setContentSize(width - 240, height - 170);
+    const pane = "document.querySelector('[data-role=preview-pane]')";
+    await waitFor(() => js(`Math.round(${pane}.clientWidth * devicePixelRatio) < ${target.width} &&
+      Math.round(${pane}.clientHeight * devicePixelRatio) < ${target.height}`), 'the resized viewer pane');
+    pending.allowPicture();
+    await js('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+    assert.equal(await js("document.querySelector('[data-role=opening-picture]').hidden"), true);
+  } finally {
+    pending.allowPicture();
+    pending.allowInspection();
+  }
+  try {
+    await pending.acceptedPicture;
+    win.webContents.send('n4.viewer.inputsChanged');
+    await waitFor(() => js("document.body.textContent.includes('Showing the last valid revision.')"),
+      'a rejected reload to report a diagnostic while the initial seek is held');
+    assert.equal(win.isDestroyed(), false, 'A recoverable reload leaves the accepted editor open');
+    assert.equal(await js("document.querySelector('[data-role=preview]').dataset.frame"), undefined);
+  } finally {
+    pending.allowAcceptedPicture();
+  }
   await waitFor(() => js(`document.querySelector('h1')?.textContent === ${JSON.stringify(basename(b.path))}
     && document.querySelector('[data-role=preview]')?.dataset.frame === '0'`), 'the chosen project in the editor');
   await waitFor(() => home.isDestroyed(), 'the home window to close');
+  assert.equal(await js("performance.getEntriesByName('n4-opening-picture').length"), 0,
+    'A stale opening picture never reached the resized canvas');
+  const { size, cssPixels } = await js(`(() => {
+    const canvas = document.querySelector('[data-role=preview]'), box = canvas.getBoundingClientRect();
+    return { size: [canvas.width, canvas.height], cssPixels: [box.width * devicePixelRatio, box.height * devicePixelRatio] };
+  })()`);
+  assert.notDeepEqual(size, openingSize);
+  assert.ok(size.every((side, axis) => Math.abs(side - cssPixels[axis]) <= 1),
+    `The accepted picture ${size} fits the resized pane ${cssPixels}`);
   const pixel = await js("[...document.querySelector('[data-role=preview]').getContext('2d').getImageData(8,8,1,1).data]");
   assert.deepEqual(pixel, b.main, 'Opening a recent project displays its real composition');
   assert.equal(readFileSync(join(b.path, 'composition.timeline'), 'utf8'), b.files['composition.timeline']);
   await waitFor(() => js("document.querySelector('[data-role=timeline]')?.dataset.thumbnailsReady === 'true'"),
     'the editor thumbnails to settle');
   clearTimeout(timeout);
-  console.log('Electron home renders and plays independent live project covers and restores the resting image.');
+  console.log('Electron Home resumes live covers after cancellation. A resized editor keeps the accepted revision after a rejected reload and shows its fitted picture.');
   console.log(JSON.stringify(Object.fromEntries(Object.entries(metrics).map(([name, ms]) => [name, Math.round(ms)]))));
   win.close();
 }
 
 app.on('browser-window-created', (_, win) => {
   win.webContents.setBackgroundThrottling(false);
+  let pending;
   if (!home) {
     // The test drives Chromium directly. Keep desktop input out of the home window.
     win.show = () => {};
     watchPreviewReplies(win.webContents);
+  } else {
+    pending = holdStartup(win, startupHeld);
+    startupHeld = true;
   }
   win.webContents.once('did-finish-load', () => {
     const url = new URL(win.webContents.getURL());
-    void (url.pathname.endsWith('/home.html') ? verifyHome(win) : verifyViewer(win)).catch(fail);
+    void (url.pathname.endsWith('/home.html') ? verifyHome(win) : verifyViewer(win, pending)).catch(fail);
   });
 });
 require('../dist/main.cjs');

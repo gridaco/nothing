@@ -1,0 +1,9 @@
+<scene width="1920" height="1080" frame-rate="30">
+  <group translate-x="1283" translate-y="545">
+    <mask type="geometry">
+      <shape><rect anchor-u="0" anchor-v="0" width="628" height="526"/></shape>
+    </mask>
+    <sequence href="assets/artemis-ii-liftoff.mp4" begin="0f" dur="415f" source-start="0s" gain="0"
+              scale-x="0.121759259" scale-y="0.121759259" translate-x="-153.56"/>
+  </group>
+</scene>

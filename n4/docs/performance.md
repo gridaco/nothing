@@ -16,6 +16,13 @@ contract and report any pixel differences. Where practical, make a small
 repo-owned regression case assert both the result and the work invariant,
 such as the extent of a temporary layer. Use timings to measure the impact.
 
+For a direct movie picture requested through the editor, the validated video
+index supplies both the source extent and the render sample. Picture requests
+skip soundtrack decoding. An unchanged source keeps its index across draft
+edits and can supply its measured extent to placement in the same session.
+Measure the first picture separately from later samples of the same movie,
+including when the requested output size changes.
+
 ## L1+ performance optimization
 
 Treat a new execution strategy as a separate design decision. Before trying

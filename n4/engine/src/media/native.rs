@@ -32,6 +32,45 @@ pub(super) struct MovieCursor {
 unsafe impl Send for MovieCursor {}
 
 impl MovieCursor {
+    fn open(movie: &Movie) -> Result<Self> {
+        let path = CString::new(movie.path.as_os_str().as_encoded_bytes())?;
+        let filters = CString::new(movie.filter.as_str())?;
+        let mut raw = std::ptr::null_mut();
+        av_result(unsafe { n4_decoder_open(path.as_ptr(), movie.decode_threads.into(), &mut raw) })
+            .with_context(|| format!("open video decoder for {}", movie.path.display()))?;
+        Ok(Self {
+            decoder: NonNull::new(raw).context("FFmpeg returned an empty decoder")?,
+            filters,
+            next: 0,
+        })
+    }
+
+    fn read(
+        &mut self,
+        pts: i64,
+        seek_pts: Option<i64>,
+        preroll_capacity: usize,
+        rgba_len: usize,
+    ) -> Result<(Vec<u8>, bool)> {
+        let bytes: c_int = rgba_len
+            .try_into()
+            .context("FFmpeg output exceeds frame size limit")?;
+        let mut rgba = vec![0; rgba_len];
+        let result = unsafe {
+            n4_decoder_read(
+                self.decoder.as_ptr(),
+                pts,
+                seek_pts.unwrap_or(i64::MIN),
+                preroll_capacity,
+                self.filters.as_ptr(),
+                rgba.as_mut_ptr(),
+                bytes,
+            )
+        };
+        av_result(result)?;
+        Ok((rgba, result != 0))
+    }
+
     pub(super) fn is_near(&self, source: &Movie, ordinal: u32) -> bool {
         let keys = &source.keyframes;
         let current_gop = keys.partition_point(|&k| k < self.next);
@@ -57,6 +96,19 @@ fn av_result(result: c_int) -> Result<()> {
 }
 
 impl Movie {
+    #[cfg(feature = "host-audio")]
+    pub(super) fn decode_opening(
+        &self,
+        pts: i64,
+        seek_pts: Option<i64>,
+        rgba_len: usize,
+    ) -> Result<Vec<u8>> {
+        let mut cursor = MovieCursor::open(self)?;
+        cursor
+            .read(pts, seek_pts, 0, rgba_len)
+            .map(|(rgba, _)| rgba)
+    }
+
     pub(super) fn decode(
         &self,
         index: &PresentationIndex,
@@ -69,22 +121,8 @@ impl Movie {
             .pts
             .get(ordinal as usize)
             .context("source ordinal out of bounds")?;
-        let bytes: c_int = rgba_len
-            .try_into()
-            .context("FFmpeg output exceeds frame size limit")?;
         if active.is_none() {
-            let path = CString::new(self.path.as_os_str().as_encoded_bytes())?;
-            let filters = CString::new(self.filter.as_str())?;
-            let mut raw = std::ptr::null_mut();
-            av_result(unsafe {
-                n4_decoder_open(path.as_ptr(), self.decode_threads.into(), &mut raw)
-            })
-            .with_context(|| format!("open video decoder for {}", self.path.display()))?;
-            *active = Some(MovieCursor {
-                decoder: NonNull::new(raw).context("FFmpeg returned an empty decoder")?,
-                filters,
-                next: 0,
-            });
+            *active = Some(MovieCursor::open(self)?);
         }
         let cursor = active.as_mut().context("missing video decoder")?;
         // Forward within the same GOP: consume intervening pictures in the codec.
@@ -96,33 +134,21 @@ impl Movie {
             .unwrap_or(0);
         // With reordered packets, seeking backward from the target PTS can land at
         // the *next* GOP's decode timestamp. Start from this picture's own GOP.
-        let seek_pts = if ordinal < cursor.next || start > cursor.next {
-            index.pts[start as usize]
-        } else {
-            i64::MIN // AV_NOPTS_VALUE: retain the sequential cursor
+        let seek_pts =
+            (ordinal < cursor.next || start > cursor.next).then(|| index.pts[start as usize]);
+        let (rgba, cached) = match cursor.read(pts, seek_pts, preroll_capacity, rgba_len) {
+            Ok(picture) => picture,
+            Err(error) => {
+                *active = None;
+                return Err(error).with_context(|| {
+                    format!(
+                        "read {} at display frame {ordinal} (PTS {pts})",
+                        self.path.display()
+                    )
+                });
+            }
         };
-        let mut rgba = vec![0; rgba_len];
-        let result = unsafe {
-            n4_decoder_read(
-                cursor.decoder.as_ptr(),
-                pts,
-                seek_pts,
-                preroll_capacity,
-                cursor.filters.as_ptr(),
-                rgba.as_mut_ptr(),
-                bytes,
-            )
-        };
-        if let Err(error) = av_result(result) {
-            *active = None;
-            return Err(error).with_context(|| {
-                format!(
-                    "read {} at display frame {ordinal} (PTS {pts})",
-                    self.path.display()
-                )
-            });
-        }
-        if result == 0 {
+        if !cached {
             cursor.next = ordinal + 1;
         }
         Ok(rgba)

@@ -356,13 +356,23 @@ struct Film<'a> {
     fonts: Option<Arc<FontBindings>>,
     context: Option<&'a AuthoringDocument>,
     previous: Option<&'a AuthoringDocument>,
+    opening: Option<&'a mut crate::render::ncf::OpeningMedia>,
     /// The media files that rows name directly.
     media: BTreeSet<String>,
 }
 
 impl Film<'_> {
     /// Share a prepared document across all uses of the scene, including on different tracks.
-    fn ncf(&mut self, key: &str) -> Result<Arc<NcfScene>> {
+    fn ncf(&mut self, key: &str, located: impl Fn() -> String) -> Result<Arc<NcfScene>> {
+        let checkpoint = self.opening.as_deref().map(|opening| opening.checkpoint());
+        let scene = self.prepare_ncf(key).with_context(&located)?;
+        if let (Some(checkpoint), Some(opening)) = (checkpoint, &mut self.opening) {
+            opening.located_since(checkpoint, located());
+        }
+        Ok(scene)
+    }
+
+    fn prepare_ncf(&mut self, key: &str) -> Result<Arc<NcfScene>> {
         if let Some(scene) = self.ncf_scenes.get(key) {
             return Ok(Arc::clone(scene));
         }
@@ -411,13 +421,25 @@ impl Film<'_> {
         let previous = self
             .previous
             .and_then(|doc| doc.prepared_scenes.get(&source));
-        let scene = Arc::new(NcfScene::prepare_reusing(
-            Arc::clone(&document),
-            fonts,
-            &mut load,
-            self.observe,
-            previous.map(Arc::as_ref),
-        )?);
+        let previous = previous.map(Arc::as_ref);
+        let scene = Arc::new(if let Some(opening) = self.opening.as_deref_mut() {
+            NcfScene::prepare_with_media(
+                Arc::clone(&document),
+                fonts,
+                &mut load,
+                self.observe,
+                previous,
+                Some(opening),
+            )?
+        } else {
+            NcfScene::prepare_reusing(
+                Arc::clone(&document),
+                fonts,
+                &mut load,
+                self.observe,
+                previous,
+            )?
+        });
         self.ncf_scenes.insert(key.to_owned(), Arc::clone(&scene));
         self.details.insert(
             key.to_owned(),
@@ -551,7 +573,7 @@ impl Film<'_> {
                         .with_context(located)?;
                     shown.definition = Some(key.clone());
                     let fps = self.project.fps;
-                    let scene = self.ncf(key).with_context(located)?;
+                    let scene = self.ncf(key, located)?;
                     let enabled = !composition.off.contains(&row.track);
                     shown.enabled = enabled;
                     let clips = ncf_audio::clips(
@@ -632,17 +654,6 @@ impl Film<'_> {
 
 /// `directory` holds the opened index. `draft` replaces its bytes on disk, and
 /// `drafts` those of the indexes it places.
-pub(super) fn read(
-    directory: &Path,
-    draft: &[u8],
-    drafts: Option<&Drafts>,
-    candidate: Option<(&str, &[u8])>,
-    previous: Option<&AuthoringDocument>,
-    observe: &mut dyn FnMut(&Path),
-) -> Result<AuthoringDocument> {
-    read_in(directory, draft, drafts, candidate, observe, None, previous)
-}
-
 pub(super) fn read_in(
     directory: &Path,
     draft: &[u8],
@@ -651,6 +662,7 @@ pub(super) fn read_in(
     observe: &mut dyn FnMut(&Path),
     context: Option<&AuthoringDocument>,
     previous: Option<&AuthoringDocument>,
+    opening: Option<&mut crate::render::ncf::OpeningMedia>,
 ) -> Result<AuthoringDocument> {
     let (reader, opened) = Reader::open(
         directory,
@@ -681,6 +693,7 @@ pub(super) fn read_in(
         fonts: None,
         context,
         previous,
+        opening,
         media: BTreeSet::new(),
     };
     let placements = film.place(opened, [0, indexes[opened].length], 0, "")?;
@@ -688,7 +701,7 @@ pub(super) fn read_in(
         for row in &composition.rows {
             match &row.target {
                 Target::Ncf(key) if !film.details.contains_key(key) => {
-                    film.ncf(key).with_context(|| {
+                    film.ncf(key, || {
                         format!("{} line {}", composition.file.display(), row.line)
                     })?;
                 }

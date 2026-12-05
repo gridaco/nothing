@@ -16,6 +16,7 @@ mod text_edit;
 pub mod transform;
 mod viewport;
 
+pub use crate::media::process::OpeningCancellation;
 pub use boxed_resize::ResizeMode;
 pub use geometry::{GeometryClip, HitTest, LayerGeometry, LayerRef, Mark, Outline, Visibility};
 pub use handles::{Handle, HandleKind, TransformPropertyValues, TransformState};
@@ -907,6 +908,43 @@ pub struct EditorSession {
     history: History<DocumentStep, Bookmark>,
 }
 
+/// A prepared editor open that can be accepted on the host's presentation
+/// thread. Only a successful preparation can create an editor session.
+pub struct EditorOpening {
+    path: PathBuf,
+    prepared: PreparedSnapshot,
+}
+
+impl EditorOpening {
+    /// Prepare one editor candidate, offering an exact opening picture before
+    /// completing full validation. A `None` outcome leaves first presentation
+    /// on the ordinary accepted path. The picture has no accepted revision.
+    pub fn prepare(
+        path: &Path,
+        policy: crate::render_policy::RenderPolicy,
+        frame: u32,
+        size: crate::render_runtime::RenderSize,
+        cancellation: &OpeningCancellation,
+        publish: impl FnOnce(Option<Frame>) -> anyhow::Result<()>,
+    ) -> anyhow::Result<Self> {
+        cancellation.run(|| {
+            crate::media::process::check()?;
+            let path = EditorSession::project_entry(path)?;
+            let prepared = PreparedSnapshot::load_opening(&path, policy, frame, size, publish)?;
+            crate::media::process::check()?;
+            Ok(Self { path, prepared })
+        })
+    }
+
+    pub fn accept(self, saving: Saving) -> anyhow::Result<EditorSession> {
+        EditorSession::from_viewer(
+            self.path,
+            saving,
+            Viewer::from_prepared(self.prepared, false)?,
+        )
+    }
+}
+
 impl EditorSession {
     /// Open a film to edit. The session writes each edit as it is made.
     pub fn open(path: &Path) -> anyhow::Result<Self> {
@@ -937,12 +975,21 @@ impl EditorSession {
         saving: Saving,
         viewer: impl FnOnce(&Path, u64) -> anyhow::Result<Viewer>,
     ) -> anyhow::Result<Self> {
+        let path = Self::project_entry(path)?;
+        let viewer = viewer(&path, 0)?;
+        Self::from_viewer(path, saving, viewer)
+    }
+
+    fn project_entry(path: &Path) -> anyhow::Result<PathBuf> {
         let path = Project::entry_path(path).canonicalize()?;
         ensure!(
             Project::is_editable(&path),
             "editor requires a composition folder or a .nothing scene"
         );
-        let viewer = viewer(&path, 0)?;
+        Ok(path)
+    }
+
+    fn from_viewer(path: PathBuf, saving: Saving, viewer: Viewer) -> anyhow::Result<Self> {
         let saved_inputs = viewer.snapshot.inputs.clone();
         // No input has changed since the loader first looked at it, so these
         // are the bytes it read.

@@ -2,13 +2,19 @@
 use super::{Element, PictureContext, child, draw_mask_layer};
 use anyhow::{Context, Result};
 use skia_safe::{
-    AlphaType, BlendMode, Canvas, ClipOp, Color, Color4f, ColorSpace, ColorType, FilterMode,
+    AlphaType, BlendMode, Canvas, ClipOp, Color, Color4f, ColorSpace, ColorType, FilterMode, IRect,
     ImageInfo, Matrix, Paint, Path, Rect, RoundOut, Shader, TileMode,
     canvas::{SaveLayerFlags, SaveLayerRec},
     color_filters, image_filters, shaders,
 };
 
 pub(super) const SUPPORT_SIGMAS: f32 = 4.;
+const ANTIALIAS_MARGIN: f32 = 4.;
+
+struct MaskCoverage {
+    path: Path,
+    bounds: IRect,
+}
 
 /// Keep the replacement layers open while the owner draws its ordinary source.
 pub(super) fn begin(
@@ -34,7 +40,7 @@ pub(super) fn begin(
     } else {
         None
     };
-    begin_replacement(canvas, ctx, mask, opacity)?;
+    begin_replacement(canvas, ctx, mask, opacity, None)?;
 
     blur_geometry(
         canvas,
@@ -68,7 +74,52 @@ pub(super) fn begin_group_replacement(
         // A layer initialized from the backdrop can ignore its bounds hint.
         clip_device_bounds(canvas, bounds);
     }
-    begin_replacement(canvas, ctx, mask, opacity)
+    let coverage = mask.and_then(|mask| bounded_group_mask(canvas, ctx, owner, mask));
+    begin_replacement(canvas, ctx, mask, opacity, coverage.as_ref())
+}
+
+fn bounded_group_mask(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    owner: Element<'_, '_>,
+    mask: Element<'_, '_>,
+) -> Option<MaskCoverage> {
+    if !owner.has_tag_name("group")
+        || !canvas.is_clip_rect()
+        || ctx.string(mask, "type", "").ok()? != "geometry"
+        || owner
+            .descendants()
+            .any(|node| match node.tag_name().name() {
+                "backdrop-filter" | "filter" | "box-shadow" | "text" => true,
+                "sequence" => node
+                    .attribute("href")
+                    .is_some_and(|href| !ctx.file.media.contains_key(href)),
+                _ => false,
+            })
+    {
+        return None;
+    }
+    let path = super::geometry_path(ctx, child(mask, "shape")?).ok()?;
+    let local = canvas.local_to_device_as_3x3();
+    if path.is_empty()
+        || path.is_inverse_fill_type()
+        || local.has_perspective()
+        || local.invert().is_none()
+    {
+        return None;
+    }
+    let clip = Rect::from_irect(canvas.device_clip_bounds()?);
+    let mut bounds = local
+        .map_rect(path.bounds())
+        .0
+        .with_outset((ANTIALIAS_MARGIN, ANTIALIAS_MARGIN));
+    if !bounds.is_finite() || !bounds.intersect(clip) {
+        return None;
+    }
+    Some(MaskCoverage {
+        path,
+        bounds: bounds.round_out(),
+    })
 }
 
 /// Draw against the original backdrop, then replace it through owner coverage.
@@ -77,16 +128,18 @@ fn begin_replacement(
     ctx: &PictureContext<'_>,
     mask: Option<Element<'_, '_>>,
     opacity: f32,
+    coverage: Option<&MaskCoverage>,
 ) -> Result<()> {
     if let Some(mask) = mask {
-        canvas.clip_shader(mask_shader(canvas, ctx, mask, opacity)?, None);
+        canvas.clip_shader(mask_shader(canvas, ctx, mask, opacity, coverage)?, None);
     } else if opacity < 1. {
         canvas.clip_shader(with_opacity(shaders::color(Color::WHITE), opacity)?, None);
     } else {
         return Ok(());
     }
 
-    // Save an unweighted copy so the clip gates the restore exactly once.
+    // The clip gates the restore exactly once. Keep the content layer extent
+    // so Graphite still samples fractional image transforms on the same grid.
     let mut replace = Paint::default();
     replace.set_blend_mode(BlendMode::Src);
     canvas.save_layer(
@@ -144,15 +197,23 @@ fn blur_geometry(
 }
 
 fn clip_device_bounds(canvas: &Canvas, bounds: Rect) {
-    let local = canvas.local_to_device();
     // Keep an antialiasing margin in device pixels, independent of the current transform.
-    let bounds = local.to_m33().map_rect(bounds).0.with_outset((4., 4.));
+    let bounds = canvas
+        .local_to_device()
+        .to_m33()
+        .map_rect(bounds)
+        .0
+        .with_outset((ANTIALIAS_MARGIN, ANTIALIAS_MARGIN));
     if bounds.is_finite() {
-        canvas.reset_matrix();
-        let clip: Rect = bounds.round_out();
-        canvas.clip_rect(clip, ClipOp::Intersect, false);
-        canvas.set_matrix(&local);
+        clip_device_rect(canvas, bounds.round_out());
     }
+}
+
+fn clip_device_rect(canvas: &Canvas, clip: Rect) {
+    let local = canvas.local_to_device();
+    canvas.reset_matrix();
+    canvas.clip_rect(clip, ClipOp::Intersect, false);
+    canvas.set_matrix(&local);
 }
 
 fn with_opacity(coverage: Shader, opacity: f32) -> Result<Shader> {
@@ -173,9 +234,11 @@ fn mask_shader(
     ctx: &PictureContext<'_>,
     mask: Element<'_, '_>,
     opacity: f32,
+    coverage: Option<&MaskCoverage>,
 ) -> Result<Shader> {
-    let bounds = canvas
-        .device_clip_bounds()
+    let bounds = coverage
+        .map(|coverage| coverage.bounds)
+        .or_else(|| canvas.device_clip_bounds())
         .context("backdrop mask has no viewport")?;
     let local = canvas.local_to_device_as_3x3();
     let to_local = local
@@ -196,7 +259,13 @@ fn mask_shader(
     mask_canvas.clear(Color::TRANSPARENT);
     mask_canvas.translate((-origin.0, -origin.1));
     mask_canvas.concat(&local);
-    draw_mask_layer(mask_canvas, ctx, mask, BlendMode::Src)?;
+    draw_mask_layer(
+        mask_canvas,
+        ctx,
+        mask,
+        BlendMode::Src,
+        coverage.map(|coverage| &coverage.path),
+    )?;
     let coverage = surface
         .image_snapshot()
         .to_shader(
@@ -270,7 +339,7 @@ mod tests {
                     let clip = canvas.device_clip_bounds().context("group clip is empty")?;
                     assert!(clip.width() < 32 && clip.height() < 32, "{clip:?}");
                 } else {
-                    begin_replacement(canvas, &ctx, None, 0.5)?;
+                    begin_replacement(canvas, &ctx, None, 0.5, None)?;
                 }
                 draw_children(canvas, &ctx, owner)?;
                 canvas.restore_to_count(save);
@@ -278,6 +347,120 @@ mod tests {
             })
         };
         assert_eq!(paint(true)?.rgba, paint(false)?.rgba);
+        Ok(())
+    }
+
+    #[test]
+    fn geometry_mask_bounds_preserve_clipped_antialiasing_and_backdrop_reads() -> Result<()> {
+        let paint = |bounded, with_backdrop| -> Result<(Vec<u8>, IRect, IRect)> {
+            let effect = if with_backdrop {
+                r#"<backdrop-filter><blur sigma="3"/></backdrop-filter>"#
+            } else {
+                ""
+            };
+            let document = NcfDocument::parse(
+                PathBuf::from("geometry-coverage.nothing"),
+                format!(
+                    r##"<scene width="96" height="72">
+                    <group opacity="0.6">
+                        <mask type="geometry">
+                            <shape><rect anchor-u="0" anchor-v="0" width="30.5" height="20.25"/></shape>
+                        </mask>
+                        <shape blend-mode="multiply">
+                            <rect anchor-u="0" anchor-v="0" width="54" height="36"/>
+                            {effect}
+                            <fill><paint><solid color="#DD764DC0"/></paint></fill>
+                        </shape>
+                    </group>
+                </scene>"##
+                ),
+            )?;
+            let scene = Scene::prepare(
+                Arc::new(document),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?;
+            let xml = scene.file.doc.xml();
+            let owner = xml.root_element().first_element_child().unwrap();
+            let mask = child(owner, "mask");
+            let viewport = [96., 72.];
+            let host = attach::Host::scene(view_rect(viewport)?);
+            let ctx = PictureContext {
+                file: &scene.file,
+                fonts: &scene.fonts,
+                sample: Sample {
+                    time: None,
+                    rate: None,
+                },
+                viewport,
+                host: &host,
+                reader: None,
+                pose: None,
+            };
+            let mut clip = IRect::default();
+            let mut scratch = IRect::default();
+            let raster = rasterize_in([96, 72], [0; 2], Some(ColorSpace::new_srgb()), |canvas| {
+                canvas.clear(Color::from_argb(255, 49, 70, 96));
+                let mut stripe = Paint::default();
+                stripe.set_color(Color::from_argb(255, 124, 155, 180));
+                canvas.draw_rect(Rect::from_xywh(48., 0., 23., 72.), &stripe);
+                let save = canvas.save();
+                canvas.clip_rect(Rect::from_xywh(42., 0., 38., 72.), ClipOp::Intersect, false);
+                canvas.translate((31.25, 22.75));
+                canvas.rotate(18., None);
+                let incoming = canvas
+                    .device_clip_bounds()
+                    .context("incoming clip is empty")?;
+                scratch = incoming;
+                if bounded {
+                    if let Some(coverage) =
+                        mask.and_then(|mask| bounded_group_mask(canvas, &ctx, owner, mask))
+                    {
+                        scratch = coverage.bounds;
+                    }
+                    begin_group_replacement(canvas, &ctx, owner, mask, 0.6)?;
+                } else {
+                    begin_replacement(canvas, &ctx, mask, 0.6, None)?;
+                }
+                clip = canvas.device_clip_bounds().context("group clip is empty")?;
+                draw_children(canvas, &ctx, owner)?;
+                canvas.restore_to_count(save);
+                Ok(())
+            })?;
+            Ok((raster.rgba, clip, scratch))
+        };
+
+        let (rgba, clip, scratch) = paint(true, false)?;
+        let (reference, full_clip, full_scratch) = paint(false, false)?;
+        let difference = rgba
+            .chunks_exact(4)
+            .zip(reference.chunks_exact(4))
+            .position(|(actual, expected)| actual != expected);
+        assert_eq!(difference, None, "first changed pixel in the clipped mask");
+        assert_eq!(clip, full_clip, "preserve the content layer extent");
+        assert_eq!(
+            scratch.left, full_scratch.left,
+            "the incoming clip cuts the mask"
+        );
+        assert!(
+            scratch.width() < full_scratch.width() && scratch.height() < full_scratch.height(),
+            "{scratch:?}"
+        );
+
+        let with_backdrop = paint(true, true)?;
+        assert!(
+            with_backdrop == paint(false, true)?,
+            "backdrop-dependent output"
+        );
+        assert_eq!(
+            with_backdrop.2, full_scratch,
+            "backdrop reads need the original clip"
+        );
+        assert_ne!(
+            with_backdrop.0, rgba,
+            "the backdrop filter changes the output"
+        );
         Ok(())
     }
 }

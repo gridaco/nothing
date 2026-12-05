@@ -26,7 +26,7 @@ export async function openHome(
   followAppearance(home);
   const url = pathToFileURL(join(__dirname, 'home.html')).href;
   const contents = home.webContents;
-  const previews = new HomePreview(executable);
+  let previews = new HomePreview(executable);
   const recentIds = new Map<string, string>();
   home.once('closed', () => previews.close());
   contents.once('render-process-gone', () => previews.close());
@@ -47,9 +47,11 @@ export async function openHome(
     checkOrigin(event);
     if (opening) return;
     opening = true;
+    previews.close();
     try {
       await action();
     } finally {
+      if (!home.isDestroyed()) previews = new HomePreview(executable);
       opening = false;
     }
   }
@@ -89,12 +91,16 @@ export async function openHome(
   }));
   contents.ipc.handle('n4.home.preview.open', (event, id: string) => {
     checkOrigin(event);
-    return renderFailureReply(() => previews.open(id, recentPath(id)));
+    return renderFailureReply(async () => {
+      const path = recentPath(id);
+      return opening ? 0 : previews.open(id, path);
+    });
   });
   contents.ipc.handle('n4.home.preview.frame', (event, id: unknown, tick: unknown) => {
     checkOrigin(event);
     if (typeof id !== 'string' || typeof tick !== 'number' || !Number.isSafeInteger(tick) ||
         tick < 0 || tick > 0xffffffff) throw new Error('Invalid cover frame request');
+    if (opening) return null;
     return renderFailureReply(() => previews.frame(id, tick));
   });
   contents.ipc.handle('n4.home.preview.cancel', (event, id: unknown) => {

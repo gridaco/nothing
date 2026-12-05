@@ -34,7 +34,12 @@
     </div>
     <div id="viewer-preview-panel" role="tabpanel" class="viewer-picture" data-role="preview-pane" aria-keyshortcuts="C V Escape">
       <canvas data-role="preview" aria-label="Native film preview"></canvas>
+      <canvas class="viewer-opening-picture" data-role="opening-picture" aria-label="Opening preview" hidden></canvas>
       <canvas class="viewer-hud" data-role="preview-hud" aria-hidden="true"></canvas>
+      <div class="viewer-startup" data-role="startup">
+        <span data-role="startup-status" role="status">Opening project…</span>
+        <button type="button" class="ui-button" data-variant="outline" data-role="cancel-startup">Cancel</button>
+      </div>
       <div class="viewer-comment-hint">Click a target or drag a region. <kbd>V</kbd> or <kbd>Esc</kbd> to exit.</div>
     </div>
     <div class="viewer-canvas-tools" data-role="canvas-tools" role="group" aria-label="Canvas tools" hidden>

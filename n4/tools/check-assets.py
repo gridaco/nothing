@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = ROOT / "docs/media.sha256"
 STARTER = ROOT / "templates/blank"
 STARTER_SKILL = STARTER / ".agents/skills/n4-film/SKILL.md"
+SHARED_FIXTURES = Path("third_party/externals/fixtures")
 FORMATS = set("""
 .3ds .aac .aif .aiff .avi .avif .blend .bmp .csv .exr .fbx .flac .gif .glb .gltf
 .hdr .heic .jpeg .jpg .m4a .m4v .mkv .mov .mp3 .mp4 .obj .ogg .otf .pdf .png
@@ -44,6 +45,10 @@ def main():
     ).decode().split("\0")
     public_paths = set(filter(None, all_names))
     public_directories = {p.as_posix() for name in public_paths for p in Path(name).parents}
+    shared_root = repository / SHARED_FIXTURES
+    shared_paths = set(subprocess.check_output(
+        ["git", "ls-files", "--recurse-submodules", "-z", "--", str(SHARED_FIXTURES)], cwd=repository
+    ).decode().split("\0"))
     project = ROOT.relative_to(repository)
     tracked = {
         path.relative_to(project).as_posix()
@@ -72,8 +77,10 @@ def main():
             continue
         if path.is_symlink():
             target = path.resolve()
-            if (path.readlink().is_absolute() or not target.is_relative_to(ROOT)
-                    or target.relative_to(ROOT).as_posix() not in tracked):
+            local_target = target.is_relative_to(ROOT) and target.relative_to(ROOT).as_posix() in tracked
+            shared_target = (target.is_relative_to(shared_root)
+                             and target.relative_to(repository).as_posix() in shared_paths)
+            if path.readlink().is_absolute() or not (local_target or shared_target):
                 errors.append(f"link needs a relative, tracked target: {name}")
             # The target is checked under its real path.
             continue

@@ -1,0 +1,9 @@
+<scene width="1920" height="1080" frame-rate="30">
+  <group translate-x="1283" translate-y="9">
+    <mask type="geometry">
+      <shape><rect anchor-u="0" anchor-v="0" width="628" height="526"/></shape>
+    </mask>
+    <sequence href="assets/blue-raft-in-rapid.mp4" begin="0f" dur="418f" source-start="1s" gain="0"
+              scale-x="0.487037037" scale-y="0.487037037" translate-x="-153.56"/>
+  </group>
+</scene>

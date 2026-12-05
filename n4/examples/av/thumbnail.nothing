@@ -1,0 +1,10 @@
+<scene width="480" height="270" frame-rate="30">
+  <group scale-x="0.25" scale-y="0.25">
+    <sequence href="moon.nothing" begin="0f" dur="1f" source-start="5s"/>
+    <sequence href="canyon.nothing" begin="0f" dur="1f" source-start="149/30s"/>
+    <sequence href="raft.nothing" begin="0f" dur="1f" source-start="74/15s"/>
+    <sequence href="mist.nothing" begin="0f" dur="1f" source-start="49/10s"/>
+    <sequence href="saturn.nothing" begin="0f" dur="1f" source-start="73/15s"/>
+    <sequence href="artemis.nothing" begin="0f" dur="1f" source-start="29/6s"/>
+  </group>
+</scene>

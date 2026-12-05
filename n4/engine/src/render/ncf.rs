@@ -345,6 +345,17 @@ impl Scene {
         observe: &mut dyn FnMut(&Path),
         previous: Option<&Self>,
     ) -> Result<Self> {
+        Self::prepare_with_media(document, fonts, load, observe, previous, None)
+    }
+
+    pub(crate) fn prepare_with_media(
+        document: Arc<NcfDocument>,
+        fonts: Arc<FontBindings>,
+        load: &mut dyn FnMut(&Path) -> Result<Arc<NcfDocument>>,
+        observe: &mut dyn FnMut(&Path),
+        previous: Option<&Self>,
+        opening: Option<&mut OpeningMedia>,
+    ) -> Result<Self> {
         let mut preparation = Preparation {
             load,
             observe,
@@ -352,6 +363,7 @@ impl Scene {
             loaded: BTreeMap::new(),
             media: BTreeMap::new(),
             previous,
+            opening,
         };
         let file = preparation.file(document)?;
         Ok(Self {
@@ -954,6 +966,79 @@ impl Scene {
     }
 }
 
+/// Checks held by one opening candidate. Rendering initializes only the
+/// pictures it reads, and the same pictures are validated at full acceptance.
+#[derive(Default)]
+pub(crate) struct OpeningMedia {
+    pictures: BTreeMap<PathBuf, Arc<media::Picture>>,
+    probes: media::OpeningProbes,
+    checks: Vec<MediaInterval>,
+}
+
+struct MediaInterval {
+    picture: Arc<media::Picture>,
+    placement: ncf::Placement,
+    muted: bool,
+    locations: Vec<String>,
+}
+
+impl OpeningMedia {
+    pub(crate) fn checkpoint(&self) -> usize {
+        self.checks.len()
+    }
+
+    pub(crate) fn located_since(&mut self, checkpoint: usize, location: String) {
+        for check in &mut self.checks[checkpoint..] {
+            check.locations.push(location.clone());
+        }
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn require_full_for_direct_movies(&self, project: &crate::Project) {
+        if self.pictures.is_empty() {
+            return;
+        }
+        let clips = project.video_clips();
+        let sources = project
+            .shots
+            .iter()
+            .filter_map(|shot| shot.source.as_deref())
+            .chain(clips.iter().map(|clip| clip.source.as_path()));
+        // Direct sampling depends on the completed CFR/VFR classification.
+        for path in sources {
+            if let Some(picture) = self.pictures.get(&canonical_path(path)) {
+                picture.require_full_scan();
+            }
+        }
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn sampling_failed(&self) -> bool {
+        self.pictures
+            .values()
+            .any(|picture| picture.preparation_failed())
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn release_samples(&self) {
+        for picture in self.pictures.values() {
+            picture.release_opening_sample();
+        }
+    }
+
+    #[cfg_attr(not(feature = "host-audio"), allow(dead_code))]
+    pub(crate) fn finish(self) -> Result<()> {
+        for check in self.checks {
+            let mut result = check.picture.validate(&check.placement, check.muted);
+            for location in check.locations {
+                result = result.with_context(|| location);
+            }
+            result?;
+        }
+        Ok(())
+    }
+}
+
 struct Preparation<'a> {
     load: &'a mut dyn FnMut(&Path) -> Result<Arc<NcfDocument>>,
     observe: &'a mut dyn FnMut(&Path),
@@ -961,6 +1046,7 @@ struct Preparation<'a> {
     loaded: BTreeMap<PathBuf, Arc<SceneFile>>,
     media: BTreeMap<PathBuf, Arc<media::Picture>>,
     previous: Option<&'a Scene>,
+    opening: Option<&'a mut OpeningMedia>,
 }
 
 impl Preparation<'_> {
@@ -1036,9 +1122,13 @@ impl Preparation<'_> {
                     if !references.contains_key(href) {
                         let child =
                             (self.load)(&path).with_context(|| ncf::location(doc.path(), node))?;
+                        let checkpoint = self.opening.as_deref().map(OpeningMedia::checkpoint);
                         let child = self
                             .file(child)
                             .with_context(|| ncf::location(doc.path(), node))?;
+                        if let (Some(checkpoint), Some(opening)) = (checkpoint, &mut self.opening) {
+                            opening.located_since(checkpoint, ncf::location(doc.path(), node));
+                        }
                         references.insert(href.to_owned(), child);
                     }
                 } else if name == "image" && !images.contains_key(href) {
@@ -1058,19 +1148,41 @@ impl Preparation<'_> {
                                 .previous
                                 .and_then(|scene| scene.media.get(entry.key()))
                                 .filter(|picture| picture.is_current(&path));
-                            let picture = match previous {
-                                Some(picture) => Arc::clone(picture),
-                                None => Arc::new(
-                                    media::Picture::open(&path)
-                                        .with_context(|| ncf::location(doc.path(), node))?,
-                                ),
+                            let picture = if let Some(opening) = &mut self.opening {
+                                Arc::clone(
+                                    opening.pictures.entry(entry.key().clone()).or_insert_with(
+                                        || {
+                                            Arc::new(media::Picture::deferred(
+                                                &path,
+                                                &opening.probes,
+                                            ))
+                                        },
+                                    ),
+                                )
+                            } else {
+                                match previous {
+                                    Some(picture) => Arc::clone(picture),
+                                    None => Arc::new(
+                                        media::Picture::open(&path)
+                                            .with_context(|| ncf::location(doc.path(), node))?,
+                                    ),
+                                }
                             };
                             Arc::clone(entry.insert(picture))
                         }
                     };
-                    picture
-                        .validate(placement, explicitly_muted(node))
-                        .with_context(|| ncf::location(doc.path(), node))?;
+                    if let Some(opening) = &mut self.opening {
+                        opening.checks.push(MediaInterval {
+                            picture: Arc::clone(&picture),
+                            placement: placement.clone(),
+                            muted: explicitly_muted(node),
+                            locations: vec![ncf::location(doc.path(), node)],
+                        });
+                    } else {
+                        picture
+                            .validate(placement, explicitly_muted(node))
+                            .with_context(|| ncf::location(doc.path(), node))?;
+                    }
                     media.insert(href.to_owned(), picture);
                 }
             }
@@ -1702,7 +1814,7 @@ fn draw_stroke(
 }
 
 fn draw_mask(canvas: &Canvas, ctx: &PictureContext<'_>, mask: Element<'_, '_>) -> Result<()> {
-    draw_mask_layer(canvas, ctx, mask, BlendMode::DstIn)
+    draw_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
 }
 
 fn draw_mask_layer(
@@ -1710,6 +1822,7 @@ fn draw_mask_layer(
     ctx: &PictureContext<'_>,
     mask: Element<'_, '_>,
     blend: BlendMode,
+    geometry: Option<&SkPath>,
 ) -> Result<()> {
     let source = child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
     let kind = ctx.string(mask, "type", "")?;
@@ -1721,10 +1834,17 @@ fn draw_mask_layer(
     let state = canvas.save_layer(&SaveLayerRec::default().paint(&brush));
     let result = match kind.as_str() {
         "geometry" => (|| {
-            let path = geometry_path(ctx, source)?;
+            let sampled;
+            let path = match geometry {
+                Some(path) => path,
+                None => {
+                    sampled = geometry_path(ctx, source)?;
+                    &sampled
+                }
+            };
             let mut coverage = Paint::default();
             coverage.set_color(Color::WHITE).set_anti_alias(true);
-            canvas.draw_path(&path, &coverage);
+            canvas.draw_path(path, &coverage);
             Ok(())
         })(),
         "luminance" | "alpha" => draw_owner(canvas, ctx, source),
@@ -2073,10 +2193,10 @@ fn drawable_bounds_for(
     if let Some(href) = node.attribute("href") {
         if let Some(file) = ctx.file.references.get(href) {
             bounds.join(view_rect(file.viewport.unwrap_or(ctx.viewport))?);
-        } else if let Some(picture) = ctx.file.media.get(href) {
-            if let Some(index) = picture.index() {
-                bounds.join(view_rect(index.size().map(f64::from))?);
-            }
+        } else if let Some(picture) = ctx.file.media.get(href)
+            && let Some(size) = picture.size_at(ctx.sample.time)?
+        {
+            bounds.join(view_rect(size.map(f64::from))?);
         }
     }
     if let Some(device) = &device {

@@ -55,6 +55,19 @@ changes received without a mounted preview are reconciled on the next mount.
 The Main binding owns admission and revokes the grant on navigation or window
 close. Closing an Editor releases its worker when its bridge supports close.
 
+An editor host that can display a picture during startup may call the optional
+`bridge.openingPicture(request)` before starting `Editor.open(bridge)`. The
+two requests share one native open. The Electron binding checks whether the
+configured sidecar supports staged opening and uses ordinary inspection when
+it does not. Display the returned picture only while its frame and target
+still apply. A null result leaves presentation to the mounted editor.
+Keep editing and playback gated on the accepted editor and discard the opening
+picture if acceptance fails or the grant closes. Close or reopen the grant
+before retrying a failed staged open.
+
+`mountPreview` can use `onFirstPictureError` for a failed initial picture
+request and `onError` for other viewer failures.
+
 Read `editor.state` and call session commands after mounting a preview.
 `subscribeState` reports changes to the playhead, playback, and undo/redo
 availability, including history changes within a single document revision.
@@ -220,6 +233,19 @@ Canvas editing uses the optional `ViewerBridge.editorPreview` method. On a bridg
 An editor command can return `result.feedback` with a `kind`, stable `code`, and user-facing `message`. For example, the engine uses `unsupportedCanvasText` when it recognizes a text edit on the canvas and the copy has named spans. The viewer forwards each response through the optional `onEditorFeedback` callback after applying its state. Hosts decide where to display the message, how long it stays, and how assistive technology announces it. [Feedback type](src/client/types.ts) · [Viewer options](src/view/viewer.ts)
 
 Import `NativeSession` from `@n4/host-kit/client`. Open with `await NativeSession.open(executable, project)`. Its `document.snapshot` contains the placements and shared definitions. Use increasing transport generations for overlapping seeks. Await the exact release frame and acknowledge playback pictures with `presented`. The viewer's presenter handles acknowledgments when embedding the UI. Call `await session.close()` when finished. [Client](src/client/index.ts) · [Host protocol](../../spec/host-protocol.md)
+
+`NativeSession.beginOpening(executable, project, request)` starts an editable
+open and returns a handle with `picture`, `ready`, and `close()`. Observe both
+promises on the current handle. `picture` can supply a preview or resolve to
+`null`. Use `ready` to obtain the accepted session or report the opening error.
+Discard a candidate picture when its attempt fails or is superseded.
+Use `NativeSession.open()` with executables that lack the staged-opening
+capability.
+
+To abandon an attempt, mark it cancelled or superseded in the client and
+await its `close()` for worker cleanup. Treat an unexpected disconnect before
+`ready` fulfills as an opening failure. An optional `AbortSignal` controls the
+worker lifetime, including after `ready` fulfills.
 
 ### Standalone scene pictures
 

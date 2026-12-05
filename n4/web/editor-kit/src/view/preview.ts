@@ -1,6 +1,6 @@
 import type { Picture, PictureTarget, PictureTargetRequest, TransformPicture, ViewerBridge, ViewerDocument } from '../client/types.ts';
 
-export function imageData(picture: Picture) {
+export function imageData(picture: Pick<Picture, 'rgba' | 'width' | 'height'>) {
   const { rgba, width, height } = picture;
   return new ImageData(new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, rgba.byteLength), width, height);
 }
@@ -10,7 +10,7 @@ export interface PreviewEvents {
   picture(frame: number, playing: boolean, revision: number): void;
   playback(playing: boolean, startFrame?: number): void;
   seeking?(active: boolean): void;
-  error(error: unknown): void;
+  error(error: unknown, origin?: 'parkedPicture'): void;
 }
 
 const generations = new WeakMap<ViewerBridge, number>();
@@ -279,7 +279,9 @@ export class PreviewController {
           if (!target.skim) this.parkedPicture = picture;
           this.draw(picture);
         } catch (error) {
-          if (!this.disposed && target.epoch === this.epoch && presentation === this.presentation) this.events.error(error);
+          if (!this.disposed && target.epoch === this.epoch && presentation === this.presentation) {
+            this.events.error(error, !target.skim && !this.target ? 'parkedPicture' : undefined);
+          }
         }
       }
     } finally {

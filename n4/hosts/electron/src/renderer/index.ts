@@ -1,5 +1,6 @@
 import type { EditorState, MediaItem, MediaPicture, ViewerDocument } from '@n4/host-kit/types';
 import { Editor, connectViewer, type ViewerWire } from '@n4/host-kit/viewer';
+import { imageData } from '@n4/host-kit/preview';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
 import { rulerHeight, trackEditing } from '@n4/host-kit/timeline';
@@ -46,6 +47,10 @@ const canvasTools = document.querySelector<HTMLElement>('[data-role=canvas-tools
 const exportButton = document.querySelector<HTMLButtonElement>('[data-role=export]')!;
 const title = document.querySelector<HTMLElement>('h1')!;
 const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview]')!;
+const openingCanvas = document.querySelector<HTMLCanvasElement>('[data-role=opening-picture]')!;
+const startup = document.querySelector<HTMLElement>('[data-role=startup]')!;
+const startupStatus = document.querySelector<HTMLElement>('[data-role=startup-status]')!;
+const cancelStartup = document.querySelector<HTMLButtonElement>('[data-role=cancel-startup]')!;
 const previewPane = document.querySelector<HTMLElement>('[data-role=preview-pane]')!;
 const hudCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview-hud]')!;
 const timelinePanel = document.querySelector<HTMLElement>('[data-role=timeline-panel]')!;
@@ -57,6 +62,20 @@ const assistantButton = document.querySelector<HTMLButtonElement>('[data-role=as
 const propertiesDivider = document.querySelector<HTMLElement>('[data-role=properties-divider]')!;
 const stage = document.querySelector<HTMLElement>('[data-role=viewer-stage]')!;
 const layout = document.body;
+let startupFailed = false;
+let openingPictureResize: ResizeObserver | undefined;
+function clearOpeningPicture() {
+  openingPictureResize?.disconnect();
+  openingPictureResize = undefined;
+  openingCanvas.hidden = true;
+  openingCanvas.width = openingCanvas.height = 1;
+  delete openingCanvas.dataset.frame;
+}
+// Reserve the editor panes before measuring either startup picture.
+propertiesRoot.hidden = propertiesDivider.hidden = false;
+mediaRoot.hidden = mediaDivider.hidden = false;
+cancelStartup.onclick = () => window.close();
+performance.mark('n4-editor-shell');
 const lengthOf = (property: string) => parseFloat(getComputedStyle(layout).getPropertyValue(property));
 timelinePanel.style.setProperty('--timeline-ruler-height', rulerHeight + 'px');
 // The timeline takes what the picture can spare, and the browser and the inspector what the viewer can spare.
@@ -102,6 +121,7 @@ async function mount() {
   let refreshing = false;
   let editorState: EditorState | undefined;
   let mounted = false;
+  let showedFirstPicture = false;
   const timelineProject = params.get('standalone') !== '1';
   let zoomState: ZoomState | undefined;
   let previewZoom: ReturnType<typeof mountPreviewZoom> | undefined;
@@ -158,13 +178,44 @@ async function mount() {
     exportButton.disabled = active;
     updateEditorControls();
   }
+  const initialFrame = Number(params.get('frame')) || 0;
+  function openingTarget() {
+    const pane = previewPane.getBoundingClientRect();
+    const density = window.devicePixelRatio || 1;
+    return {
+      kind: 'fit' as const,
+      width: Math.min(8192, Math.round(pane.width * density)),
+      height: Math.min(8192, Math.round(pane.height * density)),
+    };
+  }
+  const target = openingTarget();
+  if (bridge.openingPicture && target.width > 0 && target.height > 0) {
+    function matchesOpeningTarget() {
+      const current = openingTarget();
+      return current.width === target.width && current.height === target.height;
+    }
+    // An unavailable candidate still leaves acceptance to the normal inspection below.
+    void bridge.openingPicture({
+      frame: initialFrame, generation: 1, pictureTarget: target, pictureTargetGeneration: 1,
+    }).then(picture => {
+      if (!picture || startupFailed || showedFirstPicture || !matchesOpeningTarget()) return;
+      openingCanvas.width = picture.width;
+      openingCanvas.height = picture.height;
+      openingCanvas.getContext('2d')!.putImageData(imageData(picture), 0, 0);
+      openingCanvas.dataset.frame = String(picture.frame);
+      openingCanvas.hidden = false;
+      openingPictureResize = new ResizeObserver(() => {
+        if (!matchesOpeningTarget()) clearOpeningPicture();
+      });
+      openingPictureResize.observe(previewPane, { box: 'device-pixel-content-box' });
+      startupStatus.textContent = 'Checking project media…';
+      performance.mark('n4-opening-picture');
+    }).catch(() => {});
+  }
   const session = await Editor.open(bridge);
+  performance.mark('n4-editor-accepted');
   showDocument(session.document);
-  const disposeMasterMeter = session.document.supportsAudioLevels && bridge.audioLevels
-    ? mountMasterMeter(timelinePanel.querySelector<HTMLElement>('[data-role=master-meter]')!, bridge.audioLevels)
-    : undefined;
-  // Reserve the side panels before the first preview measures its pane.
-  propertiesRoot.hidden = propertiesDivider.hidden = false;
+  let disposeMasterMeter: ReturnType<typeof mountMasterMeter> | undefined;
   mediaRoot.hidden = mediaDivider.hidden = !session.document.editable;
   const unsubscribeDocument = session.subscribe(showDocument);
   const unsubscribeState = session.subscribeState(() => {
@@ -185,10 +236,19 @@ async function mount() {
     await closeSession();
     throw error;
   }
-  const preview = await session.mountPreview({
+  const firstPicture = Promise.withResolvers<void>();
+  const mounting = session.mountPreview({
     preview: previewCanvas,
     hud: hudCanvas,
-    frame: Number(params.get('frame')) || 0,
+    frame: initialFrame,
+    onPicture() {
+      if (showedFirstPicture) return;
+      showedFirstPicture = true;
+      clearOpeningPicture();
+      startup.hidden = true;
+      performance.mark('n4-first-picture');
+      firstPicture.resolve();
+    },
     editing: params.get('editing') === 'tracks' ? trackEditing : undefined,
     onTransformPreviewTiming: params.has('measureTransformPreview') ? timing => {
       previewCanvas.dispatchEvent(new CustomEvent('n4.transformTiming', { detail: timing }));
@@ -205,8 +265,12 @@ async function mount() {
     onEditorFeedback: feedback => report(feedback.message, 'warning'),
     // An edit dropped because the film changed outside under it is told, and is no failure.
     onNotice: text => report(text, 'warning'),
+    onFirstPictureError: firstPicture.reject,
     onError: diagnostic,
-  }).catch(closeOnMountError);
+  });
+  const [preview] = await Promise.all([mounting, firstPicture.promise]).catch(closeOnMountError);
+  if (session.document.supportsAudioLevels && bridge.audioLevels)
+    disposeMasterMeter = mountMasterMeter(timelinePanel.querySelector<HTMLElement>('[data-role=master-meter]')!, bridge.audioLevels);
   const timeline = await session.mountTimeline({
     timeline: timelineRoot,
     timelineGutterWidth: lengthOf('--side-panel-width'),
@@ -388,6 +452,10 @@ async function mount() {
 }
 void mount().catch(error => {
   const message = messageOf(error);
+  startupFailed = true;
+  clearOpeningPicture();
+  startupStatus.textContent = 'Could not open the project.';
+  cancelStartup.textContent = 'Close';
   toast.error(message, { duration: Infinity });
   window.reportN4ViewerStartup(message);
 });

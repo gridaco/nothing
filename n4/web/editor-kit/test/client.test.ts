@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
-import childProcess, { type SpawnOptions } from 'node:child_process';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import childProcess, { type ExecFileException, type ExecFileOptions, type SpawnOptions } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test, { type TestContext } from 'node:test';
+import { pathToFileURL } from 'node:url';
+import type { IpcMainInvokeEvent, WebContents } from 'electron';
 import { NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
 import { spawnWorker } from '../src/client/worker.ts';
+import { bindViewer } from '../src/electron/main.ts';
 
 test('packaged workers pin media lookup and preserve the Linux desktop session', async t => {
   const linuxSession = {
@@ -52,11 +56,12 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
     const script = join(dir, 'service.mjs');
     await writeFile(script, `
       import { createInterface } from 'node:readline';
-      import { writeSync } from 'node:fs';
+      import { existsSync, writeSync } from 'node:fs';
+      import { setTimeout as delay } from 'node:timers/promises';
       const doc={sessionId:'test',revision:0,size:[1,1],protocol:6,waveforms:{},
         snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{},fontReport:{missingFamilies:[]}}};
       for await (const line of createInterface({ input:process.stdin })) {
-        const {op,id,frame,generation,command,gesture,after,measure,revision,sequence}=JSON.parse(line);
+        const {op,id,frame,generation,command,gesture,after,measure,revision,sequence,pictureTarget,pictureTargetGeneration}=JSON.parse(line);
         function send(fields) { console.log(JSON.stringify({ id,ok:true,...fields })); }
         ${body}
       }
@@ -79,6 +84,257 @@ function openEditor(t: TestContext, path: string) {
     syncBuiltinESMExports();
   });
 }
+
+const openingRequest = {
+  frame: 0, generation: 1, pictureTargetGeneration: 2, pictureTarget: { kind: 'fit', width: 1, height: 1 },
+} as const;
+
+function beginEditor(t: TestContext, path: string, signal?: AbortSignal) {
+  const spawn = childProcess.spawn;
+  const launcher = t.mock.method(childProcess, 'spawn', (executable: string, args: string[], options: SpawnOptions) => {
+    assert.equal(executable, process.execPath);
+    assert.deepEqual(args, ['--editor', '--opening-picture', 'fixture']);
+    return spawn(executable, [path, ...args], options);
+  });
+  syncBuiltinESMExports();
+  try {
+    return NativeSession.beginOpening(process.execPath, 'fixture', openingRequest, signal);
+  } finally {
+    launcher.mock.restore();
+    syncBuiltinESMExports();
+  }
+}
+
+async function executableFixture(t: TestContext, script: string, supportsOpening: boolean) {
+  const executable = join(dirname(script), 'native.mjs');
+  const launches = join(dirname(script), 'launches');
+  await writeFile(executable, `
+    import { appendFileSync } from 'node:fs';
+    const args = process.argv.slice(2);
+    appendFileSync(${JSON.stringify(launches)}, args.join(' ') + '\\n');
+    if (args[0] === '--capabilities') {
+      if (${supportsOpening}) console.log(JSON.stringify({openingPicture:true}));
+      else process.exitCode = 1;
+    } else if (args.includes('--opening-picture') && !${supportsOpening}) {
+      process.exitCode = 1;
+    } else {
+      await import(${JSON.stringify(pathToFileURL(script).href)});
+    }
+  `);
+  const stagedClosed = Promise.withResolvers<void>();
+  const { execFile, spawn } = childProcess;
+  const probe = t.mock.method(childProcess, 'execFile', (file: string, args: string[], options: ExecFileOptions,
+    callback: (error: ExecFileException | null, stdout: string, stderr: string) => void) => {
+    assert.equal(file, executable);
+    return execFile(process.execPath, [executable, ...args], { ...options, encoding: 'utf8' }, callback);
+  });
+  const worker = t.mock.method(childProcess, 'spawn', (file: string, args: string[], options: SpawnOptions) => {
+    assert.equal(file, executable);
+    const child = spawn(process.execPath, [executable, ...args], options);
+    if (args.includes('--opening-picture')) child.once('close', () => stagedClosed.resolve());
+    return child;
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    probe.mock.restore();
+    worker.mock.restore();
+    syncBuiltinESMExports();
+  });
+  return { executable, launches, stagedClosed: stagedClosed.promise };
+}
+
+function fixtureBinding(executable: string) {
+  const handlers = new Map<string, Parameters<WebContents['ipc']['handle']>[1]>();
+  const mainFrame = { url: 'file:///fixture.html' };
+  const contents = Object.assign(new EventEmitter(), {
+    mainFrame, isDestroyed: () => false, send() {},
+    ipc: { handle: handlers.set.bind(handlers) },
+  }) as unknown as WebContents;
+  const dispose = bindViewer(contents, { executable, project: 'fixture', rendererURL: mainFrame.url, editor: true });
+  return {
+    invoke(op: string, ...args: unknown[]) {
+      return handlers.get('n4.viewer.' + op)!({ senderFrame: mainFrame } as IpcMainInvokeEvent, ...args);
+    },
+    dispose: () => dispose({ closingWindow: true }),
+  };
+}
+
+test('the Electron binding opens an older sidecar once per grant with ordinary inspection', async t => {
+  await fake(`
+    if (op === 'inspect') send({...doc,editable:true});
+    if (op === 'close') { send({}); break; }
+  `, async script => {
+    const { executable, launches } = await executableFixture(t, script, false);
+    for (let view = 0; view < 2; view++) {
+      const bridge = fixtureBinding(executable);
+      try {
+        const [picture, document] = await Promise.all([
+          bridge.invoke('openingPicture', openingRequest), bridge.invoke('inspect'),
+        ]);
+        assert.equal(picture, null);
+        assert.equal(document.sessionId, 'test');
+      } finally { await bridge.dispose(); }
+    }
+    assert.equal(await readFile(launches, 'utf8'), '--capabilities\n--editor fixture\n--editor fixture\n');
+  });
+});
+
+test('the Electron binding retains the failure of the attempt that supplied the opening picture', async t => {
+  const failure = {
+    message: 'A later source failed validation',
+    diagnostics: [{ code: 'source_open_failed', phase: 'capture', message: 'A later source failed validation' }],
+  };
+  await fake(`
+    if (op === 'openingpicture') {
+      send({openingId:id,frame,generation,pictureTargetGeneration,width:1,height:1,bytes:4});
+      writeSync(3,Buffer.from([10,20,30,255]));
+    }
+    if (op === 'inspect' && process.argv.includes('--opening-picture')) {
+      const failure = ${JSON.stringify(failure)};
+      send({ok:false,error:failure.message,diagnostics:failure.diagnostics});
+      process.stdin.destroy();
+      break;
+    }
+    if (op === 'inspect') send({...doc,editable:true});
+    if (op === 'reopen') {
+      send({...doc,editable:true,revision:1,frame:0,generation:0,width:1,height:1,bytes:4,
+        change:{fromRevision:0,toRevision:1,timeline:{kind:'unknown'},damage:{picture:{kind:'all'},audio:{kind:'none'}}}});
+      writeSync(3,Buffer.alloc(4));
+    }
+    if (op === 'close') { send({}); break; }
+  `, async script => {
+    const { executable, launches, stagedClosed } = await executableFixture(t, script, true);
+    const bridge = fixtureBinding(executable);
+    try {
+      const picture = await bridge.invoke('openingPicture', openingRequest);
+      assert.deepEqual(picture.rgba, Uint8Array.of(10, 20, 30, 255));
+      await stagedClosed;
+      assert.deepEqual(await bridge.invoke('inspect'), { renderFailure: failure });
+      assert.equal(await readFile(launches, 'utf8'), '--capabilities\n--editor --opening-picture fixture\n');
+      const reopened = await bridge.invoke('reopen');
+      assert.equal(reopened.revision, 1);
+      assert.equal((await bridge.invoke('inspect')).revision, 1);
+      await bridge.invoke('close');
+      assert.equal((await bridge.invoke('inspect')).revision, 0);
+    } finally { await bridge.dispose(); }
+  });
+});
+
+test('an opening picture arrives while editor acceptance still waits', async t => {
+  await fake(`
+    if (op === 'openingpicture' && id === 1 && revision === undefined && pictureTarget.kind === 'fit') {
+      send({openingId:id,frame,generation,pictureTargetGeneration,width:1,height:1,bytes:4});
+      writeSync(3,Buffer.from([10,20,30,255]));
+    }
+    if (op === 'inspect' && id === 2) {
+      while (!existsSync(new URL('accepted', import.meta.url))) await delay(10);
+      send({...doc,editable:true});
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const opening = beginEditor(t, path);
+    const result = opening.ready.then(session => ({ session, error: undefined }), error => ({ session: undefined, error }));
+    const gate = join(dirname(path), 'accepted');
+    let accepted = false;
+    void result.then(() => { accepted = true; });
+    try {
+      const preview = await opening.picture;
+      assert.deepEqual(preview, { openingId: 1, frame: 0, generation: 1,
+        pictureTargetGeneration: 2, width: 1, height: 1, rgba: Uint8Array.of(10, 20, 30, 255) });
+      assert.equal(accepted, false);
+      await writeFile(gate, '');
+      const { session, error } = await result;
+      assert.ifError(error);
+      assert.equal(session?.document.revision, 0);
+      assert.equal(session?.document.editable, true);
+    } finally {
+      await writeFile(gate, '');
+      await opening.close();
+    }
+  });
+});
+
+test('an unavailable opening picture leaves a late inspection failure authoritative', async t => {
+  await fake(`
+    if (op === 'openingpicture') send({openingId:id,frame,generation,pictureTargetGeneration,bytes:0,empty:true});
+    if (op === 'inspect') send({ok:false,error:'later source failed validation'});
+  `, async path => {
+    const opening = beginEditor(t, path);
+    const rejection = assert.rejects(opening.ready, /later source failed validation/);
+    try {
+      assert.equal(await opening.picture, null);
+      await rejection;
+    } finally { await opening.close(); }
+  });
+});
+
+test('an editor can be accepted without an opening picture', async t => {
+  await fake(`
+    if (op === 'openingpicture') send({openingId:id,frame,generation,pictureTargetGeneration,bytes:0,empty:true});
+    if (op === 'inspect') send({...doc,editable:true});
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const opening = beginEditor(t, path);
+    try {
+      const [picture, session] = await Promise.all([opening.picture, opening.ready]);
+      assert.equal(picture, null);
+      assert.equal(session.document.sessionId, 'test');
+      assert.equal(session.document.revision, 0);
+      assert.equal(session.document.editable, true);
+    } finally { await opening.close(); }
+  });
+});
+
+test('an empty opening picture must still match the requested generation', async t => {
+  await fake(`
+    if (op === 'openingpicture') send({openingId:id,frame,generation:generation+1,pictureTargetGeneration,bytes:0,empty:true});
+    if (op === 'inspect') send({...doc,editable:true});
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const opening = beginEditor(t, path);
+    try {
+      await Promise.all([assert.rejects(opening.picture, /mismatched opening picture/), opening.ready]);
+    } finally { await opening.close(); }
+  });
+});
+
+test('a worker exiting without inspection fails the opening even after delivering a picture', async t => {
+  await fake(`
+    if (op === 'openingpicture') {
+      send({openingId:id,frame,generation,pictureTargetGeneration,width:1,height:1,bytes:4});
+      writeSync(3,Buffer.from([10,20,30,255]));
+    }
+    if (op === 'inspect') { process.stdin.destroy(); break; }
+  `, async path => {
+    const opening = beginEditor(t, path);
+    const rejection = assert.rejects(opening.ready, /N4 process closed \(0\)/);
+    try {
+      assert.deepEqual((await opening.picture)?.rgba, Uint8Array.of(10, 20, 30, 255));
+      await rejection;
+    } finally { await opening.close(); }
+  });
+});
+
+test('aborting an editor open sends close and rejects an inspection that was already in flight', async t => {
+  await fake(`
+    if (op === 'openingpicture') send({openingId:id,frame,generation,pictureTargetGeneration,bytes:0,empty:true});
+    if (op === 'close') {
+      console.log(JSON.stringify({id:2,ok:true,...doc,editable:true}));
+      send({});
+      break;
+    }
+  `, async path => {
+    const cancellation = new AbortController();
+    const opening = beginEditor(t, path, cancellation.signal);
+    const rejection = assert.rejects(opening.ready, /N4 session disposed/);
+    try {
+      assert.equal(await opening.picture, null);
+      cancellation.abort();
+      await rejection;
+    } finally { await opening.close(); }
+  });
+});
+
 test('malformed host inspection fails before opening', async () => {
   await fake("doc.snapshot.placements.push({name:'missing ranges'});send(doc)", async path => {
     await assert.rejects(NativeSession.open(process.execPath,path), /inspection/);

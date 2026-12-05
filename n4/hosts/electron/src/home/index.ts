@@ -67,26 +67,27 @@ function draw(card: Card, image: ImageData | undefined, tick: number) {
 
 function loadPoster(card: Card) {
   card.posterRequest ??= (async () => {
+    const ready = openPreview(card);
     try {
-      if (!await openPreview(card)) return;
+      if (!await ready || card.ready !== ready) return;
       const picture = unwrapRenderFailure<CoverPicture | null>(await bridge.previewFrame(card.id, 0));
-      if (!picture) return;
+      if (!picture || card.ready !== ready) return;
       if (picture.diagnostics?.length) coverNotice(card, picture.diagnostics[0].message, 'recovered');
       card.poster = pixels(picture);
       if (hover?.card !== card || card.canvas.hidden) draw(card, card.poster, 0);
     } catch (cause) {
-      coverNotice(card, errorMessage(cause), 'failed');
+      if (card.ready === ready) coverNotice(card, errorMessage(cause), 'failed');
     }
   })();
   return card.posterRequest;
 }
 
 async function loadPosters() {
-  if (loadingPosters) return;
+  if (loadingPosters || busy) return;
   loadingPosters = true;
   try {
     let card: Card | undefined;
-    while (!hover && (card = [...cards.values()].find(candidate => candidate.visible && !candidate.posterRequest))) {
+    while (!busy && !hover && (card = [...cards.values()].find(candidate => candidate.visible && !candidate.posterRequest))) {
       await loadPoster(card);
     }
   } finally {
@@ -163,8 +164,13 @@ function setBusy(value: boolean) {
 async function perform(action: () => Promise<void>) {
   if (busy) return;
   const focused = document.activeElement;
-  stopHover();
   setBusy(true);
+  stopHover();
+  // Opening a project releases the Home cover worker. Keep any drawn posters.
+  for (const card of cards.values()) {
+    card.ready = undefined;
+    if (!card.poster) card.posterRequest = undefined;
+  }
   setError('');
   try {
     await action();
@@ -173,6 +179,7 @@ async function perform(action: () => Promise<void>) {
   } finally {
     setBusy(false);
     if (focused instanceof HTMLElement && document.activeElement === document.body) focused.focus();
+    void loadPosters();
   }
 }
 

@@ -13,6 +13,26 @@ use std::{
     io::Read,
     process::{Child, ChildStdout, Stdio},
 };
+#[cfg(feature = "host-audio")]
+use {
+    super::{DecodedFrame, IndexedVideo},
+    n4_format::ncf::ExactTime,
+};
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+use {
+    super::{FrameAlpha, probe::OpeningHeader, process::StreamingProbe},
+    serde::de::{DeserializeSeed, Error as _, IgnoredAny, MapAccess, SeqAccess, Visitor},
+    std::{
+        fmt,
+        io::{BufRead, BufReader},
+        sync::{
+            Arc,
+            mpsc::{self, Receiver, RecvTimeoutError, SyncSender},
+        },
+        thread,
+        time::Duration,
+    },
+};
 
 pub(super) struct Movie {
     pub(super) path: PathBuf,
@@ -22,6 +42,34 @@ pub(super) struct Movie {
     pub(super) decode_threads: u8,
     #[cfg(feature = "native-decode")]
     pub(super) keyframes: Vec<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FrameProbeMode {
+    Full,
+    /// The probe consumes only decoded metadata. Keep H.264 slice decoding
+    /// and error detection, and skip its in-loop pixel filter.
+    SkipLoopFilter,
+}
+
+impl FrameProbeMode {
+    const FILTER_OPTION: &str = "skip_loop_filter:v:0";
+
+    fn option_unavailable(self, output: &std::process::Output) -> bool {
+        if self != Self::SkipLoopFilter || output.status.success() {
+            return false;
+        }
+        // Match an option parser failure before the input opens. A decoder or
+        // authored source failure must keep its original diagnostic.
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        matches!(
+            stderr.lines().find(|line| !line.trim().is_empty()),
+            Some(
+                "Failed to set value 'all' for option 'skip_loop_filter:v:0': Option not found"
+                    | "Unrecognized option 'skip_loop_filter:v:0'."
+            )
+        )
+    }
 }
 
 #[cfg(not(feature = "native-decode"))]
@@ -44,47 +92,32 @@ impl Movie {
         path: &Path,
         requested: Option<[u32; 2]>,
         fps: FrameRate,
+        mode: FrameProbeMode,
     ) -> Result<(Self, PresentationIndex, [u32; 2])> {
         let path = path
             .canonicalize()
             .with_context(|| format!("open {}", path.display()))?;
         let stamp = crate::project_watch::stamp(&path).context("read movie identity")?;
-        let output = Command::new("ffprobe")
-            .args(["-v", "error", "-select_streams", "v:0", "-show_streams", "-show_frames",
-                "-show_entries",
-                "stream=codec_name,width,height,coded_width,coded_height,time_base,avg_frame_rate,start_pts,duration_ts,sample_aspect_ratio,color_range,color_space,color_transfer,color_primaries,pix_fmt:stream_side_data=rotation:frame=pts,key_frame,duration,width,height,color_range,color_space,color_transfer,color_primaries,pix_fmt",
-                "-of", "json", "-i"])
-            .arg(&path)
-            .output()
-            .context("start ffprobe to index the video")?;
-        ensure!(
-            output.status.success(),
-            "ffprobe failed on {}: {}",
-            path.display(),
-            String::from_utf8_lossy(&output.stderr)
-        );
-        ensure!(
-            crate::project_watch::stamp(&path).as_ref() == Some(&stamp),
-            "movie changed while indexing {}",
-            path.display()
-        );
-        let probe: Probe =
-            serde_json::from_slice(&output.stdout).context("read ffprobe frame index")?;
+        let probe = blocking_frame_probe(&path, &stamp, mode)?;
+        Self::admit(path, stamp, probe, requested, fps)
+    }
+
+    fn admit(
+        path: PathBuf,
+        stamp: crate::project_watch::FileStamp,
+        probe: Probe,
+        requested: Option<[u32; 2]>,
+        fps: FrameRate,
+    ) -> Result<(Self, PresentationIndex, [u32; 2])> {
         let stream = probe.streams.first().context("input has no video stream")?;
         let [width, height] = requested.unwrap_or([stream.width, stream.height]);
         super::check_aspect_ratio([stream.width, stream.height], [width, height])?;
         ensure!(
-            matches!(
-                stream.sample_aspect_ratio.as_deref(),
-                None | Some("N/A" | "1:1")
-            ),
+            square_pixels(stream.sample_aspect_ratio.as_deref()),
             "non-square pixels require display geometry mapping"
         );
         ensure!(
-            !stream
-                .side_data_list
-                .iter()
-                .any(|side| side.rotation.is_some_and(|r| r % 360 != 0)),
+            upright(&stream.side_data_list),
             "rotated video requires display geometry mapping"
         );
         let (transfer, color_notice) = stream.resolve_color(&probe.frames, &path)?;
@@ -96,7 +129,37 @@ impl Movie {
             "source geometry changes within stream"
         );
         let index = PresentationIndex::from_probe(&probe.frames, stream, fps)?;
-        let same_size = (stream.width, stream.height) == (width, height);
+        let movie = Self::with_transfer(
+            path,
+            stamp,
+            [stream.width, stream.height],
+            [width, height],
+            transfer,
+            color_notice,
+        );
+        #[cfg(feature = "native-decode")]
+        let movie = Self {
+            keyframes: probe
+                .frames
+                .iter()
+                .enumerate()
+                .filter(|(_, frame)| frame.key_frame != 0)
+                .map(|(i, _)| i as u32)
+                .collect(),
+            ..movie
+        };
+        Ok((movie, index, [width, height]))
+    }
+
+    fn with_transfer(
+        path: PathBuf,
+        stamp: crate::project_watch::FileStamp,
+        [source_width, source_height]: [u32; 2],
+        [width, height]: [u32; 2],
+        transfer: SourceTransfer,
+        color_notice: Option<RenderDiagnostic>,
+    ) -> Self {
+        let same_size = (source_width, source_height) == (width, height);
         let resize = format!("scale={width}:{height}:flags=lanczos");
         let filter = match transfer {
             SourceTransfer::Srgb if same_size => "format=rgba".to_owned(),
@@ -108,37 +171,25 @@ impl Movie {
             }
             SourceTransfer::Bt709Limited if same_size => BT709_TO_SRGB.to_owned(),
             // Reconstruct full chroma at target size before transfer conversion.
-            SourceTransfer::Bt709Limited if width < stream.width => {
+            SourceTransfer::Bt709Limited if width < source_width => {
                 format!("{resize},format=yuv444p12,{BT709_TO_SRGB}")
             }
             SourceTransfer::Bt709Limited => format!("{BT709_TO_SRGB},{resize}"),
         };
-        Ok((
-            Self {
-                path,
-                stamp,
-                #[cfg(feature = "native-decode")]
-                keyframes: probe
-                    .frames
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, frame)| frame.key_frame != 0)
-                    .map(|(i, _)| i as u32)
-                    .collect(),
-                filter,
-                color_notice,
-                // UHD random access benefits from parallel decoding of long GOP preroll.
-                // Keep smaller sources on the previously measured four-thread path.
-                decode_threads: if u64::from(stream.width) * u64::from(stream.height) >= 3840 * 2160
-                {
-                    8
-                } else {
-                    4
-                },
+        Self {
+            path,
+            stamp,
+            #[cfg(feature = "native-decode")]
+            keyframes: Vec::new(),
+            filter,
+            color_notice,
+            // UHD random access benefits from parallel decoding of long GOP preroll.
+            decode_threads: if u64::from(source_width) * u64::from(source_height) >= 3840 * 2160 {
+                8
+            } else {
+                4
             },
-            index,
-            [width, height],
-        ))
+        }
     }
 
     pub(super) fn check_revision(&self) -> Result<()> {
@@ -149,7 +200,499 @@ impl Movie {
         );
         Ok(())
     }
+}
 
+fn frame_probe(path: &Path, mode: FrameProbeMode) -> Command {
+    let mut command = Command::new("ffprobe");
+    command.args(["-v", "error", "-select_streams", "v:0", "-show_streams", "-show_frames",
+        "-show_entries",
+        "stream=codec_name,width,height,coded_width,coded_height,time_base,avg_frame_rate,start_pts,duration_ts,sample_aspect_ratio,color_range,color_space,color_transfer,color_primaries,pix_fmt:stream_side_data=rotation:frame=pts,key_frame,duration,width,height,color_range,color_space,color_transfer,color_primaries,pix_fmt",
+        "-of", "json"]);
+    if mode == FrameProbeMode::SkipLoopFilter {
+        command
+            .arg(format!("-{}", FrameProbeMode::FILTER_OPTION))
+            .arg("all");
+    }
+    command.arg("-i").arg(path);
+    command
+}
+
+fn blocking_frame_probe(
+    path: &Path,
+    stamp: &crate::project_watch::FileStamp,
+    mode: FrameProbeMode,
+) -> Result<Probe> {
+    let run = |mode| {
+        super::process::output(&mut frame_probe(path, mode))
+            .context("start ffprobe to index the video")
+    };
+    let mut output = run(mode)?;
+    if output.stdout.is_empty() && mode.option_unavailable(&output) {
+        check_probe_revision(path, stamp)?;
+        output = run(FrameProbeMode::Full)?;
+    }
+    check_probe_output(path, stamp, &output)?;
+    serde_json::from_slice(&output.stdout).context("read ffprobe frame index")
+}
+
+fn check_probe_output(
+    path: &Path,
+    stamp: &crate::project_watch::FileStamp,
+    output: &std::process::Output,
+) -> Result<()> {
+    ensure!(
+        output.status.success(),
+        "ffprobe failed on {}: {}",
+        path.display(),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    check_probe_revision(path, stamp)
+}
+
+fn check_probe_revision(path: &Path, stamp: &crate::project_watch::FileStamp) -> Result<()> {
+    ensure!(
+        crate::project_watch::stamp(path).as_ref() == Some(stamp),
+        "movie changed while indexing {}",
+        path.display()
+    );
+    Ok(())
+}
+
+fn square_pixels(aspect: Option<&str>) -> bool {
+    matches!(aspect, None | Some("N/A" | "1:1"))
+}
+
+fn upright(side_data: &[SideData]) -> bool {
+    !side_data
+        .iter()
+        .any(|side| side.rotation.is_some_and(|rotation| rotation % 360 != 0))
+}
+
+#[cfg(feature = "host-audio")]
+#[derive(Clone)]
+pub(crate) struct MovieSample {
+    pub(crate) size: [u32; 2],
+    pub(crate) frame: DecodedFrame,
+    pub(crate) color_notice: Option<RenderDiagnostic>,
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+struct OpeningFrame {
+    ordinal: usize,
+    size: [u32; 2],
+    rgba_len: usize,
+    transfer: SourceTransfer,
+    color_notice: Option<RenderDiagnostic>,
+    seek: Option<i64>,
+}
+
+/// An unaccepted movie on the opening worker. The decoder can use a proven
+/// PTS in its available prefix. Only the completed scan makes an IndexedVideo.
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+pub(crate) struct MovieScan {
+    source: PathBuf,
+    path: PathBuf,
+    stamp: crate::project_watch::FileStamp,
+    header: OpeningHeader,
+    records: Option<Receiver<Frame>>,
+    parser: Option<thread::JoinHandle<(bool, Result<Vec<Stream>>)>>,
+    child: Option<StreamingProbe>,
+    frames: Vec<Frame>,
+    increasing: bool,
+    last_sample: Option<(usize, MovieSample)>,
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+impl MovieScan {
+    pub(super) fn start(source: &Path) -> Result<Option<Self>> {
+        if !super::probe::is_movie_reference(source) {
+            return Ok(None);
+        }
+        let path = source
+            .canonicalize()
+            .with_context(|| format!("open {}", source.display()))?;
+        let stamp = crate::project_watch::stamp(&path).context("read movie identity")?;
+        let header = super::probe::opening_header(&path)?;
+        check_probe_revision(&path, &stamp)?;
+        let (child, stdout) = StreamingProbe::spawn(&mut frame_probe(&path, header.mode))
+            .context("start ffprobe to index the video")?;
+        // Let the parser read ahead slightly. A parked movie's tail must not
+        // occupy the cores while the renderer seeks another opening sample.
+        let (send, records) = mpsc::sync_channel(8);
+        let parser = thread::Builder::new()
+            .name("n4-probe-frames".into())
+            .spawn(move || {
+                let mut stdout = BufReader::new(stdout);
+                let has_output = match stdout.fill_buf() {
+                    Ok(bytes) => !bytes.is_empty(),
+                    Err(error) => return (true, Err(error.into())),
+                };
+                let result = (|| {
+                    let mut json = serde_json::Deserializer::from_reader(&mut stdout);
+                    let streams = ScanRecords(&send).deserialize(&mut json)?;
+                    json.end()?;
+                    Ok(streams)
+                })();
+                if result.is_err() {
+                    // Read through the child's exit so malformed JSON does not
+                    // cause a broken pipe and mask the original parser error.
+                    let _ = std::io::copy(&mut stdout, &mut std::io::sink());
+                }
+                (has_output, result)
+            })?;
+        Ok(Some(Self {
+            source: source.to_owned(),
+            path,
+            stamp,
+            header,
+            records: Some(records),
+            parser: Some(parser),
+            child: Some(child),
+            frames: Vec::new(),
+            increasing: true,
+            last_sample: None,
+        }))
+    }
+
+    pub(crate) fn has_soundtrack(&self) -> bool {
+        self.header.sound
+    }
+
+    fn opening_frame(&mut self, time: &ExactTime) -> Result<Option<OpeningFrame>> {
+        super::process::check()?;
+        let Some(time_base) = self
+            .header
+            .time_base
+            .as_deref()
+            .and_then(|value| positive_ratio(value).ok())
+        else {
+            return Ok(None);
+        };
+        // MOV-family tracks provide a header time base and display transform.
+        // Other inputs and nonstandard geometry finish the authoritative scan.
+        if !self.header.iso_media
+            || self.header.codec.as_deref() != Some("h264")
+            || !square_pixels(self.header.fields.sample_aspect_ratio.as_deref())
+            || !upright(&self.header.fields.side_data_list)
+        {
+            return Ok(None);
+        }
+        let Some(relative) = opening_ticks(time, time_base) else {
+            return Ok(None);
+        };
+        let ordinal = loop {
+            if !self.increasing {
+                return Ok(None);
+            }
+            if let Some(ordinal) = opening_ordinal(&self.frames, relative) {
+                break ordinal;
+            }
+            if !self.receive_frame()? {
+                super::process::check()?;
+                return Ok(None);
+            }
+        };
+        self.check_revision()?;
+        let frame = &self.frames[ordinal];
+        let size = [frame.width, frame.height];
+        if [self.header.width, self.header.height] != size.map(Some)
+            || size.iter().any(|&axis| axis > crate::MAX_SURFACE_DIMENSION)
+        {
+            return Ok(None);
+        }
+        let coded_size = [
+            self.header.fields.coded_width.unwrap_or(0),
+            self.header.fields.coded_height.unwrap_or(0),
+        ];
+        // A cropped display below the HD threshold can only qualify with the
+        // definitive coded geometry. Avoid that ambiguity in an opening sample.
+        let coded_size = if is_hd(size) { coded_size } else { [0; 2] };
+        let Some((transfer, color_notice)) =
+            frame
+                .color
+                .profile(self.header.codec.as_deref(), coded_size, &self.path)
+        else {
+            return Ok(None);
+        };
+        let Some(key) = self.frames[..=ordinal]
+            .iter()
+            .rposition(|frame| frame.key_frame != 0)
+        else {
+            return Ok(None);
+        };
+        if key != 0 && self.frames[0].key_frame == 0 {
+            return Ok(None);
+        }
+        let Ok(rgba_len) = super::validate_profile(frame.width, frame.height, FrameRate(1, 1))
+        else {
+            return Ok(None);
+        };
+        Ok(Some(OpeningFrame {
+            ordinal,
+            size,
+            rgba_len,
+            transfer,
+            color_notice,
+            seek: (key != 0).then_some(self.frames[key].pts),
+        }))
+    }
+
+    pub(crate) fn sample_size(&mut self, time: &ExactTime) -> Result<Option<[u32; 2]>> {
+        Ok(self.opening_frame(time)?.map(|frame| frame.size))
+    }
+
+    pub(crate) fn sample(&mut self, time: &ExactTime) -> Result<Option<MovieSample>> {
+        let Some(OpeningFrame {
+            ordinal,
+            size,
+            rgba_len,
+            transfer,
+            color_notice,
+            seek,
+        }) = self.opening_frame(time)?
+        else {
+            return Ok(None);
+        };
+        if let Some((last, sample)) = &self.last_sample
+            && *last == ordinal
+        {
+            return Ok(Some(sample.clone()));
+        }
+        let movie = Movie::with_transfer(
+            self.path.clone(),
+            self.stamp.clone(),
+            size,
+            size,
+            transfer,
+            None,
+        );
+        let Ok(rgba) = movie.decode_opening(self.frames[ordinal].pts, seek, rgba_len) else {
+            return Ok(None);
+        };
+        self.check_revision()?;
+        super::process::check()?;
+        let sample = MovieSample {
+            size,
+            frame: DecodedFrame {
+                rgba: Arc::new(rgba),
+                alpha: FrameAlpha::Opaque,
+            },
+            color_notice,
+        };
+        self.last_sample = Some((ordinal, sample.clone()));
+        Ok(Some(sample))
+    }
+
+    pub(crate) fn release_sample(&mut self) {
+        self.last_sample = None;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn has_sample(&self) -> bool {
+        self.last_sample.is_some()
+    }
+
+    pub(crate) fn finish(mut self) -> Result<IndexedVideo> {
+        while self.receive_frame()? {}
+        let output = self
+            .child
+            .take()
+            .expect("active movie probe")
+            .finish()
+            .context("start ffprobe to index the video")?;
+        let parsed = self.parser.take().expect("active frame parser").join();
+        if self.header.mode.option_unavailable(&output)
+            && parsed.as_ref().is_ok_and(|(has_output, _)| !has_output)
+        {
+            self.check_revision()?;
+            let probe = blocking_frame_probe(&self.path, &self.stamp, FrameProbeMode::Full)?;
+            self.check_revision()?;
+            return self.admit(probe);
+        }
+        check_probe_output(&self.path, &self.stamp, &output)?;
+        self.check_revision()?;
+        let (_, streams) = parsed.map_err(|_| anyhow::anyhow!("frame index parser stopped"))?;
+        let probe = Probe {
+            streams: streams.context("read ffprobe frame index")?,
+            frames: std::mem::take(&mut self.frames),
+        };
+        self.admit(probe)
+    }
+
+    fn admit(&self, probe: Probe) -> Result<IndexedVideo> {
+        let fps = FrameRate(1, 1);
+        let admitted = Movie::admit(self.path.clone(), self.stamp.clone(), probe, None, fps)?;
+        IndexedVideo::from_movie(&self.source, admitted, None, fps)
+    }
+
+    fn check_revision(&self) -> Result<()> {
+        ensure!(
+            crate::project_watch::stamp(&self.source).as_ref() == Some(&self.stamp)
+                && crate::project_watch::stamp(&self.path).as_ref() == Some(&self.stamp),
+            "movie changed while indexing {}",
+            self.path.display()
+        );
+        Ok(())
+    }
+
+    fn receive_frame(&mut self) -> Result<bool> {
+        let records = self.records.as_ref().expect("active frame records");
+        let frame = loop {
+            match records.recv_timeout(Duration::from_millis(100)) {
+                Ok(frame) => break frame,
+                Err(RecvTimeoutError::Disconnected) => return Ok(false),
+                Err(RecvTimeoutError::Timeout) => {
+                    super::process::check()?;
+                    self.check_revision()?;
+                }
+            }
+        };
+        self.increasing &= self
+            .frames
+            .last()
+            .is_none_or(|previous| previous.pts < frame.pts);
+        self.frames.push(frame);
+        Ok(true)
+    }
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+impl Drop for MovieScan {
+    fn drop(&mut self) {
+        drop(self.records.take());
+        drop(self.child.take());
+        if let Some(parser) = self.parser.take() {
+            let _ = parser.join();
+        }
+    }
+}
+
+#[cfg(all(feature = "host-audio", not(feature = "native-decode")))]
+pub(crate) enum MovieScan {}
+
+#[cfg(all(feature = "host-audio", not(feature = "native-decode")))]
+impl MovieScan {
+    pub(super) fn start(_: &Path) -> Result<Option<Self>> {
+        Ok(None)
+    }
+    pub(crate) fn has_soundtrack(&self) -> bool {
+        match *self {}
+    }
+    pub(crate) fn sample(&mut self, _: &ExactTime) -> Result<Option<MovieSample>> {
+        match *self {}
+    }
+    pub(crate) fn sample_size(&mut self, _: &ExactTime) -> Result<Option<[u32; 2]>> {
+        match *self {}
+    }
+    pub(crate) fn release_sample(&mut self) {
+        match *self {}
+    }
+    pub(crate) fn finish(self) -> Result<IndexedVideo> {
+        match self {}
+    }
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+fn opening_ticks(time: &ExactTime, (num, den): (i128, i128)) -> Option<i128> {
+    if time < &ExactTime::from_integer(0.into()) {
+        return None;
+    }
+    let ticks_per_second = ExactTime::new(den.into(), num.into());
+    i128::try_from((time * ticks_per_second).to_integer()).ok()
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+fn opening_ordinal(frames: &[Frame], relative: i128) -> Option<usize> {
+    let origin = i128::from(frames.first()?.pts);
+    // The next returned presentation timestamp certifies the hold, without
+    // assuming an end time for a partially indexed movie.
+    if i128::from(frames.last()?.pts) - origin <= relative {
+        return None;
+    }
+    frames
+        .partition_point(|frame| i128::from(frame.pts) - origin <= relative)
+        .checked_sub(1)
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+struct ScanRecords<'a>(&'a SyncSender<Frame>);
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+impl<'de> DeserializeSeed<'de> for ScanRecords<'_> {
+    type Value = Vec<Stream>;
+
+    fn deserialize<D: serde::Deserializer<'de>>(self, json: D) -> Result<Self::Value, D::Error> {
+        json.deserialize_map(self)
+    }
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+impl<'de> Visitor<'de> for ScanRecords<'_> {
+    type Value = Vec<Stream>;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an ffprobe frame index")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut fields: A) -> Result<Self::Value, A::Error> {
+        let mut frames = false;
+        let mut streams = None;
+        while let Some(field) = fields.next_key::<String>()? {
+            match field.as_str() {
+                "frames" => {
+                    if frames {
+                        return Err(A::Error::duplicate_field("frames"));
+                    }
+                    fields.next_value_seed(FrameRecords(self.0))?;
+                    frames = true;
+                }
+                "streams" => {
+                    if streams.is_some() {
+                        return Err(A::Error::duplicate_field("streams"));
+                    }
+                    streams = Some(fields.next_value()?);
+                }
+                _ => {
+                    fields.next_value::<IgnoredAny>()?;
+                }
+            }
+        }
+        if !frames {
+            return Err(A::Error::missing_field("frames"));
+        }
+        streams.ok_or_else(|| A::Error::missing_field("streams"))
+    }
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+struct FrameRecords<'a>(&'a SyncSender<Frame>);
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+impl<'de> DeserializeSeed<'de> for FrameRecords<'_> {
+    type Value = ();
+
+    fn deserialize<D: serde::Deserializer<'de>>(self, json: D) -> Result<(), D::Error> {
+        json.deserialize_seq(self)
+    }
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+impl<'de> Visitor<'de> for FrameRecords<'_> {
+    type Value = ();
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("ffprobe frame records")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut frames: A) -> Result<(), A::Error> {
+        while let Some(frame) = frames.next_element()? {
+            self.0.send(frame).map_err(A::Error::custom)?;
+        }
+        Ok(())
+    }
+}
+
+impl Movie {
     #[cfg(not(feature = "native-decode"))]
     pub(super) fn decode(
         &self,
@@ -334,29 +877,13 @@ impl Stream {
             )])
             .into());
         }
-        if let Some(transfer) = color.transfer() {
-            return Ok((transfer, None));
-        }
         let tag_count = color.tag_count();
-        if tag_count == 0
-            && self.codec_name.as_deref() == Some("h264")
-            && color.pix_fmt == "yuv420p"
-            && self.coded_width.min(self.coded_height) >= 720
-            && self.coded_width.max(self.coded_height) >= 1280
-        {
-            // H.264 infers limited range. N4 supplies Rec.709 for the other absent fields.
-            let name = path
-                .file_name()
-                .unwrap_or(path.as_os_str())
-                .to_string_lossy();
-            return Ok((
-                SourceTransfer::Bt709Limited,
-                Some(color_diagnostic(
-                    path,
-                    SOURCE_COLOR_ASSUMED,
-                    format!("{name} has no color tags. N4 is using limited-range Rec.709."),
-                )),
-            ));
+        if let Some(profile) = color.profile(
+            self.codec_name.as_deref(),
+            [self.coded_width, self.coded_height],
+            path,
+        ) {
+            return Ok(profile);
         }
         let (code, reason) = match tag_count {
             0 => ("missing_source_color", "Source has no color tags"),
@@ -378,6 +905,10 @@ impl Stream {
     }
 }
 
+fn is_hd([width, height]: [u32; 2]) -> bool {
+    width.min(height) >= 720 && width.max(height) >= 1280
+}
+
 fn color_diagnostic(path: &Path, code: &str, message: String) -> RenderDiagnostic {
     let mut diagnostic = RenderDiagnostic::new(code, "prepare", message);
     diagnostic.source = Some(RenderSourceLocation {
@@ -389,7 +920,7 @@ fn color_diagnostic(path: &Path, code: &str, message: String) -> RenderDiagnosti
 }
 
 #[derive(Deserialize)]
-struct SideData {
+pub(super) struct SideData {
     rotation: Option<i32>,
 }
 
@@ -426,6 +957,37 @@ struct Color {
 }
 
 impl Color {
+    fn profile(
+        &self,
+        codec: Option<&str>,
+        coded_size: [u32; 2],
+        path: &Path,
+    ) -> Option<(SourceTransfer, Option<RenderDiagnostic>)> {
+        if let Some(transfer) = self.transfer() {
+            return Some((transfer, None));
+        }
+        if self.tag_count() == 0
+            && codec == Some("h264")
+            && self.pix_fmt == "yuv420p"
+            && is_hd(coded_size)
+        {
+            // H.264 infers limited range. N4 supplies Rec.709 for the other absent fields.
+            let name = path
+                .file_name()
+                .unwrap_or(path.as_os_str())
+                .to_string_lossy();
+            return Some((
+                SourceTransfer::Bt709Limited,
+                Some(color_diagnostic(
+                    path,
+                    SOURCE_COLOR_ASSUMED,
+                    format!("{name} has no color tags. N4 is using limited-range Rec.709."),
+                )),
+            ));
+        }
+        None
+    }
+
     fn tag_count(&self) -> usize {
         [
             self.color_space.as_ref(),
@@ -483,6 +1045,24 @@ mod tests {
     use crate::media::{IndexedVideo, VideoReader};
     use std::io::Write;
     use std::process::Stdio;
+
+    #[test]
+    #[cfg(all(feature = "host-audio", feature = "native-decode"))]
+    fn opening_selection_waits_for_the_successor_of_a_held_frame() {
+        let frame = |pts| Frame {
+            pts,
+            key_frame: 0,
+            color: Color::default(),
+            duration: None,
+            width: 1,
+            height: 1,
+        };
+        let mut prefix = vec![frame(-5), frame(1)];
+        assert_eq!(opening_ordinal(&prefix, 7), None);
+        prefix.push(frame(3));
+        assert_eq!(opening_ordinal(&prefix, 7), Some(1));
+        assert_eq!(opening_ordinal(&prefix, 8), None);
+    }
 
     #[test]
     fn untagged_hd_h264_matches_tagged_limited_rec709() -> Result<()> {

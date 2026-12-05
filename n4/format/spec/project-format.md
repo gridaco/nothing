@@ -86,6 +86,9 @@ and short edge of at least 720 pixels, N4 assumes limited-range Rec.709 when
 the stream and every frame have no color tags. N4 reports the assumption for
 the source and uses the same interpretation for preview, thumbnails, and
 export. Tagged profiles follow their declared interpretation when supported.
+An editor opening picture can use the Rec.709 assumption provisionally after
+checking its sample. Acceptance still requires the stream and every frame to
+qualify. A later conflicting tag fails the open with the source diagnostic.
 
 ### Rows
 

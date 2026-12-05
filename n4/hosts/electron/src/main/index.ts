@@ -123,13 +123,18 @@ async function openProject(project: string, {
     rendererURL: url.href,
     chooseExportDestination: name => exportWindow.chooseDestination(name),
   });
-  const startup = home && Promise.withResolvers<string | undefined>();
+  const startup = home && Promise.withResolvers<{ kind: 'ready' | 'cancelled' } | { kind: 'failed'; error: string }>();
   let closing = false;
   let canClose = false;
   const closePendingEditor = () => { if (!win.isDestroyed()) win.close(); };
   home?.once('closed', closePendingEditor);
-  win.once('closed', () => startup?.resolve('The editor window closed before the project opened.'));
-  contents.once('render-process-gone', () => startup?.resolve('The editor stopped while opening the project.'));
+  win.once('closed', () => startup?.resolve({ kind: 'cancelled' }));
+  contents.once('render-process-gone', () => {
+    if (!closing) startup?.resolve({ kind: 'failed', error: 'The editor stopped while opening the project.' });
+  });
+  if (home) win.once('ready-to-show', () => {
+    if (!closing && !home.isDestroyed()) win.show();
+  });
   bindViewerMenu(win, event => !closing && !!event.senderFrame &&
     event.senderFrame === contents.mainFrame && event.senderFrame.url === url.href);
   let initialized = false;
@@ -137,8 +142,12 @@ async function openProject(project: string, {
     if (initialized || closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
         event.senderFrame.url !== url.href || (error !== undefined && typeof error !== 'string')) return;
     initialized = true;
-    if (error === undefined) recent.record(standalone ? projectPath : directory);
-    startup?.resolve(error);
+    if (error === undefined) {
+      recent.record(standalone ? projectPath : directory);
+      startup?.resolve({ kind: 'ready' });
+    } else {
+      startup?.resolve({ kind: 'failed', error });
+    }
   });
   contents.ipc.handle('n4.viewer.openExport', event => {
     if (closing || !event.senderFrame || event.senderFrame !== contents.mainFrame ||
@@ -178,19 +187,24 @@ async function openProject(project: string, {
   });
   try {
     await win.loadURL(url.href);
-    if (home) {
-      const error = await startup?.promise;
+    if (home && startup) {
+      const result = await startup.promise;
       if (home.isDestroyed()) return false;
-      if (error !== undefined) throw new Error(error);
-      if (win.isDestroyed()) throw new Error('The editor closed before the project opened.');
+      if (result.kind === 'failed') throw new Error(result.error);
+      if (result.kind === 'cancelled' || closing || win.isDestroyed()) {
+        home.focus();
+        return false;
+      }
       home.off('closed', closePendingEditor);
-      win.show();
+      if (!win.isVisible()) win.show();
       home.close();
     }
     return true;
   } catch (error) {
+    const cancelled = closing || win.isDestroyed();
     closePendingEditor();
-    if (home?.isDestroyed()) return false;
+    if (home && !home.isDestroyed()) home.focus();
+    if (cancelled || home?.isDestroyed()) return false;
     throw error;
   } finally {
     home?.off('closed', closePendingEditor);

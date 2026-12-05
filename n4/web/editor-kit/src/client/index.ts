@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
   AffineRows, AudioSkimRequest, EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudTransform, HudView, MediaPicture, Picture,
-  MetadataDocument, RenderDiagnostic, RenderPolicy, PictureTargetRequest, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
+  MetadataDocument, OpeningPicture, OpeningPictureRequest, RenderDiagnostic, RenderPolicy, PictureTargetRequest, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
 import { continuesSession } from './live-reload.ts';
@@ -450,8 +450,9 @@ export class NativeSession implements ViewerBridge {
   private missedChange?: number;
   private strictRenderAvailable = false;
 
-  private constructor(executable: string, project: string, signal?: AbortSignal, editor = false, policy?: RenderPolicy) {
-    this.child = spawnWorker(executable, [...(editor ? ['--editor'] : []), ...(policy === 'strict' ? ['--strict'] : []), project], signal);
+  private constructor(executable: string, project: string, signal?: AbortSignal, editor = false, policy?: RenderPolicy, openingPicture = false) {
+    const mode = openingPicture ? ['--editor', '--opening-picture'] : editor ? ['--editor'] : [];
+    this.child = spawnWorker(executable, [...mode, ...(policy === 'strict' ? ['--strict'] : []), project], signal);
     let diagnostic = '';
     this.child.stderr!.setEncoding('utf8').on('data', data => { diagnostic = (diagnostic + data).slice(-4096); });
     this.child.on('error', error => this.fail(error));
@@ -464,16 +465,55 @@ export class NativeSession implements ViewerBridge {
   }
 
   static async open(executable: string, project: string, signal?: AbortSignal, options: { editor?: boolean; renderPolicy?: RenderPolicy } = {}): Promise<NativeSession> {
-    const session = new NativeSession(executable, project, signal, options.editor, options.renderPolicy);
+    return new NativeSession(executable, project, signal, options.editor, options.renderPolicy)
+      .acceptInspection(Boolean(options.editor), options.renderPolicy);
+  }
+
+  /** Start one staged editor open. The candidate picture and accepted session settle independently. */
+  static beginOpening(executable: string, project: string, request: OpeningPictureRequest, signal?: AbortSignal, renderPolicy?: RenderPolicy): {
+    picture: Promise<OpeningPicture | null>;
+    ready: Promise<NativeSession>;
+    close(): Promise<void>;
+  } {
+    signal?.throwIfAborted();
+    const { frame, generation, pictureTarget, pictureTargetGeneration } = request;
+    const session = new NativeSession(executable, project, undefined, true, renderPolicy, true);
+    if (signal) {
+      const abort = () => { void session.close().catch(() => {}); };
+      signal.addEventListener('abort', abort, { once: true });
+      void session.closed.then(() => signal.removeEventListener('abort', abort));
+    }
+    const picture = session.request('openingpicture', { frame, generation, pictureTarget, pictureTargetGeneration }).then(({ fields, rgba }) => {
+      if (session.closing) return null;
+      const openingId = integer(fields.openingId, 'opening identity');
+      if (openingId !== fields.id || fields.revision !== undefined)
+        throw new Error('Invalid opening picture identity');
+      if (fields.frame !== frame || fields.generation !== generation || fields.pictureTargetGeneration !== pictureTargetGeneration)
+        throw new Error('Host returned a mismatched opening picture');
+      if (fields.empty === true && !rgba) return null;
+      if (!rgba || fields.empty !== undefined)
+        throw new Error('Host returned a mismatched opening picture');
+      const width = integer(fields.width, 'opening width', 8192);
+      const height = integer(fields.height, 'opening height', 8192);
+      if (pictureTarget.kind === 'fit' && (width > pictureTarget.width || height > pictureTarget.height))
+        throw new Error('Opening picture exceeds the requested bounds');
+      return { openingId, frame, generation, pictureTargetGeneration, width, height,
+        rgba, ...renderResult(fields) };
+    });
+    return { picture, ready: session.acceptInspection(true, renderPolicy), close: () => session.close() };
+  }
+
+  private async acceptInspection(editor: boolean, policy?: RenderPolicy): Promise<NativeSession> {
     try {
-      const { fields } = await session.request('inspect');
-      confirmRenderPolicy(options.renderPolicy, fields.renderPolicy);
-      session.strictRenderAvailable = fields.supportsStrictRender === true;
-      session.document = document(fields);
-      if (Boolean(session.document.editable) !== Boolean(options.editor)) throw new Error('Unexpected native editor grant');
-      return session;
+      const { fields } = await this.request('inspect');
+      if (this.closing) throw new Error('N4 session disposed');
+      confirmRenderPolicy(policy, fields.renderPolicy);
+      this.strictRenderAvailable = fields.supportsStrictRender === true;
+      this.document = document(fields);
+      if (Boolean(this.document.editable) !== editor) throw new Error('Unexpected native editor grant');
+      return this;
     } catch (error) {
-      session.terminate();
+      if (!this.closing) this.terminate();
       throw error;
     }
   }

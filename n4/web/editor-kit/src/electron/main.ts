@@ -1,6 +1,9 @@
 import type { WebContents, IpcMainInvokeEvent } from 'electron';
+import { execFile } from 'node:child_process';
+import { stat } from 'node:fs/promises';
+import { isAbsolute } from 'node:path';
 import { NativeSession } from '../client/index.ts';
-import type { AudioSkimRequest, EditorCommand, ExportStatus, HudView, PictureTargetRequest, RenderPolicy } from '../client/types.ts';
+import type { AudioSkimRequest, EditorCommand, ExportStatus, HudView, OpeningPictureRequest, PictureTargetRequest, RenderPolicy } from '../client/types.ts';
 import { renderFailureReply } from '../client/render-result.ts';
 import { ViewerExport, type ChooseExportDestination, type ChooseExportPath } from './export.ts';
 import { MoviePreview } from './movie-preview.ts';
@@ -16,6 +19,38 @@ export interface BindingOptions {
   chooseExportPath?: ChooseExportPath;
   /** Preferred when the host can confirm replacement of an existing file. */
   chooseExportDestination?: ChooseExportDestination;
+}
+
+const openingCapabilities = new Map<string, { stamp: string; supportsOpening: Promise<boolean> }>();
+
+function queryOpeningPicture(executable: string): Promise<boolean> {
+  return new Promise(resolve => {
+    const worker = execFile(executable, ['--capabilities'], {
+      timeout: 1000, maxBuffer: 4096, killSignal: 'SIGKILL', windowsHide: true,
+    }, (error, stdout) => {
+      if (error) return resolve(false);
+      try {
+        resolve(JSON.parse(stdout)?.openingPicture === true);
+      } catch {
+        resolve(false);
+      }
+    });
+    worker.stdin?.end();
+  });
+}
+
+async function supportsOpeningPicture(executable: string): Promise<boolean> {
+  // Absolute paths, including the normal packaged and developer sidecars,
+  // share a check until the executable changes. A name can resolve through PATH.
+  if (!isAbsolute(executable)) return queryOpeningPicture(executable);
+  const file = await stat(executable, { bigint: true }).catch(() => undefined);
+  if (!file) return false;
+  const stamp = `${file.dev}:${file.ino}:${file.size}:${file.ctimeNs}`;
+  const cached = openingCapabilities.get(executable);
+  if (cached?.stamp === stamp) return cached.supportsOpening;
+  const supportsOpening = queryOpeningPicture(executable);
+  openingCapabilities.set(executable, { stamp, supportsOpening });
+  return supportsOpening;
 }
 
 function pictureTargetRequest(value: object): PictureTargetRequest {
@@ -43,6 +78,8 @@ function audioSkimRequest(value: unknown): AudioSkimRequest {
 /** Bind the one document granted by the parent. Each window owns its own IPC handlers. */
 export function bindViewer(contents: WebContents, options: BindingOptions) {
   let opening: Promise<NativeSession> | undefined;
+  let openingStopped = false;
+  let closeOpening: (() => Promise<void>) | undefined;
   let activeSession: NativeSession | undefined;
   let childLifetime: AbortController | undefined;
   let moviePreview: MoviePreview | undefined;
@@ -53,20 +90,23 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
   let disposal: Promise<void> | undefined;
   function release() {
     const active = activeSession;
+    const closeCandidate = closeOpening;
     const lifetime = childLifetime;
     const completion = exporting.revoke();
     const movies = moviePreview?.close();
     moviePreview = undefined;
     movieSources.clear();
     opening = undefined;
+    openingStopped = false;
+    closeOpening = undefined;
     activeSession = undefined;
     childLifetime = undefined;
     exporting = new ViewerExport(chooseExport);
     const cleanup = (async () => {
       // A graceful close releases the accepted mix and cancels any encoder.
       // NativeSession times out and terminates a worker that fails to respond.
-      const closingSession = active?.close().catch(() => {}).finally(() => lifetime?.abort());
-      if (!active) lifetime?.abort();
+      const closingSession = (active ? active.close() : closeCandidate?.())?.catch(() => {}).finally(() => lifetime?.abort());
+      if (!closingSession) lifetime?.abort();
       await Promise.all([completion, movies, closingSession]);
     })();
     shutdown = Promise.all([shutdown, cleanup]).then(() => {});
@@ -81,14 +121,74 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     if (!grant) throw new Error('Viewer process stopped. Reopen the project.');
     const session = await grant;
     if (disposal || grant !== opening) throw new Error('Viewer document closed');
+    if (openingStopped) throw new Error('Viewer process stopped. Reopen the project.');
     return session;
   }
 
-  const operations = ['inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'audition', 'audioLevels', 'setPictureTarget', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
+  function beginSession(request?: OpeningPictureRequest) {
+    childLifetime = new AbortController();
+    const { signal } = childLifetime;
+    const launch = shutdown.then(async () => {
+      signal.throwIfAborted();
+      if (request && await supportsOpeningPicture(options.executable)) {
+        signal.throwIfAborted();
+        const candidate = NativeSession.beginOpening(options.executable, options.project, request, signal, options.renderPolicy);
+        closeOpening = candidate.close;
+        return { ready: candidate.ready, picture: candidate.picture };
+      }
+      signal.throwIfAborted();
+      return { ready: NativeSession.open(options.executable, options.project, signal, { editor: options.editor, renderPolicy: options.renderPolicy }) };
+    });
+    const pending = launch.then(attempt => attempt.ready);
+    opening = pending;
+    const stopped = () => {
+      if (opening !== pending) return;
+      activeSession = undefined;
+      if (request) {
+        // An inspection can arrive after the candidate reply and worker exit.
+        // Keep its outcome with this attempt until the client revokes it.
+        openingStopped = true;
+      } else {
+        opening = undefined;
+      }
+    };
+    void pending.then(session => {
+      if (opening === pending) {
+        closeOpening = undefined;
+        activeSession = session;
+        session.onProjectChange(() => {
+          if (opening === pending && !contents.isDestroyed() && contents.mainFrame.url === options.rendererURL)
+            contents.send('n4.viewer.inputsChanged');
+        });
+      }
+      return session.closed;
+    }).then(stopped, stopped);
+    return request ? launch.then(attempt => attempt.picture).then(
+      picture => opening === pending && !signal.aborted ? picture ?? null : null,
+      error => {
+        if (signal.aborted || childLifetime?.signal !== signal) return null;
+        throw error;
+      },
+    ) : undefined;
+  }
+
+  const operations = ['openingPicture', 'inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'audition', 'audioLevels', 'setPictureTarget', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
     contents.ipc.handle('n4.viewer.' + op, (event: IpcMainInvokeEvent, ...args: unknown[]) => renderFailureReply(async () => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
           event.senderFrame.url !== options.rendererURL) throw new Error('Unknown viewer origin');
+      if (op === 'openingPicture') {
+        const value = args[0];
+        if (args.length !== 1 || typeof value !== 'object' || value === null)
+          throw new Error('Invalid opening picture request');
+        const { frame, generation } = value as OpeningPictureRequest;
+        if (!Number.isSafeInteger(frame) || frame < 0 || frame > 0xffffffff ||
+            !Number.isSafeInteger(generation) || generation < 1)
+          throw new Error('Invalid opening picture sample');
+        if (disposal) throw new Error('Viewer document closed');
+        if (!options.editor || opening) return null;
+        return beginSession({ frame, generation, ...pictureTargetRequest(value) });
+      }
       if ((op === 'editor' || op === 'editorPreview' || op === 'hud' || op === 'mediaPicture') &&
           !options.editor) throw new Error('Editor session is unavailable');
       const tail = args.at(-1);
@@ -138,30 +238,10 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       }
       if (disposal) throw new Error('Viewer document closed');
       if (op === 'inspectCurrent') return activeSession?.inspectCurrent();
+      if (op === 'reopen' && openingStopped) void release();
       if (!opening) {
         if (op !== 'inspect' && op !== 'reopen') throw new Error('Viewer process stopped. Reopen the project.');
-        childLifetime = new AbortController();
-        const { signal } = childLifetime;
-        const pending = shutdown.then(() => {
-          signal.throwIfAborted();
-          return NativeSession.open(options.executable, options.project, signal, { editor: options.editor, renderPolicy: options.renderPolicy });
-        });
-        opening = pending;
-        void pending.then(session => {
-          if (opening === pending) {
-            activeSession = session;
-            session.onProjectChange(() => {
-              if (opening === pending && !contents.isDestroyed() && contents.mainFrame.url === options.rendererURL)
-                contents.send('n4.viewer.inputsChanged');
-            });
-          }
-          return session.closed;
-        }, () => {}).then(() => {
-          if (opening === pending) {
-            opening = undefined;
-            activeSession = undefined;
-          }
-        });
+        beginSession();
       }
       const grant = opening, session = await currentSession();
       switch (op) {

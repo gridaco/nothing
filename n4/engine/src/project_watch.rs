@@ -80,9 +80,28 @@ impl ProjectInputs {
         drafts: Option<&Drafts>,
         previous: Option<&AuthoringDocument>,
     ) -> Result<(AuthoringDocument, Self)> {
+        Self::read_document(path, |path, observe| {
+            AuthoringDocument::load_observed(path, None, drafts, previous, observe)
+        })
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn load_opening(
+        path: &Path,
+        opening: &mut crate::render::ncf::OpeningMedia,
+    ) -> Result<(AuthoringDocument, Self)> {
+        Self::read_document(path, |path, observe| {
+            AuthoringDocument::load_opening(path, observe, opening)
+        })
+    }
+
+    fn read_document(
+        path: &Path,
+        load: impl FnOnce(&Path, &mut dyn FnMut(&Path, InputOwner)) -> Result<AuthoringDocument>,
+    ) -> Result<(AuthoringDocument, Self)> {
         let path = std::path::absolute(path)?;
         let mut inputs = Self::default();
-        match AuthoringDocument::load_observed(&path, None, drafts, previous, &mut |path, owner| {
+        match load(&path, &mut |path, owner| {
             inputs.observe(path);
             if owner != InputOwner::Authoring {
                 inputs

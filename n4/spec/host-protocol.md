@@ -30,9 +30,9 @@ painter. Clients associate diagnostics with the same identity, generation,
 revision and gesture as the picture. They drain any promised bytes before
 discarding a stale picture and its diagnostics. A failed reply has
 `ok: false`, carries applicable diagnostics, and sends zero picture bytes.
-Cancellation and a superseded pull keep their distinct outcomes. An authored
-load failure is returned to the first request. Process launch and broken
-framing are transport errors.
+Cancellation and a superseded pull keep their distinct outcomes. A regular
+open reports an authored load failure on its first request. Process launch
+and broken framing are transport errors.
 
 The viewer and standalone scene service default to best effort. Pass
 `--strict` before the project argument or after `--home-preview` to select
@@ -47,6 +47,45 @@ on the export reply. Export mode is scoped to the job. Export reports can
 aggregate diagnostics with affected half-open frame ranges. Hosts own the
 presentation of notices and can deduplicate them across successive
 pictures. [Render policy](render-requests.md#render-policy-and-diagnostics)
+
+### Opening picture
+
+`n4-host --capabilities` writes a JSON object and exits without opening a
+project or requiring a frame pipe. An `openingPicture` field with value
+`true` advertises staged editor opening. Use the regular editor launch
+when the command or field is unavailable.
+
+An editor launched with `--editor --opening-picture` accepts one
+`openingpicture` request as its first command. Send an initial `frame`,
+transport `generation`, and optionally `pictureTarget` and
+`pictureTargetGeneration`. The defaults are native size and target
+generation zero. `inspect` can be queued behind this request.
+
+The reply echoes the request ID as `openingId`, the frame, and both
+generations. The identity is scoped to the connection. A picture includes
+width, height, byte count, applicable diagnostics and the regular RGBA
+payload on descriptor 3. The picture belongs to the opening attempt and
+carries no accepted revision. Drain the payload before discarding a
+superseded view's picture. If the opening path cannot provide the requested
+picture, the reply has `empty: true` and `bytes: 0`. Either reply can precede
+acceptance or failure. Once accepted, the viewer can use an ordinary `seek`.
+
+The requested frame uses its exact picture dependencies. An opening
+picture can use a verified movie sample while validation of later frames
+in that movie continues. Full media and audio preparation continue on the
+same candidate before `inspect` returns an accepted revision or the
+ordinary opening error. A host can display the picture while `inspect`
+is pending and discards it if the opening fails. Picking, editing,
+playback, and export require an accepted session. The opening request
+leaves the accepted viewer's initial playhead and target to its regular
+commands.
+
+To cancel or supersede a pending open, revoke the attempt locally and
+send `close`. Its reply acknowledges the request. Wait for process exit
+to confirm cleanup. End of input abandons a pending open without a reply.
+Treat an unexpected disconnect before `inspect` completes as an opening
+failure. Process exit status alone does not establish the outcome of the
+attempt.
 
 ### Main viewer picture size
 

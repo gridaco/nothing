@@ -1,0 +1,9 @@
+<scene width="1920" height="1080" frame-rate="30" background="#FFFFFFFF">
+  <group translate-x="9" translate-y="9">
+    <mask type="geometry">
+      <shape><rect anchor-u="0" anchor-v="0" width="628" height="526"/></shape>
+    </mask>
+    <sequence href="assets/moon-turntable.mp4" begin="0f" dur="420f" source-start="12s"
+              scale-x="0.487037037" scale-y="0.487037037" translate-x="-153.56"/>
+  </group>
+</scene>

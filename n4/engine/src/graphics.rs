@@ -1170,15 +1170,46 @@ impl PreparedRasterAssets {
         previous: Option<(&Self, &crate::project_watch::ProjectInputs)>,
         inputs: &crate::project_watch::ProjectInputs,
     ) -> Result<Self> {
+        Self::prepare_rasters(project, previous, inputs, None)
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn prepare_opening(
+        project: &crate::Project,
+        inputs: &crate::project_watch::ProjectInputs,
+        frame: u32,
+    ) -> Result<Self> {
+        Self::prepare_rasters(project, None, inputs, Some(frame))
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn finish_opening(&mut self, project: &crate::Project) -> Result<()> {
+        self.animations = PreparedAnimations::prepare(project, |_| Some(&self.animations))?;
+        self.profiles = self.animations.profiles(project, &self.profiles, true)?;
+        Ok(())
+    }
+
+    #[cfg(feature = "host-audio")]
+    fn prepare_rasters(
+        project: &crate::Project,
+        previous: Option<(&Self, &crate::project_watch::ProjectInputs)>,
+        inputs: &crate::project_watch::ProjectInputs,
+        opening_frame: Option<u32>,
+    ) -> Result<Self> {
         let mut assets = Self::default();
         let unchanged = |path: &Path| {
             previous
                 .filter(|(_, observations)| inputs.same_file(observations, path))
                 .map(|(assets, _)| assets)
         };
-        assets.animations = PreparedAnimations::prepare(project, |path| {
-            unchanged(path).map(|old| &old.animations)
-        })?;
+        if let Some(frame) = opening_frame {
+            (assets.animations, assets.profiles) =
+                PreparedAnimations::opening_frame(project, frame)?;
+        } else {
+            assets.animations = PreparedAnimations::prepare(project, |path| {
+                unchanged(path).map(|old| &old.animations)
+            })?;
+        }
         for content in sources(project.graphic_scopes()).rasters {
             match content {
                 Content::Svg { source } => {
@@ -1212,15 +1243,17 @@ impl PreparedRasterAssets {
                 _ => {}
             }
         }
-        let profiles = previous
-            .into_iter()
-            .flat_map(|(assets, _)| &assets.profiles)
-            .filter(|((path, _), index)| {
-                unchanged(path).is_some() && index.matches_profile(path, project.fps)
-            })
-            .map(|(key, index)| (key.clone(), Arc::clone(index)))
-            .collect();
-        assets.profiles = assets.animations.profiles(project, &profiles, true)?;
+        if opening_frame.is_none() {
+            let profiles = previous
+                .into_iter()
+                .flat_map(|(assets, _)| &assets.profiles)
+                .filter(|((path, _), index)| {
+                    unchanged(path).is_some() && index.matches_profile(path, project.fps)
+                })
+                .map(|(key, index)| (key.clone(), Arc::clone(index)))
+                .collect();
+            assets.profiles = assets.animations.profiles(project, &profiles, true)?;
+        }
         let mut cache = PaintCache::default();
         cache.prepare_spatial_meshes(project)?;
         for path in sources(project.graphic_scopes()).shaders {
@@ -1246,8 +1279,15 @@ impl PreparedRasterAssets {
 
     /// Standalone renderers pin the image inputs they accept at open, even before the first draw.
     pub(crate) fn prepare_pinned(project: &crate::Project) -> Result<Self> {
+        Self::prepare_pinned_with_index(project, None)
+    }
+
+    pub(crate) fn prepare_pinned_with_index(
+        project: &crate::Project,
+        index: Option<&crate::media::IndexedVideo>,
+    ) -> Result<Self> {
         let mut assets = Self {
-            animations: PreparedAnimations::prepare(project, |_| None)?,
+            animations: PreparedAnimations::prepare_with_index(project, |_| None, index)?,
             ..Self::default()
         };
         for content in sources(project.graphic_scopes()).rasters {

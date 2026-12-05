@@ -1263,7 +1263,10 @@ pub(super) fn read_ncf_source(
                 .with_context(|| format!("read UTF-8 from {}", path.display()))?
                 .to_owned(),
         )?,
-        None => NcfDocument::open(path)?,
+        None => {
+            crate::media::probe::check_regular_file(path)?;
+            NcfDocument::open(path)?
+        }
     };
     Ok(Arc::new(document))
 }

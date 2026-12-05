@@ -41,6 +41,11 @@ export interface PictureTargetRequest {
   pictureTargetGeneration: number;
 }
 
+export interface OpeningPictureRequest extends PictureTargetRequest {
+  frame: number;
+  generation: number;
+}
+
 export type RenderPolicy = 'bestEffort' | 'strict';
 
 export interface RenderDiagnostic {
@@ -75,6 +80,17 @@ export interface Picture extends RenderResult {
   rgba: Uint8Array;
   /** Main-picture sampling identity, independent of revision and playback generation. */
   pictureTargetGeneration?: number;
+}
+
+/** A picture of an opening candidate. Only inspection grants an accepted revision. */
+export interface OpeningPicture extends RenderResult {
+  openingId: number;
+  frame: number;
+  generation: number;
+  pictureTargetGeneration: number;
+  width: number;
+  height: number;
+  rgba: Uint8Array;
 }
 
 /** A tentative pose over the accepted revision at the picture time. */
@@ -681,6 +697,8 @@ export type AudioSkimRequest =
 
 /** Operations available to a renderer for the project granted by its parent window. */
 export interface ViewerBridge {
+  /** Start the opening attempt and request an early picture before the first inspection. */
+  openingPicture?(request: OpeningPictureRequest): Promise<OpeningPicture | null>;
   /** Disk inputs have settled. Only a successful reopen advances the revision. */
   onProjectChange?(listener: () => void): () => void;
   inspect(): Promise<ViewerDocument>;

@@ -20,6 +20,7 @@ function viewerWire(): ViewerWire {
       return () => { listeners.delete(listener); };
     },
     inspect: () => ipcRenderer.invoke('n4.viewer.inspect'),
+    openingPicture: request => ipcRenderer.invoke('n4.viewer.openingPicture', request),
     inspectCurrent: () => ipcRenderer.invoke('n4.viewer.inspectCurrent'),
     close: () => ipcRenderer.invoke('n4.viewer.close'),
     reopen: frame => ipcRenderer.invoke('n4.viewer.reopen', ...(frame === undefined ? [] : [frame])),

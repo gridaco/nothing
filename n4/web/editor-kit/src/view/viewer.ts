@@ -4,7 +4,7 @@ import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
 import { TimelineController, type EditingModel, type Hit, type Placement, type TimelineHeights } from '../timeline/index.ts';
 export { connectViewer, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
-import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
+import { mountPreview, imageData } from './preview.ts';
 import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
 import { carryFilmstrips, createPlacementEdits, type PlacementEdit } from './placement-edits.ts';
 import type { MountMarkerDetails } from './timeline-markers.ts';
@@ -72,6 +72,8 @@ export interface PreviewOptions {
   hud?: HTMLCanvasElement;
   frame?: number;
   onPicture?: (frame: number, playing: boolean, document: ViewerDocument) => void;
+  /** Failure of the current parked picture request before any picture has been shown. Defaults to onError. */
+  onFirstPictureError?: (error: unknown) => void;
   onPlayback?: (playing: boolean) => void;
   onRefreshing?: (refreshing: boolean) => void;
   onRefresh?: (document: ViewerDocument, change: RevisionChange) => void;
@@ -85,7 +87,7 @@ export interface PreviewOptions {
   onEditorFeedback?: (feedback: EditorFeedback) => void;
   /** Something a person should be told that is no failure. Without this it goes to `onError`. */
   onNotice?: (text: string) => void;
-  onError: PreviewEvents['error'];
+  onError: (error: unknown) => void;
 }
 
 export interface TimelineOptions {
@@ -636,9 +638,12 @@ function mountDocument(
       attachment?.view.setSeeking(active);
       publishPointControls();
     },
-    error(error) {
+    error(error, origin) {
       // Accepting a reload can supersede a seek from the previous revision.
-      if (!reload.busy && !editing && !disposed) options.onError(error);
+      if (reload.busy || editing || disposed) return;
+      const report = origin === 'parkedPicture' && displayedFrame === undefined
+        ? options.onFirstPictureError ?? options.onError : options.onError;
+      report(error);
     },
   });
   let clipDragPreview: {
@@ -2020,7 +2025,7 @@ function mountDocument(
       if (skim.width !== picture.width) skim.width = picture.width;
       if (skim.height !== picture.height) skim.height = picture.height;
       reportPicture(picture);
-      skimContext.putImageData(imageData({ ...picture, generation: 0, revision: doc.revision }), 0, 0);
+      skimContext.putImageData(imageData(picture), 0, 0);
       skim.dataset.source = item.source;
       skim.dataset.frame = String(picture.frame);
       skim.hidden = false;

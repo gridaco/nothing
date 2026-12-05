@@ -72,6 +72,8 @@ host-test: host-native host-deps
     @pnpm run typecheck && pnpm test
     @node --test web/editor-kit/test/timeline-native.ts
     @node web/editor-kit/test/native-contract.mjs
+    @node hosts/sidecar/test/native-opening.mjs
+    @node hosts/sidecar/test/native-movie-validation.mjs
     @node web/editor-kit/test/scene-render-native.mjs
 
 # Exercise home previews, hover, editing and HUD rendering in a visible Electron window.
@@ -106,4 +108,5 @@ fixtures-ready:
 # Exercise authored scenes, editing, and row changes without a window.
 editor-test:
     @cargo test --locked -p n4-editor-hud
-    @LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked -p n4-engine --features host-audio,native-decode --test editor_placements --test editor_tracks --test index --test marker_projection --test ncf_cutover --test ncf_properties --test ncf_text_edit --test ncf_timeline --test project_init
+    @LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked -p n4-engine --features host-audio,native-decode --lib opening_bounds_and_releases_movie_resources
+    @LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo test --locked -p n4-engine --features host-audio,native-decode --test editor_opening --test editor_placements --test editor_tracks --test index --test marker_projection --test ncf_cutover --test ncf_properties --test ncf_text_edit --test ncf_timeline --test project_init

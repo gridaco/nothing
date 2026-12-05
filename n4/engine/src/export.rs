@@ -156,16 +156,19 @@ struct PcmSource {
 impl PcmSource {
     fn open(path: &Path) -> Result<Self> {
         let file = tempfile::tempfile()?;
-        let result = Command::new("ffmpeg")
-            .args(["-nostdin", "-v", "error", "-xerror", "-i"])
-            .arg(path)
-            .args([
-                "-map", "0:a:0", "-vn", "-ar", "48000", "-ac", "2", "-f", "f32le", "pipe:1",
-            ])
-            .stdout(file.try_clone()?)
-            .stderr(Stdio::piped())
-            .spawn()?
-            .wait_with_output()?;
+        #[cfg(feature = "host-audio")]
+        crate::media::process::check()?;
+        let result = crate::media::process::wait(
+            Command::new("ffmpeg")
+                .args(["-nostdin", "-v", "error", "-xerror", "-i"])
+                .arg(path)
+                .args([
+                    "-map", "0:a:0", "-vn", "-ar", "48000", "-ac", "2", "-f", "f32le", "pipe:1",
+                ])
+                .stdout(file.try_clone()?)
+                .stderr(Stdio::piped())
+                .spawn()?,
+        )?;
         ensure!(
             result.status.success(),
             "decode audio {}: {}",
@@ -230,6 +233,8 @@ pub fn write_pcm(project: &Project, out: &Path) -> Result<Mix> {
         .collect();
     let mut start = 0;
     while start < end {
+        #[cfg(feature = "host-audio")]
+        crate::media::process::check()?;
         let count = (end - start).min(BLOCK as u64) as usize;
         mix[..count * 2].fill(0.0);
         let stop = start + count as u64;

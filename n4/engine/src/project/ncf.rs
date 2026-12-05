@@ -15,17 +15,6 @@ use n4_format::{
 };
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-pub(super) fn standalone(
-    path: &Path,
-    bytes: &[u8],
-    candidate: Option<(&str, &[u8])>,
-    drafts: Option<&Drafts>,
-    sampling_rate: Option<FrameRate>,
-    observe: &mut dyn FnMut(&Path, InputOwner),
-) -> Result<AuthoringDocument> {
-    standalone_in(path, bytes, candidate, drafts, sampling_rate, observe, None)
-}
-
 pub(super) fn standalone_in(
     path: &Path,
     bytes: &[u8],
@@ -34,6 +23,7 @@ pub(super) fn standalone_in(
     sampling_rate: Option<FrameRate>,
     observe: &mut dyn FnMut(&Path, InputOwner),
     font_root: Option<&Path>,
+    opening: Option<&mut crate::render::ncf::OpeningMedia>,
 ) -> Result<AuthoringDocument> {
     let file = path.file_name().context("scene needs a file name")?;
     let key = file.to_string_lossy().into_owned();
@@ -95,19 +85,26 @@ pub(super) fn standalone_in(
         )
     } else {
         let mut dependency = |path: &Path| observe(path, InputOwner::Shot(0));
-        let fonts = FontBindings::load(root, &mut dependency)?;
+        let fonts = Arc::new(FontBindings::load(root, &mut dependency)?);
         let mut references = BTreeMap::new();
-        let scene = Arc::new(Scene::prepare(
-            Arc::clone(&document),
-            Arc::new(fonts),
-            &mut |source| {
-                let source = normalize(source);
-                let document = super::rows::read_ncf_source(&source, drafts, None)?;
-                references.insert(source, Arc::clone(&document));
-                Ok(document)
-            },
-            &mut dependency,
-        )?);
+        let mut load = |source: &Path| {
+            let source = normalize(source);
+            let document = super::rows::read_ncf_source(&source, drafts, None)?;
+            references.insert(source, Arc::clone(&document));
+            Ok(document)
+        };
+        let scene = Arc::new(if let Some(opening) = opening {
+            Scene::prepare_with_media(
+                Arc::clone(&document),
+                fonts,
+                &mut load,
+                &mut dependency,
+                None,
+                Some(opening),
+            )?
+        } else {
+            Scene::prepare(Arc::clone(&document), fonts, &mut load, &mut dependency)?
+        });
         let audio = ncf_audio::clips(
             &document,
             ncf_audio::Window {

@@ -218,11 +218,37 @@ impl Engine {
         Self::new_with_artwork_policy(project, None, None, policy)
     }
 
+    fn new_with_index(
+        project: Project,
+        index: Option<&Arc<IndexedVideo>>,
+        policy: RenderPolicy,
+    ) -> Result<Self> {
+        let Some(index) = index else {
+            return Self::new_with_policy(project, policy);
+        };
+        let mut assets =
+            graphics::PreparedRasterAssets::prepare_pinned_with_index(&project, Some(index))?;
+        assets
+            .profiles
+            .insert(index.profile_key(), Arc::clone(index));
+        Self::new_with_artwork_policy(project, Some(&assets), None, policy)
+    }
+
     fn new_with_artwork_policy(
+        project: Project,
+        raster_assets: Option<&graphics::PreparedRasterAssets>,
+        text_layouts: Option<&graphics::PreparedTextLayouts>,
+        policy: RenderPolicy,
+    ) -> Result<Self> {
+        Self::new_with_sources(project, raster_assets, text_layouts, policy, None)
+    }
+
+    fn new_with_sources(
         mut project: Project,
         raster_assets: Option<&graphics::PreparedRasterAssets>,
         text_layouts: Option<&graphics::PreparedTextLayouts>,
         policy: RenderPolicy,
+        opening_sources: Option<&SourceProfiles>,
     ) -> Result<Self> {
         project.validate()?;
         let mut graphics = graphics::PaintCache::default();
@@ -243,7 +269,10 @@ impl Engine {
         Gpu::validate_source_blur_scratch(&project, &graphics)?;
         let empty = SourceProfiles::new();
         let accepted = raster_assets.map_or(&empty, |assets| &assets.profiles);
-        let sources = graphics.animations.profiles(&project, accepted, true)?;
+        let sources = match opening_sources {
+            Some(sources) => sources.clone(),
+            None => graphics.animations.profiles(&project, accepted, true)?,
+        };
         let (render_selection, gpu) =
             RenderSelection::open(RenderBackend::Auto, RenderPainter::Auto, policy)?;
         for layers in project.graphic_scopes() {
@@ -320,9 +349,17 @@ impl Engine {
 
     /// Prepare changed source indices before installing an edit. Unchanged decoders
     /// and shaped paragraphs can survive an edit at a parked frame.
-    pub fn replace_project(&mut self, mut next: Project) -> Result<()> {
+    pub fn replace_project(&mut self, next: Project) -> Result<()> {
+        self.replace_project_with_index(next, None)
+    }
+
+    fn replace_project_with_index(
+        &mut self,
+        mut next: Project,
+        index: Option<&Arc<IndexedVideo>>,
+    ) -> Result<()> {
         next.validate()?;
-        if self.project == next {
+        if self.project == next && index.is_none() {
             return Ok(());
         }
         let mut layout = graphics::PaintCache::default();
@@ -341,18 +378,30 @@ impl Engine {
         } else {
             None
         };
-        let source_changes =
-            if !same_profile || self.project.shots != next.shots || graphics_changed {
-                let animations = media::assets::PreparedAnimations::prepare(&next, |_| {
-                    Some(&self.graphics.animations)
-                })?;
-                let empty = SourceProfiles::new();
-                let existing = if same_profile { &self.sources } else { &empty };
-                let profiles = animations.profiles(&next, existing, true)?;
-                Some((animations, profiles))
-            } else {
-                None
-            };
+        let source_changes = if index.is_some()
+            || !same_profile
+            || self.project.shots != next.shots
+            || graphics_changed
+        {
+            let animations = media::assets::PreparedAnimations::prepare_with_index(
+                &next,
+                |_| Some(&self.graphics.animations),
+                index.map(Arc::as_ref),
+            )?;
+            let empty = SourceProfiles::new();
+            let existing = if same_profile { &self.sources } else { &empty };
+            let prepared = index.map(|index| {
+                let mut profiles = existing.clone();
+                profiles.retain(|(path, _), _| path != index.path());
+                profiles.insert(index.profile_key(), Arc::clone(index));
+                profiles
+            });
+            let profiles =
+                animations.profiles(&next, prepared.as_ref().unwrap_or(existing), true)?;
+            Some((animations, profiles))
+        } else {
+            None
+        };
         if (graphics_changed || !same_profile)
             && let Err(error) = next.graphic_scopes().try_for_each(|scope| {
                 self.gpu

@@ -1,0 +1,9 @@
+<scene width="1920" height="1080" frame-rate="30">
+  <group translate-x="9" translate-y="545">
+    <mask type="geometry">
+      <shape><rect anchor-u="0" anchor-v="0" width="628" height="526"/></shape>
+    </mask>
+    <sequence href="assets/rolling-mist-clouds.mp4" begin="0f" dur="417f" source-start="0s"
+              scale-x="0.228298611" scale-y="0.228298611" translate-x="-153.56"/>
+  </group>
+</scene>

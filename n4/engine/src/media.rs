@@ -13,9 +13,13 @@ pub(crate) mod assets;
 mod gif;
 mod image_file;
 mod movie;
+use movie::FrameProbeMode;
+#[cfg(feature = "host-audio")]
+pub(crate) use movie::{MovieSample, MovieScan};
 #[cfg(feature = "native-decode")]
 mod native;
 pub mod probe;
+pub(crate) mod process;
 pub(crate) mod still;
 mod webp;
 #[cfg(not(feature = "native-decode"))]
@@ -254,6 +258,21 @@ impl VideoReader {
 }
 
 impl IndexedVideo {
+    /// Start the single movie scan for an opening candidate. Other source
+    /// types and non-native builds keep the fully indexed loading path.
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn start_opening(path: &Path) -> Result<Option<MovieScan>> {
+        MovieScan::start(path)
+    }
+
+    pub(crate) fn path(&self) -> &Path {
+        self.key.as_path()
+    }
+
+    pub(crate) fn profile_key(&self) -> (PathBuf, [u32; 2]) {
+        (self.key.as_ref().clone(), self.size)
+    }
+
     #[cfg(feature = "host-audio")]
     pub(crate) fn matches_profile(&self, path: &Path, fps: FrameRate) -> bool {
         self.index.fps == fps
@@ -279,7 +298,7 @@ impl IndexedVideo {
 
     pub(crate) fn open_movie(path: &Path, width: u32, height: u32, fps: FrameRate) -> Result<Self> {
         validate_profile(width, height, fps)?;
-        Self::movie_profile(path, Some([width, height]), fps)
+        Self::movie_profile(path, Some([width, height]), fps, FrameProbeMode::Full)
     }
 
     /// Open upright, square-pixel footage at its natural display size.
@@ -290,12 +309,39 @@ impl IndexedVideo {
             let [width, height] = animation.size();
             Self::from_animation(path, width, height, fps, animation)
         } else {
-            Self::movie_profile(path, None, fps)
+            Self::movie_profile(path, None, fps, FrameProbeMode::Full)
         }
     }
 
-    fn movie_profile(path: &Path, requested: Option<[u32; 2]>, fps: FrameRate) -> Result<Self> {
-        let (movie, index, size) = movie::Movie::open(path, requested, fps)?;
+    pub(crate) fn open_native_probed(path: &Path, mode: FrameProbeMode) -> Result<Self> {
+        match mode {
+            FrameProbeMode::Full => Self::open_native(path),
+            FrameProbeMode::SkipLoopFilter => {
+                Self::movie_profile(path, None, FrameRate(1, 1), mode)
+            }
+        }
+    }
+
+    fn movie_profile(
+        path: &Path,
+        requested: Option<[u32; 2]>,
+        fps: FrameRate,
+        mode: FrameProbeMode,
+    ) -> Result<Self> {
+        Self::from_movie(
+            path,
+            movie::Movie::open(path, requested, fps, mode)?,
+            requested,
+            fps,
+        )
+    }
+
+    fn from_movie(
+        path: &Path,
+        (movie, index, size): (movie::Movie, PresentationIndex, [u32; 2]),
+        requested: Option<[u32; 2]>,
+        fps: FrameRate,
+    ) -> Result<Self> {
         ensure!(
             requested.is_some() || size.into_iter().all(|n| n <= MAX_SURFACE_DIMENSION),
             "native video display dimensions exceed {MAX_SURFACE_DIMENSION} pixels per axis"

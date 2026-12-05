@@ -1,6 +1,6 @@
 //! What a file holds, read without placing it: for the list of a film's media
 //! and for the length and size a drop needs.
-use super::{IndexedVideo, animation::Animation, still::Still};
+use super::{IndexedVideo, animation::Animation, movie::FrameProbeMode, still::Still};
 use crate::FrameRate;
 use anyhow::{Context, Result, ensure};
 use n4_format::ncf::ExactTime;
@@ -48,12 +48,53 @@ fn extension(path: &Path) -> Option<String> {
     Some(path.extension()?.to_str()?.to_ascii_lowercase())
 }
 
+/// Refuse special files before an NCF reader can block inside an ordinary file open.
+/// An absent or inaccessible source keeps the diagnostic from its normal reader.
+pub(crate) fn check_regular_file(path: &Path) -> Result<()> {
+    ensure!(
+        path.metadata().map_or(true, |metadata| metadata.is_file()),
+        "{} is not a regular file",
+        path.display()
+    );
+    Ok(())
+}
+
 #[derive(Deserialize)]
 struct Streams {
     #[serde(default)]
     streams: Vec<Stream>,
     #[serde(default)]
     format: Format,
+    #[serde(default)]
+    program_version: serde_json::Value,
+    #[serde(default)]
+    library_versions: serde_json::Value,
+}
+
+impl Streams {
+    fn frame_probe_mode(&self, codec: Option<&str>) -> FrameProbeMode {
+        // Ask the metadata probe for its own version. This keeps the capability
+        // bound to the executable that identified the stream, including when a
+        // host supplies a different ffprobe on PATH.
+        let qualified_program = self.program_version["version"]
+            .as_str()
+            .is_some_and(|version| {
+                let mut parts = version.split('.');
+                parts.next() == Some("9") && parts.next() == Some("1")
+            });
+        let qualified_codec_library = self.library_versions.as_array().is_some_and(|versions| {
+            versions.iter().any(|library| {
+                library["name"].as_str() == Some("libavcodec")
+                    && library["major"].as_u64() == Some(63)
+                    && library["minor"].as_u64() == Some(24)
+            })
+        });
+        if codec == Some("h264") && qualified_program && qualified_codec_library {
+            FrameProbeMode::SkipLoopFilter
+        } else {
+            FrameProbeMode::Full
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -68,6 +109,31 @@ struct Stream {
     channels: Option<u32>,
     start_pts: Option<i64>,
     time_base: Option<String>,
+    #[cfg(all(feature = "host-audio", feature = "native-decode"))]
+    #[serde(flatten)]
+    opening: OpeningFields,
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+#[derive(Deserialize)]
+pub(super) struct OpeningFields {
+    pub(super) coded_width: Option<u32>,
+    pub(super) coded_height: Option<u32>,
+    pub(super) sample_aspect_ratio: Option<String>,
+    #[serde(default)]
+    pub(super) side_data_list: Vec<super::movie::SideData>,
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+pub(super) struct OpeningHeader {
+    pub(super) codec: Option<String>,
+    pub(super) width: Option<u32>,
+    pub(super) height: Option<u32>,
+    pub(super) time_base: Option<String>,
+    pub(super) fields: OpeningFields,
+    pub(super) iso_media: bool,
+    pub(super) sound: bool,
+    pub(super) mode: FrameProbeMode,
 }
 
 #[derive(Default, Deserialize)]
@@ -76,20 +142,33 @@ struct Format {
     format_name: Option<String>,
 }
 
+const STREAM_ENTRIES: &str = "stream=codec_type,codec_name,width,height,duration,duration_ts,sample_rate,channels,start_pts,time_base:format=duration,format_name";
+const VERSION_ENTRIES: &str = ":program_version=version:library_version=name,major,minor";
+
 fn streams(path: &Path) -> Result<Streams> {
-    let output = Command::new("ffprobe")
-        .args([
-            "-v",
-            "error",
-            "-show_entries",
-            "stream=codec_type,codec_name,width,height,duration,duration_ts,sample_rate,channels,start_pts,time_base:format=duration,format_name",
-            "-of",
-            "json",
-            "-i",
-        ])
-        .arg(path)
-        .output()
-        .context("start ffprobe to read the media")?;
+    read_streams(path, STREAM_ENTRIES, false)
+}
+
+fn read_streams(path: &Path, entries: &str, include_version: bool) -> Result<Streams> {
+    let entries = if include_version {
+        std::borrow::Cow::Owned(format!("{entries}{VERSION_ENTRIES}"))
+    } else {
+        std::borrow::Cow::Borrowed(entries)
+    };
+    let output = super::process::output(
+        Command::new("ffprobe")
+            .args([
+                "-v",
+                "error",
+                "-show_entries",
+                &entries,
+                "-of",
+                "json",
+                "-i",
+            ])
+            .arg(path),
+    )
+    .context("start ffprobe to read the media")?;
     ensure!(
         output.status.success(),
         "ffprobe failed on {}: {}",
@@ -99,12 +178,48 @@ fn streams(path: &Path) -> Result<Streams> {
     serde_json::from_slice(&output.stdout).context("read what ffprobe found")
 }
 
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+pub(super) fn is_movie_reference(path: &Path) -> bool {
+    extension(path).is_some_and(|ext| MOVIES.contains(&ext.as_str()))
+}
+
+#[cfg(all(feature = "host-audio", feature = "native-decode"))]
+pub(super) fn opening_header(path: &Path) -> Result<OpeningHeader> {
+    let mut found = read_streams(
+        path,
+        "stream=codec_type,codec_name,width,height,coded_width,coded_height,time_base,sample_aspect_ratio:stream_side_data=rotation:format=format_name",
+        true,
+    )?;
+    let sound = found
+        .streams
+        .iter()
+        .any(|stream| stream.codec_type == "audio");
+    let video = found
+        .streams
+        .iter()
+        .position(|stream| stream.codec_type == "video")
+        .with_context(|| format!("{} has no picture", path.display()))?;
+    let video = found.streams.swap_remove(video);
+    let mode = found.frame_probe_mode(video.codec_name.as_deref());
+    Ok(OpeningHeader {
+        codec: video.codec_name,
+        width: video.width,
+        height: video.height,
+        time_base: video.time_base,
+        fields: video.opening,
+        iso_media: found.format.format_name.as_deref() == Some("mov,mp4,m4a,3gp,3g2,mj2"),
+        sound,
+        mode,
+    })
+}
+
 pub(crate) fn is_sound_reference(path: &Path) -> bool {
     extension(path).is_some_and(|extension| SOUNDS.contains(&extension.as_str()))
 }
 
 /// A PCM WAV with exactly one stereo stream on the native audio grid.
 pub(crate) fn ncf_pcm_wav_samples(path: &Path) -> Result<u64> {
+    check_regular_file(path)?;
     let found = streams(path)?;
     let name = || path.display();
     ensure!(
@@ -141,36 +256,53 @@ fn frames(seconds: Option<&String>, fps: FrameRate) -> Option<u32> {
 }
 
 /// Nothing for a file whose extension is not one of a movie, an image or a sound.
+#[cfg(feature = "host-audio")]
 pub fn probe(path: &Path, fps: FrameRate) -> Result<Option<Probe>> {
+    Ok(probe_media(path, fps, false)?.map(|(metadata, _)| metadata))
+}
+
+pub(crate) fn probe_admission(
+    path: &Path,
+    fps: FrameRate,
+) -> Result<Option<(Probe, FrameProbeMode)>> {
+    probe_media(path, fps, true)
+}
+
+fn probe_media(
+    path: &Path,
+    fps: FrameRate,
+    admit: bool,
+) -> Result<Option<(Probe, FrameProbeMode)>> {
+    let full = |probe| Ok(Some((probe, FrameProbeMode::Full)));
     let Some(extension) = extension(path) else {
         return Ok(None);
     };
     let extension = extension.as_str();
     if IMAGES.contains(&extension) {
-        return Ok(Some(Probe {
+        return full(Probe {
             holds: Holds::Image,
             size: Some(crate::render::image::dimensions(path)?),
             frames: None,
             sound: false,
-        }));
+        });
     }
     if EITHER.contains(&extension) {
         // One image is a still. Several are footage with a length.
         if let Ok(Some(still)) = Still::open(path) {
-            return Ok(Some(Probe {
+            return full(Probe {
                 holds: Holds::Image,
                 size: Some(still.size()),
                 frames: None,
                 sound: false,
-            }));
+            });
         }
         let animation = Animation::open(path)?.context("not a GIF or a WebP")?;
-        return Ok(Some(Probe {
+        return full(Probe {
             holds: Holds::Movie,
             size: Some(animation.size()),
             frames: Some(animation.index(fps)?.ticks),
             sound: false,
-        }));
+        });
     }
     if SOUNDS.contains(&extension) {
         let found = streams(path)?;
@@ -179,30 +311,34 @@ pub fn probe(path: &Path, fps: FrameRate) -> Result<Option<Probe>> {
             "{} has no sound",
             path.display()
         );
-        return Ok(Some(Probe {
+        return full(Probe {
             holds: Holds::Sound,
             size: None,
             frames: frames(found.format.duration.as_ref(), fps),
             sound: true,
-        }));
+        });
     }
     if MOVIES.contains(&extension) {
-        let found = streams(path)?;
+        let found = read_streams(path, STREAM_ENTRIES, admit)?;
         let picture = found
             .streams
             .iter()
             .find(|s| s.codec_type == "video")
             .with_context(|| format!("{} has no picture", path.display()))?;
         let size = picture.width.zip(picture.height).map(|(w, h)| [w, h]);
-        return Ok(Some(Probe {
-            holds: Holds::Movie,
-            size,
-            frames: frames(
-                picture.duration.as_ref().or(found.format.duration.as_ref()),
-                fps,
-            ),
-            sound: found.streams.iter().any(|s| s.codec_type == "audio"),
-        }));
+        let mode = found.frame_probe_mode(picture.codec_name.as_deref());
+        return Ok(Some((
+            Probe {
+                holds: Holds::Movie,
+                size,
+                frames: frames(
+                    picture.duration.as_ref().or(found.format.duration.as_ref()),
+                    fps,
+                ),
+                sound: found.streams.iter().any(|s| s.codec_type == "audio"),
+            },
+            mode,
+        )));
     }
     Ok(None)
 }
@@ -215,12 +351,18 @@ pub(crate) struct MovieExtent {
     pub duration: ExactTime,
 }
 
+impl MovieExtent {
+    pub(crate) fn from_index(index: &IndexedVideo) -> Self {
+        Self {
+            frames: index.frame_count(),
+            duration: index.duration_seconds(),
+        }
+    }
+}
+
 pub(crate) fn movie_extent(path: &Path, size: [u32; 2], fps: FrameRate) -> Result<MovieExtent> {
     let index = IndexedVideo::open(path, size[0], size[1], fps)?;
-    Ok(MovieExtent {
-        frames: index.frame_count(),
-        duration: index.duration_seconds(),
-    })
+    Ok(MovieExtent::from_index(&index))
 }
 
 /// How many whole frames of the film a sound supplies, by the decode the mix reads.
@@ -239,4 +381,43 @@ pub fn sound_frames(path: &Path, fps: FrameRate) -> Result<u32> {
 /// Whether a picture of `size` fills a frame of `film` without being stretched.
 pub fn same_shape(size: [u32; 2], film: [u32; 2]) -> bool {
     super::check_aspect_ratio(size, film).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_qualified_runtime_and_actual_h264_stream_skip_deblocking() -> Result<()> {
+        let metadata = |version, minor| -> Result<Streams> {
+            Ok(serde_json::from_value(serde_json::json!({
+                "program_version": { "version": version },
+                "library_versions": [{ "name": "libavcodec", "major": 63, "minor": minor }],
+            }))?)
+        };
+        assert_eq!(
+            metadata("9.1", 24)?.frame_probe_mode(Some("h264")),
+            FrameProbeMode::SkipLoopFilter,
+        );
+        assert_eq!(
+            metadata("9.1.2", 24)?.frame_probe_mode(Some("h264")),
+            FrameProbeMode::SkipLoopFilter,
+        );
+        for (version, minor, codec) in [
+            ("9.2", 24, Some("h264")),
+            ("9.1", 25, Some("h264")),
+            ("9.1", 24, Some("hevc")),
+            ("9.1", 24, None),
+        ] {
+            assert_eq!(
+                metadata(version, minor)?.frame_probe_mode(codec),
+                FrameProbeMode::Full
+            );
+        }
+        assert_eq!(
+            serde_json::from_str::<Streams>("{}")?.frame_probe_mode(Some("h264")),
+            FrameProbeMode::Full
+        );
+        Ok(())
+    }
 }

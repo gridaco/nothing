@@ -52,7 +52,7 @@ function draw(canvas: HTMLCanvasElement, picture: MediaPicture) {
   if (!context) return;
   if (canvas.width !== picture.width) canvas.width = picture.width;
   if (canvas.height !== picture.height) canvas.height = picture.height;
-  context.putImageData(imageData({ ...picture, generation: 0, revision: 0 }), 0, 0);
+  context.putImageData(imageData(picture), 0, 0);
   canvas.dataset.frame = String(picture.frame);
 }
 

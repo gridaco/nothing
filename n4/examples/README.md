@@ -10,8 +10,9 @@
 | [Night Glass](night-glass/README.md) | Focus the light behind the frosted coating, retime its reflection, or edit the word cut through the glass. |
 | [Signal Atlas](signal-atlas/README.md) | Reframe a reprise of shared artwork in a full three-shot edit with nested timing and a soundtrack. |
 | [UI Assembly](ui-assembly/README.md) | Cut between three perspective cameras and pull focus from the incoming strokes to the junction label on a tilted plane. |
+| [AV](av/README.md) | Change when a clip appears in the 3×2 video grid, or reposition a cell. |
 
-Run `just projects` to list these six film folders and `just examples-check`
+Run `just projects` to list the film folders and `just examples-check`
 to validate their project entry points. The check prepares Signal Atlas's
 generated media first. Use `cp -RL` for a self-contained copy under
 `.local/examples/` and open it with `just editor PATH`. Example scenes
@@ -21,8 +22,8 @@ request installed fonts by family. UI Assembly uses Menlo for its route IDs.
 
 [Recorder](recorder/README.md) orbits an imported OpenUSD model and shows how N4 transitions from wgpu Draft to Cycles Final. [Aperture](aperture/README.md) is the small still for checking the same render path. Follow each example's instructions to verify it with the optional spatial SDKs.
 
-All eight examples include a `thumbnail.nothing` cover. Open a project once
-to see its cover in Recent Projects. Aperture uses a still. The other covers
+Each example includes a `thumbnail.nothing` cover. Open a project once to see
+its cover in Recent Projects. AV and Aperture use stills. The other covers
 animate on hover when motion is enabled. [Project cover convention](../format/spec/project-format.md#optional-project-cover)
 
 ## What a public example is

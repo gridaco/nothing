@@ -322,6 +322,279 @@ fn a_movie_drop_preserves_the_last_sample_when_its_duration_ends_between_frames(
     Ok(())
 }
 
+#[cfg(feature = "host-audio")]
+#[test]
+fn opening_reports_the_first_missing_direct_media_row_with_its_composition_context() -> Result<()> {
+    use anyhow::Context;
+    use n4_engine::{
+        editor::{EditorOpening, EditorSession, OpeningCancellation},
+        render_policy::RenderPolicy,
+        render_runtime::RenderSize,
+    };
+
+    let folder = tempfile::tempdir()?;
+    let root = folder.path().canonicalize()?;
+    let index = root.join("composition.timeline");
+    let child = root.join("child/composition.timeline");
+    let header = "composition fps 24/1 size 32x24\n";
+    fs::create_dir(root.join("child"))?;
+    fs::write(root.join("base.nothing"), "<scene/>")?;
+    fs::write(&child, format!("{header}[0,2) V1 child-missing.mp4\n"))?;
+
+    for (rows, location, file) in [
+        (
+            "[1,2) A1 root-missing.wav\n[2,4) V1 child\n",
+            format!("read composition {}: line 3", index.display()),
+            root.join("root-missing.wav"),
+        ),
+        (
+            "[1,3) V1 child\n[3,4) A1 root-missing.wav\n",
+            format!(
+                "read composition {}: line 3: read composition {}: line 2",
+                index.display(),
+                child.display(),
+            ),
+            root.join("child/child-missing.mp4"),
+        ),
+    ] {
+        fs::write(&index, format!("{header}[0,1) V1 base.nothing\n{rows}"))?;
+        let ordinary = EditorSession::open(&root)
+            .err()
+            .context("opened a project with a missing source")?;
+        let early = EditorOpening::prepare(
+            &root,
+            RenderPolicy::BestEffort,
+            0,
+            RenderSize::Native,
+            &OpeningCancellation::default(),
+            |_| panic!("published an opening picture before validating source paths"),
+        )
+        .err()
+        .context("opened a project with a missing source")?;
+        let early = format!("{early:#}");
+        assert_eq!(early, format!("{ordinary:#}"));
+        assert!(
+            early.contains(&format!("{location}: no media file at {}", file.display())),
+            "{early}"
+        );
+    }
+    Ok(())
+}
+
+#[cfg(all(target_os = "macos", feature = "host-audio"))]
+#[test]
+fn a_movie_preview_reuses_one_picture_index_and_ignores_embedded_audio() -> Result<()> {
+    use n4_engine::editor::EditorSession;
+    use serde_json::json;
+    use std::{env, os::unix::fs::PermissionsExt, path::Path, process::Command};
+
+    const ROOT: &str = "N4_MEDIA_PREVIEW_TEST_ROOT";
+    const ORIGINAL_PATH: &str = "N4_MEDIA_PREVIEW_TEST_ORIGINAL_PATH";
+    const TEST: &str = "a_movie_preview_reuses_one_picture_index_and_ignores_embedded_audio";
+    const COLORS: [[u8; 3]; 3] = [[255, 0, 0], [0, 255, 0], [0, 0, 255]];
+
+    if let Some(root) = env::var_os(ROOT) {
+        let root = Path::new(&root);
+        let mut editor = EditorSession::open(root)?;
+        let assert_picture =
+            |editor: &mut EditorSession, frame, width, sample, [r, g, b]: [u8; 3]| -> Result<()> {
+                let picture = editor.media_picture("colors.mkv", frame, width)?.unwrap();
+                assert_eq!(picture.frame, sample);
+                assert_eq!(picture.frames, 3);
+                assert_eq!(picture.size, [width, 3 * width / 4]);
+                let [w, h] = picture.size.map(|n| n as usize);
+                let center = 4 * (w * (h / 2) + w / 2);
+                assert_eq!(&picture.rgba[center..center + 4], &[r, g, b, 255]);
+                Ok(())
+            };
+        let assert_work = |index_passes, audio_decodes| -> Result<()> {
+            let commands = fs::read_to_string(root.join("commands"))?;
+            assert_eq!(
+                commands
+                    .lines()
+                    .filter(|line| line.starts_with("ffprobe ") && line.contains(" -show_frames "))
+                    .count(),
+                index_passes,
+                "video indexing passes\n{commands}"
+            );
+            assert_eq!(
+                commands
+                    .lines()
+                    .filter(|line| line.starts_with("ffmpeg ") && line.contains(" -map 0:a:0 "))
+                    .count(),
+                audio_decodes,
+                "soundtrack decodes\n{commands}"
+            );
+            Ok(())
+        };
+        assert_picture(&mut editor, 0, 32, 0, COLORS[0])?;
+        assert_picture(&mut editor, 1, 16, 1, COLORS[1])?;
+        // The picture ends at 3/25 seconds, partway through the third 24 fps frame.
+        assert_picture(&mut editor, u32::MAX, 16, 2, COLORS[2])?;
+        assert_work(1, 0)?;
+
+        let revision = editor.state().revision;
+        editor.dispatch(serde_json::from_value(json!({
+            "op": "addMarker", "revision": revision, "scope": "root",
+            "span": {"kind": "point", "at": {"kind": "frames", "frame": 2}},
+        }))?)?;
+        assert_ne!(editor.state().revision, revision);
+        assert_picture(&mut editor, 1, 32, 1, COLORS[1])?;
+        assert_work(1, 0)?;
+
+        fs::rename(root.join("reversed.mkv"), root.join("colors.mkv"))?;
+        assert_picture(&mut editor, 0, 32, 0, COLORS[2])?;
+        assert_work(2, 0)?;
+
+        // Placement still measures the soundtrack. It covers two whole frames.
+        let landing = editor.dispatch(serde_json::from_value(json!({
+            "op": "landMedia", "source": "colors.mkv", "track": "V1", "frame": 8,
+            "revision": editor.state().revision,
+        }))?)?;
+        let rows = landing["rows"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        for (row, (track, end)) in rows.iter().zip([("V1", 11), ("A1", 10)]) {
+            assert_eq!(row["track"], track);
+            assert_eq!(row["start"], 8);
+            assert_eq!(row["end"], end);
+        }
+        assert_work(2, 1)?;
+
+        // The artwork preview uses footage already validated by the accepted film.
+        drop(editor);
+        fs::write(
+            root.join("composition.timeline"),
+            "composition fps 24/1 size 32x24\n[0,3) V1 card.nothing\n",
+        )?;
+        fs::write(
+            root.join("card.nothing"),
+            r#"<scene width="32" height="24" frame-rate="24">
+                <sequence href="colors.mkv" begin="0f" dur="3/25s" source-start="0s" gain="0"/>
+            </scene>"#,
+        )?;
+        let mut editor = EditorSession::open(root)?;
+        assert_work(3, 1)?;
+        let assert_poster = |editor: &mut EditorSession, width, color: [u8; 3]| -> Result<()> {
+            let poster = editor.media_picture("card.nothing", 0, width)?.unwrap();
+            assert_eq!((poster.frame, poster.frames), (0, 3));
+            assert_eq!(poster.size, [width, 3 * width / 4]);
+            let [w, h] = poster.size.map(|n| n as usize);
+            let center = 4 * (w * (h / 2) + w / 2);
+            assert_eq!(
+                &poster.rgba[center..center + 4],
+                &[color[0], color[1], color[2], 255]
+            );
+            assert!(poster.diagnostics.is_empty());
+            Ok(())
+        };
+        assert_poster(&mut editor, 32, COLORS[2])?;
+        assert_poster(&mut editor, 16, COLORS[2])?;
+        assert_work(3, 1)?;
+
+        // Select another tile before each replacement so the next poster is
+        // prepared against the still-accepted index for the original file.
+        editor.media_picture("base.nothing", 0, 16)?;
+        fs::rename(root.join("poster-replacement.mkv"), root.join("colors.mkv"))?;
+        assert_poster(&mut editor, 16, COLORS[0])?;
+        assert_work(4, 1)?;
+
+        editor.media_picture("base.nothing", 0, 16)?;
+        fs::rename(root.join("short.mkv"), root.join("colors.mkv"))?;
+        let Err(error) = editor.media_picture("card.nothing", 0, 16) else {
+            anyhow::bail!("a shorter replacement must fail the original interval");
+        };
+        assert!(error.to_string().contains("source interval"), "{error}");
+        assert_work(5, 1)?;
+        return Ok(());
+    }
+
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    fs::write(
+        root.join("composition.timeline"),
+        "composition fps 24/1 size 32x24\n[0,8) V1 base.nothing\n",
+    )?;
+    fs::write(
+        root.join("base.nothing"),
+        r##"<scene background="#000000FF"/>"##,
+    )?;
+    // Synthetic CC0 media. Each solid color identifies a source frame independently.
+    for (frame, color) in COLORS.into_iter().enumerate() {
+        let mut ppm = b"P6\n32 24\n255\n".to_vec();
+        ppm.extend(color.repeat(32 * 24));
+        fs::write(root.join(format!("frame{frame}.ppm")), ppm)?;
+    }
+    for (filter, movie) in [
+        ("null", "colors.mkv"),
+        ("reverse", "reversed.mkv"),
+        ("trim=end_frame=1", "short.mkv"),
+    ] {
+        let generated = Command::new("ffmpeg")
+            .current_dir(root)
+            .args([
+                "-nostdin",
+                "-v",
+                "error",
+                "-framerate",
+                "25",
+                "-i",
+                "frame%d.ppm",
+            ])
+            .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=0.12"])
+            .args([
+                "-vf",
+                filter,
+                "-c:v",
+                "ffv1",
+                "-pix_fmt",
+                "bgr0",
+                "-c:a",
+                "pcm_s16le",
+                movie,
+            ])
+            .output()?;
+        anyhow::ensure!(
+            generated.status.success(),
+            "generate A/V fixture {movie}: {}",
+            String::from_utf8_lossy(&generated.stderr)
+        );
+    }
+    fs::copy(root.join("colors.mkv"), root.join("poster-replacement.mkv"))?;
+
+    // Keep the tracing PATH local to this invocation of the test binary.
+    let bin = root.join("bin");
+    fs::create_dir(&bin)?;
+    for tool in ["ffprobe", "ffmpeg"] {
+        let script = bin.join(tool);
+        fs::write(
+            &script,
+            r#"#!/bin/sh
+tool=${0##*/}
+printf '%s %s\n' "$tool" "$*" >> "$N4_MEDIA_PREVIEW_TEST_ROOT/commands"
+PATH="$N4_MEDIA_PREVIEW_TEST_ORIGINAL_PATH"
+export PATH
+exec "$tool" "$@"
+"#,
+        )?;
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o755))?;
+    }
+    let original_path = env::var_os("PATH").unwrap_or_default();
+    let path = env::join_paths(std::iter::once(bin).chain(env::split_paths(&original_path)))?;
+    let child = Command::new(env::current_exe()?)
+        .args(["--exact", TEST, "--nocapture"])
+        .env(ROOT, root)
+        .env(ORIGINAL_PATH, original_path)
+        .env("PATH", path)
+        .output()?;
+    anyhow::ensure!(
+        child.status.success(),
+        "preview requests failed: {}\n{}",
+        String::from_utf8_lossy(&child.stdout),
+        String::from_utf8_lossy(&child.stderr)
+    );
+    Ok(())
+}
+
 #[cfg(all(target_os = "macos", feature = "host-audio"))]
 #[test]
 fn an_image_drop_rotates_about_its_center_and_removing_its_drawable_keeps_the_row() -> Result<()> {

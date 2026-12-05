@@ -6,7 +6,7 @@ pub use controller::Controller;
 pub use sound::{PreparedSound, Sound};
 
 use crate::{
-    AuthoringDocument, Frame, RevisionChange,
+    AuthoringDocument, Engine, Frame, RevisionChange,
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
     inspect::Inspection,
     preview::{ClipThumbnails, Filmstrip, Thumbnail},
@@ -55,6 +55,24 @@ impl ProjectSnapshot {
             .map_err(|error| error.context(inputs.clone()))?;
         let text_layouts = PreparedTextLayouts::prepare(&mut document.project, None, &inputs)
             .map_err(|error| error.context(inputs.clone()))?;
+        Self::from_prepared(
+            document,
+            inputs,
+            revision,
+            render_policy,
+            raster_assets,
+            text_layouts,
+        )
+    }
+
+    fn from_prepared(
+        document: AuthoringDocument,
+        inputs: ProjectInputs,
+        revision: u64,
+        render_policy: RenderPolicy,
+        raster_assets: PreparedRasterAssets,
+        text_layouts: PreparedTextLayouts,
+    ) -> Result<Arc<Self>> {
         inputs
             .check()
             .map_err(|error| error.context(inputs.clone()))?;
@@ -145,6 +163,71 @@ impl PreparedSnapshot {
 
     pub fn load(path: &Path, revision: u64) -> Result<Self> {
         Self::prepare(ProjectSnapshot::load(path, revision)?, None)
+    }
+
+    pub(crate) fn load_opening(
+        path: &Path,
+        policy: RenderPolicy,
+        frame: u32,
+        size: RenderSize,
+        publish: impl FnOnce(Option<Frame>) -> Result<()>,
+    ) -> Result<Self> {
+        let mut media = crate::render::ncf::OpeningMedia::default();
+        let (mut document, inputs) = ProjectInputs::load_opening(path, &mut media)?;
+        let prepare = || {
+            crate::media::process::check()?;
+            let project = &mut document.project;
+            media.require_full_for_direct_movies(project);
+            // The normal transport can use finished spatial renders. Keep those
+            // projects on its established presentation path.
+            let spatial = project
+                .graphic_scopes()
+                .any(crate::camera::contains_scene3d);
+            let duration = project.duration()?;
+            let opening = RasterTarget::resolve(project, size)
+                .ok()
+                .filter(|_| !spatial && project.exposure.is_none() && frame < duration)
+                .and_then(|target| {
+                    PreparedRasterAssets::prepare_opening(project, &inputs, frame)
+                        .ok()
+                        .map(|assets| (target, assets))
+                });
+            let Some((target, mut assets)) = opening else {
+                publish(None)?;
+                media.finish()?;
+                let assets = PreparedRasterAssets::prepare(project, None, &inputs)?;
+                let layouts = PreparedTextLayouts::prepare(project, None, &inputs)?;
+                return Ok((assets, layouts));
+            };
+            let layouts = PreparedTextLayouts::prepare(project, None, &inputs)?;
+            let picture = (|| {
+                let mut engine = Engine::new_with_sources(
+                    project.clone(),
+                    Some(&assets),
+                    Some(&layouts),
+                    policy,
+                    Some(&assets.profiles),
+                )?;
+                engine.prepare_session_artwork()?;
+                engine.render_at_size(frame, target)
+            })()
+            .ok()
+            .filter(|_| !media.sampling_failed());
+            media.release_samples();
+            inputs.check()?;
+            crate::media::process::check()?;
+            publish(picture)?;
+            media.finish()?;
+            assets.finish_opening(project)?;
+            crate::media::process::check()?;
+            Ok((assets, layouts))
+        };
+        let (assets, layouts) =
+            prepare().map_err(|error: anyhow::Error| error.context(inputs.clone()))?;
+        Self::prepare(
+            ProjectSnapshot::from_prepared(document, inputs, 0, policy, assets, layouts)?,
+            None,
+        )
     }
 
     pub fn reload(
@@ -345,6 +428,10 @@ impl Viewer {
             ProjectSnapshot::load_with_policy(path, revision, policy)?,
             None,
         )?;
+        Self::from_prepared(next, present)
+    }
+
+    pub(crate) fn from_prepared(next: PreparedSnapshot, present: bool) -> Result<Self> {
         let mut controller = Controller::new(next.inspection.duration, next.inspection.fps);
         if present {
             controller

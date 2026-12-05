@@ -13,14 +13,14 @@ function document(revision: number, audio = false): ViewerDocument {
   } };
 }
 function rig(sized = false, audio = false) {
-  const seeks: { frame: number; previewOnly?: boolean; target?: PictureTargetRequest; deliver: (p: Picture) => void }[] = [];
+  const seeks: { frame: number; previewOnly?: boolean; target?: PictureTargetRequest; deliver: (p: Picture) => void; fail: (error: Error) => void }[] = [];
   const targets: { target: PictureTargetRequest; deliver: (p: Picture | null) => void }[] = [];
   const starts: number[] = [];
   const playbackChanges: boolean[] = [];
   const clearedSkims: number[] = [];
   const auditions: { request: AudioSkimRequest; finish: () => void }[] = [];
   const seeking: boolean[] = [];
-  const drawn: number[] = [], ack: number[] = [], errors: unknown[] = [];
+  const drawn: number[] = [], ack: number[] = [], errors: unknown[] = [], parkedErrors: unknown[] = [];
   const submissions: {picture: Picture; tentative?: number}[] = [];
   const published: number[] = [];
   let sendSample: ((sample: PlaybackSample) => void) | undefined;
@@ -29,7 +29,7 @@ function rig(sized = false, audio = false) {
     async reopen() { return {
       ...document(2), parked: picture(0, 2), change: {fromRevision: 1, toRevision: 2, timeline: {kind: 'unknown'}, damage: {picture: {kind: 'all'}, audio: {kind: 'all'}}},
     }; },
-    seek(frame, _generation, previewOnly, target) { return new Promise(deliver => seeks.push({frame, previewOnly, target, deliver})); },
+    seek(frame, _generation, previewOnly, target) { return new Promise((deliver, fail) => seeks.push({frame, previewOnly, target, deliver, fail})); },
     async clearSkim(generation) { clearedSkims.push(generation); },
     ...(audio && { audition: (request: AudioSkimRequest) => new Promise<void>(finish => auditions.push({ request, finish })) }),
     ...(sized && { setPictureTarget: target => new Promise<Picture | null>(deliver => targets.push({ target, deliver })) }),
@@ -40,10 +40,10 @@ function rig(sized = false, audio = false) {
   };
   const player = new PreviewController(bridge, document(1, audio),
     { picture(frame) { published.push(frame); }, playback(active) { playbackChanges.push(active); },
-      seeking(active) { seeking.push(active); }, error(e) { errors.push(e); } },
+      seeking(active) { seeking.push(active); }, error(e, origin) { (origin === 'parkedPicture' ? parkedErrors : errors).push(e); } },
     (p, tentative) => { drawn.push(p.frame); submissions.push({ picture: p, tentative: tentative?.sequence }); },
     () => setImmediate());
-  return {player, seeks, targets, starts, playbackChanges, clearedSkims, auditions, seeking, drawn, submissions, published, ack, errors,
+  return {player, seeks, targets, starts, playbackChanges, clearedSkims, auditions, seeking, drawn, submissions, published, ack, errors, parkedErrors,
     pendingSample: () => sendSample!,
     send: (p: Picture) => sendSample!({picture:p,playing:true})};
 }
@@ -53,6 +53,30 @@ const native = { kind: 'native' } as const;
 function sampled(frame: number, pictureTargetGeneration: number) {
   return { ...picture(frame, 1), pictureTargetGeneration };
 }
+
+test('the current parked seek reports its failure separately from skimming', async () => {
+  const { player, seeks, errors, parkedErrors } = rig();
+  player.seek(4, 'exact');
+  player.seek(6, 'exact');
+  seeks[0].fail(new Error('superseded seek'));
+  await setImmediate();
+  assert.deepEqual(parkedErrors, []);
+  const first = new Error('first picture unavailable');
+  seeks[1].fail(first);
+  await setImmediate();
+  assert.deepEqual(parkedErrors, [first]);
+  assert.deepEqual(errors, []);
+
+  player.seek(6, 'exact');
+  seeks[2].deliver(picture(6, 1));
+  await setImmediate();
+  player.skim(7);
+  const hover = new Error('skim picture unavailable');
+  seeks[3].fail(hover);
+  await setImmediate();
+  assert.deepEqual(parkedErrors, [first]);
+  assert.deepEqual(errors, [hover]);
+});
 
 test('the first seek waits for a visible target and an A/B/A change rejects older samples', async () => {
   const { player, seeks, targets, submissions } = rig(true);

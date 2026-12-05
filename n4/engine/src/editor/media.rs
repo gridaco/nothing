@@ -8,11 +8,15 @@
 use super::{Draft, EditResult, EditorError, EditorSession, LayerRef, ROOT, Target, under};
 use crate::{
     FrameRate, Project,
-    media::probe::{self, Holds, MovieExtent, Probe},
+    media::{
+        IndexedVideo,
+        probe::{self, Holds, MovieExtent, Probe},
+    },
     project::{
         self, Drafts, INDEX, Lane, NewRow, PictureEdit, index_extent, is_media, lane, leaf_name,
         normalize, place_rows, relative,
     },
+    project_watch::{FileStamp, stamp},
     render_snapshot::RasterTarget,
 };
 use anyhow::Context;
@@ -26,7 +30,6 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::Arc,
-    time::SystemTime,
 };
 
 /// How long a still or a piece of artwork lasts when a drop does not say.
@@ -119,12 +122,33 @@ pub struct Landing {
 
 /// A file's measurements, kept while the file stays as it was.
 pub(super) struct Measured {
-    bytes: u64,
-    modified: Option<SystemTime>,
+    stamp: Option<FileStamp>,
+    fps: FrameRate,
     probe: Option<Probe>,
     picture: Option<MovieExtent>,
     /// Whole project frames the soundtrack can cover.
     sound: Option<u32>,
+}
+
+impl Measured {
+    fn new(path: &Path, stamp: Option<FileStamp>, fps: FrameRate) -> Self {
+        Self {
+            stamp,
+            fps,
+            probe: probe::probe(path, fps).ok().flatten(),
+            picture: None,
+            sound: None,
+        }
+    }
+
+    fn sound_frames(&mut self, path: &Path) -> anyhow::Result<Option<u32>> {
+        let frames = match self.sound {
+            Some(frames) => frames,
+            None => probe::sound_frames(path, self.fps)?,
+        };
+        self.sound = Some(frames);
+        Ok((frames > 0).then_some(frames))
+    }
 }
 
 pub(super) type MediaCache = HashMap<PathBuf, Measured>;
@@ -138,27 +162,19 @@ struct Site {
 }
 
 enum Source {
-    Composition {
-        length: u32,
-    },
-    Ncf {
-        frames: Option<u32>,
-    },
-    Movie {
-        size: [u32; 2],
-        extent: MovieExtent,
-        sound: Option<u32>,
-    },
-    Image {
-        size: [u32; 2],
-    },
-    Sound {
-        frames: u32,
-    },
+    Composition { length: u32 },
+    Ncf { frames: Option<u32> },
+    Movie { size: [u32; 2], sound: bool },
+    Image { size: [u32; 2] },
+    Sound,
 }
 
 fn refused(message: impl Into<String>) -> EditorError {
     EditorError::new("unsupportedMedia", message)
+}
+
+fn too_short(source: &str) -> EditorError {
+    refused(format!("{source} is shorter than one frame"))
 }
 
 fn failed(error: anyhow::Error) -> EditorError {
@@ -220,30 +236,19 @@ fn same_bytes(a: &Path, b: &Path) -> bool {
 
 impl EditorSession {
     fn measured(&mut self, path: &Path) -> &mut Measured {
-        let file = fs::metadata(path).ok();
-        let bytes = file.as_ref().map_or(0, fs::Metadata::len);
-        let modified = file.and_then(|file| file.modified().ok());
+        let revision = stamp(path);
         let fps = self.project().fps;
-        self.media_cache
-            .entry(path.to_owned())
-            .and_modify(|known| {
-                if known.bytes != bytes || known.modified != modified {
-                    *known = Measured {
-                        bytes,
-                        modified,
-                        probe: probe::probe(path, fps).ok().flatten(),
-                        picture: None,
-                        sound: None,
-                    };
-                }
-            })
-            .or_insert_with(|| Measured {
-                bytes,
-                modified,
-                probe: probe::probe(path, fps).ok().flatten(),
-                picture: None,
-                sound: None,
-            })
+        use std::collections::hash_map::Entry;
+        match self.media_cache.entry(path.to_owned()) {
+            Entry::Occupied(known) if known.get().stamp == revision && known.get().fps == fps => {
+                known.into_mut()
+            }
+            Entry::Occupied(mut known) => {
+                known.insert(Measured::new(path, revision, fps));
+                known.into_mut()
+            }
+            Entry::Vacant(known) => known.insert(Measured::new(path, revision, fps)),
+        }
     }
 
     /// The compositions, the artwork and the media under the opened folder.
@@ -377,8 +382,8 @@ impl EditorSession {
         })
     }
 
-    /// What `source` names under the opened folder, measured as a drop needs it.
-    fn drop_source(&mut self, source: &str, file: &Path) -> Result<Source, EditorError> {
+    /// Identify what the path names before preparing a picture or a placement.
+    fn media_source(&mut self, source: &str, file: &Path) -> Result<Source, EditorError> {
         let (fps, film) = (self.project().fps, self.project().size);
         if is_ncf(source) {
             let bytes = self.text(file).ok_or_else(|| {
@@ -394,38 +399,18 @@ impl EditorSession {
                     format!("no file at {source}"),
                 ));
             }
-            let known = self.measured(file);
-            let Some(found) = known.probe else {
+            let Some(found) = self.measured(file).probe else {
                 return Err(refused(format!(
                     "{source} is not a movie, an image or a sound the engine reads"
                 )));
             };
             let size = found.size.unwrap_or(film);
-            if found.holds == Holds::Movie && known.picture.is_none() {
-                known.picture = Some(probe::movie_extent(file, size, fps).map_err(failed)?);
-            }
-            if (found.holds == Holds::Sound || found.sound) && known.sound.is_none() {
-                known.sound = Some(probe::sound_frames(file, fps).map_err(failed)?);
-            }
-            let too_short = || refused(format!("{source} is shorter than one frame"));
-            let whole = |frames: Option<u32>| match frames {
-                Some(frames @ 1..) => Ok(frames),
-                _ => Err(too_short()),
-            };
             return Ok(match found.holds {
                 Holds::Image => Source::Image { size },
-                Holds::Sound => Source::Sound {
-                    frames: whole(known.sound)?,
-                },
+                Holds::Sound => Source::Sound,
                 Holds::Movie => Source::Movie {
                     size,
-                    extent: known
-                        .picture
-                        .as_ref()
-                        .filter(|extent| extent.frames > 0)
-                        .cloned()
-                        .ok_or_else(too_short)?,
-                    sound: known.sound.filter(|&frames| frames > 0),
+                    sound: found.sound,
                 },
             });
         }
@@ -471,7 +456,7 @@ impl EditorSession {
             .parent()
             .expect("an index has a folder")
             .to_owned();
-        let source = self.drop_source(&drop.source, &file)?;
+        let source = self.media_source(&drop.source, &file)?;
         let target = relative(&folder, &file);
         let asked = drop.track.as_deref().and_then(lane);
         if drop.track.is_some() && asked.is_none() {
@@ -533,7 +518,14 @@ impl EditorSession {
         };
         let mut rows = Vec::new();
         match source {
-            Source::Sound { frames } => rows.push(row(sound_track(), &target, within(frames))),
+            Source::Sound => {
+                let frames = self
+                    .measured(&file)
+                    .sound_frames(&file)
+                    .map_err(failed)?
+                    .ok_or_else(|| too_short(&drop.source))?;
+                rows.push(row(sound_track(), &target, within(frames)));
+            }
             Source::Composition { length } => rows.push(row("V1".into(), &target, within(length))),
             Source::Ncf { frames } => {
                 if matches!(asked, Some(Lane::Sound(_))) {
@@ -546,11 +538,21 @@ impl EditorSession {
                 let name = own(self, size, None);
                 rows.push(row(picture_track(), &name, still));
             }
-            Source::Movie {
-                size,
-                extent,
-                sound,
-            } => {
+            Source::Movie { size, sound } => {
+                let known = self.measured(&file);
+                if known.picture.is_none() {
+                    known.picture = Some(probe::movie_extent(&file, size, fps).map_err(failed)?);
+                }
+                let sound = if sound {
+                    known.sound_frames(&file).map_err(failed)?
+                } else {
+                    None
+                };
+                let extent = known
+                    .picture
+                    .as_ref()
+                    .filter(|extent| extent.frames > 0)
+                    .ok_or_else(|| too_short(&drop.source))?;
                 let mut length = within(extent.frames);
                 // Let go over a sound track, a movie gives its sound alone.
                 let heard_only = sound.is_some() && matches!(asked, Some(Lane::Sound(_)));
@@ -560,9 +562,11 @@ impl EditorSession {
                 } else {
                     let FrameRate(numerator, denominator) = fps;
                     let rate = ExactTime::new(numerator.into(), denominator.into());
-                    let duration = extent
-                        .duration
-                        .min(frame_time(length, numerator, denominator));
+                    let duration =
+                        extent
+                            .duration
+                            .clone()
+                            .min(frame_time(length, numerator, denominator));
                     length = frames_covering(&duration, &rate).map_err(failed)?;
                     let name = own(self, size, Some(&duration));
                     rows.push(row(picture_track(), &name, length));
@@ -730,33 +734,44 @@ impl EditorSession {
             ));
         }
         let known = self.media_preview.as_ref().is_some_and(|preview| {
-            preview.source == source && Arc::ptr_eq(&preview.working, &self.working)
+            preview.source == source
+                && preview.input.is_current(&self.working)
+                && preview.engine.project().fps == self.project().fps
         });
         if !known {
-            let Some((project, frames)) = self.preview_project(source)? else {
+            let Some(PreviewProject {
+                project,
+                frames,
+                input,
+            }) = self.preview_project(source)?
+            else {
                 return Ok(None);
             };
-            let working = Arc::clone(&self.working);
+            let index = input.index();
             match &mut self.media_preview {
                 // One engine serves every item, so skimming the list keeps one device.
                 Some(preview) => {
                     // Forget the last item first, so a failure leaves nothing stale.
                     preview.source.clear();
-                    preview.engine.replace_project(project).map_err(failed)?;
+                    preview
+                        .engine
+                        .replace_project_with_index(project, index)
+                        .map_err(failed)?;
                     preview.source = source.to_owned();
-                    preview.working = working;
                     preview.frames = frames;
+                    preview.input = input;
                 }
                 None => {
                     self.media_preview = Some(MediaPreview {
                         source: source.to_owned(),
-                        working,
-                        engine: crate::Engine::new_with_policy(
+                        engine: crate::Engine::new_with_index(
                             project,
+                            index,
                             self.viewer.snapshot.render_policy,
                         )
                         .map_err(failed)?,
                         frames,
+                        input,
                     });
                 }
             }
@@ -788,9 +803,10 @@ impl EditorSession {
 
     /// The project that shows one thing in the list, and how many frames it
     /// has. A movie and an image keep their own size. Nothing for a sound.
-    fn preview_project(&mut self, source: &str) -> Result<Option<(Project, u32)>, EditorError> {
+    fn preview_project(&mut self, source: &str) -> Result<Option<PreviewProject>, EditorError> {
         let root = self.root().to_owned();
         let file = normalize(&root.join(source));
+        let revision = stamp(&file);
         let (fps, film) = (self.project().fps, self.project().size);
         let FrameRate(numerator, denominator) = fps;
         let still = (STILL_SECONDS * numerator).div_ceil(denominator).max(1);
@@ -803,8 +819,9 @@ impl EditorSession {
         let row = |frames, track, target: &str| {
             n4_format::index::write_row([0, frames], track, target, 0)
         };
-        let (size, rows, frames) = match self.drop_source(source, &file)? {
-            Source::Sound { .. } => return Ok(None),
+        let mut input = PreviewInput::Draft(Arc::clone(&self.working));
+        let (size, rows, frames) = match self.media_source(source, &file)? {
+            Source::Sound => return Ok(None),
             Source::Composition { length } => (film, vec![row(length, "V1", source)], length),
             Source::Ncf { frames } => {
                 let frames = frames.unwrap_or(still);
@@ -815,8 +832,33 @@ impl EditorSession {
                     frames,
                 )
             }
-            Source::Movie { size, extent, .. } => {
+            Source::Movie { size: [w, h], .. } => {
+                let revision = revision
+                    .with_context(|| format!("read {}", file.display()))
+                    .map_err(failed)?;
+                let index = IndexedVideo::open(&file, w, h, fps).map_err(failed)?;
+                let extent = MovieExtent::from_index(&index);
                 let frames = extent.frames;
+                if frames == 0 {
+                    return Err(too_short(source));
+                }
+                let size = [w, h];
+                if stamp(&file).as_ref() != Some(&revision) {
+                    return Err(failed(anyhow::anyhow!(
+                        "movie changed while preparing {}",
+                        file.display()
+                    )));
+                }
+                if let Some(known) = self.media_cache.get_mut(&file)
+                    && known.stamp.as_ref() == Some(&revision)
+                    && known.fps == fps
+                {
+                    known.picture = Some(extent);
+                }
+                input = PreviewInput::Movie {
+                    index: Arc::new(index),
+                    revision,
+                };
                 (size, vec![row(frames, "V1", source)], frames)
             }
             Source::Image { size } => {
@@ -833,11 +875,45 @@ impl EditorSession {
             &preview,
             None,
             Some(&drafts),
-            None,
+            Some(&self.viewer.snapshot.document),
             &mut |_, _| {},
         )
         .map_err(failed)?;
-        Ok(Some((document.project, frames)))
+        Ok(Some(PreviewProject {
+            project: document.project,
+            frames,
+            input,
+        }))
+    }
+}
+
+struct PreviewProject {
+    project: Project,
+    frames: u32,
+    input: PreviewInput,
+}
+
+enum PreviewInput {
+    Draft(Draft),
+    Movie {
+        index: Arc<IndexedVideo>,
+        revision: FileStamp,
+    },
+}
+
+impl PreviewInput {
+    fn index(&self) -> Option<&Arc<IndexedVideo>> {
+        match self {
+            Self::Movie { index, .. } => Some(index),
+            Self::Draft(_) => None,
+        }
+    }
+
+    fn is_current(&self, working: &Draft) -> bool {
+        match self {
+            Self::Movie { index, revision } => stamp(index.path()).as_ref() == Some(revision),
+            Self::Draft(draft) => Arc::ptr_eq(draft, working),
+        }
     }
 }
 
@@ -855,11 +931,10 @@ pub struct MediaPicture {
     pub frames: u32,
 }
 
-/// The engine that drew the last media picture, kept while the item and the
-/// draft stay the same.
+/// The renderer and the inputs for the last media item.
 pub(super) struct MediaPreview {
     source: String,
-    working: Draft,
     engine: crate::Engine,
     frames: u32,
+    input: PreviewInput,
 }

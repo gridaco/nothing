@@ -1,0 +1,16 @@
+#timeline 0.9
+composition fps 30/1 size 1920x1080 name "AV"
+marker moon at 0f "Moon"
+marker canyon at 1f "Grand Canyon"
+marker raft at 2f "Blue raft"
+marker mist at 3f "Rolling mist"
+marker saturn at 4f "Saturn V"
+marker artemis at 5f "Artemis II"
+
+[0,420) V1 moon.nothing
+[0,5) A1 assets/cue.wav
+[1,420) V2 canyon.nothing
+[2,420) V3 raft.nothing
+[3,420) V4 mist.nothing
+[4,420) V5 saturn.nothing
+[5,420) V6 artemis.nothing

@@ -123,6 +123,8 @@ jobs:
           just examples-check
           node --test web/editor-kit/test/timeline-native.ts
           node web/editor-kit/test/native-contract.mjs
+          node hosts/sidecar/test/native-opening.mjs
+          node hosts/sidecar/test/native-movie-validation.mjs
           node web/editor-kit/test/scene-render-native.mjs
           LIBRARY_PATH="$(sdl2-config --prefix)/lib" just editor-test
 
@@ -137,6 +139,7 @@ jobs:
       - name: Check formatting, tracked assets, and links
         run: |
           cargo fmt --all --check
+          git -C .. submodule update --init --checkout third_party/externals/fixtures
           python3 tools/check-assets.py
       - name: Test the format, HUD, and SDK-free USD adapter
         run: cargo test --locked --no-default-features -p n4-format -p n4-editor-hud -p nothing-openusd

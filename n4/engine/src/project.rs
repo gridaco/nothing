@@ -81,7 +81,7 @@ impl AuthoringDocument {
 
     /// Open a standalone NCF scene with a separate picture sampling grid.
     pub fn load_at_rate(path: &Path, rate: FrameRate) -> Result<Self> {
-        Self::load_with_sampling_rate(path, None, None, Some(rate), None, &mut |_, _| {})
+        Self::load_with_sampling_rate(path, None, None, Some(rate), None, &mut |_, _| {}, None)
     }
 
     /// Inspect authored font requests, including scenes on disabled tracks.
@@ -97,7 +97,16 @@ impl AuthoringDocument {
         previous: Option<&Self>,
         observe: &mut dyn FnMut(&Path, InputOwner),
     ) -> Result<Self> {
-        Self::load_with_sampling_rate(path, detail, drafts, None, previous, observe)
+        Self::load_with_sampling_rate(path, detail, drafts, None, previous, observe, None)
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn load_opening(
+        path: &Path,
+        observe: &mut dyn FnMut(&Path, InputOwner),
+        opening: &mut crate::render::ncf::OpeningMedia,
+    ) -> Result<Self> {
+        Self::load_with_sampling_rate(path, None, None, None, None, observe, Some(opening))
     }
 
     fn load_with_sampling_rate(
@@ -107,6 +116,7 @@ impl AuthoringDocument {
         rate: Option<FrameRate>,
         previous: Option<&Self>,
         observe: &mut dyn FnMut(&Path, InputOwner),
+        opening: Option<&mut crate::render::ncf::OpeningMedia>,
     ) -> Result<Self> {
         let path = Project::entry_path(path);
         ensure!(
@@ -123,17 +133,25 @@ impl AuthoringDocument {
         let bytes = if let Some(bytes) = drafts.and_then(|drafts| drafts.get(&path)) {
             &**bytes
         } else {
+            crate::media::probe::check_regular_file(&path)?;
             disk_bytes =
                 std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
             &disk_bytes
         };
         let base = path.parent().context("project needs a parent directory")?;
         let mut document = if Project::is_composition(&path) {
-            composition::read(base, bytes, drafts, detail, previous, &mut |path| {
-                observe(path, InputOwner::Authoring)
-            })?
+            composition::read_in(
+                base,
+                bytes,
+                drafts,
+                detail,
+                &mut |path| observe(path, InputOwner::Authoring),
+                None,
+                previous,
+                opening,
+            )?
         } else {
-            ncf::standalone(&path, bytes, detail, drafts, rate, observe)?
+            ncf::standalone_in(&path, bytes, detail, drafts, rate, observe, None, opening)?
         };
         document.project = document.project.resolve_inputs(base, observe)?;
         Ok(document)
@@ -194,8 +212,16 @@ impl AuthoringDocument {
                     observe(&path, InputOwner::Authoring);
                     let bytes =
                         std::fs::read(&path).with_context(|| format!("read {}", path.display()))?;
-                    let scene =
-                        ncf::standalone_in(&path, &bytes, None, None, None, observe, Some(root))?;
+                    let scene = ncf::standalone_in(
+                        &path,
+                        &bytes,
+                        None,
+                        None,
+                        None,
+                        observe,
+                        Some(root),
+                        None,
+                    )?;
                     let doc = &scene
                         .details
                         .values()
@@ -231,6 +257,7 @@ impl AuthoringDocument {
                     None,
                     &mut |_| {},
                     Some(self),
+                    None,
                     None,
                 )?;
                 (

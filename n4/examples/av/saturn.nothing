@@ -1,0 +1,9 @@
+<scene width="1920" height="1080" frame-rate="30">
+  <group translate-x="646" translate-y="545">
+    <mask type="geometry">
+      <shape><rect anchor-u="0" anchor-v="0" width="628" height="526"/></shape>
+    </mask>
+    <sequence href="assets/saturn-v-liftoff.mp4" begin="0f" dur="416f" source-start="0s"
+              scale-x="0.487037037" scale-y="0.487037037" translate-x="-153.56"/>
+  </group>
+</scene>

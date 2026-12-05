@@ -19,6 +19,7 @@ pub(super) struct Picture {
 
 impl Picture {
     pub(super) fn open(path: &FilePath) -> Result<Self> {
+        crate::media::probe::check_regular_file(path)?;
         let raster = if path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("svg"))

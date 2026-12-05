@@ -1,33 +1,182 @@
+#[cfg(feature = "host-audio")]
+use crate::media::{MovieSample, MovieScan};
 use crate::{
     FrameRate,
     media::{
-        FrameAlpha, IndexedVideo, VideoReader,
-        probe::{Holds, probe},
+        DecodedFrame, FrameAlpha, IndexedVideo, VideoReader,
+        probe::{Holds, check_regular_file, probe_admission},
     },
     project_watch::{FileStamp, stamp},
 };
 use anyhow::{Context, Result, bail, ensure};
 use n4_format::ncf::{ExactTime, Placement};
-use skia_safe::{AlphaType, Canvas, ColorSpace, ColorType, Data, ImageInfo, images};
+use skia_safe::{AlphaType, Canvas, ColorSpace, ColorType, Data, Image, ImageInfo, images};
+#[cfg(feature = "host-audio")]
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::{
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard, OnceLock},
 };
 
 pub(super) struct Picture {
     path: PathBuf,
-    revision: FileStamp,
+    revision: Option<FileStamp>,
+    prepared: OnceLock<PreparedPicture>,
+    preparing: Mutex<Preparing>,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct OpeningProbes {
+    #[cfg(feature = "host-audio")]
+    parked: Arc<AtomicUsize>,
+}
+
+#[cfg(feature = "host-audio")]
+impl OpeningProbes {
+    // Each parked scan retains its subprocess, parser and latest sample.
+    // Additional sources finish their index before the renderer moves on.
+    const MAX_PARKED: usize = 6;
+
+    fn try_park(&self) -> Option<ParkedProbe> {
+        self.parked
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |count| {
+                (count < Self::MAX_PARKED).then_some(count + 1)
+            })
+            .ok()?;
+        Some(ParkedProbe(self.clone()))
+    }
+}
+
+#[cfg(feature = "host-audio")]
+struct ParkedProbe(OpeningProbes);
+
+#[cfg(feature = "host-audio")]
+impl Drop for ParkedProbe {
+    fn drop(&mut self) {
+        self.0.parked.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+#[derive(Default)]
+enum Preparing {
+    #[default]
+    Full,
+    #[cfg(feature = "host-audio")]
+    Opening(OpeningProbes),
+    #[cfg(feature = "host-audio")]
+    Scanning(Box<MovieScan>, ParkedProbe),
+    // Tentative rendering can fail before the authored interval validator
+    // attaches the final source location. Keep the typed failure for it.
+    Failed(Option<anyhow::Error>),
+}
+
+struct PreparedPicture {
     index: Option<IndexedVideo>,
     has_soundtrack: bool,
 }
 
 impl Picture {
     pub(super) fn open(path: &Path) -> Result<Self> {
-        let revision = stamp(path).with_context(|| format!("read {}", path.display()))?;
-        let probe = probe(path, FrameRate(1, 1))?
+        let picture = Self::new(path, Preparing::Full);
+        picture.prepare(false)?;
+        Ok(picture)
+    }
+
+    pub(super) fn deferred(path: &Path, probes: &OpeningProbes) -> Self {
+        #[cfg(feature = "host-audio")]
+        let preparing = Preparing::Opening(probes.clone());
+        #[cfg(not(feature = "host-audio"))]
+        let preparing = {
+            let _ = probes;
+            Preparing::Full
+        };
+        Self::new(path, preparing)
+    }
+
+    fn new(path: &Path, preparing: Preparing) -> Self {
+        Self {
+            path: path.to_owned(),
+            revision: stamp(path),
+            prepared: OnceLock::new(),
+            preparing: Mutex::new(preparing),
+        }
+    }
+
+    fn pending(&self) -> MutexGuard<'_, Preparing> {
+        self.preparing
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    fn prepare(&self, sampling: bool) -> Result<&PreparedPicture> {
+        if let Some(prepared) = self.prepared.get() {
+            return Ok(prepared);
+        }
+        let mut pending = self.pending();
+        if self.prepared.get().is_none() {
+            if let Preparing::Failed(error) = &mut *pending {
+                if sampling && let Some(error) = error.as_ref() {
+                    bail!("{error:#}");
+                }
+                return Err(error.take().context("sequence source preparation failed")?);
+            }
+            let prepared = match std::mem::take(&mut *pending) {
+                #[cfg(feature = "host-audio")]
+                Preparing::Scanning(scan, _permit) => self.finish_scan(*scan),
+                _ => self.read(),
+            }
+            .map_err(|error| {
+                if sampling {
+                    let message = anyhow::anyhow!("{error:#}");
+                    *pending = Preparing::Failed(Some(error));
+                    message
+                } else {
+                    error
+                }
+            })?;
+            let _ = self.prepared.set(prepared);
+        }
+        Ok(self.prepared.get().expect("picture prepared under lock"))
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(super) fn require_full_scan(&self) {
+        let mut pending = self.pending();
+        if matches!(*pending, Preparing::Opening(_)) {
+            *pending = Preparing::Full;
+        }
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(super) fn preparation_failed(&self) -> bool {
+        self.prepared.get().is_none() && matches!(*self.pending(), Preparing::Failed(_))
+    }
+
+    fn check_revision(&self, when: &str) -> Result<()> {
+        let revision = self
+            .revision
+            .as_ref()
+            .with_context(|| format!("read {}", self.path.display()))?;
+        ensure!(
+            stamp(&self.path).as_ref() == Some(revision),
+            "source changed {when} preparing {}",
+            self.path.display()
+        );
+        Ok(())
+    }
+
+    fn read(&self) -> Result<PreparedPicture> {
+        let path = &self.path;
+        self.check_revision("before")?;
+        check_regular_file(path)?;
+        let (probe, mode) = probe_admission(path, FrameRate(1, 1))?
             .with_context(|| format!("unsupported NCF sequence source {}", path.display()))?;
         let index = match probe.holds {
-            Holds::Movie => Some(IndexedVideo::open_native(path)?),
+            Holds::Movie => {
+                self.check_revision("while")?;
+                Some(IndexedVideo::open_native_probed(path, mode)?)
+            }
             Holds::Sound if crate::project::ncf_audio::is_audio_reference(path) => None,
             Holds::Sound => bail!(
                 "{}: only stereo 48 kHz WAV is supported for NCF audio references",
@@ -38,31 +187,82 @@ impl Picture {
                 path.display()
             ),
         };
-        ensure!(
-            stamp(path).as_ref() == Some(&revision),
-            "source changed while preparing {}",
-            path.display()
-        );
-        Ok(Self {
-            path: path.to_owned(),
-            revision,
+        self.check_revision("while")?;
+        Ok(PreparedPicture {
             index,
             has_soundtrack: probe.sound,
         })
     }
 
+    #[cfg(feature = "host-audio")]
+    fn with_opening_scan<T>(
+        &self,
+        sample: impl FnOnce(&mut MovieScan) -> Result<Option<T>>,
+    ) -> Result<Option<T>> {
+        if self.prepared.get().is_some() {
+            return Ok(None);
+        }
+        let mut pending = self.pending();
+        if let Preparing::Opening(probes) = &*pending {
+            let Some(permit) = probes.try_park() else {
+                *pending = Preparing::Full;
+                return Ok(None);
+            };
+            self.check_revision("before")?;
+            check_regular_file(&self.path)?;
+            *pending = match IndexedVideo::start_opening(&self.path)? {
+                Some(scan) => Preparing::Scanning(Box::new(scan), permit),
+                None => Preparing::Full,
+            };
+        }
+        match &mut *pending {
+            Preparing::Scanning(scan, _) => sample(scan),
+            _ => Ok(None),
+        }
+    }
+
+    #[cfg(feature = "host-audio")]
+    pub(super) fn release_opening_sample(&self) {
+        if let Preparing::Scanning(scan, _) = &mut *self.pending() {
+            scan.release_sample();
+        }
+    }
+
+    #[cfg(feature = "host-audio")]
+    fn finish_scan(&self, scan: MovieScan) -> Result<PreparedPicture> {
+        self.check_revision("before")?;
+        let has_soundtrack = scan.has_soundtrack();
+        let index = scan.finish()?;
+        self.check_revision("while")?;
+        Ok(PreparedPicture {
+            index: Some(index),
+            has_soundtrack,
+        })
+    }
+
     pub(super) fn is_current(&self, path: &Path) -> bool {
-        self.path == path && stamp(path).as_ref() == Some(&self.revision)
+        self.path == path && self.revision.is_some() && stamp(path) == self.revision
     }
 
     pub(super) fn index(&self) -> Option<&IndexedVideo> {
-        self.index.as_ref()
+        self.prepared.get()?.index.as_ref()
+    }
+
+    pub(super) fn size_at(&self, _time: Option<&ExactTime>) -> Result<Option<[u32; 2]>> {
+        #[cfg(feature = "host-audio")]
+        if let Some(time) = _time
+            && let Some(size) = self.with_opening_scan(|scan| scan.sample_size(time))?
+        {
+            return Ok(Some(size));
+        }
+        Ok(self.prepare(true)?.index.as_ref().map(IndexedVideo::size))
     }
 
     pub(super) fn validate(&self, placement: &Placement, muted: bool) -> Result<()> {
-        if let Some(index) = self.index() {
+        let prepared = self.prepare(false)?;
+        if let Some(index) = &prepared.index {
             ensure!(
-                muted || !self.has_soundtrack,
+                muted || !prepared.has_soundtrack,
                 "{} carries a soundtrack; set a static gain of zero to use its picture in NCF",
                 self.path.display()
             );
@@ -86,27 +286,50 @@ impl Picture {
         reader: &mut VideoReader,
         time: &ExactTime,
     ) -> Result<()> {
-        let Some(index) = self.index() else {
+        #[cfg(feature = "host-audio")]
+        if let Some(MovieSample {
+            frame,
+            size,
+            color_notice,
+        }) = self.with_opening_scan(|scan| scan.sample(time))?
+        {
+            if let Some(notice) = color_notice {
+                crate::render_policy::record(notice);
+            }
+            canvas.draw_image(movie_image(frame, size)?, (0., 0.), None);
             return Ok(());
-        };
-        let (frame, _) = reader.read_at(index, time)?;
-        let size = index.size().map(|n| n as i32);
-        let alpha = match frame.alpha {
-            FrameAlpha::Opaque => AlphaType::Opaque,
-            FrameAlpha::Straight => AlphaType::Unpremul,
-        };
-        let info = ImageInfo::new(
-            (size[0], size[1]),
-            ColorType::RGBA8888,
-            alpha,
-            ColorSpace::new_srgb(),
-        );
-        let image =
-            images::raster_from_data(&info, Data::new_copy(&frame.rgba), info.min_row_bytes())
-                .context("create NCF movie sample")?;
-        canvas.draw_image(&image, (0., 0.), None);
+        }
+        if let Some(index) = self.prepare(true)?.index.as_ref() {
+            let (frame, _) = reader.read_at(index, time)?;
+            canvas.draw_image(movie_image(frame, index.size())?, (0., 0.), None);
+        }
         Ok(())
     }
+}
+
+struct MoviePixels(Arc<Vec<u8>>);
+
+impl AsRef<[u8]> for MoviePixels {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_slice()
+    }
+}
+
+fn movie_image(frame: DecodedFrame, size: [u32; 2]) -> Result<Image> {
+    let size = size.map(|n| n as i32);
+    let alpha = match frame.alpha {
+        FrameAlpha::Opaque => AlphaType::Opaque,
+        FrameAlpha::Straight => AlphaType::Unpremul,
+    };
+    let info = ImageInfo::new(
+        (size[0], size[1]),
+        ColorType::RGBA8888,
+        alpha,
+        ColorSpace::new_srgb(),
+    );
+    // Skia's recorder may keep the image after the decoder evicts the sample.
+    let pixels = Data::new_with_owner(MoviePixels(frame.rgba));
+    images::raster_from_data(&info, pixels, info.min_row_bytes()).context("create NCF movie sample")
 }
 
 impl PartialEq for Picture {
@@ -121,5 +344,106 @@ impl Hash for Picture {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.path.hash(state);
         self.revision.hash(state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(all(feature = "host-audio", feature = "native-decode"))]
+    #[test]
+    fn opening_bounds_and_releases_movie_resources() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let fixture = directory.path().join("clip.mp4");
+        let encoded = std::process::Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "color=red:size=64x36:rate=24",
+                "-frames:v",
+                "2",
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-color_range",
+                "tv",
+                "-x264-params",
+                "colorprim=bt709:transfer=bt709:colormatrix=bt709",
+            ])
+            .arg(&fixture)
+            .output()?;
+        ensure!(
+            encoded.status.success(),
+            "{}",
+            String::from_utf8_lossy(&encoded.stderr)
+        );
+        let probes = OpeningProbes::default();
+        let time = ExactTime::default();
+        let mut parked = Vec::new();
+        for i in 0..OpeningProbes::MAX_PARKED {
+            let source = directory.path().join(format!("parked-{i}.mp4"));
+            std::fs::copy(&fixture, &source)?;
+            let picture = Picture::deferred(&source, &probes);
+            assert_eq!(picture.size_at(Some(&time))?, Some([64, 36]));
+            assert!(picture.index().is_none());
+            assert!(matches!(*picture.pending(), Preparing::Scanning(..)));
+            parked.push(picture);
+        }
+        let full = Picture::deferred(&fixture, &probes);
+        assert_eq!(full.size_at(Some(&time))?, Some([64, 36]));
+        assert!(full.index().is_some());
+        assert!(probes.try_park().is_none());
+
+        let completed = parked.pop().unwrap();
+        assert_eq!(
+            completed.with_opening_scan(|scan| Ok(Some(scan.has_sample())))?,
+            Some(false),
+            "querying the sample size must not decode RGBA"
+        );
+        let sample = completed
+            .with_opening_scan(|scan| scan.sample(&time))?
+            .context("missing opening sample")?;
+        let rgba = Arc::downgrade(&sample.frame.rgba);
+        drop(sample);
+        assert!(rgba.upgrade().is_some());
+        completed.release_opening_sample();
+        assert!(rgba.upgrade().is_none());
+        assert!(matches!(*completed.pending(), Preparing::Scanning(..)));
+        assert_eq!(
+            completed.prepare(false)?.index.as_ref().unwrap().size(),
+            [64, 36]
+        );
+        assert!(probes.try_park().is_some());
+        Ok(())
+    }
+
+    #[test]
+    fn movie_image_owns_the_decoded_pixels_without_copying() -> Result<()> {
+        let expected = [255, 0, 0, 255, 0, 0, 255, 127];
+        let rgba = Arc::new(expected.to_vec());
+        let allocation = rgba.as_ptr();
+        let owner = Arc::downgrade(&rgba);
+        let image = movie_image(
+            DecodedFrame {
+                rgba,
+                alpha: FrameAlpha::Straight,
+            },
+            [2, 1],
+        )?;
+        {
+            let pixels = image.peek_pixels().context("peek at the raster image")?;
+            let bytes = pixels.bytes().context("read the image's original pixels")?;
+            assert_eq!(bytes.as_ptr(), allocation);
+            assert_eq!(bytes, expected);
+        }
+        assert!(owner.upgrade().is_some());
+        drop(image);
+        assert!(owner.upgrade().is_none());
+        Ok(())
     }
 }

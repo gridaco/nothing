@@ -5,7 +5,10 @@ mod home_preview;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use n4_engine::{
     Frame, RevisionChange,
-    editor::{EditorCommand, EditorError, EditorSession, EditorTransition, Saving},
+    editor::{
+        EditorCommand, EditorError, EditorOpening, EditorSession, EditorTransition,
+        OpeningCancellation, Saving,
+    },
     export::failure_diagnostics,
     host::{ThumbnailTicket, Viewer},
     init_project,
@@ -63,6 +66,10 @@ impl From<PictureTarget> for RenderSize {
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "lowercase")]
 enum Command {
+    OpeningPicture {
+        frame: u32,
+        generation: u64,
+    },
     Inspect,
     Stats,
     PictureTarget,
@@ -899,6 +906,9 @@ impl Service {
             );
         }
         match req.command {
+            Command::OpeningPicture { .. } => bail!(
+                "the opening picture is only available on the first request of an opted-in editor"
+            ),
             Command::PictureTarget => {
                 let target = req
                     .picture_target
@@ -1264,10 +1274,184 @@ fn frame_pipe() -> Result<File> {
     bail!("the embedded host currently requires Unix file descriptors")
 }
 
+enum OpeningUpdate {
+    Picture(Option<Frame>),
+    Prepared(Result<EditorOpening>),
+}
+
+struct OpeningWorker {
+    cancellation: OpeningCancellation,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Drop for OpeningWorker {
+    fn drop(&mut self) {
+        self.cancellation.cancel();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+fn opening_session(
+    project: PathBuf,
+    saving: Saving,
+    policy: RenderPolicy,
+    requests: &Receiver<io::Result<String>>,
+    pixels: &SyncSender<Arc<Vec<u8>>>,
+) -> Result<Option<(Session, Vec<u64>)>> {
+    let Ok(line) = requests.recv() else {
+        return Ok(None);
+    };
+    let line = line?;
+    let request: Request = match serde_json::from_str(&line) {
+        Ok(request) => request,
+        Err(error) => {
+            reject(request_id(&line), error.into())?;
+            return Ok(None);
+        }
+    };
+    let id = request.id;
+    let Command::OpeningPicture { frame, generation } = request.command else {
+        return if matches!(request.command, Command::Close) {
+            reply(id, json!({}))?;
+            Ok(None)
+        } else {
+            reject(
+                id,
+                anyhow!("the opted-in editor expects openingpicture as its first request"),
+            )?;
+            Ok(None)
+        };
+    };
+    let size = request
+        .picture_target
+        .map(RenderSize::from)
+        .unwrap_or(RenderSize::Native);
+    let target_generation = request.picture_target_generation.unwrap_or(0);
+    let (publish, updates) = mpsc::channel();
+    let cancellation = OpeningCancellation::default();
+    let worker_cancellation = cancellation.clone();
+    let thread = thread::Builder::new()
+        .name("n4-editor-opening".into())
+        .spawn(move || {
+            let result = EditorOpening::prepare(
+                &project,
+                policy,
+                frame,
+                size,
+                &worker_cancellation,
+                |picture| {
+                    publish
+                        .send(OpeningUpdate::Picture(picture))
+                        .map_err(|_| anyhow!("opening cancelled"))
+                },
+            );
+            let _ = publish.send(OpeningUpdate::Prepared(result));
+        })?;
+    let worker = OpeningWorker {
+        cancellation,
+        thread: Some(thread),
+    };
+    let send_picture = |picture: Option<Frame>| {
+        let mut fields = json!({"openingId":id,"frame":frame,"generation":generation,
+            "pictureTargetGeneration":target_generation,"bytes":0});
+        if let Some(picture) = picture {
+            fields["width"] = json!(picture.size[0]);
+            fields["height"] = json!(picture.size[1]);
+            fields["bytes"] = json!(picture.rgba.len());
+            include_render(&mut fields, Some(picture.render), &picture.diagnostics);
+            pixels
+                .send(picture.rgba)
+                .map_err(|_| anyhow!("opening picture pipe closed"))?;
+        } else {
+            fields["empty"] = json!(true);
+        }
+        reply(id, fields)
+    };
+    let mut sent_picture = false;
+    let mut inspect = Vec::new();
+    let mut failure = None;
+    loop {
+        match requests.recv_timeout(Duration::from_millis(5)) {
+            Ok(line) => {
+                let line = line?;
+                match serde_json::from_str::<Request>(&line) {
+                    Ok(Request {
+                        id,
+                        command: Command::Close,
+                        ..
+                    }) => {
+                        worker.cancellation.cancel();
+                        reply(id, json!({}))?;
+                        return Ok(None);
+                    }
+                    Ok(Request {
+                        id,
+                        command: Command::Inspect,
+                        ..
+                    }) if inspect.len() < 8 => inspect.push(id),
+                    Ok(Request { id, .. }) => reject(id, anyhow!("the editor is still opening"))?,
+                    Err(error) => reject(request_id(&line), error.into())?,
+                }
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(None),
+            Err(mpsc::RecvTimeoutError::Timeout) => (),
+        }
+        if failure.is_none() {
+            match updates.try_recv() {
+                Ok(OpeningUpdate::Picture(picture)) => {
+                    send_picture(picture)?;
+                    sent_picture = true;
+                }
+                Ok(OpeningUpdate::Prepared(result)) => {
+                    if !sent_picture {
+                        send_picture(None)?;
+                    }
+                    match result.and_then(|opening| opening.accept(saving)) {
+                        Ok(editor) => return Ok(Some((Session::Editable(editor), inspect))),
+                        Err(error) => failure = Some(error),
+                    }
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    if !sent_picture {
+                        send_picture(None)?;
+                    }
+                    failure = Some(anyhow!("opening worker stopped"));
+                }
+                Err(mpsc::TryRecvError::Empty) => (),
+            }
+        }
+        if !inspect.is_empty()
+            && let Some(error) = failure.take()
+        {
+            reject(
+                inspect.remove(0),
+                render_failure(error, "source_open_failed", "capture"),
+            )?;
+            for id in inspect {
+                reject(id, anyhow!("the editor failed to open"))?;
+            }
+            return Ok(None);
+        }
+    }
+}
+
+fn request_id(line: &str) -> u64 {
+    serde_json::from_str::<Value>(line)
+        .ok()
+        .and_then(|value| value["id"].as_u64())
+        .unwrap_or(0)
+}
+
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "usage: n4-host [--editor [--manual-save]] [--strict] <project> | n4-host --init <directory> | n4-host --timeline-names <paths...> | n4-host --home-preview [--strict]";
+    let usage = "usage: n4-host [--editor [--manual-save] [--opening-picture]] [--strict] <project> | n4-host --capabilities | n4-host --init <directory> | n4-host --timeline-names <paths...> | n4-host --home-preview [--strict]";
     let first = args.next().context(usage)?;
+    if first == "--capabilities" {
+        ensure!(args.next().is_none(), "{usage}");
+        return write_control(&json!({"openingPicture": true}));
+    }
     if first == "--timeline-names" {
         let names: Vec<_> = args
             .map(PathBuf::from)
@@ -1300,8 +1484,13 @@ fn main() -> Result<()> {
     } else {
         first
     };
-    if editable.is_some() && project == "--manual-save" {
-        editable = Some(Saving::Manual);
+    let mut opening_picture = false;
+    while editable.is_some() && (project == "--manual-save" || project == "--opening-picture") {
+        if project == "--manual-save" {
+            editable = Some(Saving::Manual);
+        } else {
+            opening_picture = true;
+        }
         project = args.next().context(usage)?;
     }
     let policy = if project == "--strict" {
@@ -1312,20 +1501,33 @@ fn main() -> Result<()> {
     };
     ensure!(args.next().is_none(), "{usage}");
     let (pixels, requests) = channels(binary)?;
-    let session = match Session::open(project.into(), editable, policy) {
-        Ok(session) => session,
-        Err(error) => {
-            if let Ok(line) = requests.recv() {
-                let id = serde_json::from_str::<Value>(&line?)
-                    .ok()
-                    .and_then(|value| value["id"].as_u64())
-                    .unwrap_or(0);
-                reject(id, render_failure(error, "source_open_failed", "capture"))?;
-            }
+    let (session, inspect) = if opening_picture {
+        let Some(opened) = opening_session(
+            project.into(),
+            editable.context(usage)?,
+            policy,
+            &requests,
+            &pixels,
+        )?
+        else {
             return Ok(());
+        };
+        opened
+    } else {
+        match Session::open(project.into(), editable, policy) {
+            Ok(session) => (session, vec![]),
+            Err(error) => {
+                if let Ok(line) = requests.recv() {
+                    reject(
+                        request_id(&line?),
+                        render_failure(error, "source_open_failed", "capture"),
+                    )?;
+                }
+                return Ok(());
+            }
         }
     };
-    Service {
+    let mut service = Service {
         export: None,
         export_outcome: json!({"state":"idle"}),
         export_policy: None,
@@ -1342,8 +1544,13 @@ fn main() -> Result<()> {
         thumbnail: None,
         awaiting: None,
         pixels,
+    };
+    for id in inspect {
+        let mut fields = json!({});
+        service.include_inspection(&mut fields);
+        reply(id, fields)?;
     }
-    .run(requests)
+    service.run(requests)
 }
 
 fn channels(mut binary: File) -> Result<(SyncSender<Arc<Vec<u8>>>, Receiver<io::Result<String>>)> {
