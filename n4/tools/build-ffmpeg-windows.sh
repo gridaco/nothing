@@ -25,14 +25,12 @@ cd "$name"
   --enable-parser=h264 --enable-encoder=pcm_s16le,pcm_f32le,rawvideo --enable-muxer=wav,pcm_f32le,rawvideo \
   --enable-indev=lavfi --enable-filter=aformat,anull,aresample,colorspace,format,null,scale,sine,trim
 make -j"${NUMBER_OF_PROCESSORS:-4}" > "$build/make.log" 2>&1 || { tail -100 "$build/make.log"; exit 1; }
-
-# Stage the native build inputs and executables used by the smoke test.
+# Let FFmpeg install the binaries under their versioned DLL names. Copy the
+# headers separately to avoid quoting issues in its MSYS2 header install rule.
+make install-progs install-libs > "$build/install.log" 2>&1 || { tail -100 "$build/install.log"; exit 1; }
 prefix="$build/install"
-mkdir -p "$prefix/bin" "$prefix/lib"
-cp ffmpeg.exe ffprobe.exe "$prefix/bin/"
-for library in libavcodec libavdevice libavfilter libavformat libavutil libswresample libswscale; do
+cp "$prefix/bin/"*.lib "$prefix/lib/"
+for library in libavcodec libavfilter libavformat libavutil; do
   mkdir -p "$prefix/include/$library"
   cp "$library/"*.h "$prefix/include/$library/"
-  cp "$library/"*.dll "$prefix/bin/"
-  cp "$library/"*.lib "$prefix/lib/"
 done
