@@ -8,9 +8,18 @@ import test, { type TestContext } from 'node:test';
 import { NativeSession, RenderRequestError, SceneRenderClient } from '../src/client/index.ts';
 import { spawnWorker } from '../src/client/worker.ts';
 
-test('packaged workers use their own media-tool path and source workers inherit the host environment', async t => {
+test('packaged workers pin media lookup and preserve the Linux desktop session', async t => {
+  const linuxSession = {
+    HOME: '/home/editor',
+    XDG_RUNTIME_DIR: '/run/user/1000',
+    PULSE_SERVER: 'unix:/run/user/1000/pulse/native',
+    SDL_AUDIODRIVER: 'dummy',
+    WAYLAND_DISPLAY: 'wayland-0',
+  };
   const runtime = await mkdtemp(join(tmpdir(), 'n4-runtime-'));
   t.after(() => rm(runtime, { recursive: true, force: true }));
+  const platform = t.mock.property(process, 'platform', 'darwin');
+  t.mock.property(process, 'env', { ...linuxSession, PATH: '/usr/bin', LD_LIBRARY_PATH: '/unrelated' });
   const executable = join(runtime, 'n4-host');
   const workerEnvironments: SpawnOptions['env'][] = [];
   const launcher = t.mock.method(childProcess, 'spawn',
@@ -26,9 +35,14 @@ test('packaged workers use their own media-tool path and source workers inherit 
   spawnWorker(executable, []);
   await writeFile(join(runtime, 'n4-runtime.json'), '{}');
   spawnWorker(executable, []);
+  platform.mock.restore();
+  t.mock.property(process, 'platform', 'linux');
+  spawnWorker(executable, []);
   spawnWorker('n4-host', []);
 
-  assert.deepEqual(workerEnvironments, [undefined, { PATH: runtime }, undefined]);
+  assert.deepEqual(workerEnvironments, [
+    undefined, { PATH: runtime }, { PATH: runtime, ...linuxSession }, undefined,
+  ]);
 });
 
 // A process fixture exercises the actual control/pixel pipes, including EOF during an image.

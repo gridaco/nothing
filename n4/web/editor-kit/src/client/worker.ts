@@ -6,9 +6,20 @@ import type { Readable } from 'node:stream';
 export function spawnWorker(executable: string, args: string[], signal?: AbortSignal) {
   const runtime = dirname(executable);
   // A packaged worker runs the media tools shipped alongside it.
-  const env = isAbsolute(executable) && existsSync(join(runtime, 'n4-runtime.json'))
-    ? { PATH: runtime }
-    : undefined;
+  const env: NodeJS.ProcessEnv | undefined =
+    isAbsolute(executable) && existsSync(join(runtime, 'n4-runtime.json'))
+      ? { PATH: runtime }
+      : undefined;
+  if (env && process.platform === 'linux') {
+    // SDL and the graphics drivers need the user's desktop session.
+    for (const name of [
+      'HOME', 'XDG_CONFIG_HOME', 'XDG_RUNTIME_DIR',
+      'PULSE_SERVER', 'SDL_AUDIODRIVER', 'DISPLAY', 'WAYLAND_DISPLAY', 'XAUTHORITY',
+    ]) {
+      const value = process.env[name];
+      if (value !== undefined) env[name] = value;
+    }
+  }
   return spawn(executable, args, { stdio: ['pipe', 'pipe', 'pipe', 'pipe'], signal, env });
 }
 
