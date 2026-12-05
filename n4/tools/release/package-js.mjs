@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import {
-  constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync,
+  constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync,
 } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -57,18 +57,24 @@ function stageSdk(directory, staging) {
   }
 
   const tsconfig = join(staging, 'tsconfig.json');
+  const compilerPath = file => file.split(sep).join('/');
+  // The temp directory and sources can be on different Windows drives.
+  const files = readdirSync(input, { recursive: true, withFileTypes: true })
+    .filter(entry => entry.isFile() && entry.name.endsWith('.ts'))
+    .map(entry => compilerPath(join(entry.parentPath, entry.name))).sort();
   writeFileSync(tsconfig, JSON.stringify({
-    extends: join(n4, 'tsconfig.json'),
+    extends: compilerPath(join(n4, 'tsconfig.json')),
     compilerOptions: {
-      rootDir: input,
-      outDir: dist,
+      rootDir: compilerPath(input),
+      outDir: compilerPath(dist),
       noEmit: false,
       newLine: 'lf',
       declaration: true,
       rewriteRelativeImportExtensions: true,
-      typeRoots: [join(n4, 'node_modules', '@types')],
+      typeRoots: [compilerPath(join(n4, 'node_modules', '@types'))],
     },
-    include: [join(input, '**', '*.ts')],
+    include: [],
+    files,
   }));
   execFileSync(process.execPath, [resolve(dirname(compiler), tsc.bin.tsc), '--project', tsconfig], { stdio: 'inherit' });
 
