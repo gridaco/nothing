@@ -2,7 +2,7 @@ import type { ChildProcess } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Readable, Writable } from 'node:stream';
 import type {
-  AffineRows, EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudTransform, HudView, MediaPicture, Picture,
+  AffineRows, AudioSkimRequest, EditorCommand, EditorReply, EditorResult, EditorTarget, ExportReport, ExportStatus, HudSample, HudTransform, HudView, MediaPicture, Picture,
   MetadataDocument, RenderDiagnostic, RenderPolicy, PictureTargetRequest, PlaybackSample, ReopenedDocument, RevisionChange, TransformPicture, ViewerBridge, ViewerDocument,
 } from './types.ts';
 import type { Placement } from '../timeline/index.ts';
@@ -100,6 +100,8 @@ function document(fields: Json): ViewerDocument {
   return { sessionId: fields.sessionId, revision: integer(fields.revision, 'revision'), size: [width, height],
     snapshot: snapshot as unknown as ViewerDocument['snapshot'], waveforms: waveforms as ViewerDocument['waveforms'],
     ...(fields.editable === true && { editable: true as const }),
+    ...(fields.supportsAudioSkim === true && { supportsAudioSkim: true as const }),
+    ...(fields.supportsAudioLevels === true && { supportsAudioLevels: true as const }),
     ...(fields.nativePictureOnly === true && { nativePictureOnly: true as const }) };
 }
 
@@ -664,6 +666,24 @@ export class NativeSession implements ViewerBridge {
     return picture(await this.request('seek', { frame, generation, ...(previewOnly && { previewOnly }), ...target }), generation, frame);
   }
   async clearSkim(generation: number) { await this.request('clearskim', { generation, revision: undefined }); }
+  async audition({ frame, sequence, revision }: AudioSkimRequest) {
+    if (!this.document.supportsAudioSkim) return;
+    const { fields, rgba } = await this.request('audition', { frame, sequence, revision });
+    if (rgba || fields.sequence !== sequence ||
+        !['scheduled', 'silent', 'unavailable', 'superseded'].some(status => status === fields.status))
+      throw new Error('Host returned a mismatched audio skim acknowledgement');
+  }
+  async audioLevels(): Promise<[number, number]> {
+    if (!this.document.supportsAudioLevels) return [0, 0];
+    const { fields: { peaks }, rgba } = await this.request('audiolevels', { revision: undefined });
+    if (rgba || !Array.isArray(peaks) || peaks.length !== 2)
+      throw new Error('Invalid N4 audio levels');
+    const [left, right] = peaks;
+    if (typeof left !== 'number' || !Number.isFinite(left) || left < 0 ||
+        typeof right !== 'number' || !Number.isFinite(right) || right < 0)
+      throw new Error('Invalid N4 audio levels');
+    return [left, right];
+  }
   async setPictureTarget(target: PictureTargetRequest) {
     // This control is scoped to the process and can race with an accepted revision transition.
     try {

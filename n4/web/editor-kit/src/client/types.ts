@@ -20,6 +20,10 @@ export interface ViewerDocument {
   size: [number, number];
   /** The renderer supports only native sampling for this document. */
   nativePictureOnly?: true;
+  /** The native host supports auditioning timeline audio at a project frame. */
+  supportsAudioSkim?: true;
+  /** The native host exposes live stereo master peaks. */
+  supportsAudioLevels?: true;
   snapshot: Inspection;
   /**
    * The loudness of each sound placement, by its address: peaks from 0 to 255,
@@ -671,6 +675,10 @@ export type ExportStatus =
   | { state: 'completed'; path: string; report: ExportReport }
   | { state: 'failed'; error: string; diagnostics?: RenderDiagnosticRange[] };
 
+export type AudioSkimRequest =
+  | { frame: number; sequence: number; revision: number }
+  | { frame: null; sequence: number; revision?: never };
+
 /** Operations available to a renderer for the project granted by its parent window. */
 export interface ViewerBridge {
   /** Disk inputs have settled. Only a successful reopen advances the revision. */
@@ -683,6 +691,10 @@ export interface ViewerBridge {
   seek(frame: number, generation: number, previewOnly?: boolean, target?: PictureTargetRequest): Promise<Picture>;
   /** End the hover in this transport generation while retaining the parked picture. */
   clearSkim?(generation: number): Promise<void>;
+  /** Replace or stop the current timeline audio cue, independently of picture requests. */
+  audition?(request: AudioSkimRequest): Promise<void>;
+  /** Read and clear the L/R sample peaks accumulated since the last read, as linear full-scale amplitudes. */
+  audioLevels?(): Promise<[number, number]>;
   /** Change sampling in place. A superseded update returns undefined. */
   setPictureTarget?(target: PictureTargetRequest): Promise<Picture | null | undefined>;
   /** Optionally sample a single occurrence at its project frame. */

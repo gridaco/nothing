@@ -8,6 +8,7 @@ import { bindViewer } from '@n4/host-kit/electron-main';
 import { AssistantWindow } from './assistant-window.ts';
 import { ExportWindow } from './export-window.ts';
 import { followAppearance, windowBackground } from './appearance.ts';
+import { watchEditorUI } from './dev-reload.ts';
 import { openHome, type ProjectIntent } from './home-window.ts';
 import { bindViewerMenu, installApplicationMenu } from './menu.ts';
 import { RecentProjects } from './recent-projects.ts';
@@ -33,6 +34,7 @@ void app.whenReady().then(async () => {
       await openProject(path, { ...launch, home, intent });
     });
   }
+  if (!app.isPackaged && args.includes('--watch-ui')) watchEditorUI(resolve(__dirname, '../../..'));
 }).catch(error => { console.error(error); app.exit(1); });
 
 async function openProject(project: string, {

@@ -89,7 +89,121 @@ Editable previews expose `preview.inspect` for read-only document state, a snaps
 
 ## Timeline gestures
 
-The timeline view captures the pointer and forwards its samples and release time to the [timeline controller](src/timeline/index.ts). The controller enters a clip on the second completed click on the same occurrence. The releases must be within 350 ms and less than four CSS pixels apart. Moving four CSS pixels from the press point or canceling the pointer clears the click sequence. Route clip entry through the controller so the browser's `dblclick` event cannot open a clip after a drag.
+### Ownership and layout
+
+`mountTimeline()` mounts the canvas plot, its interaction overlays, and a DOM
+track-label column. Use `timelineGutterWidth` to set the width of that column in
+CSS pixels. The automatic width is up to 31% of the mount, capped at 210 CSS
+pixels. A width of zero gives the plot the full width. The host owns the
+surrounding panels, transport buttons, and application styling. The kit owns
+gesture routing and feedback. The native editor validates edit destinations
+and owns revisions, writeback, and history.
+
+Set `timelineHeights` on `mountTimeline()` or `mountViewer()` to override the
+vertical layout. Each field accepts a finite height of at least 1 CSS pixel.
+Omitted fields use 26 for the ruler, 56 for video and audio track lanes, and 28
+for expanded layer and property rows.
+
+```ts
+await editor.mountTimeline({
+  timeline: timelineContainer,
+  timelineHeights: { ruler: 32, track: 48, row: 24 },
+});
+```
+
+Consumers mounting a timeline view with their own `TimelineController` can use
+`setHeights()`. `layout()` reports the resolved heights, the top of the track
+area, and each visible row's bounds. At ordinary zoom levels the ruler draws
+labeled ticks and lighter subticks. Labels move with their ticks and clip
+progressively at the 4 CSS pixel side insets. At 84 CSS pixels per frame and
+above, the ruler labels each frame and drops the subticks. Panning can show up
+to half a viewport beyond the end of the scope. An 8% black tint marks that
+tail. Edits keep the current time scale when they change the duration. Fit
+shows the whole scope.
+
+### Transport and markers
+
+While paused, the free skimmer follows the pointer continuously and samples the
+preview at whole frames. From 84 CSS pixels per frame it tints the sampled
+frame across the plot. Over the empty tail, the line holds at the end boundary
+and the preview shows the final frame. Leaving the plot restores the parked
+picture.
+
+The free skimmer and the playing playhead are solid red (`#ff0000`). The
+parked playhead uses the theme. A snap turns the skimmer amber (`#d99e00`).
+The playhead and its handle turn amber when scrubbing snaps or the skimmer
+snaps to them. Hosts can theme the free skimmer and parked playhead with
+`--n4-timeline-skimmer` and
+`--n4-timeline-playhead`.
+
+Skimming and scrubbing use a 16 CSS pixel snap radius at every zoom and display
+density. Both can snap to visible clip edges, point markers, and range
+boundaries. The skimmer can also snap to the parked playhead and prefers it
+when targets are equally close. Clicking the ruler, a clip body, or an empty
+lane uses the shown snap when there is one. A click seeks while paused and
+jumps while playing, with playback continuing from the destination.
+
+With timeline focus, Left and Right step one frame, or ten with Shift. The
+first step starts from the active skim, then the playhead takes over. Cmd+Left
+and Cmd+Right jump to the previous or next clip edge or marker in the current
+scope, including targets outside the viewport.
+
+On a bridge reporting `editor.document.supportsAudioSkim`, paused hover also
+auditions the accepted mix by default. Call `preview.setAudioSkimming(false)`
+to silence the current cue and disable audition. Pass `true` to enable it
+again.
+
+On an editable timeline, press M or choose **Add Marker** to place a point at
+the active skim and move the playhead there. With no skim, it uses the parked
+frame. The marker goes on the selected clip when the frame falls inside it
+and on the ruler otherwise. Click a marker to jump to its start. Drag an
+editable marker to move it, or drag its range end to resize it. Option/Alt-drag
+a point to extend it into a range. Double-click opens the marker's label and
+timing editor. For a projected marker, double-click opens its owning timeline.
+
+### Placement editing
+
+The default is `magneticEditing`. Pass `trackEditing` or an `EditingModel` to
+the `editing` option of `mountPreview()` or `mountViewer()`. Both built-in
+presets roll a cut when grabbed between two touching V1 shots. The preset also
+sets how the editor places media on V1 and removes selected shots.
+
+| Gesture | `magneticEditing` | `trackEditing` |
+| --- | --- | --- |
+| Drag a V1 edge | Ripple | Trim |
+| Option/Alt-drag a V1 edge | Trim | Ripple |
+| Drop media onto V1 | Insert | Overwrite |
+| Option/Alt-drop media onto V1 | Overwrite | Insert |
+| Delete or Backspace | Close the gap and remove attached clips | Leave a gap |
+| Shift or Option/Alt with Delete or Backspace | Leave a gap | Close the gap and keep attached clips |
+
+| Edit | What it does |
+| --- | --- |
+| Slide | Drag an overlay or audio clip to move it at the same duration. Drag onto an existing compatible lane to change tracks. When moving along its own lane, the clip can land on the nearest free lane of its kind. An occupied or incompatible explicit destination blocks the drop. |
+| Reorder | Drag a V1 shot to another slot in the primary lane. Authored gaps keep their place in the sequence. |
+| Trim | Move one edge. Overlays and audio use plain trims. A plain V1 trim can leave a gap. |
+| Ripple | Move a V1 edge and shift the following material by the corresponding time change. |
+| Roll | Move a shared cut between two touching V1 shots. One shot gets longer and the other shorter. |
+
+Slide and edge edits snap within 16 CSS pixels to eligible visible clip and
+marker boundaries, the parked playhead, and the original placement. A snap
+shows an amber guide. A held trim shows a yellow bracket (`#ffd400`) on its
+active edge. The playhead stays parked during the edit. A video move previews
+the clip alone at the parked frame or its nearest edge. A trim previews the
+edited edge. Release or cancellation restores the film preview.
+
+A changed release creates one undo step. Escape, pointer cancellation, or
+returning to the original placement or edge cancels the drag. A second gesture
+can start while the first reply is pending. It uses the first edit's accepted
+placement and keeps its own undo step. Await `unmountTimeline()` to settle
+released edits and cancel an unfinished drag.
+
+A clip opens on the second completed click on the same occurrence within
+350 ms and less than 4 CSS pixels. Moving 4 CSS pixels from the press point
+or canceling the pointer clears the click sequence. Route clip entry through
+the timeline controller to preserve that distinction.
+
+[Timeline tests](test/timeline.test.ts) · [Ruler tests](test/timeline-time.test.ts) · [Parent integration test](test/parent-consumer.mjs) · [Electron timeline replay](../../hosts/electron/test/electron-skim.cjs) · [Native edit contract](../../spec/editor-session.md#history-and-writeback)
 
 ## Canvas text input
 

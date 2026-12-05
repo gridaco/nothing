@@ -15,10 +15,11 @@ export interface PreviewEvents {
 
 const generations = new WeakMap<ViewerBridge, number>();
 const targetGenerations = new WeakMap<ViewerBridge, number>();
+const auditionSequences = new WeakMap<ViewerBridge, number>();
 
 /** Coalesces pointer samples and keeps the parked picture available during a skim. */
 export class PreviewController {
-  private present: (picture: Picture, tentative?: TransformPicture) => void;
+  private present: (picture: Picture, tentative?: TransformPicture, clipDrag?: boolean) => void;
   private wait: () => Promise<void>;
   private bridge: ViewerBridge;
   private revision: number;
@@ -33,18 +34,25 @@ export class PreviewController {
   private paneVisible = true;
   private requestedPicture = false;
   private skimFrame?: number;
+  private supportsAudioSkim: boolean;
+  private audioSkimming = true;
+  private audioSkim?: { frame: number; pending: boolean };
+  private sendingAudioSkim = false;
   private parkedFrame?: number;
   private parkedPicture?: Picture;
   private acceptedPicture?: Picture;
   private showingTentative = false;
+  private clipDrag = false;
   private playing = false;
+  private playbackDone?: PromiseWithResolvers<void>;
   private stopping?: Promise<void>;
   private disposed = false;
 
   constructor(bridge: ViewerBridge, doc: ViewerDocument, events: PreviewEvents,
-              present: (picture: Picture, tentative?: TransformPicture) => void, wait: () => Promise<void>) {
+              present: (picture: Picture, tentative?: TransformPicture, clipDrag?: boolean) => void, wait: () => Promise<void>) {
     this.bridge = bridge; this.events = events; this.present = present; this.wait = wait;
     this.revision = this.pictureRevision = doc.revision; this.duration = doc.snapshot.duration;
+    this.supportsAudioSkim = doc.supportsAudioSkim === true;
   }
 
   private advance() {
@@ -56,7 +64,7 @@ export class PreviewController {
   private draw(picture: Picture) {
     this.acceptedPicture = picture;
     this.showingTentative = false;
-    this.present(picture);
+    if (!this.clipDrag) this.present(picture);
     this.events.picture(picture.frame, this.playing, picture.revision);
   }
 
@@ -70,7 +78,10 @@ export class PreviewController {
   setPictureTarget(pictureTarget?: PictureTarget) {
     if (!this.bridge.setPictureTarget || this.disposed) return;
     this.paneVisible = pictureTarget !== undefined;
-    if (!pictureTarget) return;
+    if (!pictureTarget) {
+      void this.cancelAudioSkim();
+      return;
+    }
     const before = this.presentation?.pictureTarget;
     if (before?.kind === pictureTarget.kind && (pictureTarget.kind === 'native' ||
         before.kind === 'fit' && before.width === pictureTarget.width && before.height === pictureTarget.height)) {
@@ -110,12 +121,28 @@ export class PreviewController {
 
   /** The accepted picture shown in the film canvas, when there is no tentative pose over it. */
   get displayedPicture() {
-    return this.showingTentative ? undefined : this.acceptedPicture;
+    return this.showingTentative || this.clipDrag ? undefined : this.acceptedPicture;
+  }
+
+  get showingClipDrag() { return this.clipDrag; }
+
+  /** Show an isolated drag sample while keeping the accepted film picture ready to restore. */
+  showClipDrag(picture?: Picture) {
+    if (this.disposed) return;
+    if (picture) {
+      this.clipDrag = true;
+      this.showingTentative = false;
+      this.present(picture, undefined, true);
+    } else if (this.clipDrag) {
+      this.clipDrag = false;
+      if (this.acceptedPicture && this.matchesTarget(this.acceptedPicture)) this.present(this.acceptedPicture);
+      else if (this.parkedFrame !== undefined) this.queue(this.parkedFrame, false);
+    }
   }
 
   /** Temporary pixels leave the accepted picture, timeline and playback untouched. */
   drawTentative(picture: TransformPicture) {
-    if (this.disposed || this.playing || !this.matchesTarget(picture) || picture.revision !== this.revision ||
+    if (this.disposed || this.playing || this.clipDrag || !this.matchesTarget(picture) || picture.revision !== this.revision ||
         this.acceptedPicture?.frame !== picture.frame) return false;
     this.showingTentative = true;
     this.present(picture, picture);
@@ -149,8 +176,49 @@ export class PreviewController {
       return this.parkedPicture;
   }
 
+  setAudioSkimming(enabled: boolean) {
+    if (this.disposed) return;
+    this.audioSkimming = enabled;
+    if (!enabled) void this.cancelAudioSkim();
+  }
+
+  private async sendAudioSkim(frame: number | null) {
+    if (!this.bridge.audition) return;
+    const sequence = (auditionSequences.get(this.bridge) ?? 0) + 1;
+    auditionSequences.set(this.bridge, sequence);
+    const revision = this.revision;
+    try {
+      await this.bridge.audition(frame === null ? { frame, sequence } : { frame, sequence, revision });
+    } catch (error) {
+      if (!this.disposed && sequence === auditionSequences.get(this.bridge) && revision === this.revision &&
+          !(error instanceof Error && /stale (?:audio )?revision/.test(error.message))) this.events.error(error);
+    }
+  }
+
+  private async drainAudioSkim() {
+    if (this.sendingAudioSkim) return;
+    this.sendingAudioSkim = true;
+    try {
+      while (this.audioSkim?.pending) {
+        const cue = this.audioSkim;
+        cue.pending = false;
+        await this.sendAudioSkim(cue.frame);
+      }
+    } finally {
+      this.sendingAudioSkim = false;
+    }
+  }
+
+  private cancelAudioSkim() {
+    if (!this.audioSkim) return;
+    this.audioSkim = undefined;
+    // Stop immediately even if an earlier cue has yet to be acknowledged.
+    return this.sendAudioSkim(null);
+  }
+
   seek(frame: number, phase: 'scrub' | 'exact') {
     if (this.disposed) return;
+    void this.cancelAudioSkim();
     if (this.playing) this.stop();
     if (phase === 'exact' || this.skimFrame !== undefined) this.invalidateSeeks();
     this.parkedFrame = this.clampFrame(frame);
@@ -160,18 +228,30 @@ export class PreviewController {
   skim(frame: number) {
     if (this.disposed || this.playing) return;
     const target = this.clampFrame(frame);
-    if (target === this.parkedFrame) {
-      this.clearSkim();
-      return;
+    const canAudition = this.audioSkimming && this.supportsAudioSkim && this.paneVisible && this.bridge.audition !== undefined;
+    // With no parked raster to restore, a hover at the playhead can still
+    // request its picture. A committed seek here would cut off the audition.
+    const restoreParked = target === this.parkedFrame &&
+      (!canAudition || this.skimFrame === undefined || this.cachedParkedPicture() !== undefined);
+    if (restoreParked) this.clearPictureSkim();
+    if (canAudition && this.audioSkim?.frame !== target) {
+      this.audioSkim = { frame: target, pending: true };
+      void this.drainAudioSkim();
     }
-    if (target === this.skimFrame) return;
+    if (restoreParked || target === this.skimFrame) return;
     if (this.skimFrame === undefined) this.invalidateSeeks();
     this.skimFrame = target;
     this.queue(target, true);
   }
 
   clearSkim() {
-    if (this.disposed || this.skimFrame === undefined) return;
+    if (this.disposed) return;
+    void this.cancelAudioSkim();
+    this.clearPictureSkim();
+  }
+
+  private clearPictureSkim() {
+    if (this.skimFrame === undefined) return;
     this.invalidateSeeks();
     const epoch = this.epoch;
     void this.bridge.clearSkim?.(this.generation).catch(error => {
@@ -211,11 +291,23 @@ export class PreviewController {
   async play(frame: number, skimFrame = this.skimFrame) {
     if (this.playing || this.disposed || !this.paneVisible) return;
     const start = skimFrame ?? (frame >= this.duration - 1 ? 0 : frame);
+    const done = this.playbackDone = Promise.withResolvers<void>();
+    void this.runPlayback(start, true);
+    await done.promise;
+  }
+
+  jump(frame: number) {
+    if (this.playing) void this.runPlayback(this.clampFrame(frame), false);
+    else this.seek(frame, 'exact');
+  }
+
+  private async runPlayback(start: number, announce: boolean) {
+    void this.cancelAudioSkim();
     this.invalidateSeeks();
     const g = this.advance();
     this.parkedFrame = start;
     this.playing = true;
-    this.events.playback(true, start);
+    if (announce) this.events.playback(true, start);
     try {
       this.requestedPicture = true;
       await this.bridge.play(start, g, this.presentation);
@@ -241,16 +333,20 @@ export class PreviewController {
   }
 
   private stop() {
+    void this.cancelAudioSkim();
     this.invalidateSeeks();
     if (!this.playing) return;
-    this.playing = false; this.events.playback(false);
+    this.playing = false;
+    this.playbackDone?.resolve();
+    this.playbackDone = undefined;
+    this.events.playback(false);
     this.stopping = this.bridge.pause(this.advance()).catch(error => {
       if (!this.disposed) this.events.error(error);
     });
   }
 
   pause() {
-    if (this.skimFrame !== undefined) {
+    if (this.skimFrame !== undefined || this.audioSkim) {
       this.clearSkim();
       return;
     }
@@ -265,6 +361,7 @@ export class PreviewController {
     if (parked && (parked.revision !== doc.revision || parked.frame >= doc.snapshot.duration))
       throw new Error('Cannot install parked picture from another document');
     this.stop(); this.revision = this.pictureRevision = doc.revision; this.duration = doc.snapshot.duration;
+    this.supportsAudioSkim = doc.supportsAudioSkim === true;
     this.parkedFrame = parked?.frame;
     this.parkedPicture = parked && this.matchesTarget(parked) ? parked : undefined;
     this.acceptedPicture = undefined;
@@ -281,20 +378,26 @@ export class PreviewController {
 
   dispose() {
     this.disposed = true;
+    const cancellingAudio = this.cancelAudioSkim();
     this.stop();
     this.parkedPicture = undefined;
     this.acceptedPicture = undefined;
-    return this.stopping;
+    return cancellingAudio ? Promise.all([cancellingAudio, this.stopping]).then(() => {}) : this.stopping;
   }
 }
 
 export function mountPreview(canvas: HTMLCanvasElement, bridge: ViewerBridge, doc: ViewerDocument, events: PreviewEvents) {
   const context = canvas.getContext('2d', { alpha: true });
   if (!context) throw new Error('Preview canvas unavailable');
-  return new PreviewController(bridge, doc, events, (picture, tentative) => {
+  return new PreviewController(bridge, doc, events, (picture, tentative, clipDrag) => {
     if (canvas.width !== picture.width) canvas.width = picture.width;
     if (canvas.height !== picture.height) canvas.height = picture.height;
     context.putImageData(imageData(picture), 0, 0);
+    if (clipDrag) {
+      canvas.dataset.clipDragFrame = String(picture.frame);
+      return;
+    }
+    delete canvas.dataset.clipDragFrame;
     events.rendered?.(picture);
     if (picture.pictureTargetGeneration !== undefined)
       canvas.dataset.pictureTargetGeneration = String(picture.pictureTargetGeneration);

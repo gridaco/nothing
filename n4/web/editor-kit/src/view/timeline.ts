@@ -1,8 +1,8 @@
-import { bodyTop, headerHeight, rowHeight } from '../timeline/index.ts';
+import { headerHeight, rowHeight } from '../timeline/index.ts';
 import type { Placement, TimelineController, TimelineLayout } from '../timeline/index.ts';
 import type { TimelineChange } from '../client/types.ts';
 import { planThumbnails, thumbnailKey } from '../timeline/thumbnails.ts';
-import { timelineTicks } from '../timeline/time.ts';
+import { formatElapsedTime, rulerMarks } from '../timeline/time.ts';
 import { waveLevel } from '../timeline/wave.ts';
 import { mountMarkers, type MountMarkerDetails } from './timeline-markers.ts';
 import { createTimelineControls } from './timeline-controls.ts';
@@ -24,6 +24,8 @@ export interface TimelineMedia {
 export interface TimelineGhost { track: string; start: number; end: number; label?: string }
 
 const thumbnailCacheLimit = 64;
+const rulerLabelInset = 4;
+const rulerFontSize = 12;
 
 /**
  * The colours the canvas draws with. A host sets them as custom properties on
@@ -97,6 +99,7 @@ export function mountTimeline(
   let pending = thumbnails.wanted.values();
   let busy = false;
   let { refreshing = false, playing = false, seeking = false } = presentation ?? {};
+  root.toggleAttribute('data-playing', playing);
   const bitmaps = new ThumbnailCache<HTMLCanvasElement>(thumbnailCacheLimit);
   const band = mountMarquee(plot);
   const markers = mountMarkers(root, plot, controller, signal, onError, mountMarkerDetails);
@@ -171,7 +174,7 @@ export function mountTimeline(
     if (!active) return;
     const l = controller.layout();
     updateThumbnails(l);
-    const { width: w, height: h, gutter } = l;
+    const { width: w, height: h, gutter, bodyTop } = l;
     const plotWidth = w - gutter;
     const plotHeight = Math.max(1, h - headerHeight);
     const ratio = window.devicePixelRatio || 1;
@@ -182,21 +185,43 @@ export function mountTimeline(
     // Keep hit testing in mount coordinates. The bitmap holds only the plot.
     const scaleX = bw / plotWidth;
     const scaleY = bh / plotHeight;
+    const snapX = (x: number) => gutter + Math.round((x - gutter) * scaleX) / scaleX;
     g.setTransform(scaleX, 0, 0, scaleY, -gutter * scaleX, -headerHeight * scaleY);
     g.fillStyle = palette.background;
     g.fillRect(gutter, headerHeight, plotWidth, plotHeight);
     g.fillStyle = palette.ruler;
-    g.fillRect(gutter, headerHeight, plotWidth, bodyTop - headerHeight);
-    g.textBaseline = 'middle';
-    g.font = '12px system-ui, sans-serif';
-    for (const tick of timelineTicks(l.visible, l.scope[0], controller.fps, plotWidth)) {
-      const x = controller.frameToX(tick.frame);
-      g.fillStyle = palette.tick;
-      g.fillRect(x, bodyTop - 7, 1, 7);
-      text(tick.label, x + 4, bodyTop - 8, palette.tickText);
+    g.fillRect(gutter, headerHeight, plotWidth, l.heights.ruler);
+    const tail = Math.max(gutter, snapX(controller.frameToX(l.scope[1])));
+    if (tail < w) {
+      g.fillStyle = 'rgb(0 0 0 / 8%)';
+      g.fillRect(tail, headerHeight, w - tail, plotHeight);
     }
-    // Round shared tile edges in bitmap space so fractional positions cannot leave seams.
-    const snapX = (x: number) => gutter + Math.round((x - gutter) * scaleX) / scaleX;
+    g.textBaseline = 'middle';
+    g.font = `${rulerFontSize}px system-ui, sans-serif`;
+    // A full em per digit or separator bounds the ink of the longest time label.
+    const labelLength = formatElapsedTime(l.visible[1] - l.scope[0], controller.fps).length;
+    const leadingPixels = rulerFontSize * labelLength;
+    const { ticks, subticks } = rulerMarks(l.visible, l.scope[0], controller.fps, plotWidth, leadingPixels);
+    const tickHeight = Math.min(10, l.heights.ruler);
+    const subtickHeight = Math.min(5, l.heights.ruler);
+    g.fillStyle = palette.tick;
+    g.globalAlpha = 0.5;
+    for (const frame of subticks) {
+      g.fillRect(snapX(controller.frameToX(frame)), bodyTop - subtickHeight, 1, subtickHeight);
+    }
+    g.globalAlpha = 1;
+    for (const { frame } of ticks) {
+      g.fillRect(snapX(controller.frameToX(frame)), bodyTop - tickHeight, 1, tickHeight);
+    }
+    g.save();
+    g.beginPath();
+    g.rect(gutter + rulerLabelInset, headerHeight, Math.max(0, plotWidth - 2 * rulerLabelInset), l.heights.ruler);
+    g.clip();
+    const labelY = bodyTop - Math.min(8, l.heights.ruler / 2);
+    for (const { frame, label } of ticks) {
+      text(label, controller.frameToX(frame) + rulerLabelInset, labelY, palette.tickText);
+    }
+    g.restore();
     g.save();
     g.beginPath();
     g.rect(gutter, bodyTop, plotWidth, Math.max(0, h - bodyTop));
@@ -204,6 +229,7 @@ export function mountTimeline(
     for (const row of l.rows) {
       const y = row.top,
         mid = y + row.height / 2;
+      const clipInset = Math.min(3, (row.height - 1) / 2);
       const selected = row.selected || row.id === controller.selection?.id;
       g.fillStyle = palette.laneLine;
       g.fillRect(gutter, y + row.height - 1, plotWidth, 1);
@@ -214,8 +240,8 @@ export function mountTimeline(
       for (const clip of row.clips) {
         const { placement, x } = clip;
         const cw = Math.max(1, clip.right - x - 1);
-        const top = y + 3;
-        const height = row.height - 6;
+        const top = y + clipInset;
+        const height = row.height - 2 * clipInset;
         const isPicture = placement.track.startsWith('V');
         const isSelected = clip.selected || placement.path === controller.selection?.id;
         if (placement.enabled === false) g.globalAlpha = 0.42;
@@ -228,11 +254,11 @@ export function mountTimeline(
         g.fillRect(x, top, cw, height);
         if (isPicture) {
           // The name rides above the filmstrip.
-          const labelHeight = 18;
+          const labelHeight = Math.min(18, height);
           const posterHeight = height - labelHeight;
           const posterTop = top + labelHeight;
           const clipTiles = thumbnails.tiles.get(placement.path);
-          if (clipTiles) {
+          if (clipTiles && posterHeight > 0) {
             // A clip trimmed in the hand shows only the part of its filmstrip it keeps.
             g.save();
             g.beginPath();
@@ -243,6 +269,7 @@ export function mountTimeline(
               if (!tile) continue;
               // A sliding clip carries its filmstrip with it.
               const shift = clip.shift ?? 0;
+              // Align adjacent tile edges in bitmap space to avoid seams.
               const left = snapX(controller.frameToX(sample.start + shift));
               const divider = sample.end === placement.project[1] ? 1 : 0;
               const width = snapX(controller.frameToX(sample.end + shift) - divider) - left;
@@ -258,7 +285,7 @@ export function mountTimeline(
           text(placement.name, x + 6, top + labelHeight / 2, palette.clipText, cw - 12);
         } else {
           const peaks = media.waveforms?.[placement.path];
-          if (peaks?.length) {
+          if (peaks?.length && height > 18) {
             // The sound stays on its film frames under a trimmed edge and rides a sliding clip.
             const [first, end] = placement.project;
             const start = first + (clip.shift ?? 0);
@@ -281,17 +308,34 @@ export function mountTimeline(
               g.fillRect(column, floor - tall, 2, tall);
             }
           }
-          text(placement.name, x + 6, top + 11, palette.clipText, cw - 12);
+          text(placement.name, x + 6, top + Math.min(11, height / 2), palette.clipText, cw - 12);
         }
         g.restore();
         g.globalAlpha = 1;
         const radius = Math.min(4, cw / 2);
-        if (isSelected) {
+        if (clip.trimEdge) {
+          const inward = clip.trimEdge === 'start' ? 1 : -1;
+          const stroke = Math.min(4, cw, height);
+          const inset = stroke / 2;
+          const edge = clip.trimEdge === 'start' ? x + inset : x + cw - inset;
+          const upper = top + inset;
+          const lower = top + height - inset;
+          const arm = Math.min(14, cw - stroke);
+          const corner = Math.min(radius, arm, (lower - upper) / 2);
+          g.strokeStyle = '#ffd400';
+          g.lineWidth = stroke;
+          g.beginPath();
+          g.moveTo(edge + inward * arm, upper);
+          g.arcTo(edge, upper, edge, lower, corner);
+          g.arcTo(edge, lower, edge + inward * arm, lower, corner);
+          g.lineTo(edge + inward * arm, lower);
+          g.stroke();
+        } else if (isSelected) {
           // A selected clip is outlined all round, as an editor marks it.
           g.strokeStyle = palette.selection;
           g.lineWidth = 2;
           g.beginPath();
-          g.roundRect(x + 1, top + 1, Math.max(0, cw - 2), height - 2, radius);
+          g.roundRect(x + 1, top + 1, Math.max(0, cw - 2), Math.max(0, height - 2), radius);
           g.stroke();
         } else if (clip.lifted) {
           // The clip in the hand stands out from the ones making room.
@@ -324,8 +368,9 @@ export function mountTimeline(
       const row = l.rows.find(row => row.id === 'lane/' + ghost.track);
       // A track that has no clip yet has no row: video opens above the rows and sound below them.
       const below = l.rows.reduce((bottom, row) => Math.max(bottom, row.top + row.height), bodyTop);
-      const top = row ? row.top + 3 : ghost.track.startsWith('V') ? bodyTop + 1 : Math.min(below + 1, h - 15);
-      const height = row ? row.height - 6 : 14;
+      const inset = row ? Math.min(3, (row.height - 1) / 2) : 0;
+      const top = row ? row.top + inset : ghost.track.startsWith('V') ? bodyTop + 1 : Math.min(below + 1, h - 15);
+      const height = row ? row.height - 2 * inset : 14;
       const x = controller.frameToX(ghost.start);
       const width = Math.max(2, controller.frameToX(ghost.end) - x - 1);
       g.globalAlpha = 0.22;
@@ -351,21 +396,30 @@ export function mountTimeline(
     return { x: e.clientX - b.left, y: e.clientY - b.top };
   };
   let overEdge = false;
+  let skimPosition: number | null = null;
   function skim(e: PointerEvent) {
     if (e.pointerType === 'touch' || e.buttons !== 0 || drag) return;
     const { x, y } = point(e);
     overEdge = controller.hitTest(x, y)?.kind === 'edge';
     showCursor();
+    skimPosition = controller.frameAtExact(x);
     controller.skimAt(x);
+    // Pointer movement inside a frame still moves the line without requesting a picture.
+    controls.skim(controller.layout(), skimPosition);
   }
   function showCursor() {
-    const cursor = controller.trimming || controller.movingKey || (overEdge && !controller.moving) ? 'ew-resize'
+    const cursor = controller.blockedMove ? 'not-allowed'
+      : controller.trimming || controller.movingKey || (overEdge && !controller.moving) ? 'ew-resize'
       : controller.moving ? 'grabbing' : '';
     if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
   }
   plot.addEventListener('pointermove', skim, { signal });
-  plot.addEventListener('pointerleave', () => controller.clearSkim(), { signal });
-  window.addEventListener('blur', () => controller.clearSkim(), { signal });
+  function clearSkim() {
+    skimPosition = null;
+    controller.clearSkim();
+  }
+  plot.addEventListener('pointerleave', clearSkim, { signal });
+  window.addEventListener('blur', clearSkim, { signal });
   // The surface's own colours follow the scheme in CSS. The canvas draws with what it read, so it reads again.
   const restyle = () => {
     paletteStale = true;
@@ -382,18 +436,17 @@ export function mountTimeline(
     const { x, y } = point(e);
     canvas.focus({ preventScroll: true });
     // Option or Alt asks for the other edit on a shot's edge.
-    if (controller.pointerDown(x, y, e.altKey)) capture(canvas, e.pointerId, 0);
+    if (controller.pointerDown(x, y, e.altKey, playing)) capture(canvas, e.pointerId, 0);
   }, { signal });
   handle.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || drag) return;
     e.preventDefault();
     canvas.focus({ preventScroll: true });
     const { x } = point(e);
-    // Preserve where the pointer grabbed the handle. Aim inside the current
-    // frame so rounding at a fractional frame boundary cannot change it.
-    const center = controller.frameToX(controller.cursor + 0.5);
-    controller.beginScrub(center);
-    capture(handle, e.pointerId, center - x);
+    // Preserve the grab offset from the playhead line that snaps to targets.
+    const playheadX = controller.frameToX(controller.cursor);
+    controller.beginScrub(playheadX, playing);
+    capture(handle, e.pointerId, playheadX - x);
   }, { signal });
   root.addEventListener('pointermove', (e) => {
     if (!drag || e.pointerId !== drag.pointer) return;
@@ -417,7 +470,7 @@ export function mountTimeline(
   root.addEventListener('keydown', (e) => {
     if (markers.keyboard(e)) return;
     if (e.target instanceof HTMLButtonElement && (e.key === 'Enter' || e.key === ' ')) return;
-    if (controller.keyboard(e.key)) e.preventDefault();
+    if (controller.keyboard(e.key, e.shiftKey, e.metaKey)) e.preventDefault();
   }, { signal });
   root.addEventListener('wheel', (e) => {
     e.preventDefault();
@@ -429,7 +482,7 @@ export function mountTimeline(
       );
     else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))
       controller.pan((e.deltaX || e.deltaY) * unit);
-    else controller.scrollRows(e.deltaY * unit);
+    else controller.scrollRows(e.deltaY * (e.deltaMode === 1 ? controller.layout().heights.row : unit));
   }, { passive: false, signal });
 
   function update() {
@@ -446,12 +499,13 @@ export function mountTimeline(
       invalidate();
     }
     controls.cursor(next);
+    controls.skim(next, skimPosition);
     showCursor();
     const area = controller.marquee;
     if (area) {
       // The rectangle stays under the ruler and inside the plot.
       const b = root.getBoundingClientRect();
-      const left = b.left + next.gutter, top = b.top + bodyTop;
+      const left = b.left + next.gutter, top = b.top + next.bodyTop;
       band.show([b.left + area[0], b.top + area[1]], [b.left + area[2], b.top + area[3]],
         new DOMRect(left, top, b.right - left, b.bottom - top));
     } else band.hide();
@@ -505,6 +559,7 @@ export function mountTimeline(
     },
     setPlaying(value: boolean) {
       playing = value;
+      root.toggleAttribute('data-playing', value);
       if (!value) queueMicrotask(sample);
     },
     setSeeking(value: boolean) {

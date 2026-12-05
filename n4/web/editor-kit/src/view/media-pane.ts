@@ -38,6 +38,15 @@ function detail(item: MediaItem) {
   return parts.join(' · ');
 }
 
+function displayName(item: MediaItem) {
+  if (item.kind === 'composition') return item.name;
+  const filename = item.source.split('/').at(-1) ?? '';
+  const dot = filename.lastIndexOf('.');
+  const extension = dot > 0 ? filename.slice(dot) : '';
+  return extension && item.name.length > extension.length && item.name.toLowerCase().endsWith(extension.toLowerCase())
+    ? item.name.slice(0, -extension.length) : item.name;
+}
+
 function draw(canvas: HTMLCanvasElement, picture: MediaPicture) {
   const context = canvas.getContext('2d');
   if (!context) return;
@@ -264,6 +273,11 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
     row.dataset.kind = item.kind;
     row.dataset.source = item.source;
     row.title = item.source;
+    const label = displayName(item);
+    if (item.kind === 'composition' || /\.nothing$/i.test(item.source)) {
+      row.setAttribute('data-composite', '');
+      row.setAttribute('aria-label', `${label}, composition`);
+    }
     const frame = document.createElement('div');
     frame.className = 'n4-media-poster';
     const canvas = document.createElement('canvas');
@@ -280,7 +294,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
     }
     const name = document.createElement('span');
     name.className = 'n4-media-name';
-    name.textContent = item.name;
+    name.textContent = label;
     const facts = document.createElement('span');
     facts.className = 'n4-media-detail';
     facts.textContent = detail(item);
@@ -341,7 +355,7 @@ export function mountMediaPane(mount: HTMLElement, media: MediaSource, onError: 
       // The name goes with the pointer. Where it would land is drawn by what it is over.
       const chip = document.createElement('div');
       chip.className = 'n4-media-chip';
-      chip.textContent = drag.item.name;
+      chip.textContent = displayName(drag.item);
       document.body.append(chip);
       drag.chip = chip;
       root.dataset.dragging = drag.item.source;

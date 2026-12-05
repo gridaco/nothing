@@ -1,11 +1,12 @@
 // Browser entry for a parent mounting N4 editor surfaces in its own layout.
-import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, MediaDrop, MediaItem, MediaPicture, Picture, PlacementDestination, PointTool, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, ResizeMode, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
+import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, MediaDrop, MediaItem, MediaPicture, Picture, PointTool, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, ResizeMode, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
-import { TimelineController, magneticEditing, type EditingModel, type Hit, type Placement } from '../timeline/index.ts';
+import { TimelineController, type EditingModel, type Hit, type Placement, type TimelineHeights } from '../timeline/index.ts';
 export { connectViewer, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
 import { mountPreview, imageData, type PreviewEvents } from './preview.ts';
 import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
+import { carryFilmstrips, createPlacementEdits, type PlacementEdit } from './placement-edits.ts';
 import type { MountMarkerDetails } from './timeline-markers.ts';
 export type { MarkerDetails, MountMarkerDetails } from './timeline-markers.ts';
 import { mountEditorHud } from './editor-hud.ts';
@@ -78,10 +79,7 @@ export interface PreviewOptions {
   /** Opt in to timing the picture pull and submission for each shown tentative pose. */
   onTransformPreviewTiming?: (timing: TransformPreviewTiming) => void;
   onZoom?: (zoom: PreviewZoom) => void;
-  /**
-   * What dragging the edge of a shot does. `magneticEditing` ripples, as Final Cut
-   * Pro does. `trackEditing` moves the edge alone, as Premiere and Resolve do.
-   */
+  /** Shot edge, media drop and delete policy. Defaults to `magneticEditing`. */
   editing?: EditingModel;
   /** Receive one piece of editor feedback after its state is applied. Presentation belongs to the host. */
   onEditorFeedback?: (feedback: EditorFeedback) => void;
@@ -94,6 +92,8 @@ export interface TimelineOptions {
   timeline: HTMLElement;
   /** Fixed track-label column width in CSS pixels. */
   timelineGutterWidth?: number;
+  /** Layout overrides in CSS pixels. Each omitted height uses the kit default. */
+  timelineHeights?: TimelineHeights;
   mountMarkerDetails?: MountMarkerDetails;
 }
 
@@ -395,26 +395,11 @@ function mountDocument(
   let listsWaiting = 0;
   /** Values being dragged. One busy span covers each run. */
   let scrubs = 0;
-  // A drag keeps one install in flight and replaces the position waiting behind it.
-  // `path` follows the moving placement's address and `origin` is where it started.
-  const slide: { waiting?: PlacementDestination; busy: boolean; path?: string; origin?: string } = { busy: false };
-  function endSlide() {
-    slide.path = slide.origin = undefined;
+  const placementEdits = createPlacementEdits(runEditor, () => !!editor?.placementMove, active => {
+    // Native trim previews the edge while held. Restore the parked picture on release.
+    if (!active && editor && editor.frame !== timeline.cursor) deferredSeek ??= timeline.cursor;
     updateBusy();
-  }
-  function sendSlide(to: PlacementDestination) {
-    return runEditor(revision => ({op: 'updatePlacementMove', revision, ...to}), true).catch(options.onError);
-  }
-  function pumpSlide() {
-    if (slide.busy || slide.waiting === undefined) return;
-    const to = slide.waiting;
-    slide.waiting = undefined;
-    slide.busy = true;
-    void sendSlide(to).finally(() => {
-      slide.busy = false;
-      pumpSlide();
-    });
-  }
+  }, options.onError);
   /**
    * The outline follows the pointer while a handle is held. `base` is the
    * engine's accepted transform. `estimate` is the host's estimate for that
@@ -556,7 +541,7 @@ function mountDocument(
   });
   const timeline = new TimelineController(
     doc.snapshot,
-    intent => requestSeek(intent.frame, intent.phase),
+    intent => requestSeek(intent.frame, intent.phase, intent.phase === 'exact'),
     frame => {
       if (frame === null) preview.clearSkim();
       else preview.skim(frame);
@@ -580,28 +565,7 @@ function mountDocument(
       setMarker(marker, span, label) {
         return runEditor(revision => ({op: 'setMarker', revision, file: marker.file, markerId: marker.id, span, label}));
       },
-      beginPlacementMove(occurrence, edge, mode) {
-        slide.waiting = undefined;
-        slide.path = slide.origin = occurrence;
-        updateBusy();
-        void runEditor(revision => ({op: 'beginPlacementMove', revision, occurrence, ...(edge && {edge, mode})}))
-          .catch(options.onError);
-      },
-      updatePlacementMove(to) {
-        slide.waiting = to;
-        pumpSlide();
-      },
-      finishPlacementMove() {
-        const to = slide.waiting;
-        slide.waiting = undefined;
-        if (to !== undefined) void sendSlide(to);
-        return runEditor(revision => ({op: 'finishPlacementMove', revision})).catch(options.onError).finally(endSlide);
-      },
-      cancelPlacementMove() {
-        slide.waiting = undefined;
-        return runEditor(revision => ({op: 'cancelPlacementMove', revision}), true)
-          .catch(options.onError).finally(endSlide);
-      },
+      ...placementEdits.actions,
       moveKey(layer, property, frame, to) {
         // Settled once the timeline has the keys the move left, or the ones it had.
         return runEditor(revision => ({op: 'moveKey', revision, layer, property, frame, to}), true)
@@ -677,6 +641,49 @@ function mountDocument(
       if (!reload.busy && !editing && !disposed) options.onError(error);
     },
   });
+  let clipDragPreview: {
+    drag: PlacementEdit;
+    attempted?: { revision: number; offset: number };
+    shownOffset?: number;
+  } | undefined;
+  let clipDragRequestPending = false;
+  function syncClipDragPreview() {
+    const sample = timeline.movingPicture, drag = placementEdits.active;
+    if (disposed || !sample || !drag) {
+      clipDragPreview = undefined;
+      if (preview.showingClipDrag) {
+        preview.showClipDrag();
+        if (!disposed) refreshHud();
+      }
+      return;
+    }
+    if (clipDragPreview?.drag !== drag) clipDragPreview = { drag };
+    const held = clipDragPreview;
+    const { sessionId, revision } = doc;
+    // The timeline can publish the new occurrence just before the document installs it.
+    if (clipDragRequestPending || sample.path !== drag.path || held.shownOffset === sample.offset ||
+        (held.attempted?.revision === revision && held.attempted.offset === sample.offset)) return;
+    held.attempted = { revision, offset: sample.offset };
+    clipDragRequestPending = true;
+    void (async () => {
+      try {
+        const picture = await bridge.thumbnail(sample.frame, 0, sample.path);
+        const latest = timeline.movingPicture;
+        if (disposed || clipDragPreview !== held || doc.sessionId !== sessionId || !latest ||
+            picture?.revision !== revision || picture.frame !== sample.frame) return;
+        if (latest.offset !== sample.offset && latest.offset === held.shownOffset) return;
+        held.shownOffset = sample.offset;
+        preview.showClipDrag(picture);
+        refreshHud();
+      } catch {
+        // A newer filmstrip or revision can supersede this optional sample.
+      } finally {
+        clipDragRequestPending = false;
+        syncClipDragPreview();
+      }
+    })();
+  }
+  abort.signal.addEventListener('abort', timeline.subscribe(syncClipDragPreview), { once: true });
   const media = ({ waveforms, sessionId }: ViewerDocument) => ({
     waveforms,
     thumbnail: async (placement: Placement, frame: number) => {
@@ -689,9 +696,10 @@ function mountDocument(
       return imageData(picture);
     },
   });
-  timeline.editing = options.editing ?? magneticEditing;
-  function attachTimeline({ timeline: element, timelineGutterWidth, mountMarkerDetails }: TimelineOptions) {
+  if (options.editing) timeline.editing = options.editing;
+  function attachTimeline({ timeline: element, timelineGutterWidth, timelineHeights, mountMarkerDetails }: TimelineOptions) {
     if (attachment) throw new Error('Editor already has a mounted timeline');
+    timeline.setHeights(timelineHeights);
     timeline.setGutterWidth(timelineGutterWidth);
     const view = mountTimelineView(element, timeline, media(doc), options.onError, mountMarkerDetails,
       { playing, seeking, refreshing });
@@ -712,7 +720,7 @@ function mountDocument(
   let hudSubject: { state: EditorState; key: string | undefined; selected: boolean } | undefined;
   function refreshHud() {
     if (!hud) return;
-    if (!editor || editor.textEdit || playing || displayedFrame === undefined) {
+    if (!editor || editor.textEdit || playing || preview.showingClipDrag || displayedFrame === undefined) {
       hud.clear();
       return;
     }
@@ -755,7 +763,7 @@ function mountDocument(
     acceptViewportState?.(state, installed);
     acceptTextView(state, installed);
     if (!lead.grab) showCursor(state.textEdit ? 'text' : handleCursor(state.handle));
-    timeline.setEditorState(state, { keepPlayhead });
+    timeline.setEditorState(state, { keepPlayhead: keepPlayhead || playing });
     publishState();
     options.onEditorState?.(state);
     refreshHud();
@@ -1031,7 +1039,7 @@ function mountDocument(
 
   function updateBusy() {
     // One busy span covers a whole drag, so controls do not flicker on every step.
-    const busy = reload.busy || editing || slide.path !== undefined || lead.grab !== undefined || scrubs > 0;
+    const busy = reload.busy || editing || placementEdits.active !== undefined || lead.grab !== undefined || scrubs > 0;
     if (reload.busy) publishPropertyPreview(undefined);
     refreshing = busy;
     publishPointControls();
@@ -1048,7 +1056,7 @@ function mountDocument(
     options.onRefreshing?.(busy);
   }
 
-  function requestSeek(frame: number, phase: 'scrub' | 'exact') {
+  function requestSeek(frame: number, phase: 'scrub' | 'exact', keepPlaying = false) {
     if (disposed) return;
     if (editor?.textEdit) {
       deferredSeek = frame;
@@ -1057,6 +1065,7 @@ function mountDocument(
     }
     if (propertyPreview && propertyPreview.frame !== frame) publishPropertyPreview(undefined);
     if (reload.busy || editing || lead.grab) deferredSeek = frame;
+    else if (keepPlaying && playing) preview.jump(frame);
     else preview.seek(frame, phase);
   }
 
@@ -1068,40 +1077,22 @@ function mountDocument(
   }
 
   /** `own` is an edit this viewer asked for. Only a change from outside is pointed out. */
-  function installDocument(result: ReopenedDocument, state?: EditorState, own = false, finalValues?: TransformPropertyValues[]) {
+  function installDocument(result: ReopenedDocument, state?: EditorState, own = false, finalValues?: TransformPropertyValues[],
+                           drag?: PlacementEdit) {
     const { parked, change, ...accepted } = result;
     const transition = continuesSession(doc, accepted, change) ? change : undefined;
     let carried: OwnSlide | undefined;
     // A step of this viewer's own move: the clips already follow the pointer, so
     // carry their filmstrips to the new addresses and skip the change marks.
-    const from = state ? slide.path : undefined;
-    if (from === undefined) timeline.replace(accepted.snapshot, own ? undefined : transition);
+    if (!drag) timeline.replace(accepted.snapshot, own ? undefined : transition);
     else {
+      const from = drag.path;
       // A cancelled move returns to the address it started from.
-      const to = state!.placementMove?.occurrence ?? slide.origin!;
+      const to = state?.placementMove?.occurrence ?? drag.origin;
       const before = timeline.siblings(from);
       timeline.replace(accepted.snapshot, undefined, to);
-      const after = timeline.siblings(to);
-      // The moved placement changes its address. A ripple moves clips on every
-      // lane. The rest of each lane keeps its order, so they pair up in place.
-      // A trimmed start or a rolled cut changes an address and leaves every
-      // picture on its film frame, so those filmstrips are carried without a shift.
-      const gesture = state!.placementMove;
-      const still = gesture?.kind === 'roll' || (gesture?.kind === 'trim' && gesture.edge === 'start');
-      const pair = (old?: Placement, now?: Placement) => old && now && old.path !== now.path
-        ? [{ from: old.path, to: now.path, delta: still ? 0 : now.project[0] - old.project[0] }] : [];
-      const lane = (scope: Placement[], track: string, held: string) =>
-        scope.filter(placement => placement.track === track && placement.path !== held);
-      const tracks = [...new Set(before.map(placement => placement.track))];
-      carried = { moved: [
-        ...pair(before.find(placement => placement.path === from), after.find(placement => placement.path === to)),
-        // A lane that gained or lost a clip has no clip in its place to carry to.
-        ...tracks.flatMap(track => {
-          const was = lane(before, track, from), now = lane(after, track, to);
-          return was.length === now.length ? was.flatMap((old, index) => pair(old, now[index])) : [];
-        }),
-      ] };
-      slide.path = to;
+      carried = carryFilmstrips(before, timeline.siblings(to), from, to, state?.placementMove);
+      drag.path = to;
     }
     if (doc.sessionId !== accepted.sessionId || doc.size[0] !== accepted.size[0] || doc.size[1] !== accepted.size[1]) {
       displayedRevision = undefined;
@@ -1115,6 +1106,7 @@ function mountDocument(
     attachment?.view.setMedia(media(doc), transition?.timeline, carried, own);
     if (!state && deferredSeek === undefined && timeline.cursor !== parked.frame) deferredSeek = timeline.cursor;
     preview.replace(doc, parked);
+    syncClipDragPreview();
     // A reload can follow files that came or went.
     if (!own) mediaChanged();
     options.onRefresh?.(doc, change);
@@ -1164,7 +1156,8 @@ function mountDocument(
               editor.transform && editor.viewportGesture?.pointer === request.pointer) {
             hud?.commitTransform(editor.transform.gesture, parked.revision, parked.frame);
           }
-          installDocument(reply.transition, state, request.op !== 'reload', finalValues);
+          const drag = request.op === 'updatePlacementMove' || request.op === 'cancelPlacementMove' ? placementEdits.active : undefined;
+          installDocument(reply.transition, state, request.op !== 'reload', finalValues, drag);
         } else if (reply.metadata) {
           const { change, ...accepted } = reply.metadata;
           doc = accepted;
@@ -1763,7 +1756,7 @@ function mountDocument(
     // The preview owns layer nudges while focused. Timeline arrows still move its playhead.
     pane.addEventListener('keydown', event => {
       if (event.target !== pane || event.defaultPrevented || event.metaKey || event.ctrlKey ||
-          !editor || editor.textEdit || playing || gesture || reload.busy || slide.path !== undefined ||
+          !editor || editor.textEdit || playing || gesture || reload.busy || placementEdits.active !== undefined ||
           scrubs || displayedFrame === undefined || displayedRevision !== doc.revision) return;
       const { selections, scope, sessionId } = editor;
       if (!selections.length || selections.some(target => target.kind !== 'layer')) return;
@@ -1852,7 +1845,7 @@ function mountDocument(
       const { layer, property, frame } = key;
       return runEditor(revision => ({op: 'removeKey', revision, layer, property, frame}), true);
     }
-    if (!removable() || reload.busy || editing || slide.path !== undefined || lead.grab) return Promise.resolve();
+    if (!removable() || reload.busy || editing || placementEdits.active !== undefined || lead.grab) return Promise.resolve();
     const choice = alternate ? timeline.editing.removeAlternate : timeline.editing.remove;
     return runEditor(revision => {
       const targets = editor?.selections.filter(target => target.kind !== 'track') ?? [];
@@ -1886,7 +1879,7 @@ function mountDocument(
     }
     /** What letting `item` go here asks for, and where to draw it until the engine answers. */
     function aim(item: MediaItem, pointer: Pointer, alternate: boolean) {
-      if (reload.busy || editing || slide.path !== undefined || lead.grab) return;
+      if (reload.busy || editing || placementEdits.active !== undefined || lead.grab) return;
       const model = timeline.editing;
       if (attachment && inside(attachment.element, pointer)) {
         const { x, y } = attachment.view.point(pointer);
@@ -2201,8 +2194,9 @@ function mountDocument(
   function dispose() {
     if (disposal) return disposal;
     disposed = true;
+    syncClipDragPreview();
     const owner = editor;
-    const moving = slide.path !== undefined;
+    const moving = placementEdits.active !== undefined;
     const scrubbing = scrubs > 0;
     const pointer = disposePointer?.();
     clearTextPointer?.();
@@ -2238,6 +2232,8 @@ function mountDocument(
   seek(options.frame ?? 0);
   const previewView = {
     reopen: () => reload.refresh(),
+    /** Enable or disable audio during paused timeline hover. */
+    setAudioSkimming: (enabled: boolean) => preview.setAudioSkimming(enabled),
     /** Zoom of the preview. A level of one shows the picture at true size. */
     zoom: {
       get level() { return viewport.zoom; },

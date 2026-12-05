@@ -1,10 +1,12 @@
 // Run explicitly on a machine with the native engine, Metal and FFmpeg installed.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { NativeSession } from '@n4/host-kit/client';
@@ -26,6 +28,45 @@ async function waitForPicture(session, generation) {
     await delay(5);
   } while (Date.now() < deadline);
   throw Error('Native playback did not deliver a picture');
+}
+
+async function withAudioHost(project, driver, check) {
+  const host = spawn(bin, ['--editor', project], {
+    stdio: ['pipe', 'pipe', 'inherit', 'pipe'],
+    env: {...process.env, SDL_AUDIODRIVER: driver},
+    timeout: 30_000,
+  });
+  const closed = once(host, 'close');
+  const stdout = createInterface({input: host.stdout});
+  const lines = stdout[Symbol.asyncIterator]();
+  host.stdio[3].resume();
+  let nextId = 0;
+  const exchange = async (...requests) => {
+    const commands = requests.map(request => ({...request, id: ++nextId}));
+    const pending = new Set(commands.map(command => command.id));
+    const replies = new Map();
+    host.stdin.write(commands.map(command => JSON.stringify(command)).join('\n') + '\n');
+    while (pending.size) {
+      const line = await lines.next();
+      assert.equal(line.done, false, 'Sidecar closed with unanswered commands');
+      const message = JSON.parse(line.value);
+      if (message.event) continue;
+      assert.ok(pending.delete(message.id), JSON.stringify(message));
+      replies.set(message.id, message);
+    }
+    return commands.map(command => replies.get(command.id));
+  };
+  try {
+    const [inspection] = await exchange({op: 'inspect'});
+    assert.equal(inspection.supportsAudioSkim, true);
+    assert.equal(inspection.supportsAudioLevels, true);
+    await check(exchange, inspection.revision);
+    assert.equal((await exchange({op: 'close'}))[0].ok, true);
+  } finally {
+    stdout.close();
+    if (host.exitCode === null) host.kill();
+    await closed;
+  }
 }
 
 async function compare(project, frame) {
@@ -420,7 +461,91 @@ try {
     '<shape><rect anchor-u="0" anchor-v="0" offset-x="24" offset-y="24" width="96" height="72"/>' +
     '<fill><paint><solid color="#426ab8ff"/></paint></fill></shape></scene>');
   execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i',
-    'sine=frequency=440:sample_rate=48000:duration=4', '-ac', '2', join(temp, 'bed.wav')]);
+    'sine=frequency=440:sample_rate=48000:duration=4',
+    '-af', 'pan=stereo|c0=c0|c1=0.5*c0', join(temp, 'bed.wav')]);
+  await withAudioHost(temp, 'dummy', async (exchange, revision) => {
+    const cue = (frame, sequence, rev = revision) => ({op: 'audition', frame, sequence, revision: rev});
+    const check = ({ok, bytes, status, sequence}, expectedStatus, expectedSequence) => {
+      assert.deepEqual({ok, bytes, status, sequence},
+        {ok: true, bytes: 0, status: expectedStatus, sequence: expectedSequence});
+    };
+    const levels = async () => {
+      const [reading] = await exchange({op: 'audiolevels', revision: revision + 1});
+      assert.equal(reading.ok, true);
+      assert.equal(reading.bytes, 0);
+      return reading.peaks;
+    };
+    const waitUntil = async (read, predicate, message) => {
+      const deadline = Date.now() + 5000;
+      do {
+        const value = await read();
+        if (predicate(value)) return value;
+        await delay(5);
+      } while (Date.now() < deadline);
+      throw Error(message);
+    };
+    const checkStereo = async () => {
+      const [left, right] = await waitUntil(levels, ([left]) => left > 0.1,
+        'Native master meter did not receive the test tone');
+      assert.ok(Math.abs(left / 2 - right) < 0.001, JSON.stringify([left, right]));
+    };
+    assert.deepEqual(await levels(), [0, 0]);
+    const [parked] = await exchange({op: 'seek', frame: 5, generation: 8});
+    assert.equal(parked.frame, 5);
+    const [skimmed, audition] = await exchange(
+      {op: 'seek', frame: 42, generation: 9, previewOnly: true},
+      cue(41, 1),
+    );
+    assert.equal(skimmed.frame, 42);
+    assert.equal(skimmed.generation, 9);
+    check(audition, 'scheduled', 1);
+    // The 80 ms cue can finish before the meter reads it.
+    await delay(200);
+    await checkStereo();
+    assert.deepEqual(await levels(), [0, 0]);
+    const [oldStop, stop, staleCue] = await exchange(cue(null, 0), cue(null, 2, revision + 1), cue(40, 1));
+    check(oldStop, 'superseded', 0);
+    check(stop, 'silent', 2);
+    check(staleCue, 'superseded', 1);
+    const [badRevision, badFrame, state] = await exchange(
+      cue(30, 3, revision + 1), cue(100, 3), {op: 'editor', command: {op: 'getState'}},
+    );
+    assert.match(badRevision.error, /stale revision/);
+    assert.match(badFrame.error, /outside project/);
+    assert.equal(state.result.frame, 5);
+    const [beforePlay, play, duringPlay, pause, afterPause] = await exchange(
+      cue(12, 3), {op: 'play', frame: 42, generation: 10}, cue(44, 4),
+      {op: 'pause', generation: 11}, cue(5, 5),
+    );
+    check(beforePlay, 'scheduled', 3);
+    assert.equal(play.playing, true);
+    check(duringPlay, 'silent', 4);
+    assert.equal(pause.playing, false);
+    check(afterPause, 'scheduled', 5);
+    const generation = 12;
+    const [{playing}] = await exchange({op: 'play', frame: 5, generation});
+    assert.equal(playing, true);
+    const picture = await waitUntil(async () => (await exchange({op: 'next', generation}))[0],
+      ({bytes}) => bytes > 0, 'Native playback did not produce its opening picture');
+    assert.deepEqual(await levels(), [0, 0]);
+    assert.equal((await exchange({op: 'presented', frame: picture.frame, generation}))[0].ok, true);
+    await checkStereo();
+    await exchange({op: 'pause', generation: generation + 1});
+    assert.deepEqual(await levels(), [0, 0]);
+  });
+  await withAudioHost(temp, 'n4-test-unavailable', async (exchange, revision) => {
+    const [audition, picture] = await exchange(
+      {op: 'audition', frame: 12, sequence: 1, revision},
+      {op: 'seek', frame: 12, generation: 1, previewOnly: true},
+    );
+    assert.equal(audition.status, 'unavailable');
+    assert.equal(audition.bytes, 0);
+    assert.equal(picture.frame, 12);
+    assert.ok(picture.bytes > 0);
+    const [levels] = await exchange({op: 'audiolevels'});
+    assert.deepEqual(levels.peaks, [0, 0]);
+  });
+  console.log('Checked native audio audition, stereo master levels and unavailable output');
   await compare(temp, 42);
   await checkEditableReport(temp);
   await checkReplacedFootage();

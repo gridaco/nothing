@@ -1,5 +1,6 @@
 .n4-timeline-surface {
   --n4-timeline-accent: #aad2f5;
+  --n4-timeline-snap-color: #d99e00;
   position: relative;
   width: 100%;
   height: 100%;
@@ -64,7 +65,7 @@
   inset: var(--n4-timeline-header, 28px) auto 0 0;
   width: var(--n4-timeline-gutter, 0px);
   display: grid;
-  grid-template-rows: var(--n4-timeline-ruler, 26px) minmax(0, 1fr);
+  grid-template-rows: var(--n4-timeline-ruler-height, 26px) minmax(0, 1fr);
   background: var(--n4-timeline-panel, #222225);
   box-shadow: inset -1px 0 var(--n4-timeline-line, #303036);
 }
@@ -110,7 +111,7 @@
 
 .n4-timeline-track-controls {
   position: absolute;
-  inset: var(--n4-timeline-ruler, 26px) 0 0;
+  inset: var(--n4-timeline-ruler-height, 26px) 0 0;
   overflow: clip;
   pointer-events: none;
 }
@@ -122,6 +123,7 @@
   place-items: center;
   width: 24px;
   height: 24px;
+  overflow: clip;
   padding: 0;
   border: 0;
   border-radius: 5px;
@@ -204,11 +206,19 @@
 }
 
 .n4-timeline-playhead-wrap {
+  --n4-timeline-playhead-color: var(--n4-timeline-playhead, var(--n4-timeline-accent));
   position: absolute;
   inset: 0 auto 0 0;
   width: 1.5px;
   pointer-events: none;
-  background: var(--n4-timeline-playhead, var(--n4-timeline-accent));
+  background: var(--n4-timeline-playhead-color);
+}
+
+.n4-timeline-skim-frame {
+  position: absolute;
+  inset-block: 0;
+  background: rgb(127 127 127 / 14%);
+  pointer-events: none;
 }
 
 .n4-timeline-skimmer {
@@ -216,8 +226,28 @@
   inset: 0 auto 0 0;
   width: 1px;
   pointer-events: none;
-  background: var(--n4-timeline-skimmer, var(--n4-timeline-accent));
-  opacity: 0.65;
+  background: var(--n4-timeline-skimmer, #ff0000);
+}
+
+.n4-timeline-skimmer[data-snapped] {
+  background: var(--n4-timeline-snap-color);
+  opacity: 1;
+}
+
+.n4-timeline-edit-snap {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1px;
+  background: var(--n4-timeline-snap-color);
+  pointer-events: none;
+}
+
+.n4-timeline-playhead-wrap[data-snapped] {
+  --n4-timeline-playhead-color: var(--n4-timeline-snap-color);
+}
+
+.n4-timeline-surface[data-playing] .n4-timeline-playhead-wrap:not([data-snapped]) {
+  --n4-timeline-playhead-color: #ff0000;
 }
 
 .n4-timeline-playhead {
@@ -238,7 +268,7 @@
   position: absolute;
   inset: 0 3px auto;
   height: 7px;
-  background: var(--n4-timeline-playhead, var(--n4-timeline-accent));
+  background: var(--n4-timeline-playhead-color);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 

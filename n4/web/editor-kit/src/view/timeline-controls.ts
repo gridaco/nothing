@@ -1,5 +1,5 @@
-import { bodyTop, headerHeight, rulerHeight } from '../timeline/index.ts';
-import { formatElapsedTime } from '../timeline/time.ts';
+import { headerHeight } from '../timeline/index.ts';
+import { formatElapsedTime, rulerFrameSpacing } from '../timeline/time.ts';
 import type { Clip, FrameRange, Row, TimelineAction, TimelineController, TimelineLayout } from '../timeline/index.ts';
 import type { TimelineChange } from '../client/types.ts';
 
@@ -53,6 +53,8 @@ export function createTimelineControls(controller: TimelineController, signal: A
   const plot = element('div', 'plot');
   const canvas = element('canvas', 'canvas', 'timeline');
   const playhead = element('div', 'playhead-wrap');
+  const skimFrame = element('div', 'skim-frame', 'skim-frame');
+  const editSnap = element('div', 'edit-snap', 'edit-snap');
   const skimmer = element('div', 'skimmer', 'skimmer');
   const handle = element('div', 'playhead', 'playhead');
   const rows = new Map<string, HTMLButtonElement>();
@@ -95,16 +97,21 @@ export function createTimelineControls(controller: TimelineController, signal: A
     'Drag the ruler to scrub. Double-click a clip to open it. Left and right arrows step a frame.',
   );
   playhead.setAttribute('aria-hidden', 'true');
+  skimFrame.hidden = true;
+  skimFrame.setAttribute('aria-hidden', 'true');
+  editSnap.hidden = true;
+  editSnap.setAttribute('aria-hidden', 'true');
   skimmer.hidden = true;
   skimmer.setAttribute('aria-hidden', 'true');
   playhead.append(handle);
-  plot.append(canvas, skimmer, playhead);
+  plot.append(canvas, skimFrame, editSnap, skimmer, playhead);
   sidebar.append(time, labels, trackControls);
   header.append(up, breadcrumb, actions);
   root.append(header, sidebar, plot);
 
   function positionCue(cue: HTMLElement, view: TimelineLayout) {
     cue.replaceChildren();
+    const { bodyTop } = view;
     function add(ranges: FrameRange[], top: number, bottom: number, clip?: Clip) {
       if (bottom <= top) return;
       for (const range of ranges) {
@@ -118,7 +125,7 @@ export function createTimelineControls(controller: TimelineController, signal: A
         cue.append(ring);
       }
     }
-    add(view.rulerChanges, bodyTop - 6, bodyTop);
+    add(view.rulerChanges, Math.max(headerHeight, bodyTop - 6), bodyTop);
     for (const row of view.rows) {
       for (const clip of row.clips) {
         add(clip.changedRanges, Math.max(bodyTop, row.top + 3), row.top + row.height - 3, clip);
@@ -142,10 +149,11 @@ export function createTimelineControls(controller: TimelineController, signal: A
   }
 
   function layout(view: TimelineLayout) {
+    const { bodyTop } = view;
     if (changeCue) positionCue(changeCue, view);
     root.style.setProperty('--n4-timeline-gutter', view.gutter + 'px');
     root.style.setProperty('--n4-timeline-header', headerHeight + 'px');
-    root.style.setProperty('--n4-timeline-ruler', rulerHeight + 'px');
+    root.style.setProperty('--n4-timeline-ruler-height', view.heights.ruler + 'px');
     up.hidden = !view.scopePath;
     breadcrumb.textContent = view.breadcrumb;
     breadcrumb.title = view.breadcrumb;
@@ -171,7 +179,9 @@ export function createTimelineControls(controller: TimelineController, signal: A
       }
       const { enabled, track } = lane.track;
       toggle.dataset.track = track;
-      toggle.style.top = lane.top - bodyTop + (lane.height - 24) / 2 + 'px';
+      const toggleHeight = Math.min(lane.height, 24);
+      toggle.style.height = toggleHeight + 'px';
+      toggle.style.top = lane.top - bodyTop + (lane.height - toggleHeight) / 2 + 'px';
       // A picture track is shown or hidden, a sound track heard or muted.
       const picture = track.startsWith('V');
       const state = picture ? (enabled ? 'shown' : 'hidden') : (enabled ? 'heard' : 'muted');
@@ -246,17 +256,42 @@ export function createTimelineControls(controller: TimelineController, signal: A
     time.value = elapsed;
     const [first, last] = view.visible;
     playhead.hidden = frame < first || frame >= last;
+    playhead.toggleAttribute('data-snapped', !playhead.hidden && (controller.skimSnappedToPlayhead || controller.scrubSnapped));
     playhead.style.transform = `translateX(${controller.frameToX(frame) - view.gutter}px)`;
     canvas.setAttribute('aria-valuemin', '0');
     canvas.setAttribute('aria-valuemax', String(controller.duration - 1));
     canvas.setAttribute('aria-valuenow', String(frame));
     canvas.setAttribute('aria-valuetext', elapsed);
-    const hover = controller.skimFrame;
-    skimmer.hidden = hover === null || hover < first || hover >= last;
-    if (hover !== null) {
-      skimmer.style.transform = `translateX(${controller.frameToX(hover) - view.gutter}px)`;
+    const snap = controller.placementSnapFrame;
+    editSnap.hidden = snap === undefined || snap < first || snap > last;
+    if (!editSnap.hidden && snap !== undefined) {
+      const right = Math.max(0, view.width - view.gutter - 1);
+      const x = Math.min(controller.frameToX(snap) - view.gutter, right);
+      editSnap.style.transform = `translateX(${x}px)`;
     }
   }
 
-  return { root, plot, canvas, handle, layout, selection, cursor, flashChanges };
+  function skim(view: TimelineLayout, position: number | null) {
+    const [first, last] = view.visible;
+    const frame = controller.skimFrame;
+    const boundary = controller.skimBoundary;
+    const hover = frame === null ? null : Math.min(boundary ?? position ?? frame, view.scope[1]);
+    skimmer.hidden = hover === null || hover < first || hover > last;
+    skimmer.toggleAttribute('data-snapped', boundary !== null);
+    if (hover !== null) {
+      const x = controller.frameToX(hover) - view.gutter;
+      const right = Math.max(0, view.width - view.gutter - 1);
+      skimmer.style.transform = `translateX(${Math.min(x, right)}px)`;
+    }
+    const showFrame = !skimmer.hidden && frame !== null && view.pixelsPerFrame >= rulerFrameSpacing;
+    skimFrame.hidden = !showFrame;
+    if (showFrame) {
+      const left = controller.frameToX(Math.max(first, frame)) - view.gutter;
+      const right = controller.frameToX(Math.min(last, frame + 1)) - view.gutter;
+      skimFrame.style.left = left + 'px';
+      skimFrame.style.width = Math.max(0, right - left) + 'px';
+    }
+  }
+
+  return { root, plot, canvas, handle, layout, selection, cursor, skim, flashChanges };
 }

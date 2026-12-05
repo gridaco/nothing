@@ -2,7 +2,7 @@ import type { EditorState, MediaItem, MediaPicture, ViewerDocument } from '@n4/h
 import { Editor, connectViewer, type ViewerWire } from '@n4/host-kit/viewer';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
-import { magneticEditing, rulerHeight, trackEditing } from '@n4/host-kit/timeline';
+import { rulerHeight, trackEditing } from '@n4/host-kit/timeline';
 import { ArrowUp, BookmarkPlus, createIcons, MessageSquare, Share, TriangleAlert } from 'lucide';
 import { toast } from 'sonner';
 import { createElement } from 'react';
@@ -12,6 +12,7 @@ import type { ViewerMenuAction, ViewerMenuState } from '../main/menu.ts';
 import { createCommentCapture } from './editor-comment-capture.ts';
 import { mountEditorComments } from './editor-comments.ts';
 import { mountMarkerDetails } from './marker-details.tsx';
+import { mountMasterMeter } from './master-meter.ts';
 import { mountMissingFonts } from './missing-fonts.ts';
 import { mountPanelDivider } from './panel-divider.ts';
 import { mountPreviewZoom, type ZoomState } from './preview-zoom.tsx';
@@ -159,6 +160,9 @@ async function mount() {
   }
   const session = await Editor.open(bridge);
   showDocument(session.document);
+  const disposeMasterMeter = session.document.supportsAudioLevels && bridge.audioLevels
+    ? mountMasterMeter(timelinePanel.querySelector<HTMLElement>('[data-role=master-meter]')!, bridge.audioLevels)
+    : undefined;
   // Reserve the side panels before the first preview measures its pane.
   propertiesRoot.hidden = propertiesDivider.hidden = false;
   mediaRoot.hidden = mediaDivider.hidden = !session.document.editable;
@@ -171,6 +175,7 @@ async function mount() {
     play.title = active ? 'Pause (Space)' : 'Play (Space)';
   });
   const closeSession = () => {
+    disposeMasterMeter?.();
     unsubscribeDocument();
     unsubscribeState();
     return session.close().catch(() => {});
@@ -184,7 +189,7 @@ async function mount() {
     preview: previewCanvas,
     hud: hudCanvas,
     frame: Number(params.get('frame')) || 0,
-    editing: params.get('editing') === 'tracks' ? trackEditing : magneticEditing,
+    editing: params.get('editing') === 'tracks' ? trackEditing : undefined,
     onTransformPreviewTiming: params.has('measureTransformPreview') ? timing => {
       previewCanvas.dispatchEvent(new CustomEvent('n4.transformTiming', { detail: timing }));
     } : undefined,

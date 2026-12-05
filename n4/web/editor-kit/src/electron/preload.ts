@@ -27,6 +27,8 @@ function viewerWire(): ViewerWire {
       'n4.viewer.seek', f, g, ...(previewOnly === undefined ? [] : [previewOnly]), ...(target ? [target] : []),
     ),
     clearSkim: generation => ipcRenderer.invoke('n4.viewer.clearSkim', generation),
+    audition: request => ipcRenderer.invoke('n4.viewer.audition', request),
+    audioLevels: () => ipcRenderer.invoke('n4.viewer.audioLevels'),
     setPictureTarget: target => ipcRenderer.invoke('n4.viewer.setPictureTarget', target),
     thumbnail: (frame, generation, placement) => ipcRenderer.invoke(
       'n4.viewer.thumbnail', frame, generation, ...(placement === undefined ? [] : [placement]),

@@ -108,6 +108,44 @@ least as recent, without producing pixels or moving the playhead. The viewer
 can immediately present its cached parked picture. Later target changes
 resample the parked frame. A clear older than the active hover leaves it alone.
 
+#### Timeline audio audition
+
+When inspection reports `supportsAudioSkim: true`, send `audition` with a
+project `frame`, the accepted `revision`, and a monotonically increasing
+`sequence` for the connection. Each new frame replaces the prior cue with a
+short, faded snippet of the accepted timeline mix starting at that exact frame
+boundary. Picture requests and audition have independent ordering. Clients can
+send a cue while a picture is pending and continue draining the picture pipe.
+
+Send `audition` with `frame: null` and the next sequence to stop. A stop is
+revision-independent. Older or repeated sequences reply with
+`status: "superseded"`. A cue against an invalid frame or
+stale audio revision returns an error and leaves the prior cue eligible to
+finish. Marker-only revisions can retain the same accepted audio.
+
+Valid requests echo `sequence` and report `status: "scheduled"` when queued,
+`"silent"` for a stop, a project without a mix, or a cue during playback or
+export, and `"unavailable"` if the audio output fails. These replies send no
+picture bytes and leave the playhead and picture generation alone. A committed
+seek, playback, pause, export, project replacement or close stops the cue.
+Cancel the client's pending cue when leaving the skimmer or before sending a
+transport change.
+
+### Master audio meter
+
+When inspection reports `supportsAudioLevels: true`, send `audiolevels` to
+read and clear the accumulated stereo `peaks` as `[left, right]`. Each value
+is the maximum absolute sample amplitude delivered to the audio device since
+the previous pull or a transport reset, in linear units where 1 is full scale
+before monitor gain. The reading includes the audition fades and the short fade
+after stopping an audition. A completed audition remains available until it is
+read. A committed seek, normal playback start or pause, or project replacement
+clears the prior reading. Empty intervals return `[0, 0]`.
+
+The request is independent of revision and picture generation. It leaves the
+playhead alone, opens no audio device, and replies with `bytes: 0`. The
+presenter owns peak hold and decay.
+
 ### Editor interactions and export
 
 An `editor` interaction can return `result.feedback` with the resulting state and `change: null`. A rejection has `kind: "rejection"`, a stable `code`, and a display-ready `message`. Read feedback from the originating reply. The host owns presentation and dismissal. Command failures continue to use `editorError`. [Editor contract](editor-session.md)

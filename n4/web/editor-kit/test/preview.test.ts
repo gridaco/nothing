@@ -2,21 +2,23 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { PreviewController } from '../src/view/preview.ts';
-import type { Picture, PictureTargetRequest, ViewerDocument, ViewerBridge, PlaybackSample } from '../src/client/types.ts';
+import type { AudioSkimRequest, Picture, PictureTargetRequest, ViewerDocument, ViewerBridge, PlaybackSample } from '../src/client/types.ts';
 
 function picture(frame: number, revision: number, generation = 1): Picture {
   return { frame, revision, generation, width: 1, height: 1, rgba: new Uint8Array(4) };
 }
-function document(revision: number): ViewerDocument {
-  return { sessionId: 'test', revision, size: [1, 1], waveforms: {}, snapshot: {
+function document(revision: number, audio = false): ViewerDocument {
+  return { sessionId: 'test', revision, size: [1, 1], waveforms: {}, ...(audio && { supportsAudioSkim: true }), snapshot: {
     name: 'test', fps: [30, 1], duration: 100, placements: [], definitions: {}, fontReport: { missingFamilies: [] },
   } };
 }
-function rig(sized = false) {
-  const seeks: { frame: number; target?: PictureTargetRequest; deliver: (p: Picture) => void }[] = [];
+function rig(sized = false, audio = false) {
+  const seeks: { frame: number; previewOnly?: boolean; target?: PictureTargetRequest; deliver: (p: Picture) => void }[] = [];
   const targets: { target: PictureTargetRequest; deliver: (p: Picture | null) => void }[] = [];
   const starts: number[] = [];
+  const playbackChanges: boolean[] = [];
   const clearedSkims: number[] = [];
+  const auditions: { request: AudioSkimRequest; finish: () => void }[] = [];
   const seeking: boolean[] = [];
   const drawn: number[] = [], ack: number[] = [], errors: unknown[] = [];
   const submissions: {picture: Picture; tentative?: number}[] = [];
@@ -27,20 +29,22 @@ function rig(sized = false) {
     async reopen() { return {
       ...document(2), parked: picture(0, 2), change: {fromRevision: 1, toRevision: 2, timeline: {kind: 'unknown'}, damage: {picture: {kind: 'all'}, audio: {kind: 'all'}}},
     }; },
-    seek(frame, _generation, _previewOnly, target) { return new Promise(deliver => seeks.push({frame, target, deliver})); },
+    seek(frame, _generation, previewOnly, target) { return new Promise(deliver => seeks.push({frame, previewOnly, target, deliver})); },
     async clearSkim(generation) { clearedSkims.push(generation); },
+    ...(audio && { audition: (request: AudioSkimRequest) => new Promise<void>(finish => auditions.push({ request, finish })) }),
     ...(sized && { setPictureTarget: target => new Promise<Picture | null>(deliver => targets.push({ target, deliver })) }),
     async thumbnail() { throw Error('unexpected thumbnail'); },
     async play(frame) { starts.push(frame); }, async pause() {},
     next() { return new Promise(done => { sendSample = done; }); },
     async presented(frame) { ack.push(frame); },
   };
-  const player = new PreviewController(bridge, document(1),
-    { picture(frame) { published.push(frame); }, playback() {},
+  const player = new PreviewController(bridge, document(1, audio),
+    { picture(frame) { published.push(frame); }, playback(active) { playbackChanges.push(active); },
       seeking(active) { seeking.push(active); }, error(e) { errors.push(e); } },
     (p, tentative) => { drawn.push(p.frame); submissions.push({ picture: p, tentative: tentative?.sequence }); },
     () => setImmediate());
-  return {player, seeks, targets, starts, clearedSkims, seeking, drawn, submissions, published, ack, errors,
+  return {player, seeks, targets, starts, playbackChanges, clearedSkims, auditions, seeking, drawn, submissions, published, ack, errors,
+    pendingSample: () => sendSample!,
     send: (p: Picture) => sendSample!({picture:p,playing:true})};
 }
 
@@ -110,6 +114,22 @@ test('a resize keeps tentative pixels until new tentative sampling and restores 
     [[1, undefined], [1, 2], [2, 2], [2, undefined]]);
 });
 
+test('the isolated clip drag stays visible across an accepted revision and restores the film on release', async () => {
+  const { player, seeks, drawn, published } = rig();
+  player.seek(24, 'exact');
+  seeks[0].deliver(picture(24, 1));
+  await setImmediate();
+  player.showClipDrag(picture(18, 1, 0));
+  const parked = picture(24, 2);
+  player.replace(document(2), parked);
+  assert.equal(player.displayedPicture, undefined);
+  assert.deepEqual(drawn, [24, 18]);
+  assert.deepEqual(published, [24, 24]);
+  player.showClipDrag();
+  assert.deepEqual(drawn, [24, 18, 24]);
+  assert.equal(player.displayedPicture, parked);
+});
+
 test('a tentative picture draws independently and cancellation restores the same accepted picture', () => {
   const { player, submissions, published, seeks } = rig();
   const parked = picture(5, 1);
@@ -162,6 +182,29 @@ test('a paused generation cannot present a late playback picture or resume audio
   assert.deepEqual(r.drawn,[0]); assert.deepEqual(r.ack,[0]); assert.deepEqual(r.errors,[]);
 });
 
+test('jumping during playback abandons the old samples and keeps playback active', async () => {
+  const r = rig();
+  let stopped = false;
+  const playing = r.player.play(4).then(() => { stopped = true; });
+  await setImmediate();
+  const oldSample = r.pendingSample();
+  r.player.jump(44);
+  await setImmediate();
+  oldSample({ picture: picture(4, 1), playing: true });
+  r.send(picture(44, 1));
+  await setImmediate();
+  r.send(picture(45, 1));
+  await setImmediate();
+  assert.deepEqual(r.starts, [4, 44]);
+  assert.deepEqual(r.drawn, [44, 45]);
+  assert.deepEqual(r.playbackChanges, [true]);
+  assert.equal(stopped, false);
+  r.player.pause();
+  r.send(picture(46, 1));
+  await playing;
+  assert.deepEqual(r.playbackChanges, [true, false]);
+});
+
 test('skim coalesces requests and leaving instantly restores the cached picture', async () => {
   const r = rig();
   r.player.seek(12, 'exact');
@@ -183,6 +226,81 @@ test('skim coalesces requests and leaving instantly restores the cached picture'
   await setImmediate();
   assert.deepEqual(r.drawn, [12, 23, 12]);
   assert.equal(r.seeks.length, 3);
+});
+
+test('audio skimming is on by default and sends only the newest cue while a picture is pending', async () => {
+  const r = rig(true, true);
+  r.player.setPictureTarget(fit);
+  r.player.replace(document(1, true), sampled(12, 1));
+  r.player.skim(23);
+  r.player.skim(25);
+  r.player.skim(26);
+  assert.deepEqual(r.auditions.map(a => a.request), [{ frame: 23, sequence: 1, revision: 1 }]);
+  r.auditions[0].finish();
+  await setImmediate();
+  assert.deepEqual(r.auditions[1].request, { frame: 26, sequence: 2, revision: 1 });
+  assert.deepEqual(r.seeks.map(s => s.frame), [23]);
+  r.player.setPictureTarget(native);
+  assert.equal(r.auditions.length, 2);
+
+  r.player.skim(27);
+  r.player.clearSkim();
+  assert.deepEqual(r.auditions[2].request, { frame: null, sequence: 3 });
+  r.auditions[1].finish();
+  r.auditions[2].finish();
+  r.seeks[0].deliver(sampled(23, 1));
+  await setImmediate();
+  assert.equal(r.auditions.length, 3);
+});
+
+test('audio skims the parked frame, gives way to playback, and can be toggled by the host', async () => {
+  const r = rig(false, true);
+  r.player.replace(document(1, true), picture(12, 1));
+  r.player.skim(12);
+  r.player.skim(12);
+  assert.equal(r.seeks.length, 0);
+  assert.deepEqual(r.auditions[0].request, { frame: 12, sequence: 1, revision: 1 });
+  const playing = r.player.play(12);
+  r.player.skim(15);
+  assert.deepEqual(r.starts, [12]);
+  assert.deepEqual(r.auditions.map(a => a.request.frame), [12, null]);
+  r.auditions[0].finish();
+  r.auditions[1].finish();
+  await setImmediate();
+
+  r.player.replace(document(2, true), picture(12, 2));
+  r.send(picture(12, 1));
+  await playing;
+  r.player.skim(12);
+  assert.deepEqual(r.auditions[2].request, { frame: 12, sequence: 3, revision: 2 });
+  r.player.setAudioSkimming(false);
+  r.player.skim(23);
+  r.auditions[2].finish();
+  r.auditions[3].finish();
+  await setImmediate();
+  assert.deepEqual(r.auditions.map(a => a.request.frame), [12, null, 12, null]);
+  assert.deepEqual(r.seeks.map(s => s.frame), [23]);
+  r.player.setAudioSkimming(true);
+  r.player.skim(24);
+  assert.deepEqual(r.auditions[4].request, { frame: 24, sequence: 5, revision: 2 });
+  r.auditions[4].finish();
+});
+
+test('skimming back to an uncached parked frame requests a hover picture without a committed seek', async () => {
+  const r = rig(true, true);
+  r.player.setPictureTarget(fit);
+  r.player.replace(document(1, true), sampled(12, 1));
+  r.player.skim(23);
+  r.auditions[0].finish();
+  await setImmediate();
+
+  r.player.setPictureTarget(native);
+  r.player.skim(12);
+  assert.equal(r.auditions[1].request.frame, 12);
+  r.seeks[0].deliver(sampled(23, 1));
+  await setImmediate();
+  assert.deepEqual(r.seeks.map(({frame, previewOnly}) => [frame, previewOnly]), [[23, true], [12, true]]);
+  r.auditions[1].finish();
 });
 
 test('leaving restores the exact parked target if its picture was still pending', async () => {

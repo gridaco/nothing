@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatElapsedTime, formatTimelineTime, parseTimelineTime, timelineTicks } from '../src/timeline/index.ts';
+import { rulerMarks } from '../src/timeline/time.ts';
 
 test('elapsed time uses rational FPS and carries minutes and hours', () => {
   assert.equal(formatElapsedTime(397, [30, 1]), '0:13.233');
@@ -52,4 +53,28 @@ test('deep zoom labels individual frame boundaries as elapsed time', () => {
     { frame: 102, label: '0:00.083' },
     { frame: 103, label: '0:00.125' },
   ]);
+});
+
+test('ruler overscan preserves tick spacing and starts at the scope origin', () => {
+  assert.deepEqual(rulerMarks([124.25, 172.25], 100, [24, 1], 192, 32).ticks, [
+    { frame: 124, label: '0:01' },
+    { frame: 148, label: '0:02' },
+    { frame: 172, label: '0:03' },
+  ]);
+  assert.deepEqual(rulerMarks([100, 103.5], 100, [24, 1], 294, 120).ticks,
+    timelineTicks([100, 103.5], 100, [24, 1], 294));
+  assert.deepEqual(rulerMarks([101.25, 104.75], 100, [24, 1], 294, 32).ticks, [
+    { frame: 101, label: '0:00.042' },
+    { frame: 102, label: '0:00.083' },
+    { frame: 103, label: '0:00.125' },
+    { frame: 104, label: '0:00.167' },
+  ]);
+});
+
+test('subticks fill partial ruler intervals and disappear at frame-level zoom', () => {
+  assert.deepEqual(rulerMarks([106, 147], 100, [24, 1], 192, 0), {
+    ticks: [{ frame: 124, label: '0:01' }],
+    subticks: [106, 112, 118, 130, 136, 142],
+  });
+  assert.deepEqual(rulerMarks([106, 109], 100, [24, 1], 360, 0).subticks, []);
 });

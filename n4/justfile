@@ -65,7 +65,7 @@ editor project="" *args: host-web
         N4_HOST_BIN="$(just host-bin release)" || exit; \
         export N4_HOST_BIN; \
       fi; \
-      exec pnpm run start "$@"
+      exec pnpm run start --watch-ui "$@"
 
 # Run the class-level tests, real inspection fixtures and sidecar pixel-parity checks.
 host-test: host-native host-deps
@@ -81,6 +81,7 @@ electron-editor-test: host-build
     @pnpm exec electron hosts/electron/test/electron-skim.cjs
     @N4_TEST_DENSITY=2 pnpm exec electron hosts/electron/test/electron-skim.cjs
     @pnpm exec electron hosts/electron/test/electron-ncf.cjs
+    @node web/editor-kit/test/parent-consumer.mjs
     @pnpm exec electron hosts/electron/test/electron-boxed-resize.cjs
     @pnpm exec electron hosts/electron/test/electron-pivot.cjs
     @pnpm exec electron hosts/electron/test/electron-keyed-move.cjs

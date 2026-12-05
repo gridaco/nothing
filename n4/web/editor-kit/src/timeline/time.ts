@@ -53,21 +53,37 @@ const intervals = [
   120_000, 300_000, 600_000, 900_000, 1_800_000, 3_600_000,
 ];
 
+export const rulerFrameSpacing = 84;
+
 /** Time ticks are scope-relative. A fractional frame positions a tick between frame boundaries. */
 export function timelineTicks(
+  visible: readonly [number, number],
+  origin: number,
+  fps: FrameRate,
+  width: number,
+) {
+  return rulerMarks(visible, origin, fps, width, 0).ticks;
+}
+
+/** Labeled ticks include the left label overhang. Subticks cover the visible ruler. */
+export function rulerMarks(
   [start, end]: readonly [number, number],
   origin: number,
   fps: FrameRate,
   width: number,
-): { frame: number; label: string }[] {
-  if (width <= 0 || end <= start) return [];
-  const desiredFrameSpacing = 84 * (end - start) / width;
+  leadingPixels: number,
+) {
   const ticks: { frame: number; label: string }[] = [];
+  const subticks: number[] = [];
+  if (width <= 0 || end <= start) return { ticks, subticks };
+  const span = end - start;
+  const desiredFrameSpacing = rulerFrameSpacing * span / width;
+  const firstFrame = leadingPixels > 0 ? Math.max(origin, start - leadingPixels * span / width) : start;
   if (desiredFrameSpacing <= 1) {
-    for (let frame = Math.ceil(start); frame < end; frame++) {
+    for (let frame = Math.ceil(firstFrame); frame < end; frame++) {
       ticks.push({ frame, label: formatElapsedTime(frame - origin, fps) });
     }
-    return ticks;
+    return { ticks, subticks };
   }
   const millisecondsPerFrame = fps[1] * 1000 / fps[0];
   const desiredTimeSpacing = desiredFrameSpacing * millisecondsPerFrame;
@@ -75,9 +91,19 @@ export function timelineTicks(
   const step = intervals.find(ms => ms >= desiredTimeSpacing)
     ?? Math.ceil(desiredTimeSpacing / hour) * hour;
   const precision = step % 1000 === 0 ? 0 : step % 100 === 0 ? 1 : step % 10 === 0 ? 2 : 3;
-  const first = Math.ceil((start - origin) * millisecondsPerFrame / step) * step;
+  const first = Math.ceil((firstFrame - origin) * millisecondsPerFrame / step) * step;
   for (let ms = first; ms < (end - origin) * millisecondsPerFrame; ms += step) {
     ticks.push({ frame: origin + ms / millisecondsPerFrame, label: formatMilliseconds(ms, precision) });
   }
-  return ticks;
+  // Subdivide the time grid as far as the project's frame clock can resolve.
+  const subdivisions = step >= 4 * millisecondsPerFrame ? 4 : step >= 2 * millisecondsPerFrame ? 2 : 1;
+  if (subdivisions > 1) {
+    const interval = step / subdivisions;
+    const firstIndex = Math.ceil(Math.max(0, start - origin) * millisecondsPerFrame / interval);
+    const endIndex = (end - origin) * millisecondsPerFrame / interval;
+    for (let index = firstIndex; index < endIndex; index++) {
+      if (index % subdivisions !== 0) subticks.push(origin + index * interval / millisecondsPerFrame);
+    }
+  }
+  return { ticks, subticks };
 }

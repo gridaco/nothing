@@ -22,7 +22,7 @@ app.setPath('userData', join(root, 'profile'));
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.once('quit', () => rmSync(root, { recursive: true, force: true }));
-process.argv.splice(2, process.argv.length, root, '--editing=tracks');
+process.argv.splice(2, process.argv.length, root);
 
 let blockedPicture;
 const viewportReplies = [];
@@ -303,13 +303,40 @@ async function verify(win) {
     'The timeline did not settle before the trim');
   const plot = await js(`${timeline}.getBoundingClientRect().toJSON()`);
   const at = frame => Math.round(plot.x + frame * plot.width / 72) - 3;
-  const y = await js(`(() => {
+  const laneBounds = await js(`(() => {
     const lane = [...document.querySelectorAll('[data-role=timeline-row]')]
       .find(button => button.textContent === 'Video 2');
-    const box = lane.getBoundingClientRect();
-    return Math.round(box.y + box.height / 2);
+    return lane.getBoundingClientRect().toJSON();
   })()`);
+  const y = Math.round(laneBounds.top + laneBounds.height / 2);
+  // Read the actual canvas pixels. Both arms point into the clip, and only
+  // the edge in the hand should have a yellow spine.
+  const trimInk = (frame, sign) => js(`(() => {
+    const canvas = ${timeline}, ctx = canvas.getContext('2d');
+    const scaleX = canvas.width / ${plot.width}, scaleY = canvas.height / ${plot.height};
+    const trackTop = ${laneBounds.top - plot.top}, trackBottom = ${laneBounds.bottom - plot.top};
+    const x = ${frame} * ${plot.width} / 72;
+    const yellow = (start, end, top, bottom) => {
+      const a = Math.floor(Math.min(start, end) * scaleX);
+      const b = Math.ceil(Math.max(start, end) * scaleX);
+      const c = Math.floor(top * scaleY);
+      const d = Math.ceil(bottom * scaleY);
+      const { data } = ctx.getImageData(a, c, b - a, d - c);
+      for (let offset = 0; offset < data.length; offset += 4)
+        if (data[offset] === 255 && data[offset + 1] === 212 && data[offset + 2] === 0 && data[offset + 3] === 255) return true;
+      return false;
+    };
+    const inner = x + ${sign} * 8, arm = x + ${sign} * 13;
+    return {
+      spine: yellow(x - 6, x + 6, ${y - plot.top} - 4, ${y - plot.top} + 4),
+      upper: yellow(inner, arm, trackTop + 3, trackTop + 8),
+      lower: yellow(inner, arm, trackBottom - 8, trackBottom - 3),
+    };
+  })()`);
+  const present = { spine: true, upper: true, lower: true };
+  const absent = { spine: false, upper: false, lower: false };
   const edge = { x: at(60), y }, shortened = { x: at(56), y };
+  const parked = await js(`${timeline}.getAttribute('aria-valuenow')`);
   mouse('mouseDown', edge);
   mouse('mouseMove', { x: edge.x - 8, y });
   await waitFor(async () => {
@@ -321,21 +348,46 @@ async function verify(win) {
     const current = await state();
     return current.placementMove?.kind === 'trim' && current.frame === 55;
   }, 'The trim did not reach the new endpoint while held');
+  assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), parked);
+  await waitFor(async () => (await trimInk(56, -1)).spine, 'The held end did not draw its trim bracket');
+  assert.deepEqual(await trimInk(56, -1), present);
+  assert.deepEqual(await trimInk(36, 1), absent);
   mouse('mouseUp', shortened);
   await waitFor(() => readFileSync(master, 'utf8') === index.replace('[36,60)', '[36,56)'),
     'The harness did not save the second occurrence trim');
+  await waitFor(() => js(`${preview}.dataset.frame === ${JSON.stringify(parked)}`), 'Trim release did not restore the parked picture');
+  await waitFor(async () => !(await trimInk(56, -1)).spine, 'Releasing the end kept the trim bracket visible');
+  assert.deepEqual(await trimInk(56, -1), absent);
+  assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), parked);
   assert.equal(readFileSync(artwork, 'utf8'), edited);
   await undo();
   await waitFor(() => readFileSync(master, 'utf8') === index, 'Undo did not restore the trim');
   assert.equal(readFileSync(artwork, 'utf8'), edited);
   await waitFor(() => js(`${timeline}.dataset.thumbnailsReady === 'true'`), 'Filmstrips did not settle after undo');
+
+  const front = { x: at(36) + 6, y }, headTrimmed = { x: at(41) + 6, y };
+  mouse('mouseDown', front);
+  mouse('mouseMove', headTrimmed);
+  await waitFor(async () => {
+    const current = await state();
+    return current.placementMove?.edge === 'start' && current.frame === 41;
+  }, 'The front trim did not preview its new first frame');
+  await waitFor(async () => (await trimInk(41, 1)).spine, 'The held start did not draw its trim bracket');
+  assert.deepEqual(await trimInk(41, 1), present);
+  assert.deepEqual(await trimInk(60, -1), absent);
+  for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'Escape' });
+  mouse('mouseUp', headTrimmed);
+  await waitFor(async () => !(await state()).placementMove, 'Escape did not cancel the front trim');
+  await waitFor(async () => !(await trimInk(41, 1)).spine, 'Canceling the front trim kept its bracket visible');
+  assert.deepEqual(await trimInk(41, 1), absent);
+  assert.equal(readFileSync(master, 'utf8'), index);
 }
 
 app.once('browser-window-created', (_, win) => {
   interceptPreview(win.webContents);
   win.webContents.once('did-finish-load', () => {
     verify(win).then(() => {
-      console.log('Electron verified NCF editing, live resize and independent HUD motion, and timeline trimming.');
+      console.log('Electron verified NCF editing, live resize and independent HUD motion, and timeline trim brackets.');
       win.close();
     }).catch(error => { console.error(error); app.exit(1); });
   });

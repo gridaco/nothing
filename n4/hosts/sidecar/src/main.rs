@@ -78,6 +78,11 @@ enum Command {
     ClearSkim {
         generation: u64,
     },
+    Audition {
+        frame: AuditionTarget,
+        sequence: u64,
+    },
+    AudioLevels,
     Editor {
         command: EditorCommand,
     },
@@ -127,6 +132,13 @@ enum Command {
     ExportStatus,
     CancelExport,
     Close,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AuditionTarget {
+    Frame(u32),
+    Stop(()),
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -276,6 +288,7 @@ struct Service {
     generation: u64,
     picture_target_generation: u64,
     skim_frame: Option<u32>,
+    audition_sequence: Option<u64>,
     seek: Option<PendingSeek>,
     skim_renderer: Option<SkimRenderer>,
     editor_preview: Option<PreviewTarget>,
@@ -427,6 +440,8 @@ impl Service {
         fields["protocol"] = json!(6);
         fields["renderPolicy"] = json!(policy_name(self.render_policy));
         fields["supportsStrictRender"] = json!(true);
+        fields["supportsAudioSkim"] = json!(true);
+        fields["supportsAudioLevels"] = json!(true);
         fields["pictureTargetGeneration"] = json!(self.picture_target_generation);
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
@@ -541,7 +556,10 @@ impl Service {
             return self.seek_independent(request, self.skim_frame.is_some());
         }
 
-        self.session.viewer_mut().seek(frame)?;
+        self.session
+            .viewer_mut()
+            .controller
+            .refresh_parked_picture()?;
         self.supersede_seek()?;
         self.seek = Some(PendingSeek {
             target: request,
@@ -592,6 +610,7 @@ impl Service {
         picture: Frame,
         change: RevisionChange,
     ) -> Result<Value> {
+        self.session.viewer_mut().stop_audition();
         self.advance(self.generation)?;
         if let Some((prior, _)) = self
             .thumbnail
@@ -779,6 +798,50 @@ impl Service {
         Ok(())
     }
 
+    fn audition(
+        &mut self,
+        id: u64,
+        target: AuditionTarget,
+        sequence: u64,
+        revision: Option<u64>,
+    ) -> Result<()> {
+        let status = if self.audition_sequence.is_some_and(|last| sequence <= last) {
+            "superseded"
+        } else {
+            let viewer = self.session.viewer_mut();
+            let status = match target {
+                AuditionTarget::Stop(()) => {
+                    viewer.stop_audition();
+                    "silent"
+                }
+                AuditionTarget::Frame(frame) => {
+                    let revision = revision.context("audio audition requires a revision")?;
+                    ensure!(
+                        revision == viewer.snapshot.revision
+                            || viewer.accepts_media_revision(revision),
+                        "stale revision"
+                    );
+                    viewer.check_frame(frame)?;
+                    if self.export.is_some() {
+                        "silent"
+                    } else {
+                        match viewer.audition(frame) {
+                            Ok(true) => "scheduled",
+                            Ok(false) => "silent",
+                            Err(_) => {
+                                viewer.stop_audition();
+                                "unavailable"
+                            }
+                        }
+                    }
+                }
+            };
+            self.audition_sequence = Some(sequence);
+            status
+        };
+        reply(id, json!({"sequence":sequence,"status":status,"bytes":0}))
+    }
+
     fn command(&mut self, req: Request) -> Result<bool> {
         self.refresh_export();
         let id = req.id;
@@ -789,6 +852,8 @@ impl Service {
                 Command::EditorPreview { .. }
                     | Command::PictureTarget
                     | Command::ClearSkim { .. }
+                    | Command::Audition { .. }
+                    | Command::AudioLevels
                     | Command::ExportStatus
                     | Command::CancelExport
             )
@@ -860,6 +925,7 @@ impl Service {
                 )?;
             }
             Command::Close => {
+                self.session.viewer_mut().stop_audition();
                 if let Some(prior) = self.editor_preview.take() {
                     reply(prior.id, json!({"empty":true}))?;
                 }
@@ -940,6 +1006,13 @@ impl Service {
                     self.advance(generation)?;
                 }
                 reply(id, json!({}))?;
+            }
+            Command::Audition { frame, sequence } => {
+                self.audition(id, frame, sequence, req.revision)?
+            }
+            Command::AudioLevels => {
+                let peaks = self.session.viewer().controller.take_audio_levels();
+                reply(id, json!({"peaks":peaks,"bytes":0}))?;
             }
             Command::Thumbnail {
                 frame,
@@ -1121,6 +1194,7 @@ impl Service {
 
     fn run(&mut self, commands: Receiver<io::Result<String>>) -> Result<()> {
         loop {
+            self.session.viewer_mut().retire_audition();
             self.refresh_export();
             if self.export.is_none()
                 && (self.session.take_input_change() || self.reopen_after_export)
@@ -1261,6 +1335,7 @@ fn main() -> Result<()> {
         generation: 0,
         picture_target_generation: 0,
         skim_frame: None,
+        audition_sequence: None,
         seek: None,
         skim_renderer: None,
         editor_preview: None,

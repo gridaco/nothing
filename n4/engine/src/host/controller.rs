@@ -139,6 +139,12 @@ impl Controller {
         self.sound.as_ref().map_or(0, Sound::picture_hold_samples)
     }
 
+    pub fn take_audio_levels(&self) -> [f32; 2] {
+        self.sound
+            .as_ref()
+            .map_or([0.0; 2], Sound::take_audio_levels)
+    }
+
     pub(super) fn bind_transport(&mut self, worker: Transport) {
         self.transport = Some(worker);
     }
@@ -219,10 +225,37 @@ impl Controller {
         self.sound = Some(sound);
     }
 
-    fn pause_output(&mut self) {
+    pub(super) fn audition_from(&mut self, sample: u64) -> Result<()> {
+        self.sound
+            .as_mut()
+            .context("audio output is not open")?
+            .audition_from(sample)
+    }
+
+    pub(super) fn stop_audition(&mut self) {
+        if let Some(sound) = &mut self.sound {
+            sound.stop_audition();
+        }
+    }
+
+    pub(super) fn retire_audition(&mut self) {
+        if let Some(sound) = &mut self.sound {
+            sound.retire_audition();
+        }
+    }
+
+    fn pause_sound(&mut self) {
         if let Some(sound) = &mut self.sound {
             sound.pause();
         }
+    }
+
+    fn pause_output(&mut self) {
+        self.pause_sound();
+        self.pause_picture();
+    }
+
+    fn pause_picture(&mut self) {
         if let Some(worker) = &self.transport {
             worker.pause();
         }
@@ -253,12 +286,26 @@ impl Controller {
     /// A remote client can request pixels even when the cursor is already there.
     pub fn seek_exact(&mut self, frame: u32) -> Result<()> {
         self.park_for_external_picture(frame);
-        self.seek(frame)
+        self.seek(frame)?;
+        if let Some(sound) = &mut self.sound {
+            sound.stop_audition();
+            sound.clear_audio_levels();
+        }
+        Ok(())
+    }
+
+    /// Redraw the parked picture after a presentation-only change.
+    pub fn refresh_parked_picture(&mut self) -> Result<()> {
+        self.park_for_external_picture(self.cursor);
+        self.seek(self.cursor)
     }
 
     /// Park at a frame being rendered independently of the playback transport.
     pub fn park_for_external_picture(&mut self, frame: u32) {
-        self.pause_output();
+        if self.wants_play() {
+            self.pause_sound();
+        }
+        self.pause_picture();
         self.mode = Mode::Parked;
         self.cursor = frame;
         self.awaiting_final = false;
@@ -356,7 +403,9 @@ impl Controller {
     }
 
     fn next_picture(&mut self) -> Result<Option<Frame>> {
-        if let Some(sound) = &self.sound {
+        if self.wants_play()
+            && let Some(sound) = &self.sound
+        {
             sound.check()?;
         }
         let Some(worker) = &self.transport else {

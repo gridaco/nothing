@@ -1,6 +1,6 @@
 // Consumer fixture built outside the checkout using only public kit entry points.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { appendFileSync, copyFileSync, cpSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ try {
       }
     }
 
-    async function checkIndependentTimeline(editor, transport, operations, holdMarker) {
+    async function checkIndependentTimeline(editor, transport, commands, holdReply) {
       const preview = document.createElement('canvas'), pane = document.createElement('div');
       const timeline = document.createElement('div'), toolbar = document.createElement('div');
       pane.style.height = '240px';
@@ -51,10 +51,10 @@ try {
       const save = control('Save', () => editor.save());
       const markerButton = id => timeline.querySelector('[data-marker-id="' + id + '"]');
       const timelineFrame = () => Number(timeline.querySelector('[role="slider"]').getAttribute('aria-valuenow'));
-      const count = op => operations.filter(candidate => candidate === op).length;
+      const count = op => commands.filter(command => command.op === op).length;
       const initial = editor.document;
       let painted;
-      await editor.mountPreview({preview,
+      const previewView = await editor.mountPreview({preview,
         onPicture(frame) { painted = frame; },
         onError(error) { document.title = 'failed ' + (error.message ?? error); },
       });
@@ -64,7 +64,26 @@ try {
       await until(() => painted === 42, 'Host seek did not work with no timeline attached');
       if (timeline.hasChildNodes()) throw Error('Mounting the preview also mounted a timeline');
 
-      await editor.mountTimeline({timeline});
+      timeline.style.setProperty('--n4-timeline-ruler', 'rgb(12, 34, 56)');
+      const sized = await editor.mountTimeline({timeline, timelineHeights: {ruler: 36, track: 48, row: 24}});
+      const sizedLayout = sized.layout();
+      const track = timeline.querySelector('[data-role=timeline-row][data-kind=lane]');
+      const root = timeline.querySelector('.n4-timeline-surface');
+      if (!track || track.getBoundingClientRect().height !== 48 || sizedLayout.heights.row !== 24 ||
+          track.getBoundingClientRect().top - root.getBoundingClientRect().top !== sizedLayout.bodyTop ||
+          getComputedStyle(track).getPropertyValue('--n4-timeline-ruler-height').trim() !== '36px')
+        throw Error('The mounted timeline did not align its track headers with the supplied layout');
+      const rulerCanvas = timeline.querySelector('canvas[data-role=timeline]');
+      await until(() => {
+        const pixel = rulerCanvas.getContext('2d').getImageData(1, 1, 1, 1).data;
+        return pixel[0] === 12 && pixel[1] === 34 && pixel[2] === 56 && pixel[3] === 255;
+      }, 'The ruler color and height overrides did not coexist');
+      timeline.style.removeProperty('--n4-timeline-ruler');
+      sized.pan(10000);
+      const overscroll = sized.layout();
+      if (overscroll.visible[1] <= overscroll.scope[1] || overscroll.pixelsPerFrame !== sizedLayout.pixelsPerFrame)
+        throw Error('Panning beyond the film changed the time scale or clipped the empty tail');
+      sized.fit();
       if (timelineFrame() !== 42) throw Error('The timeline ignored the paused host seek');
       const secondTimeline = document.createElement('div');
       const secondRejected = await editor.mountTimeline({timeline:secondTimeline}).then(() => false, () => true);
@@ -78,7 +97,10 @@ try {
       if (timeline.hasChildNodes() || preview.parentElement !== pane || editor.state.frame !== parked ||
           editor.document.revision !== initial.revision || !editor.state.canUndo)
         throw Error('Paused timeline detachment changed the preview, playhead, document, or undo state');
-      await editor.mountTimeline({timeline});
+      const defaultTimeline = await editor.mountTimeline({timeline});
+      const heights = defaultTimeline.layout().heights;
+      if (heights.ruler !== 26 || heights.track !== 56 || heights.row !== 28)
+        throw Error('Omitting heights on remount did not restore the defaults');
       if (timelineFrame() !== parked || markerButton('route-check').getAttribute('aria-pressed') !== 'true')
         throw Error('The remounted timeline did not restore the parked cursor and selection');
 
@@ -121,10 +143,21 @@ try {
       await until(() => painted === 33, 'The parked preview did not take the next host seek');
       await editor.mountTimeline({timeline});
       const previousIds = new Set(editor.document.snapshot.markerOccurrences.map(marker => marker.id));
-      const add = timeline.querySelector('[aria-label="Add marker"]');
-      const marker = holdMarker();
-      add.click();
+      const plotCanvas = timeline.querySelector('canvas[data-role=timeline]');
+      const plotBox = plotCanvas.getBoundingClientRect();
+      plotCanvas.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, pointerType: 'mouse', clientX: plotBox.left + plotBox.width * 70.5 / 96, clientY: plotBox.top + 18,
+      }));
+      await until(() => painted === 70, 'The marker test did not skim frame 70');
+      if (timelineFrame() !== 33) throw Error('Skimming moved the playhead before the marker shortcut');
+      const skimmer = timeline.querySelector('[data-role=skimmer]');
+      const skimStyle = getComputedStyle(skimmer);
+      if (skimmer.hidden || skimStyle.backgroundColor !== 'rgb(255, 0, 0)' || skimStyle.opacity !== '1')
+        throw Error('The kit stylesheet did not give the default skimmer a solid red line');
+      const marker = holdReply('addMarker');
+      plotCanvas.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'm' }));
       await marker.submitted;
+      if (timelineFrame() !== 70) throw Error('The marker shortcut did not park at the skimmed frame');
       let detached = false;
       const detaching = editor.unmountTimeline().then(() => { detached = true; });
       try {
@@ -136,6 +169,7 @@ try {
       await detaching;
       const added = editor.document.snapshot.markerOccurrences.find(marker => !previousIds.has(marker.id));
       if (!added) throw Error('Timeline detachment lost a submitted edit');
+      if (added.start !== 70) throw Error('The marker was not placed at the skimmed frame');
       await editor.mountTimeline({timeline});
       if (!markerButton(added.id)) throw Error('The remounted timeline missed the in-flight edit');
       await editor.unmountTimeline();
@@ -153,15 +187,33 @@ try {
         throw Error('Host redo or save with no timeline failed to update the remounted view');
 
       // Leave a real placement trim held, then detach before releasing it.
+      seekTo(40);
+      await until(() => controller.cursor === 40 && painted === 40, 'The parked playhead did not reach the trim snap target');
       const placements = JSON.stringify(editor.document.snapshot.placements);
       const row = controller.layout().rows.find(row => row.label === 'V2');
       const clip = row.clips[0];
       const edge = clip.right - 3, y = row.top + 4;
       if (controller.hitTest(edge, y)?.kind !== 'edge') throw Error('The trim handle was unavailable');
       controller.pointerDown(edge, y);
-      controller.pointerMove(edge - 40, y);
-      await until(() => JSON.stringify(editor.document.snapshot.placements) !== placements,
-        'The held trim did not reach the native session');
+      controller.pointerMove(edge + controller.frameToX(40) - controller.frameToX(44) - 5, y);
+      const guide = timeline.querySelector('[data-role=edit-snap]');
+      if (!guide || guide.hidden || getComputedStyle(guide).backgroundColor !== 'rgb(217, 158, 0)')
+        throw Error('The snapped trim did not show its amber guide');
+      await until(() => editor.document.snapshot.placements.some(item => item.track === 'V2' &&
+        item.project[0] === 8 && item.project[1] === 40), 'The snapped trim did not reach the native session');
+      await until(() => {
+        const row = controller.layout().rows.find(row => row.label === 'V2');
+        const clip = row?.clips.find(clip => clip.trimEdge === 'end');
+        if (!clip) return false;
+        const canvas = timeline.querySelector('canvas[data-role=timeline]');
+        const box = canvas.getBoundingClientRect();
+        const bounds = canvas.closest('.n4-timeline-surface').getBoundingClientRect();
+        const x = (bounds.left + clip.right - 3 - box.left) * canvas.width / box.width;
+        const y = (bounds.top + row.top + row.height / 2 - box.top) * canvas.height / box.height;
+        const pixel = canvas.getContext('2d').getImageData(Math.floor(x), Math.floor(y), 1, 1).data;
+        return pixel[0] === 255 && pixel[1] === 212 && pixel[2] === 0;
+      }, 'The right trim bracket did not appear in the canvas');
+      if (timelineFrame() !== 40) throw Error('The native trim preview moved the parked playhead');
       await editor.unmountTimeline();
       if (JSON.stringify(editor.document.snapshot.placements) !== placements || controller.trimming ||
           count('cancelPlacementMove') !== 1)
@@ -171,21 +223,163 @@ try {
         throw Error('The canceled trim added history or prevented the next host command');
       if ((await window.film.inspectCurrent())?.sessionId !== initial.sessionId)
         throw Error('Independent timeline mounting reopened the worker');
+      const commit = await editor.mountTimeline({timeline});
+      const commitRow = commit.layout().rows.find(row => row.label === 'V2');
+      const commitEdge = commitRow.clips[0].right - 3;
+      const commitEnd = commitEdge + commit.frameToX(40) - commit.frameToX(44) - 5;
+      commit.pointerDown(commitEdge, commitRow.top + 4);
+      commit.pointerMove(commitEnd, commitRow.top + 4);
+      await until(() => painted === 39, 'The tentative trim picture did not reach the edge');
+      commit.pointerUp(commitEnd, commitRow.top + 4);
+      await until(() => painted === 40, 'Finishing a trim did not restore the parked picture');
+      if (timelineFrame() !== 40) throw Error('Finishing a trim moved the parked playhead');
+
+      seekTo(24);
+      await until(() => painted === 24, 'The playhead did not leave the original trim edge');
+      const returnRow = commit.layout().rows.find(row => row.label === 'V2');
+      const returnEdge = returnRow.clips[0].right - 3, returnY = returnRow.top + 4;
+      const finished = count('finishPlacementMove');
+      commit.pointerDown(returnEdge, returnY);
+      commit.pointerMove(returnEdge - 42, returnY);
+      await until(() => editor.document.snapshot.placements.some(item => item.track === 'V2' &&
+        item.project[0] === 8 && item.project[1] < 40), 'The tentative trim did not leave its original placement');
+      commit.pointerMove(returnEdge + 10, returnY);
+      if (commit.placementSnapFrame !== 40) throw Error('The trim did not snap back to its original edge');
+      commit.pointerUp(returnEdge + 10, returnY);
+      await until(() => count('cancelPlacementMove') === 2 && painted === 24 &&
+        editor.document.snapshot.placements.some(item => item.track === 'V2' && item.project[0] === 8 && item.project[1] === 40),
+        'Releasing at the original edge did not restore the placement');
+      if (count('finishPlacementMove') !== finished) throw Error('The restored trim was committed as an edit');
+
+      const sourceLane = commit.layout().rows.find(row => row.label === 'V2');
+      const targetLane = commit.layout().rows.find(row => row.label === 'V3');
+      const grabX = commit.frameToX(20);
+      commit.pointerDown(grabX, sourceLane.top + 10);
+      commit.pointerMove(grabX, targetLane.top + 10);
+      await until(() => editor.document.snapshot.placements.some(item => item.track === 'V3' &&
+        item.project[0] === 8 && item.project[1] === 40), 'A vertical overlay drag did not reach the native destination lane');
+      commit.pointerUp(grabX, targetLane.top + 10);
+      await until(() => count('finishPlacementMove') > finished, 'The vertical drag was not committed');
+
+      await save();
+      function dragOverlay(edge, distance) {
+        const lane = commit.layout().rows.find(row => row.label === 'V3');
+        const clip = lane.clips.find(item => item.placement.project[0] < 74);
+        const x = edge ? clip.right - 3 : (clip.x + clip.right) / 2;
+        const y = lane.top + 10;
+        const target = x + distance * commit.layout().pixelsPerFrame;
+        if (commit.hitTest(x, y)?.kind !== (edge ? 'edge' : 'clip'))
+          throw Error('The overlay could not be grabbed at its displayed position');
+        commit.pointerDown(x, y);
+        commit.pointerMove(target, y);
+        return () => commit.pointerUp(target, y);
+      }
+      function at(start, end) {
+        return editor.document.snapshot.placements.some(item => item.track === 'V3' &&
+          item.project[0] === start && item.project[1] === end);
+      }
+      const heldMove = holdReply('updatePlacementMove');
+      try {
+        await until(() => !commit.dragging && at(8, 40), 'The overlay was unavailable for a drag preview');
+        dragOverlay(false, 6);
+        await heldMove.submitted;
+        await until(() => preview.dataset.clipDragFrame === '18',
+          'The viewer did not show the isolated overlay sample under the playhead while the move reply was held');
+        if (timelineFrame() !== 24 || painted !== 24 || !at(8, 40))
+          throw Error('Showing the moving clip changed the parked frame or accepted placement');
+      } finally {
+        const cancelled = commit.cancelDrag();
+        heldMove.release();
+        await cancelled;
+      }
+      if (preview.dataset.clipDragFrame !== undefined || preview.dataset.frame !== '24' || !at(8, 40))
+        throw Error('Canceling the drag did not restore the parked film');
+      async function editTwice(edge, first, second, expected, detach = false) {
+        const held = holdReply('updatePlacementMove');
+        const finishes = count('finishPlacementMove');
+        const startingRevision = editor.document.revision;
+        let removing, secondReply;
+        try {
+          const release = dragOverlay(edge, first);
+          await held.submitted;
+          release();
+          dragOverlay(edge, second)();
+          if (editor.document.revision !== startingRevision) throw Error('The first edit reply escaped its gate');
+          if (detach) {
+            let detached = false, secondSubmitted = false;
+            secondReply = holdReply('updatePlacementMove');
+            void secondReply.submitted.then(() => { secondSubmitted = true; });
+            removing = editor.unmountTimeline().then(() => { detached = true; });
+            await until(() => !timeline.hasChildNodes(), 'The timeline did not detach during the first update');
+            held.release();
+            await until(() => secondSubmitted || detached, 'The queued move did not reach the native session');
+            if (detached) throw Error('Timeline detachment did not wait for the second released move');
+          }
+        } finally {
+          secondReply?.release();
+          held.release();
+        }
+        await removing;
+        await until(() => count('finishPlacementMove') === finishes + 2 && at(...expected),
+          'The second ' + (edge ? 'trim' : 'move') + ' did not use the first edit as its starting point');
+        if (detach) await editor.mountTimeline({timeline});
+      }
+      await editTwice(false, 6, 16, [30, 62], true);
+      await editTwice(true, 4, 4, [30, 70]);
+      for (const [start, end] of [[30, 66], [30, 62], [14, 46], [8, 40]]) {
+        await undo();
+        if (!at(start, end)) throw Error('A consecutive gesture did not produce one undo step');
+      }
+
+      // Exercise the default media and delete policies through the mounted SDK.
+      const media = previewView.media;
+      const item = (await media.list()).find(item => item.source === 'source-preview.mp4');
+      if (!item) throw Error('The source movie was missing from the mounted media source');
+      const placementText = () => JSON.stringify(editor.document.snapshot.placements);
+      const beforeDrop = placementText();
+      const landed = () => editor.document.snapshot.placements.find(place =>
+        place.track === 'V1' && place.path.includes(item.source));
+      for (const alternate of [false, true]) {
+        const primary = commit.layout().rows.find(row => row.label === 'V1');
+        const surface = timeline.querySelector('.n4-timeline-surface').getBoundingClientRect();
+        const pointer = {clientX: surface.left + commit.frameToX(20.5), clientY: surface.top + primary.top + 10};
+        await media.drop(item, pointer, alternate);
+        const drop = commands.findLast(command => command.op === 'placeMedia');
+        const moved = landed();
+        if (drop?.edit !== (alternate ? 'overwrite' : 'insert') || drop.frame !== 20 ||
+            moved?.project[0] !== (alternate ? 20 : 0))
+          throw Error('The ' + (alternate ? 'alternate' : 'default') + ' drop used the wrong placement policy');
+
+        const deletes = count('remove');
+        const canvas = timeline.querySelector('canvas[data-role=timeline]');
+        canvas.dispatchEvent(new KeyboardEvent('keydown', {
+          bubbles: true, cancelable: true, key: 'Delete', shiftKey: alternate,
+        }));
+        await until(() => count('remove') === deletes + 1 && !landed(), 'Delete did not remove the newly placed shot');
+        const removal = commands.findLast(command => command.op === 'remove');
+        const after = editor.document.snapshot.placements;
+        if (removal.close !== !alternate || removal.attached !== !alternate ||
+            !after.some(place => place.track === 'V1' && place.project[0] === (alternate ? moved.project[1] : 0)))
+          throw Error('The ' + (alternate ? 'alternate' : 'default') + ' Delete used the wrong gap policy');
+        await undo();
+        await undo();
+        if (placementText() !== beforeDrop) throw Error('Undo did not restore the placement layout after the policy check');
+      }
       unsubscribe();
       await editor.unmountViewer();
     }
 
     async function run() {
-      let heldMarker;
-      function holdMarker() {
+      let heldReply;
+      function holdReply(op) {
         let accepted, release;
         const submitted = new Promise(resolve => { accepted = resolve; });
         const delay = new Promise(resolve => { release = resolve; });
-        heldMarker = {accepted, delay};
+        heldReply = {op, accepted, delay};
         return {submitted, release};
       }
       const transport = {starts: 0, pauses: 0, presented: -1};
-      const operations = [];
+      const commands = [];
       const bridge = {
         ...window.film,
         play(...args) { transport.starts++; return window.film.play(...args); },
@@ -195,9 +389,9 @@ try {
           transport.presented = frame;
         },
         async editor(command) {
-          operations.push(command.op);
-          const gate = command.op === 'addMarker' ? heldMarker : undefined;
-          if (gate) heldMarker = undefined;
+          commands.push(command);
+          const gate = command.op === heldReply?.op ? heldReply : undefined;
+          if (gate) heldReply = undefined;
           const reply = await window.film.editor(command);
           if (gate) {
             gate.accepted();
@@ -210,7 +404,21 @@ try {
       const initial = editor.document;
       if (!initial.sessionId || !initial.editable || !initial.snapshot.name || document.querySelector('canvas'))
         throw Error('Parent could not inspect the project before mounting surfaces');
-      await checkIndependentTimeline(editor, transport, operations, holdMarker);
+      const list = await window.film.editor({op: 'listMedia'});
+      if (!list.result?.items.some(item => item.source === 'source-preview.mp4' && item.kind === 'movie'))
+        throw Error('The source movie was missing from the media catalog');
+      let decoded = false;
+      const poster = window.film.mediaPicture('source-preview.mp4', 0, 64).then(picture => {
+        decoded = true;
+        return picture;
+      });
+      const duringDecode = await window.film.editor({op: 'getState'});
+      if (decoded || duringDecode.result?.sessionId !== initial.sessionId)
+        throw Error('The source poster blocked an editor command');
+      const sourcePicture = await poster;
+      if (sourcePicture?.width !== 32 || sourcePicture.frame !== 0 || sourcePicture.frames < 1)
+        throw Error('The isolated source poster did not return a native picture');
+      await checkIndependentTimeline(editor, transport, commands, holdReply);
       let revision, documentReloaded;
       const reloaded = new Promise(resolve => { documentReloaded = resolve; });
       const unsubscribe = editor.subscribe(document => {
@@ -228,7 +436,7 @@ try {
         if (await drawn !== 42) throw Error('Parent lost the parked picture');
         if (editor.document.sessionId !== initial.sessionId) throw Error('Mount replaced the native session');
         if (frame !== undefined) {
-          const held = holdMarker();
+          const held = holdReply('addMarker');
           const marker = viewer.timeline.addMarkerAtPlayhead();
           await held.submitted;
           const unmounted = editor.unmountViewer();
@@ -303,7 +511,13 @@ try {
   writeFileSync(join(temp, 'view.html'), '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\'"><link rel="stylesheet" href="timeline.css"><body><script src="renderer.js"></script>');
   const project = join(temp, 'project');
   cpSync(resolve(host, '../../examples/route-card'), project, { recursive: true });
-  execFileSync(require('electron'), [join(temp,'parent.cjs'), project, resolve(host,'../../target/debug/n4-host')],
+  appendFileSync(join(project, 'composition.timeline'), '\n[74,88) V3 route.nothing\n');
+  execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=red:s=32x18:r=24',
+    '-vf', 'setparams=range=limited:color_primaries=bt709:color_trc=bt709:colorspace=bt709',
+    '-t', '1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709',
+    '-color_trc', 'bt709', '-color_primaries', 'bt709', '-color_range', 'tv', join(project, 'source-preview.mp4')]);
+  const executable = process.env.N4_HOST_BIN ?? resolve(host, '../../target/debug/n4-host');
+  execFileSync(require('electron'), [join(temp,'parent.cjs'), project, executable],
     {cwd:temp, timeout:90000, stdio:'inherit'});
   console.log('Independent parent exercised session commands, timeline attachment and combined viewer lifecycle.');
 } finally {

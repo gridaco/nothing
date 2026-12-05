@@ -222,6 +222,7 @@ pub struct Viewer {
     pub inspection: Inspection,
     pub controller: Controller,
     pub prepared: PreparedSound,
+    audition_output_unavailable: bool,
     strip: Option<Arc<Filmstrip>>,
     clip_thumbnails: Option<Arc<ClipThumbnails>>,
 }
@@ -356,6 +357,7 @@ impl Viewer {
             snapshot: next.snapshot,
             inspection: next.inspection,
             prepared: next.sound,
+            audition_output_unavailable: false,
             controller,
             strip: None,
             clip_thumbnails: None,
@@ -490,6 +492,7 @@ impl Viewer {
             snapshot: next.snapshot,
             inspection: next.inspection,
             prepared: next.sound,
+            audition_output_unavailable: self.audition_output_unavailable,
             strip: None,
             clip_thumbnails: None,
         };
@@ -505,17 +508,51 @@ impl Viewer {
             .request_artwork_preview(self.snapshot.revision, pose, frame)
     }
 
-    /// A device is needed only when the user plays. Headless inspection and
-    /// scrubbing still work on machines without an active sound output.
-    pub fn play(&mut self, frame: u32) -> Result<()> {
-        self.check_frame(frame)?;
+    fn ensure_sound(&mut self) -> Result<()> {
         if !self.controller.ready() {
             let sdl = sdl2::init().map_err(anyhow::Error::msg)?;
             let audio = sdl.audio().map_err(anyhow::Error::msg)?;
             self.controller
                 .attach_sound(Sound::open(&audio, &self.prepared)?);
         }
+        Ok(())
+    }
+
+    /// The device is opened on demand. Picture-only requests need no audio output.
+    pub fn play(&mut self, frame: u32) -> Result<()> {
+        self.check_frame(frame)?;
+        if self.audition_output_unavailable {
+            self.controller.take_sound();
+        }
+        self.ensure_sound()?;
+        self.audition_output_unavailable = false;
         self.controller.play_at(frame)
+    }
+
+    /// Audition the accepted mix while parked, returning false if there is no cue to play.
+    pub fn audition(&mut self, frame: u32) -> Result<bool> {
+        self.check_frame(frame)?;
+        let sample = crate::export::sample_boundary(self.inspection.fps, frame)?;
+        if self.controller.wants_play() || !self.prepared.can_audition(sample) {
+            return Ok(false);
+        }
+        ensure!(
+            !self.audition_output_unavailable,
+            "audio output is unavailable"
+        );
+        let outcome = self
+            .ensure_sound()
+            .and_then(|()| self.controller.audition_from(sample));
+        self.audition_output_unavailable = outcome.is_err();
+        outcome.map(|()| true)
+    }
+
+    pub fn stop_audition(&mut self) {
+        self.controller.stop_audition();
+    }
+
+    pub fn retire_audition(&mut self) {
+        self.controller.retire_audition();
     }
 
     pub fn seek(&mut self, frame: u32) -> Result<()> {

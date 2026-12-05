@@ -1,5 +1,5 @@
 import type { MarkerSpan, MarkerTime, TimelineMarker } from '../client/types.ts';
-import { bodyTop, headerHeight, type TimelineController, type TimelineLayout } from '../timeline/index.ts';
+import { headerHeight, type TimelineController, type TimelineLayout } from '../timeline/index.ts';
 
 function showTime(time: MarkerTime) {
   if (time.kind === 'frames') return String(time.frame);
@@ -215,7 +215,7 @@ export function mountMarkers(
     adding = true;
     add.setAttribute('aria-busy', 'true');
     try {
-      await controller.addMarkerAtPlayhead();
+      await controller.addMarkerAtSkim();
     } catch (reason) {
       if (!signal.aborted) onError(reason);
     } finally {
@@ -239,6 +239,9 @@ export function mountMarkers(
     element.style.left = left + 'px';
     element.style.width = Math.max(12, Math.min(max, right) - left) + 'px';
     element.style.top = top - headerHeight + 1 + 'px';
+    const compactRuler = !element.hasAttribute('data-on-clip') && view!.heights.ruler < 14;
+    element.style.height = compactRuler ? (view!.heights.ruler - 1) + 'px' : '';
+    element.style.overflow = compactRuler ? 'clip' : '';
   }
 
   function begin(event: PointerEvent, button: MarkerButton) {
@@ -272,6 +275,7 @@ export function mountMarkers(
     }
     button.element.dataset.dragging = 'true';
     draft.hidden = false;
+    draft.toggleAttribute('data-on-clip', button.element.hasAttribute('data-on-clip'));
     paint(draft, edge ? start : start + held.delta, edge ? (end ?? start) + held.delta :
       end === null ? null : end + held.delta, button.row);
   }
@@ -330,7 +334,7 @@ export function mountMarkers(
         const placement = marker.clip ? clips.get(marker.clip) : undefined;
         // Keep note labels out of the clip title strip.
         const top = marker.clip ? placement && placement.row.top + placement.row.height - 17 : headerHeight;
-        if (top === undefined || top < (marker.clip ? bodyTop : headerHeight)) continue;
+        if (top === undefined || (placement && top < Math.max(view.bodyTop, placement.row.top))) continue;
         const start = controller.frameToX(marker.start) - view.gutter;
         const end = marker.end == null ? start : controller.frameToX(marker.end) - view.gutter;
         if (end < 0 || start > max) continue;

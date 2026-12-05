@@ -306,7 +306,86 @@
     position: relative;
     display: grid;
     grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
   }
+
+  .viewer-master-meter:not([hidden]) {
+    display: grid;
+    position: relative;
+    isolation: isolate;
+    width: 106px;
+    min-height: 0;
+    grid-template-columns: 25px repeat(2, minmax(0, 1fr));
+    grid-template-rows: 18px minmax(0, 1fr) 14px;
+    gap: 6px 5px;
+    padding: 6px 8px 4px;
+    border-inline-start: 1px solid var(--app-line);
+    color: var(--app-muted);
+    font-size: 10px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+
+  .viewer-meter-unit, .viewer-meter-readout { line-height: 18px; }
+
+  .viewer-meter-readout {
+    background: var(--app-control);
+    color: var(--app-text);
+    border-radius: 3px;
+  }
+
+  .viewer-meter-track {
+    grid-column: 2;
+    grid-row: 2;
+    position: relative;
+    background: var(--app-picture);
+  }
+
+  .viewer-meter-track + .viewer-meter-track { grid-column: 3; }
+
+  .viewer-meter-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--app-success);
+    opacity: .45;
+    transform: scaleY(0);
+    transform-origin: bottom;
+  }
+
+  .viewer-meter-hold {
+    position: absolute;
+    inset-inline: 0;
+    height: 2px;
+    background: var(--app-success);
+    transform: translateY(50%);
+  }
+
+  .viewer-meter-scale {
+    grid-area: 2 / 1 / 3 / -1;
+    position: relative;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .viewer-meter-scale span {
+    position: absolute;
+    inset-inline: 0;
+    bottom: var(--tick);
+    transform: translateY(50%);
+    display: grid;
+    grid-template-columns: 25px 1fr;
+    align-items: center;
+    gap: 5px;
+    text-align: end;
+  }
+
+  .viewer-meter-scale span::after {
+    content: "";
+    border-block-start: 1px solid var(--app-line);
+  }
+
+  .viewer-meter-channel { grid-area: 3 / 2; }
+  .viewer-meter-channel + .viewer-meter-channel { grid-column: 3; }
 
   .viewer-timeline-actions {
     --n4-timeline-control: var(--app-control);
@@ -545,7 +624,7 @@
   --n4-timeline-accent: var(--app-accent);
   --n4-timeline-background: var(--app-bg);
   --n4-timeline-ruler: var(--app-bg);
-  --n4-timeline-tick: var(--app-line);
+  --n4-timeline-tick: var(--app-muted);
   --n4-timeline-tick-text: var(--app-muted);
   --n4-timeline-lane-line: var(--app-line);
   --n4-timeline-shot: #3f5f99;
@@ -558,7 +637,6 @@
   --n4-timeline-key: var(--app-muted);
   --n4-timeline-range: var(--app-control);
   --n4-timeline-playhead: var(--app-playhead);
-  --n4-timeline-skimmer: var(--app-skimmer);
   --n4-timeline-panel: var(--app-bg);
   --n4-timeline-control: var(--app-control);
   --n4-timeline-control-hover: var(--app-control-hover);

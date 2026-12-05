@@ -1,7 +1,8 @@
 // Run with pnpm exec electron hosts/electron/test/electron-skim.cjs.
 const { app, screen } = require('electron');
 const assert = require('node:assert/strict');
-const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -13,21 +14,48 @@ const density = Number(process.env.N4_TEST_DENSITY || 1);
 writeFileSync(join(root, 'composition.timeline'), [
   'composition fps 24/1 size 1920x1080',
   '[0,24) V1 red.nothing',
+  '[0,72) A1 tone.wav',
   '[24,72) V1 white.nothing',
   '',
 ].join('\n'));
 writeFileSync(join(root, 'red.nothing'), '<scene background="#FF0000FF"/>');
 writeFileSync(join(root, 'white.nothing'), '<scene background="#FFFFFFFF"/>');
+execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=3',
+  '-af', 'pan=stereo|c0=c0|c1=0.5*c0', '-c:a', 'pcm_s16le', join(root, 'tone.wav')]);
+process.env.SDL_AUDIODRIVER ??= 'dummy';
 app.setPath('userData', join(temp, 'profile'));
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.once('quit', () => rmSync(temp, { recursive: true, force: true }));
-process.argv.splice(2, process.argv.length, root, '--editing=tracks');
+process.argv.splice(2, process.argv.length, root);
 
 const timeout = setTimeout(() => {
   console.error('Electron timeline hover timed out');
   app.exit(1);
 }, 45_000);
+
+const auditions = [];
+let holdPicture;
+function observeSkimming(contents) {
+  const register = contents.ipc.handle.bind(contents.ipc);
+  contents.ipc.handle = (channel, handler) => {
+    if (channel === 'n4.viewer.audition') return register(channel, async (event, cue) => {
+      const result = await handler(event, cue);
+      auditions.push(cue);
+      return result;
+    });
+    if (channel !== 'n4.viewer.seek') return register(channel, handler);
+    register(channel, async (event, ...args) => {
+      const gate = holdPicture?.frame === args[0] ? holdPicture : undefined;
+      const picture = await handler(event, ...args);
+      if (gate) {
+        gate.reached = true;
+        await gate.promise;
+      }
+      return picture;
+    });
+  };
+}
 
 async function verify(win) {
   const wc = win.webContents;
@@ -37,21 +65,28 @@ async function verify(win) {
   win.focus();
   wc.debugger.attach();
   await wc.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+  wc.sendInputEvent({ type: 'mouseMove', x: 20, y: 20 });
   const js = expression => wc.executeJavaScript(expression);
   const preview = "document.querySelector('[data-role=preview]')";
   const timeline = "document.querySelector('[data-role=timeline]')";
   const zoom = "document.querySelector('[data-role=zoom]')";
   const play = "document.querySelector('[data-role=play]')";
+  const meter = "document.querySelector('[data-role=master-meter]')";
+  const meterValues = `[...(${meter}.querySelectorAll('[data-role=meter-peak]'))].map(label => label.textContent)`;
+  const meterSilent = `${meterValues}.every(value => value === '−∞')`;
+  // FFmpeg's sine has an amplitude of 1/8. The right channel applies a further 6 dB cut.
+  const meterTone = `(${meterValues}.join(',') === '-18,-24')`;
   const fitted = `(() => {
     const canvas = ${preview}, box = canvas.getBoundingClientRect();
     return canvas.width < 1920 && canvas.height < 1080 &&
       Math.abs(canvas.width - box.width * devicePixelRatio) <= 1 &&
       Math.abs(canvas.height - box.height * devicePixelRatio) <= 1;
   })()`;
-  async function waitFor(expression, message) {
+  async function waitFor(condition, message) {
+    const check = typeof condition === 'function' ? condition : () => js(condition);
     const deadline = Date.now() + 12000;
     do {
-      if (await js(expression)) return;
+      if (await check()) return;
       await delay(30);
     } while (Date.now() < deadline);
     const state = await js(`({
@@ -64,6 +99,12 @@ async function verify(win) {
     throw Error(message + ' ' + JSON.stringify(state));
   }
   await waitFor(`${preview}?.dataset.frame === '0'`, 'The parked picture did not arrive');
+  assert.equal(await js(`${meter}.hidden`), false);
+  assert.equal(await js(`(() => {
+    const [left, right] = [...${meter}.querySelectorAll('[role=meter]')].map(track => track.getBoundingClientRect());
+    return left.width > 0 && right.width > 0 && left.right < right.left;
+  })()`), true);
+  assert.equal(await js("document.querySelector('[data-role=audio-skimming]') === null"), true);
   assert.equal(await js('devicePixelRatio'), density);
   assert.equal(await js(fitted), true, 'The first picture did not use device-pixel fitted sampling ' +
     JSON.stringify(await js(`(() => {
@@ -81,6 +122,80 @@ async function verify(win) {
   assert.equal(await js(`${preview}.dataset.frame`), '0');
   assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '0');
   await waitFor(`${timeline}.dataset.thumbnailsReady === 'true'`, 'Timeline thumbnails did not settle');
+  const ruler = await js(`(async () => {
+    const canvas = ${timeline};
+    const ctx = canvas.getContext('2d');
+    const { width, height, top } = canvas.getBoundingClientRect();
+    const surface = canvas.closest('.n4-timeline-surface');
+    const row = surface.querySelector('[data-role=timeline-row][data-kind=lane]').getBoundingClientRect();
+    const rulerHeight = row.top - top;
+    const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const zoom = key => canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    const pan = deltaX => canvas.dispatchEvent(new WheelEvent('wheel', { deltaX, bubbles: true, cancelable: true }));
+    const background = ctx.getImageData(0, 0, 1, 1).data;
+    const scanline = distance => ctx.getImageData(0, Math.floor((rulerHeight - distance) * canvas.height / height),
+      canvas.width, 1).data;
+    const lastInk = scanline(1.5);
+    const tenPixelInk = scanline(9.5);
+    const aboveMajor = scanline(10.5);
+    const fivePixelInk = scanline(4.5);
+    const aboveMinor = scanline(5.5);
+    const pixel = (pixels, x) => pixels.subarray(4 * x, 4 * x + 4);
+    const matches = (a, b) => a.every((value, i) => Math.abs(value - b[i]) <= 1);
+    const major = pixel(lastInk, 0);
+    const minor = major.map((value, i) => (value + background[i]) / 2);
+    const hasMajor = !matches(major, background) &&
+      matches(pixel(tenPixelInk, 0), major) && matches(pixel(aboveMajor, 0), background);
+    let hasMinor = false;
+    for (let x = 1; x < canvas.width && !hasMinor; x++) {
+      hasMinor = matches(pixel(lastInk, x), minor) && matches(pixel(fivePixelInk, x), minor) &&
+        matches(pixel(aboveMinor, x), background);
+    }
+    const hasInk = (left, right) => {
+      const scale = canvas.width / width;
+      const x = Math.ceil(left * scale);
+      const count = Math.floor(right * scale) - x;
+      const { data } = ctx.getImageData(x, 0, count, Math.floor(rulerHeight * canvas.height / height));
+      return data.some((value, i) => value !== background[i % 4]);
+    };
+
+    zoom('='); // Fit 36 of the project's 72 frames, starting at zero.
+    const pixelsPerFrame = width / 36;
+    const rightPan = 12 * pixelsPerFrame + 16; // Place 0:02 sixteen pixels from the right edge.
+    const leftPan = 24 * pixelsPerFrame + 8; // Move the 0:01 tick eight pixels past the left edge.
+    pan(rightPan);
+    await afterPaint();
+    const right = { label: hasInk(width - 10, width - 5), margin: hasInk(width - 3, width) };
+    pan(leftPan - rightPan);
+    await afterPaint();
+    const left = { label: hasInk(5, 16), margin: hasInk(0, 3) };
+    surface.querySelector('[data-timeline-action=fit]').click();
+    await afterPaint();
+    return { rulerHeight, trackHeight: row.height, hasMajor, hasMinor, left, right };
+  })()`);
+  assert.equal(ruler.rulerHeight, 26);
+  assert.equal(ruler.trackHeight, 56);
+  assert.equal(ruler.hasMajor, true, 'The ruler should paint 10 CSS pixel major ticks');
+  assert.equal(ruler.hasMinor, true, 'The ruler should paint fainter 5 CSS pixel subticks');
+  assert.deepEqual({ left: ruler.left, right: ruler.right }, {
+    left: { label: true, margin: false }, right: { label: true, margin: false },
+  }, 'Ruler labels should scroll through the viewport with a clear margin at both edges');
+  const skimmerColor = `getComputedStyle(document.querySelector('[data-role=skimmer]')).backgroundColor`;
+  const snapColor = 'rgb(217, 158, 0)';
+  const playhead = `document.querySelector('[data-role=playhead]')`;
+  const playheadColors = `[
+    getComputedStyle(${playhead}.parentElement).backgroundColor,
+    getComputedStyle(${playhead}, '::after').backgroundColor,
+  ]`;
+  const parkedColors = await js(playheadColors);
+  await js(`(() => {
+    const box = ${timeline}.getBoundingClientRect();
+    ${timeline}.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, pointerType: 'mouse', clientX: box.left + 3, clientY: box.top + 18,
+    }));
+  })()`);
+  assert.equal(await js(skimmerColor), snapColor);
+  assert.deepEqual(await js(playheadColors), [snapColor, snapColor]);
   await js(`(() => {
     const box = ${timeline}.getBoundingClientRect();
     ${timeline}.dispatchEvent(new PointerEvent('pointermove', {
@@ -91,6 +206,23 @@ async function verify(win) {
   assert.deepEqual(await js(pixel), [255,255,255,255]);
   assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '0');
   assert.equal(await js(`${preview}.dataset.revision`), revision);
+  assert.equal(await js(skimmerColor), 'rgb(255, 0, 0)');
+  assert.deepEqual(await js(playheadColors), parkedColors);
+  const cutColors = await js(`(() => {
+    const box = ${timeline}.getBoundingClientRect();
+    const skim = distance => {
+      ${timeline}.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, pointerType: 'mouse', clientX: box.left + box.width / 3 - distance, clientY: box.top + 18,
+      }));
+      return ${skimmerColor};
+    };
+    return { outside: skim(17), inside: skim(15) };
+  })()`);
+  await waitFor(`${preview}.dataset.frame === '24'`, 'The skimmer did not snap to the cut');
+  assert.deepEqual(cutColors, { outside: 'rgb(255, 0, 0)', inside: snapColor },
+    'The skimmer should snap within 16 CSS pixels at every display density');
+  assert.deepEqual(await js(playheadColors), parkedColors);
+  assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '0');
   const hovered = await js(`({ ...${preview}.dataset })`);
   win.setContentSize(width, height);
   await waitFor(`+${preview}.dataset.pictureTargetGeneration > ${hovered.pictureTargetGeneration} &&
@@ -98,6 +230,111 @@ async function verify(win) {
   await js(`${timeline}.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))`);
   await waitFor(`${preview}.dataset.frame === '0'`, 'Leaving the timeline did not restore frame 0');
   assert.deepEqual(await js(pixel), [255,0,0,255]);
+  await waitFor(meterSilent, 'The previous skim peaks did not decay to silence');
+
+  async function hoverFrame(frame) {
+    await js(`(() => {
+      const canvas = ${timeline}, box = canvas.getBoundingClientRect();
+      canvas.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, pointerType: 'mouse', clientX: box.left + box.width * (${frame} + .5) / 72,
+        clientY: box.top + 18,
+      }));
+    })()`);
+  }
+  const gate = holdPicture = { ...Promise.withResolvers(), frame: 36, reached: false };
+  try {
+    await hoverFrame(36);
+    await waitFor(() => gate.reached && auditions.at(-1)?.frame === 36, 'Default timeline hover did not audition with a held picture');
+    await waitFor(meterTone, 'The skim did not meter both channels at their pre-monitor levels with a picture held');
+    await waitFor(`${meterTone} &&
+      Number(${meter}.querySelector('[role=meter]').getAttribute('aria-valuenow')) <= -22`,
+      'The held skim peak did not outlast the live bar');
+    await hoverFrame(48);
+    await waitFor(() => auditions.at(-1)?.frame === 48, 'Audio did not follow the pointer past the held picture');
+    const cue = auditions.at(-1);
+    assert.equal(cue.revision, Number(revision));
+    assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '0');
+    await js(`${timeline}.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))`);
+    await waitFor(() => auditions.at(-1)?.frame === null && auditions.at(-1).sequence > cue.sequence,
+      'Leaving hover did not cancel the audio cue');
+  } finally {
+    holdPicture = undefined;
+    gate.resolve();
+  }
+  await hoverFrame(36);
+  await waitFor(() => auditions.at(-1)?.frame === 36, 'Audio did not resume on re-entering the timeline');
+  await waitFor(`${preview}.dataset.frame === '36'`, 'The picture did not resume on re-entering the timeline');
+  await js("window.dispatchEvent(new Event('blur'))");
+  await waitFor(() => auditions.at(-1)?.frame === null, 'Losing window focus did not cancel the audio cue');
+  await waitFor(`${preview}.dataset.frame === '0'`, 'Losing window focus did not restore frame 0');
+
+  const detailZoom = `(direction => {
+    const canvas = ${timeline}, box = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new WheelEvent('wheel', {
+      bubbles: true, cancelable: true, ctrlKey: true, deltaY: direction * 160 * Math.log(72 / 4),
+      clientX: box.left + box.width * 30.5 / 72, clientY: box.top + 18,
+    }));
+  })`;
+  await js(`${detailZoom}(-1)`);
+  const detailedSkim = await js(`(() => {
+    const canvas = ${timeline}, box = canvas.getBoundingClientRect();
+    const line = document.querySelector('[data-role=skimmer]');
+    const tint = document.querySelector('[data-role=skim-frame]');
+    const move = offset => {
+      canvas.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, pointerType: 'mouse', clientX: box.left + box.width * 30.5 / 72 + offset, clientY: box.top + 18,
+      }));
+      const band = tint.getBoundingClientRect();
+      return { x: line.getBoundingClientRect().left, bandX: band.left, bandWidth: band.width, hidden: tint.hidden };
+    };
+    return { left: move(-8), right: move(8), frameWidth: box.width / 4 };
+  })()`);
+  await waitFor(`${preview}.dataset.frame === '30'`, 'Close skim did not preview the frame under the cursor');
+  const { left, right, frameWidth } = detailedSkim;
+  assert.equal(right.x - left.x, 16, 'The skimmer must follow the pointer within a frame');
+  assert.equal(left.bandX, right.bandX, 'The frame tint must stay on the same frame');
+  assert.equal(right.hidden, false);
+  assert.ok(Math.abs(right.bandWidth - frameWidth) < 1, 'The tint must fill one frame');
+  await js(`${detailZoom}(1)`);
+  assert.equal(await js(`document.querySelector('[data-role=skim-frame]').hidden`), true);
+  await js(`${timeline}.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))`);
+  await waitFor(`${preview}.dataset.frame === '0'`, 'Leaving the detailed skim did not restore frame 0');
+
+  const deadEnd = await js(`(async () => {
+    const canvas = ${timeline};
+    const fit = canvas.closest('.n4-timeline-surface').querySelector('[data-timeline-action=fit]');
+    fit.click();
+    const box = canvas.getBoundingClientRect();
+    const pan = deltaX => canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX }));
+    const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    pan(box.width / 4);
+    await afterPaint();
+    const skimmer = document.querySelector('[data-role=skimmer]');
+    const skimAt = fraction => {
+      canvas.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, pointerType: 'mouse', clientX: box.left + box.width * fraction, clientY: box.top + 18,
+      }));
+      return skimmer.getBoundingClientRect().left;
+    };
+    const brightness = fraction => [...canvas.getContext('2d').getImageData(
+      Math.floor(canvas.width * fraction), canvas.height - 2, 1, 1).data].slice(0, 3).reduce((sum, value) => sum + value, 0);
+    const sample = {
+      first: skimAt(.87), second: skimAt(.95), expected: box.left + box.width * .75,
+      hidden: skimmer.hidden, inside: brightness(.7), outside: brightness(.9),
+    };
+    pan(box.width * 2);
+    await afterPaint();
+    return { ...sample, limit: skimAt(.8), expectedLimit: box.left + box.width * .5 };
+  })()`);
+  await waitFor(`${preview}.dataset.frame === '71'`, 'The empty tail did not preview the last frame');
+  assert.equal(deadEnd.hidden, false);
+  assert.equal(deadEnd.first, deadEnd.second, 'The skimmer must stay at the end across the empty tail');
+  assert.ok(Math.abs(deadEnd.first - deadEnd.expected) < 1, 'The skimmer must sit on the end boundary');
+  assert.ok(Math.abs(deadEnd.outside - deadEnd.inside * .92) <= 2, 'The empty tail should apply an 8% tint');
+  assert.ok(Math.abs(deadEnd.limit - deadEnd.expectedLimit) < 1, 'Overscroll should stop at half the visible time span');
+  await js(`${timeline}.closest('.n4-timeline-surface').querySelector('[data-timeline-action=fit]').click()`);
+  await js(`${timeline}.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))`);
+  await waitFor(`${preview}.dataset.frame === '0'`, 'Leaving the empty tail did not restore frame 0');
 
   async function selectZoom(value) {
     await waitFor(`!!${zoom}`, 'The zoom menu did not mount');
@@ -116,21 +353,52 @@ async function verify(win) {
   assert.equal(await js(`${preview}.width`), 1920);
   await selectZoom('fit');
   await waitFor(fitted, 'Fit did not restore the pane-sized raster');
+  await waitFor(meterSilent, 'The skim peak still remained before playback');
   await js(`${play}.click()`);
   await waitFor(`${play}.dataset.playing === 'true' && +${preview}.dataset.frame >= 2`, 'Playback did not start');
+  await waitFor(meterTone, 'Playback did not meter both channels at their pre-monitor levels');
+  assert.deepEqual(await js(playheadColors), ['rgb(255, 0, 0)', 'rgb(255, 0, 0)']);
   const playingGeneration = await js(`+${preview}.dataset.pictureTargetGeneration`);
   win.setContentSize(width - 103, height - 91);
   await waitFor(`${play}.dataset.playing === 'true' && +${preview}.dataset.pictureTargetGeneration > ${playingGeneration} && ${fitted}`,
     'Playback did not continue through a fitted target change');
+  const playbackPlot = await js(`${timeline}.getBoundingClientRect().toJSON()`);
+  const jumpPoint = { x: Math.round(playbackPlot.left + playbackPlot.width * 48.5 / 72), y: Math.round(playbackPlot.top + 10) };
+  wc.sendInputEvent({ type: 'mouseDown', ...jumpPoint, button: 'left', clickCount: 1 });
+  wc.sendInputEvent({ type: 'mouseUp', ...jumpPoint, button: 'left', clickCount: 1 });
+  await waitFor(`${play}.dataset.playing === 'true' && +${preview}.dataset.frame > 48`,
+    'Clicking the ruler did not jump and continue playing');
   await js(`${play}.click()`);
   await waitFor(`${play}.dataset.playing === 'false'`, 'Playback did not pause');
+  assert.deepEqual(await js(playheadColors), parkedColors);
   const cursor = await js(`${timeline}.getAttribute('aria-valuenow')`);
   writeFileSync(join(root, 'red.nothing'), '<scene background="#00FF00FF"/>');
   await waitFor(`+${preview}.dataset.revision > ${revision} && ${fitted}`, 'The reloaded picture did not retain fitted sampling');
   assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), cursor);
+
+  await js(`${timeline}.focus()`);
+  await hoverFrame(36);
+  await waitFor(`${preview}.dataset.frame === '36'`, 'The skimmer did not reach the marker position');
+  for (const type of ['keyDown', 'keyUp']) wc.sendInputEvent({ type, keyCode: 'M' });
+  await waitFor(() => /^marker \S+ at 36f$/m.test(readFileSync(join(root, 'composition.timeline'), 'utf8')),
+    'M did not save a marker at the skimmed frame');
+  assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '36');
+  await js(`${timeline}.dispatchEvent(new KeyboardEvent('keydown', {key: 'Home', bubbles: true, cancelable: true}))`);
+  await waitFor(`${timeline}.getAttribute('aria-valuenow') === '0' && ${preview}.dataset.frame === '0'`,
+    'The playhead did not leave the new marker');
+  await js(`(() => {
+    const box = ${timeline}.getBoundingClientRect();
+    ${timeline}.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, pointerType: 'mouse', clientX: box.left + box.width / 2 - 8, clientY: box.top + 18,
+    }));
+  })()`);
+  await waitFor(`${preview}.dataset.frame === '36'`, 'The skimmer did not snap to the new marker');
+  assert.equal(await js(skimmerColor), snapColor);
+  assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '0');
 }
 
 app.once('browser-window-created', (_, win) => {
+  observeSkimming(win.webContents);
   const setDensity = () => {
     const display = screen.getDisplayMatching(win.getBounds());
     win.webContents.setZoomFactor(density / display.scaleFactor);
@@ -140,6 +408,8 @@ app.once('browser-window-created', (_, win) => {
   win.webContents.once('did-finish-load', () => verify(win).then(() => {
     clearTimeout(timeout);
     console.log(`Electron used fitted sampling at ${density}x for first open, resize, skim, playback and reload, with native sampling at true size and above`);
+    console.log('Electron auditioned paused timeline hover independently of picture delivery');
+    console.log('Electron metered stereo playback and skimming with peak hold');
     win.close();
   }, error => {
     console.error(error);

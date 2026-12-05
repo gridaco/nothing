@@ -65,6 +65,30 @@
       <div data-role="timeline-timer"></div>
     </div>
     <div class="viewer-timeline-content" data-role="timeline-root"></div>
+    <aside class="viewer-master-meter" data-role="master-meter" aria-label="Stereo master meter" hidden>
+      <span class="viewer-meter-unit">dBFS</span>
+      <span class="viewer-meter-readout" data-role="meter-peak">−∞</span>
+      <span class="viewer-meter-readout" data-role="meter-peak">−∞</span>
+      <div class="viewer-meter-scale" aria-hidden="true">
+        <span style="--tick: 100%">0</span>
+        <span style="--tick: 90%">−6</span>
+        <span style="--tick: 80%">−12</span>
+        <span style="--tick: 60%">−24</span>
+        <span style="--tick: 40%">−36</span>
+        <span style="--tick: 20%">−48</span>
+        <span style="--tick: 0%">−60</span>
+      </div>
+      <div class="viewer-meter-track" role="meter" aria-label="Left channel in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60">
+        <div class="viewer-meter-fill"></div>
+        <div class="viewer-meter-hold" hidden></div>
+      </div>
+      <div class="viewer-meter-track" role="meter" aria-label="Right channel in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60">
+        <div class="viewer-meter-fill"></div>
+        <div class="viewer-meter-hold" hidden></div>
+      </div>
+      <span class="viewer-meter-channel" aria-hidden="true">L</span>
+      <span class="viewer-meter-channel" aria-hidden="true">R</span>
+    </aside>
   </section>
   <dialog id="rename-project" class="viewer-font-dialog" aria-labelledby="rename-label" role="dialog">
     <form class="flex flex-col gap-3" method="dialog">

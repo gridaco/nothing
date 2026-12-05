@@ -1,8 +1,9 @@
 import type { WebContents, IpcMainInvokeEvent } from 'electron';
 import { NativeSession } from '../client/index.ts';
-import type { EditorCommand, ExportStatus, HudView, PictureTargetRequest, RenderPolicy } from '../client/types.ts';
+import type { AudioSkimRequest, EditorCommand, ExportStatus, HudView, PictureTargetRequest, RenderPolicy } from '../client/types.ts';
 import { renderFailureReply } from '../client/render-result.ts';
 import { ViewerExport, type ChooseExportPath } from './export.ts';
+import { MoviePreview } from './movie-preview.ts';
 
 export interface BindingOptions {
   executable: string;
@@ -22,11 +23,26 @@ function pictureTargetRequest(value: object): PictureTargetRequest {
   return { pictureTarget, pictureTargetGeneration: Number(pictureTargetGeneration) };
 }
 
+function audioSkimRequest(value: unknown): AudioSkimRequest {
+  if (typeof value !== 'object' || value === null || Array.isArray(value))
+    throw new Error('Invalid audio skim request');
+  const { frame, sequence, revision } = value as Partial<AudioSkimRequest>;
+  if (sequence !== undefined && Number.isSafeInteger(sequence) && sequence > 0) {
+    if (frame === null && revision === undefined) return { frame, sequence };
+    if (typeof frame === 'number' && Number.isSafeInteger(frame) && frame >= 0 && frame <= 0xffffffff &&
+        revision !== undefined && Number.isSafeInteger(revision) && revision >= 0)
+      return { frame, sequence, revision };
+  }
+  throw new Error('Invalid audio skim request');
+}
+
 /** Bind the one document granted by the parent. Each window owns its own IPC handlers. */
 export function bindViewer(contents: WebContents, options: BindingOptions) {
   let opening: Promise<NativeSession> | undefined;
   let activeSession: NativeSession | undefined;
   let childLifetime: AbortController | undefined;
+  let moviePreview: MoviePreview | undefined;
+  let movieSources = new Set<string>();
   let exporting = new ViewerExport(options.chooseExportPath);
   let shutdown = Promise.resolve();
   let disposal: Promise<void> | undefined;
@@ -34,18 +50,19 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     const active = activeSession;
     const lifetime = childLifetime;
     const completion = exporting.revoke();
+    const movies = moviePreview?.close();
+    moviePreview = undefined;
+    movieSources.clear();
     opening = undefined;
     activeSession = undefined;
     childLifetime = undefined;
     exporting = new ViewerExport(options.chooseExportPath);
     const cleanup = (async () => {
-      if (active) {
-        // A graceful close releases the accepted mix and cancels any encoder.
-        // NativeSession times out and terminates a worker that fails to respond.
-        await active.close().catch(() => {});
-      }
-      lifetime?.abort();
-      await completion;
+      // A graceful close releases the accepted mix and cancels any encoder.
+      // NativeSession times out and terminates a worker that fails to respond.
+      const closingSession = active?.close().catch(() => {}).finally(() => lifetime?.abort());
+      if (!active) lifetime?.abort();
+      await Promise.all([completion, movies, closingSession]);
     })();
     shutdown = Promise.all([shutdown, cleanup]).then(() => {});
     return shutdown;
@@ -62,7 +79,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     return session;
   }
 
-  const operations = ['inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'setPictureTarget', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
+  const operations = ['inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'audition', 'audioLevels', 'setPictureTarget', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
     contents.ipc.handle('n4.viewer.' + op, (event: IpcMainInvokeEvent, ...args: unknown[]) => renderFailureReply(async () => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
@@ -91,6 +108,8 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
         if (args.length !== 3 || typeof args[0] !== 'string' ||
             args.slice(1).some(v => !Number.isSafeInteger(v) || Number(v) < 0))
           throw new Error('Invalid media picture arguments');
+      } else if (op === 'audition') {
+        if (args.length !== 1) throw new Error('Invalid audio skim arguments');
       } else if (op === 'editor') {
         const command = args[0];
         if (args.length !== 1 || typeof command !== 'object' || command === null ||
@@ -101,6 +120,17 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
         throw new Error('Invalid viewer arguments');
       }
       if (op === 'close') return disposal ?? release();
+      if (op === 'audioLevels') {
+        const grant = opening;
+        if (disposal || !grant) return [0, 0];
+        try {
+          const levels = await (await currentSession()).audioLevels();
+          return grant === opening ? levels : [0, 0];
+        } catch (error) {
+          if (disposal || grant !== opening) return [0, 0];
+          throw error;
+        }
+      }
       if (disposal) throw new Error('Viewer document closed');
       if (op === 'inspectCurrent') return activeSession?.inspectCurrent();
       if (!opening) {
@@ -131,7 +161,14 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       const grant = opening, session = await currentSession();
       switch (op) {
         case 'inspect': return session.document;
-        case 'editor': return session.editor(args[0] as EditorCommand);
+        case 'editor': {
+          const command = args[0] as EditorCommand;
+          if (command.op !== 'listMedia') return session.editor(command);
+          const reply = await session.editor(command);
+          if (grant === opening && 'result' in reply)
+            movieSources = new Set(reply.result.items.filter(item => item.kind === 'movie').map(item => item.source));
+          return reply;
+        }
         case 'editorPreview': return session.editorPreview(Number(args[0]), Number(args[1]), Number(args[2]), Number(args[3]), measure);
         case 'hud':
           try {
@@ -142,9 +179,23 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
             if (error instanceof Error && /^stale revision/.test(error.message)) return { hudVersion: -1, tile: null };
             throw error;
           }
-        case 'mediaPicture': return session.mediaPicture(String(args[0]), Number(args[1]), Number(args[2]));
+        case 'mediaPicture': {
+          const source = String(args[0]), frame = Number(args[1]), width = Number(args[2]);
+          if (!movieSources.has(source)) return session.mediaPicture(source, frame, width);
+          const fps = session.document.snapshot.fps;
+          if (moviePreview && !moviePreview.matches(fps)) {
+            const stale = moviePreview.close();
+            shutdown = Promise.all([shutdown, stale]).then(() => {});
+            moviePreview = undefined;
+          }
+          const worker = moviePreview ??= new MoviePreview({
+            executable: options.executable, project: options.project, fps, renderPolicy: options.renderPolicy,
+          });
+          return worker.picture(source, frame, width);
+        }
         case 'seek': return session.seek(Number(args[0]), Number(args[1]), previewOnly, target);
         case 'clearSkim': return session.clearSkim(Number(args[0]));
+        case 'audition': return session.audition(audioSkimRequest(args[0]));
         case 'setPictureTarget': return session.setPictureTarget(target!);
         case 'thumbnail': {
           const lifetime = childLifetime;

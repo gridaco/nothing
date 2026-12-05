@@ -56,7 +56,7 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
       const doc={sessionId:'test',revision:0,size:[1,1],protocol:6,waveforms:{},
         snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{},fontReport:{missingFamilies:[]}}};
       for await (const line of createInterface({ input:process.stdin })) {
-        const {op,id,frame,generation,command,gesture,after,measure}=JSON.parse(line);
+        const {op,id,frame,generation,command,gesture,after,measure,revision,sequence}=JSON.parse(line);
         function send(fields) { console.log(JSON.stringify({ id,ok:true,...fields })); }
         ${body}
       }
@@ -100,6 +100,38 @@ test('truncated payload rejects a pending seek and releases the worker', async (
     const s = await NativeSession.open(process.execPath,path);
     await assert.rejects(s.seek(0), /Truncated|closed/);
     await s.closed;
+  });
+});
+
+test('audition uses an explicit revision for a cue and sends a revision-independent stop', async () => {
+  await fake(`
+    if (op === 'inspect') send({...doc, supportsAudioSkim: true});
+    if (op === 'audition') send({ sequence, status:
+      frame === 0 && revision === 0 ? 'scheduled' : frame === null && revision === undefined ? 'silent' : 'wrong request' });
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      assert.equal(session.document.supportsAudioSkim, true);
+      await session.audition({ frame: 0, sequence: 1, revision: 0 });
+      await session.audition({ frame: null, sequence: 2 });
+      await assert.rejects(session.audition({ frame: 0, sequence: 3, revision: 2 }), /mismatched audio skim/);
+    } finally { await session.close(); }
+  });
+});
+
+test('live audio levels accept a revision-independent stereo peak pair', async () => {
+  await fake(`
+    if (op === 'inspect') send({...doc, supportsAudioLevels: true});
+    if (op === 'audiolevels') send({peaks: revision === undefined && id === 2 ? [0.5, 0.25] : [0.5, -1]});
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      assert.equal(session.document.supportsAudioLevels, true);
+      assert.deepEqual(await session.audioLevels(), [0.5, 0.25]);
+      await assert.rejects(session.audioLevels(), /Invalid N4 audio levels/);
+    } finally { await session.close(); }
   });
 });
 

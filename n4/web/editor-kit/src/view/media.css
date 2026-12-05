@@ -84,6 +84,16 @@
   box-shadow: inset 0 0 0 1px var(--n4-media-outline-hover, rgb(255 255 255 / 22%));
 }
 
+/* A clapper stripe identifies authored compositions at thumbnail size. */
+.n4-media-item[data-composite] .n4-media-poster::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: 7px;
+  background: repeating-linear-gradient(135deg, #262629 0 7px, #d4d4d8 7px 14px);
+  pointer-events: none;
+}
+
 .n4-media-item:focus-visible,
 .n4-media-item[aria-selected="true"] .n4-media-poster {
   outline: 1px solid var(--n4-media-accent);

@@ -77,6 +77,49 @@ test('quick marker uses the selected clip only while the playhead is inside it',
   ]);
 });
 
+test('marker times snap skimming and clip edits, and adding from the skim parks the playhead', async () => {
+  const snapshot = structuredClone(doc);
+  snapshot.placements = [{ path: 'V2:clip@20', name: 'clip', track: 'V2', local: [20, 40], project: [20, 40] }];
+  snapshot.markerOccurrences = [{
+    id: 'range', file: 'composition.timeline', occurrence: 'root', scope: 'root', projected: false, visible: true,
+    span: { kind: 'range', start: { kind: 'frames', frame: 67 }, end: { kind: 'frames', frame: 89 } },
+    start: 67, end: 89, exactStart: '67', exactEnd: '89',
+  }];
+  const calls: unknown[] = [];
+  const timeline = new TimelineController(snapshot, seek => calls.push(seek), () => {}, {
+    select() {}, enterScope() {}, setTrackEnabled() {}, beginPlacementMove() {},
+    updatePlacementMove: destination => { calls.push(destination); }, finishPlacementMove() {}, cancelPlacementMove() {},
+    async addMarker(...request) { calls.push(request); },
+  });
+  timeline.resize(1710, 400);
+  timeline.setPlaybackFrame(10);
+  timeline.skimAt(timeline.frameToX(68));
+  assert.equal(timeline.skimBoundary, 67);
+  assert.equal(timeline.cursor, 10);
+  await timeline.addMarkerAtSkim();
+  assert.equal(timeline.cursor, 67);
+  assert.equal(timeline.skimFrame, null);
+  assert.deepEqual(calls.splice(0), [
+    { frame: 67, phase: 'exact' },
+    ['root', undefined, { kind: 'point', at: { kind: 'frames', frame: 67 } }],
+  ]);
+
+  timeline.setPlaybackFrame(10);
+  const y = timeline.layout().rows[0]!.top + 10;
+  const edge = timeline.frameToX(40) - 1;
+  timeline.pointerDown(edge, y);
+  timeline.pointerMove(edge + 260, y);
+  assert.equal(timeline.placementSnapFrame, 67);
+  assert.deepEqual(calls.splice(0), [{ end: 67 }]);
+  await timeline.cancelDrag();
+
+  const grab = timeline.frameToX(30);
+  timeline.pointerDown(grab, y);
+  timeline.pointerMove(grab + 485, y);
+  assert.equal(timeline.placementSnapFrame, 89);
+  assert.deepEqual(calls, [{ start: 69 }]);
+});
+
 test('projects the native pick and track state through the timeline without accepting local edits', () => {
   const snapshot = structuredClone(doc);
   const card = snapshot.definitions.card.layers[0];
@@ -345,9 +388,11 @@ test('a pressed overlay or sound clip follows the pointer at once and settles on
 
   // The clip is drawn under the pointer before the engine has answered anything.
   c.pointerDown(grab, lane('V2'));
+  assert.equal(c.movingPicture, undefined);
   c.pointerMove(grab + 40);
   assert.deepEqual([take(), c.moving], [[['begin', 'V2:badge@20'], ['update', { start: 30 }]], true]);
   assert.deepEqual(shown(), [30, 10]);
+  assert.deepEqual(c.movingPicture, { path: 'V2:badge@20', frame: 20, offset: 0 });
   // It goes anywhere in its scope, past its lane neighbor, up to the range the engine returns.
   c.pointerMove(grab + 1000);
   assert.deepEqual([take(), shown()], [[['update', { start: 110 }]], [110, 90]]);
@@ -355,6 +400,7 @@ test('a pressed overlay or sound clip follows the pointer at once and settles on
   c.pointerMove(grab + 999);
   c.pointerMove(grab - 1000);
   assert.deepEqual([take(), shown()], [[['update', { start: 70 }], ['update', { start: 0 }]], [0, -20]]);
+  assert.deepEqual(c.movingPicture, { path: 'V2:badge@20', frame: 50, offset: 30 });
 
   // An accepted revision moves the placement. The drawn clip stays with the pointer.
   const accept = (start: number) => {
@@ -367,9 +413,11 @@ test('a pressed overlay or sound clip follows the pointer at once and settles on
   c.pointerMove(grab + 40);
   accept(0);
   assert.deepEqual([shown(), badge().placement.path], [[30, 30], 'V2:badge@0']);
+  assert.deepEqual(c.movingPicture, { path: 'V2:badge@0', frame: 0, offset: 0 });
 
   // A release holds the last position until the engine has it.
   c.pointerUp(grab + 20);
+  assert.equal(c.movingPicture, undefined);
   assert.deepEqual([take(), c.dragging, shown()], [[['update', { start: 30 }], ['update', { start: 25 }], ['finish']], false, [25, 25]]);
   const path = accept(25);
   c.setEditorState({ ...state, hudVersion: 2, selection: null });
@@ -382,26 +430,26 @@ test('a pressed overlay or sound clip follows the pointer at once and settles on
   c.pointerDown(c.frameToX(30), lane('V2'));
   c.pointerMove(c.frameToX(30) + 32);
   c.pointerUp();
-  assert.deepEqual([take(), shown()], [[['begin', 'V2:badge@25'], ['update', { start: 33 }], ['cancel']], [25, 0]]);
+  assert.deepEqual([take(), shown()], [[['begin', 'V2:badge@25'], ['update', { start: 30 }], ['cancel']], [25, 0]]);
   settle();
   await Promise.resolve().then(() => {});
   c.pointerDown(c.frameToX(10), lane('A1'));
-  c.pointerMove(c.frameToX(10) + 8);
+  c.pointerMove(c.frameToX(10) + 20);
   assert.equal(c.keyboard('Escape'), true);
   c.pointerMove(c.frameToX(10) + 80);
   c.pointerUp(c.frameToX(10) + 80);
-  assert.deepEqual([take(), c.dragging], [[['begin', 'A1:cue@0'], ['update', { start: 2 }], ['cancel']], false]);
+  assert.deepEqual([take(), c.dragging], [[['begin', 'A1:cue@0'], ['update', { start: 5 }], ['cancel']], false]);
   settle();
   await Promise.resolve().then(() => {});
 
   // A gesture the engine ended, such as after an external reload, stops following.
   c.pointerDown(c.frameToX(10), lane('A1'));
-  c.pointerMove(c.frameToX(10) + 16);
-  c.setEditorState({ ...state, hudVersion: 3, placementMove: { kind: 'slide', occurrence: 'A1:cue@4', track: 'A1', from: 0, range: [0, 110] } });
+  c.pointerMove(c.frameToX(10) + 20);
+  c.setEditorState({ ...state, hudVersion: 3, placementMove: { kind: 'slide', occurrence: 'A1:cue@5', track: 'A1', from: 0, range: [0, 110] } });
   c.setEditorState({ ...state, hudVersion: 4 });
   c.pointerMove(c.frameToX(10) + 80);
   c.pointerUp(c.frameToX(10) + 80);
-  assert.deepEqual([take(), c.dragging, row('A1').clips[0].shift], [[['begin', 'A1:cue@0'], ['update', { start: 4 }]], false, undefined]);
+  assert.deepEqual([take(), c.dragging, row('A1').clips[0].shift], [[['begin', 'A1:cue@0'], ['update', { start: 5 }]], false, undefined]);
 
 });
 
@@ -484,16 +532,16 @@ test('the end of an overlay or sound is a handle that trims it under the pointer
   c.pointerDown(edge, y);
   c.pointerMove(edge - 40);
   assert.deepEqual([take(), c.trimming, end(), badge().grow, c.cursor],
-    [[['begin', 'V2:badge@20', 'end', 'trim'], ['update', { end: 50 }]], true, 50, -10, 49]);
+    [[['begin', 'V2:badge@20', 'end', 'trim'], ['update', { end: 50 }]], true, 50, -10, 5]);
   // It stops at the next clip on its lane and one frame after its own start.
   c.pointerMove(edge + 1000);
   c.pointerMove(edge - 1000);
-  assert.deepEqual([take(), end(), c.cursor], [[['update', { end: 120 }], ['update', { end: 21 }]], 21, 20]);
+  assert.deepEqual([take(), end(), c.cursor], [[['update', { end: 120 }], ['update', { end: 21 }]], 21, 5]);
 
-  // An older answer from the engine does not pull the playhead off the edge.
+  // Native edge previews and the finish reply leave the playhead parked.
   c.setEditorState({ ...state, hudVersion: 1, frame: 49,
     placementMove: { kind: 'trim', edge: 'end', occurrence: 'V2:badge@20', track: 'V2', from: 60, range: [21, 120] } });
-  assert.equal(c.cursor, 20);
+  assert.equal(c.cursor, 5);
   c.pointerUp(edge - 80);
   assert.deepEqual([take(), c.dragging, end()], [[['update', { end: 40 }], ['finish']], false, 40]);
   // The engine accepts the end. The clip no longer needs its own drawing.
@@ -503,7 +551,7 @@ test('the end of an overlay or sound is a handle that trims it under the pointer
   c.setEditorState({ ...state, hudVersion: 2, frame: 39 });
   settle();
   await Promise.resolve().then(() => {});
-  assert.deepEqual([end(), badge().grow, c.cursor], [40, undefined, 39]);
+  assert.deepEqual([end(), badge().grow, c.cursor], [40, undefined, 5]);
 
   // Escape draws the old end again while the engine restores it.
   c.pointerDown(c.frameToX(40) - 3, y);
@@ -599,6 +647,126 @@ test('a pressed shot lifts, the others make room, and it drops into the nearest 
   assert.deepEqual([take(), alone.dragging], [[], false]);
 });
 
+test('a reorder keeps authored gaps and a queued trim hits the released edge', async () => {
+  const shot = (name: string, start: number, end: number): Inspection['placements'][number] =>
+    ({ path: `V1:${name}@${start}`, name, track: 'V1', local: [start, end], project: [start, end] });
+  const snapshot = (...placements: Inspection['placements']): Inspection => ({ ...doc, duration: 60, placements });
+  const edits: unknown[][] = [];
+  const first = Promise.withResolvers<void>();
+  let finishes = 0;
+  const c = new TimelineController(snapshot(shot('a', 2, 12), shot('b', 17, 27), shot('c', 27, 47)),
+    () => {}, undefined, {
+      select() {}, enterScope() {}, setTrackEnabled() {},
+      beginPlacementMove(...args) { edits.push(args); },
+      updatePlacementMove(to) { edits.push([to]); },
+      finishPlacementMove() { if (++finishes === 1) return first.promise; },
+      cancelPlacementMove() {},
+    });
+  c.editing = trackEditing;
+  c.resize(900, 220);
+  const x = (frame: number) => c.frameToX(frame);
+  const row = () => c.layout().rows.find(lane => lane.id === 'lane/V1')!;
+  const y = row().top + 10;
+  const drawn = () => Object.fromEntries(row().clips.map(clip =>
+    [clip.placement.name, Math.round(c.frameAtExact(clip.x))]));
+  assert.equal(c.hitTest(x(27) - 1, y)?.kind, 'edge');
+  c.pointerDown(x(22), y);
+  c.pointerUp(x(42), y);
+  assert.deepEqual(drawn(), { a: 2, c: 17, b: 37 });
+  assert.deepEqual(edits, [['V1:b@17'], [{ index: 2 }]]);
+
+  const edge = c.hitTest(x(47) - 1, y);
+  assert.equal(edge?.kind, 'edge');
+  assert.equal(edge.cut, false);
+  c.pointerDown(x(47) - 1, y);
+  c.pointerUp(x(43) - 1, y);
+  c.replace(snapshot(shot('a', 2, 12), shot('c', 17, 37), shot('b', 37, 47)), undefined, 'V1:b@37');
+  assert.deepEqual(drawn(), { a: 2, c: 17, b: 37 });
+  first.resolve();
+  await Promise.resolve();
+  assert.deepEqual(edits, [['V1:b@17'], [{ index: 2 }], ['V1:b@37', 'end', 'trim'], [{ end: 43 }]]);
+  assert.equal(finishes, 2);
+});
+
+test('a buffered clip move leaves a later ruler drag alone and resumes after it ends', async () => {
+  const snapshot = (start: number): Inspection => ({
+    ...doc,
+    placements: [
+      { path: 'V1:a@0', name: 'a', track: 'V1', local: [0, 150], project: [0, 150] },
+      { path: `V2:badge@${start}`, name: 'badge', track: 'V2',
+        local: [start, start + 40], project: [start, start + 40] },
+    ],
+  });
+  const edits: unknown[] = [];
+  const first = Promise.withResolvers<void>();
+  let finishes = 0;
+  const c = new TimelineController(snapshot(20), () => {}, undefined, {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove(path) { edits.push(path); },
+    updatePlacementMove(to) { edits.push(to); },
+    finishPlacementMove() { if (++finishes === 1) return first.promise; },
+    cancelPlacementMove() {},
+  });
+  c.resize(810, 360);
+  const x = (frame: number) => c.frameToX(frame);
+  const y = c.layout().rows.find(row => row.id === 'lane/V2')!.top + 10;
+  c.pointerDown(x(30), y);
+  c.pointerUp(x(50), y);
+  c.pointerDown(x(50), y);
+  c.pointerUp(x(70), y);
+
+  const ruler = c.layout().bodyTop - 5;
+  assert.equal(c.pointerDown(x(70), ruler), true);
+  c.replace(snapshot(40), undefined, 'V2:badge@40');
+  first.resolve();
+  await Promise.resolve();
+  assert.deepEqual(edits, ['V2:badge@20', { start: 40 }]);
+  assert.equal(c.dragging, true);
+
+  c.pointerUp(x(80), ruler);
+  assert.equal(c.cursor, 80);
+  assert.deepEqual(edits, ['V2:badge@20', { start: 40 }, 'V2:badge@40', { start: 60 }]);
+  assert.equal(finishes, 2);
+});
+
+test('a second roll can grab the other side of the cut before the first reply', async () => {
+  const snapshot = (cut: number): Inspection => ({
+    ...doc,
+    duration: 90,
+    placements: [
+      { path: 'V1:a@0', name: 'a', track: 'V1', local: [0, cut], project: [0, cut] },
+      { path: `V1:b@${cut}`, name: 'b', track: 'V1', local: [cut, 90], project: [cut, 90], in: cut - 30 },
+    ],
+  });
+  const edits: unknown[][] = [];
+  const first = Promise.withResolvers<void>();
+  let finishes = 0;
+  const c = new TimelineController(snapshot(30), () => {}, undefined, {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove(...args) { edits.push(args); },
+    updatePlacementMove(to) { edits.push([to]); },
+    finishPlacementMove() { if (++finishes === 1) return first.promise; },
+    cancelPlacementMove() {},
+  });
+  c.resize(900, 220);
+  const x = (frame: number) => c.frameToX(frame);
+  const y = c.layout().rows.find(lane => lane.label === 'V1')!.top + 10;
+  c.pointerDown(x(30) - 1, y);
+  c.pointerUp(x(38) - 1, y);
+  c.pointerDown(x(38) + 1, y);
+  c.pointerUp(x(45) + 1, y);
+  assert.deepEqual(edits, [['V1:a@0', 'end', 'roll'], [{ end: 38 }]]);
+
+  c.replace(snapshot(38), undefined, 'V1:a@0');
+  first.resolve();
+  await Promise.resolve();
+  assert.deepEqual(edits, [
+    ['V1:a@0', 'end', 'roll'], [{ end: 38 }],
+    ['V1:b@38', 'start', 'roll'], [{ start: 45 }],
+  ]);
+  assert.equal(finishes, 2);
+});
+
 test('drag keeps an immediate cursor and commits a clamped exact release', () => {
   const events: SeekIntent[] = [];
   const c = new TimelineController(doc, (event) => events.push(event));
@@ -620,6 +788,149 @@ test('drag keeps an immediate cursor and commits a clamped exact release', () =>
   assert.equal(c.cursor, 0);
 });
 
+test('horizontal arrows step from the skim and then from the parked playhead', () => {
+  const seeks: SeekIntent[] = [];
+  const c = new TimelineController(doc, intent => seeks.push(intent), () => {});
+  c.resize(3200, 260);
+  c.setPlaybackFrame(20);
+
+  c.skimAt(c.frameToX(50) - 10);
+  assert.equal(c.skimBoundary, 50);
+  assert.equal(c.keyboard('ArrowRight'), true);
+  assert.equal(c.skimFrame, null);
+  c.keyboard('ArrowRight');
+
+  c.skimAt(c.frameToX(70) + 0.1);
+  assert.equal(c.skimBoundary, null);
+  c.keyboard('ArrowLeft');
+  c.keyboard('ArrowLeft');
+  assert.deepEqual(seeks, [
+    { frame: 51, phase: 'exact' },
+    { frame: 52, phase: 'exact' },
+    { frame: 69, phase: 'exact' },
+    { frame: 68, phase: 'exact' },
+  ]);
+
+  seeks.length = 0;
+  c.skimAt(c.frameToX(50) - 10);
+  c.keyboard('ArrowLeft', true);
+  c.keyboard('ArrowRight', true);
+  c.skimAt(c.frameToX(145) + 0.1);
+  c.keyboard('ArrowRight', true);
+  assert.deepEqual(seeks, [
+    { frame: 40, phase: 'exact' },
+    { frame: 50, phase: 'exact' },
+    { frame: 149, phase: 'exact' },
+  ]);
+});
+
+test('command arrows jump from the skim through clip edges and markers, including offscreen targets', () => {
+  const seeks: SeekIntent[] = [];
+  const range = {
+    id: 'range', file: 'composition.timeline', occurrence: 'root', scope: 'root', projected: false, visible: true,
+    span: { kind: 'range', start: { kind: 'frames', frame: 67 }, end: { kind: 'frames', frame: 89 } },
+    start: 67, end: 89, exactStart: '67', exactEnd: '89',
+  } as const;
+  const c = new TimelineController({
+    ...doc, markerOccurrences: [range, { ...range, id: 'hidden', visible: false, start: 55 }],
+  }, intent => seeks.push(intent), () => {});
+  c.resize(3200, 260);
+  c.setPlaybackFrame(20);
+  c.zoomAt(0.5, c.frameToX(0));
+  c.skimAt(c.frameToX(50) - 10);
+  assert.equal(c.skimBoundary, 50);
+  for (let i = 0; i < 5; i++) c.keyboard('ArrowRight', false, true);
+  assert.deepEqual(seeks.map(seek => seek.frame), [67, 89, 100, 149]);
+  assert.ok(c.cursor >= c.layout().visible[0] && c.cursor < c.layout().visible[1]);
+  seeks.length = 0;
+  for (let i = 0; i < 6; i++) c.keyboard('ArrowLeft', false, true);
+  assert.deepEqual(seeks.map(seek => seek.frame), [100, 89, 67, 50, 0]);
+  assert.equal(c.layout().visible[0], 0);
+});
+
+test('clicking the ruler during playback seeks once and dragging still scrubs', () => {
+  const seeks: SeekIntent[] = [];
+  const c = new TimelineController(doc, intent => seeks.push(intent));
+  const y = bodyTop - 5;
+  const x = c.frameToX(30);
+  assert.equal(c.pointerDown(x, y, false, true), true);
+  assert.deepEqual(seeks, []);
+  c.pointerUp(x, y);
+  assert.deepEqual(seeks.splice(0), [{ frame: 30, phase: 'exact' }]);
+
+  c.pointerDown(x, y, false, true);
+  c.pointerMove(c.frameToX(40), y);
+  c.pointerUp(c.frameToX(50), y);
+  assert.deepEqual(seeks, [{ frame: 40, phase: 'scrub' }, { frame: 50, phase: 'exact' }]);
+});
+
+test('timeline clicks park at the shown skim snap, and ruler drags snap before release', () => {
+  const seeks: SeekIntent[] = [];
+  const c = new TimelineController(doc, intent => seeks.push(intent), () => {}, {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+  });
+  c.resize(1600, 260);
+  const cut = c.frameToX(50);
+  const ruler = bodyTop - 5;
+  const lane = c.layout().rows[0]!.top + 20;
+  for (const [x, y, playing] of [
+    [cut - 10, ruler, false],
+    [cut - 10, ruler, true],
+    [cut - 10, lane, false],
+    [cut + 15, lane, false],
+  ] as const) {
+    c.setPlaybackFrame(20);
+    assert.notEqual(c.frameAt(x), 50);
+    c.skimAt(x);
+    assert.equal(c.skimBoundary, 50);
+    c.pointerDown(x, y, false, playing);
+    assert.deepEqual(seeks, []);
+    c.pointerUp(x, y);
+    assert.deepEqual(seeks.splice(0), [{ frame: 50, phase: 'exact' }]);
+    assert.equal(c.cursor, 50);
+  }
+
+  c.skimAt(cut - 10);
+  c.pointerDown(cut - 10, ruler);
+  c.pointerMove(cut - 5, ruler);
+  assert.equal(c.scrubSnapped, true);
+  c.pointerUp(c.frameToX(53), ruler);
+  assert.equal(c.scrubSnapped, false);
+  assert.deepEqual(seeks, [{ frame: 50, phase: 'scrub' }, { frame: 53, phase: 'exact' }]);
+});
+
+test('dragging the playhead snaps to clip edges and markers within 16 CSS pixels', () => {
+  const seeks: SeekIntent[] = [];
+  const c = new TimelineController({
+    ...doc,
+    markerOccurrences: [{
+      id: 'beat', file: 'composition.timeline', occurrence: 'root', scope: 'root', projected: false, visible: true,
+      span: { kind: 'point', at: { kind: 'frames', frame: 75 } },
+      start: 75, end: 75, exactStart: '75', exactEnd: '75',
+    }],
+  }, intent => seeks.push(intent));
+  c.resize(3200, 260);
+  const cut = c.frameToX(50);
+  const marker = c.frameToX(75);
+  c.setPlaybackFrame(20);
+  c.beginScrub(c.frameToX(20));
+  c.pointerMove(cut - 16);
+  assert.deepEqual([c.cursor, c.scrubSnapped], [50, true]);
+  c.pointerMove(cut + 17);
+  assert.deepEqual([c.cursor, c.scrubSnapped], [50, false]);
+  c.pointerMove(marker - 16);
+  assert.deepEqual([c.cursor, c.scrubSnapped], [75, true]);
+  c.pointerUp(marker - 12);
+  assert.deepEqual([c.cursor, c.scrubSnapped], [75, false]);
+  assert.deepEqual(seeks, [
+    { frame: 20, phase: 'scrub' },
+    { frame: 50, phase: 'scrub' },
+    { frame: 75, phase: 'scrub' },
+    { frame: 75, phase: 'exact' },
+  ]);
+});
+
 test('zoom, pan and reopened occurrences keep coordinates in range', () => {
   const c = new TimelineController(doc, () => {});
   c.resize(800, 200);
@@ -627,11 +938,35 @@ test('zoom, pan and reopened occurrences keep coordinates in range', () => {
   c.zoom(0.5, 125);
   assert.equal(c.layout().visible[1] - c.layout().visible[0], 25);
   c.pan(10000);
-  assert.deepEqual(c.layout().visible, [125, 150]);
-  assert.equal(c.frameAt(c.frameToX(130) + 0.2), 130);
+  assert.deepEqual(c.layout().visible, [137.5, 162.5]);
+  assert.equal(c.frameAt(c.frameToX(140) + 0.2), 140);
+  assert.equal(c.frameAt(c.frameToX(160)), 149);
   c.replace({ ...doc, placements: [doc.placements[0]] });
   assert.equal(c.layout().scopePath, '');
   assert.deepEqual(c.layout().visible, [0, 150]);
+});
+
+test('retiming keeps the timeline scale and leaves a scrollable tail', () => {
+  const skims: (number | null)[] = [];
+  const c = new TimelineController(doc, () => {}, frame => skims.push(frame));
+  const original = c.layout();
+  c.replace({ ...doc, duration: 100, placements: [doc.placements[0]!] });
+  assert.deepEqual(c.layout().visible, [0, 150]);
+  assert.equal(c.layout().pixelsPerFrame, original.pixelsPerFrame);
+  c.skimAt(c.frameToX(90));
+  c.skimAt(c.frameToX(120));
+  c.skimAt(c.frameToX(130));
+  assert.deepEqual(skims, [90, 99], 'The final frame stays visible while skimming the empty tail');
+  assert.equal(c.frameAt(c.frameToX(120)), 99);
+  assert.equal(c.dropAt(c.frameToX(120), bodyTop + 10)?.film, 120);
+
+  c.pan(10000);
+  assert.deepEqual(c.layout().visible, [25, 175]);
+  c.replace({ ...doc, duration: 200 });
+  assert.deepEqual(c.layout().visible, [25, 175]);
+  assert.equal(c.layout().pixelsPerFrame, original.pixelsPerFrame);
+  c.fit();
+  assert.deepEqual(c.layout().visible, [0, 200]);
 });
 
 test('repeated pointer zoom keeps the exact time under the pointer', () => {
@@ -718,6 +1053,149 @@ test('skimming follows the pointer without moving the parked timeline cursor', (
   assert.deepEqual(seeks, [{ frame: 40, phase: 'scrub' }, { frame: 40, phase: 'exact' }]);
 });
 
+test('skimming snaps to visible clip boundaries without moving the playhead', () => {
+  const samples: (number | null)[] = [];
+  const timeline = new TimelineController(doc, () => {}, frame => samples.push(frame));
+  timeline.resize(3200, 260);
+  timeline.setPlaybackFrame(20);
+  const cut = timeline.frameToX(50);
+  timeline.skimAt(cut - 16);
+  assert.equal(timeline.skimBoundary, 50);
+  assert.equal(timeline.skimFrame, 50);
+  assert.equal(timeline.cursor, 20);
+  timeline.skimAt(cut + 17);
+  assert.equal(timeline.skimBoundary, null);
+  assert.deepEqual(samples, [50], 'Leaving the snap in the same frame does not request another picture');
+  timeline.skimAt(timeline.frameToX(150) - 1);
+  assert.equal(timeline.skimBoundary, 150);
+  assert.equal(timeline.skimFrame, 149);
+  timeline.clearSkim();
+  assert.equal(timeline.skimBoundary, null);
+  assert.deepEqual(samples, [50, 149, null]);
+});
+
+test('the parked playhead takes precedence over an equally close cut when skimming', () => {
+  const timeline = new TimelineController(doc, () => {}, () => {}, undefined, 110);
+  timeline.resize(1610, 260);
+  timeline.setPlaybackFrame(20);
+  timeline.skimAt(timeline.frameToX(20) - 16);
+  assert.equal(timeline.skimFrame, 20);
+  assert.equal(timeline.skimSnappedToPlayhead, true);
+  timeline.skimAt(timeline.frameToX(20) + 17);
+  assert.equal(timeline.skimSnappedToPlayhead, false);
+  timeline.setPlaybackFrame(50);
+  timeline.skimAt(timeline.frameToX(50) - 4);
+  assert.equal(timeline.skimBoundary, 50);
+  assert.equal(timeline.skimSnappedToPlayhead, true);
+  timeline.setPlaybackFrame(52);
+  timeline.skimAt(timeline.frameToX(51));
+  assert.equal(timeline.skimBoundary, 52);
+  assert.equal(timeline.skimSnappedToPlayhead, true);
+  timeline.clearSkim();
+  assert.equal(timeline.skimSnappedToPlayhead, false);
+});
+
+test('the default 16 CSS pixel skimmer radius stays fixed across zoom levels', () => {
+  const timeline = new TimelineController(doc, () => {}, () => {}, undefined, 110);
+  timeline.resize(1610, 260);
+  timeline.setPlaybackFrame(20);
+  // The same pointer distance spans different numbers of frames at each zoom.
+  for (const [zoom, pixelsPerFrame] of [[1, 10], [0.5, 20], [0.5, 40]]) {
+    timeline.zoom(zoom, 50);
+    assert.equal(timeline.layout().pixelsPerFrame, pixelsPerFrame);
+    const cut = timeline.frameToX(50);
+    timeline.skimAt(cut - 16);
+    assert.deepEqual([timeline.skimBoundary, timeline.skimFrame, timeline.cursor], [50, 50, 20]);
+    timeline.skimAt(cut - 17);
+    assert.equal(timeline.skimBoundary, null);
+  }
+});
+
+test('the skimmer ignores hidden markers and cues on clips outside the viewport', () => {
+  const clip = 'V2:badge@20';
+  const marker = (frame: number, visible: boolean, owner?: string): NonNullable<Inspection['markerOccurrences']>[number] => ({
+    id: String(frame), file: 'composition.timeline', scope: 'root', occurrence: owner ?? 'root',
+    visible, projected: owner !== undefined, clip: owner,
+    span: { kind: 'point', at: { kind: 'frames', frame } },
+    start: frame, end: frame, exactStart: String(frame), exactEnd: String(frame),
+  });
+  const timeline = new TimelineController({
+    ...doc,
+    placements: [...doc.placements, { path: clip, track: 'V2', name: 'badge', local: [20, 40], project: [20, 40] }],
+    markerOccurrences: [marker(30, true, clip), marker(34, false), marker(61, true)],
+  }, () => {}, () => {}, undefined, 110);
+  timeline.resize(710, bodyTop + trackHeight);
+  timeline.zoom(0.4, 0);
+  assert.deepEqual(timeline.layout().visible, [0, 60]);
+  const skimNear = (frame: number) => {
+    timeline.skimAt(timeline.frameToX(frame) - 1);
+    return timeline.skimBoundary;
+  };
+  // A visible cue can snap its clip, while hidden and offscreen cues never pull the pointer.
+  assert.equal(skimNear(30), 30);
+  assert.equal(skimNear(34), null);
+  assert.equal(skimNear(60), null);
+  timeline.scrollRows(trackHeight);
+  assert.deepEqual(timeline.layout().rows.map(row => row.label), ['V1']);
+  assert.equal(skimNear(30), null);
+  timeline.pan(20);
+  assert.equal(skimNear(61), 61);
+});
+
+test('two completed clicks enter the same clip within 350 ms and less than four CSS pixels', () => {
+  for (const [gap, distance, differentClip, opens] of [
+    [350, 3.75, false, true],
+    [351, 0, false, false],
+    [100, 4, false, false],
+    [100, 0, true, false],
+  ] as const) {
+    const entered: string[] = [];
+    const timeline = new TimelineController(doc, () => {}, undefined, {
+      select() {}, enterScope: path => entered.push(path), setTrackEnabled() {},
+      beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+    });
+    timeline.resize(1710, 260);
+    const y = timeline.layout().rows[0]!.top + 10;
+    const click = (x: number, time: number) => {
+      timeline.pointerDown(x, y);
+      timeline.pointerUp(x, y, time);
+    };
+    // Both shots use the same scene. A second occurrence cannot complete the first one's click pair.
+    click(timeline.frameToX(25), 100);
+    click(timeline.frameToX(differentClip ? 125 : 25) + distance, 100 + gap);
+    assert.deepEqual(entered, opens ? ['V1:card@0'] : [], `gap ${gap}, distance ${distance}, other clip ${differentClip}`);
+  }
+});
+
+test('a drag or pointer cancellation clears the clip double-click sequence', () => {
+  for (const interrupt of ['drag', 'cancel'] as const) {
+    const opened: string[] = [];
+    const timeline = new TimelineController(doc, () => {}, undefined, {
+      select() {}, enterScope: path => opened.push(path), setTrackEnabled() {},
+      beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+    });
+    timeline.resize(1710, 260);
+    const x = timeline.frameToX(25), y = timeline.layout().rows[0]!.top + 10;
+    const click = (time: number) => {
+      timeline.pointerDown(x, y);
+      timeline.pointerUp(x, y, time);
+    };
+    click(100);
+    timeline.pointerDown(x, y);
+    if (interrupt === 'drag') {
+      // Returning to the same position still counts as a drag.
+      timeline.pointerMove(x + 4, y);
+      timeline.pointerUp(x, y, 150);
+    } else {
+      timeline.cancelDrag();
+    }
+    click(200);
+    assert.deepEqual(opened, []);
+    click(250);
+    assert.deepEqual(opened, ['V1:card@0']);
+  }
+});
+
 test('only visible rows can be hit; tracks come from the document', () => {
   const c = new TimelineController(
     {
@@ -770,7 +1248,47 @@ test('picture and sound lanes share scroll and hit-test geometry', () => {
   ]);
 });
 
-test('an edge trims, ripples or rolls as the editing model says, and a slide lands on a free track', () => {
+test('custom ruler, track and expanded row heights drive layout, input and scrolling', () => {
+  const picture = doc.placements[0];
+  const timeline = new TimelineController({
+    ...doc,
+    placements: [...doc.placements, { ...picture, track: 'A1', path: 'A1:card@0' }],
+  }, () => {});
+  assert.deepEqual(timeline.layout().heights, { ruler: 26, track: 56, row: 28 });
+  timeline.setHeights({ ruler: 36, track: 40, row: 18 });
+  const rowsTop = bodyTop + 10;
+  timeline.resize(900, rowsTop + 40);
+  assert.equal(timeline.layout().bodyTop, rowsTop);
+  assert.deepEqual(timeline.layout().rows.map(row => [row.label, row.top, row.height]), [['V1', rowsTop, 40]]);
+  const x = timeline.frameToX(20);
+  assert.equal(timeline.hitTest(x, rowsTop - 1)?.kind, 'time');
+  assert.equal(timeline.hitTest(x, rowsTop)?.kind, 'clip');
+  assert.equal(timeline.dropAt(x, rowsTop - 1), null);
+  assert.equal(timeline.dropAt(x, rowsTop)?.track, 'V1');
+
+  timeline.keyboard('ArrowDown');
+  assert.equal(timeline.layout().rows[0].top, rowsTop - 18);
+  timeline.keyboard('PageDown');
+  assert.deepEqual(timeline.layout().rows.map(row => [row.label, row.top, row.height]), [['A1', rowsTop, 40]]);
+
+  timeline.enter(picture.path);
+  const layer = timeline.layout().rows[0];
+  timeline.toggleLayer(layer.id);
+  assert.deepEqual(timeline.layout().rows.map(row => [row.kind, row.top, row.height]), [
+    ['layer', rowsTop, 18],
+    ['property', rowsTop + 18, 18],
+  ]);
+
+  timeline.setHeights({ track: 48.5 });
+  const partial = timeline.layout();
+  assert.deepEqual(partial.heights, { ruler: 26, track: 48.5, row: 28 });
+  assert.throws(() => timeline.setHeights({ ruler: 40, row: 0 }), RangeError);
+  assert.equal(timeline.layout(), partial);
+  timeline.setHeights();
+  assert.deepEqual(timeline.layout().heights, { ruler: 26, track: 56, row: 28 });
+});
+
+test('shot edges ripple by default, Option trims, and shared cuts roll from either side', () => {
   const clip = (track: string, name: string, start: number, end: number) =>
     ({ path: `${track}:${name}@${start}`, name, track, local: [start, end], project: [start, end] }) as Inspection['placements'][number];
   // `a` and `b` touch. A gap lies between `b` and `c`. Two badges share V2, and V3 has a note.
@@ -790,7 +1308,7 @@ test('an edge trims, ripples or rolls as the editing model says, and a slide lan
     beginPlacementMove: record('begin'), updatePlacementMove: record('update'),
     finishPlacementMove: record('finish'), cancelPlacementMove: record('cancel'),
   });
-  c.resize(600, 400);
+  c.resize(1710, 400);
   c.setEditorState(state);
   const take = () => calls.splice(0);
   const row = (track: string) => c.layout().rows.find(item => item.id === 'lane/' + track)!;
@@ -806,20 +1324,23 @@ test('an edge trims, ripples or rolls as the editing model says, and a slide lan
     const hit = c.hitTest(c.frameToX(frame), y(track));
     return hit?.kind === 'edge' ? hit.edge : hit?.kind;
   };
-  assert.deepEqual([edge(20.5, 'V2'), edge(40, 'V2'), edge(59.5, 'V2')], ['start', 'clip', 'end']);
-  assert.deepEqual([edge(30.5, 'V1'), edge(29.5, 'V1')], ['start', 'end']);
+  assert.deepEqual([edge(20.1, 'V2'), edge(40, 'V2'), edge(59.9, 'V2')], ['start', 'clip', 'end']);
+  assert.deepEqual([edge(30.1, 'V1'), edge(29.9, 'V1')], ['start', 'end']);
 
   // The start of the badge: its other end and its pictures stay where they are.
   // An overlay floats in film time, so its edge trims in every editing model.
-  c.pointerDown(c.frameToX(20.5), y('V2'));
-  c.pointerMove(c.frameToX(25.5));
+  c.pointerDown(c.frameToX(20.1), y('V2'));
+  c.pointerMove(c.frameToX(25.1));
   assert.deepEqual(take(), [['begin', 'V2:badge@20', 'start', 'trim'], ['update', { start: 25 }]]);
-  assert.deepEqual([drawn('V2').badge, c.cursor, c.trimming], [[25, 60], 25, true]);
+  assert.equal(row('V2').clips[0]?.trimEdge, 'start');
+  assert.deepEqual([drawn('V2').badge, c.cursor, c.trimming], [[25, 60], 0, true]);
   assert.equal(row('V2').clips.find(item => item.placement.name === 'badge')!.shift, undefined);
   // It cannot start before the first frame of what it shows.
-  c.pointerMove(c.frameToX(-79.5));
+  c.pointerMove(c.frameToX(-79.9));
   assert.deepEqual([take(), drawn('V2').badge], [[['update', { start: 20 }]], [20, 60]]);
   c.cancelDrag();
+  assert.equal(row('V2').clips[0]?.trimEdge, undefined);
+  c.setPlaybackFrame(0);
   take();
 
   // The few pixels on the cut between `a` and `b` are the cut itself. It rolls, held from either side.
@@ -827,64 +1348,70 @@ test('an edge trims, ripples or rolls as the editing model says, and a slide lan
     const hit = c.hitTest(c.frameToX(frame), y('V1'));
     return hit?.kind === 'edge' ? [hit.edge, hit.cut] : null;
   };
-  assert.deepEqual([cut(29.5), cut(30.5), cut(28.5), cut(31.5), cut(89.5)],
+  assert.deepEqual([cut(29.9), cut(30.1), cut(29.6), cut(30.4), cut(89.9)],
     [['end', true], ['start', true], ['end', false], ['start', false], ['end', false]]);
-  c.pointerDown(c.frameToX(29.5), y('V1'));
-  c.pointerMove(c.frameToX(39.5));
+  c.pointerDown(c.frameToX(29.9), y('V1'));
+  c.pointerMove(c.frameToX(39.9));
   assert.deepEqual(take(), [['begin', 'V1:a@0', 'end', 'roll'], ['update', { end: 40 }]]);
-  assert.deepEqual([drawn('V1'), c.cursor], [{ a: [0, 40], b: [40, 90], c: [100, 150] }, 39]);
+  assert.deepEqual([drawn('V1'), c.cursor], [{ a: [0, 40], b: [40, 90], c: [100, 150] }, 0]);
   c.cancelDrag();
+  c.setPlaybackFrame(0);
   take();
-  c.pointerDown(c.frameToX(30.5), y('V1'));
-  c.pointerMove(c.frameToX(40.5));
+  c.pointerDown(c.frameToX(30.1), y('V1'));
+  c.pointerMove(c.frameToX(40.1));
   assert.deepEqual(take(), [['begin', 'V1:b@30', 'start', 'roll'], ['update', { start: 40 }]]);
-  assert.deepEqual([drawn('V1'), c.cursor], [{ a: [0, 40], b: [40, 90], c: [100, 150] }, 40]);
+  assert.deepEqual([drawn('V1'), c.cursor], [{ a: [0, 40], b: [40, 90], c: [100, 150] }, 0]);
   c.cancelDrag();
+  c.setPlaybackFrame(0);
   take();
 
   // Beside the cut, the edge of a shot does what the host's editing model says.
   // The film closes up behind a shorter shot, as in Final Cut Pro. What starts
   // after the shot comes along, and what starts on it stays.
-  assert.equal(c.editing, magneticEditing);
-  c.pointerDown(c.frameToX(28.5), y('V1'));
-  c.pointerMove(c.frameToX(23.5));
+  c.pointerDown(c.frameToX(29.6), y('V1'));
+  c.pointerMove(c.frameToX(24.6));
   assert.deepEqual(take(), [['begin', 'V1:a@0', 'end', 'ripple'], ['update', { end: 25 }]]);
   assert.deepEqual([drawn('V1'), drawn('V2'), drawn('V3'), c.cursor],
-    [{ a: [0, 25], b: [25, 85], c: [95, 145] }, { badge: [20, 60], mark: [75, 115] }, { note: [0, 10] }, 24]);
+    [{ a: [0, 25], b: [25, 85], c: [95, 145] }, { badge: [20, 60], mark: [75, 115] }, { note: [0, 10] }, 0]);
   c.cancelDrag();
+  c.setPlaybackFrame(0);
   take();
   // At the head the shot keeps its first frame and loses ten frames of itself.
   // The overlay that starts on it goes with its picture.
-  c.pointerDown(c.frameToX(31.5), y('V1'));
-  c.pointerMove(c.frameToX(41.5));
+  c.pointerDown(c.frameToX(30.4), y('V1'));
+  c.pointerMove(c.frameToX(40.4));
   assert.deepEqual(take(), [['begin', 'V1:b@30', 'start', 'ripple'], ['update', { start: 40 }]]);
   assert.deepEqual([drawn('V1'), drawn('V2'), c.cursor],
-    [{ a: [0, 30], b: [30, 80], c: [90, 140] }, { badge: [20, 60], mark: [70, 110] }, 30]);
+    [{ a: [0, 30], b: [30, 80], c: [90, 140] }, { badge: [20, 60], mark: [70, 110] }, 0]);
   c.cancelDrag();
+  c.setPlaybackFrame(0);
   take();
   // With the alternate key the same edge moves alone and leaves a gap.
-  c.pointerDown(c.frameToX(28.5), y('V1'), true);
-  c.pointerMove(c.frameToX(23.5));
+  c.pointerDown(c.frameToX(29.6), y('V1'), true);
+  c.pointerMove(c.frameToX(24.6));
   assert.deepEqual(take(), [['begin', 'V1:a@0', 'end', 'trim'], ['update', { end: 25 }]]);
   assert.deepEqual(drawn('V1'), { a: [0, 25], b: [30, 90], c: [100, 150] });
   c.cancelDrag();
+  c.setPlaybackFrame(0);
   take();
 
   // One assignment gives the host the other school: an edge moves alone, as in
   // Premiere and Resolve, and stops at the next shot. The alternate key ripples.
   c.editing = trackEditing;
-  c.pointerDown(c.frameToX(88.5), y('V1'));
-  c.pointerMove(c.frameToX(93.5));
+  c.pointerDown(c.frameToX(89.6), y('V1'));
+  c.pointerMove(c.frameToX(94.6));
   assert.deepEqual(take(), [['begin', 'V1:b@30', 'end', 'trim'], ['update', { end: 95 }]]);
-  c.pointerMove(c.frameToX(188.5));
+  c.pointerMove(c.frameToX(189.6));
   assert.deepEqual([take(), drawn('V1').b], [[['update', { end: 100 }]], [30, 100]]);
   c.cancelDrag();
+  c.setPlaybackFrame(0);
   take();
-  c.pointerDown(c.frameToX(88.5), y('V1'), true);
-  c.pointerMove(c.frameToX(83.5));
+  c.pointerDown(c.frameToX(89.6), y('V1'), true);
+  c.pointerMove(c.frameToX(84.6));
   assert.deepEqual(take(), [['begin', 'V1:b@30', 'end', 'ripple'], ['update', { end: 85 }]]);
   assert.deepEqual(drawn('V1'), { a: [0, 30], b: [30, 85], c: [95, 145] });
   c.cancelDrag();
+  c.setPlaybackFrame(0);
   take();
   c.editing = magneticEditing;
 
@@ -896,6 +1423,161 @@ test('an edge trims, ripples or rolls as the editing model says, and a slide lan
   // Back in free space it returns to its own track.
   c.pointerMove(c.frameToX(50));
   assert.deepEqual([take(), drawn('V2').badge, drawn('V3')], [[['update', { start: 30 }]], [30, 70], { note: [0, 10] }]);
+});
+
+test('trim and slide edits commit the snapped edge', () => {
+  const overlay: Inspection['placements'][number] = {
+    path: 'V2:badge@20', name: 'badge', track: 'V2', local: [20, 40], project: [20, 40],
+  };
+  const anchor: Inspection['placements'][number] = {
+    path: 'V1:shot@60', name: 'shot', track: 'V1', local: [60, 100], project: [60, 100],
+  };
+  const updates: unknown[] = [];
+  const c = new TimelineController({ ...doc, placements: [anchor, overlay] }, () => {}, undefined, {
+    select() {}, enterScope() {}, setTrackEnabled() {}, beginPlacementMove() {},
+    updatePlacementMove: destination => updates.push(destination),
+    finishPlacementMove: () => { updates.push('finish'); }, cancelPlacementMove() {},
+  });
+  c.resize(1710, 400);
+  const laneY = c.layout().rows[0]!.top + 10;
+  const tail = c.frameToX(40) - 1;
+  c.pointerDown(tail, laneY);
+  c.pointerMove(tail + 190, laneY);
+  assert.equal(c.placementSnapFrame, 60);
+  assert.equal(c.layout().rows[0]?.clips[0]?.trimEdge, 'end');
+  assert.deepEqual(updates, [{ end: 60 }]);
+  c.pointerUp(tail + 190, laneY);
+  assert.equal(c.placementSnapFrame, undefined);
+  assert.equal(c.layout().rows[0]?.clips[0]?.trimEdge, undefined);
+  assert.deepEqual(updates.splice(0), [{ end: 60 }, 'finish']);
+
+  c.setPlaybackFrame(120);
+  const grab = c.frameToX(30);
+  c.pointerDown(grab, laneY);
+  assert.equal(c.cursor, 120, 'A press that could become a move leaves the playhead parked');
+  c.pointerMove(grab + 190, laneY);
+  assert.equal(c.placementSnapFrame, 60);
+  assert.deepEqual(updates, [{ start: 40 }], 'The trailing edge snaps to the next clip');
+  c.pointerMove(grab + 990, laneY);
+  assert.equal(c.placementSnapFrame, 120);
+  assert.equal(c.cursor, 120);
+  assert.deepEqual(updates, [{ start: 40 }, { start: 120 }], 'The leading edge snaps to the parked playhead');
+  c.pointerUp(grab + 990, laneY);
+  assert.equal(c.placementSnapFrame, undefined);
+  assert.equal(c.cursor, 120);
+  assert.deepEqual(updates, [{ start: 40 }, { start: 120 }, 'finish']);
+});
+
+test('trim and slide snap the moving edge within 16 CSS pixels at every tested zoom', () => {
+  const snapshot: Inspection = {
+    ...doc,
+    placements: [
+      { path: 'V2:badge@20', name: 'badge', track: 'V2', local: [20, 40], project: [20, 40] },
+      { path: 'V1:shot@60', name: 'shot', track: 'V1', local: [60, 100], project: [60, 100] },
+    ],
+  };
+  const updates: unknown[] = [];
+  const timeline = new TimelineController(snapshot, () => {}, undefined, {
+    select() {}, enterScope() {}, setTrackEnabled() {}, beginPlacementMove() {},
+    updatePlacementMove: to => updates.push(to), finishPlacementMove() {}, cancelPlacementMove() {},
+  }, 110);
+  timeline.resize(1610, 260);
+  const y = timeline.layout().rows[0]!.top + 10;
+  // Both the grabbed trim edge and the trailing slide edge approach the same cut.
+  for (const zoom of [1, 0.5, 0.5]) {
+    timeline.zoom(zoom, 45);
+    const delta = timeline.frameToX(60) - timeline.frameToX(40);
+    for (const [grab, expected] of [
+      [timeline.frameToX(40) - 1, { end: 60 }],
+      [timeline.frameToX(36), { start: 40 }],
+    ] as const) {
+      updates.length = 0;
+      timeline.pointerDown(grab, y);
+      timeline.pointerMove(grab + delta - 16, y);
+      assert.equal(timeline.placementSnapFrame, 60);
+      assert.deepEqual(updates, [expected]);
+      timeline.pointerMove(grab + delta - 17, y);
+      assert.equal(timeline.placementSnapFrame, undefined);
+      timeline.cancelDrag();
+    }
+  }
+});
+
+test('dropping within 16 px of the original placement cancels a trim, slide or reorder', () => {
+  const overlay: Inspection['placements'][number] = {
+    path: 'V2:badge@20', name: 'badge', track: 'V2', local: [20, 40], project: [20, 40],
+  };
+  for (const [track, grabFrame, departure, original] of [
+    ['V2', 39.9, 80, 40], // Trim the overlay's end.
+    ['V2', 30, 80, 20], // Slide the overlay by its body.
+    ['V1', 25, 850, 0], // Reorder the first shot across a gap.
+  ] as const) {
+    const calls: unknown[] = [];
+    const c = new TimelineController({ ...doc, placements: [...doc.placements, overlay] }, () => {}, undefined, {
+      select() {}, enterScope() {}, setTrackEnabled() {}, beginPlacementMove() {},
+      updatePlacementMove: destination => calls.push(destination),
+      finishPlacementMove: () => { calls.push('finish'); },
+      cancelPlacementMove: () => { calls.push('cancel'); },
+    });
+    c.resize(1710, 400);
+    c.setPlaybackFrame(75);
+    const row = () => c.layout().rows.find(item => item.label === track)!;
+    const y = row().top + 10;
+    const grab = c.frameToX(grabFrame);
+    c.pointerDown(grab, y);
+    c.pointerMove(grab + departure, y);
+    assert.equal(calls.length, 1);
+    c.pointerMove(grab + 16, y);
+    assert.equal(c.placementSnapFrame, original);
+    if (track === 'V1') assert.equal(row().clips.find(clip => clip.placement.project[0] === 100)?.x, c.frameToX(100));
+    c.pointerUp(grab + 16, y);
+    assert.equal(calls.at(-1), 'cancel');
+    assert.equal(c.placementSnapFrame, undefined);
+  }
+});
+
+test('vertical clip drags name compatible lanes and cancel when the drop overlaps', async () => {
+  for (const [source, destination] of [['V2', 'V3'], ['A1', 'A2']] as const) {
+    const moving = { path: `${source}:moving@20`, name: 'moving', track: source,
+      local: [20, 40] as [number, number], project: [20, 40] as [number, number] };
+    const neighbor = { path: `${destination}:neighbor@70`, name: 'neighbor', track: destination,
+      local: [70, 100] as [number, number], project: [70, 100] as [number, number] };
+    const snapshot = { ...doc, placements: [...doc.placements, moving, neighbor] };
+    const calls: unknown[] = [];
+    const c = new TimelineController(snapshot, () => {}, undefined, {
+      select() {}, enterScope() {}, setTrackEnabled() {}, beginPlacementMove() {},
+      updatePlacementMove: to => { calls.push(to); },
+      finishPlacementMove: () => { calls.push('finish'); }, cancelPlacementMove: () => { calls.push('cancel'); },
+    });
+    c.resize(1710, 400);
+    const row = (label: string) => c.layout().rows.find(row => row.label === label)!;
+    const x = c.frameToX(30);
+    c.pointerDown(x, row(source).top + 10);
+    c.pointerMove(x, row(destination).top + 10);
+    assert.deepEqual(calls, [{ start: 20, track: destination }]);
+    assert.ok(row(destination).clips.some(clip => clip.placement.path === moving.path));
+    const accepted = { ...moving, track: destination, path: `${destination}:moving@20` };
+    c.replace({ ...snapshot, placements: [...doc.placements, accepted, neighbor] }, undefined, accepted.path);
+    assert.equal(row(source).clips.length, 0, 'The source lane holds its place during the drag');
+    c.pointerMove(x, row(source).top + 10);
+    assert.deepEqual(calls, [{ start: 20, track: destination }, { start: 20 }]);
+    c.pointerUp(x, row(source).top + 10);
+    assert.equal(calls.at(-1), 'cancel');
+    await Promise.resolve();
+
+    c.replace(snapshot);
+    c.pointerDown(x, row(source).top + 10);
+    c.pointerMove(x, row(destination).top + 10);
+    c.pointerMove(x + 600, row(destination).top + 10);
+    assert.equal(c.blockedMove, true);
+    c.pointerUp(x + 600, row(destination).top + 10);
+    assert.deepEqual(calls.slice(-2), [{ start: 20, track: destination }, 'cancel']);
+    await Promise.resolve();
+
+    c.pointerDown(x, row(source).top + 10);
+    c.pointerUp(x, row(destination).top + 10);
+    assert.deepEqual(calls.slice(-2), [{ start: 20, track: destination }, 'finish']);
+  }
 });
 
 test('a drag over the empty part of the lanes is a marquee, and a click there moves the playhead', () => {
