@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
+import { execNpm } from './npm.mjs';
 import { hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const n4 = resolve(import.meta.dirname, '../..');
@@ -35,6 +36,10 @@ const buildDir = resolve(values['build-dir'] ?? output + '-build');
 
 function run(file, args) {
   execFileSync(file, args, { cwd: n4, stdio: 'inherit' });
+}
+
+function runNpm(args) {
+  execNpm(args, { cwd: n4, stdio: 'inherit' });
 }
 
 function read(file, args) {
@@ -109,11 +114,12 @@ if (command === 'build') {
   if (!native) throw new Error('Unsupported N4 package build target: ' + target);
   const dirty = read('git', ['status', '--porcelain']) !== '';
   mkdirSync(output);
-  run('pnpm', ['run', 'typecheck']);
-  run('pnpm', ['test']);
-  run('pnpm', ['run', 'bundle']);
+  for (const script of ['typecheck', 'test', 'bundle']) {
+    if (process.platform === 'win32') runNpm(['run', script]);
+    else run('pnpm', ['run', script]);
+  }
   run(process.execPath, [join(import.meta.dirname, 'package-js.mjs'), '--version', version, '--output', output]);
-  run('python3', ['-B', join(import.meta.dirname, 'package-native.py'),
+  run(process.platform === 'win32' ? 'python' : 'python3', ['-B', join(import.meta.dirname, 'package-native.py'),
     '--version', version, '--output', output, '--build-dir', buildDir]);
   const artifacts = describePackages(output, [native.name, selector, sdk]);
   run(process.execPath, [join(import.meta.dirname, 'verify.mjs'), '--version', version, '--artifacts', output]);
@@ -174,7 +180,7 @@ if (command === 'build') {
       console.log(name + '@' + version + ' is already published with the verified integrity');
       continue;
     }
-    run('npm', ['publish', join(output, filename), '--tag', 'next', '--access', 'public',
+    runNpm(['publish', join(output, filename), '--tag', 'next', '--access', 'public',
       '--ignore-scripts', '--registry', registry]);
     // npm can accept the upload before the public registry serves it.
     const deadline = Date.now() + registryVisibilityTimeout;

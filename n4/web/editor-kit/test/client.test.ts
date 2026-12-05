@@ -12,7 +12,7 @@ import { NativeSession, RenderRequestError, SceneRenderClient } from '../src/cli
 import { spawnWorker } from '../src/client/worker.ts';
 import { bindViewer } from '../src/electron/main.ts';
 
-test('packaged workers pin media lookup and preserve the Linux desktop session', async t => {
+test('packaged workers pin media lookup and preserve platform runtime variables', async t => {
   const linuxSession = {
     HOME: '/home/editor',
     XDG_RUNTIME_DIR: '/run/user/1000',
@@ -20,10 +20,16 @@ test('packaged workers pin media lookup and preserve the Linux desktop session',
     SDL_AUDIODRIVER: 'dummy',
     WAYLAND_DISPLAY: 'wayland-0',
   };
+  const windowsSession = {
+    SystemRoot: 'C:\\Windows',
+    LOCALAPPDATA: 'C:\\Users\\Editor\\AppData\\Local',
+    TEMP: 'C:\\Users\\Editor\\AppData\\Local\\Temp',
+    SDL_AUDIODRIVER: 'dummy',
+  };
   const runtime = await mkdtemp(join(tmpdir(), 'n4-runtime-'));
   t.after(() => rm(runtime, { recursive: true, force: true }));
   const platform = t.mock.property(process, 'platform', 'darwin');
-  t.mock.property(process, 'env', { ...linuxSession, PATH: '/usr/bin', LD_LIBRARY_PATH: '/unrelated' });
+  t.mock.property(process, 'env', { ...linuxSession, ...windowsSession, PATH: '/usr/bin', LD_LIBRARY_PATH: '/unrelated' });
   const executable = join(runtime, 'n4-host');
   const workerEnvironments: SpawnOptions['env'][] = [];
   const launcher = t.mock.method(childProcess, 'spawn',
@@ -40,12 +46,16 @@ test('packaged workers pin media lookup and preserve the Linux desktop session',
   await writeFile(join(runtime, 'n4-runtime.json'), '{}');
   spawnWorker(executable, []);
   platform.mock.restore();
-  t.mock.property(process, 'platform', 'linux');
+  const linux = t.mock.property(process, 'platform', 'linux');
   spawnWorker(executable, []);
   spawnWorker('n4-host', []);
+  linux.mock.restore();
+  t.mock.property(process, 'platform', 'win32');
+  spawnWorker(executable, []);
 
   assert.deepEqual(workerEnvironments, [
     undefined, { PATH: runtime }, { PATH: runtime, ...linuxSession }, undefined,
+    { PATH: runtime, ...windowsSession },
   ]);
 });
 

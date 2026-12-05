@@ -20,6 +20,15 @@ export function spawnWorker(executable: string, args: string[], signal?: AbortSi
       if (value !== undefined) env[name] = value;
     }
   }
+  if (env && process.platform === 'win32') {
+    // Keep the Windows runtime and shell folders while limiting PATH to bundled media tools.
+    for (const name of [
+      'SystemRoot', 'WINDIR', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP', 'SDL_AUDIODRIVER',
+    ]) {
+      const value = process.env[name];
+      if (value !== undefined) env[name] = value;
+    }
+  }
   return spawn(executable, args, { stdio: ['pipe', 'pipe', 'pipe', 'pipe'], signal, env });
 }
 

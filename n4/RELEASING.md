@@ -11,26 +11,30 @@ graphics and playback checks.
 
 ## N4 npm packages
 
-The npm release builds the macOS arm64 and Linux x64 GNU runtimes, selector,
-and editor SDK from one revision and publishes matching versions under
-`next`. The selector pins each native runtime as an exact optional dependency.
+The npm release builds the macOS arm64, Linux x64 GNU, and Windows x64
+runtimes, selector, and editor SDK from one revision and publishes matching
+versions under `next`. The selector pins each native runtime as an exact
+optional dependency.
 The npm version follows the NCF major and minor format version. The patch
 version advances as needed for N4 package releases on the same format line.
 
 ### Build a candidate
 
-Use a clean reviewed checkout, Python 3.12 or newer, CMake, Ninja, pkg-config,
-Node 24, and the pinned pnpm and Rust toolchains. The macOS builder uses an
-Apple Silicon Mac with Metal and Xcode command-line tools. The Linux builder
-uses Ubuntu 22.04 x64 for its glibc 2.35 baseline and LLVM 22 for Skia and
-its bindings. See
-[Release N4 npm packages](../.github/workflows/release.yml) for the Linux
-graphics, audio, and compiler prerequisites. Run from a desktop session or
-use Xvfb and SDL’s dummy audio driver on the Linux CI runner.
+Use a clean reviewed checkout, Python 3.12 or newer, CMake, Ninja, Node 24,
+and the pinned pnpm and Rust toolchains. The macOS builder uses an Apple
+Silicon Mac with Metal, Xcode command-line tools, and pkg-config. The Linux
+builder uses Ubuntu 22.04 x64 for its glibc 2.35 baseline and LLVM 22 for
+Skia and its bindings. The Windows builder uses an MSVC x64 developer shell,
+LLVM with libclang, MSYS2 for native dependency builds, and Direct3D 12 for
+playback. See the platform setup in the [release workflow](../.github/workflows/release.yml).
+Use a desktop session when verifying playback locally. Linux CI uses Xvfb,
+and Linux and Windows CI use SDL’s dummy audio driver.
+
+Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 
 ```sh
 pnpm install --frozen-lockfile
-version=0.9.0
+version=0.9.3
 release_dir="$(mktemp -d)"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"
 ```
@@ -41,13 +45,13 @@ the shared selector and SDK, and a candidate manifest with their integrity
 hashes. The native package includes the runtime inventory, build inputs,
 licenses, and corresponding third-party notices and source.
 
-On GitHub Actions, use manual dispatch to build and verify both candidates.
-The `n4-npm` artifact contains the assembled release. To assemble two local
-candidates from the same clean revision, run:
+On GitHub Actions, use manual dispatch to build and verify the three native
+candidates. The `n4-npm` artifact contains the assembled release. To assemble
+the candidates from the same clean revision, run:
 
 ```sh
 node tools/release/release.mjs assemble --version "$version" --output "$release_dir/npm" \
-  /path/to/macos-candidate /path/to/linux-candidate
+  /path/to/macos-candidate /path/to/linux-candidate /path/to/windows-candidate
 ```
 
 ### Publish locally
@@ -62,17 +66,17 @@ node tools/release/verify.mjs --version "$version" --artifacts "$release_dir/npm
 
 With npm 11.15 or newer, stage the same tarballs with
 `npm stage publish <tarball> --tag next --access public`. Check the staged
-integrity against the manifest before approving both native payloads first,
+integrity against the manifest before approving all native payloads first,
 the selector second, and the editor SDK last. Run the registry verification
-command once all three are public.
+command once the full package set is public.
 
 ### Publish with GitHub Actions
 
-When ready for the first tag release, configure each existing npm package with
-owner `gridaco`, repository `nothing`, workflow filename `release.yml`, and
-environment `release`. Enable the direct `npm publish` action. Protect the
-`n4-v*` tags. Set the `release` environment to accept only those tags and
-require reviewer approval.
+Configure trusted publishing for each npm package in the set, including
+`@nothing-sdk/n4-win32-x64`, with owner `gridaco`, repository `nothing`,
+workflow filename `release.yml`, and environment `release`. Enable the direct
+`npm publish` action. Protect the `n4-v*` tags. Set the `release` environment
+to accept only those tags and require reviewer approval.
 [npm trusted publishing](https://docs.npmjs.com/trusted-publishers/)
 
 An authorized maintainer pushes `n4-v<version>` on the reviewed `main`

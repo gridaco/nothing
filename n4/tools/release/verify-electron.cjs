@@ -4,6 +4,7 @@ const { setTimeout: sleep } = require('node:timers/promises');
 
 const project = process.argv[2];
 app.setPath('userData', join(process.cwd(), 'harness-profile'));
+if (process.platform === 'win32') app.disableHardwareAcceleration();
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 dialog.showErrorBox = (title, detail) => fail(new Error(title + ': ' + detail));

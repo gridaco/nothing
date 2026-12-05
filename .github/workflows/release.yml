@@ -23,6 +23,8 @@ jobs:
             runner: macos-15
           - target: linux-x64-gnu
             runner: ubuntu-22.04
+          - target: win32-x64
+            runner: windows-2025
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     permissions:
@@ -70,10 +72,12 @@ jobs:
             libasound2-dev libpulse-dev libfontconfig1-dev libfreetype6-dev \
             libvulkan1 mesa-vulkan-drivers libgtk-3-0 libnss3 xvfb xauth
       - name: Install pinned JavaScript workspace
+        shell: bash
         run: |
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
       - name: Build, pack, and test the installed runtime and editor SDK
+        if: runner.os != 'Windows'
         env:
           VERSION: ${{ inputs.version }}
         run: |
@@ -86,6 +90,28 @@ jobs:
           else
             "${args[@]}"
           fi
+      - name: Build, pack, and test the installed Windows runtime and editor SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ inputs.version }}
+          N4_MSYS_BASH: C:/msys64/usr/bin/bash.exe
+          MSYS2_PATH_TYPE: inherit
+          SDL_AUDIODRIVER: dummy
+        run: |
+          if ($env:GITHUB_EVENT_NAME -eq 'push') {
+            $env:VERSION = $env:GITHUB_REF_NAME.Substring('n4-v'.Length)
+          }
+          $vswhere = "${env:ProgramFiles(x86)}/Microsoft Visual Studio/Installer/vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw 'The MSVC x64 toolchain is required' }
+          Import-Module "$vs/Common7/Tools/Microsoft.VisualStudio.DevShell.dll"
+          Enter-VsDevShell -VsInstallPath $vs -SkipAutomaticLocation -DevCmdArguments '-arch=x64 -host_arch=x64'
+          $env:N4_MSVC_BIN = Split-Path (Get-Command link.exe -CommandType Application).Source
+          $llvmBin = Join-Path $env:ProgramFiles 'LLVM/bin'
+          $env:LIBCLANG_PATH = $llvmBin
+          $env:Path = "$llvmBin;$env:Path"
+          node tools/release/release.mjs build --version $env:VERSION --output (Join-Path $env:RUNNER_TEMP 'n4-npm')
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: n4-candidate-${{ matrix.target }}
@@ -138,7 +164,7 @@ jobs:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/n4-v')
     needs: assemble
     runs-on: ubuntu-24.04
-    timeout-minutes: 135
+    timeout-minutes: 165
     environment: release
     concurrency:
       group: n4-npm-publish
@@ -173,7 +199,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-22.04]
+        os: [macos-15, ubuntu-22.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
@@ -195,6 +221,7 @@ jobs:
           name: n4-npm
           path: ${{ runner.temp }}/n4-npm
       - name: Install from npm and verify the matched packages
+        shell: bash
         env:
           VERSION: ${{ needs.assemble.outputs.version }}
         run: node tools/release/verify.mjs --version "$VERSION" --artifacts "$RUNNER_TEMP/n4-npm" --registry

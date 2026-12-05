@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The `@nothing-sdk/n4` preview selects a native Windows x64 editor runtime alongside macOS arm64 and Linux x64 GNU.
 - New `.timeline` files start with `#timeline 0.9`. Existing unversioned timelines open and retain their header when edited.
 - A timeline can declare its display name on the composition line. The opened timeline supplies the project name, and `n4 timeline rename` can update any timeline by path.
 - N4 builds from `n4/`. The CLI is at `target/debug/n4`, the example films are under `examples/`, and the Python package is under `python/`.
