@@ -14,6 +14,15 @@ just editor examples/route-card --frame=24
 
 Run `just editor` without a path to see the welcome screen. Choose **Open Project**, **New Project**, or a recent film. Open a timeline folder or a standalone `.nothing` scene. New projects start at frame 0. You can also pass a path directly. If the path is an empty folder, confirm **Create Project** to initialize it.
 
+`just editor` builds and uses a release sidecar by default. To use a debug build for engine development, pass its executable path through `N4_HOST_BIN`.
+
+```sh
+host_bin=$(just host-bin debug) &&
+  N4_HOST_BIN="$host_bin" just editor examples/route-card --frame=24
+```
+
+`just host-bin` defaults to `debug` and prints the absolute `n4-host` path from Cargo. It also builds the matching `n4` CLI alongside the sidecar. With `N4_HOST_BIN` set, `just editor` still builds the Electron assets and uses the supplied sidecar. Reuse the same path in another viewer to compare both on the same executable.
+
 The starter opens at the first frame of a short editable film. Its cover for Recent Projects samples the base scene. [Starter film](../../templates/blank/README.md) · [Build handoff notes](../../templates/blank/alpha.txt)
 
 If the version check fails with `ENOEXEC` while switching pnpm versions on macOS, check `command -v pnpm`. Put the directory containing the pinned npm installation ahead of any older pnpm on `PATH`, then verify the version again before running `just editor`.

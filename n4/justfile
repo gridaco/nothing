@@ -30,7 +30,11 @@ inspect project *args:
 
 # Build the headless host and command-line renderer.
 host-native:
-    @cd engine && LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}" cargo build --locked --features host-audio,native-decode --bin n4-host --bin n4
+    @python3 -B tools/build-host.py
+
+# Build the native tools and print the absolute sidecar executable path.
+host-bin profile="debug":
+    @python3 -B tools/build-host.py --print-path "$1"
 
 # Watch a project without Electron. Prints a JSON line for each reload at the parked frame.
 [no-cd]
@@ -42,13 +46,26 @@ host-deps:
     @pnpm install --frozen-lockfile
 
 # Build the native sidecar and the embeddable viewer harness.
-host-build: host-native host-deps
+host-build: host-native host-web
+
+[private]
+host-web: host-deps
     @pnpm run build
 
-# Choose a project or open a path in the Electron harness, e.g. just editor examples/route-card --frame=24
+# Open the Electron harness with a release sidecar, or use N4_HOST_BIN if supplied.
 [no-cd]
-editor project="" *args: host-build
-    @project_arg="$1"; shift; if [ -n "$project_arg" ]; then project_path="$(realpath "$project_arg")" || exit; set -- "$project_path" "$@"; fi; cd {{quote(justfile_directory())}} && exec pnpm run start "$@"
+editor project="" *args: host-web
+    @project_arg="$1"; shift; \
+      if [ -n "$project_arg" ]; then \
+        project_path="$(realpath "$project_arg")" || exit; \
+        set -- "$project_path" "$@"; \
+      fi; \
+      cd {{quote(justfile_directory())}} || exit; \
+      if [ -z "${N4_HOST_BIN+x}" ]; then \
+        N4_HOST_BIN="$(just host-bin release)" || exit; \
+        export N4_HOST_BIN; \
+      fi; \
+      exec pnpm run start "$@"
 
 # Run the class-level tests, real inspection fixtures and sidecar pixel-parity checks.
 host-test: host-native host-deps
