@@ -25,7 +25,14 @@ cd "$name"
   --enable-parser=h264 --enable-encoder=pcm_s16le,pcm_f32le,rawvideo --enable-muxer=wav,pcm_f32le,rawvideo \
   --enable-indev=lavfi --enable-filter=aformat,anull,aresample,colorspace,format,null,scale,sine,trim
 make -j"${NUMBER_OF_PROCESSORS:-4}" > "$build/make.log" 2>&1 || { tail -100 "$build/make.log"; exit 1; }
-make install > "$build/install.log" 2>&1 || { tail -100 "$build/install.log"; exit 1; }
-# FFmpeg installs MSVC import libraries beside its DLLs. N4 expects the
-# development libraries under FFMPEG_DIR/lib.
-cp "$build/install/bin/"*.lib "$build/install/lib/"
+
+# Stage the native build inputs and executables used by the smoke test.
+prefix="$build/install"
+mkdir -p "$prefix/bin" "$prefix/lib"
+cp ffmpeg.exe ffprobe.exe "$prefix/bin/"
+for library in libavcodec libavdevice libavfilter libavformat libavutil libswresample libswscale; do
+  mkdir -p "$prefix/include/$library"
+  cp "$library/"*.h "$prefix/include/$library/"
+  cp "$library/"*.dll "$prefix/bin/"
+  cp "$library/"*.lib "$prefix/lib/"
+done
