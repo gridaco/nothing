@@ -47,7 +47,7 @@ use std::{
 pub struct Scene {
     file: Arc<SceneFile>,
     fonts: Arc<fonts::FontEnvironment>,
-    media: Vec<Arc<media::Picture>>,
+    media: BTreeMap<PathBuf, Arc<media::Picture>>,
 }
 
 /// Inspect authored requests against one project font environment before opening its media.
@@ -335,18 +335,29 @@ impl Scene {
         load: &mut dyn FnMut(&Path) -> Result<Arc<NcfDocument>>,
         observe: &mut dyn FnMut(&Path),
     ) -> Result<Self> {
+        Self::prepare_reusing(document, fonts, load, observe, None)
+    }
+
+    pub(crate) fn prepare_reusing(
+        document: Arc<NcfDocument>,
+        fonts: Arc<FontBindings>,
+        load: &mut dyn FnMut(&Path) -> Result<Arc<NcfDocument>>,
+        observe: &mut dyn FnMut(&Path),
+        previous: Option<&Self>,
+    ) -> Result<Self> {
         let mut preparation = Preparation {
             load,
             observe,
             stack: BTreeSet::new(),
             loaded: BTreeMap::new(),
             media: BTreeMap::new(),
+            previous,
         };
         let file = preparation.file(document)?;
         Ok(Self {
             file,
             fonts: Arc::new(fonts::FontEnvironment::new(fonts)?),
-            media: preparation.media.into_values().collect(),
+            media: preparation.media,
         })
     }
 
@@ -742,7 +753,7 @@ impl Scene {
     }
 
     pub(super) fn media_profiles<'a>(&'a self, profiles: &mut Vec<&'a IndexedVideo>) {
-        profiles.extend(self.media.iter().filter_map(|asset| asset.index()));
+        profiles.extend(self.media.values().filter_map(|asset| asset.index()));
     }
 
     #[cfg(feature = "host-audio")]
@@ -949,6 +960,7 @@ struct Preparation<'a> {
     stack: BTreeSet<PathBuf>,
     loaded: BTreeMap<PathBuf, Arc<SceneFile>>,
     media: BTreeMap<PathBuf, Arc<media::Picture>>,
+    previous: Option<&'a Scene>,
 }
 
 impl Preparation<'_> {
@@ -1040,9 +1052,20 @@ impl Preparation<'_> {
                             Arc::clone(entry.get())
                         }
                         std::collections::btree_map::Entry::Vacant(entry) => {
-                            let picture = media::Picture::open(&path)
-                                .with_context(|| ncf::location(doc.path(), node))?;
-                            Arc::clone(entry.insert(Arc::new(picture)))
+                            // Recheck the source even if the authored scene changed only
+                            // in time or position. Every candidate validates its new interval.
+                            let previous = self
+                                .previous
+                                .and_then(|scene| scene.media.get(entry.key()))
+                                .filter(|picture| picture.is_current(&path));
+                            let picture = match previous {
+                                Some(picture) => Arc::clone(picture),
+                                None => Arc::new(
+                                    media::Picture::open(&path)
+                                        .with_context(|| ncf::location(doc.path(), node))?,
+                                ),
+                            };
+                            Arc::clone(entry.insert(picture))
                         }
                     };
                     picture
@@ -3544,6 +3567,106 @@ mod tests {
             });
             assert_eq!(observed, expected, "frame {frame}");
         }
+        Ok(())
+    }
+
+    #[cfg(all(feature = "host-audio", unix))]
+    #[test]
+    fn timeline_edit_reuses_movie_indexes_until_the_source_or_profile_changes() -> Result<()> {
+        use crate::{
+            AuthoringDocument, graphics::PreparedRasterAssets, project::Drafts,
+            project_watch::ProjectInputs,
+        };
+        use std::fs;
+
+        fn nested_movie(document: &AuthoringDocument) -> &Arc<media::Picture> {
+            document
+                .project
+                .graphic_scopes()
+                .flatten()
+                .find_map(|layer| match &layer.content {
+                    Content::Ncf { scene, .. } => scene.media.values().next(),
+                    _ => None,
+                })
+                .expect("movie inside the placed scene")
+        }
+
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../fixtures/video/numbered-vfr.generated.mp4");
+        let movie = root.join("clip.mp4");
+        let scene = root.join("cut.nothing");
+        let index = root.join("composition.timeline");
+        let composition =
+            "composition fps 24/1 size 640x360\n[0,24) V1 clip.mp4\n[2,10) V2 cut.nothing\n";
+        let artwork = r#"<scene width="640" height="360" frame-rate="24">
+          <sequence href="clip.mp4" begin="0f" dur="8f" source-start="0s"/>
+        </scene>"#;
+        fs::copy(&fixture, &movie)?;
+        fs::write(&index, composition)?;
+        fs::write(&scene, artwork)?;
+        let (initial, initial_inputs) = ProjectInputs::load(root)?;
+        let initial_rasters =
+            PreparedRasterAssets::prepare(&initial.project, None, &initial_inputs)?;
+        let direct = (movie.clone(), [640, 360]);
+
+        let moved = composition.replace("[2,10)", "[4,12)");
+        let mut draft = Drafts::from([(index.clone(), moved.clone().into_bytes().into())]);
+        let (edit, edit_inputs) =
+            ProjectInputs::load_candidate(root, Some(&draft), Some(&initial))?;
+        let edit_rasters = PreparedRasterAssets::prepare(
+            &edit.project,
+            Some((&initial_rasters, &initial_inputs)),
+            &edit_inputs,
+        )?;
+        assert!(Arc::ptr_eq(nested_movie(&initial), nested_movie(&edit)));
+        assert!(Arc::ptr_eq(
+            &initial_rasters.profiles[&direct],
+            &edit_rasters.profiles[&direct]
+        ));
+
+        let changed_rate = moved.replace("24/1", "30/1");
+        draft.insert(index.clone(), changed_rate.into_bytes().into());
+        let (faster, faster_inputs) =
+            ProjectInputs::load_candidate(root, Some(&draft), Some(&edit))?;
+        let faster_rasters = PreparedRasterAssets::prepare(
+            &faster.project,
+            Some((&edit_rasters, &edit_inputs)),
+            &faster_inputs,
+        )?;
+        assert!(Arc::ptr_eq(nested_movie(&edit), nested_movie(&faster)));
+        assert!(!Arc::ptr_eq(
+            &edit_rasters.profiles[&direct],
+            &faster_rasters.profiles[&direct]
+        ));
+
+        draft.insert(index.clone(), moved.into_bytes().into());
+        draft.insert(
+            scene.clone(),
+            artwork.replace("8f", "50s").into_bytes().into(),
+        );
+        let error = ProjectInputs::load_candidate(root, Some(&draft), Some(&edit))
+            .err()
+            .expect("reused index must still validate the requested source interval");
+        assert!(format!("{error:#}").contains("source interval"));
+        draft.remove(&scene);
+
+        let replacement = root.join("new.mp4");
+        fs::copy(&fixture, &replacement)?;
+        fs::rename(replacement, &movie)?;
+        let (replaced, replaced_inputs) =
+            ProjectInputs::load_candidate(root, Some(&draft), Some(&edit))?;
+        let replaced_rasters = PreparedRasterAssets::prepare(
+            &replaced.project,
+            Some((&edit_rasters, &edit_inputs)),
+            &replaced_inputs,
+        )?;
+        assert!(!Arc::ptr_eq(nested_movie(&edit), nested_movie(&replaced)));
+        assert!(!Arc::ptr_eq(
+            &edit_rasters.profiles[&direct],
+            &replaced_rasters.profiles[&direct]
+        ));
         Ok(())
     }
 

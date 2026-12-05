@@ -76,12 +76,12 @@ struct DetailFile {
 impl AuthoringDocument {
     /// Validate and resolve an optional unsaved detail in the context of every placement.
     pub fn load(path: &Path, candidate: Option<(&str, &[u8])>) -> Result<Self> {
-        Self::load_observed(path, candidate, None, &mut |_, _| {})
+        Self::load_observed(path, candidate, None, None, &mut |_, _| {})
     }
 
     /// Open a standalone NCF scene with a separate picture sampling grid.
     pub fn load_at_rate(path: &Path, rate: FrameRate) -> Result<Self> {
-        Self::load_with_sampling_rate(path, None, None, Some(rate), &mut |_, _| {})
+        Self::load_with_sampling_rate(path, None, None, Some(rate), None, &mut |_, _| {})
     }
 
     /// Inspect authored font requests, including scenes on disabled tracks.
@@ -94,9 +94,10 @@ impl AuthoringDocument {
         path: &Path,
         detail: Option<(&str, &[u8])>,
         drafts: Option<&Drafts>,
+        previous: Option<&Self>,
         observe: &mut dyn FnMut(&Path, InputOwner),
     ) -> Result<Self> {
-        Self::load_with_sampling_rate(path, detail, drafts, None, observe)
+        Self::load_with_sampling_rate(path, detail, drafts, None, previous, observe)
     }
 
     fn load_with_sampling_rate(
@@ -104,6 +105,7 @@ impl AuthoringDocument {
         detail: Option<(&str, &[u8])>,
         drafts: Option<&Drafts>,
         rate: Option<FrameRate>,
+        previous: Option<&Self>,
         observe: &mut dyn FnMut(&Path, InputOwner),
     ) -> Result<Self> {
         let path = Project::entry_path(path);
@@ -127,7 +129,7 @@ impl AuthoringDocument {
         };
         let base = path.parent().context("project needs a parent directory")?;
         let mut document = if Project::is_composition(&path) {
-            composition::read(base, bytes, drafts, detail, &mut |path| {
+            composition::read(base, bytes, drafts, detail, previous, &mut |path| {
                 observe(path, InputOwner::Authoring)
             })?
         } else {
@@ -229,6 +231,7 @@ impl AuthoringDocument {
                     None,
                     &mut |_| {},
                     Some(self),
+                    None,
                 )?;
                 (
                     child.project.resolve_inputs(base, &mut |_, _| {})?,

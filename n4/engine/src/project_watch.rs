@@ -33,7 +33,7 @@ pub(crate) enum InputOwner {
     Audio(usize),
 }
 
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct FileStamp {
     size: u64,
     modified: Option<SystemTime>,
@@ -60,7 +60,7 @@ pub(crate) fn stamp(path: &Path) -> Option<FileStamp> {
 impl ProjectInputs {
     /// A rejected candidate carries its partial input set in the error chain.
     pub fn load(path: &Path) -> Result<(AuthoringDocument, Self)> {
-        Self::load_candidate(path, None)
+        Self::load_candidate(path, None, None)
     }
 
     /// Evaluate a draft of the opened index while observing the same on-disk dependencies.
@@ -71,13 +71,18 @@ impl ProjectInputs {
 
     /// Evaluate unsaved index files, each in place of its file on disk.
     pub fn load_with_drafts(path: &Path, drafts: &Drafts) -> Result<(AuthoringDocument, Self)> {
-        Self::load_candidate(path, Some(drafts))
+        Self::load_candidate(path, Some(drafts), None)
     }
 
-    fn load_candidate(path: &Path, drafts: Option<&Drafts>) -> Result<(AuthoringDocument, Self)> {
+    /// Load the next revision, with the option to reuse unchanged prepared media.
+    pub(crate) fn load_candidate(
+        path: &Path,
+        drafts: Option<&Drafts>,
+        previous: Option<&AuthoringDocument>,
+    ) -> Result<(AuthoringDocument, Self)> {
         let path = std::path::absolute(path)?;
         let mut inputs = Self::default();
-        match AuthoringDocument::load_observed(&path, None, drafts, &mut |path, owner| {
+        match AuthoringDocument::load_observed(&path, None, drafts, previous, &mut |path, owner| {
             inputs.observe(path);
             if owner != InputOwner::Authoring {
                 inputs

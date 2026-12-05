@@ -833,6 +833,7 @@ impl EditorSession {
             &preview,
             None,
             Some(&drafts),
+            None,
             &mut |_, _| {},
         )
         .map_err(failed)?;

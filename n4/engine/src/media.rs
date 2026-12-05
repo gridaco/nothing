@@ -254,6 +254,17 @@ impl VideoReader {
 }
 
 impl IndexedVideo {
+    #[cfg(feature = "host-audio")]
+    pub(crate) fn matches_profile(&self, path: &Path, fps: FrameRate) -> bool {
+        self.index.fps == fps
+            && match &self.backend {
+                Backend::Movie(movie) => path
+                    .canonicalize()
+                    .is_ok_and(|canonical| canonical == movie.path),
+                Backend::Animation(_) => true,
+            }
+    }
+
     pub(crate) fn has_identity(&self, key: &Arc<PathBuf>) -> bool {
         Arc::ptr_eq(&self.key, key)
     }

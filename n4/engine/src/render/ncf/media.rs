@@ -4,6 +4,7 @@ use crate::{
         FrameAlpha, IndexedVideo, VideoReader,
         probe::{Holds, probe},
     },
+    project_watch::{FileStamp, stamp},
 };
 use anyhow::{Context, Result, bail, ensure};
 use n4_format::ncf::{ExactTime, Placement};
@@ -11,21 +12,18 @@ use skia_safe::{AlphaType, Canvas, ColorSpace, ColorType, Data, ImageInfo, image
 use std::{
     hash::{Hash, Hasher},
     path::{Path, PathBuf},
-    time::SystemTime,
 };
 
 pub(super) struct Picture {
     path: PathBuf,
-    revision: (u64, Option<SystemTime>),
+    revision: FileStamp,
     index: Option<IndexedVideo>,
     has_soundtrack: bool,
 }
 
 impl Picture {
     pub(super) fn open(path: &Path) -> Result<Self> {
-        let metadata = path
-            .metadata()
-            .with_context(|| format!("read {}", path.display()))?;
+        let revision = stamp(path).with_context(|| format!("read {}", path.display()))?;
         let probe = probe(path, FrameRate(1, 1))?
             .with_context(|| format!("unsupported NCF sequence source {}", path.display()))?;
         let index = match probe.holds {
@@ -40,12 +38,21 @@ impl Picture {
                 path.display()
             ),
         };
+        ensure!(
+            stamp(path).as_ref() == Some(&revision),
+            "source changed while preparing {}",
+            path.display()
+        );
         Ok(Self {
             path: path.to_owned(),
-            revision: (metadata.len(), metadata.modified().ok()),
+            revision,
             index,
             has_soundtrack: probe.sound,
         })
+    }
+
+    pub(super) fn is_current(&self, path: &Path) -> bool {
+        self.path == path && stamp(path).as_ref() == Some(&self.revision)
     }
 
     pub(super) fn index(&self) -> Option<&IndexedVideo> {

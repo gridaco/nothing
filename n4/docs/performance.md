@@ -165,6 +165,8 @@ Time decoding, conversion, upload, composition, readback, and presentation separ
 
 ### A small edit that redraws a scene
 
+An editor revision can reuse the previous revision's movie indexes while the source files are unchanged. Direct placements also require the same sampling rate and raster size. Each revision validates the intervals it places. When measuring timeline edits, count full movie indexing calls separately from rendering and readback of the requested frame.
+
 Compare a reopened revision with a fresh open. In Signal Atlas, sample both affected V1 intervals, a warm frame between them, and the independent V2 badge. Check that an audio-only edit preserves picture caches. For text and vector edits, distinguish reshaping or repainting from moving an existing raster. [Thumbnail cache tests](../web/editor-kit/test/thumbnail-cache.test.ts) · [Text layout](../engine/src/graphics/text_layout.rs) · [Transform tests](../engine/src/native_tests/transform_group.rs)
 
 Use `n4 render` with matching output dimensions and frame addresses. Compare `compose_us` and the submission and readback portion of the native receipt. For still or partly animated scenes, check raster hits across distinct frame addresses. [NCF cache regressions](../engine/tests/ncf_cutover.rs)

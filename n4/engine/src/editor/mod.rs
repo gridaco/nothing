@@ -1700,10 +1700,11 @@ impl EditorSession {
 
     /// Load a draft, or what is on disk, as the candidate for the next revision.
     fn prepare(&self, draft: Option<&Draft>) -> anyhow::Result<(RevisionChange, PreparedSnapshot)> {
-        let (document, inputs) = match draft {
-            Some(draft) => ProjectInputs::load_with_drafts(&self.path, draft)?,
-            None => ProjectInputs::load(&self.path)?,
-        };
+        let (document, inputs) = ProjectInputs::load_candidate(
+            &self.path,
+            draft.map(Arc::as_ref),
+            Some(&self.viewer.snapshot.document),
+        )?;
         PreparedSnapshot::candidate(
             document,
             inputs,

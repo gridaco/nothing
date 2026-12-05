@@ -355,6 +355,7 @@ struct Film<'a> {
     ncf_documents: BTreeMap<PathBuf, Arc<NcfDocument>>,
     fonts: Option<Arc<FontBindings>>,
     context: Option<&'a AuthoringDocument>,
+    previous: Option<&'a AuthoringDocument>,
     /// The media files that rows name directly.
     media: BTreeSet<String>,
 }
@@ -407,11 +408,15 @@ impl Film<'_> {
             }
         };
         let document = load(&source)?;
-        let scene = Arc::new(NcfScene::prepare(
+        let previous = self
+            .previous
+            .and_then(|doc| doc.prepared_scenes.get(&source));
+        let scene = Arc::new(NcfScene::prepare_reusing(
             Arc::clone(&document),
             fonts,
             &mut load,
             self.observe,
+            previous.map(Arc::as_ref),
         )?);
         self.ncf_scenes.insert(key.to_owned(), Arc::clone(&scene));
         self.details.insert(
@@ -632,9 +637,10 @@ pub(super) fn read(
     draft: &[u8],
     drafts: Option<&Drafts>,
     candidate: Option<(&str, &[u8])>,
+    previous: Option<&AuthoringDocument>,
     observe: &mut dyn FnMut(&Path),
 ) -> Result<AuthoringDocument> {
-    read_in(directory, draft, drafts, candidate, observe, None)
+    read_in(directory, draft, drafts, candidate, observe, None, previous)
 }
 
 pub(super) fn read_in(
@@ -644,6 +650,7 @@ pub(super) fn read_in(
     candidate: Option<(&str, &[u8])>,
     observe: &mut dyn FnMut(&Path),
     context: Option<&AuthoringDocument>,
+    previous: Option<&AuthoringDocument>,
 ) -> Result<AuthoringDocument> {
     let (reader, opened) = Reader::open(
         directory,
@@ -673,6 +680,7 @@ pub(super) fn read_in(
         ncf_documents: BTreeMap::new(),
         fonts: None,
         context,
+        previous,
         media: BTreeSet::new(),
     };
     let placements = film.place(opened, [0, indexes[opened].length], 0, "")?;

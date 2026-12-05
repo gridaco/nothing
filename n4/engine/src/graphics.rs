@@ -1212,8 +1212,15 @@ impl PreparedRasterAssets {
                 _ => {}
             }
         }
-        let empty = crate::media::assets::SourceProfiles::new();
-        assets.profiles = assets.animations.profiles(project, &empty, true)?;
+        let profiles = previous
+            .into_iter()
+            .flat_map(|(assets, _)| &assets.profiles)
+            .filter(|((path, _), index)| {
+                unchanged(path).is_some() && index.matches_profile(path, project.fps)
+            })
+            .map(|(key, index)| (key.clone(), Arc::clone(index)))
+            .collect();
+        assets.profiles = assets.animations.profiles(project, &profiles, true)?;
         let mut cache = PaintCache::default();
         cache.prepare_spatial_meshes(project)?;
         for path in sources(project.graphic_scopes()).shaders {
