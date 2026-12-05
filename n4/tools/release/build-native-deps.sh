@@ -24,8 +24,9 @@ unset CPATH CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
 cmake_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib)
 ffmpeg_args=()
 sdl_args=(-DSDL_HIDAPI=OFF -DSDL_VIDEO=OFF)
+host="$(uname -s)-$(uname -m)"
 
-case "$(uname -s)-$(uname -m)" in
+case "$host" in
   Darwin-arm64)
     sdk="$(xcrun --sdk macosx --show-sdk-path)"
     export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}" SDKROOT="$sdk"
@@ -52,7 +53,7 @@ case "$(uname -s)-$(uname -m)" in
     )
     ;;
   *)
-    echo "Unsupported build host: $(uname -s)-$(uname -m)" >&2
+    echo "Unsupported build host: $host" >&2
     exit 1
     ;;
 esac
@@ -76,6 +77,15 @@ cmake "${cmake_args[@]}" -S "$sources/SDL2-2.32.10" -B "$build/sdl2" \
   "${sdl_args[@]}"
 cmake --build "$build/sdl2" --parallel "$jobs"
 cmake --install "$build/sdl2"
+if [[ "$host" == Linux-x86_64 ]]; then
+  config="$prefix/sdl2/include/SDL2/SDL_config.h"
+  for driver in ALSA PULSEAUDIO; do
+    if ! grep -q "^#define SDL_AUDIO_DRIVER_${driver}_DYNAMIC " "$config"; then
+      echo "SDL did not build the dynamically loaded $driver audio backend" >&2
+      exit 1
+    fi
+  done
+fi
 
 cmake "${cmake_args[@]}" -S "$sources/libwebp-1.6.0" -B "$build/webp" \
   "-DCMAKE_INSTALL_PREFIX=$prefix/webp" \
