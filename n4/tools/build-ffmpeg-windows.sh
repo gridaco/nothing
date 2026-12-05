@@ -26,3 +26,6 @@ cd "$name"
   --enable-indev=lavfi --enable-filter=aformat,anull,aresample,colorspace,format,null,scale,sine,trim
 make -j"${NUMBER_OF_PROCESSORS:-4}" > "$build/make.log" 2>&1 || { tail -100 "$build/make.log"; exit 1; }
 make install > "$build/install.log" 2>&1 || { tail -100 "$build/install.log"; exit 1; }
+# FFmpeg installs MSVC import libraries beside its DLLs. N4 expects the
+# development libraries under FFMPEG_DIR/lib.
+cp "$build/install/bin/"*.lib "$build/install/lib/"
