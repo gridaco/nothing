@@ -26,6 +26,7 @@ from source_archive import digest, download
 
 MACOS_FLOOR = "13.0"
 GLIBC_FLOOR = ".".join(map(str, linux_runtime.GLIBC_BASELINE))
+LINUX_LLVM = "22"
 FEATURES = ("host-audio", "native-decode", "skia-gpu")
 TARGETS = {
     ("Darwin", "arm64"): ("darwin-arm64", "darwin", "arm64", "aarch64-apple-darwin"),
@@ -92,7 +93,11 @@ def build_worker(source, build, prefix, jobs, rust_target, macos):
         )
         link_args = [f"-Clink-arg=-Wl,-rpath,{directory}" for directory in (sdl_lib, webp_lib)]
     else:
-        env.update(CC="clang", CXX="clang++")
+        env.update(
+            CC=f"clang-{LINUX_LLVM}", CXX=f"clang++-{LINUX_LLVM}",
+            CLANG_PATH=shutil.which(f"clang-{LINUX_LLVM}"),
+            LIBCLANG_PATH=f"/usr/lib/llvm-{LINUX_LLVM}/lib",
+        )
         link_args = [
             f"-Clink-arg=-Wl,-rpath-link,{directory}" for directory in (sdl_lib, webp_lib, ffmpeg_lib)
         ]
@@ -248,7 +253,10 @@ def package_native(source, version, out, build):
     jobs = int(os.environ.get("N4_BUILD_JOBS", os.cpu_count() or 1))
     if jobs < 1:
         raise ValueError("N4_BUILD_JOBS must be positive")
-    platform_tools = ("xcrun",) if macos else ("clang", "clang++", "nasm", "patchelf", "readelf")
+    platform_tools = ("xcrun",) if macos else (
+        "clang", "clang++", f"clang-{LINUX_LLVM}", f"clang++-{LINUX_LLVM}",
+        "nasm", "patchelf", "readelf",
+    )
     for tool in ("cmake", "ninja", "pkg-config", "cargo", "npm", *platform_tools):
         if not shutil.which(tool):
             raise ValueError(f"Required build tool is missing: {tool}")
@@ -290,6 +298,7 @@ def package_native(source, version, out, build):
         dump(package / "native-build.json", {
             "nothingCommit": revision, "target": rust_target, **minimum, "buildSDK": build_sdk,
             "rust": output("rustc", "--version", cwd=source),
+            "compiler": output("/usr/bin/clang" if macos else f"clang-{LINUX_LLVM}", "--version").splitlines()[0],
             "cargoLockSha256": digest(source / "Cargo.lock"),
             "engineCargoFeatures": list(FEATURES),
         })

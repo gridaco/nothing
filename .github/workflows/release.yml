@@ -56,9 +56,17 @@ jobs:
       - name: Prepare Linux native build and playback tools
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
+          key="$RUNNER_TEMP/n4-llvm.asc"
+          curl --fail --show-error --silent --location --retry 3 \
+            https://apt.llvm.org/llvm-snapshot.gpg.key --output "$key"
+          fingerprint="$(gpg --batch --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" && !seen++ {print $10}')"
+          test "$fingerprint" = 6084F3CF814B57C1CF12EFD515CF4D18AF4F7421
+          sudo install -m 0644 "$key" /etc/apt/keyrings/n4-llvm.asc
+          printf '%s\n' 'deb [arch=amd64 signed-by=/etc/apt/keyrings/n4-llvm.asc] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-22 main' \
+            | sudo tee /etc/apt/sources.list.d/n4-llvm.list >/dev/null
+          sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get install -y --no-install-recommends \
-            build-essential clang libclang-dev cmake ninja-build pkg-config nasm patchelf \
+            build-essential clang clang-22 libclang-22-dev cmake ninja-build pkg-config nasm patchelf \
             libasound2-dev libpulse-dev libfontconfig1-dev libfreetype6-dev \
             libvulkan1 mesa-vulkan-drivers libgtk-3-0 libnss3 xvfb xauth
       - name: Install pinned JavaScript workspace

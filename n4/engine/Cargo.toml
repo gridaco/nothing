@@ -64,14 +64,8 @@ unicode-bidi = "0.3"
 unicode-script = "0.5"
 sdl2 = { version = "0.38", optional = true }
 egui = { version = "=0.33.3", optional = true }
-wgpu.workspace = true
-
-[target.'cfg(target_os = "linux")'.dependencies]
-# The unused PDF backend requires C++ ranges support beyond Ubuntu 22.04's Clang.
-skia-safe = { version = "=0.158.0", default-features = false, features = ["binary-cache", "embed-icudtl", "jpeg", "textlayout"] }
-
-[target.'cfg(not(target_os = "linux"))'.dependencies]
 skia-safe = { version = "=0.158.0", features = ["textlayout"] }
+wgpu.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

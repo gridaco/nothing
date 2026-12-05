@@ -22,7 +22,8 @@ version advances as needed for N4 package releases on the same format line.
 Use a clean reviewed checkout, Python 3.12 or newer, CMake, Ninja, pkg-config,
 Node 24, and the pinned pnpm and Rust toolchains. The macOS builder uses an
 Apple Silicon Mac with Metal and Xcode command-line tools. The Linux builder
-uses Ubuntu 22.04 x64 for its glibc 2.35 baseline. See
+uses Ubuntu 22.04 x64 for its glibc 2.35 baseline and LLVM 22 for Skia and
+its bindings. See
 [Release N4 npm packages](../.github/workflows/release.yml) for the Linux
 graphics, audio, and compiler prerequisites. Run from a desktop session or
 use Xvfb and SDL’s dummy audio driver on the Linux CI runner.
