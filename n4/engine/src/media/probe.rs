@@ -3,6 +3,7 @@
 use super::{IndexedVideo, animation::Animation, still::Still};
 use crate::FrameRate;
 use anyhow::{Context, Result, ensure};
+use n4_format::ncf::ExactTime;
 use serde::Deserialize;
 use std::{path::Path, process::Command};
 
@@ -206,9 +207,20 @@ pub fn probe(path: &Path, fps: FrameRate) -> Result<Option<Probe>> {
     Ok(None)
 }
 
-/// How many frames of the film a movie supplies, by the index a shot of it reads.
-pub fn movie_frames(path: &Path, size: [u32; 2], fps: FrameRate) -> Result<u32> {
-    Ok(IndexedVideo::open(path, size[0], size[1], fps)?.frame_count())
+#[derive(Clone)]
+pub(crate) struct MovieExtent {
+    /// The number of project frame starts the index can sample.
+    pub frames: u32,
+    /// The source interval ends here, possibly partway through a project frame.
+    pub duration: ExactTime,
+}
+
+pub(crate) fn movie_extent(path: &Path, size: [u32; 2], fps: FrameRate) -> Result<MovieExtent> {
+    let index = IndexedVideo::open(path, size[0], size[1], fps)?;
+    Ok(MovieExtent {
+        frames: index.frame_count(),
+        duration: index.duration_seconds(),
+    })
 }
 
 /// How many whole frames of the film a sound supplies, by the decode the mix reads.

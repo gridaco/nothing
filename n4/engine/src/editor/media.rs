@@ -8,7 +8,7 @@
 use super::{Draft, EditResult, EditorError, EditorSession, LayerRef, ROOT, Target, under};
 use crate::{
     FrameRate, Project,
-    media::probe::{self, Holds, Probe},
+    media::probe::{self, Holds, MovieExtent, Probe},
     project::{
         self, Drafts, INDEX, Lane, NewRow, PictureEdit, index_extent, is_media, lane, leaf_name,
         normalize, place_rows, relative,
@@ -18,7 +18,7 @@ use crate::{
 use anyhow::Context;
 use n4_format::{
     index::is_ncf,
-    ncf::{self, NcfDocument, frame_time, frames_covering},
+    ncf::{self, ExactTime, NcfDocument, frame_time, frames_covering},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -118,13 +118,12 @@ pub struct Landing {
 }
 
 /// A file's measurements, kept while the file stays as it was.
-#[derive(Clone, Copy)]
 pub(super) struct Measured {
     bytes: u64,
     modified: Option<SystemTime>,
     probe: Option<Probe>,
-    /// The frames a decode supplies: of the picture, and of the sound.
-    picture: Option<u32>,
+    picture: Option<MovieExtent>,
+    /// Whole project frames the soundtrack can cover.
     sound: Option<u32>,
 }
 
@@ -147,7 +146,7 @@ enum Source {
     },
     Movie {
         size: [u32; 2],
-        frames: u32,
+        extent: MovieExtent,
         sound: Option<u32>,
     },
     Image {
@@ -220,13 +219,12 @@ fn same_bytes(a: &Path, b: &Path) -> bool {
 }
 
 impl EditorSession {
-    fn measured(&mut self, path: &Path) -> Measured {
+    fn measured(&mut self, path: &Path) -> &mut Measured {
         let file = fs::metadata(path).ok();
         let bytes = file.as_ref().map_or(0, fs::Metadata::len);
         let modified = file.and_then(|file| file.modified().ok());
         let fps = self.project().fps;
-        *self
-            .media_cache
+        self.media_cache
             .entry(path.to_owned())
             .and_modify(|known| {
                 if known.bytes != bytes || known.modified != modified {
@@ -396,7 +394,7 @@ impl EditorSession {
                     format!("no file at {source}"),
                 ));
             }
-            let mut known = self.measured(file);
+            let known = self.measured(file);
             let Some(found) = known.probe else {
                 return Err(refused(format!(
                     "{source} is not a movie, an image or a sound the engine reads"
@@ -404,15 +402,15 @@ impl EditorSession {
             };
             let size = found.size.unwrap_or(film);
             if found.holds == Holds::Movie && known.picture.is_none() {
-                known.picture = Some(probe::movie_frames(file, size, fps).map_err(failed)?);
+                known.picture = Some(probe::movie_extent(file, size, fps).map_err(failed)?);
             }
             if (found.holds == Holds::Sound || found.sound) && known.sound.is_none() {
                 known.sound = Some(probe::sound_frames(file, fps).map_err(failed)?);
             }
-            self.media_cache.insert(file.to_owned(), known);
+            let too_short = || refused(format!("{source} is shorter than one frame"));
             let whole = |frames: Option<u32>| match frames {
                 Some(frames @ 1..) => Ok(frames),
-                _ => Err(refused(format!("{source} is shorter than one frame"))),
+                _ => Err(too_short()),
             };
             return Ok(match found.holds {
                 Holds::Image => Source::Image { size },
@@ -421,7 +419,12 @@ impl EditorSession {
                 },
                 Holds::Movie => Source::Movie {
                     size,
-                    frames: whole(known.picture)?,
+                    extent: known
+                        .picture
+                        .as_ref()
+                        .filter(|extent| extent.frames > 0)
+                        .cloned()
+                        .ok_or_else(too_short)?,
                     sound: known.sound.filter(|&frames| frames > 0),
                 },
             });
@@ -508,7 +511,7 @@ impl EditorSession {
         // artwork file of its own: an image, a movie above V1, and a movie of
         // another shape than the film.
         let mut created = None;
-        let mut own = |session: &Self, size: [u32; 2], movie: Option<u32>| {
+        let mut own = |session: &Self, size: [u32; 2], movie: Option<&ExactTime>| {
             let stem = Path::new(leaf_name(&drop.source)).file_stem();
             let stem = stem.and_then(|stem| stem.to_str()).unwrap_or_default();
             let (name, key) = session.free_name(&folder, &plain_name(stem));
@@ -518,10 +521,10 @@ impl EditorSession {
             // To a hundredth of a pixel, as a handle places a layer.
             let round = |value: f64| (value * 100.).round() / 100.;
             let text = match movie {
-                Some(frames) => {
+                Some(duration) => {
                     let corner =
                         [0, 1].map(|axis| round(middle[axis] - f64::from(size[axis]) / 2.));
-                    ncf::movie_scene(&target, corner, [fps.0, fps.1], frames)
+                    ncf::movie_scene(&target, corner, [fps.0, fps.1], duration)
                 }
                 None => ncf::image_scene_at_center(&target, middle.map(round), size),
             };
@@ -545,17 +548,23 @@ impl EditorSession {
             }
             Source::Movie {
                 size,
-                frames,
+                extent,
                 sound,
             } => {
-                let length = within(frames);
+                let mut length = within(extent.frames);
                 // Let go over a sound track, a movie gives its sound alone.
                 let heard_only = sound.is_some() && matches!(asked, Some(Lane::Sound(_)));
                 if heard_only {
                 } else if on_v1 && probe::same_shape(size, film) {
                     rows.push(row("V1".into(), &target, length));
                 } else {
-                    let name = own(self, size, Some(length));
+                    let FrameRate(numerator, denominator) = fps;
+                    let rate = ExactTime::new(numerator.into(), denominator.into());
+                    let duration = extent
+                        .duration
+                        .min(frame_time(length, numerator, denominator));
+                    length = frames_covering(&duration, &rate).map_err(failed)?;
+                    let name = own(self, size, Some(&duration));
                     rows.push(row(picture_track(), &name, length));
                 }
                 if let Some(sound) = sound {
@@ -806,7 +815,10 @@ impl EditorSession {
                     frames,
                 )
             }
-            Source::Movie { size, frames, .. } => (size, vec![row(frames, "V1", source)], frames),
+            Source::Movie { size, extent, .. } => {
+                let frames = extent.frames;
+                (size, vec![row(frames, "V1", source)], frames)
+            }
             Source::Image { size } => {
                 let text = ncf::image_scene(source, [0.; 2], size);
                 let name = artwork(self, "picture", text);

@@ -330,7 +330,10 @@ A movie with sound adds a second row for the sound, on `A1` or the sound track i
 **Artwork of its own.** A still image, a movie above V1 or a movie whose
 dimensions differ from the film creates a `.nothing` scene beside the index.
 A still uses an image paint over its own rectangular geometry. A movie uses
-a timed picture sequence and an audio row for a soundtrack, when present.
+a timed picture sequence and an audio row for a soundtrack, when present. The
+sequence uses the indexed clip length, capped by any requested trim and by the
+exact end of the picture. Its timeline row includes every frame whose start is
+inside that interval, even when the interval ends partway through the last frame.
 The media center lands on `point`, or at the canvas center without one.
 A drop into the picture selects its drawable. A timeline drop selects its row.
 

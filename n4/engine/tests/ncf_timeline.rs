@@ -249,6 +249,81 @@ fn media_listing_skips_only_the_root_project_cover() -> Result<()> {
 
 #[cfg(all(target_os = "macos", feature = "host-audio"))]
 #[test]
+fn a_movie_drop_preserves_the_last_sample_when_its_duration_ends_between_frames() -> Result<()> {
+    use n4_engine::editor::{EditorSession, Saving};
+    use serde_json::{Value, json};
+    use std::process::Command;
+
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    fs::write(
+        root.join("composition.timeline"),
+        "composition fps 24/1 size 32x24\n[0,8) V1 base.nothing\n",
+    )?;
+    fs::write(
+        root.join("base.nothing"),
+        r##"<scene background="#000000FF"/>"##,
+    )?;
+    let write_clip = |name: &str, rate: u32, frames: u32| -> Result<()> {
+        let status = Command::new("ffmpeg")
+            .args(["-nostdin", "-v", "error", "-f", "lavfi", "-i"])
+            .arg(format!("color=red:size=32x24:rate={rate}"))
+            .arg("-frames:v")
+            .arg(frames.to_string())
+            .args(["-c:v", "ffv1", "-pix_fmt", "bgr0"])
+            .arg(root.join(name))
+            .status()?;
+        anyhow::ensure!(status.success(), "ffmpeg could not generate {name}");
+        Ok(())
+    };
+    write_clip("plate.mkv", 25, 3)?;
+    write_clip("rounded.mkv", 240, 40)?;
+
+    let mut editor = EditorSession::open_saving(root, Saving::Manual)?;
+    let mut send = |mut request: Value| -> Result<Value> {
+        request["revision"] = editor.state().revision.into();
+        Ok(editor.dispatch(serde_json::from_value(request)?)?)
+    };
+    // The three source frames last 3/25 s. The third project frame starts
+    // inside that interval, and its end at 1/8 s is outside it.
+    let drop = |op| json!({"op": op, "source": "plate.mkv", "track": "V2", "frame": 1});
+    let landing = send(drop("landMedia"))?;
+    let placed = send(drop("placeMedia"))?;
+    assert_eq!(placed["placed"]["rows"], landing["rows"]);
+    assert_eq!(placed["placed"]["rows"][0]["end"], 4);
+    let trimmed = send(json!({
+        "op": "placeMedia", "source": "plate.mkv", "track": "V2", "frame": 5, "length": 2
+    }))?;
+    assert_eq!(trimmed["placed"]["rows"][0]["end"], 7);
+    // The Matroska timestamps put the end at 167 ms, just past four frames
+    // at 24 fps. The verified source grid still supplies four frames.
+    let direct = send(json!({
+        "op": "landMedia", "source": "rounded.mkv", "track": "V1", "frame": 8
+    }))?;
+    assert_eq!(direct["rows"][0]["end"], 12);
+    let overlay = send(json!({
+        "op": "placeMedia", "source": "rounded.mkv", "track": "V2", "frame": 8
+    }))?;
+    assert_eq!(overlay["placed"]["rows"][0]["end"], 12);
+    send(json!({"op": "save"}))?;
+    assert!(fs::read_to_string(root.join("plate.nothing"))?.contains(r#"dur="3/25s""#));
+    assert!(fs::read_to_string(root.join("plate-2.nothing"))?.contains(r#"dur="2f""#));
+    assert!(fs::read_to_string(root.join("rounded.nothing"))?.contains(r#"dur="4f""#));
+
+    let mut engine = Engine::new(Project::load(root)?)?;
+    let offset = (12 * 32 + 16) * 4;
+    let last = engine.render(3)?;
+    assert!(
+        last.rgba[offset] > 200,
+        "the last sample shows the red clip"
+    );
+    let after = engine.render(4)?;
+    assert_eq!(&after.rgba[offset..offset + 4], &[0, 0, 0, 255]);
+    Ok(())
+}
+
+#[cfg(all(target_os = "macos", feature = "host-audio"))]
+#[test]
 fn an_image_drop_rotates_about_its_center_and_removing_its_drawable_keeps_the_row() -> Result<()> {
     use n4_engine::editor::EditorSession;
     use serde_json::{Value, json};
