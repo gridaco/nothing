@@ -6,7 +6,8 @@ use crate::MAX_SURFACE_DIMENSION;
 use anyhow::{Context, Result, anyhow, ensure};
 use n4_format::ncf::perspective::{self, Camera, Plane, PlanePose, Texture, rotation_axes};
 use skia_safe::{
-    AlphaType, Canvas, ColorSpace, ColorType, Data, FilterMode, ImageInfo, Matrix, Paint, images,
+    AlphaType, Canvas, ClipOp, ColorSpace, ColorType, Data, FilterMode, ImageInfo, M44, Matrix,
+    OwnedCanvas, Paint, Rect, images,
 };
 
 type Point = [f64; 3];
@@ -39,27 +40,9 @@ pub(super) fn draw(canvas: &Canvas, ctx: &PictureContext<'_>, root: Element<'_, 
     let plane_ctx = ctx.with_host(&host);
     let mut artwork = Vec::new();
     for node in elements(root).filter(|node| node.has_tag_name("plane")) {
-        let pose = ctx
-            .sample
-            .plane_pose(node)
-            .with_context(|| ctx.error(node, "sample plane pose"))?;
-        let Some(mut bounds) = volume
-            .plane_bounds(pose)
-            .with_context(|| ctx.error(node, "bound plane artwork"))?
-        else {
-            continue;
-        };
-        if bounds.max_extent() * density_at(bounds.nearest) * 1.25 > TEXTURE_EXTENT_LIMIT
-            && let Some(ink) = finite_artwork_bounds(&plane_ctx, node)
-                .with_context(|| ctx.error(node, "measure plane artwork"))?
-        {
-            bounds.restrict_to_ink(ink, pose, &volume);
+        if let Some(plane) = prepare_plane(&plane_ctx, node, &volume, density_at)? {
+            artwork.push(plane);
         }
-        let density = density_at(bounds.nearest);
-        artwork.push(
-            PlaneArtwork::new(&plane_ctx, node, pose, bounds, density)
-                .with_context(|| ctx.error(node, "prepare plane artwork"))?,
-        );
     }
     let bg = ctx.color(root, "background")?;
     let background = [bg.r * bg.a, bg.g * bg.a, bg.b * bg.a, bg.a]
@@ -141,21 +124,63 @@ impl PlaneBounds {
     }
 }
 
-fn finite_artwork_bounds(
+fn prepare_plane<'a, 'input>(
     ctx: &PictureContext<'_>,
-    plane: Element<'_, '_>,
-) -> Result<Option<skia_safe::Rect>> {
-    // The editor's geometry bounds include strokes and attached shapes. Effects
-    // can paint beyond them, and linked pictures and text need paint-specific bounds.
-    if plane.descendants().any(|node| {
-        matches!(
-            node.tag_name().name(),
-            "filter" | "backdrop-filter" | "box-shadow" | "text"
-        ) || (node.has_tag_name("sequence") && node.has_attribute("href"))
-    }) {
+    node: Element<'a, 'input>,
+    volume: &ViewVolume,
+    density_at: impl Fn(f64) -> f64,
+) -> Result<Option<PlaneArtwork<'a, 'input>>> {
+    let pose = ctx
+        .sample
+        .plane_pose(node)
+        .with_context(|| ctx.error(node, "sample plane pose"))?;
+    let Some(mut bounds) = volume
+        .plane_bounds(pose)
+        .with_context(|| ctx.error(node, "bound plane artwork"))?
+    else {
         return Ok(None);
+    };
+
+    let mut has_text = false;
+    let mut has_mask = false;
+    let finite = !node
+        .descendants()
+        .any(|child| match child.tag_name().name() {
+            "filter" | "backdrop-filter" | "box-shadow" => true,
+            "sequence" => child.has_attribute("href"),
+            "text" => {
+                has_text = true;
+                false
+            }
+            "mask" => {
+                has_mask = true;
+                false
+            }
+            _ => false,
+        });
+    // Preserve the existing density adjustment for capped, text-free planes.
+    if finite
+        && !has_text
+        && bounds.max_extent() * density_at(bounds.nearest) * 1.25 > TEXTURE_EXTENT_LIMIT
+        && let Some(ink) = super::drawable_bounds(ctx, node)
+            .with_context(|| ctx.error(node, "measure plane artwork"))?
+    {
+        bounds.restrict_to_ink(ink, pose, volume);
     }
-    super::drawable_bounds(ctx, plane)
+    let density = density_at(bounds.nearest);
+    let mut plane = PlaneArtwork::new(ctx, node, pose, bounds, density)
+        .with_context(|| ctx.error(node, "prepare plane artwork"))?;
+    if finite && !has_mask {
+        // The paint walk owns diagnostics and reports errors if bounds are unavailable.
+        let ink = crate::render_policy::without_recording(|| {
+            super::drawable_bounds_for(ctx, node, Some(M44::from(&plane.to_device)))
+        });
+        if let Ok(ink) = ink {
+            plane.trim_to_ink(ink);
+        }
+    }
+    // Keep empty ink planes in the list so culling cannot select another painter.
+    Ok(Some(plane))
 }
 
 struct PlaneArtwork<'a, 'input> {
@@ -208,18 +233,43 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
         })
     }
 
+    fn trim_to_ink(&mut self, ink: Option<Rect>) {
+        let texture = Rect::from_wh(self.size[0] as f32, self.size[1] as f32);
+        // Leave room for antialiasing and adjacent bilinear taps. Keep the original
+        // top-left texel so rebasing cannot change how nested float transforms cancel.
+        self.size = ink
+            .map(|ink| ink.with_outset((2., 2.)))
+            .filter(|ink| ink.intersects(texture))
+            .map_or([0; 2], |ink| {
+                [
+                    (ink.right.ceil() as u32).min(self.size[0]),
+                    (ink.bottom.ceil() as u32).min(self.size[1]),
+                ]
+            });
+    }
+
     fn paint(&self, canvas: &Canvas, ctx: &PictureContext<'_>) -> Result<()> {
+        if self.size == [0; 2] {
+            // Still evaluate sampled paints and text diagnostics for offscreen ink.
+            canvas.clip_rect(Rect::default(), ClipOp::Intersect, false);
+        }
         canvas.concat(&self.to_device);
         draw_children(canvas, ctx, self.node).with_context(|| ctx.error(self.node, "paint plane"))
     }
 
     fn raster(&self, ctx: &PictureContext<'_>) -> Result<Plane> {
-        let raster = super::super::path::rasterize_in(
-            self.size,
-            [0; 2],
-            Some(ColorSpace::new_srgb()),
-            |canvas| self.paint(canvas, ctx),
-        )?;
+        let rgba = if self.size == [0; 2] {
+            self.paint(&OwnedCanvas::default(), ctx)?;
+            Vec::new()
+        } else {
+            super::super::path::rasterize_in(
+                self.size,
+                [0; 2],
+                Some(ColorSpace::new_srgb()),
+                |canvas| self.paint(canvas, ctx),
+            )?
+            .rgba
+        };
         Ok(Plane {
             pose: self.pose,
             texture: Texture {
@@ -227,7 +277,7 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
                 pixels_per_unit: self.pixels_per_unit,
                 width: self.size[0] as usize,
                 height: self.size[1] as usize,
-                rgba: raster.rgba,
+                rgba,
             },
         })
     }
@@ -241,8 +291,10 @@ impl<'a, 'input> PlaneArtwork<'a, 'input> {
         if destination.recorder().is_none() {
             return Ok(None);
         }
+        // A culled single plane keeps using the aperture shader with transparent input.
+        let size = self.size.map(|side| side.max(1) as i32);
         let info = ImageInfo::new(
-            (self.size[0] as i32, self.size[1] as i32),
+            (size[0], size[1]),
             ColorType::RGBA8888,
             AlphaType::Premul,
             ColorSpace::new_srgb(),
@@ -406,4 +458,229 @@ fn subtract(a: Point, b: Point) -> Point {
 
 fn dot(a: Point, b: Point) -> f64 {
     a.iter().zip(b).map(|(a, b)| a * b).sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{graphics::SampleTime, project::FrameRate};
+    use n4_format::{
+        fonts::FontBindings,
+        ncf::{NcfDocument, Sample, frame_time},
+    };
+    use std::{cell::RefCell, sync::Arc};
+
+    #[test]
+    fn perspective_plane_rasters_follow_finite_ink() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        std::fs::write(
+            folder.path().join("arithmetic.ttf"),
+            include_bytes!("../../../../../ncf/conformance/attached-drawables/arithmetic.ttf"),
+        )?;
+        std::fs::write(
+            folder.path().join("ncf-fonts.json"),
+            r#"[{"family":"NCF Arithmetic","weight":400,"path":"arithmetic.ttf"}]"#,
+        )?;
+        let document = NcfDocument::parse(
+            folder.path().join("bounds.nothing"),
+            r##"<scene width="256" height="144" frame-rate="24" camera="view" background="#202830FF">
+                <camera id="view" projection="perspective" position-x="0" position-y="0"
+                        position-z="0" focal-length-mm="36" sensor-width-mm="36" clip-near="4">
+                    <animate attributeName="position-x" fill="freeze">
+                        <key frame="0" value="0" ease="linear"/>
+                        <key frame="1" value="512"/>
+                    </animate>
+                </camera>
+                <plane translate-z="-256" rotate-y="80">
+                    <shape translate-y="-15">
+                        <rect width="32" height="12"/>
+                        <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                    </shape>
+                    <shape>
+                        <text x="0" y="24" font-size="20" font-family="NCF Arithmetic">A</text>
+                        <fill><paint><solid color="#00FF00FF"/></paint></fill>
+                    </shape>
+                </plane>
+                <plane translate-z="-128">
+                    <shape>
+                        <rect width="6" height="6"/>
+                        <fill><paint><solid color="#0000FFFF"/></paint></fill>
+                    </shape>
+                </plane>
+            </scene>"##
+                .into(),
+        )?;
+        let scene = super::super::Scene::prepare(
+            Arc::new(document),
+            Arc::new(FontBindings::load(folder.path(), &mut |_| {})?),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        let xml = scene.file.doc.xml();
+        let root = xml.root_element();
+        let viewport = [256., 144.];
+        let host = attach::Host::plane();
+        for frame in [0, 1] {
+            let time = frame_time(frame, 24, 1);
+            let ctx = PictureContext {
+                file: &scene.file,
+                fonts: &scene.fonts,
+                sample: Sample {
+                    time: Some(&time),
+                    rate: scene.file.rate.as_ref(),
+                },
+                viewport,
+                host: &host,
+                reader: None,
+                pose: None,
+            };
+            let camera = ctx
+                .sample
+                .perspective_camera(root, viewport)?
+                .context("fixture camera is missing")?;
+            let lens_scale = viewport[0] * camera.focal_length_mm / camera.sensor_width_mm;
+            let volume = ViewVolume::new(&camera, viewport, lens_scale)?;
+            for output_scale in [1., 0.5] {
+                let density_at =
+                    |depth: f64| output_scale * lens_scale / depth.max(camera.clip_near);
+                for (index, plane) in elements(root)
+                    .filter(|node| node.has_tag_name("plane"))
+                    .enumerate()
+                {
+                    let infinite = volume
+                        .plane_bounds(ctx.sample.plane_pose(plane)?)?
+                        .context("fixture infinite plane misses the view")?;
+                    assert_eq!(
+                        infinite.max_extent() * density_at(infinite.nearest) * 1.25
+                            > TEXTURE_EXTENT_LIMIT,
+                        index == 0,
+                    );
+                    let artwork = prepare_plane(&ctx, plane, &volume, density_at)?
+                        .context("fixture plane should retain its render path")?;
+                    if frame == 0 {
+                        let density = density_at(infinite.nearest);
+                        let full = PlaneArtwork::new(&ctx, plane, artwork.pose, infinite, density)?;
+                        assert_eq!(artwork.pixels_per_unit, full.pixels_per_unit);
+                        assert_eq!(artwork.origin, full.origin);
+                        assert_eq!(artwork.to_device, full.to_device);
+                        assert!(
+                            (0..2).all(|i| (1..=full.size[i]).contains(&artwork.size[i]))
+                                && artwork.size != full.size,
+                            "plane {index} at {output_scale}: {:?} from {:?}",
+                            artwork.size,
+                            full.size,
+                        );
+                        let full = full.raster(&ctx)?.texture;
+                        let trimmed = artwork.raster(&ctx)?.texture;
+                        let mut kept = trimmed.rgba.chunks_exact(trimmed.width * 4);
+                        for row in full.rgba.chunks_exact(full.width * 4) {
+                            let kept = kept.next().unwrap_or_default();
+                            assert_eq!(&row[..kept.len()], kept);
+                            assert!(row[kept.len()..].iter().all(|&byte| byte == 0));
+                        }
+                    } else {
+                        assert_eq!(artwork.size, [0, 0], "plane {index} at {output_scale}");
+                    }
+                }
+            }
+        }
+
+        let render = |frame| {
+            scene.paint_frame(
+                [256, 144],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+        };
+        let opening = render(0)?;
+        let pixel = |x: usize, y: usize| {
+            let start = 4 * (y * 256 + x);
+            &opening.rgba[start..start + 4]
+        };
+        // The tilted plane keeps its capped sampling grid. Probe each mark
+        // by color through the interpolated edge pixels.
+        let red = pixel(128, 57);
+        assert!(red[0] >= 128 && red[1] < 40 && red[2] < 48, "{red:?}");
+        let green = pixel(129, 90);
+        assert!(
+            green[0] < 32 && green[1] >= 96 && green[2] < 48,
+            "{green:?}"
+        );
+        assert_eq!(pixel(128, 72), [0, 0, 255, 255]);
+        assert!(
+            render(1)?
+                .rgba
+                .chunks_exact(4)
+                .all(|pixel| pixel == [32, 40, 48, 255])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn cancelling_group_translations_preserve_small_plane_marks() -> Result<()> {
+        let render = |content: &str| {
+            let document = NcfDocument::parse(
+                "plane-bounds.nothing",
+                format!(
+                    r#"<scene width="88" height="88" camera="view">
+                        <camera id="view" projection="perspective" position-x="0" position-y="0"
+                                position-z="0" focal-length-mm="36" sensor-width-mm="36"/>
+                        <plane translate-z="-88">{content}</plane>
+                    </scene>"#
+                ),
+            )?;
+            super::super::Scene::prepare(
+                Arc::new(document),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?
+            .paint_frame(
+                [88, 88],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+        };
+        for (name, rect) in [
+            ("collapsed", r#"<rect width="2" height="20"/>"#),
+            (
+                "rounded inward",
+                r#"<rect width="8.125" height="20" anchor-u="0" offset-x="2.125"/>"#,
+            ),
+        ] {
+            let mark = format!(
+                r##"<shape>{rect}<fill><paint><solid color="#FF0000FF"/></paint></fill></shape>"##
+            );
+            // The opposing translations preserve the flat control's position,
+            // but mapping an intermediate f32 rectangle rounds its edges.
+            let nested = format!(
+                r#"<group translate-x="67108864">
+                    <group translate-x="-67108864">{mark}</group>
+                </group>"#
+            );
+            let control = render(&mark)?;
+            let nested = render(&nested)?;
+            assert!(
+                control
+                    .rgba
+                    .chunks_exact(4)
+                    .any(|p| p[0] >= 128 && p[1] == 0 && p[2] == 0 && p[3] >= 128),
+                "{name} control mark should be visible"
+            );
+            let differences = control
+                .rgba
+                .chunks_exact(4)
+                .zip(nested.rgba.chunks_exact(4))
+                .filter(|(expected, actual)| expected != actual)
+                .count();
+            assert_eq!(differences, 0, "{name} bounds changed mark pixels");
+        }
+        Ok(())
+    }
 }

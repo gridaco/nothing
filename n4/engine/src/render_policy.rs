@@ -113,15 +113,23 @@ pub(crate) fn record(diagnostic: RenderDiagnostic) {
     });
 }
 
+struct RestoreSampled(Option<Vec<RenderDiagnostic>>);
+
+impl Drop for RestoreSampled {
+    fn drop(&mut self) {
+        SAMPLED.set(self.0.take());
+    }
+}
+
+/// Leave preflight findings for the sampled paint pass to report.
+pub(crate) fn without_recording<T>(work: impl FnOnce() -> T) -> T {
+    let _restore = RestoreSampled(SAMPLED.replace(None));
+    work()
+}
+
 /// Capture sampled diagnostics, replaying them into any enclosing capture.
 pub(crate) fn capture<T>(work: impl FnOnce() -> T) -> (T, Vec<RenderDiagnostic>) {
-    struct Restore(Option<Vec<RenderDiagnostic>>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            SAMPLED.set(self.0.take());
-        }
-    }
-    let restore = Restore(SAMPLED.replace(Some(Vec::new())));
+    let restore = RestoreSampled(SAMPLED.replace(Some(Vec::new())));
     let value = work();
     let items = SAMPLED.take().unwrap();
     drop(restore);

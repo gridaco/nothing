@@ -183,6 +183,10 @@ restoring offscreen layers dominates paint time. A single normal stroke can draw
 directly. Check opacity over overlapping strokes and antialiased edges when
 reducing the area of a layer that still needs isolation.
 
+For plane bounds, measure scratch dimensions as finite artwork moves offscreen.
+Include glyph outlines and check that trimming preserves the original texture
+origin and the pixels produced by nested transforms.
+
 The CPU perspective resolver validates planes with a zero texture dimension,
 then skips them before tracing rays because they cannot contribute a hit.
 

@@ -176,6 +176,6 @@ jobs:
           cargo test --locked -p n4-engine --no-default-features --lib project_watch::
           cargo test --locked -p n4-engine --no-default-features --test ncf_timeline
           cargo test --locked -p n4-engine --no-default-features --lib render::image::tests
-          cargo test --locked -p n4-engine --no-default-features --lib render::ncf::tests
+          cargo test --locked -p n4-engine --no-default-features --lib render::ncf::
           cargo test --locked -p n4-engine --no-default-features --lib media::
           cargo test --locked -p n4-engine --no-default-features --lib export::delivery_digest_matches_the_raw_rgba_input

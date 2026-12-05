@@ -28,8 +28,8 @@ use n4_format::{
 };
 use roxmltree::Node;
 use skia_safe::{
-    BlendMode, Canvas, ClipOp, Color, Color4f, ColorSpace, Image, Matrix, Paint, Path as SkPath,
-    Rect, canvas::SaveLayerRec, luma_color_filter,
+    BlendMode, Canvas, ClipOp, Color, Color4f, ColorSpace, Image, M44, Matrix, Paint,
+    Path as SkPath, Rect, canvas::SaveLayerRec, luma_color_filter,
 };
 #[cfg(feature = "host-audio")]
 use skia_safe::{PathOp, Point};
@@ -2022,15 +2022,27 @@ fn selected<T>(
 }
 
 fn drawable_bounds(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<Rect>> {
+    drawable_bounds_for(ctx, node, None)
+}
+
+fn drawable_bounds_for(
+    ctx: &PictureContext<'_>,
+    node: Element<'_, '_>,
+    device: Option<M44>,
+) -> Result<Option<Rect>> {
     let mut bounds = Rect::default();
     let geometry = node
         .has_tag_name("shape")
         .then(|| geometry::resolve(ctx, geometry::element(node)?, false))
         .transpose()?;
     if let Some(geometry) = &geometry {
-        bounds = geometry
-            .host_bounds
-            .unwrap_or_else(|| geometry.path.compute_tight_bounds());
+        bounds = if device.is_some() {
+            geometry.paint_bounds
+        } else {
+            geometry
+                .host_bounds
+                .unwrap_or_else(|| geometry.path.compute_tight_bounds())
+        };
         for stroke in elements(node).filter(|n| n.has_tag_name("stroke")) {
             bounds.join(geometry::stroke(ctx, stroke, geometry)?.compute_tight_bounds());
         }
@@ -2042,6 +2054,18 @@ fn drawable_bounds(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Op
             if let Some(index) = picture.index() {
                 bounds.join(view_rect(index.size().map(f64::from))?);
             }
+        }
+    }
+    if let Some(device) = &device {
+        ensure!(bounds.is_finite(), "nonfinite painted bounds");
+        if !bounds.is_empty() {
+            // Canvas concatenates its matrices before drawing geometry. Mapping
+            // rectangles one ancestor at a time can round away visible detail.
+            bounds = device.to_m33().map_rect(bounds).0;
+            ensure!(
+                bounds.is_finite() && !bounds.is_empty(),
+                "invalid painted bounds"
+            );
         }
     }
     let host = geometry.as_ref().map(attach::Host::shape);
@@ -2063,9 +2087,17 @@ fn drawable_bounds(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Op
             continue;
         }
         let sampled = source.as_ref().map(|time| ctx.mapped(time));
-        let child_bounds = drawable_bounds(sampled.as_ref().unwrap_or(ctx), child)?;
+        let child_device = device
+            .as_ref()
+            .map(|device| M44::concat(device, &M44::from(&pose)));
+        let child_bounds =
+            drawable_bounds_for(sampled.as_ref().unwrap_or(ctx), child, child_device)?;
         if let Some(child_bounds) = child_bounds {
-            bounds.join(pose.map_rect(child_bounds).0);
+            bounds.join(if device.is_some() {
+                child_bounds
+            } else {
+                pose.map_rect(child_bounds).0
+            });
         }
     }
     Ok((!bounds.is_empty()).then_some(bounds))
