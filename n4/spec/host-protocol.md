@@ -19,6 +19,10 @@ playhead position. The editor’s `inspect` command includes the same
 
 A picture reply identifies its frame, revision, generation, dimensions, and byte count. Read the corresponding tightly packed RGBA8 bytes from inherited file descriptor 3 in reply order. A newer seek can supersede a pending one. Clients use transport generations to reject stale work. During playback, the client requests `next`, submits a returned picture, and acknowledges its frame and generation with `presented` before the next picture can leave the engine. [Client contract tests](../web/editor-kit/test/client.test.ts) · [Sidecar and CLI pixel comparison](../web/editor-kit/test/native-contract.mjs)
 
+On Windows, the launcher passes the picture pipe in the child C runtime's
+descriptor slot 3. The sidecar keeps the write end private to its process so
+media subprocesses cannot extend the lifetime of the picture pipe.
+
 ### Render diagnostics
 
 Render diagnostics belong to the reply for the operation. The optional

@@ -51,6 +51,11 @@ on:
       - "third_party/externals/fixtures"
       - ".github/workflows/n4-ci.yml"
   workflow_dispatch:
+    inputs:
+      windows_native:
+        description: Build and smoke-test the native Windows sidecar in Electron
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -66,7 +71,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2025, macos-15]
+        os: ${{ fromJSON(inputs.windows_native && '["windows-2025"]' || '["ubuntu-24.04", "windows-2025", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -89,6 +94,29 @@ jobs:
           pnpm install --frozen-lockfile
           pnpm run build
           node --test web/editor-kit/test/client.test.ts
+      - name: Build the native Windows sidecar
+        if: runner.os == 'Windows' && inputs.windows_native
+        shell: pwsh
+        env:
+          CARGO_PROFILE_DEV_DEBUG: '0'
+        run: |
+          $dependencies = Join-Path $env:RUNNER_TEMP 'n4-vcpkg'
+          & "$env:VCPKG_INSTALLATION_ROOT/vcpkg.exe" install --classic --triplet x64-windows "--x-install-root=$dependencies" sdl2 'libwebp[core]'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $prefix = Join-Path $dependencies 'x64-windows'
+          $env:WEBP_DIR = $prefix
+          $env:CARGO_ENCODED_RUSTFLAGS = "-Lnative=$prefix/lib"
+          cargo build --locked -p n4-engine --target x86_64-pc-windows-msvc --no-default-features --features host-audio,wgpu/dx12 --bin n4-host
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$prefix/bin" >> $env:GITHUB_PATH
+          $hostBin = (Resolve-Path 'target/x86_64-pc-windows-msvc/debug/n4-host.exe').Path
+          "N4_HOST_BIN=$hostBin" >> $env:GITHUB_ENV
+      - name: Open, display, and scrub a project in Windows Electron
+        if: runner.os == 'Windows' && inputs.windows_native
+        shell: pwsh
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: pnpm exec electron hosts/electron/test/electron-frame-pipe.cjs
       - name: Install macOS native tools
         if: runner.os == 'macOS'
         run: brew install x264 pkgconf sdl2 webp just ninja
@@ -130,6 +158,7 @@ jobs:
 
   behavior:
     name: Behavior tests (Ubuntu)
+    if: ${{ !inputs.windows_native }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
