@@ -16,30 +16,56 @@ with open(sys.argv[1], encoding="utf-8") as config:
     print(json.load(config)["version"])
 PY
 )"
-sdk="$(xcrun --sdk macosx --show-sdk-path)"
 ffmpeg_source="$sources/ffmpeg-$ffmpeg_version"
 ffmpeg_build="$build/ffmpeg"
 
-export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}" SDKROOT="$sdk"
-export CC=/usr/bin/clang CXX=/usr/bin/clang++
-unset PKG_CONFIG_PATH PKG_CONFIG_LIBDIR DYLD_LIBRARY_PATH LIBRARY_PATH CPATH CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
-cmake_args=(
-  -G Ninja "-DCMAKE_OSX_SYSROOT=$sdk"
-  "-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET"
-  -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_BUILD_TYPE=Release
-)
+unset PKG_CONFIG_PATH PKG_CONFIG_LIBDIR DYLD_LIBRARY_PATH LD_LIBRARY_PATH LIBRARY_PATH
+unset CPATH CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
+cmake_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib)
+ffmpeg_args=()
+sdl_args=(-DSDL_HIDAPI=OFF -DSDL_VIDEO=OFF)
+
+case "$(uname -s)-$(uname -m)" in
+  Darwin-arm64)
+    sdk="$(xcrun --sdk macosx --show-sdk-path)"
+    export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}" SDKROOT="$sdk"
+    export CC=/usr/bin/clang CXX=/usr/bin/clang++
+    cmake_args+=(
+      "-DCMAKE_OSX_SYSROOT=$sdk"
+      "-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOSX_DEPLOYMENT_TARGET"
+      -DCMAKE_OSX_ARCHITECTURES=arm64
+    )
+    ffmpeg_args+=(
+      --arch=aarch64 --target-os=darwin --cc="$CC"
+      "--extra-cflags=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
+      "--extra-ldflags=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
+    )
+    ;;
+  Linux-x86_64)
+    export CC=clang CXX=clang++
+    ffmpeg_args+=(--arch=x86_64 --target-os=linux --cc="$CC")
+    # Load the distribution's ALSA and PulseAudio backends at runtime.
+    sdl_args+=(
+      -DSDL_ALSA=ON -DSDL_ALSA_SHARED=ON
+      -DSDL_PULSEAUDIO=ON -DSDL_PULSEAUDIO_SHARED=ON
+      -DSDL_PIPEWIRE=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF -DSDL_LIBSAMPLERATE=OFF
+    )
+    ;;
+  *)
+    echo "Unsupported build host: $(uname -s)-$(uname -m)" >&2
+    exit 1
+    ;;
+esac
 
 mkdir -p "$ffmpeg_build"
 (
   cd "$ffmpeg_build"
   "$ffmpeg_source/configure" \
     "--prefix=$prefix/ffmpeg" \
-    --arch=aarch64 --target-os=darwin --cc=/usr/bin/clang \
     --enable-shared --disable-static \
     --disable-autodetect --disable-network --disable-doc --disable-debug \
     --disable-ffplay --disable-gpl --disable-nonfree \
-    "--extra-cflags=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET" \
-    "--extra-ldflags=-mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
+    "${ffmpeg_args[@]}"
   make -j"$jobs"
   make install
 )
@@ -47,7 +73,7 @@ mkdir -p "$ffmpeg_build"
 cmake "${cmake_args[@]}" -S "$sources/SDL2-2.32.10" -B "$build/sdl2" \
   "-DCMAKE_INSTALL_PREFIX=$prefix/sdl2" \
   -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST=OFF -DSDL_TESTS=OFF \
-  -DSDL_HIDAPI=OFF -DSDL_VIDEO=OFF
+  "${sdl_args[@]}"
 cmake --build "$build/sdl2" --parallel "$jobs"
 cmake --install "$build/sdl2"
 

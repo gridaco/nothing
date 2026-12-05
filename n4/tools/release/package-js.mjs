@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { sdk as sdkName, selector as selectorName, selectorDependencies, targets } from './targets.mjs';
 
 const { values: { version, output } } = parseArgs({
   options: { version: { type: 'string' }, output: { type: 'string' } },
@@ -15,9 +16,6 @@ if (!version || !output) throw new Error('Usage: node package-js.mjs --version V
 
 const n4 = fileURLToPath(new URL('../../', import.meta.url));
 const repository = 'https://github.com/gridaco/nothing';
-const runtimePackage = '@nothing-sdk/n4-darwin-arm64';
-const sdkName = '@nothing-sdk/n4-editor';
-const selectorName = '@nothing-sdk/n4';
 const workspacePath = join(n4, 'package.json');
 const workspace = readJson(workspacePath);
 
@@ -111,17 +109,20 @@ function stageSdk(directory, staging) {
 
 function stageSelector(directory) {
   mkdirSync(directory);
+  const nativePackages = Object.fromEntries(Object.values(targets).map(({ os, cpu, name }) => [os + '-' + cpu, name]));
   writeFileSync(join(directory, 'index.js'), `import { accessSync, constants } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const { optionalDependencies } = require('./package.json');
-const nativePackage = '${runtimePackage}';
+const nativePackages = ${JSON.stringify(nativePackages)};
 
 export function resolveRuntime() {
-  if (process.platform !== 'darwin' || process.arch !== 'arm64') {
-    throw new Error('This N4 preview supports Apple Silicon macOS.');
+  const platform = process.platform + '-' + process.arch;
+  const nativePackage = nativePackages[platform];
+  if (!nativePackage || (process.platform === 'linux' && !process.report.getReport().header.glibcVersionRuntime)) {
+    throw new Error('This N4 preview supports Apple Silicon macOS and Linux x64 with glibc.');
   }
 
   let manifestPath;
@@ -155,9 +156,9 @@ export function resolveRuntime(): NativeRuntime;
 `);
   writeFileSync(join(directory, 'README.md'), `# N4 runtime selector
 
-This prerelease selects the Apple Silicon macOS N4 editor runtime from the
-exact version declared as an optional dependency. Install it with the matching
-N4 editor SDK prerelease.
+This package selects the N4 editor runtime for Apple Silicon macOS or Linux
+x64 with glibc. Install it with the matching N4 editor SDK. The selector pins
+each optional native package to the same version.
 
 Import \`resolveRuntime\` from \`@nothing-sdk/n4\`. Pass the returned absolute
 \`executable\` path to the editor SDK's Main binding. The selector throws if the
@@ -168,7 +169,7 @@ platform or runtime is unavailable.
   writeManifest(directory, selectorName, 'Select the native N4 editor runtime for this machine', 'n4', {
     exports: { '.': { types: './index.d.ts', default: './index.js' }, './package.json': './package.json' },
     files: ['index.js', 'index.d.ts'],
-    optionalDependencies: { [runtimePackage]: version },
+    optionalDependencies: selectorDependencies(version),
   });
   return ['./index.js', './index.d.ts'];
 }

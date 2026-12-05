@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: N4 prerelease version for the build-only run
+        description: N4 npm version for the build-only run
         required: true
         type: string
   push:
@@ -14,16 +14,22 @@ permissions: {}
 
 jobs:
   candidate:
-    name: Build and verify Apple Silicon packages
-    runs-on: macos-15
+    name: Build and verify ${{ matrix.target }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: darwin-arm64
+            runner: macos-15
+          - target: linux-x64-gnu
+            runner: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     permissions:
       contents: read
     defaults:
       run:
         working-directory: n4
-    outputs:
-      version: ${{ steps.build.outputs.version }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -40,39 +46,91 @@ jobs:
       - uses: actions/setup-python@83679a892e2d95755f2dac6acb0bfd1e9ac5d548 # v6.1.0
         with:
           python-version: '3.12'
-      - name: Prepare native build tools and the pinned JavaScript workspace
+      - name: Prepare macOS native build tools
+        if: runner.os == 'macOS'
         run: |
           for tool in cmake ninja; do
             command -v "$tool" || brew install "$tool"
           done
           command -v pkg-config || brew install pkgconf
+      - name: Prepare Linux native build and playback tools
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential clang libclang-dev cmake ninja-build pkg-config nasm patchelf \
+            libasound2-dev libpulse-dev libfontconfig1-dev libfreetype6-dev \
+            libvulkan1 mesa-vulkan-drivers libgtk-3-0 libnss3 xvfb xauth
+      - name: Install pinned JavaScript workspace
+        run: |
           npm install --global "$(node -p 'require("./package.json").packageManager')"
           pnpm install --frozen-lockfile
-      - id: build
-        name: Build, pack, and test the installed runtime and editor SDK
+      - name: Build, pack, and test the installed runtime and editor SDK
         env:
           VERSION: ${{ inputs.version }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             VERSION="${GITHUB_REF_NAME#n4-v}"
           fi
-          node tools/release/release.mjs build --version "$VERSION" --output "$RUNNER_TEMP/n4-npm"
-          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+          args=(node tools/release/release.mjs build --version "$VERSION" --output "$RUNNER_TEMP/n4-npm")
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            SDL_AUDIODRIVER=dummy xvfb-run -a "${args[@]}"
+          else
+            "${args[@]}"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: n4-npm
+          name: n4-candidate-${{ matrix.target }}
           path: |
             ${{ runner.temp }}/n4-npm/*.tgz
             ${{ runner.temp }}/n4-npm/release-manifest.json
           if-no-files-found: error
           compression-level: 0
 
-  publish:
-    name: Publish the verified prerelease
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/n4-v')
+  assemble:
+    name: Assemble the verified package set
     needs: candidate
     runs-on: ubuntu-24.04
-    timeout-minutes: 100
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.assemble.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          filter: blob:none
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: n4-candidate-*
+          path: ${{ runner.temp }}/n4-candidates
+      - id: assemble
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            VERSION="${GITHUB_REF_NAME#n4-v}"
+          fi
+          node n4/tools/release/release.mjs assemble --version "$VERSION" --output "$RUNNER_TEMP/n4-npm" \
+            "$RUNNER_TEMP"/n4-candidates/n4-candidate-*
+          printf 'version=%s\n' "$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: n4-npm
+          path: ${{ runner.temp }}/n4-npm/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    name: Publish the verified N4 packages
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/n4-v')
+    needs: assemble
+    runs-on: ubuntu-24.04
+    timeout-minutes: 135
     environment: release
     concurrency:
       group: n4-npm-publish
@@ -96,15 +154,19 @@ jobs:
         with:
           name: n4-npm
           path: ${{ runner.temp }}/n4-npm
-      - name: Publish native payload, selector, and SDK
+      - name: Publish native payloads, selector, and SDK
         env:
-          VERSION: ${{ needs.candidate.outputs.version }}
+          VERSION: ${{ needs.assemble.outputs.version }}
         run: node n4/tools/release/release.mjs publish --version "$VERSION" --output "$RUNNER_TEMP/n4-npm"
 
   registry-smoke:
-    name: Verify the exact registry release
-    needs: [candidate, publish]
-    runs-on: macos-15
+    name: Verify npm install on ${{ matrix.os }}
+    needs: [assemble, publish]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-22.04]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     permissions:
       contents: read
@@ -126,5 +188,5 @@ jobs:
           path: ${{ runner.temp }}/n4-npm
       - name: Install from npm and verify the matched packages
         env:
-          VERSION: ${{ needs.candidate.outputs.version }}
+          VERSION: ${{ needs.assemble.outputs.version }}
         run: node tools/release/verify.mjs --version "$VERSION" --artifacts "$RUNNER_TEMP/n4-npm" --registry

@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const { values: { version, artifacts, registry } } = parseArgs({
   options: {
@@ -15,17 +16,15 @@ const { values: { version, artifacts, registry } } = parseArgs({
   },
 });
 assert(version && artifacts, 'Usage: node verify.mjs --version VERSION --artifacts DIR [--registry]');
-assert.equal(process.platform + '-' + process.arch, 'darwin-arm64', 'An Apple Silicon Mac is required');
-
-const native = '@nothing-sdk/n4-darwin-arm64';
-const selector = '@nothing-sdk/n4';
-const sdk = '@nothing-sdk/n4-editor';
+const target = hostTarget();
+assert(Object.hasOwn(targets, target), 'Unsupported N4 verification target: ' + target);
+const { name: native } = targets[target];
 const npmRegistry = 'https://registry.npmjs.org';
 const requireWorkspace = createRequire(new URL('../../package.json', import.meta.url));
 const { version: ffmpegVersion } = requireWorkspace('./tools/ffmpeg.json');
 const scratch = mkdtempSync(join(tmpdir(), 'n4-npm-verify-'));
 const json = path => JSON.parse(readFileSync(path, 'utf8'));
-const tarball = name => resolve(artifacts, name.slice(1).replace('/', '-') + '-' + version + '.tgz');
+const tarball = name => resolve(artifacts, tarballName(name, version));
 const installedManifest = name => json(join(scratch, 'node_modules', name, 'package.json'));
 const consumerRequire = createRequire(join(scratch, 'package.json'));
 const importInstalled = name => import(pathToFileURL(consumerRequire.resolve(name)).href);
@@ -58,7 +57,7 @@ function install() {
     assert.equal(manifest.name, name);
     assert.equal(manifest.version, version);
   }
-  assert.deepEqual(installedManifest(selector).optionalDependencies, { [native]: version });
+  assert.deepEqual(installedManifest(selector).optionalDependencies, selectorDependencies(version));
   if (registry) assert.equal(packages['node_modules/' + native].optional, true);
 }
 
@@ -106,7 +105,9 @@ async function verifySelector() {
   assert.equal(runtime.executable, join(runtime.directory, 'n4-host'));
   const manifest = json(join(runtime.directory, 'n4-runtime.json'));
   assert.equal(manifest.version, version);
-  assert.equal(manifest.target, 'darwin-arm64');
+  assert.equal(manifest.target, target);
+  assert.equal(manifest.platform, process.platform);
+  assert.equal(manifest.arch, process.arch);
   assert.equal(manifest.ffmpeg, ffmpegVersion, 'The package must declare the pinned FFmpeg version');
   return runtime;
 }
@@ -121,7 +122,7 @@ async function verifyRuntime(runtime) {
   mkdirSync(project);
   process.env.PATH = '/usr/bin:/bin';
   for (const name of Object.keys(process.env))
-    if (name.startsWith('DYLD_')) delete process.env[name];
+    if (/^(?:DYLD_|LD_)/.test(name)) delete process.env[name];
   // A worker that relies on system media tools must fail this check.
   const run = (file, args) => execFileSync(file, args, {
     cwd: scratch, env: { PATH: process.env.PATH }, timeout: 30_000,
@@ -190,6 +191,10 @@ async function verifyRuntime(runtime) {
     await session?.close().catch(() => {});
     await session?.closed;
   }
+
+  execFileSync(requireWorkspace('electron'), [join(import.meta.dirname, 'verify-electron.cjs'), project], {
+    cwd: scratch, env: { ...process.env, N4_HOST_BIN: host }, stdio: 'inherit', timeout: 90_000,
+  });
 }
 
 try {

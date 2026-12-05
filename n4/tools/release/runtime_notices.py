@@ -38,8 +38,8 @@ def runtime_packages(metadata):
     )
 
 
-def copy_rust_notices(packages, destination, notice_pins, downloads, download):
-    inventory = ["N4 Rust runtime dependencies from Cargo.lock for aarch64-apple-darwin.", ""]
+def copy_rust_notices(packages, destination, notice_pins, downloads, download, rust_target):
+    inventory = [f"N4 Rust runtime dependencies from Cargo.lock for {rust_target}.", ""]
     for package in packages:
         source = Path(package["manifest_path"]).parent
         key = f"{package['name']}@{package['version']}"
@@ -83,8 +83,8 @@ def copy_skia_notices(packages, destination):
     copy_files(skia, destination, files)
 
 
-def copy_runtime_notices(metadata, destination, pins_file, downloads, download):
+def copy_runtime_notices(metadata, destination, pins_file, downloads, download, rust_target):
     packages = runtime_packages(metadata)
     notice_pins = json.loads(pins_file.read_text(encoding="utf-8"))
-    copy_rust_notices(packages, destination, notice_pins, downloads, download)
+    copy_rust_notices(packages, destination, notice_pins, downloads, download, rust_target)
     copy_skia_notices(packages, destination / "skia")

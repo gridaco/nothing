@@ -1,18 +1,20 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
+import { hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const n4 = resolve(import.meta.dirname, '../..');
 const registry = 'https://registry.npmjs.org';
-const names = ['n4-darwin-arm64', 'n4', 'n4-editor'];
-const nativePackage = '@nothing-sdk/n4-darwin-arm64';
+const nativeTargets = Object.values(targets);
+const names = [...nativeTargets.map(({ name }) => name), selector, sdk];
 const manifestName = 'release-manifest.json';
 const registryVisibilityTimeout = 30 * 60_000;
 
-const { positionals: [command], values } = parseArgs({
+const { positionals: [command, ...candidates], values } = parseArgs({
   allowPositionals: true,
   options: {
     version: { type: 'string' },
@@ -21,12 +23,13 @@ const { positionals: [command], values } = parseArgs({
   },
 });
 const { version } = values;
-if (!['build', 'publish'].includes(command) || !version || !values.output)
-  throw new Error('Usage: node release.mjs <build|publish> --version VERSION --output DIRECTORY [--build-dir DIRECTORY]');
+if (!['build', 'assemble', 'publish'].includes(command) || !version || !values.output ||
+    candidates.length !== (command === 'assemble' ? nativeTargets.length : 0))
+  throw new Error('Usage: node release.mjs <build|assemble|publish> --version VERSION --output DIRECTORY [--build-dir DIRECTORY] [CANDIDATE_DIR ...]');
 const semver = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 const release = semver.exec(version);
-if (!release?.[4] || release[4].split('.').some(part => /^0\d+$/.test(part)))
-  throw new Error('Specify one semver prerelease version, for example 0.1.0-alpha.4');
+if (!release || release[4]?.split('.').some(part => /^0\d+$/.test(part)))
+  throw new Error('Specify one SemVer release version, for example 0.9.0');
 const output = resolve(values.output);
 const buildDir = resolve(values['build-dir'] ?? output + '-build');
 
@@ -42,19 +45,19 @@ function checksum(bytes, algorithm, encoding) {
   return createHash(algorithm).update(bytes).digest(encoding);
 }
 
-function describePackages() {
-  return names.map(shortName => {
-    const name = '@nothing-sdk/' + shortName;
-    const filename = 'nothing-sdk-' + shortName + '-' + version + '.tgz';
-    const path = join(output, filename);
+function describePackages(directory, packages) {
+  return packages.map(name => {
+    const filename = tarballName(name, version);
+    const path = join(directory, filename);
     const pkg = JSON.parse(read('tar', ['-xOzf', path, 'package/package.json']));
     if (pkg.name !== name || pkg.version !== version)
       throw new Error(filename + ' has a mismatched package name or version');
-    if (shortName === 'n4' &&
-        (Object.keys(pkg.optionalDependencies ?? {}).length !== 1 || pkg.optionalDependencies[nativePackage] !== version))
-      throw new Error('N4 selector must pin the matching Apple Silicon payload');
-    if (name === nativePackage && (pkg.os?.join(',') !== 'darwin' || pkg.cpu?.join(',') !== 'arm64'))
-      throw new Error('N4 native payload must declare macOS arm64');
+    if (name === selector && !isDeepStrictEqual(pkg.optionalDependencies, selectorDependencies(version)))
+      throw new Error('N4 selector must pin every native payload to the same version');
+    const native = nativeTargets.find(target => target.name === name);
+    if (native && (!isDeepStrictEqual(pkg.os, [native.os]) || !isDeepStrictEqual(pkg.cpu, [native.cpu]) ||
+        !isDeepStrictEqual(pkg.libc, native.libc ? [native.libc] : undefined)))
+      throw new Error(filename + ' has incorrect OS, CPU or libc constraints');
     const bytes = readFileSync(path);
     return {
       name, filename,
@@ -85,7 +88,7 @@ function isLaterRelease(taggedVersion) {
   for (const index of [1, 2, 3]) {
     if (tagged[index] !== release[index]) return BigInt(tagged[index]) > BigInt(release[index]);
   }
-  if (!tagged[4]) return true;
+  if (!tagged[4] || !release[4]) return !tagged[4] && Boolean(release[4]);
   const candidate = release[4].split('.');
   for (const [index, label] of tagged[4].split('.').entries()) {
     const other = candidate[index];
@@ -101,26 +104,60 @@ function isLaterRelease(taggedVersion) {
 
 const commit = read('git', ['rev-parse', 'HEAD']);
 if (command === 'build') {
+  const target = hostTarget();
+  const native = targets[target];
+  if (!native) throw new Error('Unsupported N4 package build target: ' + target);
   const dirty = read('git', ['status', '--porcelain']) !== '';
   mkdirSync(output);
   run('pnpm', ['run', 'typecheck']);
   run('pnpm', ['test']);
+  run('pnpm', ['run', 'bundle']);
   run(process.execPath, [join(import.meta.dirname, 'package-js.mjs'), '--version', version, '--output', output]);
   run('python3', ['-B', join(import.meta.dirname, 'package-native.py'),
     '--version', version, '--output', output, '--build-dir', buildDir]);
-  const artifacts = describePackages();
+  const artifacts = describePackages(output, [native.name, selector, sdk]);
   run(process.execPath, [join(import.meta.dirname, 'verify.mjs'), '--version', version, '--artifacts', output]);
   if (commit !== read('git', ['rev-parse', 'HEAD']) || (!dirty && read('git', ['status', '--porcelain']) !== ''))
     throw new Error('Checkout changed during release preparation');
   writeFileSync(join(output, manifestName), JSON.stringify({
-    version, commit, dirty, verifiedAt: new Date().toISOString(), artifacts,
+    version, commit, dirty, target, verifiedAt: new Date().toISOString(), artifacts,
   }, null, 2) + '\n', { flag: 'wx' });
-  console.log('Verified N4 prerelease artifacts in ' + output);
+  console.log('Verified N4 ' + target + ' artifacts in ' + output);
+} else if (command === 'assemble') {
+  const seen = new Set();
+  const files = new Map();
+  for (const path of candidates.map(path => resolve(path))) {
+    const manifest = JSON.parse(readFileSync(join(path, manifestName), 'utf8'));
+    const { target } = manifest;
+    if (!Object.hasOwn(targets, target) || seen.has(target))
+      throw new Error('Expected one candidate for each target, got ' + target);
+    const artifacts = describePackages(path, [targets[target].name, selector, sdk]);
+    if (manifest.version !== version || manifest.commit !== commit || manifest.dirty !== false ||
+        !isDeepStrictEqual(manifest.artifacts, artifacts))
+      throw new Error('The candidate must match a verified build of this exact clean revision: ' + target);
+    seen.add(target);
+    for (const artifact of artifacts) {
+      const existing = files.get(artifact.name);
+      if (existing && existing.artifact.integrity !== artifact.integrity)
+        throw new Error(artifact.name + ' differs between platform builds');
+      files.set(artifact.name, { path, artifact });
+    }
+  }
+  mkdirSync(output);
+  for (const name of names) {
+    const { path, artifact } = files.get(name);
+    copyFileSync(join(path, artifact.filename), join(output, artifact.filename), constants.COPYFILE_EXCL);
+  }
+  writeFileSync(join(output, manifestName), JSON.stringify({
+    version, commit, dirty: false, targets: Object.keys(targets), verifiedAt: new Date().toISOString(),
+    artifacts: describePackages(output, names),
+  }, null, 2) + '\n', { flag: 'wx' });
+  console.log('Assembled verified N4 release artifacts in ' + output);
 } else {
   const manifest = JSON.parse(readFileSync(join(output, manifestName), 'utf8'));
-  const artifacts = describePackages();
+  const artifacts = describePackages(output, names);
   if (manifest.version !== version || manifest.commit !== commit || manifest.dirty !== false ||
-      JSON.stringify(manifest.artifacts) !== JSON.stringify(artifacts))
+      !isDeepStrictEqual(manifest.targets, Object.keys(targets)) || !isDeepStrictEqual(manifest.artifacts, artifacts))
     throw new Error('The tarballs must match a verified build of this exact clean revision');
   const published = await Promise.all(artifacts.map(({ name }) => registryState(name)));
   for (const [index, { name, integrity }] of artifacts.entries()) {

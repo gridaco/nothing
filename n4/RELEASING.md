@@ -9,48 +9,59 @@ graphics and playback checks.
 2. Run the [contributor checks](CONTRIBUTING.md#check-your-work). Build the CLI with `just host-native` and validate the bundled NCF films with `just examples-check`. Use the [OpenUSD reader checks](adapters/openusd/PROFILE.md#local-sdk-and-tests) and the [N4 Cycles integration checks](adapters/cycles/README.md#qualify-the-integration) when those adapters change.
 3. For a macOS viewer bundle, follow the [packaging check](hosts/electron/README.md#what-to-run-when-changing-the-host). Open an example in the bundle and exercise playback and export.
 
-## Apple Silicon npm prereleases
+## N4 npm packages
 
-The npm release builds the native runtime, selector, and editor SDK from one
-revision and publishes a matching version of all three under `next`. The
-selector installs the Apple Silicon payload as an exact optional dependency.
+The npm release builds the macOS arm64 and Linux x64 GNU runtimes, selector,
+and editor SDK from one revision and publishes matching versions under
+`next`. The selector pins each native runtime as an exact optional dependency.
+The npm version follows the NCF major and minor format version. The patch
+version advances as needed for N4 package releases on the same format line.
 
 ### Build a candidate
 
-Use an Apple Silicon Mac with Metal, Xcode command-line tools, Python 3.12 or
-newer, CMake, Ninja, pkg-config, Node 24, and the pinned pnpm and Rust toolchains.
-From `n4/`, use a clean reviewed checkout and choose an unused npm prerelease
-version.
+Use a clean reviewed checkout, Python 3.12 or newer, CMake, Ninja, pkg-config,
+Node 24, and the pinned pnpm and Rust toolchains. The macOS builder uses an
+Apple Silicon Mac with Metal and Xcode command-line tools. The Linux builder
+uses Ubuntu 22.04 x64 for its glibc 2.35 baseline. See
+[Release N4 npm packages](../.github/workflows/release.yml) for the Linux
+graphics, audio, and compiler prerequisites. Run from a desktop session or
+use Xvfb and SDL’s dummy audio driver on the Linux CI runner.
 
 ```sh
 pnpm install --frozen-lockfile
-version=0.1.0-alpha.4
+version=0.9.0
 release_dir="$(mktemp -d)"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"
 ```
 
-The build checks the SDK and the installed packages, including the worker with
-its bundled media tools. It writes the three tarballs and a release manifest
-with their integrity hashes. The native package includes the runtime inventory,
-build inputs, licenses, and corresponding third-party notices and source.
+Each build checks the SDK, the installed worker with its packaged media tools,
+and playback in the N4 Electron harness. It writes the host’s native tarball,
+the shared selector and SDK, and a candidate manifest with their integrity
+hashes. The native package includes the runtime inventory, build inputs,
+licenses, and corresponding third-party notices and source.
 
-On GitHub Actions, run **Release N4 npm packages** with the same version input
-to build and download a candidate. Manual dispatch only builds and verifies.
-Use the files from a successful run as a set.
+On GitHub Actions, use manual dispatch to build and verify both candidates.
+The `n4-npm` artifact contains the assembled release. To assemble two local
+candidates from the same clean revision, run:
+
+```sh
+node tools/release/release.mjs assemble --version "$version" --output "$release_dir/npm" \
+  /path/to/macos-candidate /path/to/linux-candidate
+```
 
 ### Publish locally
 
-For an early prerelease, sign in to npm as a maintainer and keep 2FA enabled.
-Publish a verified candidate from the source revision that built it.
+Sign in to npm as a maintainer and keep 2FA enabled. Publish an assembled
+release from the source revision that built it.
 
 ```sh
 node tools/release/release.mjs publish --version "$version" --output "$release_dir/npm"
 node tools/release/verify.mjs --version "$version" --artifacts "$release_dir/npm" --registry
 ```
 
-With npm 11.15 or newer, stage the same three tarballs with
+With npm 11.15 or newer, stage the same tarballs with
 `npm stage publish <tarball> --tag next --access public`. Check the staged
-integrity against the manifest before approving the native payload first,
+integrity against the manifest before approving both native payloads first,
 the selector second, and the editor SDK last. Run the registry verification
 command once all three are public.
 

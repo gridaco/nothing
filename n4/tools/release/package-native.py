@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the redistributable Apple Silicon npm runtime from pinned inputs."""
+"""Build the redistributable N4 npm runtime from pinned inputs."""
 
 import argparse
 import importlib.util
@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 
+import linux_runtime
 from runtime_notices import copy_runtime_notices
 
 
@@ -23,10 +24,13 @@ sys.path.insert(0, str(TOOLS.parent))
 from source_archive import digest, download
 
 
-RUST_TARGET = "aarch64-apple-darwin"
 MACOS_FLOOR = "13.0"
+GLIBC_FLOOR = ".".join(map(str, linux_runtime.GLIBC_BASELINE))
 FEATURES = ("host-audio", "native-decode", "skia-gpu")
-PACKAGE = "@nothing-sdk/n4-darwin-arm64"
+TARGETS = {
+    ("Darwin", "arm64"): ("darwin-arm64", "darwin", "arm64", "aarch64-apple-darwin"),
+    ("Linux", "x86_64"): ("linux-x64-gnu", "linux", "x64", "x86_64-unknown-linux-gnu"),
+}
 FFMPEG_CONFIG = TOOLS.parent / "ffmpeg.json"
 FFMPEG_PIN = json.loads(FFMPEG_CONFIG.read_text(encoding="utf-8"))
 FFMPEG_VERSION = FFMPEG_PIN["version"]
@@ -60,46 +64,51 @@ def dump(path, payload):
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def build_worker(source, build, prefix, jobs):
-    sdk = output("xcrun", "--sdk", "macosx", "--show-sdk-path")
+def build_worker(source, build, prefix, jobs, rust_target, macos):
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR", build / "cargo-target")).resolve()
     sdl_lib = prefix / "sdl2/lib"
     webp_lib = prefix / "webp/lib"
+    ffmpeg_lib = prefix / "ffmpeg/lib"
     env = {**os.environ}
     for name in (
         "SKIA_SOURCE_DIR", "SKIA_LIBRARY_SEARCH_PATH", "SKIA_USE_SYSTEM_LIBRARIES",
-        "DYLD_LIBRARY_PATH", "CPATH", "RUSTFLAGS",
+        "DYLD_LIBRARY_PATH", "LD_LIBRARY_PATH", "CPATH", "RUSTFLAGS", "PKG_CONFIG_LIBDIR",
     ):
         env.pop(name, None)
     env.update(
         CARGO_TARGET_DIR=str(target_dir),
-        MACOSX_DEPLOYMENT_TARGET=MACOS_FLOOR,
-        SDKROOT=sdk,
-        CC="/usr/bin/clang",
-        CXX="/usr/bin/clang++",
         FFMPEG_DIR=str(prefix / "ffmpeg"),
         WEBP_DIR=str(prefix / "webp"),
         LIBRARY_PATH=str(sdl_lib),
         PKG_CONFIG_PATH=str(sdl_lib / "pkgconfig"),
         FORCE_SKIA_BUILD="1",
         SKIA_NINJA_COMMAND=shutil.which("ninja"),
-        CARGO_ENCODED_RUSTFLAGS="\x1f".join((
-            f"-Lnative={sdl_lib}", f"-Clink-arg=-Wl,-rpath,{sdl_lib}",
-            f"-Clink-arg=-Wl,-rpath,{webp_lib}",
-        )),
     )
+    if macos:
+        env.update(
+            MACOSX_DEPLOYMENT_TARGET=MACOS_FLOOR,
+            SDKROOT=output("xcrun", "--sdk", "macosx", "--show-sdk-path"),
+            CC="/usr/bin/clang", CXX="/usr/bin/clang++",
+        )
+        link_args = [f"-Clink-arg=-Wl,-rpath,{directory}" for directory in (sdl_lib, webp_lib)]
+    else:
+        env.update(CC="clang", CXX="clang++")
+        link_args = [
+            f"-Clink-arg=-Wl,-rpath-link,{directory}" for directory in (sdl_lib, webp_lib, ffmpeg_lib)
+        ]
+    env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join((f"-Lnative={sdl_lib}", *link_args))
     subprocess.run([
         "cargo", "build", "--locked", "-p", "n4-engine", "--no-default-features",
-        "--features", ",".join(FEATURES), "--release", "--target", RUST_TARGET,
+        "--features", ",".join(FEATURES), "--release", "--target", rust_target,
         "--jobs", str(jobs), "--bin", "n4-host",
     ], check=True, cwd=source, env=env)
     metadata = json.loads(output(
         "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform",
-        RUST_TARGET, "--no-default-features",
+        rust_target, "--no-default-features",
         "--features", ",".join(f"n4-engine/{feature}" for feature in FEATURES),
         cwd=source, env=env,
     ))
-    return target_dir / RUST_TARGET / "release/n4-host", metadata
+    return target_dir / rust_target / "release/n4-host", metadata
 
 
 def audit_runtime(native, relocator):
@@ -143,11 +152,14 @@ def audit_runtime(native, relocator):
     return records
 
 
-def stage_runtime(source, package, host, prefix):
+def stage_runtime(source, package, host, prefix, macos):
+    native = package / "native"
+    if not macos:
+        dump(package / "native-closure.json", linux_runtime.stage_runtime(native, host, prefix, digest))
+        return
     script = source / "hosts/electron/package-macos.py"
     spec = importlib.util.spec_from_file_location("n4_electron_packager", script)
     relocator = importlib.util.module_from_spec(spec)
-    native = package / "native"
     spec.loader.exec_module(relocator)
     relocator.copy_runtime(host, native, media_bin=prefix / "ffmpeg/bin")
     dump(package / "native-closure.json", audit_runtime(native, relocator))
@@ -191,26 +203,32 @@ third-party/rust-skia.
     )
 
 
-def pack_runtime(package, work, build, version, out):
-    dump(package / "package.json", {
-        "name": PACKAGE, "version": version, "license": "Apache-2.0",
-        "description": "N4 native editor runtime for macOS on Apple Silicon",
-        "os": ["darwin"], "cpu": ["arm64"], "exports": {"./package.json": "./package.json"},
+def pack_runtime(package, work, build, version, out, target, system, arch):
+    package_name = f"@nothing-sdk/n4-{target}"
+    macos = system == "darwin"
+    manifest = {
+        "name": package_name, "version": version, "license": "Apache-2.0",
+        "description": f"N4 native editor runtime for {target}",
+        "os": [system], "cpu": [arch], "exports": {"./package.json": "./package.json"},
         "files": ["native", "native-closure.json", "third-party", "THIRD_PARTY_NOTICES.md", "native-build.json"],
         "publishConfig": {"access": "public", "tag": "next"},
         "repository": {"type": "git", "url": "git+https://github.com/gridaco/nothing.git", "directory": "n4"},
-    })
+    }
+    if not macos:
+        manifest["libc"] = ["glibc"]
+    dump(package / "package.json", manifest)
     packed, = json.loads(output(
         "npm", "pack", str(package), "--ignore-scripts", "--json",
         "--pack-destination", work, "--cache", build / "npm-cache",
     ))
-    if packed["name"] != PACKAGE or packed["version"] != version:
+    if packed["name"] != package_name or packed["version"] != version:
         raise ValueError("Unexpected native tarball identity")
     expected = {
         "native/n4-host", "native/ffmpeg", "native/ffprobe", "native/n4-runtime.json",
-        "native-closure.json", "third-party/build-native-deps.sh",
+        "native-build.json", "native-closure.json", "third-party/build-native-deps.sh",
         f"third-party/{FFMPEG_CONFIG.name}", f"third-party/ffmpeg/{FFMPEG_SOURCE}",
     }
+    expected.update(entry["path"] for entry in json.loads((package / "native-closure.json").read_text(encoding="utf-8")))
     packed_files = {entry["path"] for entry in packed["files"]}
     if not expected <= packed_files:
         raise ValueError(f"Files missing from native tarball: {sorted(expected - packed_files)}")
@@ -222,15 +240,24 @@ def pack_runtime(package, work, build, version, out):
 
 
 def package_native(source, version, out, build):
-    if platform.system() != "Darwin" or platform.machine() != "arm64":
-        raise ValueError("The npm native runtime requires an Apple Silicon macOS build")
+    try:
+        target, system, arch, rust_target = TARGETS[(platform.system(), platform.machine())]
+    except KeyError as error:
+        raise ValueError("The npm native runtime requires Apple Silicon macOS or Linux x86-64 with glibc") from error
+    macos = system == "darwin"
     jobs = int(os.environ.get("N4_BUILD_JOBS", os.cpu_count() or 1))
     if jobs < 1:
         raise ValueError("N4_BUILD_JOBS must be positive")
-    for tool in ("cmake", "ninja", "pkg-config", "cargo", "npm"):
+    platform_tools = ("xcrun",) if macos else ("clang", "clang++", "nasm", "patchelf", "readelf")
+    for tool in ("cmake", "ninja", "pkg-config", "cargo", "npm", *platform_tools):
         if not shutil.which(tool):
             raise ValueError(f"Required build tool is missing: {tool}")
     revision = output("git", "-C", source, "rev-parse", "HEAD")
+    minimum = {"minimumMacOS": MACOS_FLOOR} if macos else {"minimumGlibc": GLIBC_FLOOR}
+    build_sdk = (
+        output("xcrun", "--sdk", "macosx", "--show-sdk-version") if macos
+        else output("getconf", "GNU_LIBC_VERSION")
+    )
     downloads = build / "downloads"
     build.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build) as temporary:
@@ -245,29 +272,28 @@ def package_native(source, version, out, build):
             "bash", TOOLS / "build-native-deps.sh", extracted, work / "native-build",
             prefix, str(jobs), FFMPEG_CONFIG,
         ], check=True, env={**os.environ, "MACOSX_DEPLOYMENT_TARGET": MACOS_FLOOR})
-        host, metadata = build_worker(source, build, prefix, jobs)
+        host, metadata = build_worker(source, build, prefix, jobs, rust_target, macos)
 
         package = work / "package"
         package.mkdir()
-        stage_runtime(source, package, host, prefix)
+        stage_runtime(source, package, host, prefix, macos)
         copy_media_notices(source, extracted, downloads, package)
         copy_runtime_notices(
             metadata, package / "third-party/rust-skia", TOOLS / "rust-notice-sources.json",
-            downloads, download,
+            downloads, download, rust_target,
         )
         dump(package / "native/n4-runtime.json", {
-            "version": version, "target": "darwin-arm64", "platform": "darwin", "arch": "arm64",
-            "minimumMacOS": MACOS_FLOOR, "protocol": 6, "ffmpeg": FFMPEG_VERSION,
+            "version": version, "target": target, "platform": system, "arch": arch,
+            **minimum, "protocol": 6, "ffmpeg": FFMPEG_VERSION,
             "mpeg4Export": False, "sourceRevision": revision,
         })
         dump(package / "native-build.json", {
-            "nothingCommit": revision, "target": RUST_TARGET, "minimumMacOS": MACOS_FLOOR,
-            "buildSDK": output("xcrun", "--sdk", "macosx", "--show-sdk-version"),
+            "nothingCommit": revision, "target": rust_target, **minimum, "buildSDK": build_sdk,
             "rust": output("rustc", "--version", cwd=source),
             "cargoLockSha256": digest(source / "Cargo.lock"),
             "engineCargoFeatures": list(FEATURES),
         })
-        print(pack_runtime(package, work, build, version, out))
+        print(pack_runtime(package, work, build, version, out, target, system, arch))
 
 
 if __name__ == "__main__":
