@@ -49,11 +49,11 @@ def glibc_requirement(file):
     return ".".join(map(str, minimum)) if requirements else None
 
 
-def stage_runtime(native, host, prefix, export_helper, digest):
+def stage_runtime(native, executables, prefix, export_helper, digest):
     library_dir = native / "lib"
     library_dir.mkdir(parents=True)
     paths = []
-    for source in (host, prefix / "ffmpeg/bin/ffmpeg", prefix / "ffmpeg/bin/ffprobe", export_helper):
+    for source in (*executables, prefix / "ffmpeg/bin/ffmpeg", prefix / "ffmpeg/bin/ffprobe", export_helper):
         target = native / source.name
         shutil.copy2(source, target)
         paths.append(target)

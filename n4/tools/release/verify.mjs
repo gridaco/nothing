@@ -8,6 +8,7 @@ import { dirname, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { inflateSync } from 'node:zlib';
 import { execNpm } from './npm.mjs';
 import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
@@ -113,6 +114,10 @@ async function verifySelector() {
   const runtime = resolveRuntime();
   assert.equal(runtime.version, version);
   assert.equal(runtime.executable, join(runtime.directory, executableName('n4-host')));
+  const closure = json(join(dirname(runtime.directory), 'native-closure.json'));
+  for (const name of ['n4', 'n4-host', 'ffmpeg', 'ffprobe', 'ffmpeg-n4-export']) {
+    assert(closure.some(({ path }) => path === 'native/' + executableName(name)), `Missing ${name} from the native closure`);
+  }
   const manifest = json(join(runtime.directory, 'n4-runtime.json'));
   assert.equal(manifest.version, version);
   assert.equal(manifest.target, target);
@@ -162,6 +167,46 @@ async function verifyExport(session, destination) {
   assert.equal(status.report.audio_sample_frames, smokeFilm.frames / smokeFilm.fps * 48000);
 }
 
+function firstPngRed(path) {
+  const png = readFileSync(path);
+  assert.equal(png.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  const { width, height } = smokeFilm;
+  assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[24], png[25], png[28]],
+    [width, height, 8, 6, 0], 'Expected non-interlaced eight-bit RGBA');
+  const data = [];
+  for (let offset = 8; offset < png.length;) {
+    const length = png.readUInt32BE(offset);
+    if (png.toString('ascii', offset + 4, offset + 8) === 'IDAT') data.push(png.subarray(offset + 8, offset + 8 + length));
+    offset += length + 12;
+  }
+  const scanlines = inflateSync(Buffer.concat(data));
+  assert.equal(scanlines.length, (width * 4 + 1) * height);
+  // The first pixel has no filtering neighbors. The preceding byte is the filter type.
+  return scanlines[1];
+}
+
+function verifyCli(run, cli, ffprobe, project) {
+  // The caller has no tools on PATH. The installed CLI resolves its own siblings.
+  const command = (...args) => run(cli, args, scratch);
+  assert.match(command('--help').toString(), /Usage: n4(?:\.exe)? <COMMAND>/);
+  const inspection = JSON.parse(command('inspect', project));
+  assert.equal(inspection.duration, smokeFilm.frames);
+  assert(inspection.placements.some(placement => placement.definition === 'colors.mov'));
+  const validation = JSON.parse(command('validate', project));
+  assert.deepEqual(validation.missingFamilies, []);
+
+  const output = join(scratch, 'CLI Frames');
+  command('render', '--strict', project, '--frames', '1,30', '--out', output);
+  const rendered = json(join(output, 'receipt.json')).frames;
+  assert.equal(rendered.length, 2);
+  const [dark, bright] = rendered.map(({ file }) => firstPngRed(join(output, file)));
+  assert(dark < 12 && bright > 240, 'Expected dark and bright media frames from the relocated CLI');
+
+  const movie = join(scratch, 'CLI Film.mp4');
+  command('export', '--strict', project, '--out', movie);
+  verifyMovie(run, ffprobe, movie);
+}
+
 async function verifyRuntime(runtime) {
   const { NativeSession } = await importInstalled(sdk + '/client');
   const directory = registry ? runtime.directory : join(scratch, 'Relocated Runtime');
@@ -174,10 +219,10 @@ async function verifyRuntime(runtime) {
   for (const name of Object.keys(process.env))
     if (/^(?:DYLD_|LD_)/.test(name)) delete process.env[name];
   // A worker that relies on system media tools must fail this check.
-  const run = (file, args) => execFileSync(file, args, {
+  const run = (file, args, searchPath = directory) => execFileSync(file, args, {
     cwd: scratch,
     env: {
-      PATH: process.env.PATH,
+      PATH: searchPath,
       ...(windows && { SystemRoot: process.env.SystemRoot, TEMP: scratch, TMP: scratch }),
     },
     timeout: 30_000,
@@ -205,6 +250,7 @@ async function verifyRuntime(runtime) {
   ]);
   const index = join(project, 'composition.timeline');
   writeFileSync(index, `composition fps ${fps}/1 size ${width}x${height}\n[0,${frames}) V1 colors.mov\n[0,${frames}) A1 tone.wav\n`);
+  verifyCli(run, join(directory, executableName('n4')), ffprobe, project);
 
   const open = () => NativeSession.open(host, project, AbortSignal.timeout(60_000),
     { editor: true, renderPolicy: 'strict' });
@@ -300,8 +346,8 @@ try {
   }
   await verifyRuntime(runtime);
   console.log(registry
-    ? 'Verified MP4 export from the npm-installed native runtime'
-    : 'Verified relocated worker, bundled media tools, seek, playback, autosave, export and worker exit');
+    ? 'Verified CLI and worker export from the npm-installed native runtime'
+    : 'Verified relocated CLI and worker, bundled media tools, seek, playback, autosave, export and worker exit');
 } finally {
   rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
 }
