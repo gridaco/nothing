@@ -49,8 +49,9 @@ async function verify(win) {
     assert.equal(source.frame, 0);
     assert.equal(source.frames, 48);
     assert(source.red < 12, JSON.stringify(source));
+    const parked = await verifyScrubbing(win, run, preview);
     await run(`${play}.click()`);
-    await waitFor(run, `Number(${preview}.dataset.frame) >= 4`, 'movie playback');
+    await waitFor(run, `Number(${preview}.dataset.frame) > ${parked} + 4`, 'movie playback');
     await waitFor(run, `${play}.dataset.playing !== 'true'`, 'movie to finish');
     console.log('N4 Electron harness opened and played a film with the relocated release worker.');
   }
@@ -100,6 +101,45 @@ async function verify(win) {
   await dialogRun("document.querySelector('[data-role=close-export]').click()");
   await closed;
   win.close();
+}
+
+async function verifyScrubbing(win, run, preview) {
+  const timeline = "document.querySelector('[data-role=timeline]')";
+  const cursor = `${timeline}.getAttribute('aria-valuenow')`;
+  const red = `(() => {
+    const canvas = ${preview};
+    const pixel = canvas.getContext('2d').getImageData(canvas.width >> 1, canvas.height >> 1, 1, 1).data;
+    return pixel[3] === 255 ? pixel[0] : NaN;
+  })()`;
+  assert(await run(`${red} < 12`), 'Expected dark pixels at the first movie frame');
+  await waitFor(run, `${timeline}?.hasAttribute('aria-valuenow')`, 'timeline to mount');
+  const { left, top, width } = await run(`${timeline}.getBoundingClientRect().toJSON()`);
+  const { debugger: debuggerApi } = win.webContents;
+  win.show();
+  win.focus();
+  debuggerApi.attach();
+  try {
+    await debuggerApi.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true });
+    const pointer = (type, fraction, buttons) => debuggerApi.sendCommand('Input.dispatchMouseEvent', {
+      type, buttons, pointerType: 'pen', x: Math.round(left + width * fraction), y: Math.round(top + 10),
+      ...(type === 'mouseMoved' ? {} : { button: 'left', clickCount: 1 }),
+    });
+    async function scrub(from, to, witness, direction) {
+      const previous = await run(cursor);
+      await pointer('mousePressed', from, 1);
+      await waitFor(run, `${cursor} !== ${JSON.stringify(previous)}`, 'ruler press');
+      await pointer('mouseMoved', to, 1);
+      await pointer('mouseReleased', to, 0);
+      await waitFor(run, `${preview}.dataset.frame === ${cursor} && ${witness}`, direction + ' scrub');
+      return run(`Number(${cursor})`);
+    }
+    const forward = await scrub(0.2, 0.7, `Number(${cursor}) >= 24 && ${red} > 240`, 'forward');
+    const backward = await scrub(0.85, 0.15, `Number(${cursor}) < 24 && ${red} < 12`, 'backward');
+    console.log(`N4 Electron displayed frame 0 and scrubbed to white frame ${forward} and dark frame ${backward}.`);
+    return backward;
+  } finally {
+    debuggerApi.detach();
+  }
 }
 
 async function waitFor(run, expression, description) {

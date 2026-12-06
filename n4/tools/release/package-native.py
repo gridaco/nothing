@@ -238,17 +238,14 @@ The worker and playback tools use FFmpeg {FFMPEG_VERSION} under the GNU Lesser G
 Public License, version 2.1 or later. The playback build recipe and its pin are
 in third-party/build-native-deps.sh and third-party/ffmpeg.json.
 
-The separate native/ffmpeg-n4-export executable (ffmpeg-n4-export.exe on
-Windows) is FFmpeg {FFMPEG_VERSION} statically linked with x264 {X264_SNAPSHOT}.
-It is distributed under the GNU General Public License, version 2 or later.
-The exact source archives, copyright notices, and license texts are in
-third-party/ffmpeg and third-party/x264. The build recipe is
-third-party/build-export-helper.sh. The pinned source archive checksums are in
-third-party/native-sources.json. Redistribution of the export helper, including
-in a downstream installer, must preserve the notices and satisfy the GPL's
-corresponding source requirements. You can include these same archives, the
-build script, and its matching pins alongside the helper. This distribution
-does not grant any separate license under patents on H.264/AVC or AAC.
+N4 includes an FFmpeg {FFMPEG_VERSION} executable built with x264 {X264_SNAPSHOT}
+for H.264/AAC MP4 export. The executable is native/ffmpeg-n4-export (.exe on
+Windows), distributed under the GNU General Public License, version 2 or later.
+The corresponding source archives, licenses, and notices are in
+third-party/ffmpeg and third-party/x264. See third-party/build-export-helper.sh
+for the build recipe and third-party/native-sources.json for the archive pins.
+Gridaco grants no license to third-party codec patents. Additional licensing
+requirements may apply depending on your use and jurisdiction.
 
 The package includes SDL 2.32.10 under the zlib license and libwebp 1.6.0 under
 its BSD-style license with the upstream patent notice. See third-party/sdl2,
@@ -289,9 +286,10 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
     expected = {
         f"native/n4-host{suffix}", f"native/ffmpeg{suffix}", f"native/ffprobe{suffix}",
         f"native/{EXPORT_HELPER}{suffix}", "native/n4-runtime.json",
-        "native-build.json", "native-closure.json", "third-party/build-native-deps.sh",
-        "third-party/build-export-helper.sh", "third-party/ffmpeg/COPYING.GPLv2",
-        "third-party/x264/COPYING", "third-party/x264/AUTHORS", "THIRD_PARTY_NOTICES.md",
+        "native-build.json", "native-closure.json", "LICENSE", "THIRD_PARTY_NOTICES.md",
+        "third-party/native-sources.json", "third-party/build-native-deps.sh", "third-party/build-export-helper.sh",
+        "third-party/ffmpeg/COPYING.GPLv2", "third-party/ffmpeg/COPYING.LGPLv2.1", "third-party/ffmpeg/LICENSE.md",
+        "third-party/x264/COPYING", "third-party/x264/AUTHORS",
         f"third-party/{FFMPEG_CONFIG.name}", f"third-party/ffmpeg/{FFMPEG_SOURCE}",
         f"third-party/{X264_CONFIG.name}", f"third-party/x264/{X264_SOURCE}",
     }

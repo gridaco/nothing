@@ -1,32 +1,87 @@
 # Redistributing the N4 native runtime
 
-The macOS arm64, Linux x64 GNU, and Windows x64 npm packages include the N4
-worker, LGPL FFmpeg libraries and playback tools, and a standalone MP4 export
-helper. The helper is `native/ffmpeg-n4-export` (`.exe` on Windows). N4 runs it
-as a separate command-line program with raw video, PCM audio, and an MP4 output.
-The helper statically links libx264, so the combined executable is distributed
-under GPL version 2 or later. The worker continues to link the LGPL FFmpeg
-libraries. [FFmpeg licensing](https://ffmpeg.org/legal.html) · [x264 licensing](https://www.videolan.org/developers/x264.html) · [GNU GPL aggregation FAQ](https://www.gnu.org/licenses/gpl-faq.html#MereAggregation)
+The native N4 packages for macOS arm64, Linux x64 GNU, and Windows x64 include
+an FFmpeg executable built with x264 for H.264/AAC MP4 export. The accompanying
+third-party notices identify the licenses and where to find the corresponding
+source and build instructions. Gridaco grants no license to third-party codec
+patents. Additional licensing requirements may apply depending on use and
+jurisdiction. [FFmpeg licensing](https://ffmpeg.org/legal.html)
 
-Each native npm tarball includes `THIRD_PARTY_NOTICES.md` and the exact FFmpeg
-and x264 source archives, license texts, input pins, and build recipes under
-`third-party/`. These files identify the corresponding source for the shipped
-binary, including the scripts that configure, compile, and stage the helper.
-If you repackage the runtime in a downstream installer, preserve the component
-notices and license texts and provide the complete corresponding source and
-scripts for the binaries you actually ship. The simplest arrangement is to
-include those files in the installer or make them available alongside it at the
-same download location. Include any downstream modifications and keep the
-licenses' redistribution rights intact in installer terms. [GPLv2 sections 3, 6, and 7](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
+## What the packages contain
 
-H.264/AVC and AAC can carry separate patent obligations. The software licenses
-and included source do not establish patent coverage for a particular publisher,
-installer, or territory. Check the rights for distributing an encoder and for
-embedding it in an end-user product. The AVC pool lists product- and volume-based
-terms, and the AAC pool distinguishes an end-user product from a codec
-implementation supplied as a component. Confirm that any applicable terms are
-compatible with onward distribution under the GPL before distributing the
-helper. [Via LA AVC program](https://www.via-la.com/licensing-programs/avc-h-264/) · [Via LA AAC program](https://www.via-la.com/licensing-programs/aac/)
+The existing playback runtime already ships LGPL FFmpeg libraries and tools
+with H.264 and AAC decoding. MP4 export adds the separate
+`native/ffmpeg-n4-export` executable (`.exe` on Windows). The worker supplies it
+with raw video and PCM audio. The helper links libx264 statically and is
+distributed under GPL version 2 or later. Remotion publishes a similar
+FFmpeg packaging model with public build sources and a separate codec patent
+notice. [x264 licensing](https://www.videolan.org/developers/x264.html) · [GNU GPL aggregation FAQ](https://www.gnu.org/licenses/gpl-faq.html#MereAggregation) · [Remotion FFmpeg licensing](https://www.remotion.dev/docs/miscellaneous/ffmpeg-license) · [Remotion codec patent FAQ](https://www.remotion.dev/docs/license/faq#does-a-remotion-license-cover-codec-patent-fees)
+
+## Source and notices for installers
+
+Start with the exact version of the native npm tarball used by your installer.
+Copy `native/` together so the worker, helper, and runtime metadata keep their
+relative paths.
+Keep `THIRD_PARTY_NOTICES.md`, the root `LICENSE`, and the applicable license
+texts and notices in `third-party/`. For the encoder, the corresponding
+materials include both source archives in `third-party/ffmpeg/` and
+`third-party/x264/`, the `ffmpeg.json` and `x264.json` pins, and
+`build-export-helper.sh`. `third-party/native-sources.json` records their source
+archive checksums. Keep `third-party/build-native-deps.sh` and the FFmpeg
+materials for the shared playback build as well.
+
+Carry these files with the installer or offer equivalent access to the matching
+source and build files at the same download location. Point the installer’s
+notices to that versioned download if you publish it separately. Include any
+patches and modified build or installation scripts if you rebuild the helper,
+and preserve the component licenses' redistribution rights in installer terms.
+[GNU GPLv2 sections 3, 6, and 7](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
+
+To rebuild just the helper, install Python, GNU Make, pkg-config and the
+platform compiler. Use Xcode command-line tools on macOS, Clang and NASM on
+Linux, or Bash from MSYS2 in a native MSVC x64 environment on Windows. On
+Windows set `MSYS2_PATH_TYPE=inherit` and set `N4_MSVC_BIN` to the directory
+containing MSVC's `link.exe`, as in the release workflow. With `runtime_package`
+set to the absolute path of the unpacked npm `package` directory, run this in
+Bash.
+
+```sh
+work=$(mktemp -d)
+mkdir "$work/source"
+tar -xf "$runtime_package"/third-party/ffmpeg/ffmpeg-*.tar.xz -C "$work/source"
+tar -xf "$runtime_package"/third-party/x264/x264_*.orig.tar.xz -C "$work/source"
+bash "$runtime_package/third-party/build-export-helper.sh" \
+  "$work/source" "$work/build" "$work/install" 4
+```
+
+The executable is in `install/bin` under the work directory. The macOS npm
+packaging step applies an ad hoc signature to the staged executable.
+[Release workflow](../../.github/workflows/release.yml)
+
+## Published codec patent terms
+
+- Via LA lists AVC codec terms for PC software products sold to end users or
+  OEMs. It counts an encoder, a decoder, or a product containing both as a
+  unit. Its first 100,000 units per annual reset are a zero-royalty tier under
+  the portfolio license for one entity in an affiliated group. Via LA says
+  the agreement governs. The fee table leaves the treatment and reporting of
+  free npm downloads open.
+  [AVC license fees and FAQ](https://www.via-la.com/licensing-programs/avc-h-264/)
+- Via LA includes AAC-LC in its AAC program. Its FAQ describes coverage for a
+  licensee’s end-user encoder and decoder products sold directly or through
+  distribution. It describes an implementation supplied as a component as
+  outside that end-user coverage. Under the program, the party incorporating
+  the component into an end-user product needs its own license for that
+  product. [AAC FAQ](https://www.via-la.com/licensing-programs/aac/#faqs)
+
+Evaluate the distribution that actually supplies the codec. The npm selector
+and editor SDK are JavaScript packages. The selector installs the matching
+native package, which supplies the `n4-host` worker and helper. The `n4` CLI is
+a separate build. A CLI package that includes the helper supplies an encoder
+to its users, as does a desktop installer that bundles the native runtime.
+The public fee summaries describe the pool programs. Product classification,
+covered acts and territories, and any rights available for onward distribution
+depend on applicable terms and the distribution in question.
 
 The release workflow accepts `verification_only: true` for a build-only run.
 It builds and verifies the npm tarballs on each native runner and leaves the
