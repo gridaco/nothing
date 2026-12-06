@@ -38,7 +38,7 @@ def inspect(file):
     return names
 
 
-def stage_runtime(native, host, prefix, digest):
+def stage_runtime(native, host, prefix, export_helper, digest):
     native.mkdir()
     available = {}
     for name in ("ffmpeg", "sdl2", "webp"):
@@ -49,7 +49,7 @@ def stage_runtime(native, host, prefix, digest):
             available[file.name.lower()] = file
 
     pending = []
-    for source in (host, prefix / "ffmpeg/bin/ffmpeg.exe", prefix / "ffmpeg/bin/ffprobe.exe"):
+    for source in (host, prefix / "ffmpeg/bin/ffmpeg.exe", prefix / "ffmpeg/bin/ffprobe.exe", export_helper):
         target = native / source.name
         shutil.copy2(source, target)
         pending.append(target)
@@ -60,9 +60,11 @@ def stage_runtime(native, host, prefix, digest):
         file = pending.pop()
         imports = inspect(file)
         for name in imports:
-            if name in copied or name in VISUAL_CPP_LIBRARIES or name in SYSTEM_LIBRARIES:
+            if name in SYSTEM_LIBRARIES or name.startswith(("api-ms-win-", "ext-ms-win-")):
                 continue
-            if name.startswith(("api-ms-win-", "ext-ms-win-")):
+            if file.name == export_helper.name:
+                raise ValueError(f"The MP4 export helper imports a non-system library: {name}")
+            if name in copied or name in VISUAL_CPP_LIBRARIES:
                 continue
             if name not in available:
                 raise ValueError(f"Missing Windows runtime DLL: {file.name} imports {name}")

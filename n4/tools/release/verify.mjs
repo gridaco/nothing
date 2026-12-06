@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -119,18 +119,58 @@ async function verifySelector() {
   assert.equal(manifest.platform, process.platform);
   assert.equal(manifest.arch, process.arch);
   assert.equal(manifest.ffmpeg, ffmpegVersion, 'The package must declare the pinned FFmpeg version');
+  assert.equal(manifest.mpeg4Export, true, 'The release must include MP4 export');
   return runtime;
+}
+
+const smokeFilm = { width: 160, height: 90, frames: 48, fps: 24 };
+
+function verifyMovie(run, ffprobe, file) {
+  const { streams, format } = JSON.parse(run(ffprobe, [
+    '-v', 'error', '-count_frames', '-show_entries',
+    'stream=codec_name,codec_type,width,height,nb_read_frames,duration,sample_rate,channels:format=duration,format_name',
+    '-of', 'json', '-i', file,
+  ]));
+  assert.equal(streams.length, 2, JSON.stringify(streams));
+  const video = streams.find(stream => stream.codec_type === 'video');
+  const audio = streams.find(stream => stream.codec_type === 'audio');
+  const { width, height, frames, fps } = smokeFilm;
+  assert.deepEqual(
+    [video?.codec_name, video?.width, video?.height, Number(video?.nb_read_frames)],
+    ['h264', width, height, frames],
+    JSON.stringify(video),
+  );
+  assert.deepEqual([audio?.codec_name, audio?.sample_rate, audio?.channels], ['aac', '48000', 2], JSON.stringify(audio));
+  assert(format.format_name.split(',').includes('mp4'), JSON.stringify(format));
+  const seconds = frames / fps;
+  for (const stream of [video, audio, format]) {
+    // Allow one AAC packet for encoder padding and MP4 timescale rounding.
+    assert(Math.abs(Number(stream.duration) - seconds) <= 1024 / 48000, JSON.stringify(stream));
+  }
+  console.log(`Verified H.264 / AAC, ${width}x${height}, ${frames} decoded frames, ${format.duration}s (${file})`);
+}
+
+async function verifyExport(session, destination) {
+  let status = await session.startExport(destination, session.document.revision, 'strict');
+  const deadline = Date.now() + 60_000;
+  while (status.state === 'running' && Date.now() < deadline) {
+    await sleep(100);
+    status = await session.exportStatus();
+  }
+  assert.equal(status.state, 'completed', JSON.stringify(status));
+  assert.equal(status.report.frames, smokeFilm.frames);
+  assert.equal(status.report.audio_sample_frames, smokeFilm.frames / smokeFilm.fps * 48000);
 }
 
 async function verifyRuntime(runtime) {
   const { NativeSession } = await importInstalled(sdk + '/client');
-  const directory = join(scratch, 'Relocated Runtime');
-  cpSync(runtime.directory, directory, { recursive: true });
+  const directory = registry ? runtime.directory : join(scratch, 'Relocated Runtime');
+  if (!registry) cpSync(runtime.directory, directory, { recursive: true });
   const host = join(directory, executableName('n4-host'));
 
   const project = join(scratch, 'Smoke Film');
   mkdirSync(project);
-  process.env.PATH = windows ? directory : '/usr/bin:/bin';
+  process.env.PATH = directory;
   for (const name of Object.keys(process.env))
     if (/^(?:DYLD_|LD_)/.test(name)) delete process.env[name];
   // A worker that relies on system media tools must fail this check.
@@ -142,30 +182,40 @@ async function verifyRuntime(runtime) {
     },
     timeout: 30_000,
   });
-  for (const tool of ['ffmpeg', 'ffprobe']) {
+  for (const tool of ['ffmpeg', 'ffprobe', 'ffmpeg-n4-export']) {
     const reported = run(join(directory, executableName(tool)), ['-version']).toString('utf8').split(/\s+/, 3)[2];
     assert.equal(reported, ffmpegVersion, `Bundled ${tool} version differs from the pin`);
   }
   run(host, ['--init', project]);
   const ffmpeg = join(directory, executableName('ffmpeg'));
+  const ffprobe = join(directory, executableName('ffprobe'));
+  assert.doesNotMatch(run(ffmpeg, ['-hide_banner', '-encoders']).toString(), /\blibx264\b/,
+    'The playback FFmpeg must remain separate from the delivery encoder');
+  const { width, height, frames, fps } = smokeFilm;
+  const video = `s=${width}x${height}:r=${fps}:d=1`;
   run(ffmpeg, [
-    '-v', 'error', '-f', 'lavfi', '-i', 'color=c=black:s=160x90:r=24:d=1',
-    '-f', 'lavfi', '-i', 'color=c=white:s=160x90:r=24:d=1',
+    '-v', 'error', '-f', 'lavfi', '-i', `color=c=black:${video}`,
+    '-f', 'lavfi', '-i', `color=c=white:${video}`,
     '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[out]', '-map', '[out]',
     '-c:v', 'qtrle', '-pix_fmt', 'rgb24', join(project, 'colors.mov'),
   ]);
   run(ffmpeg, [
-    '-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000:duration=2',
+    '-v', 'error', '-f', 'lavfi', '-i', `sine=frequency=440:sample_rate=48000:duration=${frames / fps}`,
     '-af', 'volume=0.05', '-c:a', 'pcm_s16le', join(project, 'tone.wav'),
   ]);
   const index = join(project, 'composition.timeline');
-  writeFileSync(index, 'composition fps 24/1 size 160x90\n[0,48) V1 colors.mov\n[0,48) A1 tone.wav\n');
+  writeFileSync(index, `composition fps ${fps}/1 size ${width}x${height}\n[0,${frames}) V1 colors.mov\n[0,${frames}) A1 tone.wav\n`);
 
   const open = () => NativeSession.open(host, project, AbortSignal.timeout(60_000),
     { editor: true, renderPolicy: 'strict' });
   let session;
+  const exported = join(scratch, 'Exported Film.mp4');
   try {
     session = await open();
+    await verifyExport(session, exported);
+    verifyMovie(run, ffprobe, exported);
+    if (registry) return;
+
     assert.equal(session.document.editable, true);
     const dark = await session.mediaPicture('colors.mov', 1, 160);
     const bright = await session.seek(30, 1);
@@ -211,7 +261,29 @@ async function verifyRuntime(runtime) {
   const electronOptions = {
     cwd: scratch, env: { ...process.env, N4_HOST_BIN: host }, stdio: 'inherit', timeout: 90_000,
   };
-  execFileSync(electron, [join(import.meta.dirname, 'verify-electron.cjs'), project], electronOptions);
+  const harness = join(import.meta.dirname, 'verify-electron.cjs');
+  // Distinguish replacement from leaving the existing valid MP4 untouched.
+  const replacement = join(scratch, 'Replacement.mp4');
+  const paddingBox = Buffer.alloc(8);
+  paddingBox.writeUInt32BE(8);
+  paddingBox.write('free', 4);
+  const original = Buffer.concat([readFileSync(exported), paddingBox]);
+  writeFileSync(replacement, original);
+  execFileSync(electron, [harness, project, replacement, 'replace'], electronOptions);
+  const replaced = readFileSync(replacement);
+  assert(!replaced.equals(original), 'Electron left the original destination in place');
+  verifyMovie(run, ffprobe, replacement);
+
+  const cancelProject = join(scratch, 'Cancellation Film');
+  mkdirSync(cancelProject);
+  // Give even a fast machine enough frames to observe partial progress and cancel.
+  writeFileSync(join(cancelProject, 'composition.timeline'),
+    'composition fps 24/1 size 1280x720\n[0,480) V1 red.nothing\n');
+  writeFileSync(join(cancelProject, 'red.nothing'), '<scene background="#FF0000FF"/>');
+  execFileSync(electron, [harness, cancelProject, replacement, 'cancel'], electronOptions);
+  assert(readFileSync(replacement).equals(replaced), 'Electron cancellation changed the original MP4');
+  assert(!readdirSync(scratch).some(name => name.startsWith('.n4-export-')),
+    'Electron left an export staging directory');
   if (windows) {
     const mediaSmoke = join(import.meta.dirname, '../../hosts/electron/test/electron-frame-pipe.cjs');
     execFileSync(electron, [mediaSmoke, '--media'], electronOptions);
@@ -225,9 +297,11 @@ try {
   if (!registry) {
     await verifySdk();
     console.log('Verified SDK declarations and Electron bundles');
-    await verifyRuntime(runtime);
-    console.log('Verified relocated worker, bundled media tools, seek, playback, autosave and worker exit');
   }
+  await verifyRuntime(runtime);
+  console.log(registry
+    ? 'Verified MP4 export from the npm-installed native runtime'
+    : 'Verified relocated worker, bundled media tools, seek, playback, autosave, export and worker exit');
 } finally {
-  rmSync(scratch, { recursive: true, force: true });
+  rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
 }

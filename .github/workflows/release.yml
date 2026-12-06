@@ -7,6 +7,10 @@ on:
         description: N4 npm version for the build-only run
         required: true
         type: string
+      verification_only:
+        description: Verify installed packages on each runner without uploading tarballs
+        type: boolean
+        default: false
   push:
     tags: ['n4-v*']
 
@@ -130,6 +134,7 @@ jobs:
           & $env:CLANG_PATH --version
           node tools/release/release.mjs build --version $env:VERSION --output (Join-Path $env:RUNNER_TEMP 'n4-npm')
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' || !inputs.verification_only
         with:
           name: n4-candidate-${{ matrix.target }}
           path: |
@@ -140,6 +145,7 @@ jobs:
 
   assemble:
     name: Assemble the verified package set
+    if: github.event_name == 'push' || !inputs.verification_only
     needs: candidate
     runs-on: ubuntu-24.04
     permissions:
@@ -237,8 +243,15 @@ jobs:
         with:
           name: n4-npm
           path: ${{ runner.temp }}/n4-npm
+      - name: Install Linux runtime dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan1 mesa-vulkan-drivers libfontconfig1 libfreetype6
       - name: Install the default npm packages and verify the matched release
         shell: bash
         env:
           VERSION: ${{ needs.assemble.outputs.version }}
+          SDL_AUDIODRIVER: dummy
         run: node tools/release/verify.mjs --version "$VERSION" --artifacts "$RUNNER_TEMP/n4-npm" --registry

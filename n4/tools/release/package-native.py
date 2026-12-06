@@ -40,12 +40,23 @@ FFMPEG_PIN = json.loads(FFMPEG_CONFIG.read_text(encoding="utf-8"))
 FFMPEG_VERSION = FFMPEG_PIN["version"]
 FFMPEG_FOLDER = f"ffmpeg-{FFMPEG_VERSION}"
 FFMPEG_SOURCE = f"{FFMPEG_FOLDER}.tar.xz"
+X264_CONFIG = TOOLS / "x264.json"
+X264_PIN = json.loads(X264_CONFIG.read_text(encoding="utf-8"))
+X264_SNAPSHOT = X264_PIN["snapshot"]
+X264_FOLDER = f"x264-{X264_SNAPSHOT}"
+X264_SOURCE = f"x264_{X264_SNAPSHOT}.orig.tar.xz"
+EXPORT_HELPER = "ffmpeg-n4-export"
 SYSTEM_PATHS = ("/usr/lib/", "/System/Library/", "/Library/Apple/")
 SOURCES = {
     FFMPEG_SOURCE: {
         "url": f"https://ffmpeg.org/releases/{FFMPEG_SOURCE}",
         "sha256": FFMPEG_PIN["sha256"],
-        "license": "LGPL-2.1-or-later",
+        "license": "LGPL-2.1-or-later for the playback build; GPL-2.0-or-later for the export build",
+    },
+    X264_SOURCE: {
+        "url": f"https://deb.debian.org/debian/pool/main/x/x264/{X264_SOURCE}",
+        "sha256": X264_PIN["sha256"],
+        "license": "GPL-2.0-or-later",
     },
     "SDL2-2.32.10.tar.gz": {
         "url": "https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-2.32.10.tar.gz",
@@ -152,6 +163,8 @@ def audit_runtime(native, relocator):
         for dep in links:
             if dep.startswith(SYSTEM_PATHS) or (file.suffix == ".dylib" and dep == "@rpath/" + file.name):
                 continue
+            if file.name == EXPORT_HELPER:
+                raise ValueError(f"The MP4 export helper links a non-system library: {dep}")
             target = (file.parent / dep.removeprefix("@loader_path/")).resolve()
             if not dep.startswith("@loader_path/") or not target.is_relative_to(native) or not target.is_file():
                 raise ValueError(f"Dependency is outside the runtime: {file}: {dep}")
@@ -165,7 +178,7 @@ def audit_runtime(native, relocator):
             "linkedLibraries": links,
         })
     names = {Path(item["path"]).name for item in records}
-    if not {"n4-host", "ffmpeg", "ffprobe"} <= names or not all(
+    if not {"n4-host", "ffmpeg", "ffprobe", EXPORT_HELPER} <= names or not all(
         any(name.startswith(stem) for name in names)
         for stem in ("libavcodec", "libSDL2", "libwebpdemux")
     ):
@@ -175,25 +188,29 @@ def audit_runtime(native, relocator):
 
 def stage_runtime(source, package, host, prefix, system):
     native = package / "native"
+    suffix = ".exe" if system == "win32" else ""
+    export_helper = prefix / "export/bin" / f"{EXPORT_HELPER}{suffix}"
     if system == "win32":
-        records = windows_runtime.stage_runtime(native, host, prefix, digest)
+        records = windows_runtime.stage_runtime(native, host, prefix, export_helper, digest)
     elif system == "linux":
-        records = linux_runtime.stage_runtime(native, host, prefix, digest)
+        records = linux_runtime.stage_runtime(native, host, prefix, export_helper, digest)
     else:
         script = source / "hosts/electron/package-macos.py"
         spec = importlib.util.spec_from_file_location("n4_electron_packager", script)
         relocator = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(relocator)
         relocator.copy_runtime(host, native, media_bin=prefix / "ffmpeg/bin")
+        shutil.copy2(export_helper, native / export_helper.name)
+        subprocess.run(["codesign", "--force", "--sign", "-", native / export_helper.name], check=True)
         records = audit_runtime(native, relocator)
     dump(package / "native-closure.json", records)
     return records
 
 
-def copy_media_notices(source, extracted, downloads, package):
+def copy_media_notices(source, extracted, export_sources, downloads, package):
     third = package / "third-party"
     for name, folder, files in (
-        ("ffmpeg", FFMPEG_FOLDER, ("COPYING.LGPLv2.1", "LICENSE.md")),
+        ("ffmpeg", FFMPEG_FOLDER, ("COPYING.LGPLv2.1", "COPYING.GPLv2", "LICENSE.md")),
         ("sdl2", "SDL2-2.32.10", ("LICENSE.txt",)),
         ("webp", "libwebp-1.6.0", ("COPYING", "PATENTS")),
     ):
@@ -202,7 +219,13 @@ def copy_media_notices(source, extracted, downloads, package):
         for file in files:
             shutil.copyfile(extracted / folder / file, destination / file)
     shutil.copyfile(downloads / FFMPEG_SOURCE, third / "ffmpeg" / FFMPEG_SOURCE)
-    shutil.copyfile(TOOLS / "build-native-deps.sh", third / "build-native-deps.sh")
+    x264 = third / "x264"
+    x264.mkdir()
+    for file in ("COPYING", "AUTHORS"):
+        shutil.copyfile(export_sources / X264_FOLDER / file, x264 / file)
+    shutil.copyfile(downloads / X264_SOURCE, x264 / X264_SOURCE)
+    for file in (TOOLS / "build-native-deps.sh", TOOLS / "build-export-helper.sh", X264_CONFIG):
+        shutil.copyfile(file, third / file.name)
     shutil.copyfile(FFMPEG_CONFIG, third / FFMPEG_CONFIG.name)
     dump(third / "native-sources.json", SOURCES)
     shutil.copyfile(source / "LICENSE", package / "LICENSE")
@@ -211,11 +234,18 @@ def copy_media_notices(source, extracted, downloads, package):
 
 N4 is distributed under the Apache License, Version 2.0. See LICENSE.
 
-This package dynamically links FFmpeg {FFMPEG_VERSION} under the GNU Lesser General
-Public License, version 2.1 or later. The exact matching unmodified source is
-included in third-party/ffmpeg. The build recipe and its pin are in
-third-party/build-native-deps.sh and third-party/ffmpeg.json. The recipe
-disables GPL and nonfree components.
+The worker and playback tools use FFmpeg {FFMPEG_VERSION} under the GNU Lesser General
+Public License, version 2.1 or later. The playback build recipe and its pin are
+in third-party/build-native-deps.sh and third-party/ffmpeg.json.
+
+N4 includes an FFmpeg {FFMPEG_VERSION} executable built with x264 {X264_SNAPSHOT}
+for H.264/AAC MP4 export. The executable is native/ffmpeg-n4-export (.exe on
+Windows), distributed under the GNU General Public License, version 2 or later.
+The corresponding source archives, licenses, and notices are in
+third-party/ffmpeg and third-party/x264. See third-party/build-export-helper.sh
+for the build recipe and third-party/native-sources.json for the archive pins.
+Gridaco grants no license to third-party codec patents. Additional licensing
+requirements may apply depending on your use and jurisdiction.
 
 The package includes SDL 2.32.10 under the zlib license and libwebp 1.6.0 under
 its BSD-style license with the upstream patent notice. See third-party/sdl2,
@@ -231,7 +261,7 @@ third-party/rust-skia.
 def pack_runtime(package, work, build, version, out, target, system, arch):
     package_name = f"@nothing-sdk/n4-{target}"
     manifest = {
-        "name": package_name, "version": version, "license": "Apache-2.0",
+        "name": package_name, "version": version, "license": "SEE LICENSE IN THIRD_PARTY_NOTICES.md",
         "description": f"N4 native editor runtime for {target}",
         "os": [system], "cpu": [arch], "exports": {"./package.json": "./package.json"},
         "files": ["native", "native-closure.json", "third-party", "THIRD_PARTY_NOTICES.md", "native-build.json"],
@@ -254,9 +284,14 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
         raise ValueError("Unexpected native tarball identity")
     suffix = ".exe" if system == "win32" else ""
     expected = {
-        f"native/n4-host{suffix}", f"native/ffmpeg{suffix}", f"native/ffprobe{suffix}", "native/n4-runtime.json",
-        "native-build.json", "native-closure.json", "third-party/build-native-deps.sh",
+        f"native/n4-host{suffix}", f"native/ffmpeg{suffix}", f"native/ffprobe{suffix}",
+        f"native/{EXPORT_HELPER}{suffix}", "native/n4-runtime.json",
+        "native-build.json", "native-closure.json", "LICENSE", "THIRD_PARTY_NOTICES.md",
+        "third-party/native-sources.json", "third-party/build-native-deps.sh", "third-party/build-export-helper.sh",
+        "third-party/ffmpeg/COPYING.GPLv2", "third-party/ffmpeg/COPYING.LGPLv2.1", "third-party/ffmpeg/LICENSE.md",
+        "third-party/x264/COPYING", "third-party/x264/AUTHORS",
         f"third-party/{FFMPEG_CONFIG.name}", f"third-party/ffmpeg/{FFMPEG_SOURCE}",
+        f"third-party/{X264_CONFIG.name}", f"third-party/x264/{X264_SOURCE}",
     }
     expected.update(entry["path"] for entry in json.loads((package / "native-closure.json").read_text(encoding="utf-8")))
     packed_files = {entry["path"] for entry in packed["files"]}
@@ -294,7 +329,7 @@ def package_native(source, version, out, build):
             raise ValueError(f"Required build tool is missing: {tool}")
     revision = output("git", "-C", source, "rev-parse", "HEAD")
     build_env = {**os.environ}
-    recipe = ["bash", TOOLS / "build-native-deps.sh"]
+    recipe = ["bash"]
     features = FEATURES
     if system == "win32":
         msys_bash = os.environ.get("N4_MSYS_BASH", "")
@@ -304,7 +339,6 @@ def package_native(source, version, out, build):
             raise ValueError("Use an MSVC x64 developer shell with N4_MSVC_BIN and N4_MSYS_BASH set")
         recipe = [
             msys_bash, "-lc", 'exec bash "$(cygpath -u "$1")" "${@:2}"', "--",
-            TOOLS / "build-native-deps.sh",
         ]
         build_env["MSYS2_PATH_TYPE"] = "inherit"
         platform_requirements = {}
@@ -325,13 +359,21 @@ def package_native(source, version, out, build):
     with tempfile.TemporaryDirectory(dir=build) as temporary:
         work = Path(temporary)
         extracted = work / "sources"
+        export_sources = work / "export-sources"
         prefix = build / "prefix"
         for name, pin in SOURCES.items():
             archive = download(downloads, name, pin["url"], pin["sha256"])
             with tarfile.open(archive) as tar:
-                tar.extractall(extracted, filter="data")
+                tar.extractall(export_sources if name == X264_SOURCE else extracted, filter="data")
+        with tarfile.open(downloads / FFMPEG_SOURCE) as tar:
+            tar.extractall(export_sources, filter="data")
         subprocess.run([
-            *recipe, extracted, work / "native-build", prefix, str(jobs), FFMPEG_CONFIG,
+            *recipe, TOOLS / "build-native-deps.sh",
+            extracted, work / "native-build", prefix, str(jobs), FFMPEG_CONFIG,
+        ], check=True, env=build_env)
+        subprocess.run([
+            *recipe, TOOLS / "build-export-helper.sh",
+            export_sources, work / "export-build", prefix / "export", str(jobs), FFMPEG_CONFIG,
         ], check=True, env=build_env)
         host, metadata = build_worker(source, build, prefix, jobs, rust_target, system, features)
 
@@ -341,7 +383,7 @@ def package_native(source, version, out, build):
         if system == "win32":
             crt = sorted({name for record in records for name in record["visualCppRuntime"]})
             platform_requirements["visualCppRuntime"] = crt
-        copy_media_notices(source, extracted, downloads, package)
+        copy_media_notices(source, extracted, export_sources, downloads, package)
         copy_runtime_notices(
             metadata, package / "third-party/rust-skia", TOOLS / "rust-notice-sources.json",
             downloads, download, rust_target,
@@ -349,7 +391,7 @@ def package_native(source, version, out, build):
         dump(package / "native/n4-runtime.json", {
             "version": version, "target": target, "platform": system, "arch": arch,
             **platform_requirements, "protocol": 6, "ffmpeg": FFMPEG_VERSION,
-            "mpeg4Export": False, "sourceRevision": revision,
+            "mpeg4Export": True, "sourceRevision": revision,
         })
         dump(package / "native-build.json", {
             "nothingCommit": revision, "target": rust_target, **platform_requirements, "buildSDK": build_sdk,

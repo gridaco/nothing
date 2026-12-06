@@ -190,6 +190,8 @@ Import \`resolveRuntime\` from \`@nothing-sdk/n4\`. Pass the returned absolute
 platform or runtime is unavailable.
 
 [N4 source and host contract](${repository}/tree/main/n4)
+
+[Runtime redistribution and corresponding source](${repository}/blob/main/n4/docs/runtime-redistribution.md)
 `);
   writeManifest(directory, selectorName, 'Select the native N4 editor runtime for this machine', 'n4', {
     exports: { '.': { types: './index.d.ts', default: './index.js' }, './package.json': './package.json' },
