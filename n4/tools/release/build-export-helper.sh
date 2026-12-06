@@ -9,7 +9,13 @@ build=$2
 prefix=$3
 jobs=$4
 recipe_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ffmpeg_pin="${5:-$recipe_dir/ffmpeg.json}"
+# The npm package places both pins beside this recipe. The repository keeps
+# the FFmpeg pin one level up for use by its other builds.
+ffmpeg_pin="$recipe_dir/ffmpeg.json"
+if [[ ! -f "$ffmpeg_pin" ]]; then
+  ffmpeg_pin="$recipe_dir/../ffmpeg.json"
+fi
+ffmpeg_pin="${5:-$ffmpeg_pin}"
 x264_pin="$recipe_dir/x264.json"
 host="$(uname -s)-$(uname -m)"
 python=python3
