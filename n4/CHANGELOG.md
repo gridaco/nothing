@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The native npm runtimes bundle an H.264/AAC MP4 export helper for macOS arm64, Linux x64 GNU, and Windows x64.
 - The `@nothing-sdk/n4` preview selects a native Windows x64 editor runtime alongside macOS arm64 and Linux x64 GNU.
 - New `.timeline` files start with `#timeline 0.9`. Existing unversioned timelines open and retain their header when edited.
 - A timeline can declare its display name on the composition line. The opened timeline supplies the project name, and `n4 timeline rename` can update any timeline by path.

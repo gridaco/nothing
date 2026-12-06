@@ -8,11 +8,11 @@ import subprocess
 
 GLIBC_BASELINE = (2, 35)
 # Keep the host C/C++ runtime and distro font services outside the npm payload.
-SYSTEM_LIBRARIES = {
+CORE_LIBRARIES = {
     "ld-linux-x86-64.so.2", "libc.so.6", "libdl.so.2", "libm.so.6",
     "libpthread.so.0", "librt.so.1", "libresolv.so.2", "libgcc_s.so.1",
-    "libstdc++.so.6", "libfontconfig.so.1", "libfreetype.so.6", "libz.so.1",
 }
+SYSTEM_LIBRARIES = CORE_LIBRARIES | {"libstdc++.so.6", "libfontconfig.so.1", "libfreetype.so.6", "libz.so.1"}
 LIBRARY_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9._+-]*\.so(?:\.[0-9]+)*")
 GLIBC_VERSION = re.compile(r"GLIBC_(\d+(?:\.\d+)+)")
 
@@ -49,11 +49,11 @@ def glibc_requirement(file):
     return ".".join(map(str, minimum)) if requirements else None
 
 
-def stage_runtime(native, host, prefix, digest):
+def stage_runtime(native, host, prefix, export_helper, digest):
     library_dir = native / "lib"
     library_dir.mkdir(parents=True)
     paths = []
-    for source in (host, prefix / "ffmpeg/bin/ffmpeg", prefix / "ffmpeg/bin/ffprobe"):
+    for source in (host, prefix / "ffmpeg/bin/ffmpeg", prefix / "ffmpeg/bin/ffprobe", export_helper):
         target = native / source.name
         shutil.copy2(source, target)
         paths.append(target)
@@ -62,7 +62,11 @@ def stage_runtime(native, host, prefix, digest):
     copied = set()
     pending = paths.copy()
     while pending:
-        for name in dependencies(pending.pop()):
+        file = pending.pop()
+        needed = dependencies(file)
+        if file.name == export_helper.name and (non_system := set(needed) - CORE_LIBRARIES):
+            raise ValueError(f"The MP4 export helper links non-system libraries: {sorted(non_system)}")
+        for name in needed:
             if name in copied or name in SYSTEM_LIBRARIES:
                 continue
             target = library_dir / name
@@ -77,8 +81,10 @@ def stage_runtime(native, host, prefix, digest):
     records = []
     for file in sorted(paths):
         library = file.parent == library_dir
-        relative_search = "$ORIGIN" if library else "$ORIGIN/lib"
-        subprocess.run(["patchelf", "--set-rpath", relative_search, file], check=True)
+        relative_search = ""
+        if file.name != export_helper.name:
+            relative_search = "$ORIGIN" if library else "$ORIGIN/lib"
+            subprocess.run(["patchelf", "--set-rpath", relative_search, file], check=True)
         if inspect("patchelf", "--print-rpath", file) != relative_search:
             raise ValueError(f"Unexpected runtime library search path: {file}")
         if library and inspect("patchelf", "--print-soname", file) != file.name:

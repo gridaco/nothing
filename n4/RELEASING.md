@@ -17,6 +17,8 @@ versions under `latest`. The selector pins each native runtime as an exact
 optional dependency.
 The npm version follows the NCF major and minor format version. The patch
 version advances as needed for N4 package releases on the same format line.
+Before making native tarballs public, confirm the distribution terms for their
+bundled codecs. [Runtime redistribution](docs/runtime-redistribution.md)
 
 ### Build a candidate
 
@@ -36,20 +38,30 @@ Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](htt
 
 ```sh
 pnpm install --frozen-lockfile
-version=0.9.3
+version=0.9.4
 release_dir="$(mktemp -d)"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"
 ```
 
 Each build checks the SDK, the installed worker with its packaged media tools,
-and playback in the N4 Electron harness. It writes the host’s native tarball,
+and H.264/AAC export using the bundled helper and ffprobe. The N4 Electron
+harness checks playback, export progress, replacement, and cancellation.
+The build writes the host’s native tarball,
 the shared selector and SDK, and a candidate manifest with their integrity
 hashes. The native package includes the runtime inventory, build inputs,
 licenses, and corresponding third-party notices and source.
 
 On GitHub Actions, use manual dispatch to build and verify the three native
-candidates. The `n4-npm` artifact contains the assembled release. To assemble
-the candidates from the same clean revision, run:
+candidates. Use `verification_only` to run those checks without uploading
+tarballs while redistribution is under review.
+
+```sh
+branch=$(git branch --show-current)
+gh workflow run release.yml --ref "$branch" -f version="$version" -f verification_only=true
+```
+
+A normal manual dispatch uploads the assembled release as the `n4-npm`
+artifact. To assemble the candidates from the same clean revision, run:
 
 ```sh
 node tools/release/release.mjs assemble --version "$version" --output "$release_dir/npm" \
@@ -86,8 +98,9 @@ revision. The [release workflow](../.github/workflows/release.yml) builds and
 verifies the candidate before approval. The approved job publishes the exact
 tarballs in dependency order. A separate job installs the selector and editor
 SDK by package name and checks that the default install resolves the release
-version and matches the verified tarball contents. The publish job allows up
-to 30 minutes per upload for npm to serve the expected integrity and `latest`
+version, matches the verified tarball contents, and exports MP4 with the
+registry-installed worker and tools on all three platforms. The publish job
+allows up to 30 minutes per upload for npm to serve the expected integrity and `latest`
 tag. Publish one increasing version at a time. After a partial upload, rerun the
 failed jobs to reuse the original candidate. The publisher skips an existing
 package when its integrity matches and its `latest` tag points to the release
