@@ -33,8 +33,22 @@ async function verify(win) {
   const exportButton = "document.querySelector('[data-role=export]')";
   await waitFor(run, `${preview}?.dataset.frame === '0' && ${exportButton} && !${exportButton}.disabled`, 'first movie frame');
   if (mode === 'replace') {
-    // Exercise the separate source sampler before asking the main worker to export its accepted movie.
-    await waitFor(run, `!!document.querySelector('[data-source="colors.mov"][data-picture="shown"]')`, 'source movie poster');
+    // Use the Media panel's bridge directly so the sampler runs even when a poster is out of view.
+    const source = await run(`(async () => {
+      const bridge = window.n4Viewer;
+      const catalog = await bridge.editor({ op: 'listMedia' });
+      const movie = catalog.result?.items.find(item => item.source === 'colors.mov' && item.kind === 'movie');
+      if (!movie) throw new Error('Expected colors.mov in the media catalog');
+      const picture = await bridge.mediaPicture(movie.source, 0, 64);
+      if (!picture || picture.renderFailure) {
+        throw new Error(picture?.renderFailure?.message ?? 'Source sampler returned no movie picture');
+      }
+      return { width: picture.width, frame: picture.frame, frames: picture.frames, red: picture.rgba[0] };
+    })()`);
+    assert.equal(source.width, 64);
+    assert.equal(source.frame, 0);
+    assert.equal(source.frames, 48);
+    assert(source.red < 12, JSON.stringify(source));
     await run(`${play}.click()`);
     await waitFor(run, `Number(${preview}.dataset.frame) >= 4`, 'movie playback');
     await waitFor(run, `${play}.dataset.playing !== 'true'`, 'movie to finish');
