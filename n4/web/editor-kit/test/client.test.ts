@@ -153,14 +153,14 @@ async function executableFixture(t: TestContext, script: string, supportsOpening
   return { executable, launches, stagedClosed: stagedClosed.promise };
 }
 
-function fixtureBinding(executable: string) {
+function fixtureBinding(executable: string, ffmpegPath?: string) {
   const handlers = new Map<string, Parameters<WebContents['ipc']['handle']>[1]>();
   const mainFrame = { url: 'file:///fixture.html' };
   const contents = Object.assign(new EventEmitter(), {
     mainFrame, isDestroyed: () => false, send() {},
     ipc: { handle: handlers.set.bind(handlers) },
   }) as unknown as WebContents;
-  const dispose = bindViewer(contents, { executable, project: 'fixture', rendererURL: mainFrame.url, editor: true });
+  const dispose = bindViewer(contents, { executable, project: 'fixture', rendererURL: mainFrame.url, editor: true, ffmpegPath });
   return {
     invoke(op: string, ...args: unknown[]) {
       return handlers.get('n4.viewer.' + op)!({ senderFrame: mainFrame } as IpcMainInvokeEvent, ...args);
@@ -168,6 +168,36 @@ function fixtureBinding(executable: string) {
     dispose: () => dispose({ closingWindow: true }),
   };
 }
+
+test('the Electron binding forwards the host FFmpeg path as one argument', async t => {
+  const ffmpegPath = join(tmpdir(), 'Host Media Tools', 'ffmpeg.exe');
+  for (const supportsOpening of [false, true]) {
+    await t.test(supportsOpening ? 'staged opening' : 'ordinary opening', async t => {
+      const expected = ['--editor', ...(supportsOpening ? ['--opening-picture'] : []),
+        '--export-ffmpeg', ffmpegPath, 'fixture'];
+      await fake(`
+        if (op === 'openingpicture') send({openingId:id,frame,generation,pictureTargetGeneration,empty:true,bytes:0});
+        if (op === 'inspect') {
+          const args = JSON.stringify(process.argv.slice(2));
+          if (args !== JSON.stringify(${JSON.stringify(expected)})) {
+            send({ok:false,error:'Unexpected worker arguments: ' + args});
+          } else send({...doc,editable:true});
+        }
+        if (op === 'close') { send({}); break; }
+      `, async script => {
+        const { executable } = await executableFixture(t, script, supportsOpening);
+        const bridge = fixtureBinding(executable, ffmpegPath);
+        try {
+          const [picture, document] = await Promise.all([
+            bridge.invoke('openingPicture', openingRequest), bridge.invoke('inspect'),
+          ]);
+          assert.equal(picture, null);
+          assert.equal(document.sessionId, 'test');
+        } finally { await bridge.dispose(); }
+      });
+    });
+  }
+});
 
 test('the Electron binding opens an older sidecar once per grant with ordinary inspection', async t => {
   await fake(`

@@ -438,6 +438,13 @@ function exportStatus(value: unknown): NativeExportStatus {
   throw new Error('Invalid N4 export status');
 }
 
+interface SessionOptions {
+  editor?: boolean;
+  renderPolicy?: RenderPolicy;
+  /** Absolute executable path for MP4 export. */
+  ffmpegPath?: string;
+}
+
 export class NativeSession implements ViewerBridge {
   document!: ViewerDocument;
   private readonly child: ChildProcess;
@@ -450,9 +457,12 @@ export class NativeSession implements ViewerBridge {
   private missedChange?: number;
   private strictRenderAvailable = false;
 
-  private constructor(executable: string, project: string, signal?: AbortSignal, editor = false, policy?: RenderPolicy, openingPicture = false) {
-    const mode = openingPicture ? ['--editor', '--opening-picture'] : editor ? ['--editor'] : [];
-    this.child = spawnWorker(executable, [...mode, ...(policy === 'strict' ? ['--strict'] : []), project], signal);
+  private constructor(executable: string, project: string, signal: AbortSignal | undefined,
+    { editor, renderPolicy, ffmpegPath }: SessionOptions, openingPicture = false) {
+    const args = openingPicture ? ['--editor', '--opening-picture'] : editor ? ['--editor'] : [];
+    if (renderPolicy === 'strict') args.push('--strict');
+    if (ffmpegPath !== undefined) args.push('--export-ffmpeg', ffmpegPath);
+    this.child = spawnWorker(executable, [...args, project], signal);
     let diagnostic = '';
     this.child.stderr!.setEncoding('utf8').on('data', data => { diagnostic = (diagnostic + data).slice(-4096); });
     this.child.on('error', error => this.fail(error));
@@ -464,20 +474,21 @@ export class NativeSession implements ViewerBridge {
     void this.receive().catch(error => { this.fail(error); this.child.kill(); });
   }
 
-  static async open(executable: string, project: string, signal?: AbortSignal, options: { editor?: boolean; renderPolicy?: RenderPolicy } = {}): Promise<NativeSession> {
-    return new NativeSession(executable, project, signal, options.editor, options.renderPolicy)
+  static async open(executable: string, project: string, signal?: AbortSignal, options: SessionOptions = {}): Promise<NativeSession> {
+    return new NativeSession(executable, project, signal, options)
       .acceptInspection(Boolean(options.editor), options.renderPolicy);
   }
 
   /** Start one staged editor open. The candidate picture and accepted session settle independently. */
-  static beginOpening(executable: string, project: string, request: OpeningPictureRequest, signal?: AbortSignal, renderPolicy?: RenderPolicy): {
+  static beginOpening(executable: string, project: string, request: OpeningPictureRequest,
+    signal?: AbortSignal, renderPolicy?: RenderPolicy, ffmpegPath?: string): {
     picture: Promise<OpeningPicture | null>;
     ready: Promise<NativeSession>;
     close(): Promise<void>;
   } {
     signal?.throwIfAborted();
     const { frame, generation, pictureTarget, pictureTargetGeneration } = request;
-    const session = new NativeSession(executable, project, undefined, true, renderPolicy, true);
+    const session = new NativeSession(executable, project, undefined, { editor: true, renderPolicy, ffmpegPath }, true);
     if (signal) {
       const abort = () => { void session.close().catch(() => {}); };
       signal.addEventListener('abort', abort, { once: true });

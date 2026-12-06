@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hosts can supply their own FFmpeg executable to export H.264/AAC MP4 with the N4 npm runtime. [Setup guide](docs/mp4-export.md)
 - The `@nothing-sdk/n4` preview selects a native Windows x64 editor runtime alongside macOS arm64 and Linux x64 GNU.
 - New `.timeline` files start with `#timeline 0.9`. Existing unversioned timelines open and retain their header when edited.
 - A timeline can declare its display name on the composition line. The opened timeline supplies the project name, and `n4 timeline rename` can update any timeline by path.

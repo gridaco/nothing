@@ -121,6 +121,7 @@ async function openProject(project: string, {
     project: projectPath,
     editor: true,
     rendererURL: url.href,
+    ffmpegPath: process.env.N4_EXPORT_FFMPEG || undefined,
     chooseExportDestination: name => exportWindow.chooseDestination(name),
   });
   const startup = home && Promise.withResolvers<{ kind: 'ready' | 'cancelled' } | { kind: 'failed'; error: string }>();

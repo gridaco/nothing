@@ -34,15 +34,20 @@ and Linux and Windows CI use SDL’s dummy audio driver.
 
 Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
 
+Install FFmpeg with `libx264` and `aac` for the export checks and set
+`N4_EXPORT_FFMPEG` to its absolute path. [MP4 export setup](docs/mp4-export.md)
+
 ```sh
 pnpm install --frozen-lockfile
-version=0.9.3
+version=0.9.4
 release_dir="$(mktemp -d)"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"
 ```
 
-Each build checks the SDK, the installed worker with its packaged media tools,
-and playback in the N4 Electron harness. It writes the host’s native tarball,
+Each build checks the SDK, the installed worker with its packaged playback
+tools, and MP4 export with the host's FFmpeg and the bundled ffprobe. The N4
+Electron harness checks playback, export progress, replacement and cancellation.
+The build writes the host’s native tarball,
 the shared selector and SDK, and a candidate manifest with their integrity
 hashes. The native package includes the runtime inventory, build inputs,
 licenses, and corresponding third-party notices and source.
@@ -86,7 +91,8 @@ revision. The [release workflow](../.github/workflows/release.yml) builds and
 verifies the candidate before approval. The approved job publishes the exact
 tarballs in dependency order. A separate job installs the selector and editor
 SDK by package name and checks that the default install resolves the release
-version and matches the verified tarball contents. The publish job allows up
+version, matches the verified tarball contents, and exports MP4 with an
+explicitly configured FFmpeg. The publish job allows up
 to 30 minutes per upload for npm to serve the expected integrity and `latest`
 tag. Publish one increasing version at a time. After a partial upload, rerun the
 failed jobs to reuse the original candidate. The publisher skips an existing

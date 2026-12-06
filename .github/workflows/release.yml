@@ -55,6 +55,12 @@ jobs:
             command -v "$tool" || brew install "$tool"
           done
           command -v pkg-config || brew install pkgconf
+      - &prepare-macos-encoder
+        name: Provision host FFmpeg for macOS export tests
+        if: runner.os == 'macOS'
+        run: |
+          command -v ffmpeg >/dev/null || brew install ffmpeg
+          printf 'N4_EXPORT_FFMPEG=%s\n' "$(command -v ffmpeg)" >> "$GITHUB_ENV"
       - name: Prepare Linux native build and playback tools
         if: runner.os == 'Linux'
         run: |
@@ -70,7 +76,25 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             build-essential clang clang-22 libclang-22-dev cmake ninja-build pkg-config nasm patchelf \
             libasound2-dev libpulse-dev libfontconfig1-dev libfreetype6-dev \
-            libvulkan1 mesa-vulkan-drivers libgtk-3-0 libnss3 xvfb xauth
+            libvulkan1 mesa-vulkan-drivers libgtk-3-0 libnss3 xvfb xauth ffmpeg
+          printf 'N4_EXPORT_FFMPEG=%s\n' "$(command -v ffmpeg)" >> "$GITHUB_ENV"
+      - &prepare-windows-encoder
+        name: Provision host FFmpeg for Windows export tests
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = 'ffmpeg-9.1-essentials_build'
+          $archive = Join-Path $env:RUNNER_TEMP "$name.zip"
+          $encoderDir = Join-Path $env:RUNNER_TEMP 'N4 Test Encoder'
+          curl.exe --fail --show-error --silent --location --retry 3 "https://github.com/GyanD/codexffmpeg/releases/download/9.1/$name.zip" --output $archive
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -Algorithm SHA256 $archive).Hash -ne
+              'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd') {
+            throw 'Could not verify the Windows FFmpeg test archive'
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $encoderDir
+          $encoder = Join-Path $encoderDir "$name/bin/ffmpeg.exe"
+          if (-not (Test-Path -LiteralPath $encoder -PathType Leaf)) { throw 'Could not find the test FFmpeg executable' }
+          "N4_EXPORT_FFMPEG=$encoder" >> $env:GITHUB_ENV
       - name: Install pinned JavaScript workspace
         shell: bash
         run: |
@@ -237,8 +261,17 @@ jobs:
         with:
           name: n4-npm
           path: ${{ runner.temp }}/n4-npm
+      - *prepare-macos-encoder
+      - *prepare-windows-encoder
+      - name: Provision host FFmpeg and runtime dependencies for Linux export tests
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get install -y --no-install-recommends ffmpeg libvulkan1 mesa-vulkan-drivers
+          printf 'N4_EXPORT_FFMPEG=%s\n' "$(command -v ffmpeg)" >> "$GITHUB_ENV"
       - name: Install the default npm packages and verify the matched release
         shell: bash
         env:
           VERSION: ${{ needs.assemble.outputs.version }}
+          SDL_AUDIODRIVER: dummy
         run: node tools/release/verify.mjs --version "$VERSION" --artifacts "$RUNNER_TEMP/n4-npm" --registry

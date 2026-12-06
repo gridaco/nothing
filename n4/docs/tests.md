@@ -7,7 +7,10 @@ Contributor CI builds the portable Rust crates and Electron harness and smoke-te
 Contributor CI and the npm release build share the FFmpeg version and source
 checksum. Contributor CI enables `libx264` for fixture generation and MP4
 export tests. The npm release workflow tests the installed runtime with its
-bundled LGPL build. [FFmpeg pin](../tools/ffmpeg.json) · [Release workflow](../../.github/workflows/release.yml)
+bundled LGPL playback tools and exercises MP4 export with a separately
+installed FFmpeg configured by absolute path. The Electron check covers
+progress, replacement and cancellation. The post-publish jobs repeat the
+export with the worker installed from npm. [FFmpeg pin](../tools/ffmpeg.json) · [Release workflow](../../.github/workflows/release.yml) · [MP4 export setup](mp4-export.md)
 
 ## Running the current suites
 

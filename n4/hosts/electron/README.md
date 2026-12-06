@@ -36,6 +36,9 @@ If the version check fails with `ENOEXEC` while switching pnpm versions on macOS
 | Check the mix | The stereo master meter beside the timeline shows left and right sample peaks in dBFS during playback and timeline skimming. It measures before monitor attenuation and holds each peak for one second. |
 | Export | Click **Export**, choose a filename, and follow progress or cancel in the export window. Confirm **Replace** to replace an existing MP4 after the new export succeeds. The sidecar exports the accepted revision to H.264/AAC MP4. |
 
+To use an installed FFmpeg for export, set `N4_EXPORT_FFMPEG` when launching the
+harness. [MP4 export setup](../../docs/mp4-export.md#try-the-n4-electron-harness)
+
 ## Recent project covers
 
 Recent Projects uses the optional N4 cover convention. The welcome window

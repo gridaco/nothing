@@ -16,6 +16,8 @@ export interface BindingOptions {
   rendererURL: string;
   editor?: boolean;
   renderPolicy?: RenderPolicy;
+  /** Absolute executable path for MP4 export. */
+  ffmpegPath?: string;
   chooseExportPath?: ChooseExportPath;
   /** Preferred when the host can confirm replacement of an existing file. */
   chooseExportDestination?: ChooseExportDestination;
@@ -130,14 +132,15 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     const { signal } = childLifetime;
     const launch = shutdown.then(async () => {
       signal.throwIfAborted();
-      if (request && await supportsOpeningPicture(options.executable)) {
+      const { executable, project, editor, renderPolicy, ffmpegPath } = options;
+      if (request && await supportsOpeningPicture(executable)) {
         signal.throwIfAborted();
-        const candidate = NativeSession.beginOpening(options.executable, options.project, request, signal, options.renderPolicy);
+        const candidate = NativeSession.beginOpening(executable, project, request, signal, renderPolicy, ffmpegPath);
         closeOpening = candidate.close;
         return { ready: candidate.ready, picture: candidate.picture };
       }
       signal.throwIfAborted();
-      return { ready: NativeSession.open(options.executable, options.project, signal, { editor: options.editor, renderPolicy: options.renderPolicy }) };
+      return { ready: NativeSession.open(executable, project, signal, { editor, renderPolicy, ffmpegPath }) };
     });
     const pending = launch.then(attempt => attempt.ready);
     opening = pending;
