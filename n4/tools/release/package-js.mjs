@@ -168,7 +168,7 @@ export function resolveRuntime() {
 }
 `);
   writeFileSync(join(directory, 'index.d.ts'), `export interface NativeRuntime {
-  /** Directory containing the worker, media tools, and runtime metadata. */
+  /** Directory containing the worker, N4 CLI, media tools, and runtime metadata. */
   readonly directory: string;
   readonly executable: string;
   readonly version: string;
@@ -188,6 +188,8 @@ Redistributable on a supported x64 edition of Windows 10 or 11.
 Import \`resolveRuntime\` from \`@nothing-sdk/n4\`. Pass the returned absolute
 \`executable\` path to the editor SDK's Main binding. The selector throws if the
 platform or runtime is unavailable.
+
+The same runtime directory contains the \`n4\` CLI (\`n4.exe\` on Windows).
 
 [N4 source and host contract](${repository}/tree/main/n4)
 

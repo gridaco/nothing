@@ -38,15 +38,15 @@ Windows installations use the x64 [Microsoft Visual C++ v14 Redistributable](htt
 
 ```sh
 pnpm install --frozen-lockfile
-version=0.9.4
+version=0.9.5
 release_dir="$(mktemp -d)"
 node tools/release/release.mjs build --version "$version" --output "$release_dir/npm"
 ```
 
-Each build checks the SDK, the installed worker with its packaged media tools,
-and H.264/AAC export using the bundled helper and ffprobe. The N4 Electron
-harness checks the first frame, forward and backward scrubbing, playback,
-export progress, replacement, and cancellation.
+Each build checks the SDK, the installed CLI and worker with their packaged
+media tools, and H.264/AAC export using the bundled helper and ffprobe. The N4
+Electron harness checks the first frame, forward and backward scrubbing,
+playback, export progress, replacement, and cancellation.
 The build writes the host’s native tarball,
 the shared selector and SDK, and a candidate manifest with their integrity
 hashes. The native package includes the runtime inventory, build inputs,

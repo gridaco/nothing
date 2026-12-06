@@ -11,7 +11,7 @@ use std::{
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::Arc,
 };
 use tempfile::NamedTempFile;
@@ -159,7 +159,7 @@ impl PcmSource {
         #[cfg(feature = "host-audio")]
         crate::media::process::check()?;
         let result = crate::media::process::wait(
-            Command::new("ffmpeg")
+            crate::media::process::tool("ffmpeg", "ffmpeg")?
                 .args(["-nostdin", "-v", "error", "-xerror", "-i"])
                 .arg(path)
                 .args([
@@ -489,18 +489,6 @@ pub fn render_delivery<T>(
     unreachable!("the final delivery attempt returns its outcome");
 }
 
-fn delivery_encoder(host: &Path) -> Result<PathBuf> {
-    let runtime = host.parent().context("locate FFmpeg beside N4")?;
-    let bundled = runtime.join(format!("ffmpeg-n4-export{}", std::env::consts::EXE_SUFFIX));
-    // An installed runtime must use its own encoder, even if its helper is missing.
-    // Contributor builds without a helper keep using FFmpeg from PATH.
-    if runtime.join("n4-runtime.json").try_exists()? || bundled.try_exists()? {
-        Ok(bundled)
-    } else {
-        Ok(PathBuf::from("ffmpeg"))
-    }
-}
-
 fn encode_attempt(
     [width, height]: [u32; 2],
     fps: FrameRate,
@@ -509,10 +497,10 @@ fn encode_attempt(
     out: &Path,
     mut render_rgba: impl FnMut(u32) -> Result<Arc<Vec<u8>>>,
 ) -> Result<(NamedTempFile, String)> {
-    let encoder = delivery_encoder(&std::env::current_exe().context("locate N4 executable")?)?;
+    let mut encoder = crate::media::process::tool("ffmpeg-n4-export", "ffmpeg")?;
     let movie = NamedTempFile::new_in(parent_dir(out))?;
     let mut errors = tempfile::tempfile()?;
-    let mut child = Command::new(&encoder)
+    let mut child = encoder
         .args([
             "-nostdin",
             "-y",
@@ -577,7 +565,12 @@ fn encode_attempt(
         .stdout(Stdio::piped())
         .stderr(errors.try_clone()?)
         .spawn()
-        .with_context(|| format!("start FFmpeg delivery encoder {}", encoder.display()))?;
+        .with_context(|| {
+            format!(
+                "start FFmpeg delivery encoder {}",
+                Path::new(encoder.get_program()).display()
+            )
+        })?;
     let result = (|| -> Result<()> {
         let mut pipe = child.stdin.take().context("encoder input closed")?;
         for number in 0..frames {
@@ -608,22 +601,6 @@ fn encode_attempt(
         "invalid RGBA digest"
     );
     Ok((movie, digest.into()))
-}
-
-#[test]
-fn delivery_encoder_resolves_beside_the_host_and_keeps_contributor_lookup() -> Result<()> {
-    let runtime = tempfile::tempdir()?;
-    let runtime_path = runtime.path().canonicalize()?;
-    let host = runtime_path.join("n4-host");
-    let helper = runtime_path.join(format!("ffmpeg-n4-export{}", std::env::consts::EXE_SUFFIX));
-    assert_eq!(delivery_encoder(&host)?, Path::new("ffmpeg"));
-    std::fs::write(&helper, [])?;
-    assert!(helper.is_absolute());
-    assert_eq!(delivery_encoder(&host)?, helper);
-    std::fs::remove_file(&helper)?;
-    std::fs::write(runtime_path.join("n4-runtime.json"), b"{}")?;
-    assert_eq!(delivery_encoder(&host)?, helper);
-    Ok(())
 }
 
 #[test]

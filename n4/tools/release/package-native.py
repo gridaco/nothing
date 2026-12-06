@@ -30,6 +30,7 @@ GLIBC_FLOOR = ".".join(map(str, linux_runtime.GLIBC_BASELINE))
 LINUX_LLVM = "22"
 FEATURES = ("host-audio", "native-decode", "skia-gpu")
 WINDOWS_FEATURES = ("host-audio", "native-decode", "wgpu/dx12")
+EXECUTABLES = ("n4-host", "n4")
 TARGETS = {
     ("Darwin", "arm64"): ("darwin-arm64", "darwin", "arm64", "aarch64-apple-darwin"),
     ("Linux", "x86_64"): ("linux-x64-gnu", "linux", "x64", "x86_64-unknown-linux-gnu"),
@@ -79,7 +80,7 @@ def dump(path, payload):
     path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def build_worker(source, build, prefix, jobs, rust_target, system, features):
+def build_executables(source, build, prefix, jobs, rust_target, system, features):
     target_dir = Path(os.environ.get("CARGO_TARGET_DIR", build / "cargo-target")).resolve()
     sdl_lib = prefix / "sdl2/lib"
     webp_lib = prefix / "webp/lib"
@@ -131,7 +132,7 @@ def build_worker(source, build, prefix, jobs, rust_target, system, features):
     subprocess.run([
         "cargo", "build", "--locked", "-p", "n4-engine", "--no-default-features",
         "--features", ",".join(features), "--release", "--target", rust_target,
-        "--jobs", str(jobs), "--bin", "n4-host",
+        "--jobs", str(jobs), "--bin", "n4-host", "--bin", "n4",
     ], check=True, cwd=source, env=env)
     metadata = json.loads(output(
         "cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform",
@@ -139,8 +140,9 @@ def build_worker(source, build, prefix, jobs, rust_target, system, features):
         "--features", ",".join(feature if "/" in feature else f"n4-engine/{feature}" for feature in features),
         cwd=source, env=env,
     ))
-    executable = "n4-host.exe" if system == "win32" else "n4-host"
-    return target_dir / rust_target / "release" / executable, metadata
+    suffix = ".exe" if system == "win32" else ""
+    release = target_dir / rust_target / "release"
+    return tuple(release / f"{name}{suffix}" for name in EXECUTABLES), metadata
 
 
 def audit_runtime(native, relocator):
@@ -178,7 +180,7 @@ def audit_runtime(native, relocator):
             "linkedLibraries": links,
         })
     names = {Path(item["path"]).name for item in records}
-    if not {"n4-host", "ffmpeg", "ffprobe", EXPORT_HELPER} <= names or not all(
+    if not {*EXECUTABLES, "ffmpeg", "ffprobe", EXPORT_HELPER} <= names or not all(
         any(name.startswith(stem) for name in names)
         for stem in ("libavcodec", "libSDL2", "libwebpdemux")
     ):
@@ -186,20 +188,21 @@ def audit_runtime(native, relocator):
     return records
 
 
-def stage_runtime(source, package, host, prefix, system):
+def stage_runtime(source, package, executables, prefix, system):
     native = package / "native"
     suffix = ".exe" if system == "win32" else ""
     export_helper = prefix / "export/bin" / f"{EXPORT_HELPER}{suffix}"
     if system == "win32":
-        records = windows_runtime.stage_runtime(native, host, prefix, export_helper, digest)
+        records = windows_runtime.stage_runtime(native, executables, prefix, export_helper, digest)
     elif system == "linux":
-        records = linux_runtime.stage_runtime(native, host, prefix, export_helper, digest)
+        records = linux_runtime.stage_runtime(native, executables, prefix, export_helper, digest)
     else:
         script = source / "hosts/electron/package-macos.py"
         spec = importlib.util.spec_from_file_location("n4_electron_packager", script)
         relocator = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(relocator)
-        relocator.copy_runtime(host, native, media_bin=prefix / "ffmpeg/bin")
+        host, cli = executables
+        relocator.copy_runtime(host, native, media_bin=prefix / "ffmpeg/bin", cli=cli)
         shutil.copy2(export_helper, native / export_helper.name)
         subprocess.run(["codesign", "--force", "--sign", "-", native / export_helper.name], check=True)
         records = audit_runtime(native, relocator)
@@ -234,7 +237,7 @@ def copy_media_notices(source, extracted, export_sources, downloads, package):
 
 N4 is distributed under the Apache License, Version 2.0. See LICENSE.
 
-The worker and playback tools use FFmpeg {FFMPEG_VERSION} under the GNU Lesser General
+The worker, CLI, and playback tools use FFmpeg {FFMPEG_VERSION} under the GNU Lesser General
 Public License, version 2.1 or later. The playback build recipe and its pin are
 in third-party/build-native-deps.sh and third-party/ffmpeg.json.
 
@@ -284,7 +287,8 @@ def pack_runtime(package, work, build, version, out, target, system, arch):
         raise ValueError("Unexpected native tarball identity")
     suffix = ".exe" if system == "win32" else ""
     expected = {
-        f"native/n4-host{suffix}", f"native/ffmpeg{suffix}", f"native/ffprobe{suffix}",
+        *(f"native/{name}{suffix}" for name in EXECUTABLES),
+        f"native/ffmpeg{suffix}", f"native/ffprobe{suffix}",
         f"native/{EXPORT_HELPER}{suffix}", "native/n4-runtime.json",
         "native-build.json", "native-closure.json", "LICENSE", "THIRD_PARTY_NOTICES.md",
         "third-party/native-sources.json", "third-party/build-native-deps.sh", "third-party/build-export-helper.sh",
@@ -375,11 +379,11 @@ def package_native(source, version, out, build):
             *recipe, TOOLS / "build-export-helper.sh",
             export_sources, work / "export-build", prefix / "export", str(jobs), FFMPEG_CONFIG,
         ], check=True, env=build_env)
-        host, metadata = build_worker(source, build, prefix, jobs, rust_target, system, features)
+        executables, metadata = build_executables(source, build, prefix, jobs, rust_target, system, features)
 
         package = work / "package"
         package.mkdir()
-        records = stage_runtime(source, package, host, prefix, system)
+        records = stage_runtime(source, package, executables, prefix, system)
         if system == "win32":
             crt = sorted({name for record in records for name in record["visualCppRuntime"]})
             platform_requirements["visualCppRuntime"] = crt

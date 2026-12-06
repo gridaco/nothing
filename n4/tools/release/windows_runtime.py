@@ -38,7 +38,7 @@ def inspect(file):
     return names
 
 
-def stage_runtime(native, host, prefix, export_helper, digest):
+def stage_runtime(native, executables, prefix, export_helper, digest):
     native.mkdir()
     available = {}
     for name in ("ffmpeg", "sdl2", "webp"):
@@ -49,7 +49,7 @@ def stage_runtime(native, host, prefix, export_helper, digest):
             available[file.name.lower()] = file
 
     pending = []
-    for source in (host, prefix / "ffmpeg/bin/ffmpeg.exe", prefix / "ffmpeg/bin/ffprobe.exe", export_helper):
+    for source in (*executables, prefix / "ffmpeg/bin/ffmpeg.exe", prefix / "ffmpeg/bin/ffprobe.exe", export_helper):
         target = native / source.name
         shutil.copy2(source, target)
         pending.append(target)

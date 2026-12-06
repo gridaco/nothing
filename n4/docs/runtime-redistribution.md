@@ -11,8 +11,8 @@ jurisdiction. [FFmpeg licensing](https://ffmpeg.org/legal.html)
 
 The existing playback runtime already ships LGPL FFmpeg libraries and tools
 with H.264 and AAC decoding. MP4 export adds the separate
-`native/ffmpeg-n4-export` executable (`.exe` on Windows). The worker supplies it
-with raw video and PCM audio. The helper links libx264 statically and is
+`native/ffmpeg-n4-export` executable (`.exe` on Windows). The worker and CLI
+supply it with raw video and PCM audio. The helper links libx264 statically and is
 distributed under GPL version 2 or later. Remotion publishes a similar
 FFmpeg packaging model with public build sources and a separate codec patent
 notice. [x264 licensing](https://www.videolan.org/developers/x264.html) · [GNU GPL aggregation FAQ](https://www.gnu.org/licenses/gpl-faq.html#MereAggregation) · [Remotion FFmpeg licensing](https://www.remotion.dev/docs/miscellaneous/ffmpeg-license) · [Remotion codec patent FAQ](https://www.remotion.dev/docs/license/faq#does-a-remotion-license-cover-codec-patent-fees)
@@ -20,8 +20,8 @@ notice. [x264 licensing](https://www.videolan.org/developers/x264.html) · [GNU 
 ## Source and notices for installers
 
 Start with the exact version of the native npm tarball used by your installer.
-Copy `native/` together so the worker, helper, and runtime metadata keep their
-relative paths.
+Copy `native/` together so the worker, CLI, media tools, and runtime metadata
+keep their relative paths.
 Keep `THIRD_PARTY_NOTICES.md`, the root `LICENSE`, and the applicable license
 texts and notices in `third-party/`. For the encoder, the corresponding
 materials include both source archives in `third-party/ffmpeg/` and
@@ -76,9 +76,8 @@ packaging step applies an ad hoc signature to the staged executable.
 
 Evaluate the distribution that actually supplies the codec. The npm selector
 and editor SDK are JavaScript packages. The selector installs the matching
-native package, which supplies the `n4-host` worker and helper. The `n4` CLI is
-a separate build. A CLI package that includes the helper supplies an encoder
-to its users, as does a desktop installer that bundles the native runtime.
+native package, which supplies the `n4-host` worker, `n4` CLI, and export helper.
+A desktop installer that bundles the native runtime also supplies the encoder.
 The public fee summaries describe the pool programs. Product classification,
 covered acts and territories, and any rights available for onward distribution
 depend on applicable terms and the distribution in question.
