@@ -1,5 +1,5 @@
 //! Interactive frame transport. Seeking, pausing and resuming share one engine and media cache.
-use crate::export::{ExportReport, write_mp4_with_progress};
+use crate::export::{ExportFfmpeg, ExportReport, write_mp4_with_progress};
 use crate::render_policy::RenderPolicy;
 use crate::{
     Engine, Frame, Project, RevisionChange,
@@ -274,6 +274,7 @@ struct ExportWork {
     policy: RenderPolicy,
     path: PathBuf,
     audio: Option<PathBuf>,
+    ffmpeg: ExportFfmpeg,
     progress: Arc<ExportProgress>,
     result: mpsc::SyncSender<Result<ExportReport>>,
 }
@@ -286,10 +287,13 @@ impl ExportWork {
     }
 
     fn render(&self, engine: &mut Engine) -> Result<ExportReport> {
-        ensure!(
-            !self.progress.cancelled.load(Ordering::Relaxed),
-            "export cancelled"
-        );
+        self.checkpoint(0)?;
+        let ffmpeg = self
+            .ffmpeg
+            .executable(|| self.checkpoint(0))
+            .map_err(|error| {
+                crate::render_policy::into_failure(error, "export_ffmpeg_unavailable", "delivery")
+            })?;
         let mut engine = engine.fork_with_policy(self.policy)?;
         let cancel = engine.final_cancel();
         *self.progress.interrupt.lock().unwrap() = Some(Arc::new(move |stop| {
@@ -297,14 +301,22 @@ impl ExportWork {
                 cancel.cancel()
             }
         }));
-        write_mp4_with_progress(&mut engine, &self.path, self.audio.as_deref(), |n| {
-            self.progress.rendered.store(n, Ordering::Relaxed);
-            ensure!(
-                !self.progress.cancelled.load(Ordering::Relaxed),
-                "export cancelled"
-            );
-            Ok(())
-        })
+        write_mp4_with_progress(
+            &mut engine,
+            &self.path,
+            self.audio.as_deref(),
+            ffmpeg,
+            |n| self.checkpoint(n),
+        )
+    }
+
+    fn checkpoint(&self, rendered: u32) -> Result<()> {
+        self.progress.rendered.store(rendered, Ordering::Relaxed);
+        ensure!(
+            !self.progress.cancelled.load(Ordering::Relaxed),
+            "export cancelled"
+        );
+        Ok(())
     }
 }
 
@@ -562,6 +574,16 @@ impl Transport {
         audio: Option<PathBuf>,
         policy: RenderPolicy,
     ) -> Result<ExportJob> {
+        self.export_mp4_with_ffmpeg(path, audio, policy, ExportFfmpeg::FromPath)
+    }
+
+    pub(crate) fn export_mp4_with_ffmpeg(
+        &self,
+        path: PathBuf,
+        audio: Option<PathBuf>,
+        policy: RenderPolicy,
+        ffmpeg: ExportFfmpeg,
+    ) -> Result<ExportJob> {
         ensure!(
             self.thread
                 .as_ref()
@@ -594,6 +616,7 @@ impl Transport {
             policy,
             path,
             audio,
+            ffmpeg,
             progress: Arc::clone(&progress),
             result,
         });

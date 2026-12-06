@@ -195,6 +195,16 @@ An `editor` interaction can return `result.feedback` with the resulting state an
 
 `export` starts from the accepted document and validates the requested revision when supplied. `exportstatus` and `cancelexport` address the session's export job independently of the document revision, including when a marker commit advances it. Native export regression (`b95c2ded:n4/web/editor-kit/test/native-watch.mjs`)
 
+Launch the project with `--export-ffmpeg <absolute-executable-path>` after the
+other project options and before the project path to select the encoder for
+MP4 delivery. The executable must provide the `libx264` and `aac` encoders.
+An installed runtime requires this option for MP4 export. A contributor build
+without the option looks up `ffmpeg` on `PATH`. The option is scoped to the
+process. Playback continues to use the runtime's media tools. An absent or
+unusable export executable leaves project open available and yields a failed
+export status with the `export_ffmpeg_unavailable` diagnostic.
+[Host setup](../docs/mp4-export.md)
+
 ### Artwork previews
 
 In protocol 6, `updateTransform` and viewport transform moves acknowledge the tentative state on the starting revision. A changed `finishTransform` or viewport release returns the normal accepted transition. Hosts can request `editorpreview` with `revision`, `frame`, `gesture`, and `after`, the last tentative sequence already shown (zero to start). Keep one pull outstanding. The sidecar responds with a newer completed picture and its `sessionId`, `revision`, `frame`, `gesture`, and `sequence`. Consume the RGBA bytes even if the visible gesture has since ended. A superseded or inactive pull returns `empty: true` without picture bytes.

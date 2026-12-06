@@ -13,6 +13,8 @@ use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Arc,
+    thread,
+    time::{Duration, Instant},
 };
 use tempfile::NamedTempFile;
 
@@ -310,8 +312,97 @@ pub struct ExportReport {
     pub diagnostics: Vec<ExportDiagnostic>,
 }
 
+/// The executable used to encode MP4 delivery for a host export job.
+#[derive(Clone, Default)]
+pub enum ExportFfmpeg {
+    #[default]
+    FromPath,
+    Executable(PathBuf),
+    Unconfigured,
+}
+
+impl ExportFfmpeg {
+    pub(crate) fn executable(&self, mut checkpoint: impl FnMut() -> Result<()>) -> Result<&Path> {
+        let path = match self {
+            Self::FromPath => return Ok(Path::new("ffmpeg")),
+            Self::Executable(path) => path,
+            Self::Unconfigured => anyhow::bail!(
+                "MP4 export requires an FFmpeg executable with libx264 and aac encoders. Set its absolute path with --export-ffmpeg."
+            ),
+        };
+        ensure!(
+            path.is_absolute(),
+            "MP4 export requires an absolute path to FFmpeg: {}",
+            path.display()
+        );
+        #[cfg(windows)]
+        ensure!(
+            path.extension()
+                .is_some_and(|extension| extension.eq_ignore_ascii_case("exe")),
+            "MP4 export requires an FFmpeg .exe: {}",
+            path.display()
+        );
+        ensure!(
+            path.is_file(),
+            "FFmpeg executable not found: {}",
+            path.display()
+        );
+
+        // Capture to a file so the encoder listing cannot block a pipe while
+        // we check cancellation and the probe deadline.
+        let mut listing = tempfile::tempfile()?;
+        let mut probe = Command::new(path)
+            .args(["-hide_banner", "-encoders"])
+            .stdin(Stdio::null())
+            .stdout(listing.try_clone()?)
+            .stderr(Stdio::null())
+            .spawn()
+            .with_context(|| format!("start FFmpeg at {} to check encoders", path.display()))?;
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let status = (|| -> Result<_> {
+            loop {
+                if let Some(status) = probe.try_wait()? {
+                    return Ok(status);
+                }
+                checkpoint()?;
+                ensure!(
+                    Instant::now() < deadline,
+                    "timed out checking encoders in FFmpeg at {}",
+                    path.display()
+                );
+                thread::sleep(Duration::from_millis(10));
+            }
+        })();
+        if status.is_err() {
+            let _ = probe.kill();
+            let _ = probe.wait();
+        }
+        let status = status?;
+        listing.rewind()?;
+        let mut encoders = String::new();
+        listing.read_to_string(&mut encoders)?;
+        ensure!(
+            status.success() && supports_mp4_encoders(&encoders),
+            "FFmpeg at {} must provide the libx264 and aac encoders for MP4 export",
+            path.display()
+        );
+        Ok(path)
+    }
+}
+
+fn supports_mp4_encoders(listing: &str) -> bool {
+    let has_encoder = |kind: char, encoder: &str| {
+        listing.lines().any(|line| {
+            let mut fields = line.split_whitespace();
+            fields.next().is_some_and(|flags| flags.starts_with(kind))
+                && fields.next() == Some(encoder)
+        })
+    };
+    has_encoder('V', "libx264") && has_encoder('A', "aac")
+}
+
 pub fn write_mp4(engine: &mut Engine, out: &Path) -> Result<ExportReport> {
-    write_mp4_with_progress(engine, out, None, |_| Ok(()))
+    write_mp4_with_progress(engine, out, None, Path::new("ffmpeg"), |_| Ok(()))
 }
 
 /// Use the accepted mix when the caller already prepared this revision's audio.
@@ -320,9 +411,10 @@ pub(crate) fn write_mp4_with_progress(
     engine: &mut Engine,
     out: &Path,
     prepared_audio: Option<&Path>,
+    ffmpeg: &Path,
     mut checkpoint: impl FnMut(u32) -> Result<()>,
 ) -> Result<ExportReport> {
-    write_movie(engine, out, prepared_audio, &mut checkpoint)
+    write_movie(engine, out, prepared_audio, ffmpeg, &mut checkpoint)
         .map_err(|error| crate::render_policy::into_failure(error, "delivery_failed", "delivery"))
 }
 
@@ -330,6 +422,7 @@ fn write_movie(
     engine: &mut Engine,
     out: &Path,
     prepared_audio: Option<&Path>,
+    ffmpeg: &Path,
     mut checkpoint: impl FnMut(u32) -> Result<()>,
 ) -> Result<ExportReport> {
     let [width, height] = engine.project.size;
@@ -361,9 +454,15 @@ fn write_movie(
             engine.render_final(number).map(|(frame, _)| frame)
         },
         |render| {
-            encode_attempt([width, height], fps, frames, &audio, out, |number| {
-                Ok(render(number)?.rgba)
-            })
+            encode_attempt(
+                ffmpeg,
+                [width, height],
+                fps,
+                frames,
+                &audio,
+                out,
+                |number| Ok(render(number)?.rgba),
+            )
         },
     )?;
     checkpoint(frames)?;
@@ -490,6 +589,7 @@ pub fn render_delivery<T>(
 }
 
 fn encode_attempt(
+    ffmpeg: &Path,
     [width, height]: [u32; 2],
     fps: FrameRate,
     frames: u32,
@@ -499,7 +599,7 @@ fn encode_attempt(
 ) -> Result<(NamedTempFile, String)> {
     let movie = NamedTempFile::new_in(parent_dir(out))?;
     let mut errors = tempfile::tempfile()?;
-    let mut child = Command::new("ffmpeg")
+    let mut child = Command::new(ffmpeg)
         .args([
             "-nostdin",
             "-y",
@@ -564,7 +664,7 @@ fn encode_attempt(
         .stdout(Stdio::piped())
         .stderr(errors.try_clone()?)
         .spawn()
-        .context("start FFmpeg delivery encoder")?;
+        .with_context(|| format!("start FFmpeg delivery encoder at {}", ffmpeg.display()))?;
     let result = (|| -> Result<()> {
         let mut pipe = child.stdin.take().context("encoder input closed")?;
         for number in 0..frames {
@@ -598,6 +698,64 @@ fn encode_attempt(
 }
 
 #[test]
+fn configured_export_requires_an_absolute_executable_path() -> Result<()> {
+    let missing_config = ExportFfmpeg::Unconfigured;
+    let error = missing_config.executable(|| Ok(())).unwrap_err();
+    assert!(error.to_string().contains("--export-ffmpeg"));
+
+    let relative = ExportFfmpeg::Executable(PathBuf::from("ffmpeg"));
+    let error = relative.executable(|| Ok(())).unwrap_err();
+    assert!(error.to_string().contains("absolute path"));
+
+    let work = tempfile::tempdir()?;
+    let missing_file = ExportFfmpeg::Executable(work.path().join("missing ffmpeg.exe"));
+    let error = missing_file.executable(|| Ok(())).unwrap_err();
+    assert!(error.to_string().contains("executable not found"));
+
+    assert_eq!(
+        ExportFfmpeg::FromPath.executable(|| Ok(()))?,
+        Path::new("ffmpeg")
+    );
+    Ok(())
+}
+
+#[test]
+fn mp4_requires_the_exact_video_and_audio_encoders() {
+    assert!(supports_mp4_encoders(
+        " V....D libx264 H.264\n A....D aac AAC"
+    ));
+    assert!(!supports_mp4_encoders(
+        " V....D libx264rgb H.264\n A....D aac AAC"
+    ));
+    assert!(!supports_mp4_encoders(
+        " V....D libx264 H.264\n A..... aac_at AAC"
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn configured_export_probes_the_exact_path_and_cancels_a_stalled_probe() -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let directory = tempfile::tempdir()?;
+    let executable = directory.path().join("configured ffmpeg");
+    std::fs::write(
+        &executable,
+        "#!/bin/sh\n[ \"$1 $2\" = '-hide_banner -encoders' ] || exit 1\nprintf '%s\\n' ' V....D libx264 H.264' ' A....D aac AAC'\n",
+    )?;
+    std::fs::set_permissions(&executable, std::fs::Permissions::from_mode(0o700))?;
+    let selected = ExportFfmpeg::Executable(executable.clone());
+    assert_eq!(selected.executable(|| Ok(()))?, executable);
+
+    std::fs::write(&executable, "#!/bin/sh\nwhile :; do :; done\n")?;
+    let error = selected
+        .executable(|| anyhow::bail!("cancel export while checking encoders"))
+        .unwrap_err();
+    assert_eq!(error.to_string(), "cancel export while checking encoders");
+    Ok(())
+}
+
+#[test]
 fn delivery_digest_matches_the_raw_rgba_input() -> Result<()> {
     let work = tempfile::tempdir()?;
     let audio = work.path().join("silent.f32le");
@@ -607,6 +765,7 @@ fn delivery_digest_matches_the_raw_rgba_input() -> Result<()> {
     std::fs::write(&audio, vec![0; samples * BYTES_PER_SAMPLE_FRAME])?;
     let colors = [[255, 0, 0, 255], [0, 0, 255, 255]];
     let (_, digest) = encode_attempt(
+        Path::new("ffmpeg"),
         [16, 16],
         fps,
         frames,
@@ -654,11 +813,12 @@ mod tests {
         let path = work.path().join("movie.mp4");
         let mut requested = Vec::new();
         RENDER_TEST_ARTWORK_FAILURE.set(Some(1));
-        let report = write_mp4_with_progress(&mut engine, &path, None, |number| {
-            assert!(!path.exists());
-            requested.push(number);
-            Ok(())
-        })?;
+        let report =
+            write_mp4_with_progress(&mut engine, &path, None, Path::new("ffmpeg"), |number| {
+                assert!(!path.exists());
+                requested.push(number);
+                Ok(())
+            })?;
         assert_eq!(requested, [0, 0, 1, 0, 1, 2]);
         assert_eq!(report.painter, Some(RenderPainter::Cpu));
         assert_eq!(report.diagnostics.len(), 1);
@@ -694,10 +854,16 @@ mod tests {
         assert_eq!(std::fs::read(&path)?, published);
 
         let cancelled = work.path().join("cancelled.mp4");
-        let error = write_mp4_with_progress(&mut engine, &cancelled, None, |number| {
-            ensure!(number == 0, "cancel after the first staged frame");
-            Ok(())
-        })
+        let error = write_mp4_with_progress(
+            &mut engine,
+            &cancelled,
+            None,
+            Path::new("ffmpeg"),
+            |number| {
+                ensure!(number == 0, "cancel after the first staged frame");
+                Ok(())
+            },
+        )
         .expect_err("the checkpoint cancels delivery");
         assert!(format!("{error:#}").contains("cancel after the first staged frame"));
         assert!(!cancelled.exists());

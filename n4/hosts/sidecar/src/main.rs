@@ -9,7 +9,7 @@ use n4_engine::{
         EditorCommand, EditorError, EditorOpening, EditorSession, EditorTransition,
         OpeningCancellation, Saving,
     },
-    export::failure_diagnostics,
+    export::{ExportFfmpeg, failure_diagnostics},
     host::{ThumbnailTicket, Viewer},
     init_project,
     project_watch::ProjectWatch,
@@ -289,6 +289,7 @@ struct Service {
     export: Option<ExportJob>,
     export_outcome: Value,
     export_policy: Option<RenderPolicy>,
+    export_ffmpeg: ExportFfmpeg,
     render_policy: RenderPolicy,
     session: Session,
     reopen_after_export: bool,
@@ -1117,11 +1118,11 @@ impl Service {
                 let policy = render_policy
                     .map(RenderPolicy::from)
                     .unwrap_or(self.render_policy);
-                self.export = Some(
-                    self.session
-                        .viewer_mut()
-                        .export_mp4_with_policy(path, policy)?,
-                );
+                self.export = Some(self.session.viewer_mut().export_mp4_with_ffmpeg(
+                    path,
+                    policy,
+                    self.export_ffmpeg.clone(),
+                )?);
                 self.export_policy = Some(policy);
                 self.export_status(id)?;
             }
@@ -1500,7 +1501,7 @@ fn request_id(line: &str) -> u64 {
 
 fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
-    let usage = "usage: n4-host [--editor [--manual-save] [--opening-picture]] [--strict] <project> | n4-host --capabilities | n4-host --init <directory> | n4-host --timeline-names <paths...> | n4-host --home-preview [--strict]";
+    let usage = "usage: n4-host [--editor [--manual-save] [--opening-picture]] [--strict] [--export-ffmpeg <absolute-path>] <project> | n4-host --capabilities | n4-host --init <directory> | n4-host --timeline-names <paths...> | n4-host --home-preview [--strict]";
     let first = args.next().context(usage)?;
     if first == "--capabilities" {
         ensure!(args.next().is_none(), "{usage}");
@@ -1553,6 +1554,18 @@ fn main() -> Result<()> {
     } else {
         RenderPolicy::BestEffort
     };
+    let export_ffmpeg = if project == "--export-ffmpeg" {
+        let path = args.next().context(usage)?;
+        project = args.next().context(usage)?;
+        ExportFfmpeg::Executable(path.into())
+    } else if std::env::current_exe()?
+        .with_file_name("n4-runtime.json")
+        .is_file()
+    {
+        ExportFfmpeg::Unconfigured
+    } else {
+        ExportFfmpeg::FromPath
+    };
     ensure!(args.next().is_none(), "{usage}");
     let (pixels, requests) = channels(binary)?;
     let (session, inspect) = if opening_picture {
@@ -1585,6 +1598,7 @@ fn main() -> Result<()> {
         export: None,
         export_outcome: json!({"state":"idle"}),
         export_policy: None,
+        export_ffmpeg,
         render_policy: policy,
         session,
         reopen_after_export: false,

@@ -7,6 +7,7 @@ pub use sound::{PreparedSound, Sound};
 
 use crate::{
     AuthoringDocument, Engine, Frame, RevisionChange,
+    export::ExportFfmpeg,
     graphics::{PreparedRasterAssets, PreparedTextLayouts},
     inspect::Inspection,
     preview::{ClipThumbnails, Filmstrip, Thumbnail},
@@ -660,8 +661,18 @@ impl Viewer {
         path: PathBuf,
         policy: crate::render_policy::RenderPolicy,
     ) -> Result<ExportJob> {
+        self.export_mp4_with_ffmpeg(path, policy, ExportFfmpeg::FromPath)
+    }
+
+    /// Schedule an MP4 export with the host's delivery executable selection.
+    pub fn export_mp4_with_ffmpeg(
+        &mut self,
+        path: PathBuf,
+        policy: RenderPolicy,
+        ffmpeg: ExportFfmpeg,
+    ) -> Result<ExportJob> {
         self.controller
-            .export_mp4(path, self.prepared.mix_path(), policy)
+            .export_mp4(path, self.prepared.mix_path(), policy, ffmpeg)
     }
 
     pub fn request_thumbnail(
