@@ -543,6 +543,8 @@ export function mountTimeline(
   return {
     /** Reread the timeline's CSS palette on the next animation frame. */
     refreshPalette,
+    /** Present the current editable marker matching this owner file and ID. */
+    openMarkerDetails: markers.openMarkerDetails,
     setMedia,
     /** Show where something dragged over the timeline would land. An empty list clears it. */
     setGhosts(next: TimelineGhost[]) {

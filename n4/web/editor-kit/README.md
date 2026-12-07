@@ -216,6 +216,23 @@ editable marker to move it, or drag its range end to resize it. Option/Alt-drag
 a point to extend it into a range. Double-click opens the marker's label and
 timing editor. For a projected marker, double-click opens its owning timeline.
 
+A host can build its own finder or command palette from the active
+`onEditorState` marker list. Call `editor.openMarkerDetails({ file, id })` for
+a direct marker in that scope. The owner file and ID come from the marker.
+The action returns `true` when it hands the marker to the presenter and
+`false` when the marker is unavailable, projected, or read-only. Opening
+leaves the playhead and selection in place. Saving uses the shared edit
+queue, selects the edited marker, and rejects a draft if the marker changed
+since it opened.
+
+The action works with a mounted preview, including when the timeline is
+absent. The kit supplies a default dialog. Pass `mountMarkerDetails` when
+mounting a preview or timeline to present the fields in your own UI. The
+presenter receives a surface lifetime signal and a `save` action. A timeline
+presenter takes precedence while that timeline is mounted. Views returned by
+`mountPreview()`, `mountViewer()`, and the standalone `timeline-view` entry
+also expose `openMarkerDetails`.
+
 ### Placement editing
 
 The default is `magneticEditing`. Pass `trackEditing` or an `EditingModel` to

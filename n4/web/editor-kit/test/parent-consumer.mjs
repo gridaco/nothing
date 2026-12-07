@@ -511,6 +511,71 @@ try {
       await editor.unmountViewer();
     }
 
+    async function checkMarkerDetails(editor, commands, holdReply) {
+      const pane = document.createElement('div'), preview = document.createElement('canvas');
+      const timeline = document.createElement('div'), finder = document.createElement('button');
+      pane.append(preview);
+      timeline.style.height = '260px';
+      document.body.replaceChildren(finder, pane, timeline);
+      let state;
+      const view = await editor.mountPreview({preview, onEditorState(next) { state = next; }});
+      const marker = state.markers.find(marker => marker.id === 'route-check');
+      const address = {file: marker.file, id: marker.id};
+      const edited = () => state.markers.find(marker => marker.id === address.id);
+      finder.textContent = 'Edit cue';
+      finder.onclick = () => editor.openMarkerDetails(address);
+
+      if (editor.openMarkerDetails({...address, file: 'another.timeline'}) || pane.querySelector('dialog'))
+        throw Error('The host action accepted a marker ID from the wrong owner');
+      const frame = editor.state.frame;
+      const selection = state.selection;
+      finder.click();
+      const dialog = pane.querySelector('dialog[open]');
+      const form = dialog?.querySelector('form');
+      if (!form || form.elements.label.value !== marker.label || timeline.hasChildNodes())
+        throw Error('The host finder could not open the SDK dialog without a timeline');
+      if (editor.state.frame !== frame || state.selection !== selection)
+        throw Error('Opening marker details changed the playhead or selection');
+      form.elements.label.value = 'Edited from the host finder';
+      form.requestSubmit();
+      await until(() => !dialog.open && edited().label === 'Edited from the host finder', 'The host finder edit did not save');
+      if (editor.state.frame !== frame || state.selection?.kind !== 'marker' || state.selection.id !== address.id)
+        throw Error('Saving marker details did not preserve the parked frame and select the edited marker');
+
+      let details, lifetime;
+      await editor.mountTimeline({timeline, mountMarkerDetails(_root, signal) {
+        lifetime = signal;
+        return request => { details = request; };
+      }});
+      if (pane.querySelector('dialog') || !view.openMarkerDetails(address) || details?.label !== edited().label)
+        throw Error('The host action did not use the mounted timeline presenter');
+      details = undefined;
+      const stockFinder = timeline.querySelector('[aria-label="Find a marker"]');
+      stockFinder.selectedIndex = Array.from(stockFinder.options).findIndex(option => option.text.includes(edited().label));
+      stockFinder.dispatchEvent(new Event('change'));
+      if (details?.label !== edited().label || details.start !== '24')
+        throw Error('The bundled finder did not use the same marker details flow');
+
+      const draft = {...details};
+      const held = holdReply('setMarker');
+      const fresh = details.save({...draft, label: 'First queued edit'});
+      await held.submitted;
+      const stale = details.save({...draft, label: 'Stale queued edit'}).then(() => '', error => error.message);
+      held.release();
+      await fresh;
+      if (!(await stale).includes('This marker changed') || edited().label !== 'First queued edit')
+        throw Error('A queued save from an outdated marker draft overwrote a newer edit');
+
+      await editor.unmountTimeline();
+      const count = commands.length;
+      await details.save({...draft, label: 'Detached edit'});
+      if (!lifetime.aborted || commands.length !== count || !editor.openMarkerDetails(address))
+        throw Error('The detached presenter stayed active or blocked the standalone marker editor');
+      await editor.unmountViewer();
+      if (pane.querySelector('dialog') || editor.openMarkerDetails(address))
+        throw Error('The marker action survived preview disposal');
+    }
+
     async function run() {
       let heldReply;
       function holdReply(op) {
@@ -569,6 +634,7 @@ try {
       if (sourcePicture?.width !== 32 || sourcePicture.frame !== 0 || sourcePicture.frames < 1)
         throw Error('The isolated source poster did not return a native picture');
       await checkIndependentTimeline(editor, transport, commands, holdReply);
+      await checkMarkerDetails(editor, commands, holdReply);
       let revision, documentReloaded;
       const reloaded = new Promise(resolve => { documentReloaded = resolve; });
       const unsubscribe = editor.subscribe(document => {

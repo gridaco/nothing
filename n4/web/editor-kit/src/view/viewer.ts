@@ -9,8 +9,8 @@ import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts
 import type { SkimHold } from './skim-pointer.ts';
 export type { SkimHold } from './skim-pointer.ts';
 import { carryFilmstrips, createPlacementEdits, type PlacementEdit } from './placement-edits.ts';
-import type { MountMarkerDetails } from './timeline-markers.ts';
-export type { MarkerDetails, MountMarkerDetails } from './timeline-markers.ts';
+import { editableMarker, mountMarkerEditor, requireCurrentMarker, type MarkerIdentity, type MountMarkerDetails } from './timeline-markers.ts';
+export type { MarkerDetails, MarkerIdentity, MountMarkerDetails } from './timeline-markers.ts';
 import { mountEditorHud } from './editor-hud.ts';
 import { mountMarquee } from './marquee.ts';
 import { PreviewViewport } from './viewport.ts';
@@ -85,6 +85,8 @@ export interface PreviewOptions {
   onZoom?: (zoom: PreviewZoom) => void;
   /** Shot edge, media drop and delete policy. Defaults to `magneticEditing`. */
   editing?: EditingModel;
+  /** Presentation of marker details opened without a mounted timeline. */
+  mountMarkerDetails?: MountMarkerDetails;
   /** Receive one piece of editor feedback after its state is applied. Presentation belongs to the host. */
   onEditorFeedback?: (feedback: EditorFeedback) => void;
   /** Something a person should be told that is no failure. Without this it goes to `onError`. */
@@ -100,6 +102,7 @@ export interface TimelineOptions {
   timelineHeights?: TimelineHeights;
   /** Hold the current skim across a host-owned pointer interaction. */
   timelineSkimHold?: SkimHold;
+  /** Presentation of marker details opened from or alongside this timeline. */
   mountMarkerDetails?: MountMarkerDetails;
 }
 
@@ -290,6 +293,12 @@ export class Editor {
     this.attached?.viewer.setTimelineSkim(client);
   }
 
+  /** Present an editable marker in the active scope. Returns false if unavailable. */
+  openMarkerDetails(marker: MarkerIdentity): boolean {
+    if (this.closing) return false;
+    return this.attached?.viewer.openMarkerDetails(marker) ?? false;
+  }
+
   /** Remove the timeline and settle its pending edits. Playback on the preview can continue. */
   unmountTimeline() {
     return this.enqueue(async () => {
@@ -413,6 +422,7 @@ function mountDocument(
     abort: AbortController;
   };
   let attachment: TimelineAttachment | undefined;
+  let previewMarkers: { open: ReturnType<typeof mountMarkerEditor>; abort: AbortController } | undefined;
   let bindTimelineDrop: ((attachment: TimelineAttachment) => void) | undefined;
   let editing = false;
   let deferredSeek: number | undefined;
@@ -607,7 +617,12 @@ function mountDocument(
         return runEditor(revision => ({op: 'addMarker', revision, scope, occurrence, span, label}));
       },
       setMarker(marker, span, label) {
-        return runEditor(revision => ({op: 'setMarker', revision, file: marker.file, markerId: marker.id, span, label}));
+        const sessionId = doc.sessionId;
+        return runEditor(revision => {
+          if (doc.sessionId !== sessionId) throw new Error('Viewer session changed');
+          const current = requireCurrentMarker(timeline, marker);
+          return {op: 'setMarker', revision, file: current.file, markerId: current.id, span, label};
+        });
       },
       ...placementEdits.actions,
       moveKey(layer, property, frame, to) {
@@ -752,11 +767,29 @@ function mountDocument(
     if (attachment) throw new Error('Editor already has a mounted timeline');
     timeline.setHeights(timelineHeights);
     timeline.setGutterWidth(timelineGutterWidth);
-    const view = mountTimelineView(element, timeline, media(doc), options.onError, mountMarkerDetails,
+    const view = mountTimelineView(element, timeline, media(doc), options.onError, mountMarkerDetails ?? options.mountMarkerDetails,
       { playing, seeking, refreshing }, timelineSkimHold);
+    disposePreviewMarkers();
     attachment = { element, view, abort: new AbortController() };
     bindTimelineDrop?.(attachment);
     return timeline;
+  }
+
+  function disposePreviewMarkers() {
+    const prior = previewMarkers;
+    previewMarkers = undefined;
+    prior?.abort.abort();
+  }
+
+  function openMarkerDetails(marker: MarkerIdentity) {
+    if (disposed) return false;
+    if (attachment) return attachment.view.openMarkerDetails(marker);
+    if (!previewMarkers) {
+      if (!editableMarker(timeline, marker)) return false;
+      const abort = new AbortController();
+      previewMarkers = { open: mountMarkerEditor(pane, timeline, abort.signal, options.mountMarkerDetails), abort };
+    }
+    return previewMarkers.open(marker);
   }
 
   async function detachTimeline() {
@@ -2253,6 +2286,7 @@ function mountDocument(
     clearTextPointer?.();
     textEdit?.dispose();
     abort.abort();
+    disposePreviewMarkers();
     hud?.dispose();
     unsubscribe?.();
     const refreshing = reload.dispose();
@@ -2283,6 +2317,8 @@ function mountDocument(
   seek(options.frame ?? 0);
   const previewView = {
     reopen: () => reload.refresh(),
+    /** Present an editable marker in the active scope. Returns false if unavailable. */
+    openMarkerDetails,
     /** Enable or disable audio during paused timeline hover. */
     setAudioSkimming: (enabled: boolean) => preview.setAudioSkimming(enabled),
     /** Zoom of the preview. A level of one shows the picture at true size. */

@@ -812,6 +812,10 @@ export class TimelineController {
     return !!this.editor?.addMarker;
   }
 
+  get canSetMarker() {
+    return !!this.editor?.setMarker;
+  }
+
   get selectedMarker() {
     const target = this.editorState?.selection;
     return target?.kind === 'marker' ? target : undefined;

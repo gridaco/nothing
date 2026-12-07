@@ -74,6 +74,8 @@ export interface MarkerDetails extends MarkerFields {
   save(fields: MarkerFields): Promise<void>;
 }
 
+export type MarkerIdentity = Pick<TimelineMarker, 'file' | 'id'>;
+
 export type MountMarkerDetails = (root: HTMLElement, signal: AbortSignal) => (details: MarkerDetails) => void;
 
 function mountNativeMarkerDetails(root: HTMLElement, signal: AbortSignal) {
@@ -103,6 +105,7 @@ function mountNativeMarkerDetails(root: HTMLElement, signal: AbortSignal) {
   const error = form.querySelector('output')!;
   const save = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
   let request: MarkerDetails;
+  signal.addEventListener('abort', () => dialog.remove(), {once: true});
   dialog.addEventListener('keydown', event => event.stopPropagation(), {signal});
   form.querySelector('button[type=button]')!.addEventListener('click', () => dialog.close(), {signal});
   form.addEventListener('submit', async event => {
@@ -128,6 +131,45 @@ function mountNativeMarkerDetails(root: HTMLElement, signal: AbortSignal) {
     dialog.showModal();
     label.focus();
     label.select();
+  };
+}
+
+export function editableMarker(controller: TimelineController, { file, id }: MarkerIdentity) {
+  if (!controller.canSetMarker) return;
+  return controller.markers.find(marker => !marker.projected && marker.file === file && marker.id === id);
+}
+
+export function requireCurrentMarker(controller: TimelineController, marker: TimelineMarker) {
+  const current = editableMarker(controller, marker);
+  if (!current || !sameNote(current, marker)) {
+    throw new Error('This marker changed. Reopen it to edit the latest version.');
+  }
+  return current;
+}
+
+export function mountMarkerEditor(root: HTMLElement, controller: TimelineController, signal: AbortSignal,
+                                  mountDetails: MountMarkerDetails = mountNativeMarkerDetails) {
+  const showDetails = mountDetails(root, signal);
+  return (identity: MarkerIdentity): boolean => {
+    if (signal.aborted) return false;
+    const marker = editableMarker(controller, identity);
+    if (!marker) return false;
+    const at = marker.span.kind === 'point' ? marker.span.at : marker.span.start;
+    showDetails({
+      label: marker.label ?? '',
+      start: showTime(at),
+      end: marker.span.kind === 'range' ? showTime(marker.span.end) : '',
+      async save(fields) {
+        if (signal.aborted) return;
+        const current = requireCurrentMarker(controller, marker);
+        const start = readTime(fields.start);
+        const span: MarkerSpan = fields.end.trim()
+          ? {kind: 'range', start, end: readTime(fields.end)}
+          : {kind: 'point', at: start};
+        await controller.setMarker(current, span, fields.label || undefined);
+      },
+    });
+    return true;
   };
 }
 
@@ -174,7 +216,7 @@ export function mountMarkers(
     delta: number;
   } | undefined;
 
-  const showDetails = mountDetails(root, signal);
+  const openMarkerDetails = mountMarkerEditor(root, controller, signal, mountDetails);
   signal.addEventListener('abort', () => {
     // A host may have moved the marker action into its own toolbar.
     add.remove();
@@ -183,31 +225,11 @@ export function mountMarkers(
     finish();
   }, { once: true });
   function open(marker: TimelineMarker) {
-    if (!controller.canEditMarkers) return;
     if (marker.projected) {
-      controller.enter(marker.scope);
+      if (controller.canEditMarkers) controller.enter(marker.scope);
       return;
     }
-    const at = marker.span.kind === 'point' ? marker.span.at : marker.span.start;
-    const end = marker.span.kind === 'range' ? showTime(marker.span.end) : '';
-    showDetails({
-      label: marker.label ?? '',
-      start: showTime(at),
-      end,
-      async save(fields) {
-        if (signal.aborted) return;
-        const current = controller.markers.find(candidate => !candidate.projected &&
-          candidate.file === marker.file && candidate.id === marker.id);
-        if (!current || !sameNote(current, marker)) {
-          throw new Error('This marker changed. Reopen it to edit the latest version.');
-        }
-        const start = readTime(fields.start);
-        const span: MarkerSpan = fields.end.trim()
-          ? {kind: 'range', start, end: readTime(fields.end)}
-          : {kind: 'point', at: start};
-        await controller.setMarker(marker, span, fields.label || undefined);
-      },
-    });
+    openMarkerDetails(marker);
   }
 
   async function quickAdd() {
@@ -228,7 +250,7 @@ export function mountMarkers(
   find.addEventListener('change', () => {
     const marker = available[find.selectedIndex - 1];
     find.selectedIndex = 0;
-    if (marker) open(marker);
+    if (marker) openMarkerDetails(marker);
   }, {signal});
   function paint(element: HTMLElement, start: number, end: number | null, top: number) {
     const max = view!.width - view!.gutter;
@@ -310,6 +332,7 @@ export function mountMarkers(
 
   const buttons = new Map<string, MarkerButton>();
   return {
+    openMarkerDetails,
     keyboard(event: KeyboardEvent) {
       if (event.key === 'Escape' && held) {
         event.preventDefault();
@@ -426,7 +449,7 @@ export function mountMarkers(
         find.replaceChildren(new Option('Find marker…'), ...options.map(text => new Option(text)));
       }
       available = local;
-      find.hidden = !controller.canEditMarkers || !available.length;
+      find.hidden = !controller.canSetMarker || !available.length;
     },
   };
 }
