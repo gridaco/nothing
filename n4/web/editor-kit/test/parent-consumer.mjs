@@ -183,19 +183,47 @@ try {
 
       seekTo(33);
       await until(() => painted === 33, 'The parked preview did not take the next host seek');
-      await editor.mountTimeline({timeline});
+      const skimHoldListeners = new Set();
+      let skimHeld = false;
+      const timelineSkimHold = {
+        get held() { return skimHeld; },
+        subscribe(listener) {
+          skimHoldListeners.add(listener);
+          return () => skimHoldListeners.delete(listener);
+        },
+      };
+      const setSkimHold = value => {
+        skimHeld = value;
+        skimHoldListeners.forEach(listener => listener());
+      };
+      const skimTimeline = await editor.mountTimeline({timeline, timelineSkimHold});
       const previousIds = new Set(editor.document.snapshot.markerOccurrences.map(marker => marker.id));
       const plotCanvas = timeline.querySelector('canvas[data-role=timeline]');
       const plotBox = plotCanvas.getBoundingClientRect();
-      plotCanvas.dispatchEvent(new PointerEvent('pointermove', {
-        bubbles: true, pointerType: 'mouse', clientX: plotBox.left + plotBox.width * 70.5 / 96, clientY: plotBox.top + 18,
+      const skimPoint = {clientX: plotBox.left + plotBox.width * 70.5 / 96, clientY: plotBox.top + 18};
+      const skimAt70 = () => plotCanvas.dispatchEvent(new PointerEvent('pointermove', {
+        bubbles: true, pointerType: 'mouse', ...skimPoint,
       }));
+      skimAt70();
       await until(() => painted === 70, 'The marker test did not skim frame 70');
       if (timelineFrame() !== 33) throw Error('Skimming moved the playhead before the marker shortcut');
       const skimmer = timeline.querySelector('[data-role=skimmer]');
       const skimStyle = getComputedStyle(skimmer);
       if (skimmer.hidden || skimStyle.backgroundColor !== 'rgb(255, 0, 0)' || skimStyle.opacity !== '1')
         throw Error('The kit stylesheet did not give the default skimmer a solid red line');
+      setSkimHold(true);
+      plotCanvas.parentElement.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse', ...skimPoint}));
+      if (skimTimeline.skimFrame !== 70 || skimmer.hidden)
+        throw Error('The mounted timeline lost the skim when the host took the pointer');
+      const toolbarBox = toolbar.getBoundingClientRect();
+      toolbar.addEventListener('pointerup', () => setSkimHold(false), {once: true});
+      toolbar.dispatchEvent(new PointerEvent('pointerup', {
+        bubbles: true, pointerType: 'mouse', clientX: toolbarBox.left + 1, clientY: toolbarBox.top + 1,
+      }));
+      if (skimTimeline.skimFrame !== null) throw Error('Releasing the host hold outside the plot kept the skim');
+      await until(() => painted === 33, 'Releasing the host hold did not restore the parked picture');
+      skimAt70();
+      await until(() => painted === 70, 'The timeline did not resume skimming after the host hold');
       const marker = holdReply('addMarker');
       plotCanvas.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key: 'm' }));
       await marker.submitted;
@@ -204,6 +232,7 @@ try {
       const detaching = editor.unmountTimeline().then(() => { detached = true; });
       try {
         await until(() => !timeline.hasChildNodes(), 'Timeline UI remained attached while the edit was in flight');
+        if (skimHoldListeners.size) throw Error('Timeline detachment left the host skim subscription active');
         if (detached) throw Error('Timeline detachment resolved before its submitted edit settled');
       } finally {
         marker.release();
@@ -573,7 +602,7 @@ try {
   const executable = process.env.N4_HOST_BIN ?? resolve(host, '../../target/debug/n4-host');
   execFileSync(require('electron'), [join(temp,'parent.cjs'), project, executable],
     {cwd:temp, timeout:90000, stdio:'inherit'});
-  console.log('Independent parent verified live Light → Dark → Light, playback, and the timeline and viewer lifecycle.');
+  console.log('Independent parent verified live Light → Dark → Light, playback, the host skim hold, and the timeline and viewer lifecycle.');
 } finally {
   rmSync(temp,{recursive:true,force:true});
 }

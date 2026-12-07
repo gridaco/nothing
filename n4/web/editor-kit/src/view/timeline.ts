@@ -8,6 +8,8 @@ import { mountMarkers, type MountMarkerDetails } from './timeline-markers.ts';
 import { createTimelineControls } from './timeline-controls.ts';
 import { ThumbnailCache } from './thumbnail-cache.ts';
 import { mountMarquee } from './marquee.ts';
+import { bindSkimPointer, type SkimHold } from './skim-pointer.ts';
+export type { SkimHold } from './skim-pointer.ts';
 
 /** An accepted step of the viewer's own move: where each occurrence was and where it is now. */
 export interface OwnSlide {
@@ -75,6 +77,7 @@ export function mountTimeline(
   onError: (error: unknown) => void = console.error,
   mountMarkerDetails?: MountMarkerDetails,
   presentation?: { refreshing: boolean; playing: boolean; seeking: boolean },
+  skimHold?: SkimHold,
 ) {
   const abort = new AbortController();
   const { signal } = abort;
@@ -413,13 +416,11 @@ export function mountTimeline(
       : controller.moving ? 'grabbing' : '';
     if (canvas.style.cursor !== cursor) canvas.style.cursor = cursor;
   }
-  plot.addEventListener('pointermove', skim, { signal });
   function clearSkim() {
     skimPosition = null;
     controller.clearSkim();
   }
-  plot.addEventListener('pointerleave', clearSkim, { signal });
-  window.addEventListener('blur', clearSkim, { signal });
+  bindSkimPointer(window, plot, skimHold, skim, clearSkim, signal);
   function refreshPalette() {
     paletteStale = true;
     invalidate();

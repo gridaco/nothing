@@ -6,6 +6,8 @@ import { TimelineController, type EditingModel, type Hit, type Placement, type T
 export { connectViewer, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
 import { mountPreview, imageData } from './preview.ts';
 import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
+import type { SkimHold } from './skim-pointer.ts';
+export type { SkimHold } from './skim-pointer.ts';
 import { carryFilmstrips, createPlacementEdits, type PlacementEdit } from './placement-edits.ts';
 import type { MountMarkerDetails } from './timeline-markers.ts';
 export type { MarkerDetails, MountMarkerDetails } from './timeline-markers.ts';
@@ -96,6 +98,8 @@ export interface TimelineOptions {
   timelineGutterWidth?: number;
   /** Layout overrides in CSS pixels. Each omitted height uses the kit default. */
   timelineHeights?: TimelineHeights;
+  /** Hold the current skim across a host-owned pointer interaction. */
+  timelineSkimHold?: SkimHold;
   mountMarkerDetails?: MountMarkerDetails;
 }
 
@@ -707,12 +711,12 @@ function mountDocument(
     },
   });
   if (options.editing) timeline.editing = options.editing;
-  function attachTimeline({ timeline: element, timelineGutterWidth, timelineHeights, mountMarkerDetails }: TimelineOptions) {
+  function attachTimeline({ timeline: element, timelineGutterWidth, timelineHeights, mountMarkerDetails, timelineSkimHold }: TimelineOptions) {
     if (attachment) throw new Error('Editor already has a mounted timeline');
     timeline.setHeights(timelineHeights);
     timeline.setGutterWidth(timelineGutterWidth);
     const view = mountTimelineView(element, timeline, media(doc), options.onError, mountMarkerDetails,
-      { playing, seeking, refreshing });
+      { playing, seeking, refreshing }, timelineSkimHold);
     attachment = { element, view, abort: new AbortController() };
     bindTimelineDrop?.(attachment);
     return timeline;
