@@ -394,15 +394,15 @@ export function mountTimeline(
     void sample();
   }
 
-  const point = (e: MouseEvent) => {
-    const b = root.getBoundingClientRect();
-    return { x: e.clientX - b.left, y: e.clientY - b.top };
-  };
+  function point({ clientX, clientY }: { clientX: number; clientY: number }) {
+    const box = root.getBoundingClientRect();
+    return { x: clientX - box.left, y: clientY - box.top };
+  }
   let overEdge = false;
   let skimPosition: number | null = null;
-  function skim(e: PointerEvent) {
-    if (e.pointerType === 'touch' || e.buttons !== 0 || drag) return;
-    const { x, y } = point(e);
+  function skim([clientX, clientY]: [number, number]) {
+    if (drag) return;
+    const { x, y } = point({ clientX, clientY });
     overEdge = controller.hitTest(x, y)?.kind === 'edge';
     showCursor();
     skimPosition = controller.frameAtExact(x);
@@ -420,7 +420,7 @@ export function mountTimeline(
     skimPosition = null;
     controller.clearSkim();
   }
-  bindSkimPointer(window, plot, skimHold, skim, clearSkim, signal);
+  const setSkim = bindSkimPointer(window, plot, skimHold, skim, clearSkim, signal);
   function refreshPalette() {
     paletteStale = true;
     invalidate();
@@ -551,10 +551,9 @@ export function mountTimeline(
       invalidate();
     },
     /** The pointer in the coordinates the controller lays the timeline out in. */
-    point(client: { clientX: number; clientY: number }) {
-      const box = root.getBoundingClientRect();
-      return { x: client.clientX - box.left, y: client.clientY - box.top };
-    },
+    point,
+    /** Move the skim at client coordinates, including while hover is held. */
+    setSkim,
     setRefreshing(value: boolean) {
       refreshing = value;
       if (!value) queueMicrotask(sample);

@@ -18,10 +18,10 @@ function fixture(withHold = true) {
     },
   };
   const changes: (number | null)[] = [];
-  bindSkimPointer(scope, plot, withHold ? hold : undefined,
-    event => changes.push(event.clientX), () => changes.push(null), abort.signal);
+  const setSkim = bindSkimPointer(scope, plot, withHold ? hold : undefined,
+    ([x]) => changes.push(x), () => changes.push(null), abort.signal);
   return {
-    scope, plot, changes, abort, listeners,
+    scope, plot, changes, abort, listeners, setSkim,
     hold(value: boolean) {
       held = value;
       listeners.forEach(listener => listener());
@@ -30,7 +30,7 @@ function fixture(withHold = true) {
 }
 
 function pointer(target: EventTarget, type: string, clientX: number, relatedTarget: EventTarget | null = null) {
-  target.dispatchEvent(Object.assign(new Event(type), { clientX, clientY: 30, pointerType: 'mouse', relatedTarget }));
+  target.dispatchEvent(Object.assign(new Event(type), { clientX, clientY: 30, pointerType: 'mouse', buttons: 0, relatedTarget }));
 }
 
 test('without a hold provider the skimmer follows the plot and clears on leave or blur', () => {
@@ -70,6 +70,33 @@ test('releasing over the plot keeps the last skim until the next move', () => {
   assert.deepEqual(f.changes, [40, 100, null]);
 });
 
+test('the host can retarget a held skim while ordinary movement stays blocked', () => {
+  const f = fixture();
+  pointer(f.plot, 'pointermove', 40);
+  f.hold(true);
+  pointer(f.scope, 'pointermove', 90);
+  pointer(f.plot, 'pointermove', 90);
+  f.setSkim([70, 30]);
+  f.setSkim([82, 30]);
+  assert.deepEqual(f.changes, [40, 70, 82]);
+  f.hold(false);
+  assert.deepEqual(f.changes, [40, 70, 82]);
+  pointer(f.plot, 'pointermove', 100);
+  assert.deepEqual(f.changes, [40, 70, 82, 100]);
+});
+
+test('off-plot and null host targets clear the held skim', () => {
+  const f = fixture();
+  f.hold(true);
+  f.setSkim([40, 30]);
+  f.setSkim([9, 30]);
+  f.setSkim([60, 30]);
+  f.setSkim([60, 50]);
+  f.setSkim([80, 30]);
+  f.setSkim(null);
+  assert.deepEqual(f.changes, [40, null, 60, null, 80, null]);
+});
+
 test('leaving the window or cancelling the pointer clears the skim on release', () => {
   for (const type of ['pointerout', 'pointercancel']) {
     const f = fixture();
@@ -93,5 +120,6 @@ test('window blur clears a held skim and teardown detaches the hold observer', (
   assert.equal(f.listeners.size, 0);
   f.hold(false);
   pointer(f.plot, 'pointermove', 80);
+  f.setSkim([80, 30]);
   assert.deepEqual(f.changes, [40, null]);
 });

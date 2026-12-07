@@ -161,6 +161,10 @@ overlay's pointer handler so the kit can observe the event as it reaches the
 window. A release over the plot keeps the skim until the next pointer move.
 A release outside the plot, or without a known pointer position, restores the
 parked picture. The kit removes its subscription when the timeline unmounts.
+Call `editor.setTimelineSkim([clientX, clientY])` to move the skim when the
+host accepts a new target, including during the hold. A point outside the
+plot or `null` restores the parked picture. The playhead stays in place.
+The viewer returned by `mountViewer()` also exposes this method.
 
 The free skimmer and the playing playhead are solid red (`#ff0000`). The
 parked playhead uses the theme. A snap turns the skimmer amber (`#d99e00`).

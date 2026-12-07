@@ -260,6 +260,11 @@ export class Editor {
     this.attached?.viewer.refreshTimelinePalette();
   }
 
+  /** Move the timeline skim at client coordinates, or clear it with null. */
+  setTimelineSkim(client: ViewPoint | null): void {
+    this.attached?.viewer.setTimelineSkim(client);
+  }
+
   /** Remove the timeline and settle its pending edits. Playback on the preview can continue. */
   unmountTimeline() {
     return this.enqueue(async () => {
@@ -2270,6 +2275,8 @@ function mountDocument(
     timeline,
     /** Reread the mounted timeline's CSS palette on the next animation frame. */
     refreshTimelinePalette() { attachment?.view.refreshPalette(); },
+    /** Move the timeline skim at client coordinates, or clear it with null. */
+    setTimelineSkim(client: ViewPoint | null) { attachment?.view.setSkim(client); },
     seek,
     async play() {
       if (editor?.textEdit) await finishText(true).catch(options.onError);
