@@ -25,6 +25,7 @@ declare global {
   interface Window {
     n4Viewer: ViewerWire;
     openN4Export(): Promise<void>;
+    onN4ExportToMedia(listener: (path: string) => void): () => void;
     reportN4ViewerStartup(error?: string): void;
     n4AssistantLauncher: AssistantLauncher;
     n4ViewerMenu: {
@@ -323,7 +324,21 @@ async function mount() {
     });
     const media = mountMediaPane(mediaRoot, named, diagnostic);
     mediaPane = media;
-    window.addEventListener('pagehide', () => media.dispose(), { once: true });
+    const unsubscribe = window.onN4ExportToMedia(async path => {
+      try {
+        const items = await source.importFiles([path]);
+        if (!items.length) {
+          throw new Error('Export saved. To show it in Media, copy it to assets/ and choose a filename without a leading dot.');
+        }
+        report('Added ' + items[0].name + ' to Media', 'success');
+      } catch (error) {
+        diagnostic(error);
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      unsubscribe();
+      media.dispose();
+    }, { once: true });
   }
   if (preview.properties) {
     // The kit lists what the selected layer has and draws a field for each. This only gives it room.

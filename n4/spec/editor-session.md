@@ -312,6 +312,8 @@ In Electron, Escape, Command/Control-Enter and clicking outside finish the edit 
 
 A drop names what is brought in and where it was let go. The engine decides what that means, and a host draws it. [Rules](../engine/src/editor/media.rs) · [Row edits](../engine/src/project/rows.rs) · Headless tests (`b95c2ded:n4/engine/tests/editor_media.rs`)
 
+**Copying files.** By default, an import from outside the film copies media into `assets/`. If a name is taken, the importer compares the bytes. It reuses a matching file or tries the next name, such as `take.wav`, `take-2.wav`, and `take-3.wav`. A file already inside the film folder keeps its path.
+
 **What can be placed.** `listMedia` reads the opened folder six levels deep. It lists a folder with an index of the film's rate and size as a composition, a `.nothing` file as artwork, and a file with the extension of a movie, an image or a sound as that. The optional `thumbnail.nothing` file in the opened folder is excluded from the listing. A film can still reference it as artwork, and artwork with the same name in a subfolder appears in the list. A length comes from the container, so a decode can fall a frame short of it. A drop measures the file as the engine will read it and uses that.
 
 **Where the kind sends it.** The kind of the thing decides the tracks it can go to, as it does in Final Cut Pro, Premiere and Resolve. The track it was let go over chooses among those.

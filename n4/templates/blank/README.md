@@ -12,4 +12,18 @@ review=$(mktemp -d)
 n4 render . --frames 0,24,47,65,72,88,107 --out "$review/frames"
 ```
 
+## Save an export
+
+Choose where to save the video in the export dialog. The empty `exports/`
+folder is there if you want to keep exports with the film. After the video
+saves, choose **Add to Media** if you want to reuse it in the editor.
+
+If you save local exports in `exports/`, you can uncomment `/exports/` in
+`.ignore` to skip them in search tools such as ripgrep.
+Use the rule in `.gitignore` to keep untracked exports out of Git.
+[Starter .ignore](.ignore) · [Starter .gitignore](.gitignore)
+
+If you reuse an export in the cut, place a copy from `assets/` so you can clear
+`exports/` later.
+
 [N4 authoring guide](https://nothing.graphics/docs/n4)
