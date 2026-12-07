@@ -87,3 +87,7 @@ It builds and verifies the npm tarballs on each native runner and leaves the
 tarballs on the runners. A normal build-only run also assembles downloadable
 tarballs. The tagged workflow rebuilds and verifies the packages before its npm
 publish job. [N4 release workflow](../../.github/workflows/release.yml)
+
+The release packers use shared npm metadata for the documentation URL, source
+repository, issue tracker, and search keywords. The editor SDK takes its
+description from the workspace package. [Shared npm metadata](../tools/release/npm-metadata.json) · [Editor kit manifest](../web/editor-kit/package.json)

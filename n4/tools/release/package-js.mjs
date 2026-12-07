@@ -16,7 +16,7 @@ const { values: { version, output } } = parseArgs({
 if (!version || !output) throw new Error('Usage: node package-js.mjs --version VERSION --output DIR');
 
 const n4 = fileURLToPath(new URL('../../', import.meta.url));
-const repository = 'https://github.com/gridaco/nothing';
+const { homepage, repository, keywords } = readJson(join(import.meta.dirname, 'npm-metadata.json'));
 const workspacePath = join(n4, 'package.json');
 const workspace = readJson(workspacePath);
 
@@ -33,6 +33,8 @@ function writeManifest(directory, name, description, repositoryDirectory, fields
     name,
     version,
     description,
+    homepage,
+    bugs: { url: repository + '/issues' },
     license: 'Apache-2.0',
     type: 'module',
     repository: { type: 'git', url: 'git+' + repository + '.git', directory: repositoryDirectory },
@@ -117,7 +119,8 @@ function stageSdk(directory, staging) {
       return '](' + repository + '/blob/main/' + target + (anchor ? '#' + anchor : '') + ')';
     });
   writeFileSync(join(directory, 'README.md'), readme);
-  writeManifest(directory, sdkName, 'Embed the N4 video editor in an Electron host.', 'n4/web/editor-kit', {
+  writeManifest(directory, sdkName, sourceManifest.description, 'n4/web/editor-kit', {
+    keywords: keywords.editor,
     files: ['dist'],
     exports,
     peerDependencies: sourceManifest.peerDependencies,
@@ -195,7 +198,8 @@ The same runtime directory contains the \`n4\` CLI (\`n4.exe\` on Windows).
 
 [Runtime redistribution and corresponding source](${repository}/blob/main/n4/docs/runtime-redistribution.md)
 `);
-  writeManifest(directory, selectorName, 'Select the native N4 editor runtime for this machine', 'n4', {
+  writeManifest(directory, selectorName, 'Selects the platform-specific N4 runtime package with the native editor sidecar, CLI, and media tools.', 'n4', {
+    keywords: keywords.selector,
     exports: { '.': { types: './index.d.ts', default: './index.js' }, './package.json': './package.json' },
     files: ['index.js', 'index.d.ts'],
     optionalDependencies: selectorDependencies(version),

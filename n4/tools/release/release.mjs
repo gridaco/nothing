@@ -57,6 +57,8 @@ function describePackages(directory, packages) {
     const pkg = JSON.parse(read('tar', ['-xOzf', path, 'package/package.json']));
     if (pkg.name !== name || pkg.version !== version)
       throw new Error(filename + ' has a mismatched package name or version');
+    if (typeof pkg.description !== 'string' || !pkg.description.trim())
+      throw new Error(filename + ' must include a package description');
     if (pkg.publishConfig?.access !== 'public' || pkg.publishConfig?.tag !== 'latest')
       throw new Error(filename + ' must publish publicly under the latest tag');
     if (name === selector && !isDeepStrictEqual(pkg.optionalDependencies, selectorDependencies(version)))
