@@ -120,6 +120,26 @@ test('playback drains a stale target picture and continues from its next sample'
   await playing;
 });
 
+test('a wrap presents frame zero in the original play run until the transport stops', async () => {
+  const { player, starts, playbackChanges, drawn, ack, send, pendingSample } = rig();
+  let stopped = false;
+  const playing = player.play(98).then(() => { stopped = true; });
+  await setImmediate();
+  for (const frame of [98, 99, 0, 1]) {
+    send(picture(frame, 1));
+    await setImmediate();
+  }
+  assert.deepEqual(drawn, [98, 99, 0, 1]);
+  assert.deepEqual(ack, drawn);
+  assert.deepEqual(starts, [98]);
+  assert.deepEqual(playbackChanges, [true]);
+  assert.equal(stopped, false);
+
+  pendingSample()({ picture: null, playing: false });
+  await playing;
+  assert.deepEqual(playbackChanges, [true, false]);
+});
+
 test('a resize keeps tentative pixels until new tentative sampling and restores newly sized accepted pixels', async () => {
   const { player, seeks, targets, submissions } = rig(true);
   player.setPictureTarget(fit);

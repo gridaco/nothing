@@ -172,7 +172,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     ) : undefined;
   }
 
-  const operations = ['openingPicture', 'inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'audition', 'audioLevels', 'setPictureTarget', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
+  const operations = ['openingPicture', 'inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'audition', 'audioLevels', 'setPictureTarget', 'thumbnail', 'setLoopPlayback', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
     contents.ipc.handle('n4.viewer.' + op, (event: IpcMainInvokeEvent, ...args: unknown[]) => renderFailureReply(async () => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
@@ -215,6 +215,9 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           throw new Error('Invalid media picture arguments');
       } else if (op === 'audition') {
         if (args.length !== 1) throw new Error('Invalid audio skim arguments');
+      } else if (op === 'setLoopPlayback') {
+        if (args.length !== 2 || typeof args[0] !== 'boolean' || typeof args[1] !== 'string' || !args[1])
+          throw new Error('Invalid loop playback arguments');
       } else if (op === 'editor') {
         const command = args[0];
         if (args.length !== 1 || typeof command !== 'object' || command === null ||
@@ -293,6 +296,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           }
         }
         case 'reopen': return session.reopen(args.length ? Number(args[0]) : undefined);
+        case 'setLoopPlayback': return session.setLoopPlayback(args[0] as boolean, args[1] as string);
         case 'play': return session.play(Number(args[0]), Number(args[1]), target);
         case 'next': return session.next(Number(args[0]));
         case 'pause': return session.pause(Number(args[0]));

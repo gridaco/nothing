@@ -76,6 +76,19 @@ parked frame. `play()` resolves when that playback ends or is interrupted.
 `undo()`, `redo()`, and `save()` await the shared edit queue and reject for
 read-only films. These commands use the preview even while the timeline is absent.
 
+Call `await editor.setLoopPlayback(true)` to repeat the whole film. The setter
+is available after `Editor.open()`, including before mounting a preview and
+while playing. Read the confirmed setting through `editor.state.loopPlayback`
+and `subscribeState` with a mounted preview. A supported session starts with
+`false`. A bridge or runtime without loop playback reports `undefined` and
+rejects the setter.
+
+Each wrap returns to frame zero with playback still active and the original
+`play()` promise pending. Pass `false` to stop at the end of the active pass.
+`pause()` and other playback interruptions still stop the run. The setting
+belongs to the open session and survives preview or timeline remounts, edits,
+and reloads within that session.
+
 Size and position the preview canvas's parent and set `overflow: hidden`.
 The preview requests a whole-picture raster at the displayed device-pixel
 size when the bridge supports picture targets. At 100% zoom and above it uses

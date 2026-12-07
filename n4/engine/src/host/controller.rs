@@ -40,6 +40,7 @@ pub struct Controller {
     duration: u32,
     fps: FrameRate,
     mode: Mode,
+    loop_playback: bool,
     pub cursor: u32,
     pub displayed: Option<u32>,
     transport: Option<Transport>,
@@ -86,6 +87,7 @@ impl Controller {
             duration,
             fps,
             mode: Mode::Parked,
+            loop_playback: false,
             cursor: 0,
             displayed: None,
             transport: None,
@@ -128,6 +130,12 @@ impl Controller {
     }
     pub fn wants_play(&self) -> bool {
         matches!(self.mode, Mode::Starting | Mode::Playing)
+    }
+    pub(super) fn loop_playback(&self) -> bool {
+        self.loop_playback
+    }
+    pub fn set_loop_playback(&mut self, enabled: bool) {
+        self.loop_playback = enabled;
     }
     pub fn dragging(&self) -> bool {
         self.mode == Mode::Dragging
@@ -313,6 +321,10 @@ impl Controller {
 
     pub fn play_at(&mut self, frame: u32) -> Result<()> {
         self.pause_output();
+        self.start_pass(frame)
+    }
+
+    fn start_pass(&mut self, frame: u32) -> Result<()> {
         self.cursor = frame;
         self.mode = Mode::Starting;
         self.play_command()
@@ -342,11 +354,12 @@ impl Controller {
             self.park(self.displayed.unwrap_or(self.cursor))
         } else {
             self.pause_output();
-            if self.cursor == self.duration - 1 {
-                self.cursor = 0;
-            }
-            self.mode = Mode::Starting;
-            self.play_command()
+            let start = if self.cursor == self.duration - 1 {
+                0
+            } else {
+                self.cursor
+            };
+            self.start_pass(start)
         }
     }
     /// The final landing frame supersedes any outstanding intermediate scrub.
@@ -441,7 +454,13 @@ impl Controller {
                     && self.displayed == Some(self.duration - 1)
                     && sample >= export::sample_boundary(self.fps, self.duration)?
                 {
-                    self.park(self.duration - 1)?;
+                    if self.loop_playback {
+                        // The mix is held at the end until frame zero is presented.
+                        self.upcoming = None;
+                        self.start_pass(0)?;
+                    } else {
+                        self.park(self.duration - 1)?;
+                    }
                     return Ok(None);
                 }
                 let target = due_frame(self.fps, sample, self.duration);

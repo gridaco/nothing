@@ -102,6 +102,7 @@ function document(fields: Json): ViewerDocument {
     ...(fields.editable === true && { editable: true as const }),
     ...(fields.supportsAudioSkim === true && { supportsAudioSkim: true as const }),
     ...(fields.supportsAudioLevels === true && { supportsAudioLevels: true as const }),
+    ...(fields.supportsLoopPlayback === true && { supportsLoopPlayback: true as const }),
     ...(fields.nativePictureOnly === true && { nativePictureOnly: true as const }) };
 }
 
@@ -738,6 +739,15 @@ export class NativeSession implements ViewerBridge {
   }
   async thumbnail(frame: number, generation = 1, placement?: string) {
     return picture(await this.request('thumbnail', { frame, generation, placement }), generation, frame);
+  }
+  async setLoopPlayback(enabled: boolean, sessionId = this.document.sessionId): Promise<boolean> {
+    if (typeof enabled !== 'boolean') throw new TypeError('Expected a boolean loop playback setting');
+    if (sessionId !== this.document.sessionId) throw new Error('Viewer session changed');
+    if (!this.document.supportsLoopPlayback) throw new Error('Loop playback is unavailable');
+    const { fields, rgba } = await this.request('setloopplayback', { enabled, revision: undefined });
+    if (rgba || fields.bytes !== 0 || fields.loopPlayback !== enabled)
+      throw new Error('Host returned a mismatched loop playback acknowledgement');
+    return fields.loopPlayback;
   }
   async play(frame: number, generation: number, target?: PictureTargetRequest) {
     await this.request('play', { frame, generation, ...target });

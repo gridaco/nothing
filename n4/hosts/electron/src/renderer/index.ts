@@ -295,7 +295,10 @@ async function mount() {
     canvasTools.append(addMarker);
   }
   actions?.classList.add('viewer-timeline-actions');
-  const disposeTimer = mountTimelineTimer(timer, timeline, frame => session.seek(frame), text => report(text, 'warning'), actions ?? undefined);
+  const disposeTimer = mountTimelineTimer(timer, {
+    timeline, editor: session, actions: actions ?? undefined,
+    notice: text => report(text, 'warning'), onError: diagnostic,
+  });
   window.addEventListener('pagehide', () => {
     disposeTimer();
     addMarker?.remove();

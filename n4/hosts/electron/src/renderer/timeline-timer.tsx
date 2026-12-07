@@ -1,6 +1,7 @@
 import { formatTimelineTime, parseTimelineTime, type TimelineController, type TimelineTimeUnit } from '@n4/host-kit/timeline';
+import type { Editor } from '@n4/host-kit/viewer';
 import { SlidersHorizontalIcon, XIcon } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Button } from './ui/button.tsx';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from './ui/input-group.tsx';
@@ -9,14 +10,18 @@ import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } 
 
 interface TimerProps {
   timeline: TimelineController;
+  editor: Editor;
   actions?: HTMLElement;
-  seek(frame: number): void;
   notice(message: string): void;
+  onError(error: unknown): void;
 }
 
-function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
+function TimelineTimer({ timeline, editor, actions, notice, onError }: TimerProps) {
   const [units, setUnits] = useState<TimelineTimeUnit>('milliseconds');
   const [open, setOpen] = useState(false);
+  const [loopPending, setLoopPending] = useState(false);
+  const subscribe = useCallback((changed: () => void) => editor.subscribeState(changed), [editor]);
+  const loopPlayback = useSyncExternalStore(subscribe, () => editor.state.loopPlayback);
   const input = useRef<HTMLInputElement>(null);
   const output = useRef<HTMLOutputElement>(null);
   const frames = units === 'frames';
@@ -67,7 +72,7 @@ function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
 
     const [start, end] = timeline.layout().scope;
     element.blur();
-    if (end > start) seek(start + Math.min(frame, end - start - 1));
+    if (end > start) editor.seek(start + Math.min(frame, end - start - 1));
   }
 
   return (
@@ -112,14 +117,31 @@ function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
           }} data-role="timeline-duration" aria-labelledby="timeline-duration-label" aria-live="off"
             className="text-popover-foreground tabular-nums" />
         </div>
+        {loopPlayback !== undefined && (
+          <label className="flex items-center justify-between gap-2 text-muted-foreground" htmlFor="loop-playback">
+            Loop Playback
+            <input id="loop-playback" data-role="loop-playback" type="checkbox"
+              className="size-4 accent-primary aria-disabled:opacity-50"
+              checked={loopPlayback} aria-disabled={loopPending}
+              onChange={event => {
+                if (loopPending) {
+                  event.preventDefault();
+                  return;
+                }
+                setLoopPending(true);
+                void editor.setLoopPlayback(event.currentTarget.checked).catch(onError)
+                  .finally(() => setLoopPending(false));
+              }} />
+          </label>
+        )}
         {actions && <div ref={element => { if (element) element.append(actions); }} />}
       </PopoverContent>
     </Popover>
   );
 }
 
-export function mountTimelineTimer(container: HTMLElement, timeline: TimelineController, seek: TimerProps['seek'], notice: TimerProps['notice'], actions?: HTMLElement) {
+export function mountTimelineTimer(container: HTMLElement, props: TimerProps) {
   const root = createRoot(container);
-  root.render(<TimelineTimer timeline={timeline} actions={actions} seek={seek} notice={notice} />);
+  root.render(<TimelineTimer {...props} />);
   return () => root.unmount();
 }

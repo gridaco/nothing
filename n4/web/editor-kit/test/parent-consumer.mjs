@@ -53,16 +53,36 @@ try {
       const timelineFrame = () => Number(timeline.querySelector('[role="slider"]').getAttribute('aria-valuenow'));
       const count = op => commands.filter(command => command.op === op).length;
       const initial = editor.document;
+      const playingFrames = [];
       let painted;
       const previewView = await editor.mountPreview({preview,
-        onPicture(frame) { painted = frame; },
+        onPicture(frame, playing) {
+          painted = frame;
+          if (playing) playingFrames.push(frame);
+        },
         onError(error) { document.title = 'failed ' + (error.message ?? error); },
       });
+      if (editor.state.loopPlayback !== true)
+        throw Error('Loop playback set before mounting was missing from editor state');
       const states = [];
       const unsubscribe = editor.subscribeState(state => states.push(state));
       seekTo(42);
       await until(() => painted === 42, 'Host seek did not work with no timeline attached');
       if (timeline.hasChildNodes()) throw Error('Mounting the preview also mounted a timeline');
+
+      const heldToggle = holdReply('setLoopPlayback');
+      const disabling = editor.setLoopPlayback(false);
+      await heldToggle.submitted;
+      const beforeAck = editor.state.loopPlayback;
+      const firstToggleState = states.length;
+      const enabling = editor.setLoopPlayback(true);
+      heldToggle.release();
+      await Promise.all([disabling, enabling]);
+      const toggles = states.slice(firstToggleState);
+      if (beforeAck !== true || toggles.length !== 2 || toggles[0].loopPlayback !== false ||
+          toggles[1].loopPlayback !== true || toggles.some(state => state.frame !== 42 || state.playing) ||
+          editor.document !== initial)
+        throw Error('Playback state did not publish acknowledged toggles in order at the parked frame');
 
       const sized = await editor.mountTimeline({timeline, timelineHeights: {ruler: 36, track: 48, row: 24}});
       const sizedLayout = sized.layout();
@@ -180,6 +200,27 @@ try {
       await playback;
       if (editor.state.playing || states.at(-1)?.playing !== false || !states.some(state => state.playing))
         throw Error('Host controls could not observe and pause playback with the timeline absent');
+
+      const last = initial.snapshot.duration - 1;
+      seekTo(last - 1);
+      await until(() => painted === last - 1, 'The preview could not park near the end of the film');
+      playingFrames.length = 0;
+      const beforeWrap = states.length;
+      const startsBeforeWrap = transport.starts;
+      const pausesBeforeWrap = transport.pauses;
+      let loopSettled = false;
+      const loop = play().then(() => { loopSettled = true; });
+      await until(() => playingFrames.includes(0), 'The SDK did not present a wrapped frame zero');
+      if (playingFrames.indexOf(last) < 0 || playingFrames.indexOf(last) >= playingFrames.indexOf(0) ||
+          !editor.state.playing || states.slice(beforeWrap).some(state => !state.playing) || loopSettled ||
+          transport.starts !== startsBeforeWrap + 1 || transport.pauses !== pausesBeforeWrap)
+        throw Error('Wrapping did not preserve the original play run');
+      await editor.setLoopPlayback(false);
+      if (!editor.state.playing || editor.state.loopPlayback !== false)
+        throw Error('Disabling loop playback stopped the current pass');
+      pause();
+      await loop;
+      await editor.setLoopPlayback(true);
 
       seekTo(33);
       await until(() => painted === 33, 'The parked preview did not take the next host seek');
@@ -449,10 +490,23 @@ try {
         heldReply = {op, accepted, delay};
         return {submitted, release};
       }
+      async function replyFor(op, run) {
+        const gate = op === heldReply?.op ? heldReply : undefined;
+        if (gate) heldReply = undefined;
+        const reply = await run();
+        if (gate) {
+          gate.accepted();
+          await gate.delay;
+        }
+        return reply;
+      }
       const transport = {starts: 0, pauses: 0, presented: -1, thumbnails: 0};
       const commands = [];
       const bridge = {
         ...window.film,
+        setLoopPlayback(...args) {
+          return replyFor('setLoopPlayback', () => window.film.setLoopPlayback(...args));
+        },
         play(...args) { transport.starts++; return window.film.play(...args); },
         pause(...args) { transport.pauses++; return window.film.pause(...args); },
         thumbnail(...args) { transport.thumbnails++; return window.film.thumbnail(...args); },
@@ -460,22 +514,16 @@ try {
           await window.film.presented(frame, generation);
           transport.presented = frame;
         },
-        async editor(command) {
+        editor(command) {
           commands.push(command);
-          const gate = command.op === heldReply?.op ? heldReply : undefined;
-          if (gate) heldReply = undefined;
-          const reply = await window.film.editor(command);
-          if (gate) {
-            gate.accepted();
-            await gate.delay;
-          }
-          return reply;
+          return replyFor(command.op, () => window.film.editor(command));
         },
       };
       const editor = await Editor.open(bridge);
       const initial = editor.document;
       if (!initial.sessionId || !initial.editable || !initial.snapshot.name || document.querySelector('canvas'))
         throw Error('Parent could not inspect the project before mounting surfaces');
+      await editor.setLoopPlayback(true);
       const list = await window.film.editor({op: 'listMedia'});
       if (!list.result?.items.some(item => item.source === 'source-preview.mp4' && item.kind === 'movie'))
         throw Error('The source movie was missing from the media catalog');
@@ -507,6 +555,7 @@ try {
           onPicture: resolvePicture, onError: rejectPicture});
         if (await drawn !== 42) throw Error('Parent lost the parked picture');
         if (editor.document.sessionId !== initial.sessionId) throw Error('Mount replaced the native session');
+        if (editor.state.loopPlayback !== true) throw Error('Remount lost the session loop setting');
         if (frame !== undefined) {
           const held = holdReply('addMarker');
           const marker = viewer.timeline.addMarkerAtPlayhead();
@@ -536,6 +585,8 @@ try {
       await editor.close();
       const fresh = await Editor.open(window.film);
       if (fresh.document.sessionId === initial.sessionId) throw Error('Editor close left its native session active');
+      const staleToggle = await window.film.setLoopPlayback(true, initial.sessionId).then(() => false, () => true);
+      if (!staleToggle) throw Error('A toggle addressed to the old grant reached the fresh session');
       const preview = document.createElement('canvas'), timeline = document.createElement('div');
       document.body.replaceChildren(preview, timeline);
       let closeDuringMount;
@@ -602,7 +653,7 @@ try {
   const executable = process.env.N4_HOST_BIN ?? resolve(host, '../../target/debug/n4-host');
   execFileSync(require('electron'), [join(temp,'parent.cjs'), project, executable],
     {cwd:temp, timeout:90000, stdio:'inherit'});
-  console.log('Independent parent verified live Light → Dark → Light, playback, the host skim hold, and the timeline and viewer lifecycle.');
+  console.log('Independent parent verified appearance, loop playback, the host skim hold, and the timeline and viewer lifecycle.');
 } finally {
   rmSync(temp,{recursive:true,force:true});
 }

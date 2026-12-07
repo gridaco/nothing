@@ -574,6 +574,7 @@ impl Viewer {
             &picture,
         );
         controller.set_picture_target(picture_size, target);
+        controller.set_loop_playback(self.controller.loop_playback());
         *self = Self {
             controller,
             snapshot: next.snapshot,

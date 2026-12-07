@@ -24,6 +24,8 @@ export interface ViewerDocument {
   supportsAudioSkim?: true;
   /** The native host exposes live stereo master peaks. */
   supportsAudioLevels?: true;
+  /** The transport can repeat the whole film at its natural end. */
+  supportsLoopPlayback?: true;
   snapshot: Inspection;
   /**
    * The loudness of each sound placement, by its address: peaks from 0 to 255,
@@ -717,6 +719,8 @@ export interface ViewerBridge {
   setPictureTarget?(target: PictureTargetRequest): Promise<Picture | null | undefined>;
   /** Optionally sample a single occurrence at its project frame. */
   thumbnail(frame: number, generation: number, placement?: string): Promise<Picture | null>;
+  /** Set the loop preference on the named session and return the accepted value. */
+  setLoopPlayback?(enabled: boolean, sessionId: string): Promise<boolean>;
   play(frame: number, generation: number, target?: PictureTargetRequest): Promise<void>;
   next(generation: number): Promise<PlaybackSample>;
   presented(frame: number, generation: number): Promise<void>;

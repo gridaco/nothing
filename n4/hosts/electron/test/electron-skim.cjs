@@ -36,12 +36,22 @@ const timeout = setTimeout(() => {
 
 const auditions = [];
 let holdPicture;
-function observeSkimming(contents) {
+let holdLoopPlayback;
+function observeViewer(contents) {
   const register = contents.ipc.handle.bind(contents.ipc);
   contents.ipc.handle = (channel, handler) => {
     if (channel === 'n4.viewer.audition') return register(channel, async (event, cue) => {
       const result = await handler(event, cue);
       auditions.push(cue);
+      return result;
+    });
+    if (channel === 'n4.viewer.setLoopPlayback') return register(channel, async (event, ...args) => {
+      const gate = holdLoopPlayback;
+      const result = await handler(event, ...args);
+      if (gate) {
+        gate.reached = true;
+        await gate.promise;
+      }
       return result;
     });
     if (channel !== 'n4.viewer.seek') return register(channel, handler);
@@ -71,6 +81,9 @@ async function verify(win) {
   const timeline = "document.querySelector('[data-role=timeline]')";
   const zoom = "document.querySelector('[data-role=zoom]')";
   const play = "document.querySelector('[data-role=play]')";
+  const timelineProperties = "document.querySelector('[data-role=timeline-properties-toggle]')";
+  const loopPlayback = 'document.getElementById("loop-playback")';
+  const loopReady = `${loopPlayback}?.matches('input[type=checkbox]:enabled:not([aria-disabled=true])')`;
   const meter = "document.querySelector('[data-role=master-meter]')";
   const meterValues = `[...(${meter}.querySelectorAll('[data-role=meter-peak]'))].map(label => label.textContent)`;
   const meterSilent = `${meterValues}.every(value => value === '−∞')`;
@@ -97,6 +110,11 @@ async function verify(win) {
       status: document.querySelector('#viewer-notifications')?.textContent,
     })`);
     throw Error(message + ' ' + JSON.stringify(state));
+  }
+  async function setTimelinePropertiesOpen(open) {
+    await js(`${timelineProperties}.click()`);
+    await waitFor(`${timelineProperties}.getAttribute('aria-expanded') === '${open}'`,
+      `Timeline properties did not ${open ? 'open' : 'close'}`);
   }
   await waitFor(`${preview}?.dataset.frame === '0'`, 'The parked picture did not arrive');
   assert.equal(await js(`${meter}.hidden`), false);
@@ -354,10 +372,37 @@ async function verify(win) {
   await selectZoom('fit');
   await waitFor(fitted, 'Fit did not restore the pane-sized raster');
   await waitFor(meterSilent, 'The skim peak still remained before playback');
+  await setTimelinePropertiesOpen(true);
+  await waitFor(loopReady, 'Loop Playback was unavailable');
+  assert.equal(await js(`${loopPlayback}.checked`), false);
+  assert.equal(await js(`${loopPlayback}.getAttribute('aria-label') ?? ${loopPlayback}.labels[0]?.textContent.trim()`),
+    'Loop Playback');
+  await setTimelinePropertiesOpen(false);
   await js(`${play}.click()`);
   await waitFor(`${play}.dataset.playing === 'true' && +${preview}.dataset.frame >= 2`, 'Playback did not start');
   await waitFor(meterTone, 'Playback did not meter both channels at their pre-monitor levels');
   assert.deepEqual(await js(playheadColors), ['rgb(255, 0, 0)', 'rgb(255, 0, 0)']);
+  await setTimelinePropertiesOpen(true);
+  await waitFor(loopReady, 'Loop Playback was disabled during playback');
+  const loopGate = holdLoopPlayback = { ...Promise.withResolvers(), reached: false };
+  try {
+    await js(`${loopPlayback}.focus()`);
+    assert.equal(await js(`document.activeElement === ${loopPlayback}`), true);
+    const space = { key: ' ', code: 'Space', windowsVirtualKeyCode: 32, nativeVirtualKeyCode: 49 };
+    await wc.debugger.sendCommand('Input.dispatchKeyEvent', { ...space, type: 'keyDown', text: ' ', unmodifiedText: ' ' });
+    await wc.debugger.sendCommand('Input.dispatchKeyEvent', { ...space, type: 'keyUp' });
+    await waitFor(() => loopGate.reached, 'Space did not activate Loop Playback');
+    assert.equal(await js(`document.activeElement === ${loopPlayback}`), true, 'Loop Playback lost focus while awaiting acknowledgement');
+    assert.equal(await js(`${loopPlayback}.getAttribute('aria-disabled')`), 'true');
+    assert.equal(await js(`${play}.dataset.playing`), 'true', 'Space paused the transport instead of toggling Loop Playback');
+  } finally {
+    holdLoopPlayback = undefined;
+    loopGate.resolve();
+  }
+  await waitFor(loopReady, 'Loop Playback did not settle');
+  assert.equal(await js(`document.activeElement === ${loopPlayback}`), true, 'Loop Playback lost focus after acknowledgement');
+  assert.equal(await js(`${loopPlayback}.checked`), true);
+  await setTimelinePropertiesOpen(false);
   const playingGeneration = await js(`+${preview}.dataset.pictureTargetGeneration`);
   win.setContentSize(width - 103, height - 91);
   await waitFor(`${play}.dataset.playing === 'true' && +${preview}.dataset.pictureTargetGeneration > ${playingGeneration} && ${fitted}`,
@@ -368,6 +413,29 @@ async function verify(win) {
   wc.sendInputEvent({ type: 'mouseUp', ...jumpPoint, button: 'left', clickCount: 1 });
   await waitFor(`${play}.dataset.playing === 'true' && +${preview}.dataset.frame > 48`,
     'Clicking the ruler did not jump and continue playing');
+  await js(`(() => {
+    const canvas = ${preview}, button = ${play};
+    const observation = { frames: [], playbackChanged: false };
+    // Previous values capture even the pictures that arrive between polls.
+    observation.observer = new MutationObserver(records => {
+      for (const record of records) {
+        if (record.target === canvas) observation.frames.push(Number(record.oldValue));
+        else observation.playbackChanged = true;
+      }
+    });
+    observation.observer.observe(canvas, { attributeFilter: ['data-frame'], attributeOldValue: true });
+    observation.observer.observe(button, { attributeFilter: ['data-playing'] });
+    window.loopObservation = observation;
+  })()`);
+  await waitFor(`window.loopObservation.frames.some((frame, i, frames) => frame === 71 && frames[i + 1] === 0)`,
+    'Playback did not wrap from the last frame to frame zero');
+  assert.equal(await js('window.loopObservation.playbackChanged'), false, 'Playback state changed during the wrap');
+  await js('window.loopObservation.observer.disconnect(); delete window.loopObservation;');
+  await setTimelinePropertiesOpen(true);
+  await waitFor(`${loopReady} && ${loopPlayback}.checked`, 'The control lost its checked state after the wrap');
+  await js(`${loopPlayback}.click()`);
+  await waitFor(`${loopReady} && !${loopPlayback}.checked`, 'Disabling Loop Playback did not update the control');
+  await setTimelinePropertiesOpen(false);
   await js(`${play}.click()`);
   await waitFor(`${play}.dataset.playing === 'false'`, 'Playback did not pause');
   assert.deepEqual(await js(playheadColors), parkedColors);
@@ -398,7 +466,7 @@ async function verify(win) {
 }
 
 app.once('browser-window-created', (_, win) => {
-  observeSkimming(win.webContents);
+  observeViewer(win.webContents);
   const setDensity = () => {
     const display = screen.getDisplayMatching(win.getBounds());
     win.webContents.setZoomFactor(density / display.scaleFactor);
@@ -410,6 +478,7 @@ app.once('browser-window-created', (_, win) => {
     console.log(`Electron used fitted sampling at ${density}x for first open, resize, skim, playback and reload, with native sampling at true size and above`);
     console.log('Electron auditioned paused timeline hover independently of picture delivery');
     console.log('Electron metered stereo playback and skimming with peak hold');
+    console.log('Electron toggled Loop Playback from Timeline properties and wrapped without pausing');
     win.close();
   }, error => {
     console.error(error);

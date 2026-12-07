@@ -121,6 +121,9 @@ enum Command {
         frame: u32,
         generation: u64,
     },
+    SetLoopPlayback {
+        enabled: bool,
+    },
     Next {
         generation: u64,
     },
@@ -449,6 +452,7 @@ impl Service {
         fields["supportsStrictRender"] = json!(true);
         fields["supportsAudioSkim"] = json!(true);
         fields["supportsAudioLevels"] = json!(true);
+        fields["supportsLoopPlayback"] = json!(true);
         fields["pictureTargetGeneration"] = json!(self.picture_target_generation);
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
@@ -861,6 +865,7 @@ impl Service {
                     | Command::ClearSkim { .. }
                     | Command::Audition { .. }
                     | Command::AudioLevels
+                    | Command::SetLoopPlayback { .. }
                     | Command::ExportStatus
                     | Command::CancelExport
             )
@@ -1055,6 +1060,13 @@ impl Service {
                             "pictureTargetGeneration":service.picture_target_generation}),
                     )
                 })?;
+            }
+            Command::SetLoopPlayback { enabled } => {
+                self.session
+                    .viewer_mut()
+                    .controller
+                    .set_loop_playback(enabled);
+                reply(id, json!({"loopPlayback":enabled,"bytes":0}))?;
             }
             Command::Next { generation } => {
                 ensure!(generation == self.generation, "stale generation");

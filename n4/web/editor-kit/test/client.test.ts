@@ -71,7 +71,7 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
       const doc={sessionId:'test',revision:0,size:[1,1],protocol:6,waveforms:{},
         snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{},fontReport:{missingFamilies:[]}}};
       for await (const line of createInterface({ input:process.stdin })) {
-        const {op,id,frame,generation,command,gesture,after,measure,revision,sequence,pictureTarget,pictureTargetGeneration}=JSON.parse(line);
+        const {op,id,frame,generation,command,gesture,after,measure,revision,sequence,pictureTarget,pictureTargetGeneration,enabled}=JSON.parse(line);
         function send(fields) { console.log(JSON.stringify({ id,ok:true,...fields })); }
         ${body}
       }
@@ -397,6 +397,46 @@ test('live audio levels accept a revision-independent stereo peak pair', async (
       assert.equal(session.document.supportsAudioLevels, true);
       assert.deepEqual(await session.audioLevels(), [0.5, 0.25]);
       await assert.rejects(session.audioLevels(), /Invalid N4 audio levels/);
+    } finally { await session.close(); }
+  });
+});
+
+test('loop playback uses an acknowledged boolean independent of revision and generation', async () => {
+  await fake(`
+    if (op === 'inspect') send({...doc, supportsLoopPlayback: true});
+    if (op === 'setloopplayback') {
+      if (revision !== undefined || generation !== undefined || typeof enabled !== 'boolean') {
+        send({ok:false, error:'wrong loop playback request'});
+      } else {
+        send({bytes:0, loopPlayback:id === 4 ? !enabled : enabled});
+      }
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      assert.equal(session.document.supportsLoopPlayback, true);
+      await assert.rejects(session.setLoopPlayback(true, 'previous-session'), /session changed/i);
+      assert.equal(await session.setLoopPlayback(true), true);
+      assert.equal(await session.setLoopPlayback(false), false);
+      await assert.rejects(session.setLoopPlayback(true), /loop playback/i);
+    } finally { await session.close(); }
+  });
+});
+
+test('an older sidecar keeps playback available without a loop setting', async () => {
+  await fake(`
+    if (op === 'inspect') send(doc);
+    if (op === 'setloopplayback') send({bytes:0, loopPlayback:enabled});
+    if (op === 'play' || op === 'pause') send({});
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      assert.equal(session.document.supportsLoopPlayback, undefined);
+      await assert.rejects(session.setLoopPlayback(true), /loop playback is unavailable/i);
+      await session.play(0, 1);
+      await session.pause(2);
     } finally { await session.close(); }
   });
 });

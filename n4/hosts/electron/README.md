@@ -30,6 +30,7 @@ If the version check fails with `ENOEXEC` while switching pnpm versions on macOS
 | Task | Controls |
 | --- | --- |
 | Review a cut | Drag the ruler or playhead to scrub. Hover across the paused timeline to skim. Pinch over the timeline to zoom. Space plays from the skimmed or parked frame. Enter a time in the timer to jump to it, or open Timeline properties to use frames, view the active duration, or find a marker. Double-click a composition to open its preview tab. Switch tabs to change the editing scope, or press Escape to return to the parent timeline. |
+| Repeat the film | Open **Timeline properties** beside the timecode and enable **Loop Playback**. Turn it off during playback to stop at the end of the current pass. |
 | Hear the cut while skimming | Move over the paused timeline to hear short excerpts of the timeline mix. Move away to stop the sound. |
 | Inspect the picture | Choose Fit or 100% from the Inspector zoom menu. Pinch or use Command/Control-wheel to zoom around the pointer. Wheel or middle-drag to pan. Shift+1 or Shift+Z fits the pane and Shift+0 shows one screen pixel per picture pixel. |
 | Browse media | Skim a browser entry to preview its source. Drop an entry on the timeline to place it. |

@@ -23,6 +23,21 @@ On Windows, the launcher passes the picture pipe in the child C runtime's
 descriptor slot 3. The sidecar keeps the write end private to its process so
 media subprocesses cannot extend the lifetime of the picture pipe.
 
+### Loop playback
+
+When inspection reports `supportsLoopPlayback: true`, send `setloopplayback`
+with a boolean `enabled`. Omit revision and generation. The reply reports the
+accepted `loopPlayback` and `bytes: 0`. The setting is available in editable
+and read-only sessions. It starts disabled in a new session and survives
+edits, reloads, and stops in that session.
+
+The controller decides whether to repeat after the final picture is
+acknowledged and the audio clock reaches the film's end. With looping enabled,
+`next` continues to report `playing: true` and delivers frame zero in the same
+generation. Playback audio for the new pass starts after `presented` for frame
+zero. A setting accepted after the controller has committed a wrap applies at
+the new pass's end. A paused or interrupted run still requires a new `play`.
+
 ### Render diagnostics
 
 Render diagnostics belong to the reply for the operation. The optional

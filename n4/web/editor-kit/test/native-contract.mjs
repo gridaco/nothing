@@ -19,6 +19,16 @@ const temp = mkdtempSync(join(tmpdir(), 'n4-host-contract-'));
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 process.env.SDL_AUDIODRIVER = 'dummy';
 
+async function waitUntil(read, predicate, message) {
+  const deadline = Date.now() + 5000;
+  do {
+    const value = await read();
+    if (predicate(value)) return value;
+    await delay(5);
+  } while (Date.now() < deadline);
+  throw Error(message);
+}
+
 async function waitForPicture(session, generation) {
   const deadline = Date.now() + 5000;
   do {
@@ -30,8 +40,8 @@ async function waitForPicture(session, generation) {
   throw Error('Native playback did not deliver a picture');
 }
 
-async function withAudioHost(project, driver, check) {
-  const host = spawn(bin, ['--editor', project], {
+async function withAudioHost(project, driver, check, {editable = true} = {}) {
+  const host = spawn(bin, editable ? ['--editor', project] : [project], {
     stdio: ['pipe', 'pipe', 'inherit', 'pipe'],
     env: {...process.env, SDL_AUDIODRIVER: driver},
     timeout: 30_000,
@@ -58,9 +68,10 @@ async function withAudioHost(project, driver, check) {
   };
   try {
     const [inspection] = await exchange({op: 'inspect'});
+    assert.equal(inspection.ok, true, JSON.stringify(inspection));
     assert.equal(inspection.supportsAudioSkim, true);
     assert.equal(inspection.supportsAudioLevels, true);
-    await check(exchange, inspection.revision);
+    await check(exchange, inspection.revision, inspection);
     assert.equal((await exchange({op: 'close'}))[0].ok, true);
   } finally {
     stdout.close();
@@ -454,6 +465,161 @@ async function checkReplacedFootage() {
   }
 }
 
+function playbackCommands(exchange) {
+  const send = async command => {
+    const [reply] = await exchange(command);
+    assert.equal(reply.ok, true, JSON.stringify(reply));
+    return reply;
+  };
+  const next = async generation => {
+    const sample = await send({op: 'next', generation});
+    assert.equal(sample.generation, generation);
+    return sample;
+  };
+  return {
+    send, next,
+    async play(frame, generation) {
+      assert.equal((await send({op: 'play', frame, generation})).playing, true);
+    },
+    async setLoopPlayback(enabled) {
+      const reply = await send({op: 'setloopplayback', enabled});
+      assert.equal(reply.loopPlayback, enabled);
+      assert.equal(reply.bytes, 0);
+    },
+    async picture(generation, frame) {
+      const sample = await waitUntil(async () => {
+        const sample = await next(generation);
+        if (sample.bytes === 0) assert.equal(sample.playing, true, 'Playback stopped before its next picture');
+        return sample;
+      }, ({bytes}) => bytes > 0, `Native playback did not deliver frame ${frame}`);
+      assert.equal(sample.frame, frame);
+      return sample;
+    },
+    async presented({frame, generation, pictureTargetGeneration}) {
+      await send({op: 'presented', frame, generation, pictureTargetGeneration});
+    },
+    async stopped(generation) {
+      await waitUntil(async () => {
+        const sample = await next(generation);
+        assert.equal(sample.bytes, 0, 'Playback supplied a picture after its final frame');
+        return sample;
+      }, ({playing}) => playing === false, 'Native playback did not stop');
+    },
+  };
+}
+
+async function checkLoopPlayback() {
+  const project = join(temp, 'loop-playback');
+  mkdirSync(project);
+  const index = join(project, 'composition.timeline');
+  const scene = join(project, 'picture.nothing');
+  const header = 'composition fps 8/1 size 32x32\n';
+  writeFileSync(index, header + '[0,2) V1 picture.nothing\n[0,1) A1 bed.wav\n');
+  writeFileSync(scene, '<scene background="#eeebdeff"/>');
+  copyFileSync(join(temp, 'bed.wav'), join(project, 'bed.wav'));
+
+  await withAudioHost(project, 'dummy', async (exchange, revision, inspection) => {
+    assert.equal(inspection.supportsLoopPlayback, true);
+    assert.equal(inspection.snapshot.duration, 2);
+    const {send, next, play, setLoopPlayback, picture, presented, stopped} = playbackCommands(exchange);
+    const editorState = async () => (await send({op: 'editor', command: {op: 'getState'}})).result;
+    const levels = async () => (await send({op: 'audiolevels'})).peaks;
+    const held = async generation => {
+      const {bytes, playing} = await next(generation);
+      assert.deepEqual({bytes, playing}, {bytes: 0, playing: true});
+    };
+
+    // A fresh session stops and stays parked at its last acknowledged frame.
+    await play(1, 1);
+    await presented(await picture(1, 1));
+    await stopped(1);
+    assert.equal((await editorState()).frame, 1);
+
+    // A live setting takes effect with the final picture still outstanding.
+    await play(1, 2);
+    const tail = await picture(2, 1);
+    await setLoopPlayback(true);
+    await setLoopPlayback(true);
+    await held(2);
+    await presented(tail);
+    const wrapped = await picture(2, 0);
+    await setLoopPlayback(false);
+    // Only frame zero has audio. Wait several callback periods while it is held.
+    await delay(100);
+    await held(2);
+    assert.deepEqual(await levels(), [0, 0]);
+    assert.equal((await editorState()).frame, 1);
+    await presented(wrapped);
+    assert.equal((await editorState()).frame, 0);
+    await waitUntil(levels, ([left]) => left > 0.1, 'Wrapped audio did not start after presentation');
+    await presented(await picture(2, 1));
+    await stopped(2);
+
+    await setLoopPlayback(true);
+    await play(1, 3);
+    const unloopedTail = await picture(3, 1);
+    await setLoopPlayback(false);
+    await presented(unloopedTail);
+    await stopped(3);
+
+    // Replacing the accepted picture revision preserves the session setting.
+    await setLoopPlayback(true);
+    writeFileSync(scene, '<scene background="#126547ff"/>');
+    const reloaded = await send({op: 'editor', command: {op: 'reload', revision}});
+    assert.ok(reloaded.revision > revision);
+    await play(1, 4);
+    await presented(await picture(4, 1));
+    const oldTarget = await picture(4, 0);
+    assert.equal(oldTarget.revision, reloaded.revision);
+    const {bytes, playing} = await send({op: 'picturetarget',
+      pictureTarget: {kind: 'fit', width: 16, height: 16}, pictureTargetGeneration: 1});
+    assert.deepEqual({bytes, playing}, {bytes: 0, playing: true});
+    await held(4);
+    await presented(oldTarget);
+    const fitted = await picture(4, 0);
+    assert.deepEqual([fitted.width, fitted.height, fitted.pictureTargetGeneration], [16, 16, 1]);
+    assert.equal((await editorState()).frame, 1);
+
+    // Pause wins over a wrapped picture that has still to be presented.
+    assert.equal((await send({op: 'pause', generation: 5})).playing, false);
+    const [ack, pull] = await exchange({op: 'presented', frame: fitted.frame, generation: 4},
+      {op: 'next', generation: 4});
+    assert.equal(ack.ok, false);
+    assert.equal(pull.ok, false);
+    await stopped(5);
+    assert.equal((await editorState()).frame, 1);
+    assert.deepEqual(await levels(), [0, 0]);
+
+    await play(0, 6);
+    await presented(await picture(6, 0));
+    await presented(await picture(6, 1));
+    await picture(6, 0);
+    const [outgoingPeak] = await levels();
+    assert.ok(outgoingPeak > 0.1, 'The wrap discarded the previous pass’s unread audio peaks');
+    assert.equal((await send({op: 'pause', generation: 7})).playing, false);
+  });
+
+  writeFileSync(index, header + '[0,1) V1 picture.nothing\n');
+  await withAudioHost(project, 'dummy', async (exchange, _revision, inspection) => {
+    assert.equal(inspection.supportsLoopPlayback, true);
+    assert.equal(inspection.snapshot.duration, 1);
+    const {play, setLoopPlayback, picture, presented, stopped} = playbackCommands(exchange);
+    await play(0, 1);
+    await presented(await picture(1, 0));
+    await stopped(1);
+
+    await setLoopPlayback(true);
+    await play(0, 2);
+    await presented(await picture(2, 0));
+    await presented(await picture(2, 0));
+    const thirdPass = await picture(2, 0);
+    await setLoopPlayback(false);
+    await presented(thirdPass);
+    await stopped(2);
+  }, {editable: false});
+  console.log('Checked native loop playback, live toggles, presentation and audio gating, reload and pause');
+}
+
 try {
   const missingPipe = spawnSync(bin, ['--home-preview'], {encoding: 'utf8', timeout: 5000});
   assert.equal(missingPipe.status, 1, missingPipe.error?.message ?? missingPipe.stderr);
@@ -478,15 +644,6 @@ try {
       assert.equal(reading.ok, true);
       assert.equal(reading.bytes, 0);
       return reading.peaks;
-    };
-    const waitUntil = async (read, predicate, message) => {
-      const deadline = Date.now() + 5000;
-      do {
-        const value = await read();
-        if (predicate(value)) return value;
-        await delay(5);
-      } while (Date.now() < deadline);
-      throw Error(message);
     };
     const checkStereo = async () => {
       const [left, right] = await waitUntil(levels, ([left]) => left > 0.1,
@@ -550,6 +707,7 @@ try {
     assert.deepEqual(levels.peaks, [0, 0]);
   });
   console.log('Checked native audio audition, stereo master levels and unavailable output');
+  await checkLoopPlayback();
   await compare(temp, 42);
   await checkEditableReport(temp);
   await checkReplacedFootage();

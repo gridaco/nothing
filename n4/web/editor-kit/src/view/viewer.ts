@@ -108,6 +108,8 @@ export interface ViewerOptions extends PreviewOptions, TimelineOptions {}
 export interface EditorCommandState {
   readonly frame: number;
   readonly playing: boolean;
+  /** The accepted whole-film loop preference. Absent on transports without loop playback. */
+  readonly loopPlayback?: boolean;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
 }
@@ -145,6 +147,7 @@ export class Editor {
   private accepted!: ViewerDocument;
   private attached?: MountedDocument;
   private parked?: number;
+  private loopPlayback = false;
   private inputVersion = 0;
   private reconciledVersion = 0;
   private tail = Promise.resolve();
@@ -191,6 +194,26 @@ export class Editor {
     return () => { this.stateListeners.delete(listener); };
   }
 
+  /** Set whether playback repeats at the natural end of the film. */
+  async setLoopPlayback(enabled: boolean): Promise<void> {
+    this.requireOpen();
+    if (typeof enabled !== 'boolean') throw new TypeError('Expected a boolean loop playback setting');
+    const sessionId = this.accepted.sessionId;
+    await this.enqueue(async () => {
+      this.requireOpen();
+      if (this.accepted.sessionId !== sessionId) throw new Error('Viewer session changed');
+      if (!this.accepted.supportsLoopPlayback || !this.bridge.setLoopPlayback)
+        throw new Error('Loop playback is unavailable');
+      const accepted = await this.bridge.setLoopPlayback(enabled, sessionId);
+      this.requireOpen();
+      if (this.accepted.sessionId !== sessionId) throw new Error('Viewer session changed');
+      if (accepted !== enabled) throw new Error('Viewer returned a mismatched loop playback acknowledgement');
+      if (this.loopPlayback === accepted) return;
+      this.loopPlayback = accepted;
+      this.attached?.publishState();
+    });
+  }
+
   /** Set the playhead and schedule an exact picture for the mounted preview. */
   seek(frame: number) { this.requireMounted().viewer.seek(frame); }
 
@@ -223,7 +246,9 @@ export class Editor {
   private accept(document: ViewerDocument) {
     const previous = this.accepted;
     if (document.sessionId === previous.sessionId && document.revision <= previous.revision) return;
+    if (document.sessionId !== previous.sessionId) this.loopPlayback = false;
     this.accepted = document;
+    this.attached?.publishState();
     for (const listener of this.listeners) listener(document);
   }
 
@@ -287,9 +312,12 @@ export class Editor {
           this.accept(document);
           options.onRefresh?.(document, change);
         },
-      }, this.accepted, state, undefined, state => {
-        if (this.attached === mounted && !this.closing)
-          for (const listener of this.stateListeners) listener(state);
+      }, this.accepted, state, undefined, {
+        loopPlayback: () => this.accepted.supportsLoopPlayback && this.bridge.setLoopPlayback ? this.loopPlayback : undefined,
+        publish: state => {
+          if (this.attached === mounted && !this.closing)
+            for (const listener of this.stateListeners) listener(state);
+        },
       });
       if (this.closing) {
         await mounted.dispose();
@@ -369,7 +397,7 @@ let viewportPointerSequence = 0;
 function mountDocument(
   bridge: ViewerBridge, options: PreviewOptions & Partial<TimelineOptions>, initial: ViewerDocument,
   startingEditor?: EditorState, unsubscribe?: () => void,
-  onCommandState?: (state: EditorCommandState) => void,
+  commandState?: { loopPlayback: () => boolean | undefined; publish: (state: EditorCommandState) => void },
 ) {
   let doc = initial;
   let pictureRevision = initial.revision;
@@ -590,12 +618,14 @@ function mountDocument(
     },
   );
   function readState(): EditorCommandState {
-    return { frame: timeline.cursor, playing, canUndo: editor?.canUndo ?? false, canRedo: editor?.canRedo ?? false };
+    const loopPlayback = commandState?.loopPlayback();
+    return { frame: timeline.cursor, playing, canUndo: editor?.canUndo ?? false, canRedo: editor?.canRedo ?? false,
+      ...(loopPlayback !== undefined && { loopPlayback }) };
   }
   let publishedState: EditorCommandState | undefined;
   let publishing = false;
   function publishState() {
-    if (!onCommandState || publishing || disposed) return;
+    if (!commandState || publishing || disposed) return;
     // Installing a native result can change both the controller and history.
     publishing = true;
     queueMicrotask(() => {
@@ -603,12 +633,13 @@ function mountDocument(
       if (disposed) return;
       const state = readState();
       if (publishedState?.frame === state.frame && publishedState.playing === state.playing &&
-          publishedState.canUndo === state.canUndo && publishedState.canRedo === state.canRedo) return;
+          publishedState.loopPlayback === state.loopPlayback && publishedState.canUndo === state.canUndo &&
+          publishedState.canRedo === state.canRedo) return;
       publishedState = Object.freeze(state);
-      onCommandState(publishedState);
+      commandState.publish(publishedState);
     });
   }
-  if (onCommandState)
+  if (commandState)
     abort.signal.addEventListener('abort', timeline.subscribe(publishState), { once: true });
   const shownDiagnostics = new Set<string>();
   let diagnosticsRevision = pictureRevision;
@@ -2298,6 +2329,6 @@ function mountDocument(
     },
     dispose() { void dispose(); },
   };
-  return { viewer, preview: previewView, readState, attachTimeline, detachTimeline, dispose,
+  return { viewer, preview: previewView, readState, publishState, attachTimeline, detachTimeline, dispose,
     externalChange: () => reload.changed() };
 }

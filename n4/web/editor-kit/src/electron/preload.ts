@@ -34,6 +34,7 @@ function viewerWire(): ViewerWire {
     thumbnail: (frame, generation, placement) => ipcRenderer.invoke(
       'n4.viewer.thumbnail', frame, generation, ...(placement === undefined ? [] : [placement]),
     ),
+    setLoopPlayback: (enabled, sessionId) => ipcRenderer.invoke('n4.viewer.setLoopPlayback', enabled, sessionId),
     play: (f, g, target) => ipcRenderer.invoke('n4.viewer.play', f, g, ...(target ? [target] : [])),
     next: g => ipcRenderer.invoke('n4.viewer.next', g),
     pause: g => ipcRenderer.invoke('n4.viewer.pause', g),
