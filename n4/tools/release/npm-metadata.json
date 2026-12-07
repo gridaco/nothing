@@ -1,0 +1,9 @@
+{
+  "homepage": "https://nothing.graphics/docs/n4",
+  "repository": "https://github.com/gridaco/nothing",
+  "keywords": {
+    "editor": ["n4", "video-editing", "video-editor", "electron", "typescript", "timeline", "sdk"],
+    "selector": ["n4", "video-editing", "video-rendering", "native-runtime"],
+    "native": ["n4", "video-editing", "video-rendering", "native-runtime", "ffmpeg"]
+  }
+}

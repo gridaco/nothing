@@ -263,13 +263,18 @@ third-party/rust-skia.
 
 def pack_runtime(package, work, build, version, out, target, system, arch):
     package_name = f"@nothing-sdk/n4-{target}"
+    metadata = json.loads((TOOLS / "npm-metadata.json").read_text(encoding="utf-8"))
+    repository = metadata["repository"]
     manifest = {
         "name": package_name, "version": version, "license": "SEE LICENSE IN THIRD_PARTY_NOTICES.md",
-        "description": f"N4 native editor runtime for {target}",
+        "description": f"N4 native editor sidecar, CLI, and media tools for {target}.",
+        "keywords": metadata["keywords"]["native"],
+        "homepage": metadata["homepage"],
+        "bugs": {"url": f"{repository}/issues"},
         "os": [system], "cpu": [arch], "exports": {"./package.json": "./package.json"},
         "files": ["native", "native-closure.json", "third-party", "THIRD_PARTY_NOTICES.md", "native-build.json"],
         "publishConfig": {"access": "public", "tag": "latest"},
-        "repository": {"type": "git", "url": "git+https://github.com/gridaco/nothing.git", "directory": "n4"},
+        "repository": {"type": "git", "url": f"git+{repository}.git", "directory": "n4"},
     }
     if system == "linux":
         manifest["libc"] = ["glibc"]

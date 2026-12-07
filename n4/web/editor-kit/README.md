@@ -136,6 +136,14 @@ to half a viewport beyond the end of the scope. An 8% black tint marks that
 tail. Edits keep the current time scale when they change the duration. Fit
 shows the whole scope.
 
+After applying an app appearance change that updates the `--n4-timeline-*` CSS
+colors, call `editor.refreshTimelinePalette()`. The mounted canvas reads the
+new colors and repaints on the next animation frame. Playback, selection,
+cached thumbnails, and the film preview are preserved. The call is a no-op
+while the timeline is unmounted. A viewer returned by `mountViewer()` also
+exposes `refreshTimelinePalette()`. With the standalone `timeline-view` entry,
+call `refreshPalette()` on the mounted view.
+
 ### Transport and markers
 
 While paused, the free skimmer follows the pointer continuously and samples the
@@ -143,6 +151,16 @@ preview at whole frames. From 84 CSS pixels per frame it tints the sampled
 frame across the plot. Over the empty tail, the line holds at the end boundary
 and the preview shows the final frame. Leaving the plot restores the parked
 picture.
+
+When a host opens a pointer-driven overlay, it can pass `timelineSkimHold` to
+`mountTimeline()` or `mountViewer()`. The `SkimHold` type is exported from
+`@n4/host-kit/viewer`. Set `held` when the overlay takes the pointer and notify
+subscribed listeners after each change. The kit retains the last skim during
+the hold and clears it immediately if the window loses focus. Release from the
+overlay's pointer handler so the kit can observe the event as it reaches the
+window. A release over the plot keeps the skim until the next pointer move.
+A release outside the plot, or without a known pointer position, restores the
+parked picture. The kit removes its subscription when the timeline unmounts.
 
 The free skimmer and the playing playhead are solid red (`#ff0000`). The
 parked playhead uses the theme. A snap turns the skimmer amber (`#d99e00`).

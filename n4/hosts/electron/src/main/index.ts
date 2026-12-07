@@ -54,7 +54,7 @@ async function openProject(project: string, {
   const directory = standalone || index ? dirname(projectPath) : projectPath;
   const existingFilm = standalone || index || (isDirectory && existsSync(join(projectPath, 'composition.timeline')));
   const createFilm = intent !== 'recent' && isDirectory && !existingFilm &&
-    readdirSync(projectPath).every(name => name === '.DS_Store' || name === '.git');
+    readdirSync(projectPath).every(name => ['.DS_Store', '.git', '.ignore', '.gitignore'].includes(name));
   if (intent === 'create' && !createFilm) throw new Error('Choose an empty folder for the new project.');
   if (!existingFilm && !createFilm) throw new Error('Choose an N4 composition folder or a .nothing scene.');
   if (createFilm) {

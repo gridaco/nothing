@@ -6,6 +6,8 @@ import { TimelineController, type EditingModel, type Hit, type Placement, type T
 export { connectViewer, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
 import { mountPreview, imageData } from './preview.ts';
 import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
+import type { SkimHold } from './skim-pointer.ts';
+export type { SkimHold } from './skim-pointer.ts';
 import { carryFilmstrips, createPlacementEdits, type PlacementEdit } from './placement-edits.ts';
 import type { MountMarkerDetails } from './timeline-markers.ts';
 export type { MarkerDetails, MountMarkerDetails } from './timeline-markers.ts';
@@ -96,6 +98,8 @@ export interface TimelineOptions {
   timelineGutterWidth?: number;
   /** Layout overrides in CSS pixels. Each omitted height uses the kit default. */
   timelineHeights?: TimelineHeights;
+  /** Hold the current skim across a host-owned pointer interaction. */
+  timelineSkimHold?: SkimHold;
   mountMarkerDetails?: MountMarkerDetails;
 }
 
@@ -249,6 +253,11 @@ export class Editor {
   /** Attach N4's timeline to the mounted preview's session. Only one timeline may be attached. */
   mountTimeline(options: TimelineOptions) {
     return this.enqueue(() => this.requireMounted().attachTimeline(options));
+  }
+
+  /** Reread the mounted timeline's CSS palette on the next animation frame. */
+  refreshTimelinePalette() {
+    this.attached?.viewer.refreshTimelinePalette();
   }
 
   /** Remove the timeline and settle its pending edits. Playback on the preview can continue. */
@@ -702,12 +711,12 @@ function mountDocument(
     },
   });
   if (options.editing) timeline.editing = options.editing;
-  function attachTimeline({ timeline: element, timelineGutterWidth, timelineHeights, mountMarkerDetails }: TimelineOptions) {
+  function attachTimeline({ timeline: element, timelineGutterWidth, timelineHeights, mountMarkerDetails, timelineSkimHold }: TimelineOptions) {
     if (attachment) throw new Error('Editor already has a mounted timeline');
     timeline.setHeights(timelineHeights);
     timeline.setGutterWidth(timelineGutterWidth);
     const view = mountTimelineView(element, timeline, media(doc), options.onError, mountMarkerDetails,
-      { playing, seeking, refreshing });
+      { playing, seeking, refreshing }, timelineSkimHold);
     attachment = { element, view, abort: new AbortController() };
     bindTimelineDrop?.(attachment);
     return timeline;
@@ -2259,6 +2268,8 @@ function mountDocument(
     get document() { return doc; },
     get playing() { return playing; },
     timeline,
+    /** Reread the mounted timeline's CSS palette on the next animation frame. */
+    refreshTimelinePalette() { attachment?.view.refreshPalette(); },
     seek,
     async play() {
       if (editor?.textEdit) await finishText(true).catch(options.onError);

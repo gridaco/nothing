@@ -1,7 +1,8 @@
 const { app, dialog } = require('electron');
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
-const { join } = require('node:path');
+const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { basename, extname, join } = require('node:path');
 const { setTimeout: sleep } = require('node:timers/promises');
 
 const [project, destination, mode] = process.argv.slice(2);
@@ -32,6 +33,18 @@ async function verify(win) {
   const play = "document.querySelector('[data-role=play]')";
   const exportButton = "document.querySelector('[data-role=export]')";
   await waitFor(run, `${preview}?.dataset.frame === '0' && ${exportButton} && !${exportButton}.disabled`, 'first movie frame');
+  const indexPath = join(project, 'composition.timeline');
+  const originalIndex = readFileSync(indexPath);
+  const assets = join(project, 'assets');
+  const existingPath = join(assets, basename(destination));
+  const extension = extname(destination);
+  const importedFile = basename(destination, extension) + '-2' + extension;
+  const importedPath = join(assets, importedFile);
+  const originalAsset = mode === 'replace' ? readFileSync(destination) : undefined;
+  if (originalAsset) {
+    mkdirSync(assets, { recursive: true });
+    writeFileSync(existingPath, originalAsset, { flag: 'wx' });
+  }
   if (mode === 'replace') {
     // Use the Media panel's bridge directly so the sampler runs even when a poster is out of view.
     const source = await run(`(async () => {
@@ -63,7 +76,9 @@ async function verify(win) {
   await run(`${exportButton}.click()`);
   const child = await opened;
   const dialogRun = expression => child.webContents.executeJavaScript(expression);
+  const addToMedia = "document.querySelector('[data-role=add-export-to-media]')";
   await waitFor(dialogRun, "!!document.querySelector('[data-role=start-export]:enabled')", 'export controls');
+  assert(await dialogRun(`${addToMedia}.hidden`), 'Add to Media should require a completed export');
   const result = await dialogRun(`new Promise(resolve => {
     const start = document.querySelector('[data-role=start-export]');
     const cancel = document.querySelector('[data-role=cancel-export]');
@@ -88,18 +103,32 @@ async function verify(win) {
     start.click();
   })`);
   assert.equal(saveRequests, 1);
+  const closed = once(child, 'closed');
   if (mode === 'replace') {
     assert.equal(result.level, 'success', result.message);
     assert.equal(result.percent, '100%');
-    console.log('N4 Electron exported to 100% and replaced the selected MP4.');
+    const finishedExport = readFileSync(destination);
+    assert(!finishedExport.equals(originalAsset), 'The export should differ from the same-name asset');
+    assert(!existsSync(importedPath), 'Export should wait for the user to add the movie');
+    await waitFor(dialogRun, `!${addToMedia}.hidden && !${addToMedia}.disabled`, 'Add to Media action');
+    await dialogRun(`${addToMedia}.click()`);
+    await closed;
+    const importedSource = JSON.stringify('assets/' + importedFile);
+    await waitFor(run, `[...document.querySelectorAll('.n4-media-item')].some(item => item.dataset.source === ${importedSource})`,
+      'export in the media pane');
+    assert(readFileSync(existingPath).equals(originalAsset), 'Import should preserve the same-name asset');
+    assert(readFileSync(importedPath).equals(finishedExport), 'The numbered asset should hold the finished export');
+    console.log('N4 Electron replaced the selected MP4 and added it to Media alongside the same-name asset.');
   } else {
     assert.equal(result.message, 'Export cancelled');
     assert(result.progress.some(value => value > 0 && value < 100), JSON.stringify(result));
+    assert(await dialogRun(`${addToMedia}.hidden`), 'A cancelled export should offer no media action');
+    assert(!existsSync(existingPath) && !existsSync(importedPath), 'A cancelled export should leave the media folder untouched');
     console.log(`N4 Electron showed partial export progress (${result.progress.join('%, ')}%) and cancelled.`);
+    await dialogRun("document.querySelector('[data-role=close-export]').click()");
+    await closed;
   }
-  const closed = once(child, 'closed');
-  await dialogRun("document.querySelector('[data-role=close-export]').click()");
-  await closed;
+  assert(readFileSync(indexPath).equals(originalIndex), 'Export and import should preserve the timeline index');
   win.close();
 }
 

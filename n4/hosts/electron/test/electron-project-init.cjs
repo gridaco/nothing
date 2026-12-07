@@ -43,6 +43,10 @@ function runScenario() {
     : scenario === 'home-open' || scenario === 'direct-create' ? secondFilm
       : firstFilm;
   if (createsFilm || cancel) mkdirSync(film);
+  const existingIgnoreFiles = scenario === 'direct-create'
+    ? { '.ignore': '/search-only/\n', '.gitignore': '/git-only/\n' }
+    : {};
+  for (const [name, content] of Object.entries(existingIgnoreFiles)) writeFileSync(join(film, name), content);
   if (cancel) writeFileSync(join(film, '.DS_Store'), 'Finder metadata');
   if (standalone) writeFileSync(film, '<scene width="64" height="36" background="#112233FF"/>\n');
   const index = standalone ? film : join(film, 'composition.timeline');
@@ -71,7 +75,7 @@ function runScenario() {
   };
   dialog.showMessageBox = async (...args) => {
     const options = args.at(-1);
-    assert.ok(cancel || scenario === 'direct-create', 'Only an explicit path to an empty folder should need confirmation');
+    assert.ok(cancel || scenario === 'direct-create', 'Only an explicit path to a new film folder should need confirmation');
     assert.equal(options.detail, film);
     assert.deepEqual(options.buttons, ['Create Project', 'Cancel']);
     calls.push('confirm');
@@ -182,10 +186,14 @@ function runScenario() {
     if (createsFilm) {
       for (const file of [
         'composition.timeline', 'thumbnail.nothing', 'scenes/main.nothing', 'scenes/macro.nothing', 'scenes/studies.nothing', 'scenes/center.nothing', 'scenes/period.nothing',
-        'assets/cue.wav', 'README.md', 'AGENTS.md', 'llms.txt', 'alpha.txt',
+        'assets/cue.wav', 'README.md', 'AGENTS.md', 'llms.txt', 'alpha.txt', '.ignore', '.gitignore',
         '.agents/skills/n4-film/SKILL.md',
       ]) {
         assert.ok(readFileSync(join(film, file)).length, `${file} should be initialized`);
+      }
+      assert.deepEqual(readdirSync(join(film, 'exports')), [], 'exports should start empty');
+      for (const [name, content] of Object.entries(existingIgnoreFiles)) {
+        assert.equal(readFileSync(join(film, name), 'utf8'), content);
       }
       await waitFor(
         () => win.webContents.executeJavaScript(`

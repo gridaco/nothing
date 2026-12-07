@@ -101,7 +101,12 @@ def package(output, host):
         appdir.mkdir()
         (resources / "default_app.asar").unlink(missing_ok=True)
         shutil.copytree(ROOT / "dist", appdir / "dist")
-        (appdir / "package.json").write_text(json.dumps({"name": "n4-viewer", "version": "0.0.0", "main": "dist/main.cjs"}))
+        harness = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        (appdir / "package.json").write_text(json.dumps({
+            "name": "n4-viewer",
+            "private": True,
+            **{key: harness[key] for key in ("version", "description", "main")},
+        }), encoding="utf-8")
         count = copy_runtime(host, resources / "native")
         plist = app / "Contents/Info.plist"
         info = plistlib.loads(plist.read_bytes())

@@ -6,6 +6,7 @@ export interface ExportProject {
   fps: [numerator: number, denominator: number];
   duration: number;
   revision: number;
+  canAddToMedia: boolean;
 }
 
 export interface ExportDialogBridge {
@@ -13,5 +14,6 @@ export interface ExportDialogBridge {
   startExport(revision: number, renderPolicy: RenderPolicy): Promise<ExportStatus | null>;
   exportStatus(): Promise<ExportStatus>;
   cancelExport(): Promise<ExportStatus>;
+  addToMedia(): Promise<void>;
   requestClose(): Promise<void>;
 }

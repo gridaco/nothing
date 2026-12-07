@@ -15,10 +15,30 @@ how to edit, render, and review it.
 
 Use `scenes/` for authored artwork and `assets/` for referenced media. These
 directory names are optional. Each reference resolves relative to the file
-that declares it. Add `scripts/` for project automation and a local output
-directory such as `.exports/` as needed. Add `shaders/` if your authoring
-workflow uses external shader sources. Keep any pinned `ncf-fonts.json` beside
-the entry point you open.
+that declares it. Add `scripts/` for project automation. Add `shaders/` if your
+authoring workflow uses external shader sources. Keep any pinned `ncf-fonts.json`
+beside the entry point you open.
+
+## Exports and reuse
+
+The starter film includes an empty `exports/` folder beside `composition.timeline`.
+Use it if you want to keep finished videos with the film. The caller supplies
+the output path, and each host can suggest a location in its save dialog. After
+a successful export, a host can offer to add the saved file to Media using the
+ordinary import workflow. Adding media makes it available to place later.
+[Bringing media in](../../spec/editor-session.md#bringing-media-in)
+
+If you keep local exports in `exports/`, you can uncomment `/exports/` in either
+or both starter ignore files. If your film already has its own ignore files, you
+can add the rule there.
+
+- `.ignore` excludes those files from searches by tools that read it, such as
+  ripgrep. [`.ignore` example](../../templates/blank/.ignore) · [ripgrep filtering guide](https://github.com/BurntSushi/ripgrep/blob/master/GUIDE.md#automatic-filtering)
+- `.gitignore` tells Git to ignore untracked exports. [`.gitignore` example](../../templates/blank/.gitignore)
+
+The editor scans the project folder for media, so supported exports there can
+still appear in Media. To keep using an export after clearing the output folder,
+place a copy from `assets/` and keep it with the film.
 
 ## Project display name
 
