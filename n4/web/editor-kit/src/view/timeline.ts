@@ -31,7 +31,7 @@ const rulerFontSize = 12;
  * The colours the canvas draws with. A host sets them as custom properties on
  * the timeline or above it, the same way it styles the rest of the surface,
  * and may give each colour scheme its own. The canvas reads them again when
- * the system switches between light and dark.
+ * the system switches schemes or the host requests a palette refresh.
  */
 const paletteDefaults = {
   background: '#18181b',
@@ -84,7 +84,7 @@ export function mountTimeline(
   if (!ctx) throw new Error('The timeline requires a 2D canvas');
   const g = ctx;
   mount.append(root);
-  // Read when drawn, so the host's stylesheet has applied; read again when the scheme or the page's styles change.
+  // Read at draw time so the host's stylesheet has applied.
   let palette = paletteDefaults;
   let paletteStale = true;
   let media = initial;
@@ -420,13 +420,12 @@ export function mountTimeline(
   }
   plot.addEventListener('pointerleave', clearSkim, { signal });
   window.addEventListener('blur', clearSkim, { signal });
-  // The surface's own colours follow the scheme in CSS. The canvas draws with what it read, so it reads again.
-  const restyle = () => {
+  function refreshPalette() {
     paletteStale = true;
     invalidate();
-  };
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', restyle, { signal });
-  if (document.readyState !== 'complete') window.addEventListener('load', restyle, { once: true, signal });
+  }
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refreshPalette, { signal });
+  if (document.readyState !== 'complete') window.addEventListener('load', refreshPalette, { once: true, signal });
   function capture(target: HTMLElement, pointer: number, offset: number) {
     drag = { pointer, target, offset };
     target.setPointerCapture(pointer);
@@ -541,6 +540,8 @@ export function mountTimeline(
   }
   setMedia(initial);
   return {
+    /** Reread the timeline's CSS palette on the next animation frame. */
+    refreshPalette,
     setMedia,
     /** Show where something dragged over the timeline would land. An empty list clears it. */
     setGhosts(next: TimelineGhost[]) {

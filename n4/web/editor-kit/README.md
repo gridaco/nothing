@@ -136,6 +136,14 @@ to half a viewport beyond the end of the scope. An 8% black tint marks that
 tail. Edits keep the current time scale when they change the duration. Fit
 shows the whole scope.
 
+After applying an app appearance change that updates the `--n4-timeline-*` CSS
+colors, call `editor.refreshTimelinePalette()`. The mounted canvas reads the
+new colors and repaints on the next animation frame. Playback, selection,
+cached thumbnails, and the film preview are preserved. The call is a no-op
+while the timeline is unmounted. A viewer returned by `mountViewer()` also
+exposes `refreshTimelinePalette()`. With the standalone `timeline-view` entry,
+call `refreshPalette()` on the mounted view.
+
 ### Transport and markers
 
 While paused, the free skimmer follows the pointer continuously and samples the

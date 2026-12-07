@@ -64,7 +64,6 @@ try {
       await until(() => painted === 42, 'Host seek did not work with no timeline attached');
       if (timeline.hasChildNodes()) throw Error('Mounting the preview also mounted a timeline');
 
-      timeline.style.setProperty('--n4-timeline-ruler', 'rgb(12, 34, 56)');
       const sized = await editor.mountTimeline({timeline, timelineHeights: {ruler: 36, track: 48, row: 24}});
       const sizedLayout = sized.layout();
       const track = timeline.querySelector('[data-role=timeline-row][data-kind=lane]');
@@ -76,9 +75,8 @@ try {
       const rulerCanvas = timeline.querySelector('canvas[data-role=timeline]');
       await until(() => {
         const pixel = rulerCanvas.getContext('2d').getImageData(1, 1, 1, 1).data;
-        return pixel[0] === 12 && pixel[1] === 34 && pixel[2] === 56 && pixel[3] === 255;
+        return String(pixel) === '236,240,244,255';
       }, 'The ruler color and height overrides did not coexist');
-      timeline.style.removeProperty('--n4-timeline-ruler');
       sized.pan(10000);
       const overscroll = sized.layout();
       if (overscroll.visible[1] <= overscroll.scope[1] || overscroll.pixelsPerFrame !== sizedLayout.pixelsPerFrame)
@@ -92,6 +90,44 @@ try {
       existingMarker.click();
       await until(() => painted === 24 && editor.state.canUndo && existingMarker.getAttribute('aria-pressed') === 'true',
         'The shipped timeline did not select the marker and seek the existing preview');
+
+      // App appearance switches independently of the renderer's system color scheme.
+      const scheme = matchMedia('(prefers-color-scheme: dark)');
+      if (scheme.matches) throw Error('The system color scheme was not pinned to light');
+      await until(() => rulerCanvas.dataset.thumbnailsReady === 'true', 'The filmstrip did not finish loading');
+      const layout = sized.layout();
+      const scaleX = rulerCanvas.width / rulerCanvas.clientWidth;
+      const scaleY = rulerCanvas.height / rulerCanvas.clientHeight;
+      const pixelsAt = (x, y, w = 1, h = 1) => String(rulerCanvas.getContext('2d').getImageData(
+        Math.floor(x * scaleX), Math.floor(y * scaleY), w, h).data);
+      const shot = layout.rows.find(row => row.label === 'V1');
+      const thumbnailY = shot.top + root.getBoundingClientRect().top - rulerCanvas.getBoundingClientRect().top + 26;
+      const thumbnailPixels = () => pixelsAt(shot.clips[0].x - layout.gutter + 8, thumbnailY, 8, 8);
+      const strip = thumbnailPixels();
+      const picture = previewView.inspect.preview().picture;
+      const samples = transport.thumbnails;
+      const setAppearance = async appearance => {
+        document.documentElement.dataset.appearance = appearance;
+        editor.refreshTimelinePalette();
+        await new Promise(requestAnimationFrame);
+      };
+      const checkAppearance = async (appearance, ruler, track) => {
+        await setAppearance(appearance);
+        const rulerPixel = pixelsAt(1, 1), trackPixel = pixelsAt(1, layout.heights.ruler + 1);
+        if (rulerPixel !== ruler || trackPixel !== track)
+          throw Error('Expected ' + appearance + ' ruler / track pixels ' + ruler + ' / ' + track +
+            ' on the next frame but got ' + rulerPixel + ' / ' + trackPixel);
+        if (scheme.matches || root !== timeline.firstElementChild || !root.contains(rulerCanvas) ||
+            editor.document !== initial || markerButton('route-check') !== existingMarker ||
+            existingMarker.getAttribute('aria-pressed') !== 'true' || thumbnailPixels() !== strip ||
+            transport.thumbnails !== samples)
+          throw Error('Changing appearance disturbed the system scheme, timeline, selection, or filmstrip');
+      };
+      await checkAppearance('dark', '25,29,33,255', '40,44,48,255');
+      await checkAppearance('light', '236,240,244,255', '216,220,224,255');
+      if (editor.state.frame !== 24 || preview.parentElement !== pane || previewView.inspect.preview().picture !== picture)
+        throw Error('Changing appearance disturbed the parked film preview');
+
       const parked = editor.state.frame;
       await editor.unmountTimeline();
       if (timeline.hasChildNodes() || preview.parentElement !== pane || editor.state.frame !== parked ||
@@ -125,8 +161,14 @@ try {
         throw Error('The timeline did not mount at the live playhead');
       const duringPlayback = transport.presented;
       const pauses = transport.pauses;
+      await setAppearance('dark');
+      await setAppearance('light');
+      await until(() => transport.presented > duringPlayback, 'Appearance changes stopped picture presentation');
+      if (!editor.state.playing || transport.starts !== 1 || transport.pauses !== pauses)
+        throw Error('Appearance changes interrupted playback');
+      const beforeDetach = transport.presented;
       await editor.unmountTimeline();
-      await until(() => transport.presented > duringPlayback, 'Timeline detachment interrupted picture presentation');
+      await until(() => transport.presented > beforeDetach, 'Timeline detachment interrupted picture presentation');
       await editor.mountTimeline({timeline});
       if (!editor.state.playing || transport.starts !== 1 || transport.pauses !== pauses ||
           timelineFrame() !== editor.state.frame || preview.parentElement !== pane)
@@ -378,12 +420,13 @@ try {
         heldReply = {op, accepted, delay};
         return {submitted, release};
       }
-      const transport = {starts: 0, pauses: 0, presented: -1};
+      const transport = {starts: 0, pauses: 0, presented: -1, thumbnails: 0};
       const commands = [];
       const bridge = {
         ...window.film,
         play(...args) { transport.starts++; return window.film.play(...args); },
         pause(...args) { transport.pauses++; return window.film.pause(...args); },
+        thumbnail(...args) { transport.thumbnails++; return window.film.thumbnail(...args); },
         async presented(frame, generation) {
           await window.film.presented(frame, generation);
           transport.presented = frame;
@@ -482,12 +525,13 @@ try {
     run().catch(e => {document.title = 'failed ' + e.message;});
   `, 'browser');
   await bundle('parent.cjs', String.raw`
-    import {app,BrowserWindow} from 'electron';
+    import {app,BrowserWindow,nativeTheme} from 'electron';
     import {appendFileSync} from 'node:fs';
     import {join} from 'node:path';
     import {pathToFileURL} from 'node:url';
     import {bindViewer} from '@n4/host-kit/electron-main';
     app.setPath('userData', join(__dirname, 'profile'));
+    nativeTheme.themeSource = 'light';
     app.whenReady().then(async () => {
       const win = new BrowserWindow({show:false,webPreferences:{backgroundThrottling:false,
         preload:join(__dirname,'preload.cjs'), sandbox:true, contextIsolation:true, nodeIntegration:false}});
@@ -508,6 +552,16 @@ try {
     }).catch(e => {console.error(e); app.exit(1);});
   `, 'node');
   copyFileSync(require.resolve('@n4/host-kit/timeline.css'), join(temp, 'timeline.css'));
+  appendFileSync(join(temp, 'timeline.css'), `
+    :root {
+      --n4-timeline-ruler: rgb(236, 240, 244);
+      --n4-timeline-background: rgb(216, 220, 224);
+    }
+    :root[data-appearance="dark"] {
+      --n4-timeline-ruler: rgb(25, 29, 33);
+      --n4-timeline-background: rgb(40, 44, 48);
+    }
+  `);
   writeFileSync(join(temp, 'view.html'), '<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'self\'; style-src \'self\'"><link rel="stylesheet" href="timeline.css"><body><script src="renderer.js"></script>');
   const project = join(temp, 'project');
   cpSync(resolve(host, '../../examples/route-card'), project, { recursive: true });
@@ -519,7 +573,7 @@ try {
   const executable = process.env.N4_HOST_BIN ?? resolve(host, '../../target/debug/n4-host');
   execFileSync(require('electron'), [join(temp,'parent.cjs'), project, executable],
     {cwd:temp, timeout:90000, stdio:'inherit'});
-  console.log('Independent parent exercised session commands, timeline attachment and combined viewer lifecycle.');
+  console.log('Independent parent verified live Light → Dark → Light, playback, and the timeline and viewer lifecycle.');
 } finally {
   rmSync(temp,{recursive:true,force:true});
 }

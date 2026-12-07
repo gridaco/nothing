@@ -251,6 +251,11 @@ export class Editor {
     return this.enqueue(() => this.requireMounted().attachTimeline(options));
   }
 
+  /** Reread the mounted timeline's CSS palette on the next animation frame. */
+  refreshTimelinePalette() {
+    this.attached?.viewer.refreshTimelinePalette();
+  }
+
   /** Remove the timeline and settle its pending edits. Playback on the preview can continue. */
   unmountTimeline() {
     return this.enqueue(async () => {
@@ -2259,6 +2264,8 @@ function mountDocument(
     get document() { return doc; },
     get playing() { return playing; },
     timeline,
+    /** Reread the mounted timeline's CSS palette on the next animation frame. */
+    refreshTimelinePalette() { attachment?.view.refreshPalette(); },
     seek,
     async play() {
       if (editor?.textEdit) await finishText(true).catch(options.onError);
