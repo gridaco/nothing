@@ -8,7 +8,7 @@ export function imageData(picture: Pick<Picture, 'rgba' | 'width' | 'height'>) {
 export interface PreviewEvents {
   rendered?(picture: Picture): void;
   picture(frame: number, playing: boolean, revision: number): void;
-  playback(playing: boolean, startFrame?: number): void;
+  playback(playing: boolean, startFrame?: number, ended?: true): void;
   seeking?(active: boolean): void;
   error(error: unknown, origin?: 'parkedPicture'): void;
 }
@@ -310,6 +310,7 @@ export class PreviewController {
     this.parkedFrame = start;
     this.playing = true;
     if (announce) this.events.playback(true, start);
+    let ended: true | undefined;
     try {
       this.requestedPicture = true;
       await this.bridge.play(start, g, this.presentation);
@@ -324,24 +325,29 @@ export class PreviewController {
         }
         // Even obsolete target pixels occupy a playback slot once delivered.
         if (sample.picture && (this.presentation || picture)) await this.bridge.presented(sample.picture.frame, g);
-        else if (!sample.playing) break;
-        else await this.wait();
+        else if (!sample.playing) {
+          // The last picture accepted in this run has already been acknowledged.
+          if (sample.ended === true && !sample.picture && this.parkedPicture?.generation === g &&
+              this.parkedPicture.frame === this.duration - 1) ended = true;
+          break;
+        } else await this.wait();
       }
     } catch (error) {
       if (!this.disposed && g === this.generation) this.events.error(error);
     } finally {
-      if (this.generation === g) this.pause();
+      if (this.generation === g) this.parkPlayback(ended);
     }
   }
 
-  private stop() {
+  private stop(ended?: true) {
     void this.cancelAudioSkim();
     this.invalidateSeeks();
     if (!this.playing) return;
     this.playing = false;
     this.playbackDone?.resolve();
     this.playbackDone = undefined;
-    this.events.playback(false);
+    if (ended) this.events.playback(false, undefined, ended);
+    else this.events.playback(false);
     this.stopping = this.bridge.pause(this.advance()).catch(error => {
       if (!this.disposed) this.events.error(error);
     });
@@ -352,8 +358,12 @@ export class PreviewController {
       this.clearSkim();
       return;
     }
+    this.parkPlayback();
+  }
+
+  private parkPlayback(ended?: true) {
     if (!this.playing) return;
-    this.stop();
+    this.stop(ended);
     // A pause before the first playback picture still lands on the start frame.
     if (this.parkedFrame !== undefined && !this.cachedParkedPicture())
       this.queue(this.parkedFrame, false);

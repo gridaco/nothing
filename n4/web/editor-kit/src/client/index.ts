@@ -755,8 +755,14 @@ export class NativeSession implements ViewerBridge {
   async pause(generation: number) { await this.request('pause', { generation }); }
   async next(generation: number): Promise<PlaybackSample> {
     const reply = await this.request('next', { generation });
+    const { ended, bytes, playing } = reply.fields;
+    if (ended !== undefined) {
+      if (ended !== true || bytes !== 0 || playing !== false || reply.fields.generation !== generation)
+        throw new Error('Invalid host playback completion');
+      return { picture: null, playing: false, ended };
+    }
     return reply.rgba ? { picture: picture(reply, generation), playing: true }
-      : { picture: null, playing: reply.fields.playing === true };
+      : { picture: null, playing: playing === true };
   }
   async presented(frame: number, generation: number) { await this.request('presented', { frame, generation }); }
 

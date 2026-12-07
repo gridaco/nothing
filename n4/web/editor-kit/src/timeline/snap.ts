@@ -1,9 +1,13 @@
-import type { FrameRange } from './index.ts';
+import type { FrameRange, TimelineLayout } from './index.ts';
 
 /** All timeline gestures measure snap distance in CSS pixels. */
 export const snapDistance = 16;
 
 export type TimelineSnap = { frame: number; kind: 'boundary' | 'playhead' };
+
+export function playheadInView(position: number, frame: number, { visible: [first, last], scope: [, end] }: TimelineLayout) {
+  return position >= first && (position === frame ? position < last : position === end && position <= last);
+}
 
 export function snapToTimeline(
   x: number, frameToX: (frame: number) => number, [first, last]: FrameRange,
@@ -11,7 +15,7 @@ export function snapToTimeline(
 ): TimelineSnap | null {
   let snap: TimelineSnap | null = null;
   let distance = snapDistance;
-  if (playhead !== undefined && playhead >= first && playhead < last) {
+  if (playhead !== undefined && playhead >= first && playhead <= last) {
     const gap = Math.abs(x - frameToX(playhead));
     if (gap <= distance) {
       snap = { frame: playhead, kind: 'playhead' };

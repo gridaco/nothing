@@ -220,6 +220,36 @@ try {
         throw Error('Disabling loop playback stopped the current pass');
       pause();
       await loop;
+
+      const fittedEnd = await editor.mountTimeline({timeline});
+      fittedEnd.fit();
+      function playheadAtEnd(view) {
+        const layout = view.layout();
+        const canvas = timeline.querySelector('canvas[data-role=timeline]');
+        const plot = canvas.getBoundingClientRect();
+        const line = timeline.querySelector('[data-role=playhead]').parentElement;
+        const box = line.getBoundingClientRect();
+        const expected = plot.left + (last + 1 - layout.visible[0]) * layout.pixelsPerFrame;
+        const edge = last + 1 === layout.visible[1] ? box.right : box.left;
+        return !line.hidden && box.width > 0 && Math.abs(edge - expected) < 0.75 &&
+          canvas.getAttribute('aria-valuetext').startsWith('End of film');
+      }
+
+      seekTo(last - 1);
+      await until(() => painted === last - 1, 'The preview could not park before the final frame');
+      await play();
+      if (editor.state.playing || editor.state.frame !== last || timelineFrame() !== last || painted !== last ||
+          !playheadAtEnd(fittedEnd))
+        throw Error('Natural completion did not put the playhead at the fitted edge and retain the final sample');
+      const lastPicture = previewView.inspect.preview().picture;
+      await editor.unmountTimeline();
+      const pannedEnd = await editor.mountTimeline({timeline});
+      pannedEnd.pan(pannedEnd.layout().pixelsPerFrame * 8);
+      if (pannedEnd.layout().visible[1] <= last + 1 || !playheadAtEnd(pannedEnd) ||
+          previewView.inspect.preview().picture !== lastPicture)
+        throw Error('The completed playhead did not survive remount and pan at the film boundary');
+      pannedEnd.fit();
+      await editor.unmountTimeline();
       await editor.setLoopPlayback(true);
 
       seekTo(33);

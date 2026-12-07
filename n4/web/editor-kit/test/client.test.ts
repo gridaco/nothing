@@ -441,6 +441,31 @@ test('an older sidecar keeps playback available without a loop setting', async (
   });
 });
 
+test('only an empty stopped reply from the requested generation reports natural completion', async () => {
+  await fake(`
+    if (op === 'inspect') send(doc);
+    if (op === 'next') {
+      const reply = { generation, playing: false, bytes: 0, ended: true };
+      if (generation === 2) delete reply.ended;
+      if (generation === 3) reply.generation++;
+      if (generation === 4) reply.playing = true;
+      if (generation === 5) reply.ended = false;
+      if (generation === 6) Object.assign(reply, { frame: 0, width: 1, height: 1, bytes: 4 });
+      send(reply);
+      if (reply.bytes) writeSync(3, Buffer.alloc(4));
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      assert.deepEqual(await session.next(1), { picture: null, playing: false, ended: true });
+      assert.deepEqual(await session.next(2), { picture: null, playing: false });
+      for (const generation of [3, 4, 5, 6])
+        await assert.rejects(session.next(generation), /invalid host playback completion/i);
+    } finally { await session.close(); }
+  });
+});
+
 test('tentative pictures carry their own identity without advancing the accepted document', async t => {
   await fake(`
     doc.editable = process.argv[2] === '--editor';

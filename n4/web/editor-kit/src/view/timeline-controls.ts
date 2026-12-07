@@ -1,4 +1,5 @@
 import { headerHeight } from '../timeline/index.ts';
+import { playheadInView } from '../timeline/snap.ts';
 import { formatElapsedTime, rulerFrameSpacing } from '../timeline/time.ts';
 import type { Clip, FrameRange, Row, TimelineAction, TimelineController, TimelineLayout } from '../timeline/index.ts';
 import type { TimelineChange } from '../client/types.ts';
@@ -252,16 +253,19 @@ export function createTimelineControls(controller: TimelineController, signal: A
 
   function cursor(view: TimelineLayout) {
     const frame = controller.cursor;
-    const elapsed = formatElapsedTime(frame, controller.fps);
+    const position = controller.playheadPosition;
+    const ended = position !== frame;
+    const elapsed = formatElapsedTime(position, controller.fps);
     time.value = elapsed;
     const [first, last] = view.visible;
-    playhead.hidden = frame < first || frame >= last;
+    playhead.hidden = !playheadInView(position, frame, view);
     playhead.toggleAttribute('data-snapped', !playhead.hidden && (controller.skimSnappedToPlayhead || controller.scrubSnapped));
-    playhead.style.transform = `translateX(${controller.frameToX(frame) - view.gutter}px)`;
+    playhead.toggleAttribute('data-at-right-edge', ended && position === last);
+    playhead.style.transform = `translateX(${controller.frameToX(position) - view.gutter}px)`;
     canvas.setAttribute('aria-valuemin', '0');
     canvas.setAttribute('aria-valuemax', String(controller.duration - 1));
     canvas.setAttribute('aria-valuenow', String(frame));
-    canvas.setAttribute('aria-valuetext', elapsed);
+    canvas.setAttribute('aria-valuetext', ended ? 'End of film, ' + elapsed : elapsed);
     const snap = controller.placementSnapFrame;
     editSnap.hidden = snap === undefined || snap < first || snap > last;
     if (!editSnap.hidden && snap !== undefined) {

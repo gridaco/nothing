@@ -1070,10 +1070,9 @@ impl Service {
             }
             Command::Next { generation } => {
                 ensure!(generation == self.generation, "stale generation");
-                if self.session.viewer().controller.wants_play()
-                    && self.awaiting.is_none()
-                    && let Some(picture) = self.session.viewer_mut().poll()?
-                {
+                let poll_playback =
+                    self.awaiting.is_none() && self.session.viewer().controller.wants_play();
+                if poll_playback && let Some(picture) = self.session.viewer_mut().poll()? {
                     let frame = picture.trace.request.timeline_frame;
                     self.awaiting = Some((frame, self.picture_target_generation));
                     self.send_frame(
@@ -1085,12 +1084,15 @@ impl Service {
                         picture,
                     )?;
                 } else {
-                    reply(
-                        id,
-                        json!({"revision":self.session.viewer().snapshot.revision,"generation":generation,
-                        "playing":self.session.viewer().controller.wants_play(),"bytes":0,
-                        "pictureTargetGeneration":self.picture_target_generation}),
-                    )?;
+                    let playing = self.session.viewer().controller.wants_play();
+                    let mut fields = json!({"revision":self.session.viewer().snapshot.revision,
+                        "generation":generation,"playing":playing,"bytes":0,
+                        "pictureTargetGeneration":self.picture_target_generation});
+                    // A poll can park active playback at its end. Other commands park before this pull.
+                    if poll_playback && !playing {
+                        fields["ended"] = json!(true);
+                    }
+                    reply(id, fields)?;
                 }
             }
             Command::Presented { frame, generation } => {

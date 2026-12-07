@@ -33,9 +33,11 @@ function TimelineTimer({ timeline, editor, actions, notice, onError }: TimerProp
 
   function writePosition(element: HTMLInputElement) {
     const [start, end] = timeline.layout().scope;
-    const frame = timeline.skimFrame ?? timeline.cursor;
+    const skim = timeline.skimFrame;
+    const frame = skim ?? timeline.cursor;
+    const position = skim ?? timeline.playheadPosition;
     const value = frame < start || frame >= end ? '' :
-      formatTimelineTime(frame - start, timeline.fps, units);
+      formatTimelineTime(position - start, timeline.fps, units);
     if (element.value !== value) element.value = value;
   }
 

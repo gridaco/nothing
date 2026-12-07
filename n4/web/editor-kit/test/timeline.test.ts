@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TimelineController, bodyTop, magneticEditing, rowHeight, trackHeight, trackEditing } from '../src/timeline/index.ts';
 import type { Inspection, SeekIntent } from '../src/timeline/index.ts';
+import { playheadInView } from '../src/timeline/snap.ts';
 import type { EditorState, EditorTarget, RevisionChange, TimelineChange } from '../src/client/types.ts';
 
 const doc: Inspection = {
@@ -822,6 +823,98 @@ test('horizontal arrows step from the skim and then from the parked playhead', (
     { frame: 50, phase: 'exact' },
     { frame: 149, phase: 'exact' },
   ]);
+});
+
+test('completed playback displays the end boundary while frame steps still select pictures', () => {
+  const seeks: SeekIntent[] = [];
+  const timeline = new TimelineController(doc, seek => seeks.push(seek));
+  timeline.setPlaybackFrame(148);
+  timeline.finishPlayback();
+  assert.equal(timeline.playheadPosition, 148);
+  timeline.keyboard('ArrowRight');
+  timeline.keyboard('ArrowRight');
+  assert.deepEqual(seeks.splice(0).map(({frame}) => frame), [149, 149]);
+
+  timeline.finishPlayback();
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [150, 149]);
+  timeline.updateMetadata({ ...doc, name: 'Renamed' });
+  assert.equal(timeline.playheadPosition, 150);
+  timeline.keyboard('ArrowRight');
+  assert.equal(timeline.playheadPosition, 150);
+  assert.deepEqual(seeks, []);
+  timeline.keyboard('ArrowLeft');
+  assert.equal(timeline.playheadPosition, 149);
+  timeline.keyboard('ArrowLeft');
+  assert.equal(timeline.playheadPosition, 148);
+  assert.deepEqual(seeks.splice(0).map(({frame}) => frame), [149, 148]);
+
+  timeline.setPlaybackFrame(149);
+  timeline.finishPlayback();
+  timeline.keyboard('End');
+  assert.equal(timeline.playheadPosition, 149);
+  assert.deepEqual(seeks.splice(0).map(({frame}) => frame), [149]);
+  timeline.finishPlayback();
+  timeline.replace(doc);
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [149, 149]);
+
+  timeline.finishPlayback();
+  timeline.keyboard('ArrowLeft', false, true);
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [100, 100]);
+  assert.deepEqual(seeks.splice(0).map(({frame}) => frame), [100]);
+});
+
+test('the completed playhead snaps at the film boundary and scrubs to playable frames', () => {
+  const seeks: SeekIntent[] = [];
+  const skims: (number | null)[] = [];
+  const timeline = new TimelineController(doc, seek => seeks.push(seek), frame => skims.push(frame));
+  timeline.resize(6210, 260);
+  timeline.setPlaybackFrame(149);
+  timeline.finishPlayback();
+  const endX = timeline.frameToX(timeline.playheadPosition);
+  timeline.skimAt(endX - 10);
+  assert.deepEqual([timeline.skimBoundary, timeline.skimFrame, timeline.skimSnappedToPlayhead], [150, 149, true]);
+  assert.deepEqual(skims, [149]);
+
+  timeline.beginScrub(endX);
+  assert.equal(timeline.playheadPosition, 149);
+  timeline.finishPlayback();
+  assert.equal(timeline.playheadPosition, 149);
+  timeline.pointerMove(timeline.frameToX(147));
+  timeline.pointerUp(timeline.frameToX(147), bodyTop - 5);
+  assert.equal(timeline.playheadPosition, 147);
+  assert.deepEqual(seeks, [
+    {frame: 149, phase: 'scrub'},
+    {frame: 147, phase: 'scrub'},
+    {frame: 147, phase: 'exact'},
+  ]);
+});
+
+test('the completed boundary follows the film clock through nested timeline scopes', () => {
+  const timeline = new TimelineController(doc, () => {});
+  timeline.setPlaybackFrame(149);
+  timeline.finishPlayback();
+  timeline.enter(doc.placements[0].path);
+  assert.deepEqual(timeline.layout().scope, [0, 50]);
+  assert.equal(timeline.playheadPosition, 150);
+  assert.equal(playheadInView(timeline.playheadPosition, timeline.cursor, timeline.layout()), false);
+  timeline.enter(doc.placements[1].path);
+  assert.deepEqual(timeline.layout().scope, [100, 150]);
+  assert.ok(playheadInView(timeline.playheadPosition, timeline.cursor, timeline.layout()));
+});
+
+test('a one-frame film shares one picture between its start and completed boundary', () => {
+  const seeks: SeekIntent[] = [];
+  const timeline = new TimelineController({ ...doc, duration: 1, placements: [] }, seek => seeks.push(seek));
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [0, 0]);
+  timeline.finishPlayback();
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [1, 0]);
+  assert.deepEqual(seeks, []);
+  timeline.keyboard('ArrowLeft');
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [0, 0]);
+  assert.deepEqual(seeks, [{frame: 0, phase: 'exact'}]);
+  timeline.finishPlayback();
+  timeline.setPlaybackFrame(0);
+  assert.equal(timeline.playheadPosition, 0);
 });
 
 test('command arrows jump from the skim through clip edges and markers, including offscreen targets', () => {

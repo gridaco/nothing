@@ -17,6 +17,7 @@ function rig(sized = false, audio = false) {
   const targets: { target: PictureTargetRequest; deliver: (p: Picture | null) => void }[] = [];
   const starts: number[] = [];
   const playbackChanges: boolean[] = [];
+  const playbackEnds: true[] = [];
   const clearedSkims: number[] = [];
   const auditions: { request: AudioSkimRequest; finish: () => void }[] = [];
   const seeking: boolean[] = [];
@@ -39,11 +40,15 @@ function rig(sized = false, audio = false) {
     async presented(frame) { ack.push(frame); },
   };
   const player = new PreviewController(bridge, document(1, audio),
-    { picture(frame) { published.push(frame); }, playback(active) { playbackChanges.push(active); },
+    { picture(frame) { published.push(frame); },
+      playback(active, _startFrame, ended) {
+        playbackChanges.push(active);
+        if (ended) playbackEnds.push(ended);
+      },
       seeking(active) { seeking.push(active); }, error(e, origin) { (origin === 'parkedPicture' ? parkedErrors : errors).push(e); } },
     (p, tentative) => { drawn.push(p.frame); submissions.push({ picture: p, tentative: tentative?.sequence }); },
     () => setImmediate());
-  return {player, seeks, targets, starts, playbackChanges, clearedSkims, auditions, seeking, drawn, submissions, published, ack, errors, parkedErrors,
+  return {player, seeks, targets, starts, playbackChanges, playbackEnds, clearedSkims, auditions, seeking, drawn, submissions, published, ack, errors, parkedErrors,
     pendingSample: () => sendSample!,
     send: (p: Picture) => sendSample!({picture:p,playing:true})};
 }
@@ -121,7 +126,7 @@ test('playback drains a stale target picture and continues from its next sample'
 });
 
 test('a wrap presents frame zero in the original play run until the transport stops', async () => {
-  const { player, starts, playbackChanges, drawn, ack, send, pendingSample } = rig();
+  const { player, starts, playbackChanges, playbackEnds, drawn, ack, send, pendingSample } = rig();
   let stopped = false;
   const playing = player.play(98).then(() => { stopped = true; });
   await setImmediate();
@@ -135,9 +140,66 @@ test('a wrap presents frame zero in the original play run until the transport st
   assert.deepEqual(playbackChanges, [true]);
   assert.equal(stopped, false);
 
+  send(picture(99, 1));
+  await setImmediate();
+  // A runtime that only reports a stop parks on the last playable frame.
   pendingSample()({ picture: null, playing: false });
   await playing;
   assert.deepEqual(playbackChanges, [true, false]);
+  assert.deepEqual(playbackEnds, []);
+  assert.equal(player.displayedPicture?.frame, 99);
+});
+
+test('natural completion retains the final presented picture without seeking past it', async () => {
+  const r = rig();
+  const playing = r.player.play(98);
+  await setImmediate();
+  const last = picture(99, 1);
+  r.send(last);
+  await setImmediate();
+  assert.deepEqual(r.ack, [99]);
+  assert.deepEqual(r.playbackEnds, []);
+
+  r.pendingSample()({ picture: null, playing: false, ended: true });
+  await playing;
+  assert.deepEqual(r.playbackChanges, [true, false]);
+  assert.deepEqual(r.playbackEnds, [true]);
+  assert.equal(r.player.displayedPicture, last);
+  assert.deepEqual(r.seeks, []);
+});
+
+test('completion from a paused run cannot move its parked position', async () => {
+  const r = rig();
+  const playing = r.player.play(98);
+  await setImmediate();
+  r.send(picture(99, 1));
+  await setImmediate();
+
+  r.player.pause();
+  r.pendingSample()({ picture: null, playing: false, ended: true });
+  await playing;
+  assert.deepEqual(r.playbackChanges, [true, false]);
+  assert.deepEqual(r.playbackEnds, []);
+  assert.equal(r.player.displayedPicture?.frame, 99);
+});
+
+test('acknowledging obsolete final pixels cannot complete the displayed playhead', async () => {
+  const r = rig(true);
+  r.player.setPictureTarget(fit);
+  const playing = r.player.play(98);
+  await setImmediate();
+  r.player.setPictureTarget(native);
+  r.targets[0].deliver(null);
+  r.send(sampled(99, 1));
+  await setImmediate();
+  assert.deepEqual(r.ack, [99]);
+  assert.deepEqual(r.drawn, []);
+
+  r.pendingSample()({ picture: null, playing: false, ended: true });
+  await playing;
+  assert.deepEqual(r.playbackChanges, [true, false]);
+  assert.deepEqual(r.playbackEnds, []);
+  assert.equal(r.player.displayedPicture, undefined);
 });
 
 test('a resize keeps tentative pixels until new tentative sampling and restores newly sized accepted pixels', async () => {

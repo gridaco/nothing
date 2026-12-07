@@ -676,7 +676,12 @@ export interface MediaPicture extends RenderResult {
   rgba: Uint8Array;
 }
 
-export type PlaybackSample = { picture: Picture | null; playing: boolean };
+export type PlaybackSample = {
+  picture: Picture | null;
+  playing: boolean;
+  /** The run reached the film's natural end on this pictureless, stopped reply. */
+  ended?: true;
+};
 
 export interface ExportReport {
   frames: number;

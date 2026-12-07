@@ -2,7 +2,7 @@ import type { EditorState, EditorTarget, FontReport, MarkerSpan, PlacementDestin
 import { sameEditorTarget } from '../client/types.ts';
 import { edgeMode, magneticEditing, type EditingModel } from './editing.ts';
 import { drawnStarts, landingTrack, placementAtPointer, pressPlacement, reorderStart, rippledStart, type PlacementDrag } from './placement.ts';
-import { snapDistance, snapToTimeline, type TimelineSnap } from './snap.ts';
+import { playheadInView, snapDistance, snapToTimeline, type TimelineSnap } from './snap.ts';
 
 export { magneticEditing, trackEditing, type EditingModel, type RemoveChoice } from './editing.ts';
 
@@ -310,6 +310,7 @@ export class TimelineController {
   private editor?: TimelineEditorActions;
   private editorState?: EditorState;
   private revealSelection = false;
+  private playbackFinished = false;
   cursor = 0;
   selection: { id: string; frame?: number } | null = null;
 
@@ -362,6 +363,8 @@ export class TimelineController {
     const frame = clamp(state.frame, 0, this.duration - 1);
     // Native trim previews may show the edited edge, including on the final reply.
     const frameChanged = !keepPlayhead && !this.drag && !this.move && this.cursor !== frame;
+    const completionCleared = this.playbackFinished && (frameChanged || (prior && prior.sessionId !== state.sessionId));
+    if (completionCleared) this.playbackFinished = false;
     if (frameChanged) this.cursor = frame;
     const selectionChanged = prior?.selections.length !== state.selections.length ||
       state.selections.some((target, index) => !sameEditorTarget(prior?.selections[index], target));
@@ -397,7 +400,7 @@ export class TimelineController {
       });
     const markersChanged = prior?.revision !== state.revision && (prior?.markers?.length || state.markers?.length);
     if (scopeChanged || selectionChanged || tracksChanged || markersChanged || settled || heldKey !== this.heldKey) this.changed();
-    else if (frameChanged) this.changed(false);
+    else if (frameChanged || completionCleared) this.changed(false);
     // The engine's range is the authority. A gesture it ended stops following the pointer.
     const move = this.move;
     if (move?.active && state.placementMove && move.current !== state.placementMove.occurrence) {
@@ -518,7 +521,7 @@ export class TimelineController {
     return this.hoverSnap?.frame ?? null;
   }
   get skimSnappedToPlayhead() {
-    return this.hoverSnap?.kind === 'playhead' && this.hoverSnap.frame === this.cursor;
+    return this.hoverSnap?.kind === 'playhead' && this.hoverSnap.frame === this.playheadPosition;
   }
   get scrubSnapped() {
     return this.drag?.snapped ?? false;
@@ -543,11 +546,14 @@ export class TimelineController {
   }
 
   private timelineSnap(x: number, includePlayhead: boolean) {
-    const { rows, scope: [, end], visible } = this.layout();
+    const layout = this.layout();
+    const { rows, scope: [, end], visible } = layout;
     if (x > this.frameToX(end)) return null;
     const clips = rows.flatMap(row => row.clips.map(clip => clip.placement));
+    const position = this.playheadPosition;
+    const playhead = includePlayhead && playheadInView(position, this.cursor, layout) ? position : undefined;
     return snapToTimeline(x, frame => this.frameToX(frame), visible,
-      this.clipAndMarkerSnapFrames(clips), includePlayhead ? this.cursor : undefined);
+      this.clipAndMarkerSnapFrames(clips), playhead);
   }
 
   skimAt(x: number) {
@@ -600,6 +606,7 @@ export class TimelineController {
   }
 
   updateMetadata(snapshot: Inspection) {
+    if (snapshot.duration !== this.duration) this.playbackFinished = false;
     this.snapshot = snapshot;
     this.index();
     this.changed();
@@ -617,6 +624,7 @@ export class TimelineController {
     this.snapshot = snapshot;
     this.index();
     this.review(change);
+    this.playbackFinished = false;
     this.cursor = clamp(this.cursor, 0, snapshot.duration - 1);
     if (this.scopePath && !this.placements.has(this.scopePath)) {
       let scope = this.scopePath;
@@ -1235,6 +1243,7 @@ export class TimelineController {
   }
 
   private seek(frame: number, phase: SeekIntent['phase']) {
+    this.playbackFinished = false;
     this.hoverFrame = null;
     this.hoverSnap = null;
     this.cursor = clamp(frame, 0, this.duration - 1);
@@ -1244,9 +1253,22 @@ export class TimelineController {
 
   setPlaybackFrame(frame: number) {
     if (this.drag || this.pressed) return;
+    this.playbackFinished = false;
     this.hoverFrame = null;
     this.hoverSnap = null;
     this.cursor = clamp(frame, 0, this.duration - 1);
+    this.changed(false);
+  }
+
+  /** The visual playhead position in project frame units, including the exclusive end. */
+  get playheadPosition() {
+    return this.playbackFinished && this.cursor === this.duration - 1 ? this.duration : this.cursor;
+  }
+
+  /** Move the line to the end after the final picture has completed playback. */
+  finishPlayback() {
+    if (this.playbackFinished || this.dragging || this.cursor !== this.duration - 1) return;
+    this.playbackFinished = true;
     this.changed(false);
   }
 
@@ -1719,10 +1741,15 @@ export class TimelineController {
     switch (key) {
       case 'ArrowLeft':
       case 'ArrowRight': {
-        const frame = this.skimFrame ?? this.cursor;
+        const skim = this.skimFrame;
+        const frame = skim ?? this.cursor;
+        const position = this.playheadPosition;
+        const atEnd = skim === null && position === end && position !== frame;
         const direction = key === 'ArrowLeft' ? -1 : 1;
         if (command) this.jumpToSnap(frame, direction);
-        else this.seek(clamp(frame + direction * (shift ? 10 : 1), start, end - 1), 'exact');
+        else if (!atEnd || direction < 0) {
+          this.seek(clamp((atEnd ? position : frame) + direction * (shift ? 10 : 1), start, end - 1), 'exact');
+        }
         break;
       }
       case 'ArrowDown':

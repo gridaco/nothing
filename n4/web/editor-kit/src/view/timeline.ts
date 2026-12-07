@@ -444,7 +444,7 @@ export function mountTimeline(
     canvas.focus({ preventScroll: true });
     const { x } = point(e);
     // Preserve the grab offset from the playhead line that snaps to targets.
-    const playheadX = controller.frameToX(controller.cursor);
+    const playheadX = controller.frameToX(controller.playheadPosition);
     controller.beginScrub(playheadX, playing);
     capture(handle, e.pointerId, playheadX - x);
   }, { signal });

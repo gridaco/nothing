@@ -474,6 +474,7 @@ function playbackCommands(exchange) {
   const next = async generation => {
     const sample = await send({op: 'next', generation});
     assert.equal(sample.generation, generation);
+    if (sample.playing !== false) assert.equal(sample.ended, undefined);
     return sample;
   };
   return {
@@ -498,12 +499,13 @@ function playbackCommands(exchange) {
     async presented({frame, generation, pictureTargetGeneration}) {
       await send({op: 'presented', frame, generation, pictureTargetGeneration});
     },
-    async stopped(generation) {
-      await waitUntil(async () => {
+    async stopped(generation, ended = false) {
+      const stopped = await waitUntil(async () => {
         const sample = await next(generation);
         assert.equal(sample.bytes, 0, 'Playback supplied a picture after its final frame');
         return sample;
       }, ({playing}) => playing === false, 'Native playback did not stop');
+      assert.equal(stopped.ended, ended ? true : undefined);
     },
   };
 }
@@ -529,9 +531,12 @@ async function checkLoopPlayback() {
       assert.deepEqual({bytes, playing}, {bytes: 0, playing: true});
     };
 
-    // A fresh session stops and stays parked at its last acknowledged frame.
+    // The final picture must be acknowledged before playback can complete once.
     await play(1, 1);
-    await presented(await picture(1, 1));
+    const finalPicture = await picture(1, 1);
+    await held(1);
+    await presented(finalPicture);
+    await stopped(1, true);
     await stopped(1);
     assert.equal((await editorState()).frame, 1);
 
@@ -553,14 +558,14 @@ async function checkLoopPlayback() {
     assert.equal((await editorState()).frame, 0);
     await waitUntil(levels, ([left]) => left > 0.1, 'Wrapped audio did not start after presentation');
     await presented(await picture(2, 1));
-    await stopped(2);
+    await stopped(2, true);
 
     await setLoopPlayback(true);
     await play(1, 3);
     const unloopedTail = await picture(3, 1);
     await setLoopPlayback(false);
     await presented(unloopedTail);
-    await stopped(3);
+    await stopped(3, true);
 
     // Replacing the accepted picture revision preserves the session setting.
     await setLoopPlayback(true);
@@ -597,6 +602,13 @@ async function checkLoopPlayback() {
     const [outgoingPeak] = await levels();
     assert.ok(outgoingPeak > 0.1, 'The wrap discarded the previous pass’s unread audio peaks');
     assert.equal((await send({op: 'pause', generation: 7})).playing, false);
+
+    // Export can park the transport after the last picture without completing the run.
+    await setLoopPlayback(false);
+    await play(1, 8);
+    await presented(await picture(8, 1));
+    await send({op: 'export', path: join(temp, 'interrupted-playback.mp4')});
+    await stopped(8);
   });
 
   writeFileSync(index, header + '[0,1) V1 picture.nothing\n');
@@ -606,7 +618,7 @@ async function checkLoopPlayback() {
     const {play, setLoopPlayback, picture, presented, stopped} = playbackCommands(exchange);
     await play(0, 1);
     await presented(await picture(1, 0));
-    await stopped(1);
+    await stopped(1, true);
 
     await setLoopPlayback(true);
     await play(0, 2);
@@ -615,9 +627,9 @@ async function checkLoopPlayback() {
     const thirdPass = await picture(2, 0);
     await setLoopPlayback(false);
     await presented(thirdPass);
-    await stopped(2);
+    await stopped(2, true);
   }, {editable: false});
-  console.log('Checked native loop playback, live toggles, presentation and audio gating, reload and pause');
+  console.log('Checked native loop playback, completion, presentation and audio gating, reload and interruptions');
 }
 
 try {

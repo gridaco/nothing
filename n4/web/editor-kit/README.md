@@ -165,6 +165,11 @@ frame across the plot. Over the empty tail, the line holds at the end boundary
 and the preview shows the final frame. Leaving the plot restores the parked
 picture.
 
+When a runtime reports natural playback completion, the playhead shows the
+film's end boundary and the preview holds the last frame. `editor.state.frame`
+still reports that frame. Left from the end boundary returns to the start of
+the last frame. Pausing on a frame parks the playhead at that frame's start.
+
 When a host opens a pointer-driven overlay, it can pass `timelineSkimHold` to
 `mountTimeline()` or `mountViewer()`. The `SkimHold` type is exported from
 `@n4/host-kit/viewer`. Set `held` when the overlay takes the pointer and notify

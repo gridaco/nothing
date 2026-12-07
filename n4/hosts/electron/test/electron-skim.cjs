@@ -439,6 +439,22 @@ async function verify(win) {
   await js(`${play}.click()`);
   await waitFor(`${play}.dataset.playing === 'false'`, 'Playback did not pause');
   assert.deepEqual(await js(playheadColors), parkedColors);
+
+  const timecode = "document.querySelector('[data-role=timecode]')";
+  await js(`(() => {
+    const input = ${timecode};
+    input.focus();
+    input.value = '0:02.917';
+    input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
+  })()`);
+  await waitFor(`${preview}.dataset.frame === '70'`, 'Could not seek to the penultimate frame');
+  await js(`${play}.click()`);
+  await waitFor(`${play}.dataset.playing === 'false' && ${timecode}.value === '0:03.000' &&
+    ${preview}.dataset.frame === '71' && ${timeline}.getAttribute('aria-valuenow') === '71'`,
+    'Natural completion did not show the duration and hold the final picture');
+  await js(`${timeline}.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true, cancelable: true}))`);
+  await waitFor(`${timecode}.value === '0:02.958' && ${preview}.dataset.frame === '71'`,
+    'Left from the completed position did not return to the start of the last frame');
   const cursor = await js(`${timeline}.getAttribute('aria-valuenow')`);
   writeFileSync(join(root, 'red.nothing'), '<scene background="#00FF00FF"/>');
   await waitFor(`+${preview}.dataset.revision > ${revision} && ${fitted}`, 'The reloaded picture did not retain fitted sampling');
@@ -479,6 +495,7 @@ app.once('browser-window-created', (_, win) => {
     console.log('Electron auditioned paused timeline hover independently of picture delivery');
     console.log('Electron metered stereo playback and skimming with peak hold');
     console.log('Electron toggled Loop Playback from Timeline properties and wrapped without pausing');
+    console.log('Electron showed the end timecode after playback and kept the last picture when stepping left');
     win.close();
   }, error => {
     console.error(error);

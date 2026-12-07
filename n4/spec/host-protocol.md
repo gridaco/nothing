@@ -38,6 +38,15 @@ generation. Playback audio for the new pass starts after `presented` for frame
 zero. A setting accepted after the controller has committed a wrap applies at
 the new pass's end. A paused or interrupted run still requires a new `play`.
 
+### Natural completion
+
+When a `next` pull finishes playback at the film's exclusive end, its reply
+includes `ended: true` alongside `playing: false`, `bytes: 0`, and the current
+generation. The last acknowledged picture remains the final playable frame.
+A later pull from the parked transport reports the ordinary stopped state.
+Clients can use `ended: true` to show the end boundary while retaining the
+last picture.
+
 ### Render diagnostics
 
 Render diagnostics belong to the reply for the operation. The optional

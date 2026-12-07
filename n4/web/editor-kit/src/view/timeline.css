@@ -214,6 +214,11 @@
   background: var(--n4-timeline-playhead-color);
 }
 
+.n4-timeline-playhead-wrap[data-at-right-edge] {
+  /* Dock the line inside the plot while its time coordinate stays at the edge. */
+  translate: -100% 0;
+}
+
 .n4-timeline-skim-frame {
   position: absolute;
   inset-block: 0;

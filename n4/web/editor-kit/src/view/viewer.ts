@@ -667,11 +667,12 @@ function mountDocument(
       followPlayhead();
       options.onPicture?.(frame, running, doc);
     },
-    playback(active, startFrame) {
+    playback(active, startFrame, ended) {
       playing = active;
       if (active) publishPropertyPreview(undefined);
       attachment?.view.setPlaying(active);
       if (startFrame !== undefined) timeline.setPlaybackFrame(startFrame);
+      else if (ended) timeline.finishPlayback();
       publishState();
       timeline.setSkimmingEnabled(!active && !reload.busy && !editing && !editor?.textEdit);
       refreshHud();
