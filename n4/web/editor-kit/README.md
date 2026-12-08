@@ -205,6 +205,14 @@ when targets are equally close. Clicking the ruler, a clip body, or an empty
 lane uses the shown snap when there is one. A click seeks while paused and
 jumps while playing, with playback continuing from the destination.
 
+Hover snapping defaults to on. Hold Command on macOS or Ctrl on Windows and
+Linux to invert it until release. The mounted timeline updates the active skim
+on press and release, even while the pointer stays still. Hosts can read
+`timeline.skimSnapEnabled` and call `timeline.setSkimSnapEnabled(false)` to set
+free skimming as their baseline. Holding the modifier then enables snapping.
+Custom input surfaces can call `timeline.setSkimSnapInverted(held)` on key
+press and release, and pass `false` when they lose focus.
+
 With timeline focus, Left and Right step one frame, or ten with Shift. The
 first step starts from the active skim, then the playhead takes over. Cmd+Left
 and Cmd+Right jump to the previous or next clip edge or marker in the current

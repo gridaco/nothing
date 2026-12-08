@@ -297,6 +297,24 @@ try {
       plotCanvas.parentElement.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse', ...skimPoint}));
       if (skimTimeline.skimFrame !== 70 || skimmer.hidden)
         throw Error('The mounted timeline lost the skim when the host took the pointer');
+      const surfaceLeft = timeline.querySelector('.n4-timeline-surface').getBoundingClientRect().left;
+      const cueX = surfaceLeft + skimTimeline.frameToX(24) - Math.min(15, skimTimeline.layout().pixelsPerFrame / 2);
+      editor.setTimelineSkim([cueX, plotBox.top + 18]);
+      await until(() => painted === 24, 'The held skim did not snap at the accepted host target');
+      skimTimeline.setSkimSnapEnabled(false);
+      await until(() => painted === 23, 'Turning off skim snapping did not update the held target');
+      const mac = navigator.platform.startsWith('Mac');
+      const modifier = (phase, held) => toolbar.dispatchEvent(new KeyboardEvent(phase, {
+        bubbles: true, key: mac ? 'Meta' : 'Control', metaKey: mac && held, ctrlKey: !mac && held,
+      }));
+      modifier('keydown', true);
+      await until(() => painted === 24, 'Holding the modifier did not enable snapping for the held skim');
+      if (skimTimeline.skimSnapEnabled || timelineFrame() !== 33 || !skimmer.hasAttribute('data-snapped'))
+        throw Error('Temporarily enabling snapping changed the preference or parked playhead, or missed the snap highlight');
+      modifier('keyup', false);
+      await until(() => painted === 23, 'Releasing the modifier did not restore free skimming');
+      skimTimeline.setSkimSnapEnabled(true);
+      await until(() => painted === 24, 'Restoring the default preference did not restore the snap');
       const toolbarBox = toolbar.getBoundingClientRect();
       toolbar.addEventListener('pointerup', () => setSkimHold(false), {once: true});
       toolbar.dispatchEvent(new PointerEvent('pointerup', {
@@ -760,7 +778,7 @@ try {
   const executable = process.env.N4_HOST_BIN ?? resolve(host, '../../target/debug/n4-host');
   execFileSync(require('electron'), [join(temp,'parent.cjs'), project, executable],
     {cwd:temp, timeout:90000, stdio:'inherit'});
-  console.log('Independent parent verified appearance, loop playback, the host skim hold, and the timeline and viewer lifecycle.');
+  console.log('Independent parent verified appearance, loop playback, snapping during a host skim hold, and the timeline and viewer lifecycle.');
 } finally {
   rmSync(temp,{recursive:true,force:true});
 }

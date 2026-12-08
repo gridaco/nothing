@@ -267,6 +267,9 @@ export class TimelineController {
   private sendSeek: (intent: SeekIntent) => void;
   private sendSkim?: (frame: number | null) => void;
   private skimmingEnabled = true;
+  private defaultSkimSnap = true;
+  private skimSnapInverted = false;
+  private hoverPosition: number | null = null;
   private hoverFrame: number | null = null;
   private hoverSnap: TimelineSnap | null = null;
   private placements = new Map<string, Placement>();
@@ -547,6 +550,28 @@ export class TimelineController {
     if (!enabled) this.clearSkim();
   }
 
+  /** The host's baseline preference for hover snapping. */
+  get skimSnapEnabled() { return this.defaultSkimSnap; }
+
+  setSkimSnapEnabled(enabled: boolean) {
+    if (enabled === this.defaultSkimSnap) return;
+    this.defaultSkimSnap = enabled;
+    if (!this.refreshSkimSnap()) this.changed(false);
+  }
+
+  /** Invert the preference for as long as the input is held. */
+  setSkimSnapInverted(held: boolean) {
+    if (held === this.skimSnapInverted) return;
+    this.skimSnapInverted = held;
+    this.refreshSkimSnap();
+  }
+
+  private refreshSkimSnap() {
+    if (this.hoverPosition === null || this.dragging) return false;
+    const x = this.frameToX(this.hoverPosition);
+    return x >= this.gutter && x <= this.width && this.updateSkim(x);
+  }
+
   private timelineSnap(x: number, includePlayhead: boolean) {
     const layout = this.layout();
     const { rows, scope: [, end], visible } = layout;
@@ -558,19 +583,28 @@ export class TimelineController {
       this.clipAndMarkerSnapFrames(clips), playhead);
   }
 
-  skimAt(x: number) {
+  /** Accept a hover sample, optionally including its current modifier state. */
+  skimAt(x: number, snapInverted = this.skimSnapInverted) {
+    this.skimSnapInverted = snapInverted;
     if (!this.sendSkim || !this.skimmingEnabled || this.drag) return;
-    const snap = this.timelineSnap(x, true);
+    this.hoverPosition = this.frameAtExact(x);
+    this.updateSkim(x);
+  }
+
+  private updateSkim(x: number) {
+    const snap = this.defaultSkimSnap !== this.skimSnapInverted ? this.timelineSnap(x, true) : null;
     const frame = this.frameAt(snap ? this.frameToX(snap.frame) : x);
     const frameChanged = this.hoverFrame !== frame;
-    if (!frameChanged && this.hoverSnap?.frame === snap?.frame && this.hoverSnap?.kind === snap?.kind) return;
+    if (!frameChanged && this.hoverSnap?.frame === snap?.frame && this.hoverSnap?.kind === snap?.kind) return false;
     this.hoverFrame = frame;
     this.hoverSnap = snap;
     this.changed(false);
-    if (frameChanged) this.sendSkim(frame);
+    if (frameChanged) this.sendSkim?.(frame);
+    return true;
   }
 
   clearSkim() {
+    this.hoverPosition = null;
     if (this.hoverFrame === null) return;
     this.hoverFrame = null;
     this.hoverSnap = null;
@@ -1260,6 +1294,7 @@ export class TimelineController {
 
   private seek(frame: number, phase: SeekIntent['phase']) {
     this.playbackFinished = false;
+    this.hoverPosition = null;
     this.hoverFrame = null;
     this.hoverSnap = null;
     this.cursor = clamp(frame, 0, this.duration - 1);
@@ -1270,6 +1305,7 @@ export class TimelineController {
   setPlaybackFrame(frame: number) {
     if (this.drag || this.pressed) return;
     this.playbackFinished = false;
+    this.hoverPosition = null;
     this.hoverFrame = null;
     this.hoverSnap = null;
     this.cursor = clamp(frame, 0, this.duration - 1);

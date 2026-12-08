@@ -999,14 +999,17 @@ test('timeline clicks park at the shown skim snap, and ruler drags snap before r
     c.skimAt(x);
     assert.equal(c.skimBoundary, 50);
     c.pointerDown(x, y, false, playing);
+    c.setSkimSnapInverted(true);
     assert.deepEqual(seeks, []);
     c.pointerUp(x, y);
     assert.deepEqual(seeks.splice(0), [{ frame: 50, phase: 'exact' }]);
     assert.equal(c.cursor, 50);
+    c.setSkimSnapInverted(false);
   }
 
   c.skimAt(cut - 10);
   c.pointerDown(cut - 10, ruler);
+  c.setSkimSnapEnabled(false);
   c.pointerMove(cut - 5, ruler);
   assert.equal(c.scrubSnapped, true);
   c.pointerUp(c.frameToX(53), ruler);
@@ -1186,6 +1189,66 @@ test('skimming snaps to visible clip boundaries without moving the playhead', ()
   timeline.clearSkim();
   assert.equal(timeline.skimBoundary, null);
   assert.deepEqual(samples, [50, 149, null]);
+});
+
+test('the held modifier inverts either skim snap preference at the current hover point', () => {
+  const samples: (number | null)[] = [];
+  const seeks: SeekIntent[] = [];
+  const timeline = new TimelineController(doc, intent => seeks.push(intent), frame => samples.push(frame));
+  timeline.resize(1610, 260);
+  timeline.setPlaybackFrame(20);
+  const layout = timeline.layout();
+  const hover = timeline.frameToX(50) - 5;
+  const preferences: boolean[] = [];
+  timeline.subscribe(() => preferences.push(timeline.skimSnapEnabled));
+
+  assert.equal(timeline.skimSnapEnabled, true);
+  timeline.skimAt(hover);
+  timeline.setSkimSnapInverted(true);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [49, null]);
+  timeline.setSkimSnapInverted(true);
+  timeline.setSkimSnapEnabled(false);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [50, 50]);
+  timeline.setSkimSnapEnabled(false);
+  timeline.setSkimSnapInverted(false);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [49, null]);
+  timeline.setSkimSnapEnabled(true);
+  assert.deepEqual(samples, [50, 49, 50, 49, 50]);
+  assert.deepEqual(preferences, [true, true, false, false, true]);
+  assert.equal(timeline.layout(), layout);
+  assert.equal(timeline.cursor, 20);
+  assert.deepEqual(seeks, []);
+});
+
+test('skim snap feedback updates within a frame and cannot revive a cleared skim', () => {
+  const samples: (number | null)[] = [];
+  const timeline = new TimelineController(doc, () => {}, frame => samples.push(frame));
+  timeline.resize(1610, 260);
+  const nextToCut = timeline.frameToX(50) + 1;
+  timeline.skimAt(nextToCut, true);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [50, null]);
+  timeline.setSkimSnapInverted(false);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [50, 50]);
+  assert.deepEqual(samples, [50]);
+  timeline.clearSkim();
+  timeline.setSkimSnapEnabled(false);
+  timeline.setSkimSnapInverted(true);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [null, null]);
+  assert.deepEqual(samples, [50, null]);
+});
+
+test('moving the playhead discards the stored skim point', () => {
+  const samples: (number | null)[] = [];
+  const timeline = new TimelineController(doc, () => {}, frame => samples.push(frame));
+  timeline.resize(1610, 260);
+  for (const movePlayhead of [() => timeline.keyboard('Home'), () => timeline.setPlaybackFrame(20)]) {
+    timeline.setSkimSnapInverted(false);
+    timeline.skimAt(timeline.frameToX(50) - 5);
+    movePlayhead();
+    timeline.setSkimSnapInverted(true);
+    assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [null, null]);
+  }
+  assert.deepEqual(samples, [50, 50]);
 });
 
 test('the parked playhead takes precedence over an equally close cut when skimming', () => {

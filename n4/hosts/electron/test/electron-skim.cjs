@@ -241,6 +241,34 @@ async function verify(win) {
     'The skimmer should snap within 16 CSS pixels at every display density');
   assert.deepEqual(await js(playheadColors), parkedColors);
   assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '0');
+  const skimmer = "document.querySelector('[data-role=skimmer]')";
+  await js(`(() => {
+    ${timelineProperties}.focus({ preventScroll: true });
+    const canvas = ${timeline}, box = canvas.getBoundingClientRect();
+    canvas.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true, pointerType: 'mouse', clientX: box.left + box.width / 3 - Math.min(15, box.width / 144),
+      clientY: box.top + 18,
+    }));
+  })()`);
+  assert.equal(await js(`document.activeElement === ${timelineProperties}`), true);
+  const snappedPosition = await js(`${skimmer}.style.transform`);
+  const modifierKey = process.platform === 'darwin' ? 'Meta' : 'Control';
+  const modifierCode = modifierKey + 'Left';
+  const modifierMask = modifierKey === 'Meta' ? 4 : 2;
+  await wc.debugger.sendCommand('Input.dispatchKeyEvent', {
+    type: 'rawKeyDown', key: modifierKey, code: modifierCode, modifiers: modifierMask,
+  });
+  await waitFor(`${preview}.dataset.frame === '23'`, 'Holding the modifier did not unsnap the stationary skim');
+  assert.equal(await js(`${skimmer}.hasAttribute('data-snapped')`), false);
+  assert.notEqual(await js(`${skimmer}.style.transform`), snappedPosition);
+  assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '0');
+  await wc.debugger.sendCommand('Input.dispatchKeyEvent', {
+    type: 'keyUp', key: modifierKey, code: modifierCode, modifiers: 0,
+  });
+  await waitFor(`${preview}.dataset.frame === '24'`, 'Releasing the modifier did not restore the stationary snap');
+  assert.equal(await js(`${skimmer}.hasAttribute('data-snapped')`), true);
+  assert.equal(await js(`${skimmer}.style.transform`), snappedPosition);
+  assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '0');
   const hovered = await js(`({ ...${preview}.dataset })`);
   win.setContentSize(width, height);
   await waitFor(`+${preview}.dataset.pictureTargetGeneration > ${hovered.pictureTargetGeneration} &&
@@ -535,6 +563,7 @@ app.once('browser-window-created', (_, win) => {
     clearTimeout(timeout);
     console.log(`Electron used fitted sampling at ${density}x for first open, resize, skim, playback and reload, with native sampling at true size and above`);
     console.log('Electron auditioned paused timeline hover independently of picture delivery');
+    console.log('Electron inverted stationary skim snapping on modifier press and release');
     console.log('Electron metered stereo playback and skimming with peak hold');
     console.log('Electron toggled Loop Playback from Timeline properties and wrapped without pausing');
     console.log('Electron showed the end timecode after playback and kept the last picture when stepping left');

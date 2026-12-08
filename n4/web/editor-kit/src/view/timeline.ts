@@ -402,13 +402,13 @@ export function mountTimeline(
   }
   let overEdge = false;
   let skimPosition: number | null = null;
-  function skim([clientX, clientY]: [number, number]) {
+  function skim([clientX, clientY]: [number, number], inverted: boolean) {
     if (drag) return;
     const { x, y } = point({ clientX, clientY });
     overEdge = controller.hitTest(x, y)?.kind === 'edge';
     showCursor();
     skimPosition = controller.frameAtExact(x);
-    controller.skimAt(x);
+    controller.skimAt(x, inverted);
     // Pointer movement inside a frame still moves the line without requesting a picture.
     controls.skim(controller.layout(), skimPosition);
   }
@@ -422,7 +422,13 @@ export function mountTimeline(
     skimPosition = null;
     controller.clearSkim();
   }
-  const setSkim = bindSkimPointer(window, plot, skimHold, skim, clearSkim, signal);
+  const inputWindow = plot.ownerDocument.defaultView ?? window;
+  const setSkim = bindSkimPointer(inputWindow, plot, skimHold, {
+    modifier: inputWindow.navigator.platform.startsWith('Mac') ? 'Meta' : 'Control',
+    skim,
+    clear: clearSkim,
+    invertSnap: held => controller.setSkimSnapInverted(held),
+  }, signal);
   function refreshPalette() {
     paletteStale = true;
     invalidate();
@@ -578,6 +584,7 @@ export function mountTimeline(
       abort.abort();
       unsub();
       controller.clearSkim();
+      controller.setSkimSnapInverted(false);
       if (drag?.target.hasPointerCapture(drag.pointer))
         drag.target.releasePointerCapture(drag.pointer);
       const settling = controller.cancelDrag();

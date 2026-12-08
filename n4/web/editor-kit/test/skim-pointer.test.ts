@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bindSkimPointer } from '../src/view/skim-pointer.ts';
 
-function fixture(withHold = true) {
+function fixture(withHold = true, modifier: 'Meta' | 'Control' = 'Meta') {
   const scope = new EventTarget();
+  const document = Object.assign(new EventTarget(), { hidden: false });
   const plot = Object.assign(new EventTarget(), {
     getBoundingClientRect: () => ({ left: 10, top: 20, right: 110, bottom: 50 } as DOMRectReadOnly),
+    ownerDocument: document,
   });
   const abort = new AbortController();
   let held = false;
@@ -18,10 +20,16 @@ function fixture(withHold = true) {
     },
   };
   const changes: (number | null)[] = [];
-  const setSkim = bindSkimPointer(scope, plot, withHold ? hold : undefined,
-    ([x]) => changes.push(x), () => changes.push(null), abort.signal);
+  const snapInputs: boolean[] = [];
+  const modifierChanges: boolean[] = [];
+  const setSkim = bindSkimPointer(scope, plot, withHold ? hold : undefined, {
+    modifier,
+    skim([x], inverted) { changes.push(x); snapInputs.push(inverted); },
+    clear: () => changes.push(null),
+    invertSnap: inverted => modifierChanges.push(inverted),
+  }, abort.signal);
   return {
-    scope, plot, changes, abort, listeners, setSkim,
+    scope, plot, document, changes, snapInputs, modifierChanges, abort, listeners, setSkim,
     hold(value: boolean) {
       held = value;
       listeners.forEach(listener => listener());
@@ -29,8 +37,17 @@ function fixture(withHold = true) {
   };
 }
 
-function pointer(target: EventTarget, type: string, clientX: number, relatedTarget: EventTarget | null = null) {
-  target.dispatchEvent(Object.assign(new Event(type), { clientX, clientY: 30, pointerType: 'mouse', buttons: 0, relatedTarget }));
+function pointer(target: EventTarget, type: string, clientX: number, relatedTarget: EventTarget | null = null,
+  { metaKey = false, ctrlKey = false } = {}) {
+  target.dispatchEvent(Object.assign(new Event(type), {
+    clientX, clientY: 30, pointerType: 'mouse', buttons: 0, relatedTarget, metaKey, ctrlKey,
+  }));
+}
+
+function key(scope: EventTarget, type: 'keydown' | 'keyup', key: string) {
+  return scope.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), {
+    key, metaKey: type === 'keydown' && key === 'Meta', ctrlKey: type === 'keydown' && key === 'Control',
+  }));
 }
 
 test('without a hold provider the skimmer follows the plot and clears on leave or blur', () => {
@@ -122,4 +139,43 @@ test('window blur clears a held skim and teardown detaches the hold observer', (
   pointer(f.plot, 'pointermove', 80);
   f.setSkim([80, 30]);
   assert.deepEqual(f.changes, [40, null]);
+});
+
+test('the platform modifier has its own press and release and does not consume key events', () => {
+  for (const modifier of ['Meta', 'Control'] as const) {
+    const f = fixture(false, modifier);
+    const other = modifier === 'Meta' ? 'Control' : 'Meta';
+    pointer(f.plot, 'pointermove', 40);
+    assert.equal(key(f.scope, 'keydown', other), true);
+    assert.equal(key(f.scope, 'keydown', modifier), true);
+    key(f.scope, 'keydown', modifier);
+    assert.equal(key(f.scope, 'keyup', modifier), true);
+    assert.deepEqual(f.modifierChanges, [true, false]);
+    assert.deepEqual(f.changes, [40]);
+    pointer(f.plot, 'pointermove', 42, null, modifier === 'Meta' ? { metaKey: true } : { ctrlKey: true });
+    pointer(f.plot, 'pointermove', 43);
+    assert.deepEqual(f.snapInputs, [false, true, false]);
+  }
+});
+
+test('modifier input applies during a host hold and resets on blur or document hide', () => {
+  const f = fixture();
+  pointer(f.plot, 'pointermove', 40);
+  f.hold(true);
+  key(f.scope, 'keydown', 'Meta');
+  pointer(f.scope, 'pointermove', 90);
+  pointer(f.plot, 'pointermove', 90);
+  f.setSkim([70, 30]);
+  assert.deepEqual(f.changes, [40, 70]);
+  assert.deepEqual(f.snapInputs, [false, true]);
+  f.scope.dispatchEvent(new Event('blur'));
+  assert.deepEqual(f.changes, [40, 70, null]);
+  assert.deepEqual(f.modifierChanges, [true, false]);
+  key(f.scope, 'keydown', 'Meta');
+  f.document.hidden = true;
+  f.document.dispatchEvent(new Event('visibilitychange'));
+  assert.deepEqual(f.modifierChanges, [true, false, true, false]);
+  f.abort.abort();
+  key(f.scope, 'keydown', 'Meta');
+  assert.deepEqual(f.modifierChanges, [true, false, true, false]);
 });

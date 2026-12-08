@@ -6,23 +6,32 @@ export interface SkimHold {
   subscribe(listener: () => void): () => void;
 }
 
-/** Retain the existing skim during host-owned pointer interactions. */
+/** Route hover and modifier input, including during host-owned pointer interactions. */
 export function bindSkimPointer(
   scope: EventTarget,
-  plot: EventTarget & { getBoundingClientRect(): DOMRectReadOnly },
+  plot: EventTarget & {
+    getBoundingClientRect(): DOMRectReadOnly;
+    ownerDocument: EventTarget & { readonly hidden: boolean };
+  },
   hold: SkimHold | undefined,
-  skim: (point: ClientPoint) => void,
-  clear: () => void,
+  input: {
+    modifier: 'Meta' | 'Control';
+    skim(point: ClientPoint, inverted: boolean): void;
+    clear(): void;
+    invertSnap(held: boolean): void;
+  },
   signal: AbortSignal,
 ): (point: ClientPoint | null) => void {
+  let inverted = false;
+  const modifierHeld = (event: MouseEvent | KeyboardEvent) => input.modifier === 'Meta' ? event.metaKey : event.ctrlKey;
   const contains = ([x, y]: ClientPoint) => {
     const { left, top, right, bottom } = plot.getBoundingClientRect();
     return x >= left && x < right && y >= top && y < bottom;
   };
   function setSkim(client: ClientPoint | null) {
     if (signal.aborted) return;
-    if (client && contains(client)) skim(client);
-    else clear();
+    if (client && contains(client)) input.skim(client, inverted);
+    else input.clear();
   }
   if (signal.aborted) return setSkim;
 
@@ -33,18 +42,38 @@ export function bindSkimPointer(
 
   plot.addEventListener('pointermove', event => {
     if (hold?.held) return;
-    const input = event as PointerEvent;
-    const client = observe(input);
-    if (client && input.buttons === 0) skim(client);
+    const pointer = event as PointerEvent;
+    const client = observe(pointer);
+    if (client && pointer.buttons === 0) {
+      inverted = modifierHeld(pointer);
+      input.skim(client, inverted);
+    }
   }, { signal });
   function clearPointer() {
     point = undefined;
-    clear();
+    input.clear();
   }
   plot.addEventListener('pointerleave', () => {
     if (!hold?.held) clearPointer();
   }, { signal });
-  scope.addEventListener('blur', clearPointer, { signal });
+  function invertSnap(held: boolean) {
+    if (inverted === held) return;
+    inverted = held;
+    input.invertSnap(held);
+  }
+  function reset() {
+    clearPointer();
+    invertSnap(false);
+  }
+  function key(event: Event) {
+    const keyboard = event as KeyboardEvent;
+    if (keyboard.key === input.modifier) invertSnap(event.type === 'keydown' || modifierHeld(keyboard));
+  }
+  scope.addEventListener('keydown', key, { capture: true, signal });
+  scope.addEventListener('keyup', key, { capture: true, signal });
+  scope.addEventListener('blur', reset, { signal });
+  const document = plot.ownerDocument;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); }, { signal });
 
   if (!hold) return setSkim;
   const observeWhileHeld = (event: Event) => {

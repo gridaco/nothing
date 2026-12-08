@@ -71,6 +71,7 @@ Click inside the rounded map plate near its upper-left edge. Its outline identif
 
 | Edit | Gesture |
 | --- | --- |
+| Skim the timeline | Hover over the timeline to preview. Hold Command on macOS or Ctrl on Windows and Linux to temporarily invert hover snapping. |
 | Select artwork | Click a shape in the picture to inspect the authored scene element. |
 | Change a value | Use the inspector for supported geometry and opacity fields. Edit other paint, animation and text properties in the `.nothing` source. |
 | Move or trim a clip | Drag an overlay along its lane or onto another overlay lane. Drag audio between audio lanes. An occupied destination shows a blocked cursor. Drag a Video 1 shot to reorder it, keeping existing gaps in sequence. Drag a shared cut to roll it. A shot edge ripples by default. Option/Alt trims it in place. |
