@@ -75,7 +75,7 @@ Its relative references are resolved from the cover file, and it uses the
 same folder's font bindings. The host chooses what time and size to render,
 whether to animate, and when to refresh. The cover contributes to the film
 only when the authored film references it as ordinary artwork.
-Pass the cover path directly to `n4 validate` or `n4 render` to check it
+Pass the cover path directly to `n4 check` or `n4 render` to check it
 outside the welcome window.
 [Route Card cover](../../examples/route-card/thumbnail.nothing) · [Electron behavior](../../hosts/electron/README.md#recent-project-covers)
 
@@ -189,7 +189,7 @@ fallback are ordinary font resolution.
 
 The Rust API exposes the same inventory through `FontReport::load(path)`.
 An open `AuthoringDocument` already holds the result for its revision through
-`font_report()`. The `n4 validate` JSON receipt includes `missingFamilies`.
+`font_report()`. The `n4 check` JSON receipt includes `missingFamilies`.
 Render results report substitutions and missing glyphs used by the sampled
 picture. `n4 render`, `n4 thumbnail`, and `n4 export` deliver a picture with
 those diagnostics by default. Pass `--strict` to fail an affected sample.

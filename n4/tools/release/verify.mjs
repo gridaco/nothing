@@ -197,7 +197,7 @@ function verifyCli(run, cli, ffprobe, project) {
   const inspection = JSON.parse(command('inspect', project));
   assert.equal(inspection.duration, smokeFilm.frames);
   assert(inspection.placements.some(placement => placement.definition === 'colors.mov'));
-  const validation = JSON.parse(command('validate', project));
+  const validation = JSON.parse(command('check', project));
   assert.deepEqual(validation.missingFamilies, []);
 
   const output = join(scratch, 'CLI Frames');

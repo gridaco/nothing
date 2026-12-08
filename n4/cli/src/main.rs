@@ -51,9 +51,10 @@ enum Command {
     },
     /// Report missing font families used by the authored project.
     Fonts { project: PathBuf },
-    /// Check an authored document and its assets. Supply a pending detail in its authored format on stdin.
-    Validate {
+    /// Check an authored document and its referenced assets.
+    Check {
         project: PathBuf,
+        /// Check a pending scene supplied on stdin at this project-relative scene ID.
         #[arg(long)]
         detail: Option<String>,
     },
@@ -314,8 +315,8 @@ fn run() -> Result<()> {
             println!("{}", serde_json::to_string(&report)?);
             Ok(())
         }
-        Command::Validate { project, detail } => {
-            let validate = || -> Result<_> {
+        Command::Check { project, detail } => {
+            let check = || -> Result<_> {
                 let doc = authoring(&project, detail.as_deref())?;
                 let report = doc.font_report()?;
                 warn_missing_families(report);
@@ -326,9 +327,9 @@ fn run() -> Result<()> {
                     "missingFamilies": report.missing_families,
                 }))
             };
-            let receipt = validate().with_context(|| match detail {
-                Some(id) => format!("validate candidate detail {id} in {}", project.display()),
-                None => format!("validate {}", project.display()),
+            let receipt = check().with_context(|| match detail {
+                Some(id) => format!("check candidate detail {id} in {}", project.display()),
+                None => format!("check {}", project.display()),
             })?;
             println!("{receipt}");
             Ok(())

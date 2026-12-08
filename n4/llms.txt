@@ -12,7 +12,7 @@ export N4_BIN="$(pwd)/target/debug/n4"
 work=$(mktemp -d)
 "$N4_BIN" init "$work/film"
 cd "$work/film"
-"$N4_BIN" validate .
+"$N4_BIN" check .
 "$N4_BIN" inspect .
 ```
 
@@ -29,7 +29,7 @@ Write `marker music-in at 42f "Music enters"` for a ruler cue, or `marker review
 Validate again after editing. Choose frames that show the change and inspect the images before exporting. The frames below sample the starter’s opening, landing, bounce, and end. Use a fresh review directory for each pass.
 
 ```sh
-"$N4_BIN" validate .
+"$N4_BIN" check .
 review=$(mktemp -d)
 "$N4_BIN" render . --frames 0,24,47,65,72,88,107 --out "$review/frames"
 "$N4_BIN" export . --out "$review/film.mp4"
@@ -40,7 +40,7 @@ review=$(mktemp -d)
 Edit the starter `thumbnail.nothing` or add one beside an existing project's `composition.timeline` or standalone scene. A cover is optional and has its own viewport and clock. Electron Recent Projects shows frame zero and can animate the cover on hover. Check the cover directly and sample a later in-range frame if it animates. [Project cover convention](format/spec/project-format.md#optional-project-cover) · [Route Card cover](examples/route-card/thumbnail.nothing)
 
 ```sh
-"$N4_BIN" validate thumbnail.nothing
+"$N4_BIN" check thumbnail.nothing
 review=$(mktemp -d)
 "$N4_BIN" render thumbnail.nothing --frames 0 --out "$review/cover"
 ```

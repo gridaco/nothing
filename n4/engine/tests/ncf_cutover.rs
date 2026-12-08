@@ -256,11 +256,11 @@ fn project_font_report_groups_authored_sites_and_preserves_source() -> Result<()
     }
 
     let validation = Command::new(env!("CARGO_BIN_EXE_n4"))
-        .arg("validate")
+        .arg("check")
         .arg(root)
         .output()?;
     let stderr = String::from_utf8(validation.stderr)?;
-    ensure!(validation.status.success(), "validate: {stderr}");
+    ensure!(validation.status.success(), "check: {stderr}");
     assert_eq!(stderr.matches("missing font family").count(), 1, "{stderr}");
     let validated: Value = serde_json::from_slice(&validation.stdout)?;
     assert_eq!(validated["missingFamilies"], report["missingFamilies"]);
@@ -1238,7 +1238,7 @@ fn nested_ncf_audio_composes_exact_sample_windows_and_per_use_source_time() -> R
     )?;
     run(Command::new(env!("CARGO_BIN_EXE_n4"))
         .current_dir(root)
-        .args(["validate", "composition.timeline"]))?;
+        .args(["check", "composition.timeline"]))?;
 
     for (path, name, windows) in [
         (outer.as_path(), "standalone", &[[4500, 6500]][..]),

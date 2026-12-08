@@ -19,7 +19,7 @@ For headless validation and export, run these commands from `n4/`:
 
 ```sh
 just host-native
-target/debug/n4 validate examples/route-card
+target/debug/n4 check examples/route-card
 review=$(mktemp -d)
 target/debug/n4 export examples/route-card --out "$review/film.mp4"
 ```

@@ -36,7 +36,7 @@ The shape above places its center at (400, 216). Key only the shape's `rotate` t
 
 For a hinged assembly, put the group origin at the hinge using `translate-x` and `translate-y`. Place each child relative to the hinge and key the group's `rotate`. Editing one child then preserves the hinge. An explicit `pivot-x` or `pivot-y` selects a different turning point in the group's local units.
 
-If the CLI is available, run `n4 validate .` and render frames that prove the change. For the fade above, compare frames 0, 6, and 12. Use a new output directory for each render. Run the CLI through `n4` on PATH or the absolute executable named by `N4_BIN`. With the viewer alone, open the film and scrub to the same frames.
+If the CLI is available, run `n4 check .` and render frames that prove the change. For the fade above, compare frames 0, 6, and 12. Use a new output directory for each render. Run the CLI through `n4` on PATH or the absolute executable named by `N4_BIN`. With the viewer alone, open the film and scrub to the same frames.
 
 ## Author a project cover
 
@@ -45,7 +45,7 @@ When the task calls for a cover, edit the starter `thumbnail.nothing` from `n4 i
 Pass the cover path directly to the CLI. Use `N4_BIN` in place of `n4` if supplied.
 
 ```sh
-n4 validate thumbnail.nothing
+n4 check thumbnail.nothing
 review=$(mktemp -d)
 n4 render thumbnail.nothing --frames 0 --out "$review/cover"
 ```
