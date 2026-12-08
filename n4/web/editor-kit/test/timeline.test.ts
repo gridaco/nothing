@@ -825,6 +825,27 @@ test('horizontal arrows step from the skim and then from the parked playhead', (
   ]);
 });
 
+test('changing the timeline unit publishes only the new display preference', () => {
+  const seeks: SeekIntent[] = [];
+  const timeline = new TimelineController(doc, seek => seeks.push(seek));
+  timeline.setPlaybackFrame(149);
+  timeline.finishPlayback();
+  timeline.pan(24);
+  const layout = timeline.layout();
+  const units: string[] = [];
+  timeline.subscribe(() => units.push(timeline.timeUnit));
+
+  assert.equal(timeline.timeUnit, 'milliseconds');
+  timeline.setTimeUnit('frames');
+  timeline.setTimeUnit('frames');
+  timeline.setTimeUnit('milliseconds');
+
+  assert.deepEqual(units, ['frames', 'milliseconds']);
+  assert.equal(timeline.layout(), layout);
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [150, 149]);
+  assert.deepEqual(seeks, []);
+});
+
 test('completed playback displays the end boundary while frame steps still select pictures', () => {
   const seeks: SeekIntent[] = [];
   const timeline = new TimelineController(doc, seek => seeks.push(seek));

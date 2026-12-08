@@ -126,6 +126,17 @@ try {
       const strip = thumbnailPixels();
       const picture = previewView.inspect.preview().picture;
       const samples = transport.thumbnails;
+      const elapsedPosition = rulerCanvas.getAttribute('aria-valuetext');
+      sized.setTimeUnit('frames');
+      if (sized.timeUnit !== 'frames' || rulerCanvas.getAttribute('aria-valuetext') !== 'Frame 24' || timelineFrame() !== 24)
+        throw Error('The public timeline unit did not update the mounted playhead readout');
+      await new Promise(requestAnimationFrame);
+      if (sized.layout() !== layout || existingMarker.getAttribute('aria-pressed') !== 'true' ||
+          previewView.inspect.preview().picture !== picture || transport.thumbnails !== samples)
+        throw Error('Switching the timeline unit disturbed the viewport, selection, preview, or filmstrip');
+      sized.setTimeUnit('milliseconds');
+      if (rulerCanvas.getAttribute('aria-valuetext') !== elapsedPosition)
+        throw Error('Restoring elapsed time did not restore the playhead readout');
       const setAppearance = async appearance => {
         document.documentElement.dataset.appearance = appearance;
         editor.refreshTimelinePalette();

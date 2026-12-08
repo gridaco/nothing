@@ -149,6 +149,13 @@ to half a viewport beyond the end of the scope. An 8% black tint marks that
 tail. Edits keep the current time scale when they change the duration. Fit
 shows the whole scope.
 
+The timeline defaults to elapsed time (`milliseconds`). Call
+`timeline.setTimeUnit('frames')` to show scope-relative frame numbers and draw
+ticks at frame boundaries. Use `timeline.timeUnit` and `timeline.subscribe()`
+to keep a host's unit selector and timer in sync with the ruler. Pass the same
+unit to `formatTimelineTime()` and `parseTimelineTime()` for an editable time
+field. Custom rulers can pass it as the last argument to `timelineTicks()`.
+
 After applying an app appearance change that updates the `--n4-timeline-*` CSS
 colors, call `editor.refreshTimelinePalette()`. The mounted canvas reads the
 new colors and repaints on the next animation frame. Playback, selection,

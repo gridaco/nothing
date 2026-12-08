@@ -1,4 +1,4 @@
-import { formatTimelineTime, parseTimelineTime, type TimelineController, type TimelineTimeUnit } from '@n4/host-kit/timeline';
+import { formatTimelineTime, parseTimelineTime, type TimelineController } from '@n4/host-kit/timeline';
 import type { Editor } from '@n4/host-kit/viewer';
 import { SlidersHorizontalIcon, XIcon } from 'lucide-react';
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
@@ -17,7 +17,8 @@ interface TimerProps {
 }
 
 function TimelineTimer({ timeline, editor, actions, notice, onError }: TimerProps) {
-  const [units, setUnits] = useState<TimelineTimeUnit>('milliseconds');
+  const subscribeTimeline = useCallback((changed: () => void) => timeline.subscribe(changed), [timeline]);
+  const units = useSyncExternalStore(subscribeTimeline, () => timeline.timeUnit);
   const [open, setOpen] = useState(false);
   const [loopPending, setLoopPending] = useState(false);
   const subscribe = useCallback((changed: () => void) => editor.subscribeState(changed), [editor]);
@@ -106,7 +107,7 @@ function TimelineTimer({ timeline, editor, actions, notice, onError }: TimerProp
         <div className="flex items-center justify-between gap-2 text-muted-foreground">
           <label htmlFor="timeline-timer-units">Units</label>
           <NativeSelect id="timeline-timer-units" value={units} data-role="timeline-timer-units"
-            onChange={event => setUnits(event.currentTarget.value === 'frames' ? 'frames' : 'milliseconds')}>
+            onChange={event => timeline.setTimeUnit(event.currentTarget.value === 'frames' ? 'frames' : 'milliseconds')}>
             <option value="milliseconds">Milliseconds</option>
             <option value="frames">Frames</option>
           </NativeSelect>

@@ -3,6 +3,7 @@ import { sameEditorTarget } from '../client/types.ts';
 import { edgeMode, magneticEditing, type EditingModel } from './editing.ts';
 import { drawnStarts, landingTrack, placementAtPointer, pressPlacement, reorderStart, rippledStart, type PlacementDrag } from './placement.ts';
 import { playheadInView, snapDistance, snapToTimeline, type TimelineSnap } from './snap.ts';
+import type { TimelineTimeUnit } from './time.ts';
 
 export { magneticEditing, trackEditing, type EditingModel, type RemoveChoice } from './editing.ts';
 
@@ -280,6 +281,7 @@ export class TimelineController {
   private height = 260;
   private gutterWidth: number | undefined;
   private heights: Readonly<Required<TimelineHeights>> = defaultHeights;
+  private displayTimeUnit: TimelineTimeUnit = 'milliseconds';
   private scroll = 0;
   private rowsHeight = 0;
   private listeners = new Set<() => void>();
@@ -673,6 +675,16 @@ export class TimelineController {
     if (ruler === this.heights.ruler && track === this.heights.track && row === this.heights.row) return;
     this.heights = Object.freeze(heights);
     this.changed();
+  }
+
+  /** The unit used by the timeline's ruler and position readout. */
+  get timeUnit(): TimelineTimeUnit { return this.displayTimeUnit; }
+
+  /** Change the display unit without changing the viewport or seeking. */
+  setTimeUnit(unit: TimelineTimeUnit) {
+    if (unit === this.displayTimeUnit) return;
+    this.displayTimeUnit = unit;
+    this.changed(false);
   }
 
   private get bodyTop() {

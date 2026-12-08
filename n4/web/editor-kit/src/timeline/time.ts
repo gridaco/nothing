@@ -55,14 +55,15 @@ const intervals = [
 
 export const rulerFrameSpacing = 84;
 
-/** Time ticks are scope-relative. A fractional frame positions a tick between frame boundaries. */
+/** Labels are scope-relative. Elapsed time ticks can fall between frame boundaries. */
 export function timelineTicks(
   visible: readonly [number, number],
   origin: number,
   fps: FrameRate,
   width: number,
+  unit: TimelineTimeUnit = 'milliseconds',
 ) {
-  return rulerMarks(visible, origin, fps, width, 0).ticks;
+  return rulerMarks(visible, origin, fps, width, 0, unit).ticks;
 }
 
 /** Labeled ticks include the left label overhang. Subticks cover the visible ruler. */
@@ -72,6 +73,7 @@ export function rulerMarks(
   fps: FrameRate,
   width: number,
   leadingPixels: number,
+  unit: TimelineTimeUnit = 'milliseconds',
 ) {
   const ticks: { frame: number; label: string }[] = [];
   const subticks: number[] = [];
@@ -79,6 +81,7 @@ export function rulerMarks(
   const span = end - start;
   const desiredFrameSpacing = rulerFrameSpacing * span / width;
   const firstFrame = leadingPixels > 0 ? Math.max(origin, start - leadingPixels * span / width) : start;
+  if (unit === 'frames') return frameMarks(firstFrame, start, end, origin, desiredFrameSpacing);
   if (desiredFrameSpacing <= 1) {
     for (let frame = Math.ceil(firstFrame); frame < end; frame++) {
       ticks.push({ frame, label: formatElapsedTime(frame - origin, fps) });
@@ -103,6 +106,25 @@ export function rulerMarks(
     const endIndex = (end - origin) * millisecondsPerFrame / interval;
     for (let index = firstIndex; index < endIndex; index++) {
       if (index % subdivisions !== 0) subticks.push(origin + index * interval / millisecondsPerFrame);
+    }
+  }
+  return { ticks, subticks };
+}
+
+function frameMarks(first: number, start: number, end: number, origin: number, spacing: number) {
+  const decade = 10 ** Math.floor(Math.log10(Math.max(1, spacing)));
+  const multiplier = [1, 2, 5, 10].find(value => value * decade >= spacing) ?? 10;
+  const step = multiplier * decade;
+  const ticks: { frame: number; label: string }[] = [];
+  for (let offset = Math.max(0, Math.ceil((first - origin) / step) * step); offset < end - origin; offset += step) {
+    ticks.push({ frame: origin + offset, label: String(offset) });
+  }
+  const subticks: number[] = [];
+  // Divide only into whole frames, even when the major step is just two or five frames.
+  const interval = step % 4 === 0 ? step / 4 : step % 5 === 0 ? step / 5 : 1;
+  if (interval < step) {
+    for (let offset = Math.max(0, Math.ceil((start - origin) / interval) * interval); offset < end - origin; offset += interval) {
+      if (offset % step !== 0) subticks.push(origin + offset);
     }
   }
   return { ticks, subticks };

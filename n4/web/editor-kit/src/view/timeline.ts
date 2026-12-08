@@ -2,7 +2,7 @@ import { headerHeight, rowHeight } from '../timeline/index.ts';
 import type { Placement, TimelineController, TimelineLayout } from '../timeline/index.ts';
 import type { TimelineChange } from '../client/types.ts';
 import { planThumbnails, thumbnailKey } from '../timeline/thumbnails.ts';
-import { formatElapsedTime, rulerMarks } from '../timeline/time.ts';
+import { formatTimelineTime, rulerMarks } from '../timeline/time.ts';
 import { waveLevel } from '../timeline/wave.ts';
 import { mountMarkers, type MountMarkerDetails } from './timeline-markers.ts';
 import { createTimelineControls } from './timeline-controls.ts';
@@ -96,6 +96,7 @@ export function mountTimeline(
   let raf = 0;
   let drag: { pointer: number; target: HTMLElement; offset: number } | null = null;
   let layout: TimelineLayout | undefined;
+  let drawnTimeUnit = controller.timeUnit;
   let selection = controller.selection;
   let thumbnailLayout: TimelineLayout | undefined;
   let thumbnails = planThumbnails(controller.layout());
@@ -201,10 +202,11 @@ export function mountTimeline(
     }
     g.textBaseline = 'middle';
     g.font = `${rulerFontSize}px system-ui, sans-serif`;
+    drawnTimeUnit = controller.timeUnit;
     // A full em per digit or separator bounds the ink of the longest time label.
-    const labelLength = formatElapsedTime(l.visible[1] - l.scope[0], controller.fps).length;
+    const labelLength = formatTimelineTime(Math.ceil(l.visible[1] - l.scope[0]), controller.fps, drawnTimeUnit).length;
     const leadingPixels = rulerFontSize * labelLength;
-    const { ticks, subticks } = rulerMarks(l.visible, l.scope[0], controller.fps, plotWidth, leadingPixels);
+    const { ticks, subticks } = rulerMarks(l.visible, l.scope[0], controller.fps, plotWidth, leadingPixels, drawnTimeUnit);
     const tickHeight = Math.min(10, l.heights.ruler);
     const subtickHeight = Math.min(5, l.heights.ruler);
     g.fillStyle = palette.tick;
@@ -498,6 +500,7 @@ export function mountTimeline(
       selection = controller.selection;
       invalidate();
     }
+    if (drawnTimeUnit !== controller.timeUnit) invalidate();
     controls.cursor(next);
     controls.skim(next, skimPosition);
     showCursor();

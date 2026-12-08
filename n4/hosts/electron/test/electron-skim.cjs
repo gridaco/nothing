@@ -441,20 +441,62 @@ async function verify(win) {
   assert.deepEqual(await js(playheadColors), parkedColors);
 
   const timecode = "document.querySelector('[data-role=timecode]')";
-  await js(`(() => {
+  const enterTimecode = value => js(`(() => {
     const input = ${timecode};
     input.focus();
-    input.value = '0:02.917';
+    input.value = ${JSON.stringify(value)};
     input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true}));
   })()`);
+  await enterTimecode('0:02.917');
   await waitFor(`${preview}.dataset.frame === '70'`, 'Could not seek to the penultimate frame');
   await js(`${play}.click()`);
   await waitFor(`${play}.dataset.playing === 'false' && ${timecode}.value === '0:03.000' &&
     ${preview}.dataset.frame === '71' && ${timeline}.getAttribute('aria-valuenow') === '71'`,
     'Natural completion did not show the duration and hold the final picture');
+
+  const units = "document.querySelector('[data-role=timeline-timer-units]')";
+  const duration = "document.querySelector('[data-role=timeline-duration]')";
+  const setUnits = unit => js(`(() => {
+    window.rulerLabels.length = 0;
+    const select = ${units};
+    select.value = ${JSON.stringify(unit)};
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  const endPosition = await js(`${playhead}.style.transform`);
+  await js(`(() => {
+    const canvas = ${timeline};
+    const surface = canvas.closest('.n4-timeline-surface');
+    const row = surface.querySelector('[data-role=timeline-row][data-kind=lane]');
+    const bodyTop = row.getBoundingClientRect().top - surface.getBoundingClientRect().top;
+    const ctx = canvas.getContext('2d');
+    window.rulerLabels = [];
+    ctx.fillText = function(label, x, y) {
+      if (y < bodyTop) window.rulerLabels.push(label);
+      return CanvasRenderingContext2D.prototype.fillText.call(this, label, x, y);
+    };
+  })()`);
+  await setTimelinePropertiesOpen(true);
+  await setUnits('frames');
+  await waitFor(`${timecode}.value === '72' && ${duration}.value === '72 frames' &&
+    window.rulerLabels.includes('0') && window.rulerLabels.some(label => Number(label) > 0)`,
+    'Frames did not update the completed timecode, duration, and ruler together');
+  assert.deepEqual(await js(`[${playhead}.style.transform, ${preview}.dataset.frame,
+    ${timeline}.getAttribute('aria-valuenow'), ${timeline}.getAttribute('aria-valuetext')]`),
+    [endPosition, '71', '71', 'End of film, Frame 72']);
+  await setTimelinePropertiesOpen(false);
   await js(`${timeline}.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true, cancelable: true}))`);
-  await waitFor(`${timecode}.value === '0:02.958' && ${preview}.dataset.frame === '71'`,
+  await waitFor(`${timecode}.value === '71' && ${preview}.dataset.frame === '71'`,
     'Left from the completed position did not return to the start of the last frame');
+  await enterTimecode('70');
+  await waitFor(`${timecode}.value === '70' && ${preview}.dataset.frame === '70'`, 'Could not seek by frame number');
+  await setTimelinePropertiesOpen(true);
+  await setUnits('milliseconds');
+  await waitFor(`${timecode}.value === '0:02.917' && ${duration}.value === '0:03.000' &&
+    window.rulerLabels.some(label => label.includes(':'))`, 'Milliseconds did not restore the elapsed timer and ruler');
+  assert.equal(await js(`${preview}.dataset.frame`), '70');
+  await js(`delete ${timeline}.getContext('2d').fillText; delete window.rulerLabels;`);
+  await setTimelinePropertiesOpen(false);
+
   const cursor = await js(`${timeline}.getAttribute('aria-valuenow')`);
   writeFileSync(join(root, 'red.nothing'), '<scene background="#00FF00FF"/>');
   await waitFor(`+${preview}.dataset.revision > ${revision} && ${fitted}`, 'The reloaded picture did not retain fitted sampling');
@@ -496,6 +538,7 @@ app.once('browser-window-created', (_, win) => {
     console.log('Electron metered stereo playback and skimming with peak hold');
     console.log('Electron toggled Loop Playback from Timeline properties and wrapped without pausing');
     console.log('Electron showed the end timecode after playback and kept the last picture when stepping left');
+    console.log('Electron switched the timer, duration, seek input, and ruler together');
     win.close();
   }, error => {
     console.error(error);
