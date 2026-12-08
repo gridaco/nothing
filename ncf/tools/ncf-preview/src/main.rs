@@ -1,6 +1,8 @@
 //! Render one visual sample of the NCF review profile to a standalone SVG.
 mod fonts;
 mod graphics;
+#[path = "../../../shared/path_data.rs"]
+mod path_data;
 mod render;
 mod sample;
 mod schema;

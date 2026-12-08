@@ -215,6 +215,59 @@ async function checkEditableReport(project) {
   }
 }
 
+async function checkPathMorphReload() {
+  const project = join(temp, 'path-morph');
+  mkdirSync(project);
+  writeFileSync(join(project, 'composition.timeline'),
+    'composition fps 24/1 size 64x32\n[0,24) V1 morph.nothing\n');
+  const source = join(project, 'morph.nothing');
+  const draft = join(project, '.morph-draft');
+  const replace = (text) => {
+    writeFileSync(draft, text);
+    renameSync(draft, source);
+  };
+  const authored = `<scene width="64" height="32" frame-rate="24" background="#000000FF">
+    <shape><path d="M4 4H12V20H4Z"><animate attributeName="d" fill="freeze">
+      <key frame="0" value="M4 4H12V20H4Z" ease="linear"/>
+      <key frame="12" value="M4 4H36V20H4Z" ease="linear"/>
+      <key frame="24" value="M4 4H52V20H4Z"/>
+    </animate></path><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape>
+  </scene>`;
+  replace(authored);
+  const session = await NativeSession.open(bin, project, undefined, {editor: true});
+  const pixel = (picture, x) => {
+    const offset = (12 * picture.width + x) * 4;
+    return Array.from(picture.rgba.subarray(offset, offset + 4));
+  };
+  const white = [255, 255, 255, 255], black = [0, 0, 0, 255];
+  try {
+    const revision = session.document.revision;
+    const midpoint = await session.seek(6, 1);
+    assert.deepEqual(pixel(midpoint, 20), white);
+    assert.deepEqual(pixel(midpoint, 28), black);
+
+    // Break the later segment while the accepted playhead is in the earlier one.
+    replace(authored.replace('M4 4H52V20H4Z', 'M4 4Q28 4 52 4V20H4Z'));
+    const rejected = await session.editor({op: 'reload', revision});
+    assert.match(rejected.error?.message ?? '', /continuous path keys need matching command structure/);
+    assert.equal(session.document.revision, revision);
+    assert.equal(digest((await session.seek(6, 2)).rgba), digest(midpoint.rgba));
+
+    replace(authored.replace('M4 4H36V20H4Z', 'M4 4H52V20H4Z'));
+    const repaired = await session.editor({op: 'reload', revision});
+    assert.ok(repaired.transition, JSON.stringify(repaired.error));
+    const {parked} = repaired.transition;
+    assert.ok(parked.revision > revision);
+    assert.equal(parked.frame, 6);
+    assert.deepEqual(pixel(parked, 28), white);
+    assert.deepEqual(pixel(parked, 36), black);
+    await session.seek(0, 3);
+    assert.equal(digest((await session.seek(6, 4)).rgba), digest(parked.rgba));
+  } finally {
+    await session.close();
+  }
+}
+
 async function checkPictureTargets() {
   const project = join(temp, 'targets');
   mkdirSync(project);
@@ -722,6 +775,7 @@ try {
   await checkLoopPlayback();
   await compare(temp, 42);
   await checkEditableReport(temp);
+  await checkPathMorphReload();
   await checkReplacedFootage();
   await checkPictureTargets();
   await checkFractionalSpatialTarget();

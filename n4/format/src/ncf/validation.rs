@@ -94,8 +94,9 @@ pub(super) fn validate(
                 }
                 "animate" => {
                     let rate = rate.as_ref().context("a timed scene needs a frame-rate")?;
-                    super::sample::track_extent(node, rate)?;
+                    super::sample::validate_animation(node, rate)?;
                 }
+                "path" => super::sample::validate_path_data(node.attribute("d").unwrap())?,
                 _ => (),
             }
             Ok::<_, anyhow::Error>(())

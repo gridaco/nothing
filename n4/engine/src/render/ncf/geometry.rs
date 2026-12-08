@@ -81,7 +81,7 @@ pub(super) fn resolve<'a, 'input>(
             Path::polygon(&points, kind == "polygon", None, None)
         }
         "path" => {
-            let data = ctx.string(node, "d", "")?;
+            let data = ctx.sample.path_data(node)?;
             if data.trim().is_empty() {
                 Path::new()
             } else {

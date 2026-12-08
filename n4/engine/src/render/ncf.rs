@@ -3994,6 +3994,52 @@ mod tests {
     }
 
     #[test]
+    fn path_morph_paints_and_moves_its_vertex_attachment() -> Result<()> {
+        let scene = source(
+            r##"<scene width="36" height="36" frame-rate="24">
+                <shape>
+                    <path d="M4 4 H28 V12 H4 Z">
+                        <animate attributeName="d" fill="freeze">
+                            <key frame="0" value="M4 4 H28 V12 H4 Z" ease="linear"/>
+                            <key frame="8" value="M4 4 H28 V28 H4 Z"/>
+                        </animate>
+                    </path>
+                    <fill><paint><solid color="#0080FFFF"/></paint></fill>
+                    <shape vertex="2">
+                        <circle r="2"/>
+                        <fill><paint><solid color="#FF0000FF"/></paint></fill>
+                    </shape>
+                </shape>
+            </scene>"##,
+        )?;
+        let reader = RefCell::default();
+        for (frame, bottom) in [(0, 12), (4, 20), (8, 28), (4, 20), (0, 12)] {
+            let raster = scene.paint_frame(
+                [36, 36],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &reader,
+                None,
+            )?;
+            for (x, y, expected) in [
+                (10, bottom - 1, [0, 128, 255, 255]),
+                (10, bottom, [0; 4]),
+                (28, bottom - 3, [0; 4]),
+                (28, bottom, [255, 0, 0, 255]),
+                (28, bottom + 3, [0; 4]),
+            ] {
+                assert_eq!(
+                    pixel(&raster, x, y),
+                    expected,
+                    "frame {frame} at ({x}, {y})"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn compound_trim_checks_base_and_unsampled_keys_at_their_source() -> Result<()> {
         for (path, end, keys, invalid) in [
             (
