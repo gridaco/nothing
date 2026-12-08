@@ -82,6 +82,8 @@ async function verify(win) {
   const zoom = "document.querySelector('[data-role=zoom]')";
   const play = "document.querySelector('[data-role=play]')";
   const timelineProperties = "document.querySelector('[data-role=timeline-properties-toggle]')";
+  const timelineTrack = "document.querySelector('[data-role=timeline-tracks] [data-role=timeline-row][data-kind=lane]')";
+  const fit = "document.querySelector('[data-timeline-action=fit]')";
   const loopPlayback = 'document.getElementById("loop-playback")';
   const loopReady = `${loopPlayback}?.matches('input[type=checkbox]:enabled:not([aria-disabled=true])')`;
   const meter = "document.querySelector('[data-role=master-meter]')";
@@ -116,6 +118,12 @@ async function verify(win) {
     await waitFor(`${timelineProperties}.getAttribute('aria-expanded') === '${open}'`,
       `Timeline properties did not ${open ? 'open' : 'close'}`);
   }
+  async function fitTimeline() {
+    await setTimelinePropertiesOpen(true);
+    await waitFor(`!!${fit}`, 'The host Fit control did not mount');
+    await js(`${fit}.click()`);
+    await setTimelinePropertiesOpen(false);
+  }
   await waitFor(`${preview}?.dataset.frame === '0'`, 'The parked picture did not arrive');
   assert.equal(await js(`${meter}.hidden`), false);
   assert.equal(await js(`(() => {
@@ -144,8 +152,7 @@ async function verify(win) {
     const canvas = ${timeline};
     const ctx = canvas.getContext('2d');
     const { width, height, top } = canvas.getBoundingClientRect();
-    const surface = canvas.closest('.n4-timeline-surface');
-    const row = surface.querySelector('[data-role=timeline-row][data-kind=lane]').getBoundingClientRect();
+    const row = ${timelineTrack}.getBoundingClientRect();
     const rulerHeight = row.top - top;
     const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const zoom = key => canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
@@ -187,8 +194,6 @@ async function verify(win) {
     pan(leftPan - rightPan);
     await afterPaint();
     const left = { label: hasInk(5, 16), margin: hasInk(0, 3) };
-    surface.querySelector('[data-timeline-action=fit]').click();
-    await afterPaint();
     return { rulerHeight, trackHeight: row.height, hasMajor, hasMinor, left, right };
   })()`);
   assert.equal(ruler.rulerHeight, 26);
@@ -198,6 +203,7 @@ async function verify(win) {
   assert.deepEqual({ left: ruler.left, right: ruler.right }, {
     left: { label: true, margin: false }, right: { label: true, margin: false },
   }, 'Ruler labels should scroll through the viewport with a clear margin at both edges');
+  await fitTimeline();
   const skimmerColor = `getComputedStyle(document.querySelector('[data-role=skimmer]')).backgroundColor`;
   const snapColor = 'rgb(217, 158, 0)';
   const playhead = `document.querySelector('[data-role=playhead]')`;
@@ -346,10 +352,9 @@ async function verify(win) {
   await js(`${timeline}.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))`);
   await waitFor(`${preview}.dataset.frame === '0'`, 'Leaving the detailed skim did not restore frame 0');
 
+  await fitTimeline();
   const deadEnd = await js(`(async () => {
     const canvas = ${timeline};
-    const fit = canvas.closest('.n4-timeline-surface').querySelector('[data-timeline-action=fit]');
-    fit.click();
     const box = canvas.getBoundingClientRect();
     const pan = deltaX => canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaX }));
     const afterPaint = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -378,7 +383,7 @@ async function verify(win) {
   assert.ok(Math.abs(deadEnd.first - deadEnd.expected) < 1, 'The skimmer must sit on the end boundary');
   assert.ok(Math.abs(deadEnd.outside - deadEnd.inside * .92) <= 2, 'The empty tail should apply an 8% tint');
   assert.ok(Math.abs(deadEnd.limit - deadEnd.expectedLimit) < 1, 'Overscroll should stop at half the visible time span');
-  await js(`${timeline}.closest('.n4-timeline-surface').querySelector('[data-timeline-action=fit]').click()`);
+  await fitTimeline();
   await js(`${timeline}.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }))`);
   await waitFor(`${preview}.dataset.frame === '0'`, 'Leaving the empty tail did not restore frame 0');
 
@@ -493,9 +498,7 @@ async function verify(win) {
   const endPosition = await js(`${playhead}.style.transform`);
   await js(`(() => {
     const canvas = ${timeline};
-    const surface = canvas.closest('.n4-timeline-surface');
-    const row = surface.querySelector('[data-role=timeline-row][data-kind=lane]');
-    const bodyTop = row.getBoundingClientRect().top - surface.getBoundingClientRect().top;
+    const bodyTop = ${timelineTrack}.getBoundingClientRect().top - canvas.getBoundingClientRect().top;
     const ctx = canvas.getContext('2d');
     window.rulerLabels = [];
     ctx.fillText = function(label, x, y) {
@@ -549,6 +552,26 @@ async function verify(win) {
   await waitFor(`${preview}.dataset.frame === '36'`, 'The skimmer did not snap to the new marker');
   assert.equal(await js(skimmerColor), snapColor);
   assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '0');
+
+  const addMarker = "document.querySelector('[data-role=canvas-tools] [data-role=add-marker]')";
+  await hoverFrame(52);
+  await waitFor(`${preview}.dataset.frame === '52' && ${addMarker}.matches(':enabled:not([hidden])')`,
+    'The host marker action did not become available');
+  await js(`${addMarker}.click()`);
+  await waitFor(() => /^marker \S+ at 52f$/m.test(readFileSync(join(root, 'composition.timeline'), 'utf8')),
+    'The host Add Marker button did not save at the skimmed frame');
+  await setTimelinePropertiesOpen(true);
+  const finder = "document.querySelector('[data-role=timeline-find-marker]')";
+  const details = "document.querySelector('[data-role=marker-details]')";
+  await waitFor(`${finder}?.options.length === 3`, 'The host marker finder did not list both markers');
+  await js(`(() => {
+    const select = ${finder};
+    select.selectedIndex = [...select.options].findIndex(option => option.text.includes('0:01.500'));
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await waitFor(`${details}?.querySelector('[name=start]').value === '36'`, 'The finder did not open the host marker form');
+  assert.equal(await js(`${timeline}.getAttribute('aria-valuenow')`), '52');
+  await js(`[...${details}.querySelectorAll('button')].find(button => button.textContent === 'Cancel').click()`);
 }
 
 app.once('browser-window-created', (_, win) => {
@@ -568,6 +591,7 @@ app.once('browser-window-created', (_, win) => {
     console.log('Electron toggled Loop Playback from Timeline properties and wrapped without pausing');
     console.log('Electron showed the end timecode after playback and kept the last picture when stepping left');
     console.log('Electron switched the timer, duration, seek input, and ruler together');
+    console.log('Electron added and reopened markers through host timeline controls');
     win.close();
   }, error => {
     console.error(error);

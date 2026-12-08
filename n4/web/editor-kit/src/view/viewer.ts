@@ -190,6 +190,9 @@ export class Editor {
   /** Current playhead and command availability. Read after mounting a preview. */
   get state(): EditorCommandState { return this.requireMounted().readState(); }
 
+  /** Shared timeline state for a mounted preview, including before its plot attaches. */
+  get timeline(): TimelineController { return this.requireMounted().viewer.timeline; }
+
   /** Observe changes to command state, including changes without a document revision. */
   subscribeState(listener: (state: EditorCommandState) => void) {
     this.requireOpen();
@@ -632,6 +635,7 @@ function mountDocument(
       },
     },
   );
+  timeline.usePlotLayout();
   function readState(): EditorCommandState {
     const loopPlayback = commandState?.loopPlayback();
     return { frame: timeline.cursor, playing, canUndo: editor?.canUndo ?? false, canRedo: editor?.canRedo ?? false,
@@ -766,7 +770,7 @@ function mountDocument(
   function attachTimeline({ timeline: element, timelineGutterWidth, timelineHeights, mountMarkerDetails, timelineSkimHold }: TimelineOptions) {
     if (attachment) throw new Error('Editor already has a mounted timeline');
     timeline.setHeights(timelineHeights);
-    timeline.setGutterWidth(timelineGutterWidth);
+    timeline.setGutterWidth(timelineGutterWidth ?? 0);
     const view = mountTimelineView(element, timeline, media(doc), options.onError, mountMarkerDetails ?? options.mountMarkerDetails,
       { playing, seeking, refreshing }, timelineSkimHold);
     disposePreviewMarkers();
@@ -785,7 +789,7 @@ function mountDocument(
     if (disposed) return false;
     if (attachment) return attachment.view.openMarkerDetails(marker);
     if (!previewMarkers) {
-      if (!editableMarker(timeline, marker)) return false;
+      if (!options.mountMarkerDetails || !editableMarker(timeline, marker)) return false;
       const abort = new AbortController();
       previewMarkers = { open: mountMarkerEditor(pane, timeline, abort.signal, options.mountMarkerDetails), abort };
     }

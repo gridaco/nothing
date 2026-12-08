@@ -1,6 +1,6 @@
 # N4 Electron host
 
-The desktop demo assembles the [editor kit](../../web/editor-kit/README.md) and owns the application windows, dialogs and shortcuts. The Rust [sidecar](../sidecar/) supplies frames, sound, selection, HUD geometry and edit commands.
+The desktop demo assembles the [editor kit](../../web/editor-kit/README.md) and owns the application windows, dialogs, shortcuts, timeline track list, and transport controls. The track list reads the same row layout and scroll position as the SDK plot. The Rust [sidecar](../sidecar/) supplies frames, sound, selection, HUD geometry and edit commands.
 
 ## Run the harness
 

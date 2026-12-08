@@ -44,6 +44,10 @@
     </div>
     <div class="viewer-canvas-tools" data-role="canvas-tools" role="group" aria-label="Canvas tools" hidden>
       <div data-role="canvas-tool-switch"></div>
+      <button type="button" class="ui-button" data-size="icon" data-role="add-marker"
+        aria-label="Add marker" aria-keyshortcuts="M" title="Add marker (M)" hidden>
+        <i data-lucide="bookmark-plus"></i>
+      </button>
     </div>
   </section>
   <div class="viewer-divider" hidden role="separator" tabindex="0" aria-label="Inspector width" aria-orientation="vertical" aria-controls="properties-panel" data-role="properties-divider"></div>
@@ -69,6 +73,7 @@
       </button>
       <div data-role="timeline-timer"></div>
     </div>
+    <div class="viewer-track-list" data-role="timeline-tracks" role="group" aria-label="Timeline tracks" tabindex="-1"></div>
     <div class="viewer-timeline-content" data-role="timeline-root"></div>
     <aside class="viewer-master-meter" data-role="master-meter" aria-label="Stereo master meter" hidden>
       <span class="viewer-meter-unit">dBFS</span>

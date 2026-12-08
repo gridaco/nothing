@@ -119,13 +119,12 @@ Editable previews expose `preview.inspect` for read-only document state, a snaps
 
 ### Ownership and layout
 
-`mountTimeline()` mounts the canvas plot, its interaction overlays, and a DOM
-track-label column. Use `timelineGutterWidth` to set the width of that column in
-CSS pixels. The automatic width is up to 31% of the mount, capped at 210 CSS
-pixels. A width of zero gives the plot the full width. The host owns the
-surrounding panels, transport buttons, and application styling. The kit owns
-gesture routing and feedback. The native editor validates edit destinations
-and owns revisions, writeback, and history.
+`mountTimeline()` mounts the plot with its ruler, clips, markers, keys, playhead,
+and interaction overlays. Put the row headers, navigation, time fields, and
+settings in the surrounding host UI. The plot fills its mount by default.
+`timelineGutterWidth` can reserve an empty leading inset in CSS pixels. The
+kit routes gestures and presents feedback. The native editor validates edit
+destinations and owns revisions, writeback, and history.
 
 Set `timelineHeights` on `mountTimeline()` or `mountViewer()` to override the
 vertical layout. Each field accepts a finite height of at least 1 CSS pixel.
@@ -139,9 +138,30 @@ await editor.mountTimeline({
 });
 ```
 
-Consumers mounting a timeline view with their own `TimelineController` can use
-`setHeights()`. `layout()` reports the resolved heights, the top of the track
-area, and each visible row's bounds. At ordinary zoom levels the ruler draws
+After `mountPreview()`, read `editor.timeline` for the controller shared with
+the plot. The controller lives across plot mount and unmount. A custom surface
+can also use its own `TimelineController` and call `setHeights()`.
+
+`rowLayout()` provides the ordered rows in the active scope, including offscreen
+rows. Use `scope` and the opaque `row.id` together as view keys. `parentId` links
+each child to its row in the same projection. Collapsed rows advertise whether
+they can expand. The projection tracks selections and expanded keyframe
+properties, and reports clip ranges and keys in film frames before horizontal
+clipping. During a key drag, `key.at` is the displayed frame and `key.frame`
+identifies the original key. A row's content-relative `top` becomes
+`rulerHeight + row.top - scrollTop` in mounted plot coordinates. The same
+snapshot provides total `contentHeight` and the visible `viewportHeight` below
+the ruler.
+
+Subscribe with `timeline.subscribe()` and re-read `rowLayout()` when the
+controller publishes. Drive vertical scroll with `setScrollTop()` or
+`scrollRows()`, selection with `selectTarget()`, disclosure with
+`setRowExpanded()`, and track visibility or audibility with `setTrackEnabled()`.
+`scopeNavigation` supplies the scope ancestry and a one-based `currentUse`
+when there are multiple occurrences. `navigate()` handles fit, zoom, and scope
+navigation. `layout()` supplies the visible, pixel-positioned rows for a plot.
+
+At ordinary zoom levels the ruler draws
 labeled ticks and lighter subticks. Labels move with their ticks and clip
 progressively at the 4 CSS pixel side insets. At 84 CSS pixels per frame and
 above, the ruler labels each frame and drops the subticks. Panning can show up
@@ -223,27 +243,28 @@ auditions the accepted mix by default. Call `preview.setAudioSkimming(false)`
 to silence the current cue and disable audition. Pass `true` to enable it
 again.
 
-On an editable timeline, press M or choose **Add Marker** to place a point at
-the active skim and move the playhead there. With no skim, it uses the parked
-frame. The marker goes on the selected clip when the frame falls inside it
+On an editable timeline, press M or call `timeline.addMarkerAtSkim()` to place
+a point at the active skim and move the playhead there. Hosts can read
+`canEditMarkers` and `addingMarker` for their own controls. With no skim, the
+action uses the parked frame. The marker goes on the selected clip when the frame falls inside it
 and on the ruler otherwise. Click a marker to jump to its start. Drag an
 editable marker to move it, or drag its range end to resize it. Option/Alt-drag
 a point to extend it into a range. Double-click opens the marker's label and
 timing editor. For a projected marker, double-click opens its owning timeline.
 
-A host can build its own finder or command palette from the active
-`onEditorState` marker list. Call `editor.openMarkerDetails({ file, id })` for
+A host can build its own finder or command palette from `timeline.markers`.
+Call `editor.openMarkerDetails({ file, id })` for
 a direct marker in that scope. The owner file and ID come from the marker.
 The action returns `true` when it hands the marker to the presenter and
-`false` when the marker is unavailable, projected, or read-only. Opening
+`false` when the presenter or editable marker is unavailable. Opening
 leaves the playhead and selection in place. Saving uses the shared edit
 queue, selects the edited marker, and rejects a draft if the marker changed
 since it opened.
 
 The action works with a mounted preview, including when the timeline is
-absent. The kit supplies a default dialog. Pass `mountMarkerDetails` when
-mounting a preview or timeline to present the fields in your own UI. The
-presenter receives a surface lifetime signal and a `save` action. A timeline
+absent. Pass `mountMarkerDetails` when mounting a preview or timeline to
+present the fields in your own UI. The presenter receives a surface lifetime
+signal and a `save` action. A timeline
 presenter takes precedence while that timeline is mounted. Views returned by
 `mountPreview()`, `mountViewer()`, and the standalone `timeline-view` entry
 also expose `openMarkerDetails`.

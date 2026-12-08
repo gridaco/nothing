@@ -78,6 +78,27 @@ test('quick marker uses the selected clip only while the playhead is inside it',
   ]);
 });
 
+test('the quick marker action reports one pending edit and admits another after settlement', async () => {
+  const pending = Promise.withResolvers<void>();
+  let calls = 0;
+  const timeline = new TimelineController(doc, () => {}, undefined, {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+    addMarker() { calls++; return pending.promise; },
+  });
+  const busy: boolean[] = [];
+  timeline.subscribe(() => busy.push(timeline.addingMarker));
+  const first = timeline.addMarkerAtSkim();
+  await timeline.addMarkerAtSkim();
+  assert.equal(calls, 1);
+  assert.deepEqual(busy, [true]);
+  pending.resolve();
+  await first;
+  assert.deepEqual(busy, [true, false]);
+  await timeline.addMarkerAtSkim();
+  assert.equal(calls, 2);
+});
+
 test('marker times snap skimming and clip edits, and adding from the skim parks the playhead', async () => {
   const snapshot = structuredClone(doc);
   snapshot.placements = [{ path: 'V2:clip@20', name: 'clip', track: 'V2', local: [20, 40], project: [20, 40] }];
@@ -221,6 +242,11 @@ test('a key of the selected layer is drawn under its clip and follows the pointe
     { name: 'rotation', label: 'Rotation', frames: [115] },
   ] }]);
   const tracks = () => c.layout().rows.filter(row => row.kind === 'property');
+  const outline = c.rowLayout();
+  const pickedLayer = outline.rows.find(row => row.target?.kind === 'layer' &&
+    row.target.occurrence === layer.occurrence && row.kind === 'layer')!;
+  assert.equal(pickedLayer.parentId, 'lane/V1');
+  assert.deepEqual(outline.rows.filter(row => row.parentId === pickedLayer.id).map(row => row.label), ['Position', 'Rotation']);
   assert.deepEqual(tracks().map(row => [row.label, row.keys.map(key => key.frame)]),
     [['Position', [110, 120]], ['Rotation', [115]]]);
   // A press holds the key and parks the playhead on it.
@@ -238,6 +264,8 @@ test('a key of the selected layer is drawn under its clip and follows the pointe
   c.pointerMove(mark.x + 6 * frame, y);
   assert.ok(c.movingKey);
   assert.equal(tracks()[0]!.keys[1]!.x, c.frameToX(126));
+  assert.deepEqual(c.rowLayout().rows.find(row => row.label === 'Position')!.keys.map(key => [key.frame, key.at]),
+    [[110, 110], [120, 126]]);
   assert.deepEqual(moves, []);
   // Let go, the engine is asked once and the mark stays until the keys arrive.
   c.pointerUp(mark.x + 6 * frame, y);
@@ -1423,6 +1451,44 @@ test('picture and sound lanes share scroll and hit-test geometry', () => {
     ['V1', bodyTop, trackHeight],
     ['A1', bodyTop + trackHeight, trackHeight],
   ]);
+});
+
+test('the shared row model includes offscreen rows and uses the same scroll and key layout as the plot', () => {
+  const picture = doc.placements[0];
+  const timeline = new TimelineController({
+    ...doc,
+    placements: [...doc.placements, { ...picture, track: 'A1', path: 'A1:card@0' }],
+  }, () => {});
+  timeline.usePlotLayout();
+  timeline.resize(900, 82);
+  const first = timeline.rowLayout();
+  assert.equal(first.scope, 'root');
+  assert.deepEqual(first.rows.map(row => [row.id, row.parentId, row.top]), [['lane/V1', null, 0], ['lane/A1', null, 56]]);
+  assert.deepEqual([first.rulerHeight, first.scrollTop, first.contentHeight, first.viewportHeight], [26, 0, 112, 56]);
+  assert.deepEqual(timeline.layout().rows.map(row => row.id), ['lane/V1']);
+  timeline.selectRow('lane/A1');
+  assert.equal(timeline.rowLayout().rows[1]!.selected, true);
+  assert.equal(first.rows[1]!.selected, false);
+  timeline.setScrollTop(1000);
+  const scrolled = timeline.rowLayout();
+  assert.equal(scrolled.scrollTop, 56);
+  const lane = scrolled.rows[1]!;
+  assert.deepEqual(timeline.layout().rows.map(row => [row.id, row.top]), [[lane.id, scrolled.rulerHeight + lane.top - scrolled.scrollTop]]);
+
+  timeline.enter(picture.path);
+  const scope = timeline.rowLayout();
+  assert.equal(scope.scope, picture.path);
+  assert.deepEqual(timeline.scopeNavigation.currentUse, { index: 1, count: 3 });
+  const layer = scope.rows[0]!;
+  assert.equal(layer.expanded, false);
+  timeline.setRowExpanded(layer.id, true);
+  const property = timeline.rowLayout().rows[1]!;
+  assert.equal(property.parentId, layer.id);
+  assert.deepEqual(property.keys.map(key => key.frame), [5, 9]);
+  timeline.pan(400);
+  assert.deepEqual(timeline.rowLayout().rows[1]!.keys.map(key => key.frame), [5, 9]);
+  timeline.setRowExpanded(layer.id, false);
+  assert.equal(timeline.rowLayout().rows.length, 1);
 });
 
 test('custom ruler, track and expanded row heights drive layout, input and scrolling', () => {

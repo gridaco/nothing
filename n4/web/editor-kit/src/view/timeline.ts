@@ -1,4 +1,4 @@
-import { headerHeight, rowHeight } from '../timeline/index.ts';
+import { rowHeight } from '../timeline/index.ts';
 import type { Placement, TimelineController, TimelineLayout } from '../timeline/index.ts';
 import type { TimelineChange } from '../client/types.ts';
 import { planThumbnails, thumbnailKey } from '../timeline/thumbnails.ts';
@@ -79,6 +79,7 @@ export function mountTimeline(
   presentation?: { refreshing: boolean; playing: boolean; seeking: boolean },
   skimHold?: SkimHold,
 ) {
+  controller.usePlotLayout();
   const abort = new AbortController();
   const { signal } = abort;
   const controls = createTimelineControls(controller, signal);
@@ -180,7 +181,7 @@ export function mountTimeline(
     updateThumbnails(l);
     const { width: w, height: h, gutter, bodyTop } = l;
     const plotWidth = w - gutter;
-    const plotHeight = Math.max(1, h - headerHeight);
+    const plotHeight = h;
     const ratio = window.devicePixelRatio || 1;
     const bw = Math.max(1, Math.round(plotWidth * ratio));
     const bh = Math.max(1, Math.round(plotHeight * ratio));
@@ -190,15 +191,15 @@ export function mountTimeline(
     const scaleX = bw / plotWidth;
     const scaleY = bh / plotHeight;
     const snapX = (x: number) => gutter + Math.round((x - gutter) * scaleX) / scaleX;
-    g.setTransform(scaleX, 0, 0, scaleY, -gutter * scaleX, -headerHeight * scaleY);
+    g.setTransform(scaleX, 0, 0, scaleY, -gutter * scaleX, 0);
     g.fillStyle = palette.background;
-    g.fillRect(gutter, headerHeight, plotWidth, plotHeight);
+    g.fillRect(gutter, 0, plotWidth, plotHeight);
     g.fillStyle = palette.ruler;
-    g.fillRect(gutter, headerHeight, plotWidth, l.heights.ruler);
+    g.fillRect(gutter, 0, plotWidth, l.heights.ruler);
     const tail = Math.max(gutter, snapX(controller.frameToX(l.scope[1])));
     if (tail < w) {
       g.fillStyle = 'rgb(0 0 0 / 8%)';
-      g.fillRect(tail, headerHeight, w - tail, plotHeight);
+      g.fillRect(tail, 0, w - tail, plotHeight);
     }
     g.textBaseline = 'middle';
     g.font = `${rulerFontSize}px system-ui, sans-serif`;
@@ -220,7 +221,7 @@ export function mountTimeline(
     }
     g.save();
     g.beginPath();
-    g.rect(gutter + rulerLabelInset, headerHeight, Math.max(0, plotWidth - 2 * rulerLabelInset), l.heights.ruler);
+    g.rect(gutter + rulerLabelInset, 0, Math.max(0, plotWidth - 2 * rulerLabelInset), l.heights.ruler);
     g.clip();
     const labelY = bodyTop - Math.min(8, l.heights.ruler / 2);
     for (const { frame, label } of ticks) {
@@ -502,7 +503,6 @@ export function mountTimeline(
       layout = next;
     }
     if (layoutChanged || selection !== controller.selection) {
-      controls.selection();
       selection = controller.selection;
       invalidate();
     }

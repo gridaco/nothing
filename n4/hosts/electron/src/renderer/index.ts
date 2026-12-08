@@ -19,6 +19,7 @@ import { mountPanelDivider } from './panel-divider.ts';
 import { mountPreviewZoom, type ZoomState } from './preview-zoom.tsx';
 import { mountScopeTabs } from './scope-tabs.tsx';
 import { mountTimelineTimer } from './timeline-timer.tsx';
+import { mountTimelineTracks } from './timeline-tracks.ts';
 import { Toaster } from './ui/sonner.tsx';
 
 declare global {
@@ -44,7 +45,7 @@ const play = document.querySelector<HTMLButtonElement>('[data-role=play]')!;
 const playLabel = play.querySelector('span')!;
 const skimName = document.querySelector<HTMLElement>('[data-role=skim-name]')!;
 const scopeTabs = document.querySelector<HTMLElement>('[data-role=scope-tabs]')!;
-const canvasTools = document.querySelector<HTMLElement>('[data-role=canvas-tools]')!;
+const addMarker = document.querySelector<HTMLButtonElement>('[data-role=add-marker]')!;
 const exportButton = document.querySelector<HTMLButtonElement>('[data-role=export]')!;
 const title = document.querySelector<HTMLElement>('h1')!;
 const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview]')!;
@@ -274,34 +275,31 @@ async function mount() {
     disposeMasterMeter = mountMasterMeter(timelinePanel.querySelector<HTMLElement>('[data-role=master-meter]')!, bridge.audioLevels);
   const timeline = await session.mountTimeline({
     timeline: timelineRoot,
-    timelineGutterWidth: lengthOf('--side-panel-width'),
     mountMarkerDetails,
   }).catch(closeOnMountError);
   const disposeTabs = mountScopeTabs(scopeTabs, previewPane, timeline, () => session.document.snapshot);
-  window.addEventListener('pagehide', disposeTabs, { once: true });
+  const disposeTracks = mountTimelineTracks(timelinePanel, timeline);
   const transport = timelinePanel.querySelector<HTMLElement>('[data-role=transport]')!;
-  const actions = timelineRoot.querySelector<HTMLElement>('.n4-timeline-actions');
   const timer = transport.querySelector<HTMLElement>('[data-role=timeline-timer]')!;
 
-  // The kit owns marker creation and its in-flight guard. Move its action into the host toolbar.
-  const addMarker = actions?.querySelector<HTMLButtonElement>('[data-role=add-marker]');
-  if (addMarker && !addMarker.hidden) {
-    const icon = document.createElement('i');
-    icon.dataset.lucide = 'bookmark-plus';
-    addMarker.className = 'ui-button';
-    addMarker.dataset.size = 'icon';
-    addMarker.setAttribute('aria-keyshortcuts', 'M');
-    addMarker.replaceChildren(icon);
-    canvasTools.append(addMarker);
+  function showMarkerAction() {
+    addMarker.hidden = !timeline.canEditMarkers;
+    addMarker.disabled = timeline.addingMarker;
+    addMarker.setAttribute('aria-busy', String(timeline.addingMarker));
   }
-  actions?.classList.add('viewer-timeline-actions');
+  addMarker.onclick = () => { void timeline.addMarkerAtSkim().catch(diagnostic); };
+  showMarkerAction();
+  const unsubscribeMarker = timeline.subscribe(showMarkerAction);
   const disposeTimer = mountTimelineTimer(timer, {
-    timeline, editor: session, actions: actions ?? undefined,
+    timeline, editor: session,
     notice: text => report(text, 'warning'), onError: diagnostic,
   });
   window.addEventListener('pagehide', () => {
+    disposeTabs();
+    disposeTracks();
     disposeTimer();
-    addMarker?.remove();
+    unsubscribeMarker();
+    addMarker.onclick = null;
   }, { once: true });
   createIcons({ icons: { ArrowUp, BookmarkPlus, MessageSquare, Share, TriangleAlert }, attrs: { 'aria-hidden': 'true' } });
   mounted = true;
@@ -406,7 +404,7 @@ async function mount() {
     }
   });
   document.addEventListener('keydown', event => {
-    if (!addMarker || addMarker.hidden || event.defaultPrevented || event.isComposing || event.code !== 'KeyM' ||
+    if (addMarker.hidden || event.defaultPrevented || event.isComposing || event.code !== 'KeyM' ||
         event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || editorState?.textEdit || typesText(event.target) ||
         !(event.target instanceof Element) || timelineRoot.contains(event.target) ||
         event.target.closest('[role=dialog], [data-editor-comment-ui]')) return;
@@ -431,7 +429,7 @@ async function mount() {
   function transportKey(event: KeyboardEvent) {
     if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey || typesText(event.target) ||
         event.target === assistantButton ||
-        (event.target instanceof Element && event.target.closest('[data-editor-comment-ui], [data-role=canvas-tools], [data-role=timeline-timer], [data-role=missing-fonts], [role=dialog], [role=tab], #viewer-notifications'))) return;
+        (event.target instanceof Element && event.target.closest('[data-editor-comment-ui], [data-role=canvas-tools], [data-role=timeline-timer], [data-role=timeline-tracks], [data-role=missing-fonts], [role=dialog], [role=tab], #viewer-notifications'))) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.type === 'keydown' && !event.repeat) play.click();

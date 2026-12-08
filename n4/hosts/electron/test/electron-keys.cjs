@@ -100,6 +100,40 @@ async function verify(win) {
   assert.match(seeded, /<key\s+[^>]*frame=['"]13['"][^>]*>/);
   assert.deepEqual(await pixel(55), red, 'Enabling animation changed the parked picture');
 
+  const tracks = role('timeline-tracks');
+  const canvas = role('timeline');
+  const keyedRow = "document.querySelector('[data-role=timeline-tracks] [data-role=timeline-row][data-keys=\"12 13\"]')";
+  await wait(() => js(`!!${keyedRow}`), 'The host track list did not gain the keyed property row');
+  assert.equal(await js(`${keyedRow}.textContent`), 'Offset x');
+  assert.equal(await js(`${canvas}.closest('[data-role=timeline-root]').querySelector('[data-role=timeline-row]')`), null);
+  const keyAtRowCenter = () => js(`(() => {
+    const canvas = ${canvas}, row = ${keyedRow};
+    if (!row) return false;
+    const plot = canvas.getBoundingClientRect(), label = row.getBoundingClientRect();
+    const mid = label.top + label.height / 2 - plot.top;
+    const ctx = canvas.getContext('2d');
+    const pixel = x => String(ctx.getImageData(Math.floor(x * canvas.width / plot.width),
+      Math.floor(mid * canvas.height / plot.height), 1, 1).data);
+    const x = 12 * plot.width / 60;
+    return pixel(x) !== pixel(x - 8);
+  })()`);
+  await wait(keyAtRowCenter, 'The key diamond did not line up with its host row');
+  async function scroll(target, deltaY) {
+    await js(`${target}.dispatchEvent(new WheelEvent('wheel', {bubbles: true, cancelable: true, deltaY: ${deltaY}}))`);
+  }
+  await js("document.body.style.setProperty('--timeline-height', '160px')");
+  await wait(() => js(`${canvas}.getBoundingClientRect().height <= 161`), 'The timeline did not resize');
+  await scroll(canvas, -200);
+  const rowTop = () => js(`${keyedRow}.getBoundingClientRect().top - ${canvas}.getBoundingClientRect().top`);
+  const beforeScroll = await rowTop();
+  await scroll(tracks, 200);
+  assert.ok(await rowTop() < beforeScroll, 'Wheel input over the host rows did not scroll the timeline');
+  await wait(keyAtRowCenter, 'The key diamond lost alignment when scrolling the host rows');
+  await scroll(canvas, -200);
+  assert.equal(await rowTop(), beforeScroll, 'Plot scrolling did not move the host rows back');
+  await js("document.body.style.removeProperty('--timeline-height')");
+  await wait(() => js(`${canvas}.getBoundingClientRect().height > 161`), 'The timeline did not restore its height');
+
   assert.equal(await js(`(() => { const input = ${field}; input.focus(); input.select();
     return document.activeElement === input; })()`), true);
   await wc.insertText('116');

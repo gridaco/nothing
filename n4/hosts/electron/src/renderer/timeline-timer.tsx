@@ -1,4 +1,5 @@
 import { formatTimelineTime, parseTimelineTime, type TimelineController } from '@n4/host-kit/timeline';
+import type { TimelineMarker } from '@n4/host-kit/types';
 import type { Editor } from '@n4/host-kit/viewer';
 import { SlidersHorizontalIcon, XIcon } from 'lucide-react';
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
@@ -11,14 +12,24 @@ import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } 
 interface TimerProps {
   timeline: TimelineController;
   editor: Editor;
-  actions?: HTMLElement;
   notice(message: string): void;
   onError(error: unknown): void;
 }
 
-function TimelineTimer({ timeline, editor, actions, notice, onError }: TimerProps) {
+const noMarkers: readonly TimelineMarker[] = [];
+
+function TimelineTimer({ timeline, editor, notice, onError }: TimerProps) {
   const subscribeTimeline = useCallback((changed: () => void) => timeline.subscribe(changed), [timeline]);
   const units = useSyncExternalStore(subscribeTimeline, () => timeline.timeUnit);
+  const markers = useSyncExternalStore(subscribeTimeline, () => {
+    const current = timeline.markers;
+    return timeline.canSetMarker && current.length ? current : noMarkers;
+  });
+  const directMarkers = markers.filter(marker => !marker.projected);
+  const useLabel = useSyncExternalStore(subscribeTimeline, () => {
+    const use = timeline.scopeNavigation.currentUse;
+    return use ? 'Use ' + use.index + '/' + use.count : '';
+  });
   const [open, setOpen] = useState(false);
   const [loopPending, setLoopPending] = useState(false);
   const subscribe = useCallback((changed: () => void) => editor.subscribeState(changed), [editor]);
@@ -137,7 +148,27 @@ function TimelineTimer({ timeline, editor, actions, notice, onError }: TimerProp
               }} />
           </label>
         )}
-        {actions && <div ref={element => { if (element) element.append(actions); }} />}
+        <div className="flex items-center gap-1" role="group" aria-label="Timeline view">
+          <Button variant="outline" size="sm" aria-label="Zoom timeline out" onClick={() => timeline.navigate('wider')}>−</Button>
+          <Button variant="outline" size="sm" aria-label="Zoom timeline in" onClick={() => timeline.navigate('closer')}>+</Button>
+          <Button variant="outline" size="sm" data-timeline-action="fit" onClick={() => timeline.navigate('fit')}>Fit</Button>
+          {useLabel && <Button variant="outline" size="sm" title="Next use of this sequence"
+            onClick={() => timeline.navigate('nextUse')}>{useLabel}</Button>}
+        </div>
+        {directMarkers.length > 0 && (
+          <NativeSelect aria-label="Find a marker" data-role="timeline-find-marker" value="" onChange={event => {
+            const marker = directMarkers[event.currentTarget.selectedIndex - 1];
+            if (marker) {
+              setOpen(false);
+              editor.openMarkerDetails(marker);
+            }
+          }}>
+            <option value="">Find marker…</option>
+            {directMarkers.map((marker, index) => <option key={JSON.stringify([marker.file, marker.id])} value={index}>
+              {(marker.label || 'Marker') + ' · ' + formatTimelineTime(marker.start - timeline.scopeZero, timeline.fps, units)}
+            </option>)}
+          </NativeSelect>
+        )}
       </PopoverContent>
     </Popover>
   );

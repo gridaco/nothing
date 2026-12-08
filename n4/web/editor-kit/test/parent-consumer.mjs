@@ -30,10 +30,15 @@ try {
     async function checkIndependentTimeline(editor, transport, commands, holdReply) {
       const preview = document.createElement('canvas'), pane = document.createElement('div');
       const timeline = document.createElement('div'), toolbar = document.createElement('div');
+      const timelinePane = document.createElement('div'), rowHeaders = document.createElement('aside');
       pane.style.height = '240px';
       timeline.style.height = '260px';
+      timelinePane.style.display = 'grid';
+      timelinePane.style.gridTemplateColumns = '140px minmax(0, 1fr)';
+      rowHeaders.style.position = 'relative';
+      timelinePane.append(rowHeaders, timeline);
       pane.append(preview);
-      document.body.replaceChildren(toolbar, pane, timeline);
+      document.body.replaceChildren(toolbar, pane, timelinePane);
       const control = (label, run) => {
         const button = document.createElement('button');
         button.textContent = label;
@@ -68,7 +73,9 @@ try {
       const unsubscribe = editor.subscribeState(state => states.push(state));
       seekTo(42);
       await until(() => painted === 42, 'Host seek did not work with no timeline attached');
-      if (timeline.hasChildNodes()) throw Error('Mounting the preview also mounted a timeline');
+      const initialTimeline = editor.timeline;
+      if (timeline.hasChildNodes() || !initialTimeline.rowLayout().rows.some(row => row.label === 'V1'))
+        throw Error('The public row model was unavailable before mounting the plot');
 
       const heldToggle = holdReply('setLoopPlayback');
       const disabling = editor.setLoopPlayback(false);
@@ -86,12 +93,19 @@ try {
 
       const sized = await editor.mountTimeline({timeline, timelineHeights: {ruler: 36, track: 48, row: 24}});
       const sizedLayout = sized.layout();
-      const track = timeline.querySelector('[data-role=timeline-row][data-kind=lane]');
+      const rows = sized.rowLayout();
+      const track = document.createElement('button');
+      const lane = rows.rows[0];
+      Object.assign(track.style, { position: 'absolute', top: (rows.rulerHeight + lane.top - rows.scrollTop) + 'px',
+        height: lane.height + 'px' });
+      track.textContent = lane.label;
+      rowHeaders.append(track);
       const root = timeline.querySelector('.n4-timeline-surface');
-      if (!track || track.getBoundingClientRect().height !== 48 || sizedLayout.heights.row !== 24 ||
+      if (sized !== initialTimeline || track.getBoundingClientRect().height !== 48 || sizedLayout.heights.row !== 24 ||
           track.getBoundingClientRect().top - root.getBoundingClientRect().top !== sizedLayout.bodyTop ||
-          getComputedStyle(track).getPropertyValue('--n4-timeline-ruler-height').trim() !== '36px')
-        throw Error('The mounted timeline did not align its track headers with the supplied layout');
+          rows.rulerHeight !== 36 || sizedLayout.gutter !== 0 ||
+          timeline.querySelector('.n4-timeline-sidebar, .n4-timeline-actions, .n4-timeline-header'))
+        throw Error('The canvas plot did not align with the host track headers');
       const rulerCanvas = timeline.querySelector('canvas[data-role=timeline]');
       await until(() => {
         const pixel = rulerCanvas.getContext('2d').getImageData(1, 1, 1, 1).data;
@@ -107,6 +121,9 @@ try {
       const secondRejected = await editor.mountTimeline({timeline:secondTimeline}).then(() => false, () => true);
       if (!secondRejected || secondTimeline.hasChildNodes()) throw Error('The Editor allowed a second attached timeline');
       const existingMarker = markerButton('route-check');
+      if (existingMarker.title.includes('Double-click to edit') ||
+          !existingMarker.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true})))
+        throw Error('A plot without a marker presenter advertised or consumed the edit action');
       existingMarker.click();
       await until(() => painted === 24 && editor.state.canUndo && existingMarker.getAttribute('aria-pressed') === 'true',
         'The shipped timeline did not select the marker and seek the existing preview');
@@ -161,12 +178,12 @@ try {
 
       const parked = editor.state.frame;
       await editor.unmountTimeline();
-      if (timeline.hasChildNodes() || preview.parentElement !== pane || editor.state.frame !== parked ||
+      if (timeline.hasChildNodes() || editor.timeline !== initialTimeline || preview.parentElement !== pane || editor.state.frame !== parked ||
           editor.document.revision !== initial.revision || !editor.state.canUndo)
         throw Error('Paused timeline detachment changed the preview, playhead, document, or undo state');
       const defaultTimeline = await editor.mountTimeline({timeline});
       const heights = defaultTimeline.layout().heights;
-      if (heights.ruler !== 26 || heights.track !== 56 || heights.row !== 28)
+      if (defaultTimeline !== initialTimeline || heights.ruler !== 26 || heights.track !== 56 || heights.row !== 28)
         throw Error('Omitting heights on remount did not restore the defaults');
       if (timelineFrame() !== parked || markerButton('route-check').getAttribute('aria-pressed') !== 'true')
         throw Error('The remounted timeline did not restore the parked cursor and selection');
@@ -546,28 +563,27 @@ try {
       pane.append(preview);
       timeline.style.height = '260px';
       document.body.replaceChildren(finder, pane, timeline);
-      let state;
-      const view = await editor.mountPreview({preview, onEditorState(next) { state = next; }});
+      let state, previewDetails;
+      const view = await editor.mountPreview({preview, onEditorState(next) { state = next; },
+        mountMarkerDetails() { return request => { previewDetails = request; }; },
+      });
       const marker = state.markers.find(marker => marker.id === 'route-check');
       const address = {file: marker.file, id: marker.id};
       const edited = () => state.markers.find(marker => marker.id === address.id);
       finder.textContent = 'Edit cue';
       finder.onclick = () => editor.openMarkerDetails(address);
 
-      if (editor.openMarkerDetails({...address, file: 'another.timeline'}) || pane.querySelector('dialog'))
+      if (editor.openMarkerDetails({...address, file: 'another.timeline'}) || previewDetails)
         throw Error('The host action accepted a marker ID from the wrong owner');
       const frame = editor.state.frame;
       const selection = state.selection;
       finder.click();
-      const dialog = pane.querySelector('dialog[open]');
-      const form = dialog?.querySelector('form');
-      if (!form || form.elements.label.value !== marker.label || timeline.hasChildNodes())
-        throw Error('The host finder could not open the SDK dialog without a timeline');
+      if (previewDetails?.label !== marker.label || timeline.hasChildNodes() || pane.querySelector('dialog'))
+        throw Error('The host finder could not present marker details without a timeline');
       if (editor.state.frame !== frame || state.selection !== selection)
         throw Error('Opening marker details changed the playhead or selection');
-      form.elements.label.value = 'Edited from the host finder';
-      form.requestSubmit();
-      await until(() => !dialog.open && edited().label === 'Edited from the host finder', 'The host finder edit did not save');
+      await previewDetails.save({...previewDetails, label: 'Edited from the host finder'});
+      await until(() => edited().label === 'Edited from the host finder', 'The host finder edit did not save');
       if (editor.state.frame !== frame || state.selection?.kind !== 'marker' || state.selection.id !== address.id)
         throw Error('Saving marker details did not preserve the parked frame and select the edited marker');
 
@@ -579,11 +595,9 @@ try {
       if (pane.querySelector('dialog') || !view.openMarkerDetails(address) || details?.label !== edited().label)
         throw Error('The host action did not use the mounted timeline presenter');
       details = undefined;
-      const stockFinder = timeline.querySelector('[aria-label="Find a marker"]');
-      stockFinder.selectedIndex = Array.from(stockFinder.options).findIndex(option => option.text.includes(edited().label));
-      stockFinder.dispatchEvent(new Event('change'));
+      timeline.querySelector('[data-marker-id="route-check"]').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}));
       if (details?.label !== edited().label || details.start !== '24')
-        throw Error('The bundled finder did not use the same marker details flow');
+        throw Error('The marker gesture did not use the same marker details flow');
 
       const draft = {...details};
       const held = holdReply('setMarker');
@@ -598,7 +612,8 @@ try {
       await editor.unmountTimeline();
       const count = commands.length;
       await details.save({...draft, label: 'Detached edit'});
-      if (!lifetime.aborted || commands.length !== count || !editor.openMarkerDetails(address))
+      if (!lifetime.aborted || commands.length !== count || !editor.openMarkerDetails(address) ||
+          previewDetails?.label !== 'First queued edit')
         throw Error('The detached presenter stayed active or blocked the standalone marker editor');
       await editor.unmountViewer();
       if (pane.querySelector('dialog') || editor.openMarkerDetails(address))

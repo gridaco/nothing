@@ -120,6 +120,53 @@ export interface Row {
   target?: EditorTarget;
   track?: EditorState['tracks'][number];
 }
+
+export interface TimelineRow {
+  readonly id: string;
+  readonly parentId: string | null;
+  readonly kind: Row['kind'];
+  readonly label: string;
+  readonly depth: number;
+  /** CSS pixels from the start of the row area, before scrolling. */
+  readonly top: number;
+  readonly height: number;
+  readonly expandable: boolean;
+  readonly expanded: boolean;
+  readonly selected: boolean;
+  readonly target?: EditorTarget;
+  readonly track?: Readonly<EditorState['tracks'][number]>;
+  /** Shown layer bounds on the film clock. */
+  readonly range?: readonly [number, number];
+  readonly clips: readonly {
+    readonly occurrence: string;
+    readonly name: string;
+    /** Shown half-open range in project frames, including during an edit. */
+    readonly range: readonly [number, number];
+    readonly changedRanges: readonly (readonly [number, number])[];
+    readonly selected: boolean;
+  }[];
+  readonly keys: readonly Readonly<Omit<KeyMark, 'x' | 'value'>>[];
+}
+
+export interface TimelineRowLayout {
+  /** Identity of the active scope. Row IDs are local to this scope. */
+  readonly scope: string;
+  /** Current expanded rows in display order, including rows outside the viewport. */
+  readonly rows: readonly TimelineRow[];
+  readonly rulerHeight: number;
+  readonly scrollTop: number;
+  readonly contentHeight: number;
+  /** Visible height below the ruler in CSS pixels. */
+  readonly viewportHeight: number;
+}
+
+type ProjectedClip = Omit<Clip, 'x' | 'right'> & { range: FrameRange };
+type ProjectedKey = Omit<KeyMark, 'x'>;
+type ProjectedRow = Omit<Row, 'clips' | 'keys'> & {
+  parentId: string | null;
+  clips: ProjectedClip[];
+  keys: ProjectedKey[];
+};
 /** Pointer distance inside a clip's end that grabs the edge. */
 export const edgeGrip = 6;
 /** Pointer distance from a cut between two touching shots that grabs the cut itself. */
@@ -284,11 +331,15 @@ export class TimelineController {
   private height = 260;
   private gutterWidth: number | undefined;
   private heights: Readonly<Required<TimelineHeights>> = defaultHeights;
+  private rulerTop = headerHeight;
   private displayTimeUnit: TimelineTimeUnit = 'milliseconds';
   private scroll = 0;
   private rowsHeight = 0;
   private listeners = new Set<() => void>();
   private cached?: TimelineLayout;
+  private projectedRows: ProjectedRow[] = [];
+  private rowSnapshot?: TimelineRowLayout;
+  private rowSnapshotSelection?: string;
   private drag?: { startX: number; snapped: boolean };
   private scrubPress?: { x: number; snapFrame?: number };
   // A clip can be clicked even when it cannot be moved, for example a lone V1 shot.
@@ -299,6 +350,7 @@ export class TimelineController {
   // Accept input during release without starting a gesture on the old revision.
   private queuedPlacementInputs: PlacementInput[] = [];
   private heldPlacementInput?: PlacementInput;
+  private markerPending = false;
   private settlingPlacement?: Promise<void>;
   // A press on the empty part of the lanes. Past the threshold it is a marquee.
   private band?: { from: [number, number]; to: [number, number]; active: boolean; snapFrame?: number };
@@ -691,11 +743,19 @@ export class TimelineController {
     this.changed();
   }
 
-  /** Set the fixed track-label width, or return to a width based on the layout. */
+  /** Set the leading inset, or return to a width based on the layout. */
   setGutterWidth(width?: number) {
     const gutter = Number.isFinite(width) ? width : undefined;
     if (gutter === this.gutterWidth) return;
     this.gutterWidth = gutter;
+    this.changed();
+  }
+
+  /** Use the plot as the surface, with its ruler at the top. */
+  usePlotLayout() {
+    if (this.rulerTop === 0 && this.gutterWidth !== undefined) return;
+    this.rulerTop = 0;
+    this.gutterWidth ??= 0;
     this.changed();
   }
 
@@ -722,7 +782,7 @@ export class TimelineController {
   }
 
   private get bodyTop() {
-    return headerHeight + this.heights.ruler;
+    return this.rulerTop + this.heights.ruler;
   }
 
   resize(width: number, height: number) {
@@ -816,6 +876,22 @@ export class TimelineController {
     return this.scopePath || 'root';
   }
 
+  /** The scope path from the film root to the active occurrence. */
+  get scopeNavigation() {
+    const ancestors: { scope: string; name: string }[] = [];
+    let scope = this.scopePath;
+    while (scope) {
+      ancestors.unshift({ scope, name: this.placements.get(scope)?.name ?? scope });
+      const slash = scope.lastIndexOf('/');
+      scope = slash < 0 ? '' : scope.slice(0, slash);
+    }
+    ancestors.unshift({ scope: 'root', name: this.snapshot.name });
+    const placement = this.placements.get(this.scopePath);
+    const uses = placement?.definition ? this.uses.get(placement.definition) : undefined;
+    const currentUse = placement && uses && uses.length > 1 ? { index: uses.indexOf(placement) + 1, count: uses.length } : undefined;
+    return { ancestors, currentUse };
+  }
+
   get markers(): TimelineMarker[] {
     return this.editorState ? this.editorState.markers ?? [] :
       this.scopePath ? [] : this.snapshot.markerOccurrences ?? [];
@@ -879,10 +955,19 @@ export class TimelineController {
     return this.editor?.addMarker?.(this.shownScope, clip?.path, {kind: 'point', at: {kind: 'frames', frame: localFrame}});
   }
 
-  addMarkerAtSkim() {
-    if (!this.canEditMarkers) return;
-    if (this.hoverFrame !== null) this.seek(this.hoverFrame, 'exact');
-    return this.addMarkerAtPlayhead();
+  get addingMarker() { return this.markerPending; }
+
+  async addMarkerAtSkim() {
+    if (!this.canEditMarkers || this.markerPending) return;
+    this.markerPending = true;
+    this.changed(false);
+    try {
+      if (this.hoverFrame !== null) this.seek(this.hoverFrame, 'exact');
+      await this.addMarkerAtPlayhead();
+    } finally {
+      this.markerPending = false;
+      this.changed(false);
+    }
   }
 
   selectMarker(marker: TimelineMarker) {
@@ -960,7 +1045,16 @@ export class TimelineController {
 
   scrollRows(pixels: number) {
     this.layout();
-    this.scroll = clamp(this.scroll + pixels, 0, this.maxScroll());
+    this.setScrollTop(this.scroll + pixels);
+  }
+
+  /** Share a vertical scroll position with a host-owned row view. */
+  setScrollTop(pixels: number) {
+    if (!Number.isFinite(pixels)) return;
+    this.layout();
+    const scroll = clamp(pixels, 0, this.maxScroll());
+    if (scroll === this.scroll) return;
+    this.scroll = scroll;
     this.changed();
   }
 
@@ -973,9 +1067,48 @@ export class TimelineController {
   }
 
   toggleLayer(id: string) {
-    if (this.openLayers.has(id)) this.openLayers.delete(id);
-    else this.openLayers.add(id);
+    this.setRowExpanded(id, !this.openLayers.has(id));
+  }
+
+  setRowExpanded(id: string, expanded: boolean) {
+    this.layout();
+    const row = this.projectedRows.find(item => item.id === id);
+    if (!row?.expandable || row.expanded === expanded) return;
+    if (expanded) this.openLayers.add(id);
+    else this.openLayers.delete(id);
     this.changed();
+  }
+
+  /** A read-only row projection sharing the mounted plot's vertical layout. */
+  rowLayout(): TimelineRowLayout {
+    const { bodyTop, heights } = this.layout();
+    const selection = this.selection?.id;
+    if (this.rowSnapshot && this.rowSnapshotSelection === selection) return this.rowSnapshot;
+    const rows = this.projectedRows.map(({ top, clips, keys, range, ...row }): TimelineRow => ({
+      ...row,
+      top: top - bodyTop,
+      selected: !!row.selected || row.id === selection,
+      ...(row.track && { track: { ...row.track } }),
+      ...(row.target && { target: row.target.kind === 'layer' ? { ...row.target, layers: [...row.target.layers] } : { ...row.target } }),
+      ...(range && { range: [...range] }),
+      clips: clips.map(clip => ({
+        occurrence: clip.placement.path,
+        name: clip.placement.name,
+        range: [...clip.range],
+        changedRanges: clip.changedRanges.map(([start, end]) => [start, end]),
+        selected: !!clip.selected || clip.placement.path === selection,
+      })),
+      keys: keys.map(({ value: _value, ...key }) => key),
+    }));
+    this.rowSnapshotSelection = selection;
+    return this.rowSnapshot = {
+      scope: this.shownScope,
+      rows,
+      rulerHeight: heights.ruler,
+      scrollTop: this.scroll,
+      contentHeight: this.rowsHeight,
+      viewportHeight: this.bodyHeight,
+    };
   }
 
   layout(): TimelineLayout {
@@ -984,9 +1117,9 @@ export class TimelineController {
     const place = this.placements.get(this.scopePath);
     const scope = this.scopeRange();
     const last = this.last;
-    const uses = place?.definition ? this.uses.get(place.definition)! : [];
-    const use = uses.length > 1 ? uses.indexOf(place!) + 1 + '/' + uses.length : null;
-    const rows: Row[] = [];
+    const navigation = this.scopeNavigation;
+    const use = navigation.currentUse ? `${navigation.currentUse.index}/${navigation.currentUse.count}` : null;
+    const rows: ProjectedRow[] = [];
     const selected = this.editorState?.selections ?? [];
     // A marquee in the hand shows what it would select, in place of the selection.
     const area = this.marquee;
@@ -1001,13 +1134,14 @@ export class TimelineController {
       else inlineLayers.set(owner, [target]);
     }
     let rowsHeight = 0;
-    const makeRow = (kind: Row['kind'], id: string, label: string, depth = 0): Row => {
+    const makeRow = (kind: Row['kind'], id: string, label: string, parent?: ProjectedRow): ProjectedRow => {
       const height = kind === 'lane' ? heights.track : heights.row;
-      const row: Row = {
+      const row: ProjectedRow = {
         kind,
         id,
+        parentId: parent?.id ?? null,
         label,
-        depth,
+        depth: parent ? parent.depth + 1 : 0,
         top: bodyTop + rowsHeight,
         height,
         clips: [],
@@ -1037,12 +1171,12 @@ export class TimelineController {
       const [group, order] = rank(a), [otherGroup, otherOrder] = rank(b);
       return group - otherGroup || order - otherOrder;
     });
-    const addInlineLayers = (owner: string) => {
+    const addInlineLayers = (owner: string, lane?: ProjectedRow) => {
       for (const target of inlineLayers.get(owner) ?? []) {
         const layer = this.findLayer(target);
         const placement = this.placements.get(target.occurrence);
         if (!layer || !placement) continue;
-        const row = makeRow('layer', `picked-layer/${target.occurrence}/${target.layers.join('.')}`, layer.label, 1);
+        const row = makeRow('layer', `picked-layer/${target.occurrence}/${target.layers.join('.')}`, layer.label, lane);
         row.target = target;
         row.selected = true;
         // The film frame at which the placement's definition would read its frame 0.
@@ -1054,22 +1188,21 @@ export class TimelineController {
         ];
         // The keys the editor can move, on a row for each keyed property.
         for (const property of this.keysOf(target)?.properties ?? []) {
-          const track = makeRow('property', row.id + '/' + property.name, property.label, 2);
+          const track = makeRow('property', row.id + '/' + property.name, property.label, row);
           track.target = target;
           for (const frame of property.frames) {
             const address = { layer: target, property: property.name, frame };
             const moved = this.keyDrag && sameKey(this.keyDrag, address) ? this.keyDrag.to : frame;
-            if (moved < this.first || moved >= last) continue;
             track.keys.push({
-              frame, value: 0, x: this.frameToX(moved), property: property.name, at: moved,
+              frame, value: 0, property: property.name, at: moved,
               held: !!this.heldKey && sameKey(this.heldKey, address),
             });
           }
         }
       }
     };
-    const laneRows = new Map<string, Row>();
-    let carried: { clip: Clip; track: string; home: Row } | undefined;
+    const laneRows = new Map<string, ProjectedRow>();
+    let carried: { clip: ProjectedClip; track: string; home: ProjectedRow } | undefined;
     for (const [lane, placements] of orderedLanes) {
       const row = makeRow('lane', 'lane/' + lane, lane);
       if (this.editor) {
@@ -1085,7 +1218,7 @@ export class TimelineController {
       const ripple = move?.kind === 'ripple' ? move : undefined;
       const starts = ripple?.rest.get(lane);
       const rippling = starts?.length === placements.length ? starts : undefined;
-      let lifted: Clip | undefined;
+      let lifted: ProjectedClip | undefined;
       placements.forEach((p, index) => {
         // The clip in the hand is drawn where the pointer has it, whatever the
         // engine has accepted so far. Every position is a frame of the scope.
@@ -1105,14 +1238,11 @@ export class TimelineController {
         else if (rolled && index === rolled.before + 1) front = rolled.shown - p.local[0];
         lo += (shift ?? 0) + (front ?? 0);
         hi += (shift ?? 0) + (grow ?? 0);
-        if (hi <= this.first || lo >= last) return;
-        const trimEdge = held && !move.settling &&
-          ((move.edge === 'start' && lo >= this.first) || (move.edge === 'end' && hi <= last)) ? move.edge : undefined;
-        const clip: Clip = {
+        const trimEdge = held && !move.settling ? move.edge : undefined;
+        const clip: ProjectedClip = {
           placement: p,
           changedRanges: this.occurrenceChanges.get(p.path) ?? [],
-          x: this.frameToX(Math.max(lo, this.first)),
-          right: this.frameToX(Math.min(hi, last)),
+          range: [lo, hi],
           selected: markedClips.has(p.path),
           ...(trimEdge && { trimEdge }),
           ...(shift !== undefined && { shift }),
@@ -1130,15 +1260,15 @@ export class TimelineController {
       // Paint and hit the clip in the hand last.
       if (lifted) row.clips.push(lifted);
       laneRows.set(lane, row);
-      for (const placement of placements) addInlineLayers(placement.path);
+      for (const placement of placements) addInlineLayers(placement.path, row);
     }
     if (carried) (laneRows.get(carried.track) ?? carried.home).clips.push(carried.clip);
     addInlineLayers('');
     const zero = scope[0] - (place?.in ?? 0);
-    const addLayers = (layers: Layer[], prefix: string, depth: number) => {
+    const addLayers = (layers: Layer[], prefix: string, parent?: ProjectedRow) => {
       layers.forEach((layer, index) => {
         const id = prefix + '/' + index;
-        const row = makeRow('layer', id, layer.name, depth);
+        const row = makeRow('layer', id, layer.name, parent);
         if (this.editor && layer.authoredPath) {
           row.target = { kind: 'layer', occurrence: this.scopePath, layers: layer.authoredPath };
           row.selected = selected.some(target => sameEditorTarget(row.target, target));
@@ -1151,19 +1281,19 @@ export class TimelineController {
         row.expanded = this.openLayers.has(id);
         if (!row.expanded) return;
         layer.tracks.forEach((track, i) => {
-          const property = makeRow('property', id + '/t' + i, track.name, depth + 1);
+          const property = makeRow('property', id + '/t' + i, track.name, row);
           property.target = row.target;
           for (const k of track.keys) {
             const frame = start + k.frame;
-            if (frame < scope[0] || frame >= end || frame < this.first || frame >= last) continue;
-            property.keys.push({ frame, value: k.value, x: this.frameToX(frame) });
+            if (frame < scope[0] || frame >= end) continue;
+            property.keys.push({ frame, value: k.value });
           }
         });
-        addLayers(layer.children, id, depth + 1);
+        addLayers(layer.children, id, row);
       });
     };
     if (place?.definition)
-      addLayers(this.snapshot.definitions[place.definition]?.layers ?? [], 'layer', 0);
+      addLayers(this.snapshot.definitions[place.definition]?.layers ?? [], 'layer');
     this.rowsHeight = rowsHeight;
     this.scroll = clamp(this.scroll, 0, this.maxScroll());
     if (this.revealSelection) {
@@ -1186,11 +1316,32 @@ export class TimelineController {
       }
       this.revealSelection = false;
     }
-    const visibleRows = rows.filter((row) => {
-      row.top -= this.scroll;
-      return row.top < this.height && row.top + row.height > bodyTop;
-    });
-    if (area) for (const clip of this.covered(visibleRows, area)) clip.selected = true;
+    const visibleRows: Row[] = [];
+    for (const row of rows) {
+      const top = row.top - this.scroll;
+      if (top >= this.height || top + row.height <= bodyTop) continue;
+      const clips: Clip[] = [];
+      for (const clip of row.clips) {
+        const { range: [start, end], trimEdge, ...pose } = clip;
+        if (end <= this.first || start >= last) continue;
+        const x = this.frameToX(Math.max(this.first, start));
+        const right = this.frameToX(Math.min(last, end));
+        if (area) {
+          const [x1, y1, x2, y2] = area;
+          clip.selected = row.kind === 'lane' && top < y2 && top + row.height > y1 && x < x2 && right > x1;
+        }
+        const showEdge = (trimEdge === 'start' && start >= this.first) || (trimEdge === 'end' && end <= last);
+        clips.push({ ...pose, x, right, selected: clip.selected, ...(showEdge && { trimEdge }) });
+      }
+      const keys: KeyMark[] = [];
+      for (const key of row.keys) {
+        const frame = key.at ?? key.frame;
+        if (frame >= this.first && frame < last) keys.push({ ...key, x: this.frameToX(frame) });
+      }
+      visibleRows.push({ ...row, top, clips, keys });
+    }
+    this.projectedRows = rows;
+    this.rowSnapshot = undefined;
     const buttons: TimelineLayout['buttons'] = [];
     let right = this.width - 5;
     const button = (action: (typeof buttons)[number]['action'], label: string, width: number) => {
@@ -1198,16 +1349,11 @@ export class TimelineController {
       buttons.push({ action, label, x: right, width });
       right -= 2;
     };
-    button('fit', 'Fit', 32);
-    button('closer', '+', 26);
-    button('wider', '−', 26);
-    if (use) button('nextUse', 'Use ' + use, 62);
-    const names = [];
-    let path = this.scopePath;
-    while (path) {
-      names.unshift(this.placements.get(path)?.name ?? path);
-      const slash = path.lastIndexOf('/');
-      path = slash < 0 ? '' : path.slice(0, slash);
+    if (this.rulerTop > 0) {
+      button('fit', 'Fit', 32);
+      button('closer', '+', 26);
+      button('wider', '−', 26);
+      if (use) button('nextUse', 'Use ' + use, 62);
     }
     this.cached = {
       width: this.width,
@@ -1223,7 +1369,7 @@ export class TimelineController {
       pixelsPerFrame: this.pixelsPerFrame,
       use,
       buttons,
-      breadcrumb: [this.snapshot.name, ...names].join('  ›  '),
+      breadcrumb: navigation.ancestors.map(item => item.name).join('  ›  '),
     };
     return this.cached;
   }
@@ -1231,7 +1377,7 @@ export class TimelineController {
   hitTest(x: number, y: number): Hit | null {
     const layout = this.layout();
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) return null;
-    if (y < headerHeight) {
+    if (y < this.rulerTop) {
       const btn = layout.buttons.find((b) => x >= b.x && x < b.x + b.width);
       if (btn) return { kind: btn.action };
       return this.scopePath && x < 32 ? { kind: 'up' } : null;
@@ -1325,18 +1471,32 @@ export class TimelineController {
   }
 
   selectRow(id: string) {
-    const row = this.layout().rows.find((item) => item.id === id);
+    this.layout();
+    const row = this.projectedRows.find(item => item.id === id);
     if (!row) return;
     if (this.editor) {
-      if (row.target) this.editor.select(row.target);
+      if (row.target) this.selectTarget(row.target);
     } else this.selection = { id };
-    if (row.expandable) this.toggleLayer(id);
-    else this.changed(false);
+    if (row.expandable) this.setRowExpanded(id, !row.expanded);
+    else this.changed(!this.editor);
+  }
+
+  /** Select editor targets without changing the disclosure state of their rows. */
+  selectTarget(target: EditorTarget | EditorTarget[]) {
+    this.editor?.select(target);
+  }
+
+  /** Set a track's enabled state through the active editor scope. */
+  setTrackEnabled({ scope, track }: { scope: string; track: string }, enabled: boolean) {
+    if (scope !== this.shownScope) return;
+    const current = this.editorState?.tracks.find(item => item.scope === scope && item.track === track);
+    if (current?.editable && current.enabled !== enabled) this.editor?.setTrackEnabled(scope, track, enabled);
   }
 
   toggleTrack(id: string) {
-    const track = this.layout().rows.find(row => row.id === id)?.track;
-    if (track?.editable) this.editor?.setTrackEnabled(track.scope, track.track, !track.enabled);
+    this.layout();
+    const track = this.projectedRows.find(row => row.id === id)?.track;
+    if (track) this.setTrackEnabled(track, !track.enabled);
   }
 
   navigate(action: TimelineAction) {

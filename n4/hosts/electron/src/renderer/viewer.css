@@ -327,14 +327,79 @@
     box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
   }
 
-  .viewer-timeline .n4-timeline-time { visibility: hidden; }
-
   .viewer-timeline {
     position: relative;
     display: grid;
     grid-template-rows: minmax(0, 1fr);
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: var(--side-panel-width) minmax(0, 1fr) auto;
   }
+
+  .viewer-track-list {
+    position: relative;
+    margin-block-start: var(--timeline-ruler-height);
+    min-height: 0;
+    overflow: clip;
+    border-inline-end: 1px solid var(--app-line);
+    font-size: 12px;
+  }
+
+  .viewer-track-row {
+    position: absolute;
+    inset-inline: 0;
+    display: flex;
+    align-items: center;
+    padding-inline-start: calc(10px + 12px * var(--track-depth, 0));
+    padding-inline-end: 7px;
+    box-shadow: inset 0 -1px var(--app-line);
+  }
+
+  .viewer-track-row:hover,
+  .viewer-track-row:has(.viewer-track-label[aria-pressed="true"]) {
+    background: var(--app-control-hover);
+  }
+
+  .viewer-track-label {
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .viewer-track-label[data-kind="lane"] { font-weight: 600; }
+  .viewer-track-label[data-kind="property"],
+  .viewer-track-row[data-disabled-track] { color: var(--app-muted); }
+
+  .viewer-track-toggle:not([hidden]),
+  .viewer-track-disclosure:not([hidden]) {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .viewer-track-disclosure:not([hidden]) { width: 14px; }
+
+  .viewer-track-toggle:hover,
+  .viewer-track-disclosure:hover { background: var(--app-control); }
+  .viewer-track-toggle[aria-pressed="false"] { color: var(--app-muted); }
+  .viewer-track-toggle svg { width: 15px; height: 15px; }
+
+  .viewer-track-disclosure::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background: currentColor;
+    clip-path: polygon(30% 10%, 70% 50%, 30% 90%);
+  }
+
+  .viewer-track-disclosure[aria-expanded="true"]::before { transform: rotate(90deg); }
 
   .viewer-master-meter:not([hidden]) {
     display: grid;
@@ -413,11 +478,6 @@
 
   .viewer-meter-channel { grid-area: 3 / 2; }
   .viewer-meter-channel + .viewer-meter-channel { grid-column: 3; }
-
-  .viewer-timeline-actions {
-    --n4-timeline-control: var(--app-control);
-    --n4-timeline-control-hover: var(--app-control-hover);
-  }
 
   .viewer-timeline,
   .viewer-timeline-content {
@@ -632,20 +692,6 @@
   .viewer-comment-status { color: var(--app-warning); overflow-wrap: anywhere; }
 }
 
-/* Keep the kit's header offset in its ruler, drawing, and hit-test coordinates. */
-.viewer-timeline-content > .n4-timeline-surface {
-  position: absolute;
-  inset: calc(-1 * var(--n4-timeline-header, 0px)) 0 0;
-  width: auto;
-  height: auto;
-}
-
-.viewer-timeline-content .n4-timeline-header,
-.viewer-timeline-actions :is([data-timeline-action="wider"], [data-timeline-action="closer"], [data-timeline-action="fit"]),
-.viewer-timeline-actions:not(:has(> :is([data-timeline-action="nextUse"], .n4-timeline-find-marker):not([hidden]))) {
-  display: none;
-}
-
 /* The timeline and the browser draw in the same colours as the window. Unlayered, so they win over the kit's own. */
 .n4-timeline-surface {
   --n4-timeline-accent: var(--app-accent);
@@ -664,9 +710,6 @@
   --n4-timeline-key: var(--app-muted);
   --n4-timeline-range: var(--app-control);
   --n4-timeline-playhead: var(--app-playhead);
-  --n4-timeline-panel: var(--app-bg);
-  --n4-timeline-control: var(--app-control);
-  --n4-timeline-control-hover: var(--app-control-hover);
   --n4-timeline-line: var(--app-line);
   --n4-timeline-text: var(--app-text);
   --n4-timeline-muted: var(--app-muted);
