@@ -1,0 +1,3 @@
+<scene width="4096" height="2304" frame-rate="24">
+  <sequence href="motion.nothing" begin="0f" dur="72f" source-start="1/2s"/>
+</scene>

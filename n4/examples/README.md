@@ -9,6 +9,7 @@
 | [Tide Table](tide-table/README.md) | Change high water and watch the readout and buoy follow the surface. Give the buoy a different drift by editing its own bounds locator. |
 | [Night Glass](night-glass/README.md) | Focus the light behind the frosted coating, retime its reflection, or edit the word cut through the glass. |
 | [Signal Atlas](signal-atlas/README.md) | Reframe a reprise of shared artwork in a full three-shot edit with nested timing and a soundtrack. |
+| [Mist Cuts](mist-cuts/README.md) | Open a trimmed nested edit, follow it into a single-track cut, then compare the same keyed scene across several uses. |
 | [UI Assembly](ui-assembly/README.md) | Cut between three perspective cameras and pull focus from the incoming strokes to the junction label on a tilted plane. |
 | [AV](av/README.md) | Change when a clip appears in the 3×2 video grid, or reposition a cell. |
 

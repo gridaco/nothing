@@ -1,0 +1,6 @@
+#timeline 0.9
+composition fps 24/1 size 4096x2304 name "Inserts"
+marker cut at 24f "Cut to animation"
+
+[0,24) V1 ../../assets/mist.mp4 in 72
+[24,48) V1 ../../motion.nothing in 36
