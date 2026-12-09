@@ -1,8 +1,7 @@
 //! Geometry keys interpolate authored coordinates before bounds or contours are measured.
 use super::{Result, Sample, at, finite, lerp};
+use crate::path_data::PathData;
 use roxmltree::Node;
-use std::fmt::Write;
-use svgtypes::{PathParser, PathSegment};
 
 type Points = Vec<(f64, f64)>;
 
@@ -13,136 +12,6 @@ fn points(data: &str) -> Result<Points> {
             Ok((finite(x)?, finite(y)?))
         })
         .collect()
-}
-
-#[derive(Clone)]
-struct Command {
-    verb: char,
-    args: Vec<f64>,
-}
-
-impl From<PathSegment> for Command {
-    fn from(segment: PathSegment) -> Self {
-        use PathSegment::*;
-        let (verb, args) = match segment {
-            MoveTo { x, y, .. } => ('M', vec![x, y]),
-            LineTo { x, y, .. } => ('L', vec![x, y]),
-            HorizontalLineTo { x, .. } => ('H', vec![x]),
-            VerticalLineTo { y, .. } => ('V', vec![y]),
-            CurveTo {
-                x1,
-                y1,
-                x2,
-                y2,
-                x,
-                y,
-                ..
-            } => ('C', vec![x1, y1, x2, y2, x, y]),
-            SmoothCurveTo { x2, y2, x, y, .. } => ('S', vec![x2, y2, x, y]),
-            Quadratic { x1, y1, x, y, .. } => ('Q', vec![x1, y1, x, y]),
-            SmoothQuadratic { x, y, .. } => ('T', vec![x, y]),
-            EllipticalArc {
-                rx,
-                ry,
-                x_axis_rotation,
-                large_arc,
-                sweep,
-                x,
-                y,
-                ..
-            } => (
-                'A',
-                vec![
-                    rx,
-                    ry,
-                    x_axis_rotation,
-                    u8::from(large_arc).into(),
-                    u8::from(sweep).into(),
-                    x,
-                    y,
-                ],
-            ),
-            ClosePath { .. } => ('Z', vec![]),
-        };
-        let verb = if segment.is_abs() || verb == 'Z' {
-            verb
-        } else {
-            verb.to_ascii_lowercase()
-        };
-        Self { verb, args }
-    }
-}
-
-#[derive(Clone)]
-struct PathData {
-    // Preserve authored spelling at Base and at a held or exact key.
-    source: String,
-    commands: Vec<Command>,
-}
-
-impl PathData {
-    fn parse(data: &str) -> Result<Self> {
-        // svgtypes also accepts trailing decimal points and list commas.
-        for (index, byte) in data.bytes().enumerate() {
-            let rest = &data.as_bytes()[index + 1..];
-            if byte == b'.' && !rest.first().is_some_and(u8::is_ascii_digit) {
-                return Err(format!(
-                    "invalid path data: expected a digit after '.' at byte {index}"
-                ));
-            }
-            if byte == b',' {
-                let next = rest.iter().find(|b| !b.is_ascii_whitespace());
-                if !next.is_some_and(|b| matches!(b, b'0'..=b'9' | b'+' | b'-' | b'.')) {
-                    return Err(format!(
-                        "invalid path data: expected a number after ',' at byte {index}"
-                    ));
-                }
-            }
-        }
-        let commands = PathParser::from(data)
-            .map(|item| item.map(Command::from).map_err(|e| e.to_string()))
-            .collect::<Result<Vec<_>>>()?;
-        if commands
-            .iter()
-            .flat_map(|c| &c.args)
-            .any(|v| !v.is_finite())
-        {
-            return Err("invalid non-finite path parameter".into());
-        }
-        Ok(Self {
-            source: data.to_owned(),
-            commands,
-        })
-    }
-
-    fn compatible(a: &Self, b: &Self) -> bool {
-        a.commands
-            .iter()
-            .map(|c| c.verb)
-            .eq(b.commands.iter().map(|c| c.verb))
-    }
-
-    fn interpolate(a: &Self, b: &Self, u: f64) -> Self {
-        let mut source = String::new();
-        let mut commands = Vec::with_capacity(a.commands.len());
-        for (left, right) in a.commands.iter().zip(&b.commands) {
-            let mut args = Vec::with_capacity(left.args.len());
-            source.push(left.verb);
-            for (i, (&a, &b)) in left.args.iter().zip(&right.args).enumerate() {
-                let mut n = lerp(a, b, u);
-                if left.verb.eq_ignore_ascii_case(&'A') && matches!(i, 3 | 4) {
-                    n = u8::from(n != 0.).into();
-                }
-                write!(source, " {n}").unwrap();
-                args.push(n);
-            }
-            commands.push(Command {
-                verb: left.verb,
-                args,
-            });
-        }
-        Self { source, commands }
-    }
 }
 
 impl Sample {
@@ -173,7 +42,7 @@ impl Sample {
             Some(PathData::interpolate),
             PathData::compatible,
         )
-        .map(|value| value.source)
+        .map(PathData::into_source)
     }
 }
 
@@ -217,7 +86,7 @@ mod tests {
         let b = PathData::parse("M2 2L4 8a8 4 30 11 4 6Z").unwrap();
         assert!(PathData::compatible(&a, &b));
         assert_eq!(
-            PathData::interpolate(&a, &b, 0.5).source,
+            PathData::interpolate(&a, &b, 0.5).into_source(),
             "M 1 1L 3 6a 7 3 15 1 1 6 3Z"
         );
         let rel = PathData::parse("m2 2l4 8a8 4 30 11 4 6Z").unwrap();

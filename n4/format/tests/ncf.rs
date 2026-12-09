@@ -699,6 +699,128 @@ fn path_fill_rule_edits_preserve_the_curve_and_host_attributes() -> anyhow::Resu
 }
 
 #[test]
+fn path_keys_morph_compatible_commands_and_hold_a_different_structure() -> anyhow::Result<()> {
+    let base = "M8,8h2";
+    let first = "M0,0 2,4a6,2 0 00 8,0z";
+    let second = "M2 2L4 8a8 4 30 11 4 6Z";
+    let last = "M12 2H20V8Z";
+    let source = format!(
+        "<scene frame-rate='24'><shape><path d='{base}'>
+          <animate attributeName='d' fill='freeze'>
+            <key frame='6' value='{first}' ease='linear'/>
+            <key time='5/4s' value='{second}' ease='hold'/>
+            <key frame='42' value='{last}'/>
+          </animate></path></shape></scene>"
+    );
+    let doc = NcfDocument::parse("morph.nothing", source)?;
+    doc.validate()?;
+    let xml = doc.xml();
+    let path = node_at(&xml, &[0, 0])?;
+    let rate = doc.frame_rate()?.unwrap();
+    let at = |t: &str| {
+        Sample {
+            time: Some(&seconds(t)?),
+            rate: Some(&rate),
+        }
+        .path_data(path)
+    };
+    for (time, expected) in [
+        ("0s", base),
+        ("1/4s", first),
+        ("5/4s", second),
+        ("3/2s", second),
+        ("7/4s", last),
+        ("2s", last),
+    ] {
+        assert_eq!(at(time)?, expected, "at {time}");
+    }
+    // The implicit line after the move matches L. Either nonzero arc flag is true.
+    assert_eq!(
+        path_commands(&at("3/4s")?)?,
+        path_commands("M1 1L3 6a7 3 15 1 1 6 3Z")?,
+    );
+    Ok(())
+}
+
+#[test]
+fn path_spline_uses_the_eased_fraction_on_each_repeat() -> anyhow::Result<()> {
+    let doc = NcfDocument::parse(
+        "repeat.nothing",
+        "<scene frame-rate='24'><shape><path d='M2 2h4'>
+          <animate attributeName='d' repeatCount='2' fill='remove'>
+            <key frame='0' value='M0 0L0 8' ease='spline' keySplines='0.25 0 0.75 0'/>
+            <key time='1s' value='M0 0L64 8'/>
+          </animate></path></shape></scene>"
+            .into(),
+    )?;
+    doc.validate()?;
+    let xml = doc.xml();
+    let path = node_at(&xml, &[0, 0])?;
+    let rate = doc.frame_rate()?.unwrap();
+    let at = |t: &str| {
+        Sample {
+            time: Some(&seconds(t)?),
+            rate: Some(&rate),
+        }
+        .path_data(path)
+    };
+    // Halfway in time, this spline advances one eighth of the path segment.
+    for time in ["1/2s", "3/2s"] {
+        assert_eq!(path_commands(&at(time)?)?, path_commands("M0 0L8 8")?);
+    }
+    assert_eq!(at("1s")?, "M0 0L0 8");
+    assert_eq!(at("2s")?, "M2 2h4");
+    Ok(())
+}
+
+fn path_commands(data: &str) -> Result<Vec<svgtypes::PathSegment>, svgtypes::Error> {
+    svgtypes::PathParser::from(data).collect()
+}
+
+#[test]
+fn path_validation_identifies_bad_future_values_and_outgoing_segments() -> anyhow::Result<()> {
+    for (easing, value, location, reason) in [
+        ("hold", "M0 0L", "6:7 <key>", "invalid path data"),
+        (
+            "linear",
+            "M0 0Q4 4 24 8",
+            "5:7 <key>",
+            "continuous path keys need matching command structure",
+        ),
+        (
+            "linear",
+            "m0 0l24 8",
+            "5:7 <key>",
+            "continuous path keys need matching command structure",
+        ),
+    ] {
+        let source = format!(
+            "<scene frame-rate='24'>
+  <shape><path d='M0 0L8 8'>
+    <animate attributeName='d'>
+      <key frame='0' value='M0 0L8 8' ease='linear'/>
+      <key frame='24' value='M0 0L16 8' ease='{easing}'/>
+      <key frame='48' value='{value}'/>
+    </animate></path></shape>
+</scene>"
+        );
+        let doc = NcfDocument::parse("bad-path.nothing", source)?;
+        let error = format!("{:#}", doc.validate().unwrap_err());
+        assert!(error.contains("bad-path.nothing"), "{error}");
+        assert!(error.contains(location), "{error}");
+        assert!(error.contains(reason), "{error}");
+    }
+    let doc = NcfDocument::parse(
+        "bad-base.nothing",
+        "<scene>\n  <shape><path d='M0 0L'/></shape>\n</scene>".into(),
+    )?;
+    let error = format!("{:#}", doc.validate().unwrap_err());
+    assert!(error.contains("bad-base.nothing:2:10 <path>"), "{error}");
+    assert!(error.contains("invalid path data"), "{error}");
+    Ok(())
+}
+
+#[test]
 fn strings_keep_both_mounts_while_their_join_moves() -> anyhow::Result<()> {
     let source = "<scene frame-rate='24'><shape><polyline points='-7,0 0,10 7,0'>
       <animate attributeName='points' fill='freeze'>

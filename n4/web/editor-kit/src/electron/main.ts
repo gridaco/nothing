@@ -172,7 +172,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
     ) : undefined;
   }
 
-  const operations = ['openingPicture', 'inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'audition', 'audioLevels', 'setPictureTarget', 'thumbnail', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
+  const operations = ['openingPicture', 'inspect', 'inspectCurrent', 'close', 'seek', 'clearSkim', 'audition', 'audioLevels', 'setPictureTarget', 'thumbnail', 'setLoopPlayback', 'play', 'next', 'pause', 'presented', 'reopen', 'editor', 'editorPreview', 'hud', 'mediaPicture'] as const;
   for (const op of operations) {
     contents.ipc.handle('n4.viewer.' + op, (event: IpcMainInvokeEvent, ...args: unknown[]) => renderFailureReply(async () => {
       if (!event.senderFrame || event.senderFrame !== contents.mainFrame ||
@@ -206,7 +206,7 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
       const measure = op === 'editorPreview' && args.length === 5 && typeof args[4] === 'boolean' ? args[4] : undefined;
       const numbers = measure !== undefined ? args.slice(0, 4) :
         placement === undefined && previewOnly === undefined && view === undefined ? args : args.slice(0, 2);
-      const arity = op === 'editorPreview' ? 4 :
+      const arity = op === 'editorPreview' || op === 'play' && args.length === 4 ? 4 :
         op === 'seek' || op === 'play' || op === 'presented' || op === 'thumbnail' || op === 'hud' ? 2 :
         op === 'next' || op === 'pause' || op === 'clearSkim' ? 1 : 0;
       if (op === 'mediaPicture') {
@@ -215,6 +215,9 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           throw new Error('Invalid media picture arguments');
       } else if (op === 'audition') {
         if (args.length !== 1) throw new Error('Invalid audio skim arguments');
+      } else if (op === 'setLoopPlayback') {
+        if (args.length !== 2 || typeof args[0] !== 'boolean' || typeof args[1] !== 'string' || !args[1])
+          throw new Error('Invalid loop playback arguments');
       } else if (op === 'editor') {
         const command = args[0];
         if (args.length !== 1 || typeof command !== 'object' || command === null ||
@@ -293,7 +296,15 @@ export function bindViewer(contents: WebContents, options: BindingOptions) {
           }
         }
         case 'reopen': return session.reopen(args.length ? Number(args[0]) : undefined);
-        case 'play': return session.play(Number(args[0]), Number(args[1]), target);
+        case 'setLoopPlayback': return session.setLoopPlayback(args[0] as boolean, args[1] as string);
+        case 'play': {
+          const [frame, generation, start, end] = args;
+          if (args.length === 2) return session.play(Number(frame), Number(generation), target);
+          if (args.length !== 4 || typeof start !== 'number' || typeof end !== 'number' ||
+              !Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start >= end || end > 0xffffffff)
+            throw new Error('Invalid playback range');
+          return session.play(Number(frame), Number(generation), target, [start, end]);
+        }
         case 'next': return session.next(Number(args[0]));
         case 'pause': return session.pause(Number(args[0]));
         default: return session[op](Number(args[0]), Number(args[1]));

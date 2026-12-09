@@ -1,0 +1,49 @@
+<scene width="4096" height="2304" frame-rate="24" background="#121E22FF">
+  <shape>
+    <text x="2670" y="315" font-size="64" font-family="Menlo">MIST STUDY / DRIFT</text>
+    <fill><paint><solid color="#E3F4E8FF"/></paint></fill>
+  </shape>
+  <group translate-x="240" translate-y="535">
+    <sequence href="assets/mist.mp4" begin="8f" dur="80f" source-start="3s"
+              scale-x="0.5234375" scale-y="0.5234375"/>
+    <shape>
+      <rect anchor-u="0" anchor-v="0" width="2144" height="1206"/>
+      <stroke stroke-width="8"><paint><solid color="#718988FF"/></paint></stroke>
+    </shape>
+  </group>
+  <group translate-x="2670" translate-y="1140">
+    <shape>
+      <path d="M0 0h1178 M0 -420h1178 M0 420h1178 M0 -600v1200 M589 -600v1200 M1178 -600v1200"/>
+      <stroke stroke-width="4"><paint><solid color="#456167FF"/></paint></stroke>
+    </shape>
+    <shape>
+      <path d="M0 220 C240 220 350 -300 589 -300 S910 70 1178 70"/>
+      <stroke stroke-width="8"><paint><solid color="#8CA7A6FF"/></paint></stroke>
+    </shape>
+    <group translate-x="0" translate-y="220">
+      <animate attributeName="translate-x" fill="freeze">
+        <key frame="0" value="0" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="36" value="589" ease="linear"/>
+        <key frame="72" value="1178"/>
+      </animate>
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="0" value="220" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="36" value="-300" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="72" value="70"/>
+      </animate>
+      <shape opacity="0.28">
+        <animate attributeName="opacity" fill="freeze">
+          <key frame="12" value="0.28" ease="linear"/>
+          <key frame="36" value="0.8" ease="linear"/>
+          <key frame="72" value="0.28"/>
+        </animate>
+        <circle r="63"/>
+        <stroke stroke-width="9"><paint><solid color="#A4D7B5FF"/></paint></stroke>
+      </shape>
+      <shape>
+        <circle r="29"/>
+        <fill><paint><solid color="#A4D7B5FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

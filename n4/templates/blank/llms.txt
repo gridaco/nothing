@@ -28,7 +28,7 @@ Each scene owns its artwork and animation. The timeline’s `scenes/` and `asset
 With `n4` available on PATH, run these commands from this film folder. If `N4_BIN` names an absolute path to the executable, use that path in place of `n4`.
 
 ```sh
-n4 validate .
+n4 check .
 n4 inspect .
 review=$(mktemp -d)
 n4 render . --frames 0,24,47,65,72,88,107 --out "$review/frames"

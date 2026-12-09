@@ -1,3 +1,4 @@
+use crate::path_data::svgtypes_input;
 use std::f64::consts::{FRAC_PI_2, TAU};
 
 use kurbo::{Affine, BezPath, PathEl, Point, Vec2};
@@ -42,7 +43,8 @@ fn parse(data: &str, mut vertex: impl FnMut(usize)) -> Result<BezPath, String> {
     let mut control = Control::None;
     let mut closed = false;
 
-    for segment in PathParser::from(data) {
+    let input = svgtypes_input(data);
+    for segment in PathParser::from(input.as_ref()) {
         let segment = segment.map_err(|error| error.to_string())?;
         if closed && !matches!(segment, PathSegment::MoveTo { .. }) {
             path.move_to(current);
@@ -332,6 +334,8 @@ mod tests {
         for sweep in [0, 1] {
             let minor = curve(&format!("M1 0 A1 1 0 0 {sweep} 0 1")).unwrap();
             let major = curve(&format!("M1 0 A1 1 0 1 {sweep} 0 1")).unwrap();
+            let spaced = curve(&format!("M1 0 A1 1 0 0 , {sweep} \t, 0 1")).unwrap();
+            assert_eq!(minor.elements(), spaced.elements());
             assert!(
                 (minor.segments().map(|seg| seg.arclen(1e-12)).sum::<f64>() - FRAC_PI_2).abs()
                     < 1e-10

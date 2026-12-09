@@ -11,7 +11,7 @@ review frames with the native CLI.
 ```sh
 just host-native
 review=$(mktemp -d)
-target/debug/n4 validate examples/night-glass
+target/debug/n4 check examples/night-glass
 target/debug/n4 render examples/night-glass --frames 11,12,24,36,48 --out "$review/frames"
 ```
 

@@ -30,10 +30,15 @@ try {
     async function checkIndependentTimeline(editor, transport, commands, holdReply) {
       const preview = document.createElement('canvas'), pane = document.createElement('div');
       const timeline = document.createElement('div'), toolbar = document.createElement('div');
+      const timelinePane = document.createElement('div'), rowHeaders = document.createElement('aside');
       pane.style.height = '240px';
       timeline.style.height = '260px';
+      timelinePane.style.display = 'grid';
+      timelinePane.style.gridTemplateColumns = '140px minmax(0, 1fr)';
+      rowHeaders.style.position = 'relative';
+      timelinePane.append(rowHeaders, timeline);
       pane.append(preview);
-      document.body.replaceChildren(toolbar, pane, timeline);
+      document.body.replaceChildren(toolbar, pane, timelinePane);
       const control = (label, run) => {
         const button = document.createElement('button');
         button.textContent = label;
@@ -53,25 +58,54 @@ try {
       const timelineFrame = () => Number(timeline.querySelector('[role="slider"]').getAttribute('aria-valuenow'));
       const count = op => commands.filter(command => command.op === op).length;
       const initial = editor.document;
+      const playingFrames = [];
       let painted;
       const previewView = await editor.mountPreview({preview,
-        onPicture(frame) { painted = frame; },
+        onPicture(frame, playing) {
+          painted = frame;
+          if (playing) playingFrames.push(frame);
+        },
         onError(error) { document.title = 'failed ' + (error.message ?? error); },
       });
+      if (editor.state.loopPlayback !== true)
+        throw Error('Loop playback set before mounting was missing from editor state');
       const states = [];
       const unsubscribe = editor.subscribeState(state => states.push(state));
       seekTo(42);
       await until(() => painted === 42, 'Host seek did not work with no timeline attached');
-      if (timeline.hasChildNodes()) throw Error('Mounting the preview also mounted a timeline');
+      const initialTimeline = editor.timeline;
+      if (timeline.hasChildNodes() || !initialTimeline.rowLayout().rows.some(row => row.label === 'V1'))
+        throw Error('The public row model was unavailable before mounting the plot');
+
+      const heldToggle = holdReply('setLoopPlayback');
+      const disabling = editor.setLoopPlayback(false);
+      await heldToggle.submitted;
+      const beforeAck = editor.state.loopPlayback;
+      const firstToggleState = states.length;
+      const enabling = editor.setLoopPlayback(true);
+      heldToggle.release();
+      await Promise.all([disabling, enabling]);
+      const toggles = states.slice(firstToggleState);
+      if (beforeAck !== true || toggles.length !== 2 || toggles[0].loopPlayback !== false ||
+          toggles[1].loopPlayback !== true || toggles.some(state => state.frame !== 42 || state.playing) ||
+          editor.document !== initial)
+        throw Error('Playback state did not publish acknowledged toggles in order at the parked frame');
 
       const sized = await editor.mountTimeline({timeline, timelineHeights: {ruler: 36, track: 48, row: 24}});
       const sizedLayout = sized.layout();
-      const track = timeline.querySelector('[data-role=timeline-row][data-kind=lane]');
+      const rows = sized.rowLayout();
+      const track = document.createElement('button');
+      const lane = rows.rows[0];
+      Object.assign(track.style, { position: 'absolute', top: (rows.rulerHeight + lane.top - rows.scrollTop) + 'px',
+        height: lane.height + 'px' });
+      track.textContent = lane.label;
+      rowHeaders.append(track);
       const root = timeline.querySelector('.n4-timeline-surface');
-      if (!track || track.getBoundingClientRect().height !== 48 || sizedLayout.heights.row !== 24 ||
+      if (sized !== initialTimeline || track.getBoundingClientRect().height !== 48 || sizedLayout.heights.row !== 24 ||
           track.getBoundingClientRect().top - root.getBoundingClientRect().top !== sizedLayout.bodyTop ||
-          getComputedStyle(track).getPropertyValue('--n4-timeline-ruler-height').trim() !== '36px')
-        throw Error('The mounted timeline did not align its track headers with the supplied layout');
+          rows.rulerHeight !== 36 || sizedLayout.gutter !== 0 ||
+          timeline.querySelector('.n4-timeline-sidebar, .n4-timeline-actions, .n4-timeline-header'))
+        throw Error('The canvas plot did not align with the host track headers');
       const rulerCanvas = timeline.querySelector('canvas[data-role=timeline]');
       await until(() => {
         const pixel = rulerCanvas.getContext('2d').getImageData(1, 1, 1, 1).data;
@@ -87,6 +121,9 @@ try {
       const secondRejected = await editor.mountTimeline({timeline:secondTimeline}).then(() => false, () => true);
       if (!secondRejected || secondTimeline.hasChildNodes()) throw Error('The Editor allowed a second attached timeline');
       const existingMarker = markerButton('route-check');
+      if (existingMarker.title.includes('Double-click to edit') ||
+          !existingMarker.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true})))
+        throw Error('A plot without a marker presenter advertised or consumed the edit action');
       existingMarker.click();
       await until(() => painted === 24 && editor.state.canUndo && existingMarker.getAttribute('aria-pressed') === 'true',
         'The shipped timeline did not select the marker and seek the existing preview');
@@ -106,6 +143,17 @@ try {
       const strip = thumbnailPixels();
       const picture = previewView.inspect.preview().picture;
       const samples = transport.thumbnails;
+      const elapsedPosition = rulerCanvas.getAttribute('aria-valuetext');
+      sized.setTimeUnit('frames');
+      if (sized.timeUnit !== 'frames' || rulerCanvas.getAttribute('aria-valuetext') !== 'Frame 24' || timelineFrame() !== 24)
+        throw Error('The public timeline unit did not update the mounted playhead readout');
+      await new Promise(requestAnimationFrame);
+      if (sized.layout() !== layout || existingMarker.getAttribute('aria-pressed') !== 'true' ||
+          previewView.inspect.preview().picture !== picture || transport.thumbnails !== samples)
+        throw Error('Switching the timeline unit disturbed the viewport, selection, preview, or filmstrip');
+      sized.setTimeUnit('milliseconds');
+      if (rulerCanvas.getAttribute('aria-valuetext') !== elapsedPosition)
+        throw Error('Restoring elapsed time did not restore the playhead readout');
       const setAppearance = async appearance => {
         document.documentElement.dataset.appearance = appearance;
         editor.refreshTimelinePalette();
@@ -130,12 +178,12 @@ try {
 
       const parked = editor.state.frame;
       await editor.unmountTimeline();
-      if (timeline.hasChildNodes() || preview.parentElement !== pane || editor.state.frame !== parked ||
+      if (timeline.hasChildNodes() || editor.timeline !== initialTimeline || preview.parentElement !== pane || editor.state.frame !== parked ||
           editor.document.revision !== initial.revision || !editor.state.canUndo)
         throw Error('Paused timeline detachment changed the preview, playhead, document, or undo state');
       const defaultTimeline = await editor.mountTimeline({timeline});
       const heights = defaultTimeline.layout().heights;
-      if (heights.ruler !== 26 || heights.track !== 56 || heights.row !== 28)
+      if (defaultTimeline !== initialTimeline || heights.ruler !== 26 || heights.track !== 56 || heights.row !== 28)
         throw Error('Omitting heights on remount did not restore the defaults');
       if (timelineFrame() !== parked || markerButton('route-check').getAttribute('aria-pressed') !== 'true')
         throw Error('The remounted timeline did not restore the parked cursor and selection');
@@ -181,6 +229,57 @@ try {
       if (editor.state.playing || states.at(-1)?.playing !== false || !states.some(state => state.playing))
         throw Error('Host controls could not observe and pause playback with the timeline absent');
 
+      const last = initial.snapshot.duration - 1;
+      seekTo(last - 1);
+      await until(() => painted === last - 1, 'The preview could not park near the end of the film');
+      playingFrames.length = 0;
+      const beforeWrap = states.length;
+      const startsBeforeWrap = transport.starts;
+      const pausesBeforeWrap = transport.pauses;
+      let loopSettled = false;
+      const loop = play().then(() => { loopSettled = true; });
+      await until(() => playingFrames.includes(0), 'The SDK did not present a wrapped frame zero');
+      if (playingFrames.indexOf(last) < 0 || playingFrames.indexOf(last) >= playingFrames.indexOf(0) ||
+          !editor.state.playing || states.slice(beforeWrap).some(state => !state.playing) || loopSettled ||
+          transport.starts !== startsBeforeWrap + 1 || transport.pauses !== pausesBeforeWrap)
+        throw Error('Wrapping did not preserve the original play run');
+      await editor.setLoopPlayback(false);
+      if (!editor.state.playing || editor.state.loopPlayback !== false)
+        throw Error('Disabling loop playback stopped the current pass');
+      pause();
+      await loop;
+
+      const fittedEnd = await editor.mountTimeline({timeline});
+      fittedEnd.fit();
+      function playheadAtEnd(view) {
+        const layout = view.layout();
+        const canvas = timeline.querySelector('canvas[data-role=timeline]');
+        const plot = canvas.getBoundingClientRect();
+        const line = timeline.querySelector('[data-role=playhead]').parentElement;
+        const box = line.getBoundingClientRect();
+        const expected = plot.left + (last + 1 - layout.visible[0]) * layout.pixelsPerFrame;
+        const edge = last + 1 === layout.visible[1] ? box.right : box.left;
+        return !line.hidden && box.width > 0 && Math.abs(edge - expected) < 0.75 &&
+          canvas.getAttribute('aria-valuetext').startsWith('End of film');
+      }
+
+      seekTo(last - 1);
+      await until(() => painted === last - 1, 'The preview could not park before the final frame');
+      await play();
+      if (editor.state.playing || editor.state.frame !== last || timelineFrame() !== last || painted !== last ||
+          !playheadAtEnd(fittedEnd))
+        throw Error('Natural completion did not put the playhead at the fitted edge and retain the final sample');
+      const lastPicture = previewView.inspect.preview().picture;
+      await editor.unmountTimeline();
+      const pannedEnd = await editor.mountTimeline({timeline});
+      pannedEnd.pan(pannedEnd.layout().pixelsPerFrame * 8);
+      if (pannedEnd.layout().visible[1] <= last + 1 || !playheadAtEnd(pannedEnd) ||
+          previewView.inspect.preview().picture !== lastPicture)
+        throw Error('The completed playhead did not survive remount and pan at the film boundary');
+      pannedEnd.fit();
+      await editor.unmountTimeline();
+      await editor.setLoopPlayback(true);
+
       seekTo(33);
       await until(() => painted === 33, 'The parked preview did not take the next host seek');
       const skimHoldListeners = new Set();
@@ -215,6 +314,24 @@ try {
       plotCanvas.parentElement.dispatchEvent(new PointerEvent('pointerleave', {pointerType: 'mouse', ...skimPoint}));
       if (skimTimeline.skimFrame !== 70 || skimmer.hidden)
         throw Error('The mounted timeline lost the skim when the host took the pointer');
+      const surfaceLeft = timeline.querySelector('.n4-timeline-surface').getBoundingClientRect().left;
+      const cueX = surfaceLeft + skimTimeline.frameToX(24) - Math.min(15, skimTimeline.layout().pixelsPerFrame / 2);
+      editor.setTimelineSkim([cueX, plotBox.top + 18]);
+      await until(() => painted === 24, 'The held skim did not snap at the accepted host target');
+      skimTimeline.setSkimSnapEnabled(false);
+      await until(() => painted === 23, 'Turning off skim snapping did not update the held target');
+      const mac = navigator.platform.startsWith('Mac');
+      const modifier = (phase, held) => toolbar.dispatchEvent(new KeyboardEvent(phase, {
+        bubbles: true, key: mac ? 'Meta' : 'Control', metaKey: mac && held, ctrlKey: !mac && held,
+      }));
+      modifier('keydown', true);
+      await until(() => painted === 24, 'Holding the modifier did not enable snapping for the held skim');
+      if (skimTimeline.skimSnapEnabled || timelineFrame() !== 33 || !skimmer.hasAttribute('data-snapped'))
+        throw Error('Temporarily enabling snapping changed the preference or parked playhead, or missed the snap highlight');
+      modifier('keyup', false);
+      await until(() => painted === 23, 'Releasing the modifier did not restore free skimming');
+      skimTimeline.setSkimSnapEnabled(true);
+      await until(() => painted === 24, 'Restoring the default preference did not restore the snap');
       const toolbarBox = toolbar.getBoundingClientRect();
       toolbar.addEventListener('pointerup', () => setSkimHold(false), {once: true});
       toolbar.dispatchEvent(new PointerEvent('pointerup', {
@@ -440,6 +557,69 @@ try {
       await editor.unmountViewer();
     }
 
+    async function checkMarkerDetails(editor, commands, holdReply) {
+      const pane = document.createElement('div'), preview = document.createElement('canvas');
+      const timeline = document.createElement('div'), finder = document.createElement('button');
+      pane.append(preview);
+      timeline.style.height = '260px';
+      document.body.replaceChildren(finder, pane, timeline);
+      let state, previewDetails;
+      const view = await editor.mountPreview({preview, onEditorState(next) { state = next; },
+        mountMarkerDetails() { return request => { previewDetails = request; }; },
+      });
+      const marker = state.markers.find(marker => marker.id === 'route-check');
+      const address = {file: marker.file, id: marker.id};
+      const edited = () => state.markers.find(marker => marker.id === address.id);
+      finder.textContent = 'Edit cue';
+      finder.onclick = () => editor.openMarkerDetails(address);
+
+      if (editor.openMarkerDetails({...address, file: 'another.timeline'}) || previewDetails)
+        throw Error('The host action accepted a marker ID from the wrong owner');
+      const frame = editor.state.frame;
+      const selection = state.selection;
+      finder.click();
+      if (previewDetails?.label !== marker.label || timeline.hasChildNodes() || pane.querySelector('dialog'))
+        throw Error('The host finder could not present marker details without a timeline');
+      if (editor.state.frame !== frame || state.selection !== selection)
+        throw Error('Opening marker details changed the playhead or selection');
+      await previewDetails.save({...previewDetails, label: 'Edited from the host finder'});
+      await until(() => edited().label === 'Edited from the host finder', 'The host finder edit did not save');
+      if (editor.state.frame !== frame || state.selection?.kind !== 'marker' || state.selection.id !== address.id)
+        throw Error('Saving marker details did not preserve the parked frame and select the edited marker');
+
+      let details, lifetime;
+      await editor.mountTimeline({timeline, mountMarkerDetails(_root, signal) {
+        lifetime = signal;
+        return request => { details = request; };
+      }});
+      if (pane.querySelector('dialog') || !view.openMarkerDetails(address) || details?.label !== edited().label)
+        throw Error('The host action did not use the mounted timeline presenter');
+      details = undefined;
+      timeline.querySelector('[data-marker-id="route-check"]').dispatchEvent(new MouseEvent('dblclick', {bubbles: true}));
+      if (details?.label !== edited().label || details.start !== '24')
+        throw Error('The marker gesture did not use the same marker details flow');
+
+      const draft = {...details};
+      const held = holdReply('setMarker');
+      const fresh = details.save({...draft, label: 'First queued edit'});
+      await held.submitted;
+      const stale = details.save({...draft, label: 'Stale queued edit'}).then(() => '', error => error.message);
+      held.release();
+      await fresh;
+      if (!(await stale).includes('This marker changed') || edited().label !== 'First queued edit')
+        throw Error('A queued save from an outdated marker draft overwrote a newer edit');
+
+      await editor.unmountTimeline();
+      const count = commands.length;
+      await details.save({...draft, label: 'Detached edit'});
+      if (!lifetime.aborted || commands.length !== count || !editor.openMarkerDetails(address) ||
+          previewDetails?.label !== 'First queued edit')
+        throw Error('The detached presenter stayed active or blocked the standalone marker editor');
+      await editor.unmountViewer();
+      if (pane.querySelector('dialog') || editor.openMarkerDetails(address))
+        throw Error('The marker action survived preview disposal');
+    }
+
     async function run() {
       let heldReply;
       function holdReply(op) {
@@ -449,10 +629,23 @@ try {
         heldReply = {op, accepted, delay};
         return {submitted, release};
       }
+      async function replyFor(op, run) {
+        const gate = op === heldReply?.op ? heldReply : undefined;
+        if (gate) heldReply = undefined;
+        const reply = await run();
+        if (gate) {
+          gate.accepted();
+          await gate.delay;
+        }
+        return reply;
+      }
       const transport = {starts: 0, pauses: 0, presented: -1, thumbnails: 0};
       const commands = [];
       const bridge = {
         ...window.film,
+        setLoopPlayback(...args) {
+          return replyFor('setLoopPlayback', () => window.film.setLoopPlayback(...args));
+        },
         play(...args) { transport.starts++; return window.film.play(...args); },
         pause(...args) { transport.pauses++; return window.film.pause(...args); },
         thumbnail(...args) { transport.thumbnails++; return window.film.thumbnail(...args); },
@@ -460,22 +653,16 @@ try {
           await window.film.presented(frame, generation);
           transport.presented = frame;
         },
-        async editor(command) {
+        editor(command) {
           commands.push(command);
-          const gate = command.op === heldReply?.op ? heldReply : undefined;
-          if (gate) heldReply = undefined;
-          const reply = await window.film.editor(command);
-          if (gate) {
-            gate.accepted();
-            await gate.delay;
-          }
-          return reply;
+          return replyFor(command.op, () => window.film.editor(command));
         },
       };
       const editor = await Editor.open(bridge);
       const initial = editor.document;
       if (!initial.sessionId || !initial.editable || !initial.snapshot.name || document.querySelector('canvas'))
         throw Error('Parent could not inspect the project before mounting surfaces');
+      await editor.setLoopPlayback(true);
       const list = await window.film.editor({op: 'listMedia'});
       if (!list.result?.items.some(item => item.source === 'source-preview.mp4' && item.kind === 'movie'))
         throw Error('The source movie was missing from the media catalog');
@@ -491,6 +678,7 @@ try {
       if (sourcePicture?.width !== 32 || sourcePicture.frame !== 0 || sourcePicture.frames < 1)
         throw Error('The isolated source poster did not return a native picture');
       await checkIndependentTimeline(editor, transport, commands, holdReply);
+      await checkMarkerDetails(editor, commands, holdReply);
       let revision, documentReloaded;
       const reloaded = new Promise(resolve => { documentReloaded = resolve; });
       const unsubscribe = editor.subscribe(document => {
@@ -507,6 +695,7 @@ try {
           onPicture: resolvePicture, onError: rejectPicture});
         if (await drawn !== 42) throw Error('Parent lost the parked picture');
         if (editor.document.sessionId !== initial.sessionId) throw Error('Mount replaced the native session');
+        if (editor.state.loopPlayback !== true) throw Error('Remount lost the session loop setting');
         if (frame !== undefined) {
           const held = holdReply('addMarker');
           const marker = viewer.timeline.addMarkerAtPlayhead();
@@ -536,6 +725,8 @@ try {
       await editor.close();
       const fresh = await Editor.open(window.film);
       if (fresh.document.sessionId === initial.sessionId) throw Error('Editor close left its native session active');
+      const staleToggle = await window.film.setLoopPlayback(true, initial.sessionId).then(() => false, () => true);
+      if (!staleToggle) throw Error('A toggle addressed to the old grant reached the fresh session');
       const preview = document.createElement('canvas'), timeline = document.createElement('div');
       document.body.replaceChildren(preview, timeline);
       let closeDuringMount;
@@ -602,7 +793,7 @@ try {
   const executable = process.env.N4_HOST_BIN ?? resolve(host, '../../target/debug/n4-host');
   execFileSync(require('electron'), [join(temp,'parent.cjs'), project, executable],
     {cwd:temp, timeout:90000, stdio:'inherit'});
-  console.log('Independent parent verified live Light → Dark → Light, playback, the host skim hold, and the timeline and viewer lifecycle.');
+  console.log('Independent parent verified appearance, loop playback, snapping during a host skim hold, and the timeline and viewer lifecycle.');
 } finally {
   rmSync(temp,{recursive:true,force:true});
 }

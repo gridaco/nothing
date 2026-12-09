@@ -12,7 +12,7 @@ example-assets:
 examples-check: example-assets
     @python3 examples/hinge-study/build.py --check
     @for dir in $(just projects); do \
-        target/debug/n4 validate "$dir" > /dev/null && echo "ok  $dir" || { echo "bad $dir"; exit 1; }; \
+        target/debug/n4 check "$dir" > /dev/null && echo "ok  $dir" || { echo "bad $dir"; exit 1; }; \
     done
 
 # Open Route Card in the native viewer.

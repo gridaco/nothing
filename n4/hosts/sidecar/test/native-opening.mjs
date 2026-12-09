@@ -216,6 +216,7 @@ async function checkSampledMovie() {
     await releaseGate();
     const { reply: inspected } = await receive(2);
     assert.equal(inspected.ok, true);
+    assert.equal(inspected.supportsAddressedHover, true);
     assert.ok(Number.isInteger(inspected.revision));
     requestSeek(send, 4, inspected.revision);
     const accepted = await receive(4);

@@ -85,8 +85,13 @@ async function verifySdk() {
   const check = join(scratch, 'check.ts');
   writeFileSync(check, types + "\nimport { resolveRuntime, type NativeRuntime } from '@nothing-sdk/n4';\n" +
     "import type { BindingOptions } from '@nothing-sdk/n4-editor/electron-main';\n" +
+    "import type { Editor } from '@nothing-sdk/n4-editor/viewer';\n" +
     "export const runtime: NativeRuntime = resolveRuntime();\n" +
-    "export type Binding = BindingOptions;\n");
+    "export type Binding = BindingOptions;\n" +
+    "export async function setLoopPlayback(editor: Editor, enabled: boolean): Promise<boolean | undefined> {\n" +
+    "  await editor.setLoopPlayback(enabled);\n" +
+    "  return editor.state.loopPlayback;\n" +
+    "}\n");
   const compiler = requireWorkspace.resolve('typescript/package.json');
   execFileSync(process.execPath, [
     resolve(dirname(compiler), json(compiler).bin.tsc), '--noEmit', '--strict', '--skipLibCheck',
@@ -192,7 +197,7 @@ function verifyCli(run, cli, ffprobe, project) {
   const inspection = JSON.parse(command('inspect', project));
   assert.equal(inspection.duration, smokeFilm.frames);
   assert(inspection.placements.some(placement => placement.definition === 'colors.mov'));
-  const validation = JSON.parse(command('validate', project));
+  const validation = JSON.parse(command('check', project));
   assert.deepEqual(validation.missingFamilies, []);
 
   const output = join(scratch, 'CLI Frames');

@@ -1,5 +1,12 @@
 import type { MarkerSpan, MarkerTime, TimelineMarker } from '../client/types.ts';
-import { headerHeight, type TimelineController, type TimelineLayout } from '../timeline/index.ts';
+import type { TimelineController, TimelineLayout } from '../timeline/index.ts';
+
+const markerHeight = 13;
+
+/** Leave room for clip markers at the top of each lane. The tip meets the clip edge. */
+export function clipTopInset(rowHeight: number, bottomInset: number) {
+  return rowHeight > markerHeight ? markerHeight - 3 : bottomInset;
+}
 
 function showTime(time: MarkerTime) {
   if (time.kind === 'frames') return String(time.frame);
@@ -74,60 +81,46 @@ export interface MarkerDetails extends MarkerFields {
   save(fields: MarkerFields): Promise<void>;
 }
 
+export type MarkerIdentity = Pick<TimelineMarker, 'file' | 'id'>;
+
 export type MountMarkerDetails = (root: HTMLElement, signal: AbortSignal) => (details: MarkerDetails) => void;
 
-function mountNativeMarkerDetails(root: HTMLElement, signal: AbortSignal) {
-  const dialog = document.createElement('dialog');
-  dialog.className = 'n4-timeline-marker-dialog';
-  dialog.setAttribute('aria-labelledby', 'n4-edit-marker-title');
-  dialog.innerHTML = `<form>
-    <h2 id="n4-edit-marker-title">Edit marker</h2>
-    <label>Note <textarea name="label" rows="2" placeholder="Add a note…"></textarea></label>
-    <details>
-      <summary>Timing</summary>
-      <div class="n4-timeline-marker-times">
-        <label>Start <input required name="start" autocomplete="off"></label>
-        <label>End <input name="end" placeholder="Optional" autocomplete="off"></label>
-      </div>
-      <p>Use a frame number or seconds, such as 24 or 1.5s.</p>
-    </details>
-    <output role="alert"></output>
-    <footer><button type="button">Cancel</button><button type="submit">Save</button></footer>
-  </form>`;
-  root.append(dialog);
-  const form = dialog.querySelector('form')!;
-  const timing = form.querySelector('details')!;
-  const start = form.elements.namedItem('start') as HTMLInputElement;
-  const end = form.elements.namedItem('end') as HTMLInputElement;
-  const label = form.elements.namedItem('label') as HTMLTextAreaElement;
-  const error = form.querySelector('output')!;
-  const save = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
-  let request: MarkerDetails;
-  dialog.addEventListener('keydown', event => event.stopPropagation(), {signal});
-  form.querySelector('button[type=button]')!.addEventListener('click', () => dialog.close(), {signal});
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    save.disabled = true;
-    try {
-      await request.save({label: label.value, start: start.value, end: end.value});
-      if (!signal.aborted) dialog.close();
-    } catch (reason) {
-      if (!signal.aborted) error.textContent = reason instanceof Error ? reason.message : String(reason);
-    } finally {
-      if (!signal.aborted) save.disabled = false;
-    }
-  }, {signal});
-  return (details: MarkerDetails) => {
-    if (dialog.open) return;
-    request = details;
-    timing.open = false;
-    start.value = details.start;
-    end.value = details.end;
-    label.value = details.label;
-    error.textContent = '';
-    dialog.showModal();
-    label.focus();
-    label.select();
+export function editableMarker(controller: TimelineController, { file, id }: MarkerIdentity) {
+  if (!controller.canSetMarker) return;
+  return controller.markers.find(marker => !marker.projected && marker.file === file && marker.id === id);
+}
+
+export function requireCurrentMarker(controller: TimelineController, marker: TimelineMarker) {
+  const current = editableMarker(controller, marker);
+  if (!current || !sameNote(current, marker)) {
+    throw new Error('This marker changed. Reopen it to edit the latest version.');
+  }
+  return current;
+}
+
+export function mountMarkerEditor(root: HTMLElement, controller: TimelineController, signal: AbortSignal,
+                                  mountDetails?: MountMarkerDetails) {
+  const showDetails = mountDetails?.(root, signal);
+  return (identity: MarkerIdentity): boolean => {
+    if (signal.aborted || !showDetails) return false;
+    const marker = editableMarker(controller, identity);
+    if (!marker) return false;
+    const at = marker.span.kind === 'point' ? marker.span.at : marker.span.start;
+    showDetails({
+      label: marker.label ?? '',
+      start: showTime(at),
+      end: marker.span.kind === 'range' ? showTime(marker.span.end) : '',
+      async save(fields) {
+        if (signal.aborted) return;
+        const current = requireCurrentMarker(controller, marker);
+        const start = readTime(fields.start);
+        const span: MarkerSpan = fields.end.trim()
+          ? {kind: 'range', start, end: readTime(fields.end)}
+          : {kind: 'point', at: start};
+        await controller.setMarker(current, span, fields.label || undefined);
+      },
+    });
+    return true;
   };
 }
 
@@ -137,32 +130,23 @@ export function mountMarkers(
   controller: TimelineController,
   signal: AbortSignal,
   onError: (error: unknown) => void,
-  mountDetails: MountMarkerDetails = mountNativeMarkerDetails,
+  mountDetails?: MountMarkerDetails,
 ) {
   const overlay = document.createElement('div');
   overlay.className = 'n4-timeline-markers';
   plot.append(overlay);
 
-  const add = document.createElement('button');
-  add.type = 'button';
-  add.className = 'n4-timeline-action n4-timeline-add-marker';
-  add.dataset.role = 'add-marker';
-  add.textContent = '+ Marker';
-  add.setAttribute('aria-label', 'Add marker');
-  add.title = 'Add a marker at the playhead (M)';
-  add.hidden = !controller.canEditMarkers;
-  const find = document.createElement('select');
-  find.className = 'n4-timeline-action n4-timeline-find-marker';
-  find.setAttribute('aria-label', 'Find a marker');
-  find.hidden = true;
-  root.querySelector('.n4-timeline-actions')?.prepend(add, find);
+  function markerShape() {
+    const shape = document.createElement('span');
+    shape.className = 'n4-timeline-marker-shape';
+    return shape;
+  }
 
   const draft = document.createElement('div');
   draft.className = 'n4-timeline-marker n4-timeline-marker-draft';
   draft.hidden = true;
+  draft.append(markerShape());
   overlay.append(draft);
-  let available: TimelineMarker[] = [];
-  let adding = false;
   let view: TimelineLayout | undefined;
   let held: {
     button: MarkerButton;
@@ -174,62 +158,16 @@ export function mountMarkers(
     delta: number;
   } | undefined;
 
-  const showDetails = mountDetails(root, signal);
+  const openMarkerDetails = mountMarkerEditor(root, controller, signal, mountDetails);
   signal.addEventListener('abort', () => {
-    // A host may have moved the marker action into its own toolbar.
-    add.remove();
     if (held?.button.element.hasPointerCapture(held.pointer))
       held.button.element.releasePointerCapture(held.pointer);
     finish();
   }, { once: true });
   function open(marker: TimelineMarker) {
-    if (!controller.canEditMarkers) return;
-    if (marker.projected) {
-      controller.enter(marker.scope);
-      return;
-    }
-    const at = marker.span.kind === 'point' ? marker.span.at : marker.span.start;
-    const end = marker.span.kind === 'range' ? showTime(marker.span.end) : '';
-    showDetails({
-      label: marker.label ?? '',
-      start: showTime(at),
-      end,
-      async save(fields) {
-        if (signal.aborted) return;
-        const current = controller.markers.find(candidate => !candidate.projected &&
-          candidate.file === marker.file && candidate.id === marker.id);
-        if (!current || !sameNote(current, marker)) {
-          throw new Error('This marker changed. Reopen it to edit the latest version.');
-        }
-        const start = readTime(fields.start);
-        const span: MarkerSpan = fields.end.trim()
-          ? {kind: 'range', start, end: readTime(fields.end)}
-          : {kind: 'point', at: start};
-        await controller.setMarker(marker, span, fields.label || undefined);
-      },
-    });
+    return marker.projected ? controller.canEditMarkers && controller.enter(marker.scope) : openMarkerDetails(marker);
   }
 
-  async function quickAdd() {
-    if (adding) return;
-    adding = true;
-    add.setAttribute('aria-busy', 'true');
-    try {
-      await controller.addMarkerAtSkim();
-    } catch (reason) {
-      if (!signal.aborted) onError(reason);
-    } finally {
-      adding = false;
-      if (!signal.aborted) add.removeAttribute('aria-busy');
-    }
-  }
-
-  add.addEventListener('click', () => void quickAdd(), {signal});
-  find.addEventListener('change', () => {
-    const marker = available[find.selectedIndex - 1];
-    find.selectedIndex = 0;
-    if (marker) open(marker);
-  }, {signal});
   function paint(element: HTMLElement, start: number, end: number | null, top: number) {
     const max = view!.width - view!.gutter;
     const anchor = controller.frameToX(start) - view!.gutter;
@@ -238,7 +176,7 @@ export function mountMarkers(
     element.dataset.kind = end === null ? 'point' : 'range';
     element.style.left = left + 'px';
     element.style.width = Math.max(12, Math.min(max, right) - left) + 'px';
-    element.style.top = top - headerHeight + 1 + 'px';
+    element.style.top = top - (view!.bodyTop - view!.heights.ruler) + 1 + 'px';
     const compactRuler = !element.hasAttribute('data-on-clip') && view!.heights.ruler < 14;
     element.style.height = compactRuler ? (view!.heights.ruler - 1) + 'px' : '';
     element.style.overflow = compactRuler ? 'clip' : '';
@@ -310,6 +248,7 @@ export function mountMarkers(
 
   const buttons = new Map<string, MarkerButton>();
   return {
+    openMarkerDetails,
     keyboard(event: KeyboardEvent) {
       if (event.key === 'Escape' && held) {
         event.preventDefault();
@@ -319,7 +258,7 @@ export function mountMarkers(
       if (!controller.canEditMarkers || event.key.toLowerCase() !== 'm' ||
           event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return false;
       event.preventDefault();
-      if (!event.repeat) void quickAdd();
+      if (!event.repeat) void controller.addMarkerAtSkim().catch(error => { if (!signal.aborted) onError(error); });
       return true;
     },
     layout(next: TimelineLayout) {
@@ -328,13 +267,12 @@ export function mountMarkers(
       const clips = new Map(view.rows.flatMap(row => row.clips.map(clip => [clip.placement.path, {row, clip}] as const)));
       const max = view.width - view.gutter;
       const selected = controller.selectedMarker;
-      const rowMarkers = new Map<number, MarkerButton[]>();
+      const rulerMarkers: MarkerButton[] = [];
       for (const marker of controller.markers) {
         if (!marker.visible) continue;
         const placement = marker.clip ? clips.get(marker.clip) : undefined;
-        // Keep note labels out of the clip title strip.
-        const top = marker.clip ? placement && placement.row.top + placement.row.height - 17 : headerHeight;
-        if (top === undefined || (placement && top < Math.max(view.bodyTop, placement.row.top))) continue;
+        const top = marker.clip ? placement?.row.top : next.bodyTop - next.heights.ruler;
+        if (top === undefined || (placement && (top < view.bodyTop || placement.row.height <= markerHeight))) continue;
         const start = controller.frameToX(marker.start) - view.gutter;
         const end = marker.end == null ? start : controller.frameToX(marker.end) - view.gutter;
         if (end < 0 || start > max) continue;
@@ -351,7 +289,7 @@ export function mountMarkers(
           caption.setAttribute('aria-hidden', 'true');
           const edge = document.createElement('span');
           edge.dataset.markerEdge = 'end';
-          element.append(caption, edge);
+          element.append(markerShape(), caption, edge);
           button = {element, marker, caption, range: view.scope, row: top, ignoreClick: false, clicks: 0};
           const entry = button;
           element.addEventListener('pointerdown', event => begin(event, entry), { signal });
@@ -372,13 +310,12 @@ export function mountMarkers(
           }, { signal });
           element.addEventListener('keydown', event => {
             if (event.key !== 'F2' && event.key !== 'Enter') return;
-            event.preventDefault();
-            open(entry.marker);
+            if (open(entry.marker)) event.preventDefault();
           }, { signal });
           element.addEventListener('contextmenu', event => {
+            if (!open(entry.marker)) return;
             event.preventDefault();
             event.stopPropagation();
-            open(entry.marker);
           }, { signal });
           buttons.set(key, button);
           overlay.append(element);
@@ -392,24 +329,22 @@ export function mountMarkers(
         el.dataset.projected = String(marker.projected);
         el.toggleAttribute('data-on-clip', !!placement);
         el.toggleAttribute('data-end-clipped', end > max);
-        el.title = (note || 'Marker') + (marker.projected ? ' · Open its timeline' : ' · Double-click to edit');
+        el.title = note || 'Marker';
+        if (marker.projected && controller.canEditMarkers) el.title += ' · Open its timeline';
+        else if (!marker.projected && mountDetails && controller.canSetMarker) el.title += ' · Double-click to edit';
         el.setAttribute('aria-label', note || 'Marker');
         el.setAttribute('aria-pressed', String(selected?.file === marker.file && selected.id === marker.id));
-        button.caption.textContent = note ?? '';
+        button.caption.textContent = placement ? '' : note ?? '';
         paint(el, marker.start, marker.end ?? null, top);
-        const group = rowMarkers.get(top);
-        if (group) group.push(button);
-        else rowMarkers.set(top, [button]);
+        if (!placement) rulerMarkers.push(button);
       }
-      for (const group of rowMarkers.values()) {
-        group.sort((a, b) => a.marker.start - b.marker.start);
-        for (const [index, button] of group.entries()) {
-          const left = Number.parseFloat(button.element.style.left);
-          const next = group[index + 1];
-          const right = next ? Number.parseFloat(next.element.style.left) : max;
-          button.caption.style.maxWidth = button.marker.end != null ? '' :
-            Math.max(0, Math.min(112, right - left - 16)) + 'px';
-        }
+      rulerMarkers.sort((a, b) => a.marker.start - b.marker.start);
+      for (const [index, button] of rulerMarkers.entries()) {
+        const left = Number.parseFloat(button.element.style.left);
+        const next = rulerMarkers[index + 1];
+        const right = next ? Number.parseFloat(next.element.style.left) : max;
+        button.caption.style.maxWidth = button.marker.end != null ? '' :
+          Math.max(0, Math.min(112, right - left - 16)) + 'px';
       }
       for (const [key, button] of buttons) {
         if (used.has(key)) continue;
@@ -417,16 +352,6 @@ export function mountMarkers(
         button.element.remove();
         buttons.delete(key);
       }
-      const local = controller.markers.filter(marker => !marker.projected);
-      const options = local.map(marker => {
-        const at = marker.span.kind === 'point' ? marker.span.at : marker.span.start;
-        return (marker.label || 'Marker') + ' · ' + showTime(at);
-      });
-      if (options.length !== available.length || options.some((text, index) => find.options[index + 1]?.text !== text)) {
-        find.replaceChildren(new Option('Find marker…'), ...options.map(text => new Option(text)));
-      }
-      available = local;
-      find.hidden = !controller.canEditMarkers || !available.length;
     },
   };
 }

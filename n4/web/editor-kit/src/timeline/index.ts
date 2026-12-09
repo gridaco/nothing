@@ -2,7 +2,8 @@ import type { EditorState, EditorTarget, FontReport, MarkerSpan, PlacementDestin
 import { sameEditorTarget } from '../client/types.ts';
 import { edgeMode, magneticEditing, type EditingModel } from './editing.ts';
 import { drawnStarts, landingTrack, placementAtPointer, pressPlacement, reorderStart, rippledStart, type PlacementDrag } from './placement.ts';
-import { snapDistance, snapToTimeline, type TimelineSnap } from './snap.ts';
+import { playheadInView, snapDistance, snapToTimeline, type SnapTarget } from './snap.ts';
+import type { TimelineTimeUnit } from './time.ts';
 
 export { magneticEditing, trackEditing, type EditingModel, type RemoveChoice } from './editing.ts';
 
@@ -18,7 +19,9 @@ export interface Inspection {
   placements: Placement[];
   markerOccurrences?: TimelineMarker[];
   /** A placed composition is a definition too: it has a length and rows on its own clock. */
-  definitions: Record<string, { file?: string; layers: Layer[]; duration?: number; rows?: Placement[] }>;
+  definitions: Record<string, {
+    file?: string; source?: string; layers: Layer[]; duration?: number; sourceDuration?: number; rows?: Placement[];
+  }>;
 }
 export interface Placement {
   path: string;
@@ -42,8 +45,14 @@ export interface Layer {
   tracks: { name: string; keys: { frame: number; value: number }[] }[];
 }
 export interface SeekIntent {
+  /** The parked project frame. It stays fixed while previewing unused source time. */
   frame: number;
   phase: 'scrub' | 'exact';
+  source?: SourceSample;
+}
+export interface SourceSample {
+  source: string;
+  frame: number;
 }
 export interface TimelineEditorActions {
   /** One target, or the clips a marquee covered with the primary first. An empty list clears. */
@@ -77,8 +86,15 @@ export interface KeyAddress {
 }
 export interface Clip {
   placement: Placement;
+  /** An authored clip outside this use, drawn without an editable occurrence or filmstrip. */
+  reference?: true;
+  /** The kind of editable source the clip places, when known. */
+  sourceKind?: 'composition' | 'scene';
   x: number;
   right: number;
+  /** The clip continues beyond the left or right edge of the plot. */
+  clippedStart?: true;
+  clippedEnd?: true;
   changedRanges: FrameRange[];
   selected?: boolean;
   /** Frames between where a moving clip is drawn and where the accepted revision has it. */
@@ -102,6 +118,8 @@ export interface KeyMark {
   at?: number;
   /** The key a press last held. */
   held?: boolean;
+  /** Part of the keyframe marquee selection. */
+  selected?: boolean;
 }
 export interface Row {
   id: string;
@@ -119,10 +137,61 @@ export interface Row {
   target?: EditorTarget;
   track?: EditorState['tracks'][number];
 }
+
+export interface TimelineRow {
+  readonly id: string;
+  readonly parentId: string | null;
+  readonly kind: Row['kind'];
+  readonly label: string;
+  readonly depth: number;
+  /** CSS pixels from the start of the row area, before scrolling. */
+  readonly top: number;
+  readonly height: number;
+  readonly expandable: boolean;
+  readonly expanded: boolean;
+  readonly selected: boolean;
+  readonly target?: EditorTarget;
+  readonly track?: Readonly<EditorState['tracks'][number]>;
+  /** Layer bounds on the film clock, clipped to the active scope. */
+  readonly range?: readonly [number, number];
+  readonly clips: readonly {
+    readonly occurrence: string;
+    readonly name: string;
+    readonly reference?: true;
+    readonly sourceKind?: Clip['sourceKind'];
+    /** Shown half-open range in project frames, including during an edit. */
+    readonly range: readonly [number, number];
+    readonly changedRanges: readonly (readonly [number, number])[];
+    readonly selected: boolean;
+  }[];
+  readonly keys: readonly Readonly<Omit<KeyMark, 'x' | 'value'>>[];
+}
+
+export interface TimelineRowLayout {
+  /** Identity of the active scope. Row IDs are local to this scope. */
+  readonly scope: string;
+  /** Current expanded rows in display order, including rows outside the viewport. */
+  readonly rows: readonly TimelineRow[];
+  readonly rulerHeight: number;
+  readonly scrollTop: number;
+  readonly contentHeight: number;
+  /** Visible height below the ruler in CSS pixels. */
+  readonly viewportHeight: number;
+}
+
+type ProjectedClip = Omit<Clip, 'x' | 'right'> & { range: FrameRange };
+type ProjectedKey = Omit<KeyMark, 'x'>;
+type ProjectedRow = Omit<Row, 'clips' | 'keys'> & {
+  parentId: string | null;
+  clips: ProjectedClip[];
+  keys: ProjectedKey[];
+};
+type ProjectedSnapTarget = SnapTarget & { occurrence?: string; row?: string; visible: boolean };
 /** Pointer distance inside a clip's end that grabs the edge. */
 export const edgeGrip = 6;
 /** Pointer distance from a cut between two touching shots that grabs the cut itself. */
 export const cutGrip = 2;
+const startPadding = 8;
 const endOverscroll = 0.5;
 
 export type Hit =
@@ -153,10 +222,13 @@ export interface TimelineLayout {
   /** Top of the track area in timeline coordinates. */
   bodyTop: number;
   rows: Row[];
-  /** Continuous project-frame coordinates, including partially visible frames. */
+  /** Continuous project-frame coordinates at the plot edges, including space outside the scope. */
   visible: FrameRange;
   pixelsPerFrame: number;
+  /** The playable and editable half-open range on the film clock. */
   scope: FrameRange;
+  /** The full source range, on the same clock as `scope`. */
+  source: FrameRange;
   scopePath: string;
   rulerChanges: FrameRange[];
   breadcrumb: string;
@@ -193,6 +265,14 @@ type PlacementInput = {
 
 function clamp(n: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(n, hi));
+}
+
+/** Picture tracks from highest to lowest, then sound tracks from first to last. */
+function compareTracks(a: string, b: string) {
+  const picture = a.startsWith('V');
+  if (picture !== b.startsWith('V')) return picture ? -1 : 1;
+  const order = Number(a.slice(1)) - Number(b.slice(1));
+  return picture ? -order : order;
 }
 
 function union(ranges: FrameRange[]): FrameRange[] {
@@ -264,27 +344,38 @@ function locateLayer(layers: Layer[], address: number[]) {
 export class TimelineController {
   private snapshot: Inspection;
   private sendSeek: (intent: SeekIntent) => void;
-  private sendSkim?: (frame: number | null) => void;
+  private sendSkim?: (frame: number | null, source?: SourceSample) => void;
   private skimmingEnabled = true;
+  private defaultSkimSnap = true;
+  private skimSnapInverted = false;
+  private hoverPoint: { frame: number; y?: number } | null = null;
   private hoverFrame: number | null = null;
-  private hoverSnap: TimelineSnap | null = null;
+  private hoverSnap: SnapTarget | null = null;
   private placements = new Map<string, Placement>();
   private uses = new Map<string, Placement[]>();
   private occurrenceChanges = new Map<string, FrameRange[]>();
   private unattributedChanges: FrameRange[] = [];
   private scopePath = '';
-  private openLayers = new Set<string>();
+  private collapsedLayers = new Set<string>();
+  private sceneLayerKeys = new Map<string, KeyedLayer['properties']>();
+  // The time at the padded start of the plot. Panning consumes the empty space before the scope.
   private first = 0;
   private span: number;
   private width = 800;
   private height = 260;
   private gutterWidth: number | undefined;
   private heights: Readonly<Required<TimelineHeights>> = defaultHeights;
+  private rulerTop = headerHeight;
+  private displayTimeUnit: TimelineTimeUnit = 'milliseconds';
   private scroll = 0;
   private rowsHeight = 0;
   private listeners = new Set<() => void>();
   private cached?: TimelineLayout;
-  private drag?: { startX: number; snapped: boolean };
+  private projectedRows: ProjectedRow[] = [];
+  private projectedSnapTargets: ProjectedSnapTarget[] = [];
+  private rowSnapshot?: TimelineRowLayout;
+  private rowSnapshotSelection?: string;
+  private drag?: { startX: number; x: number; snapped: boolean; click: boolean };
   private scrubPress?: { x: number; snapFrame?: number };
   // A clip can be clicked even when it cannot be moved, for example a lone V1 shot.
   private clipPress?: ClipPress & { snapFrame?: number };
@@ -294,15 +385,20 @@ export class TimelineController {
   // Accept input during release without starting a gesture on the old revision.
   private queuedPlacementInputs: PlacementInput[] = [];
   private heldPlacementInput?: PlacementInput;
+  private markerPending = false;
   private settlingPlacement?: Promise<void>;
   // A press on the empty part of the lanes. Past the threshold it is a marquee.
-  private band?: { from: [number, number]; to: [number, number]; active: boolean; snapFrame?: number };
+  private band?: { from: [number, number]; to: [number, number]; active: boolean; kind: 'clips' | 'keys'; snapFrame?: number };
   // The clips a marquee selected, shown until the engine's selection arrives.
   private picked?: Set<string>;
+  private pickedKeys = new Map<string, Set<number>>();
   private layerKeys: KeyedLayer[] = [];
   // A pressed key. Past the threshold its mark follows the pointer, and once
   // released it stays there until the engine has moved it.
-  private keyDrag?: KeyAddress & { to: number; x: number; y: number; tap: boolean; active: boolean; sent: boolean };
+  private keyDrag?: KeyAddress & {
+    row: string; occupied: ReadonlySet<number>; to: number; x: number; y: number; lastX?: number; snappedFrame?: number;
+    tap: boolean; active: boolean; sent: boolean;
+  };
   /** The key a press last held. A host takes it away on Delete. */
   heldKey: KeyAddress | null = null;
   /** The edit a drag on a shot's edge performs. A host may assign another model at any time. */
@@ -310,13 +406,15 @@ export class TimelineController {
   private editor?: TimelineEditorActions;
   private editorState?: EditorState;
   private revealSelection = false;
+  private playbackEnd?: number;
+  private sourceCursor?: number;
   cursor = 0;
   selection: { id: string; frame?: number } | null = null;
 
   constructor(
     snapshot: Inspection,
     onSeek: (intent: SeekIntent) => void,
-    onSkim?: (frame: number | null) => void,
+    onSkim?: (frame: number | null, source?: SourceSample) => void,
     editor?: TimelineEditorActions,
     gutterWidth?: number,
   ) {
@@ -362,9 +460,12 @@ export class TimelineController {
     const frame = clamp(state.frame, 0, this.duration - 1);
     // Native trim previews may show the edited edge, including on the final reply.
     const frameChanged = !keepPlayhead && !this.drag && !this.move && this.cursor !== frame;
+    const completionCleared = this.playbackEnd !== undefined && (frameChanged || (prior && prior.sessionId !== state.sessionId));
+    if (completionCleared) this.playbackEnd = undefined;
     if (frameChanged) this.cursor = frame;
     const selectionChanged = prior?.selections.length !== state.selections.length ||
       state.selections.some((target, index) => !sameEditorTarget(prior?.selections[index], target));
+    if (selectionChanged || (prior && prior.sessionId !== state.sessionId)) this.pickedKeys.clear();
     const heldKey = this.heldKey;
     if (heldKey) {
       const held = { kind: 'layer' as const, ...heldKey.layer };
@@ -376,7 +477,7 @@ export class TimelineController {
       for (const target of state.selections) {
         if (target.kind === 'layer' && target.occurrence === scope) {
           const found = this.findLayer(target);
-          for (const id of found?.ancestry ?? []) this.openLayers.add(id);
+          for (const id of found?.ancestry ?? []) this.collapsedLayers.delete(id);
         }
       }
       const target = state.selection;
@@ -384,7 +485,7 @@ export class TimelineController {
         const placement = this.placements.get(target.occurrence);
         if (placement && placement.project[0] < this.scopeRange()[1] &&
             placement.project[1] > this.scopeRange()[0] &&
-            (placement.project[0] >= this.last || placement.project[1] <= this.first)) {
+            (placement.project[0] >= this.last || placement.project[1] <= this.viewportStart)) {
           this.first = this.clampViewportStart(placement.project[0]);
         }
       }
@@ -397,7 +498,7 @@ export class TimelineController {
       });
     const markersChanged = prior?.revision !== state.revision && (prior?.markers?.length || state.markers?.length);
     if (scopeChanged || selectionChanged || tracksChanged || markersChanged || settled || heldKey !== this.heldKey) this.changed();
-    else if (frameChanged) this.changed(false);
+    else if (frameChanged || completionCleared) this.changed(false);
     // The engine's range is the authority. A gesture it ended stops following the pointer.
     const move = this.move;
     if (move?.active && state.placementMove && move.current !== state.placementMove.occurrence) {
@@ -454,10 +555,49 @@ export class TimelineController {
   /** The keys of the selected layers that the editor can move. They show under each layer's clip. */
   setLayerKeys(keys: KeyedLayer[]) {
     this.layerKeys = keys;
-    if (this.keyDrag?.sent) this.keyDrag = undefined;
     const held = this.heldKey;
-    if (held && !this.keysOf(held.layer)?.properties.some(property =>
-      property.name === held.property && property.frames.includes(held.frame))) this.heldKey = null;
+    if (this.keyDrag?.sent && this.keyDrag.layer.occurrence !== this.scopePath) this.keyDrag = undefined;
+    if (held && held.layer.occurrence !== this.scopePath &&
+        !this.keysOf(held.layer)?.properties.some(property =>
+          property.name === held.property && property.frames.includes(held.frame))) this.heldKey = null;
+    this.changed();
+  }
+
+  private get scopeLayers(): Layer[] {
+    const definition = this.placements.get(this.scopePath)?.definition;
+    return definition ? this.snapshot.definitions[definition]?.layers ?? [] : [];
+  }
+
+  private clipSourceKind(placement: Placement): Clip['sourceKind'] {
+    const definition = placement.definition ? this.snapshot.definitions[placement.definition] : undefined;
+    if (definition?.duration !== undefined || placement.children?.length) return 'composition';
+    if (definition?.source === undefined && /\.nothing$/i.test(definition?.file ?? placement.name)) return 'scene';
+  }
+
+  /** Authored layers in the entered scene, independent of selection and disclosure. */
+  sceneLayerTargets(): KeyedLayer['layer'][] {
+    const targets: KeyedLayer['layer'][] = [];
+    const visit = (layers: Layer[]) => {
+      for (const layer of layers) {
+        if (layer.authoredPath) targets.push({ occurrence: this.scopePath, layers: [...layer.authoredPath] });
+        visit(layer.children);
+      }
+    };
+    visit(this.scopeLayers);
+    return targets;
+  }
+
+  /** Keys in film frames for layers in the entered scene. */
+  setSceneLayerKeys(keys: KeyedLayer[]) {
+    this.sceneLayerKeys.clear();
+    for (const { layer, properties } of keys) {
+      if (layer.occurrence === this.scopePath && properties.length)
+        this.sceneLayerKeys.set(layer.layers.join('/'), properties);
+    }
+    const held = this.heldKey;
+    if (held?.layer.occurrence === this.scopePath &&
+        !this.sceneLayerKeys.get(held.layer.layers.join('/'))?.some(property =>
+          property.name === held.property && property.frames.includes(held.frame))) this.heldKey = null;
     this.changed();
   }
 
@@ -473,6 +613,8 @@ export class TimelineController {
     const [x, y] = band.from, [u, v] = band.to;
     return [Math.min(x, u), Math.min(y, v), Math.max(x, u), Math.max(y, v)];
   }
+
+  get hasMarqueeKeySelection() { return this.pickedKeys.size > 0; }
   /** True once a pressed clip has started to slide. */
   get moving() {
     return !!this.pressed?.active;
@@ -518,7 +660,7 @@ export class TimelineController {
     return this.hoverSnap?.frame ?? null;
   }
   get skimSnappedToPlayhead() {
-    return this.hoverSnap?.kind === 'playhead' && this.hoverSnap.frame === this.cursor;
+    return this.hoverSnap?.kind === 'playhead' && this.hoverSnap.frame === this.playheadPosition;
   }
   get scrubSnapped() {
     return this.drag?.snapped ?? false;
@@ -526,6 +668,9 @@ export class TimelineController {
   get placementSnapFrame() {
     const move = this.pressed;
     return move?.active && !move.blocked ? move.snappedFrame : undefined;
+  }
+  get editSnapFrame() {
+    return this.keyDrag?.active && !this.keyDrag.sent ? this.keyDrag.snappedFrame : this.placementSnapFrame;
   }
   get blockedMove() {
     return !!this.pressed?.blocked;
@@ -542,27 +687,68 @@ export class TimelineController {
     if (!enabled) this.clearSkim();
   }
 
-  private timelineSnap(x: number, includePlayhead: boolean) {
-    const { rows, scope: [, end], visible } = this.layout();
-    if (x > this.frameToX(end)) return null;
-    const clips = rows.flatMap(row => row.clips.map(clip => clip.placement));
-    return snapToTimeline(x, frame => this.frameToX(frame), visible,
-      this.clipAndMarkerSnapFrames(clips), includePlayhead ? this.cursor : undefined);
+  /** The host's baseline preference for skimming and playhead snapping. */
+  get skimSnapEnabled() { return this.defaultSkimSnap; }
+
+  setSkimSnapEnabled(enabled: boolean) {
+    if (enabled === this.defaultSkimSnap) return;
+    this.defaultSkimSnap = enabled;
+    if (!this.refreshSnap()) this.changed(false);
   }
 
-  skimAt(x: number) {
+  /** Invert the preference for as long as the input is held. */
+  setSkimSnapInverted(held: boolean) {
+    if (held === this.skimSnapInverted) return;
+    this.skimSnapInverted = held;
+    this.refreshSnap();
+  }
+
+  private get snapEnabled() {
+    return this.defaultSkimSnap !== this.skimSnapInverted;
+  }
+
+  private refreshSnap() {
+    if (this.drag) return this.scrubTo(this.drag.x, 'scrub');
+    const key = this.keyDrag;
+    if (key?.active && !key.sent && key.lastX !== undefined) return this.moveKeyTo(key.lastX);
+    if (!this.hoverPoint || this.dragging) return false;
+    const x = this.frameToX(this.hoverPoint.frame);
+    return x >= this.gutter && x <= this.width && this.updateSkim(x);
+  }
+
+  private timelineSnap(x: number, includePlayhead: boolean) {
+    const layout = this.layout();
+    const { visible: [first, last] } = layout;
+    if (x > this.frameToX(layout.source[1])) return null;
+    return snapToTimeline(x, frame => this.frameToX(frame), [Math.max(layout.source[0], first), Math.min(layout.source[1], last)],
+      this.visibleSnapTargets(includePlayhead));
+  }
+
+  /** Accept a hover sample with optional modifier state and plot-local row position. */
+  skimAt(x: number, snapInverted = this.skimSnapInverted, y?: number) {
+    this.skimSnapInverted = snapInverted;
     if (!this.sendSkim || !this.skimmingEnabled || this.drag) return;
-    const snap = this.timelineSnap(x, true);
+    this.hoverPoint = { frame: this.frameAtExact(x), y };
+    this.updateSkim(x);
+  }
+
+  private updateSkim(x: number) {
+    const snap = this.snapEnabled ? this.timelineSnap(x, true) : null;
     const frame = this.frameAt(snap ? this.frameToX(snap.frame) : x);
     const frameChanged = this.hoverFrame !== frame;
-    if (!frameChanged && this.hoverSnap?.frame === snap?.frame && this.hoverSnap?.kind === snap?.kind) return;
+    if (!frameChanged && this.hoverSnap?.frame === snap?.frame && this.hoverSnap?.kind === snap?.kind) return false;
     this.hoverFrame = frame;
     this.hoverSnap = snap;
     this.changed(false);
-    if (frameChanged) this.sendSkim(frame);
+    if (frameChanged) {
+      const source = this.sourceSample(frame);
+      this.sendSkim?.(source ? null : frame, source);
+    }
+    return true;
   }
 
   clearSkim() {
+    this.hoverPoint = null;
     if (this.hoverFrame === null) return;
     this.hoverFrame = null;
     this.hoverSnap = null;
@@ -600,6 +786,7 @@ export class TimelineController {
   }
 
   updateMetadata(snapshot: Inspection) {
+    if (snapshot.duration !== this.duration) this.playbackEnd = undefined;
     this.snapshot = snapshot;
     this.index();
     this.changed();
@@ -612,11 +799,14 @@ export class TimelineController {
         if (press.path === this.move.current) press.path = moving;
       this.move.current = moving;
     }
-    const prior = this.placements.get(this.scopePath);
-    const before = prior?.definition ? this.snapshot.definitions[prior.definition]?.layers ?? [] : [];
+    const before = this.scopeLayers;
+    this.sceneLayerKeys.clear();
+    this.pickedKeys.clear();
     this.snapshot = snapshot;
     this.index();
     this.review(change);
+    this.playbackEnd = undefined;
+    this.sourceCursor = undefined;
     this.cursor = clamp(this.cursor, 0, snapshot.duration - 1);
     if (this.scopePath && !this.placements.has(this.scopePath)) {
       let scope = this.scopePath;
@@ -633,9 +823,9 @@ export class TimelineController {
     // Keep the time scale steady while an edit changes the scope's duration.
     this.first = this.clampViewportStart(this.first);
     const place = this.placements.get(this.scopePath);
-    const after = place?.definition ? snapshot.definitions[place.definition]?.layers ?? [] : [];
-    for (const id of this.openLayers)
-      if (!sameLayerRow(id, before, after, scope, undefined, scope[0] - (place?.in ?? 0))) this.openLayers.delete(id);
+    const after = this.scopeLayers;
+    for (const id of this.collapsedLayers)
+      if (!sameLayerRow(id, before, after, scope, undefined, scope[0] - (place?.in ?? 0))) this.collapsedLayers.delete(id);
     if (this.selection) {
       const { id, frame } = this.selection;
       const children = place ? place.children ?? [] : snapshot.placements;
@@ -647,11 +837,21 @@ export class TimelineController {
     this.changed();
   }
 
-  /** Set the fixed track-label width, or return to a width based on the layout. */
+  /** Set the leading inset, or return to a width based on the layout. */
   setGutterWidth(width?: number) {
     const gutter = Number.isFinite(width) ? width : undefined;
     if (gutter === this.gutterWidth) return;
     this.gutterWidth = gutter;
+    this.first = this.clampViewportStart(this.first);
+    this.changed();
+  }
+
+  /** Use the plot as the surface, with its ruler at the top. */
+  usePlotLayout() {
+    if (this.rulerTop === 0 && this.gutterWidth !== undefined) return;
+    this.rulerTop = 0;
+    this.gutterWidth ??= 0;
+    this.first = this.clampViewportStart(this.first);
     this.changed();
   }
 
@@ -667,18 +867,55 @@ export class TimelineController {
     this.changed();
   }
 
+  /** The unit used by the timeline's ruler and position readout. */
+  get timeUnit(): TimelineTimeUnit { return this.displayTimeUnit; }
+
+  /** Change the display unit without changing the viewport or seeking. */
+  setTimeUnit(unit: TimelineTimeUnit) {
+    if (unit === this.displayTimeUnit) return;
+    this.displayTimeUnit = unit;
+    this.changed(false);
+  }
+
   private get bodyTop() {
-    return headerHeight + this.heights.ruler;
+    return this.rulerTop + this.heights.ruler;
   }
 
   resize(width: number, height: number) {
     this.width = Math.max(1, width);
     this.height = Math.max(1, height);
+    this.first = this.clampViewportStart(this.first);
     this.changed();
   }
 
   private scopeRange(): FrameRange {
     return this.placements.get(this.scopePath)?.project ?? [0, this.duration];
+  }
+
+  private sourceRange(scope = this.scopeRange()): FrameRange {
+    const place = this.placements.get(this.scopePath);
+    if (!place?.definition) return scope;
+    const definition = this.snapshot.definitions[place.definition];
+    const duration = definition?.duration ?? definition?.sourceDuration;
+    if (duration === undefined && (!definition?.file || this.clipSourceKind(place) !== 'scene')) return scope;
+    const zero = this.scopeZero;
+    // A scene placement may hold its picture beyond its standalone preview length.
+    return [zero, Math.max(zero + (duration ?? 0), scope[1])];
+  }
+
+  private outsideUsedRange(x: number) {
+    if (!this.scopePath) return false;
+    const [start, end] = this.scopeRange();
+    return x >= this.frameToX(end) ||
+      (this.sourceRange()[0] < start && x < this.frameToX(start));
+  }
+
+  /** An unused picture can be sampled on its source clock without seeking the film. */
+  sourceSample(frame: number): SourceSample | undefined {
+    const use = this.placements.get(this.scopePath);
+    if (!use?.definition || (frame >= use.project[0] && frame < use.project[1])) return;
+    const [start, end] = this.sourceRange(use.project);
+    if (frame >= start && frame < end) return { source: use.definition, frame: frame - this.scopeZero };
   }
 
   private get gutter() {
@@ -691,17 +928,31 @@ export class TimelineController {
     return this.first + this.span;
   }
 
+  private get plotInset() {
+    return Math.min(startPadding, (this.width - this.gutter - 1) / 2);
+  }
+
+  private get viewportStart() {
+    return this.frameAtExact(this.gutter);
+  }
+
   private clampViewportStart(first: number, span = this.span) {
-    const [lo, hi] = this.scopeRange();
-    return clamp(first, lo, Math.max(lo, hi - span * (1 - endOverscroll)));
+    const [lo, hi] = this.sourceRange();
+    const visibleSpan = span * (this.width - this.gutter) / (this.width - this.gutter - this.plotInset);
+    return clamp(first, lo, Math.max(lo, hi - span + visibleSpan * endOverscroll));
   }
 
   private get pixelsPerFrame() {
-    return (this.width - this.gutter) / this.span;
+    return (this.width - this.gutter - this.plotInset) / this.span;
   }
 
   enter(path: string) {
-    if (path && !this.placements.has(path)) return false;
+    if (path) {
+      const place = this.placements.get(path);
+      const definition = place?.definition ? this.snapshot.definitions[place.definition] : undefined;
+      // Only a composition or an authored scene has a timeline to navigate into.
+      if (!place?.children?.length && (!definition || definition.source !== undefined)) return false;
+    }
     this.clearClipClicks();
     if (this.editor) this.editor.enterScope(path || 'root');
     else {
@@ -716,14 +967,18 @@ export class TimelineController {
     this.queuedPlacementInputs = [];
     this.heldPlacementInput = undefined;
     this.scopePath = path;
-    this.openLayers.clear();
+    this.sourceCursor = undefined;
+    this.collapsedLayers.clear();
+    this.sceneLayerKeys.clear();
+    this.band = undefined;
+    this.pickedKeys.clear();
     this.selection = null;
     this.drag = undefined;
     this.scrubPress = undefined;
     this.endMove(false);
     this.scroll = 0;
     this.clearSkim();
-    const [lo, hi] = this.scopeRange();
+    const [lo, hi] = this.sourceRange();
     this.first = lo;
     this.span = hi - lo;
   }
@@ -734,14 +989,14 @@ export class TimelineController {
   }
 
   fit() {
-    const [lo, hi] = this.scopeRange();
+    const [lo, hi] = this.sourceRange();
     this.first = lo;
     this.span = hi - lo;
     this.changed();
   }
 
   frameToX(frame: number) {
-    return this.gutter + (frame - this.first) * this.pixelsPerFrame;
+    return this.gutter + this.plotInset + (frame - this.first) * this.pixelsPerFrame;
   }
 
   /**
@@ -751,7 +1006,7 @@ export class TimelineController {
    */
   dropAt(x: number, y: number): { scope: string; track?: string; frame: number; film: number } | null {
     const layout = this.layout();
-    if (x < layout.gutter || x > layout.width || y < layout.bodyTop || y > layout.height) return null;
+    if (x < layout.gutter || x > layout.width || y < layout.bodyTop || y > layout.height || this.outsideUsedRange(x)) return null;
     const row = layout.rows.find(row => row.kind === 'lane' && y >= row.top && y < row.top + row.height);
     const film = Math.max(this.scopeRange()[0], Math.floor(this.frameAtExact(x) + 1e-9));
     return { scope: this.shownScope, ...(row && { track: row.label }), frame: film - this.scopeZero, film };
@@ -762,41 +1017,84 @@ export class TimelineController {
     return this.scopePath || 'root';
   }
 
+  /** The scope path from the film root to the active occurrence. */
+  get scopeNavigation() {
+    const ancestors: { scope: string; name: string }[] = [];
+    let scope = this.scopePath;
+    while (scope) {
+      ancestors.unshift({ scope, name: this.placements.get(scope)?.name ?? scope });
+      const slash = scope.lastIndexOf('/');
+      scope = slash < 0 ? '' : scope.slice(0, slash);
+    }
+    ancestors.unshift({ scope: 'root', name: this.snapshot.name });
+    const placement = this.placements.get(this.scopePath);
+    const uses = placement?.definition ? this.uses.get(placement.definition) : undefined;
+    const currentUse = placement && uses && uses.length > 1 ? { index: uses.indexOf(placement) + 1, count: uses.length } : undefined;
+    return { ancestors, currentUse };
+  }
+
   get markers(): TimelineMarker[] {
     return this.editorState ? this.editorState.markers ?? [] :
       this.scopePath ? [] : this.snapshot.markerOccurrences ?? [];
   }
 
-  private *markerSnapFrames(clips: ReadonlySet<string>) {
+  private projectSnapTargets(rows: ProjectedRow[], visibleRows: Row[], [start, end]: FrameRange) {
+    const targets: ProjectedSnapTarget[] = [];
+    const visible = new Set(visibleRows.map(row => row.id));
+    const visibleClips = new Set(visibleRows.flatMap(row => row.clips.map(clip => clip.placement.path)));
+    const clips = new Set<string>();
+    for (const row of rows) {
+      for (const clip of row.clips) {
+        if (clip.reference) continue;
+        const occurrence = clip.placement.path;
+        const lo = Math.max(start, clip.range[0]);
+        const hi = Math.min(end, clip.range[1]);
+        if (lo >= hi) continue;
+        clips.add(occurrence);
+        for (const frame of [lo, hi]) targets.push({ kind: 'clip', frame, occurrence, visible: visibleClips.has(occurrence) });
+      }
+      if (!row.keys.length) continue;
+      const occurrence = clipUnderScope(row.target ?? null, this.scopePath) || undefined;
+      for (const key of row.keys) {
+        if (key.frame >= start && key.frame < end)
+          targets.push({ kind: 'key', frame: key.frame, row: row.id, occurrence, visible: visible.has(row.id) });
+      }
+    }
     for (const marker of this.markers) {
       if (!marker.visible || (marker.clip && !clips.has(marker.clip))) continue;
-      yield marker.start;
-      if (marker.end != null) yield marker.end;
+      for (const frame of [marker.start, marker.end]) {
+        if (frame != null && frame >= start && frame <= end)
+          targets.push({ kind: 'marker', frame, occurrence: marker.clip ?? undefined, visible: !marker.clip || visibleClips.has(marker.clip) });
+      }
     }
+    return targets;
   }
 
-  private *clipAndMarkerSnapFrames(clips: Placement[]) {
-    const paths = new Set<string>();
-    for (const clip of clips) {
-      paths.add(clip.path);
-      yield* clip.project;
+  private *visibleSnapTargets(includePlayhead = false): Iterable<ProjectedSnapTarget> {
+    const layout = this.layout();
+    const position = this.playheadPosition;
+    if (includePlayhead && playheadInView(position, this.previewFrame, layout))
+      yield { kind: 'playhead', frame: position, visible: true };
+    for (const target of this.projectedSnapTargets) if (target.visible) yield target;
+  }
+
+  private *keyDragSnapTargets(key: NonNullable<TimelineController['keyDrag']>) {
+    for (const target of this.visibleSnapTargets(this.playheadPosition !== key.frame)) {
+      // Moving onto an existing key on this property replaces it in the document.
+      if (target.row !== key.row && !key.occupied.has(Math.round(target.frame))) yield target;
     }
-    yield* this.markerSnapFrames(paths);
   }
 
   private jumpToSnap(frame: number, direction: -1 | 1) {
-    const [start, end] = this.scopeRange();
-    const scope = this.placements.get(this.scopePath);
-    const clips = scope ? scope.children ?? [] : this.snapshot.placements;
+    const { scope: [, end] } = this.layout();
     let target: number | undefined;
-    for (const boundary of this.clipAndMarkerSnapFrames(clips)) {
-      if (boundary < start || boundary > end) continue;
+    for (const { frame: boundary } of this.projectedSnapTargets) {
       const candidate = Math.min(Math.floor(boundary), end - 1);
       if ((candidate - frame) * direction <= 0) continue;
       if (target === undefined || (candidate - target) * direction < 0) target = candidate;
     }
     if (target === undefined) return;
-    if (target < this.first || target >= this.last) this.pan((target - this.first) * this.pixelsPerFrame);
+    if (target < this.viewportStart || target >= this.last) this.pan((target - this.first) * this.pixelsPerFrame);
     this.seek(target, 'exact');
   }
 
@@ -804,27 +1102,57 @@ export class TimelineController {
     return !!this.editor?.addMarker;
   }
 
+  get canSetMarker() {
+    return !!this.editor?.setMarker;
+  }
+
   get selectedMarker() {
     const target = this.editorState?.selection;
     return target?.kind === 'marker' ? target : undefined;
   }
 
-  addMarkerAtPlayhead() {
-    const target = this.editorState?.selection;
-    const path = clipUnderScope(target ?? null, this.scopePath);
-    const placement = this.placements.get(path);
-    const [start, end] = this.scopeRange();
-    const frame = clamp(this.cursor, start, end - 1);
-    const clip = placement && frame >= placement.project[0] && frame < placement.project[1] ? placement : undefined;
-    const localFrame = clip ? frame - clip.project[0] + (clip.in ?? 0) : frame - this.scopeZero;
-    this.clearClipClicks();
-    return this.editor?.addMarker?.(this.shownScope, clip?.path, {kind: 'point', at: {kind: 'frames', frame: localFrame}});
+  private markerClip(frame: number, fromSkim: boolean) {
+    const contains = (placement: Placement) => placement.project[0] <= frame && frame < placement.project[1];
+    const point = fromSkim ? this.hoverPoint : null;
+    if (point?.y !== undefined && point.y >= this.bodyTop) {
+      const hit = this.hitTest(this.frameToX(point.frame), point.y);
+      const placement = hit?.kind === 'clip' || hit?.kind === 'edge' ? hit.clip.placement : undefined;
+      return placement && contains(placement) ? placement : undefined;
+    }
+    const scope = this.placements.get(this.scopePath);
+    const clips = (scope ? scope.children ?? [] : this.snapshot.placements).filter(contains);
+    const selected = clipUnderScope(this.editorState?.selection ?? null, this.scopePath);
+    return clips.find(clip => clip.path === selected) ?? clips.filter(clip => clip.enabled !== false)
+      .sort((a, b) => compareTracks(a.track, b.track))[0];
   }
 
-  addMarkerAtSkim() {
-    if (!this.canEditMarkers) return;
-    if (this.hoverFrame !== null) this.seek(this.hoverFrame, 'exact');
-    return this.addMarkerAtPlayhead();
+  private addMarkerAt(position: number, fromSkim = false) {
+    const [start, end] = this.scopeRange();
+    const frame = clamp(position, start, end - 1);
+    const scope = this.shownScope;
+    const clip = this.markerClip(frame, fromSkim);
+    const localFrame = clip ? frame - clip.project[0] + (clip.in ?? 0) : frame - this.scopeZero;
+    this.clearClipClicks();
+    if (fromSkim) this.seek(frame, 'exact');
+    return this.editor?.addMarker?.(scope, clip?.path, {kind: 'point', at: {kind: 'frames', frame: localFrame}});
+  }
+
+  addMarkerAtPlayhead() {
+    if (!this.sourceSample(this.previewFrame)) return this.addMarkerAt(this.cursor);
+  }
+
+  get addingMarker() { return this.markerPending; }
+
+  async addMarkerAtSkim() {
+    if (!this.canEditMarkers || this.markerPending || this.sourceSample(this.hoverFrame ?? this.previewFrame)) return;
+    this.markerPending = true;
+    this.changed(false);
+    try {
+      await this.addMarkerAt(this.hoverFrame ?? this.cursor, this.hoverFrame !== null);
+    } finally {
+      this.markerPending = false;
+      this.changed(false);
+    }
   }
 
   selectMarker(marker: TimelineMarker) {
@@ -858,20 +1186,26 @@ export class TimelineController {
 
   /** The continuous frame coordinate under a pixel, for drawing between frames. */
   frameAtExact(x: number) {
-    return this.first + (x - this.gutter) / this.pixelsPerFrame;
+    return this.first + (x - this.gutter - this.plotInset) / this.pixelsPerFrame;
   }
 
   frameAt(x: number) {
-    const frame = this.first + (x - this.gutter) / this.pixelsPerFrame;
-    const last = Math.min(this.last, this.scopeRange()[1]);
+    const frame = this.frameAtExact(x);
+    const [start, end] = this.sourceRange();
+    const first = Math.max(start, this.viewportStart);
+    const last = Math.min(this.last, end);
     // Keep floating-point error from turning an exact boundary into the previous frame.
     const epsilon = 8 * Number.EPSILON * Math.max(1, last);
-    return clamp(Math.floor(frame + epsilon), Math.floor(this.first + epsilon), Math.ceil(last - epsilon) - 1);
+    return clamp(clamp(Math.floor(frame + epsilon), Math.floor(first + epsilon), Math.ceil(last - epsilon) - 1), start, end - 1);
+  }
+
+  private frameForClick(x: number) {
+    return this.frameAt(x + this.pixelsPerFrame / 2);
   }
 
   /** A single-frame edit stays visible when zoomed out. */
   markBounds([start, end]: FrameRange, clip?: Clip): [number, number] | null {
-    if (end <= this.first || start >= this.last) return null;
+    if (end <= this.viewportStart || start >= this.last) return null;
     const right = clip?.right ?? this.width;
     const left = clamp(this.frameToX(start), clip?.x ?? this.gutter, right);
     const width = Math.min(right - (clip?.x ?? this.gutter), Math.max(3, Math.min(right, this.frameToX(end)) - left));
@@ -884,10 +1218,10 @@ export class TimelineController {
   }
 
   zoomAt(factor: number, x: number) {
-    const [lo, hi] = this.scopeRange();
+    const [lo, hi] = this.sourceRange();
     const next = clamp(this.span * factor, 1, Math.max(this.span, hi - lo));
     if (next === this.span) return;
-    const fraction = clamp((x - this.gutter) / (this.width - this.gutter), 0, 1);
+    const fraction = (this.frameAtExact(clamp(x, this.gutter, this.width)) - this.first) / this.span;
     this.first = this.clampViewportStart(this.first + fraction * (this.span - next), next);
     this.span = next;
     this.changed();
@@ -902,7 +1236,16 @@ export class TimelineController {
 
   scrollRows(pixels: number) {
     this.layout();
-    this.scroll = clamp(this.scroll + pixels, 0, this.maxScroll());
+    this.setScrollTop(this.scroll + pixels);
+  }
+
+  /** Share a vertical scroll position with a host-owned row view. */
+  setScrollTop(pixels: number) {
+    if (!Number.isFinite(pixels)) return;
+    this.layout();
+    const scroll = clamp(pixels, 0, this.maxScroll());
+    if (scroll === this.scroll) return;
+    this.scroll = scroll;
     this.changed();
   }
 
@@ -915,9 +1258,50 @@ export class TimelineController {
   }
 
   toggleLayer(id: string) {
-    if (this.openLayers.has(id)) this.openLayers.delete(id);
-    else this.openLayers.add(id);
+    this.setRowExpanded(id, this.collapsedLayers.has(id));
+  }
+
+  setRowExpanded(id: string, expanded: boolean) {
+    this.layout();
+    const row = this.projectedRows.find(item => item.id === id);
+    if (!row?.expandable || row.expanded === expanded) return;
+    if (expanded) this.collapsedLayers.delete(id);
+    else this.collapsedLayers.add(id);
     this.changed();
+  }
+
+  /** A read-only row projection sharing the mounted plot's vertical layout. */
+  rowLayout(): TimelineRowLayout {
+    const { bodyTop, heights } = this.layout();
+    const selection = this.selection?.id;
+    if (this.rowSnapshot && this.rowSnapshotSelection === selection) return this.rowSnapshot;
+    const rows = this.projectedRows.map(({ top, clips, keys, range, ...row }): TimelineRow => ({
+      ...row,
+      top: top - bodyTop,
+      selected: !!row.selected || row.id === selection,
+      ...(row.track && { track: { ...row.track } }),
+      ...(row.target && { target: row.target.kind === 'layer' ? { ...row.target, layers: [...row.target.layers] } : { ...row.target } }),
+      ...(range && { range: [...range] }),
+      clips: clips.map(clip => ({
+        occurrence: clip.placement.path,
+        name: clip.placement.name,
+        ...(clip.reference && { reference: true as const }),
+        ...(clip.sourceKind && { sourceKind: clip.sourceKind }),
+        range: [...clip.range],
+        changedRanges: clip.changedRanges.map(([start, end]) => [start, end]),
+        selected: !!clip.selected || clip.placement.path === selection,
+      })),
+      keys: keys.map(({ value: _value, ...key }) => key),
+    }));
+    this.rowSnapshotSelection = selection;
+    return this.rowSnapshot = {
+      scope: this.shownScope,
+      rows,
+      rulerHeight: heights.ruler,
+      scrollTop: this.scroll,
+      contentHeight: this.rowsHeight,
+      viewportHeight: this.bodyHeight,
+    };
   }
 
   layout(): TimelineLayout {
@@ -925,13 +1309,17 @@ export class TimelineController {
     const { heights, bodyTop } = this;
     const place = this.placements.get(this.scopePath);
     const scope = this.scopeRange();
+    const source = this.sourceRange(scope);
+    const zero = this.scopeZero;
+    const first = this.viewportStart;
     const last = this.last;
-    const uses = place?.definition ? this.uses.get(place.definition)! : [];
-    const use = uses.length > 1 ? uses.indexOf(place!) + 1 + '/' + uses.length : null;
-    const rows: Row[] = [];
+    const navigation = this.scopeNavigation;
+    const use = navigation.currentUse ? `${navigation.currentUse.index}/${navigation.currentUse.count}` : null;
+    const rows: ProjectedRow[] = [];
     const selected = this.editorState?.selections ?? [];
     // A marquee in the hand shows what it would select, in place of the selection.
-    const area = this.marquee;
+    const area = this.band?.kind === 'clips' ? this.marquee : null;
+    const keyArea = this.band?.kind === 'keys' ? this.marquee : null;
     const markedClips = area ? new Set<string>()
       : this.picked ?? new Set(selected.map(target => clipUnderScope(target, this.scopePath)));
     const inlineLayers = new Map<string, Extract<EditorTarget, { kind: 'layer' }>[]>();
@@ -943,13 +1331,14 @@ export class TimelineController {
       else inlineLayers.set(owner, [target]);
     }
     let rowsHeight = 0;
-    const makeRow = (kind: Row['kind'], id: string, label: string, depth = 0): Row => {
+    const makeRow = (kind: Row['kind'], id: string, label: string, parent?: ProjectedRow): ProjectedRow => {
       const height = kind === 'lane' ? heights.track : heights.row;
-      const row: Row = {
+      const row: ProjectedRow = {
         kind,
         id,
+        parentId: parent?.id ?? null,
         label,
-        depth,
+        depth: parent ? parent.depth + 1 : 0,
         top: bodyTop + rowsHeight,
         height,
         clips: [],
@@ -961,8 +1350,25 @@ export class TimelineController {
       rows.push(row);
       return row;
     };
+    const children = place ? place.children ?? [] : this.snapshot.placements;
+    const definition = place?.definition ? this.snapshot.definitions[place.definition] : undefined;
+    const sourceClips = new Map<string, FrameRange>();
+    const references = new Set<string>();
+    let clips = children;
+    if (definition?.rows?.length && (source[0] < scope[0] || source[1] > scope[1])) {
+      const placed = new Map(children.map(child => [child.path, child]));
+      clips = definition.rows.map(row => {
+        const path = this.scopePath + '/' + row.path;
+        const range: FrameRange = [zero + row.local[0], Math.min(source[1], zero + row.local[1])];
+        sourceClips.set(path, range);
+        const occurrence = placed.get(path);
+        if (occurrence) return occurrence;
+        references.add(path);
+        return { ...row, path, project: range };
+      }).filter(row => sourceClips.get(row.path)![0] < sourceClips.get(row.path)![1]);
+    }
     const lanes = new Map<string, Placement[]>();
-    for (const p of place ? (place.children ?? []) : this.snapshot.placements) {
+    for (const p of clips) {
       const lane = lanes.get(p.track) ?? [];
       lane.push(p);
       lanes.set(p.track, lane);
@@ -970,21 +1376,28 @@ export class TimelineController {
     // Keep the original lane in place while the worker acknowledges a slide out of it.
     if (this.move?.kind === 'slide' && this.move.active && this.move.scope === this.scopePath && !lanes.has(this.move.track))
       lanes.set(this.move.track, []);
-    // Video from the top track down, then sound from the first track.
-    const rank = (track: string) => {
-      const number = Number(track.slice(1));
-      return track.startsWith('V') ? [0, -number] : [1, number];
+    const orderedLanes = [...lanes].sort(([a], [b]) => compareTracks(a, b));
+    const addKeyedProperties = (row: ProjectedRow, target: KeyedLayer['layer'], properties: KeyedLayer['properties'], range?: FrameRange) => {
+      for (const property of properties) {
+        const track = makeRow('property', row.id + '/' + property.name, property.label, row);
+        track.target = row.target;
+        for (const frame of property.frames) {
+          if (range && (frame < range[0] || frame >= range[1])) continue;
+          const address = { layer: target, property: property.name, frame };
+          const moved = this.keyDrag && sameKey(this.keyDrag, address) ? this.keyDrag.to : frame;
+          track.keys.push({
+            frame, value: 0, property: property.name, at: moved,
+            held: !!this.heldKey && sameKey(this.heldKey, address),
+          });
+        }
+      }
     };
-    const orderedLanes = [...lanes].sort(([a], [b]) => {
-      const [group, order] = rank(a), [otherGroup, otherOrder] = rank(b);
-      return group - otherGroup || order - otherOrder;
-    });
-    const addInlineLayers = (owner: string) => {
+    const addInlineLayers = (owner: string, lane?: ProjectedRow) => {
       for (const target of inlineLayers.get(owner) ?? []) {
         const layer = this.findLayer(target);
         const placement = this.placements.get(target.occurrence);
         if (!layer || !placement) continue;
-        const row = makeRow('layer', `picked-layer/${target.occurrence}/${target.layers.join('.')}`, layer.label, 1);
+        const row = makeRow('layer', `picked-layer/${target.occurrence}/${target.layers.join('.')}`, layer.label, lane);
         row.target = target;
         row.selected = true;
         // The film frame at which the placement's definition would read its frame 0.
@@ -994,24 +1407,11 @@ export class TimelineController {
           Math.min(placement.project[1], layer.layer.end === null || layer.layer.end === undefined
             ? placement.project[1] : zero + layer.layer.end),
         ];
-        // The keys the editor can move, on a row for each keyed property.
-        for (const property of this.keysOf(target)?.properties ?? []) {
-          const track = makeRow('property', row.id + '/' + property.name, property.label, 2);
-          track.target = target;
-          for (const frame of property.frames) {
-            const address = { layer: target, property: property.name, frame };
-            const moved = this.keyDrag && sameKey(this.keyDrag, address) ? this.keyDrag.to : frame;
-            if (moved < this.first || moved >= last) continue;
-            track.keys.push({
-              frame, value: 0, x: this.frameToX(moved), property: property.name, at: moved,
-              held: !!this.heldKey && sameKey(this.heldKey, address),
-            });
-          }
-        }
+        addKeyedProperties(row, target, this.keysOf(target)?.properties ?? []);
       }
     };
-    const laneRows = new Map<string, Row>();
-    let carried: { clip: Clip; track: string; home: Row } | undefined;
+    const laneRows = new Map<string, ProjectedRow>();
+    let carried: { clip: ProjectedClip; track: string; home: ProjectedRow } | undefined;
     for (const [lane, placements] of orderedLanes) {
       const row = makeRow('lane', 'lane/' + lane, lane);
       if (this.editor) {
@@ -1027,12 +1427,12 @@ export class TimelineController {
       const ripple = move?.kind === 'ripple' ? move : undefined;
       const starts = ripple?.rest.get(lane);
       const rippling = starts?.length === placements.length ? starts : undefined;
-      let lifted: Clip | undefined;
+      let lifted: ProjectedClip | undefined;
       placements.forEach((p, index) => {
         // The clip in the hand is drawn where the pointer has it, whatever the
         // engine has accepted so far. Every position is a frame of the scope.
         const held = move !== undefined && p.path === move.current;
-        let lo = p.project[0], hi = p.project[1];
+        let [lo, hi] = sourceClips.get(p.path) ?? p.project;
         let shift: number | undefined, grow: number | undefined, front: number | undefined;
         if (drawn?.has(index)) shift = drawn.get(index)! - p.local[0];
         else if (held && move.kind === 'slide') shift = move.shown - p.local[0];
@@ -1047,14 +1447,14 @@ export class TimelineController {
         else if (rolled && index === rolled.before + 1) front = rolled.shown - p.local[0];
         lo += (shift ?? 0) + (front ?? 0);
         hi += (shift ?? 0) + (grow ?? 0);
-        if (hi <= this.first || lo >= last) return;
-        const trimEdge = held && !move.settling &&
-          ((move.edge === 'start' && lo >= this.first) || (move.edge === 'end' && hi <= last)) ? move.edge : undefined;
-        const clip: Clip = {
+        const trimEdge = held && !move.settling ? move.edge : undefined;
+        const sourceKind = this.clipSourceKind(p);
+        const clip: ProjectedClip = {
           placement: p,
+          ...(references.has(p.path) && { reference: true as const }),
+          ...(sourceKind && { sourceKind }),
           changedRanges: this.occurrenceChanges.get(p.path) ?? [],
-          x: this.frameToX(Math.max(lo, this.first)),
-          right: this.frameToX(Math.min(hi, last)),
+          range: [lo, hi],
           selected: markedClips.has(p.path),
           ...(trimEdge && { trimEdge }),
           ...(shift !== undefined && { shift }),
@@ -1072,40 +1472,42 @@ export class TimelineController {
       // Paint and hit the clip in the hand last.
       if (lifted) row.clips.push(lifted);
       laneRows.set(lane, row);
-      for (const placement of placements) addInlineLayers(placement.path);
+      for (const placement of placements) addInlineLayers(placement.path, row);
     }
     if (carried) (laneRows.get(carried.track) ?? carried.home).clips.push(carried.clip);
     addInlineLayers('');
-    const zero = scope[0] - (place?.in ?? 0);
-    const addLayers = (layers: Layer[], prefix: string, depth: number) => {
+    const addLayers = (layers: Layer[], prefix: string, parent?: ProjectedRow) => {
       layers.forEach((layer, index) => {
         const id = prefix + '/' + index;
-        const row = makeRow('layer', id, layer.name, depth);
+        const row = makeRow('layer', id, layer.name, parent);
         if (this.editor && layer.authoredPath) {
           row.target = { kind: 'layer', occurrence: this.scopePath, layers: layer.authoredPath };
           row.selected = selected.some(target => sameEditorTarget(row.target, target));
         }
         // A placement with an in-point shows its definition from that frame on.
         const start = zero + layer.start;
-        const end = Math.min(scope[1], layer.end === null ? scope[1] : zero + layer.end);
-        row.range = [Math.max(scope[0], start), end];
-        row.expandable = layer.children.length + layer.tracks.length > 0;
-        row.expanded = this.openLayers.has(id);
+        const end = Math.min(source[1], layer.end === null ? source[1] : zero + layer.end);
+        row.range = [Math.max(scope[0], start), Math.min(scope[1], end)];
+        const target = row.target?.kind === 'layer' ? row.target : undefined;
+        const properties = target ? this.sceneLayerKeys.get(target.layers.join('/')) ?? [] : [];
+        row.expandable = layer.children.length + layer.tracks.length + properties.length > 0;
+        row.expanded = row.expandable && !this.collapsedLayers.has(id);
         if (!row.expanded) return;
+        if (target) addKeyedProperties(row, target, properties, [Math.max(source[0], start), end]);
         layer.tracks.forEach((track, i) => {
-          const property = makeRow('property', id + '/t' + i, track.name, depth + 1);
+          if (properties.some(property => property.name === track.name)) return;
+          const property = makeRow('property', id + '/t' + i, track.name, row);
           property.target = row.target;
           for (const k of track.keys) {
             const frame = start + k.frame;
-            if (frame < scope[0] || frame >= end || frame < this.first || frame >= last) continue;
-            property.keys.push({ frame, value: k.value, x: this.frameToX(frame) });
+            if (frame < source[0] || frame >= end) continue;
+            property.keys.push({ frame, value: k.value });
           }
         });
-        addLayers(layer.children, id, depth + 1);
+        addLayers(layer.children, id, row);
       });
     };
-    if (place?.definition)
-      addLayers(this.snapshot.definitions[place.definition]?.layers ?? [], 'layer', 0);
+    addLayers(this.scopeLayers, 'layer');
     this.rowsHeight = rowsHeight;
     this.scroll = clamp(this.scroll, 0, this.maxScroll());
     if (this.revealSelection) {
@@ -1128,11 +1530,49 @@ export class TimelineController {
       }
       this.revealSelection = false;
     }
-    const visibleRows = rows.filter((row) => {
-      row.top -= this.scroll;
-      return row.top < this.height && row.top + row.height > bodyTop;
-    });
-    if (area) for (const clip of this.covered(visibleRows, area)) clip.selected = true;
+    const visibleRows: Row[] = [];
+    for (const row of rows) {
+      const top = row.top - this.scroll;
+      const visible = top < this.height && top + row.height > bodyTop;
+      const mid = top + row.height / 2;
+      const picked = this.pickedKeys.get(row.id);
+      const keys: KeyMark[] = [];
+      for (const key of row.keys) {
+        const frame = key.at ?? key.frame;
+        const inScope = frame >= scope[0] && frame < scope[1];
+        if (inScope && !keyArea && picked?.has(key.frame)) key.selected = true;
+        if (!visible || frame < Math.max(first, source[0]) || frame >= Math.min(last, source[1])) continue;
+        const x = this.frameToX(frame);
+        if (inScope && keyArea) {
+          const [left, above, right, below] = keyArea;
+          if (x >= Math.max(left, this.gutter) && x <= Math.min(right, this.width) &&
+              mid >= Math.max(above, bodyTop) && mid <= Math.min(below, this.height)) key.selected = true;
+        }
+        keys.push({ ...key, x });
+      }
+      if (!visible) continue;
+      const clips: Clip[] = [];
+      for (const clip of row.clips) {
+        const { range: [start, end], trimEdge, ...pose } = clip;
+        if (end <= first || start >= last) continue;
+        const clippedStart = start < first;
+        const clippedEnd = end > last;
+        const x = this.frameToX(Math.max(first, start));
+        const right = this.frameToX(Math.min(last, end));
+        if (area) {
+          const [x1, y1, x2, y2] = area;
+          clip.selected = row.kind === 'lane' && !clip.reference && top < y2 && top + row.height > y1 &&
+            Math.max(x, this.frameToX(scope[0])) < x2 && Math.min(right, this.frameToX(scope[1])) > x1;
+        }
+        const showEdge = (trimEdge === 'start' && !clippedStart) || (trimEdge === 'end' && !clippedEnd);
+        clips.push({ ...pose, x, right, selected: clip.selected, ...(showEdge && { trimEdge }),
+          ...(clippedStart && { clippedStart: true }), ...(clippedEnd && { clippedEnd: true }) });
+      }
+      visibleRows.push({ ...row, top, clips, keys });
+    }
+    this.projectedRows = rows;
+    this.projectedSnapTargets = this.projectSnapTargets(rows, visibleRows, scope);
+    this.rowSnapshot = undefined;
     const buttons: TimelineLayout['buttons'] = [];
     let right = this.width - 5;
     const button = (action: (typeof buttons)[number]['action'], label: string, width: number) => {
@@ -1140,16 +1580,11 @@ export class TimelineController {
       buttons.push({ action, label, x: right, width });
       right -= 2;
     };
-    button('fit', 'Fit', 32);
-    button('closer', '+', 26);
-    button('wider', '−', 26);
-    if (use) button('nextUse', 'Use ' + use, 62);
-    const names = [];
-    let path = this.scopePath;
-    while (path) {
-      names.unshift(this.placements.get(path)?.name ?? path);
-      const slash = path.lastIndexOf('/');
-      path = slash < 0 ? '' : path.slice(0, slash);
+    if (this.rulerTop > 0) {
+      button('fit', 'Fit', 32);
+      button('closer', '+', 26);
+      button('wider', '−', 26);
+      if (use) button('nextUse', 'Use ' + use, 62);
     }
     this.cached = {
       width: this.width,
@@ -1161,11 +1596,12 @@ export class TimelineController {
       scopePath: this.scopePath,
       rulerChanges: this.occurrenceChanges.get(this.scopePath) ?? this.unattributedChanges,
       scope,
-      visible: [this.first, last],
+      source,
+      visible: [first, last],
       pixelsPerFrame: this.pixelsPerFrame,
       use,
       buttons,
-      breadcrumb: [this.snapshot.name, ...names].join('  ›  '),
+      breadcrumb: navigation.ancestors.map(item => item.name).join('  ›  '),
     };
     return this.cached;
   }
@@ -1173,12 +1609,13 @@ export class TimelineController {
   hitTest(x: number, y: number): Hit | null {
     const layout = this.layout();
     if (x < 0 || x >= this.width || y < 0 || y >= this.height) return null;
-    if (y < headerHeight) {
+    if (y < this.rulerTop) {
       const btn = layout.buttons.find((b) => x >= b.x && x < b.x + b.width);
       if (btn) return { kind: btn.action };
       return this.scopePath && x < 32 ? { kind: 'up' } : null;
     }
     const time: Hit = { kind: 'time', frame: this.frameAt(x) };
+    if (x >= layout.gutter && this.outsideUsedRange(x)) return time;
     if (y < layout.bodyTop) return x < layout.gutter ? null : time;
     const row = layout.rows.find((r) => y >= r.top && y < r.top + r.height);
     if (!row) return x >= this.gutter ? time : null;
@@ -1187,6 +1624,7 @@ export class TimelineController {
     let key: KeyMark | undefined;
     for (const candidate of row.keys) {
       if (
+        candidate.frame >= layout.scope[0] && candidate.frame < layout.scope[1] &&
         Math.abs(candidate.x - x) <= 6 &&
         (!key || Math.abs(candidate.x - x) < Math.abs(key.x - x))
       )
@@ -1195,14 +1633,14 @@ export class TimelineController {
     if (key) return { kind: 'key', row, key };
     let clip: Clip | undefined;
     for (const candidate of row.clips)
-      if (x >= candidate.x && x < candidate.right) clip = candidate;
+      if (!candidate.reference && x >= candidate.x && x < candidate.right) clip = candidate;
     if (!clip) return time;
     // Each end of a clip is a handle, when that end itself is in view and the
     // clip is wide enough to keep a middle to grab.
     const { track, project } = clip.placement;
     if (this.editor && clip.right - clip.x > 3 * edgeGrip) {
       const ends = project[1] + (clip.shift ?? 0) + (clip.grow ?? 0) <= this.last;
-      const starts = project[0] + (clip.shift ?? 0) + (clip.front ?? 0) >= this.first;
+      const starts = project[0] + (clip.shift ?? 0) + (clip.front ?? 0) >= this.viewportStart;
       const edge = ends && x >= clip.right - edgeGrip ? 'end' : starts && x < clip.x + edgeGrip ? 'start' : undefined;
       if (edge) {
         // Only the pixels closest to a touching shot are a roll handle.
@@ -1230,39 +1668,89 @@ export class TimelineController {
 
   /** The clips of the lanes a rectangle touches, from the top lane down and left to right. */
   private covered(rows: Row[], [left, top, right, bottom]: [number, number, number, number]) {
+    const [start, end] = this.scopeRange();
     return rows.filter(row => row.kind === 'lane' && row.top < bottom && row.top + row.height > top)
-      .flatMap(row => row.clips.filter(clip => clip.x < right && clip.right > left));
+      .flatMap(row => row.clips.filter(clip => !clip.reference &&
+        Math.max(clip.x, this.frameToX(start)) < right && Math.min(clip.right, this.frameToX(end)) > left));
   }
 
-  private seek(frame: number, phase: SeekIntent['phase']) {
+  private seek(frame: number, phase: SeekIntent['phase'], previewSource = true) {
+    this.playbackEnd = undefined;
+    this.hoverPoint = null;
     this.hoverFrame = null;
     this.hoverSnap = null;
-    this.cursor = clamp(frame, 0, this.duration - 1);
+    const source = previewSource ? this.sourceSample(frame) : undefined;
+    if (source) this.sourceCursor = frame;
+    else {
+      this.sourceCursor = undefined;
+      this.cursor = clamp(frame, 0, this.duration - 1);
+    }
     this.changed(false);
-    this.sendSeek({ frame: this.cursor, phase });
+    this.sendSeek({ frame: this.cursor, phase, ...(source && { source }) });
+  }
+
+  /** Park at a frame on the current ruler. */
+  seekTo(frame: number) {
+    const [start, end] = this.sourceRange();
+    this.seek(clamp(frame, start, end - 1), 'exact');
   }
 
   setPlaybackFrame(frame: number) {
     if (this.drag || this.pressed) return;
+    this.playbackEnd = undefined;
+    this.sourceCursor = undefined;
+    this.hoverPoint = null;
     this.hoverFrame = null;
     this.hoverSnap = null;
     this.cursor = clamp(frame, 0, this.duration - 1);
     this.changed(false);
   }
 
+  /** The picture frame on the timeline ruler, including unused source time. */
+  get previewFrame() { return this.sourceCursor ?? this.cursor; }
+
+  get completedPlayback() { return this.playbackEnd === this.cursor + 1 && this.sourceCursor === undefined; }
+
+  /** The visual playhead position in project frame units, including the exclusive end. */
+  get playheadPosition() {
+    return this.completedPlayback ? this.cursor + 1 : this.previewFrame;
+  }
+
+  /** Move the line to the end after the final picture has completed playback. */
+  finishPlayback() {
+    const end = this.scopeRange()[1];
+    if (this.playbackEnd === end || this.dragging || this.cursor !== end - 1) return;
+    this.playbackEnd = end;
+    this.changed(false);
+  }
+
   selectRow(id: string) {
-    const row = this.layout().rows.find((item) => item.id === id);
+    this.layout();
+    const row = this.projectedRows.find(item => item.id === id);
     if (!row) return;
     if (this.editor) {
-      if (row.target) this.editor.select(row.target);
+      if (row.target) this.selectTarget(row.target);
     } else this.selection = { id };
-    if (row.expandable) this.toggleLayer(id);
-    else this.changed(false);
+    if (row.expandable) this.setRowExpanded(id, !row.expanded);
+    else this.changed(!this.editor);
+  }
+
+  /** Select editor targets without changing the disclosure state of their rows. */
+  selectTarget(target: EditorTarget | EditorTarget[]) {
+    this.editor?.select(target);
+  }
+
+  /** Set a track's enabled state through the active editor scope. */
+  setTrackEnabled({ scope, track }: { scope: string; track: string }, enabled: boolean) {
+    if (scope !== this.shownScope) return;
+    const current = this.editorState?.tracks.find(item => item.scope === scope && item.track === track);
+    if (current?.editable && current.enabled !== enabled) this.editor?.setTrackEnabled(scope, track, enabled);
   }
 
   toggleTrack(id: string) {
-    const track = this.layout().rows.find(row => row.id === id)?.track;
-    if (track?.editable) this.editor?.setTrackEnabled(track.scope, track.track, !track.enabled);
+    this.layout();
+    const track = this.projectedRows.find(row => row.id === id)?.track;
+    if (track) this.setTrackEnabled(track, !track.enabled);
   }
 
   navigate(action: TimelineAction) {
@@ -1285,8 +1773,8 @@ export class TimelineController {
         if (!place || !uses || uses.length < 2) return;
         const next = uses[(uses.indexOf(place) + 1) % uses.length]!;
         const local = this.cursor - place.project[0];
-        this.enter(next.path);
-        this.seek(clamp(next.project[0] + local, next.project[0], next.project[1] - 1), 'exact');
+        if (!this.enter(next.path)) return;
+        this.seek(clamp(next.project[0] + local, next.project[0], next.project[1] - 1), 'exact', false);
         break;
       }
     }
@@ -1294,27 +1782,34 @@ export class TimelineController {
 
   beginScrub(x: number, defer = false) {
     this.clearClipClicks();
-    if (defer) {
-      this.scrubPress = { x };
-      return;
-    }
-    this.drag = { startX: x, snapped: false };
-    this.seek(this.frameAt(x), 'scrub');
+    if (defer) this.scrubPress = { x };
+    else this.startScrub(x, false);
+  }
+
+  private startScrub(x: number, click: boolean) {
+    this.drag = { startX: x, x, snapped: false, click };
+    this.seek(click ? this.frameForClick(x) : this.frameAt(x), 'scrub');
   }
 
   private scrubTo(x: number, phase: SeekIntent['phase']) {
     const drag = this.drag!;
-    const snap = x === drag.startX ? null : this.timelineSnap(x, false);
-    const frame = this.frameAt(snap ? this.frameToX(snap.frame) : x);
+    drag.x = x;
+    drag.click &&= Math.abs(x - drag.startX) < moveThreshold;
+    const snap = this.snapEnabled && x !== drag.startX ? this.timelineSnap(x, false) : null;
+    const frame = snap ? this.frameAt(this.frameToX(snap.frame)) : drag.click ? this.frameForClick(x) : this.frameAt(x);
     if (phase === 'exact') {
       this.drag = undefined;
       this.seek(frame, phase);
-      return;
+      return true;
     }
     const snapChanged = drag.snapped !== (snap !== null);
     drag.snapped = snap !== null;
-    if (frame !== this.cursor || this.hoverFrame !== null) this.seek(frame, phase);
-    else if (snapChanged) this.changed(false);
+    if (frame !== this.previewFrame || this.hoverFrame !== null) {
+      this.seek(frame, phase);
+      return true;
+    }
+    if (snapChanged) this.changed(false);
+    return snapChanged;
   }
 
   /** Start the gesture and report whether to capture the pointer. Alt swaps the shot-edge edit. */
@@ -1322,7 +1817,7 @@ export class TimelineController {
     const hit = this.hitTest(x, y);
     // Keep the shown snap through release, even if pressing the clip clears the skim.
     const boundary = this.skimBoundary;
-    const snapFrame = boundary !== null && x <= this.frameToX(this.scopeRange()[1]) &&
+    const snapFrame = boundary !== null && x <= this.frameToX(this.sourceRange()[1]) &&
       Math.abs(x - this.frameToX(boundary)) <= snapDistance ? this.skimFrame ?? undefined : undefined;
     const clipPress = hit?.kind === 'edge' || hit?.kind === 'clip'
       ? { path: hit.clip.placement.path, kind: hit.kind, x, y, snapFrame } : undefined;
@@ -1344,6 +1839,10 @@ export class TimelineController {
       this.changed();
     }
     if (!hit) return false;
+    if (this.pickedKeys.size && (hit.kind === 'clip' || hit.kind === 'edge' || hit.kind === 'row' || hit.kind === 'key')) {
+      this.pickedKeys.clear();
+      this.changed();
+    }
     switch (hit.kind) {
       case 'up':
       case 'fit':
@@ -1362,7 +1861,7 @@ export class TimelineController {
           this.press(p, x, y);
         } else {
           this.selection = { id: p.path };
-          this.seek(snapFrame ?? this.frameAt(x), 'exact');
+          this.seek(snapFrame ?? this.frameForClick(x), 'exact');
         }
         break;
       }
@@ -1378,19 +1877,29 @@ export class TimelineController {
           if (!this.keyDrag) {
             const { occurrence, layers } = target;
             this.heldKey = { layer: { occurrence, layers }, property: hit.key.property, frame: hit.key.frame };
-            this.keyDrag = { ...this.heldKey, to: hit.key.frame, x, y, tap: true, active: false, sent: false };
+            const keys = this.projectedRows.find(row => row.id === hit.row.id)?.keys ?? [];
+            const occupied = new Set(keys.filter(key => key.frame !== hit.key.frame).map(key => key.frame));
+            this.keyDrag = { ...this.heldKey, row: hit.row.id, occupied, to: hit.key.frame, x, y, tap: true, active: false, sent: false };
             this.changed();
           }
         } else if (target) this.editor.select(target);
         this.seek(hit.key.frame, 'exact');
         break;
       }
-      case 'time':
+      case 'time': {
         // The ruler scrubs. Below it, a drag draws a marquee and a click moves the playhead.
-        if (this.editor && y >= this.bodyTop) this.band = { from: [x, y], to: [x, y], active: false, snapFrame };
-        else if (snapFrame !== undefined) this.scrubPress = { x, snapFrame };
-        else this.beginScrub(x, deferScrub);
+        if (y >= this.bodyTop && !this.outsideUsedRange(x)) {
+          const row = this.layout().rows.find(row => y >= row.top && y < row.top + row.height);
+          const keys = row ? row.kind !== 'lane' : this.scopeLayers.length > 0;
+          if (keys || this.editor) {
+            this.band = { from: [x, y], to: [x, y], active: false, kind: keys ? 'keys' : 'clips', snapFrame };
+            break;
+          }
+        }
+        if (snapFrame !== undefined || deferScrub) this.scrubPress = { x, snapFrame };
+        else this.startScrub(x, true);
         break;
+      }
     }
     return this.clipPress !== undefined || this.dragging;
   }
@@ -1414,7 +1923,7 @@ export class TimelineController {
     if (scrubPress !== undefined) {
       if (Math.abs(x - scrubPress.x) >= moveThreshold) {
         this.scrubPress = undefined;
-        this.drag = { startX: scrubPress.x, snapped: false };
+        this.drag = { startX: scrubPress.x, x, snapped: false, click: false };
         this.scrubTo(x, 'scrub');
       }
       return;
@@ -1427,21 +1936,32 @@ export class TimelineController {
     if (key && !key.sent) {
       key.tap &&= Math.hypot(x - key.x, (y ?? key.y) - key.y) < moveThreshold;
       key.active ||= Math.abs(x - key.x) >= moveThreshold;
-      const lastKeyFrame = Math.ceil(Math.min(this.last, this.scopeRange()[1])) - 1;
-      // By how far the pointer has gone, so the mark stays under it.
-      const to = key.active ? clamp(key.frame + Math.round((x - key.x) / this.pixelsPerFrame),
-        Math.min(Math.ceil(this.first), lastKeyFrame), lastKeyFrame) : key.frame;
-      if (to !== key.to) {
-        // The mark follows the pointer at once. The engine hears where it was let go.
-        key.to = to;
-        this.changed();
-      }
+      if (key.active) this.moveKeyTo(x);
     } else if (band) {
       band.to = [x, y ?? band.to[1]];
       band.active ||= Math.hypot(band.to[0] - band.from[0], band.to[1] - band.from[1]) >= moveThreshold;
       if (band.active) this.changed();
     } else if (this.pressed) this.dragPlacementTo(x, y);
     else if (this.drag) this.scrubTo(x, 'scrub');
+  }
+
+  private moveKeyTo(x: number) {
+    const key = this.keyDrag!;
+    key.lastX = x;
+    const [start, end] = this.scopeRange();
+    const last = Math.max(start, Math.ceil(Math.min(this.last, end)) - 1);
+    const first = Math.min(Math.ceil(Math.max(start, this.viewportStart)), last);
+    // Keep the original grab offset, just as the playhead handle does.
+    const position = this.frameToX(key.frame) + x - key.x;
+    const snap = this.snapEnabled ? snapToTimeline(position, frame => this.frameToX(frame), [first, last],
+      this.keyDragSnapTargets(key)) : null;
+    const to = clamp(Math.round(snap?.frame ?? this.frameAtExact(position)), first, last);
+    const snappedFrame = snap ? to : undefined;
+    if (to === key.to && snappedFrame === key.snappedFrame) return false;
+    key.to = to;
+    key.snappedFrame = snappedFrame;
+    this.changed();
+    return true;
   }
 
   /**
@@ -1471,18 +1991,14 @@ export class TimelineController {
       // Trims drive the playhead and live replies update clip positions. Use
       // the stationary targets from the beginning of the gesture throughout.
       const anchors = new Set([this.cursor]);
-      const stationaryClips = new Set<string>();
-      for (const row of this.layout().rows) {
-        for (const { placement: other } of row.clips) {
-          if (other.path === placement.path) continue;
-          if (move.kind === 'ripple' && (other.local[0] >= end ||
-              (edge === 'start' && other.track !== 'V1' && other.local[0] >= from))) continue;
-          stationaryClips.add(other.path);
-          for (const frame of other.project) anchors.add(frame);
-        }
+      for (const target of this.visibleSnapTargets()) {
+        if (target.occurrence === placement.path) continue;
+        const other = target.occurrence ? this.placements.get(target.occurrence) : undefined;
+        if (move.kind === 'ripple' && other && (other.local[0] >= end ||
+            (edge === 'start' && other.track !== 'V1' && other.local[0] >= from))) continue;
+        // Placement commands accept whole frames, even for cues on a time clock.
+        anchors.add(Math.round(target.frame));
       }
-      // Placement commands accept integer frames, even when a cue uses a time clock.
-      for (const frame of this.markerSnapFrames(stationaryClips)) anchors.add(Math.round(frame));
       move.snapFrames = [...anchors].sort((a, b) => a - b);
     }
   }
@@ -1502,7 +2018,7 @@ export class TimelineController {
       ? this.layout().rows.find(row => row.kind === 'lane' && y >= row.top && y < row.top + row.height)
       : undefined;
     const pose = placementAtPointer(move, {
-      x, pixelsPerFrame: this.pixelsPerFrame, visible: [this.first, this.last],
+      x, pixelsPerFrame: this.pixelsPerFrame, visible: [this.viewportStart, this.last],
       hoveredTrack: lane?.label, siblings: this.siblings(move.current),
     });
     const wasBlocked = move.blocked;
@@ -1620,7 +2136,7 @@ export class TimelineController {
     // A completed click owns selection. A drag selects as part of its edit in the session.
     this.editor?.select({ kind: 'placement', occurrence: press.path });
     if (press.kind !== 'clip' || hit.kind !== 'clip') return;
-    if (this.editor) this.seek(press.snapFrame ?? this.frameAt(press.x), 'exact');
+    if (this.editor) this.seek(press.snapFrame ?? this.frameForClick(press.x), 'exact');
     if (previous?.path === press.path && time >= previous.time && time - previous.time <= doubleClickMs &&
         Math.hypot(x - previous.x, y - previous.y) < moveThreshold) this.enter(press.path);
     else this.lastClipClick = { ...press, x, y, time };
@@ -1664,7 +2180,7 @@ export class TimelineController {
     if (this.scrubPress !== undefined) {
       const { snapFrame } = this.scrubPress;
       this.scrubPress = undefined;
-      if (x !== undefined) this.seek(snapFrame ?? this.frameAt(x), 'exact');
+      if (x !== undefined) this.seek(snapFrame ?? this.frameForClick(x), 'exact');
       return;
     }
     const band = this.band;
@@ -1679,6 +2195,7 @@ export class TimelineController {
       }
       key.sent = true;
       this.heldKey = { layer: key.layer, property: key.property, frame: key.to };
+      this.changed(false);
       const settled = () => {
         if (this.keyDrag !== key) return;
         this.keyDrag = undefined;
@@ -1689,18 +2206,32 @@ export class TimelineController {
     }
     if (band) {
       const area = this.marquee;
+      const keyRows = x !== undefined && area && band.kind === 'keys' ? this.layout().rows : null;
       this.band = undefined;
       if (x === undefined) this.changed();
-      else if (area) {
+      else if (keyRows) {
+        this.pickedKeys.clear();
+        if (!this.editor) this.selection = null;
+        for (const row of keyRows) {
+          const frames = row.keys.filter(key => key.selected).map(key => key.frame);
+          if (frames.length) this.pickedKeys.set(row.id, new Set(frames));
+        }
+        this.changed();
+      } else if (area) {
         // The marquee replaces the selection with what it covered.
+        this.pickedKeys.clear();
         const clips = this.covered(this.layout().rows, area);
         this.picked = new Set(clips.map(clip => clip.placement.path));
         this.editor!.select(clips.map(clip => ({ kind: 'placement' as const, occurrence: clip.placement.path })));
         this.changed();
       } else {
         // A click on the empty part of a lane moves the playhead and lets go of the selection.
+        if (this.pickedKeys.size) {
+          this.pickedKeys.clear();
+          this.changed();
+        }
         if (this.editorState?.selections.length) this.editor!.select([]);
-        this.seek(band.snapFrame ?? this.frameAt(x), 'exact');
+        this.seek(band.snapFrame ?? this.frameForClick(x), 'exact');
       }
       return;
     }
@@ -1715,14 +2246,19 @@ export class TimelineController {
   }
 
   keyboard(key: string, shift = false, command = false) {
-    const [start, end] = this.scopeRange();
+    const [start, end] = this.sourceRange();
     switch (key) {
       case 'ArrowLeft':
       case 'ArrowRight': {
-        const frame = this.skimFrame ?? this.cursor;
+        const skim = this.skimFrame;
+        const frame = skim ?? this.previewFrame;
+        const position = this.playheadPosition;
+        const atEnd = skim === null && this.completedPlayback;
         const direction = key === 'ArrowLeft' ? -1 : 1;
         if (command) this.jumpToSnap(frame, direction);
-        else this.seek(clamp(frame + direction * (shift ? 10 : 1), start, end - 1), 'exact');
+        else if (!atEnd || direction < 0 || position < end) {
+          this.seek(clamp((atEnd && direction < 0 ? position : frame) + direction * (shift ? 10 : 1), start, end - 1), 'exact');
+        }
         break;
       }
       case 'ArrowDown':
@@ -1755,19 +2291,20 @@ export class TimelineController {
           this.cancelDrag();
           break;
         }
+        if (this.pickedKeys.size) {
+          this.pickedKeys.clear();
+          this.changed();
+          break;
+        }
         this.up();
         break;
       // Backspace removes what is selected, as Delete does. Escape leaves a scope.
       case 'Enter':
         if (this.editor) {
           const selected = this.editorState?.selection;
-          if (selected?.kind !== 'placement') return false;
-          this.enter(selected.occurrence);
-        } else {
-          if (!this.selection || !this.placements.has(this.selection.id)) return false;
-          this.enter(this.selection.id);
+          return selected?.kind === 'placement' && this.enter(selected.occurrence);
         }
-        break;
+        return !!this.selection && this.enter(this.selection.id);
       default:
         return false;
     }

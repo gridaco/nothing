@@ -63,7 +63,7 @@
     --header-height: 44px;
     --divider-size: 1px;
     --preview-min-height: 200px;
-    --timeline-min-height: 160px;
+    --timeline-min-height: 186px;
     --side-panel-width: 250px;
     /* The timeline column includes its hairline, as do the side-panel footprints. */
     --side-panel-content-width: calc(var(--side-panel-width) - var(--divider-size));
@@ -298,11 +298,10 @@
   }
 
   .viewer-transport {
-    position: absolute;
+    position: relative;
     z-index: 1;
-    inset-block-start: 0;
-    inset-inline-start: 0;
-    width: var(--side-panel-width);
+    grid-area: 2 / 1;
+    align-self: start;
     height: var(--timeline-ruler-height);
     border-inline-end: 1px solid var(--app-line);
   }
@@ -327,16 +326,108 @@
     box-shadow: 0 2px 8px rgb(0 0 0 / 16%);
   }
 
-  .viewer-timeline .n4-timeline-time { visibility: hidden; }
-
   .viewer-timeline {
     position: relative;
     display: grid;
-    grid-template-rows: minmax(0, 1fr);
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: 26px minmax(0, 1fr);
+    grid-template-columns: var(--side-panel-width) minmax(0, 1fr) auto;
   }
 
+  .viewer-timeline-navigation {
+    grid-area: 1 / 1 / 2 / -1;
+    display: grid;
+    grid-template-columns: 28px minmax(0, 280px) 28px;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-width: 0;
+    border-block-end: 1px solid var(--app-line);
+    background: var(--app-bg);
+  }
+
+  .viewer-timeline-navigation .ui-button { height: 22px; }
+
+  .viewer-timeline-navigation [data-role="timeline-scope-name"] {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--app-text);
+    font-size: 12px;
+    font-weight: 500;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .viewer-track-list {
+    grid-area: 2 / 1;
+    position: relative;
+    margin-block-start: var(--timeline-ruler-height);
+    min-height: 0;
+    overflow: clip;
+    border-inline-end: 1px solid var(--app-line);
+    font-size: 12px;
+  }
+
+  .viewer-track-row {
+    position: absolute;
+    inset-inline: 0;
+    display: flex;
+    align-items: center;
+    padding-inline-start: calc(10px + 12px * var(--track-depth, 0));
+    padding-inline-end: 7px;
+    box-shadow: inset 0 -1px var(--app-line);
+  }
+
+  .viewer-track-row:hover,
+  .viewer-track-row:has(.viewer-track-label[aria-pressed="true"]) {
+    background: var(--app-control-hover);
+  }
+
+  .viewer-track-label {
+    flex: 1;
+    align-self: stretch;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .viewer-track-label[data-kind="lane"] { font-weight: 600; }
+  .viewer-track-label[data-kind="property"],
+  .viewer-track-row[data-disabled-track] { color: var(--app-muted); }
+
+  .viewer-track-toggle:not([hidden]),
+  .viewer-track-disclosure:not([hidden]) {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  .viewer-track-disclosure:not([hidden]) { width: 14px; }
+
+  .viewer-track-toggle:hover,
+  .viewer-track-disclosure:hover { background: var(--app-control); }
+  .viewer-track-toggle[aria-pressed="false"] { color: var(--app-muted); }
+  .viewer-track-toggle svg { width: 15px; height: 15px; }
+
+  .viewer-track-disclosure::before {
+    content: "";
+    width: 10px;
+    height: 10px;
+    background: currentColor;
+    clip-path: polygon(30% 10%, 70% 50%, 30% 90%);
+  }
+
+  .viewer-track-disclosure[aria-expanded="true"]::before { transform: rotate(90deg); }
+
   .viewer-master-meter:not([hidden]) {
+    grid-area: 2 / 3;
     display: grid;
     position: relative;
     isolation: isolate;
@@ -414,13 +505,9 @@
   .viewer-meter-channel { grid-area: 3 / 2; }
   .viewer-meter-channel + .viewer-meter-channel { grid-column: 3; }
 
-  .viewer-timeline-actions {
-    --n4-timeline-control: var(--app-control);
-    --n4-timeline-control-hover: var(--app-control-hover);
-  }
-
   .viewer-timeline,
   .viewer-timeline-content {
+    grid-area: 2 / 2;
     min-width: 0;
     min-height: 0;
   }
@@ -632,20 +719,6 @@
   .viewer-comment-status { color: var(--app-warning); overflow-wrap: anywhere; }
 }
 
-/* Keep the kit's header offset in its ruler, drawing, and hit-test coordinates. */
-.viewer-timeline-content > .n4-timeline-surface {
-  position: absolute;
-  inset: calc(-1 * var(--n4-timeline-header, 0px)) 0 0;
-  width: auto;
-  height: auto;
-}
-
-.viewer-timeline-content .n4-timeline-header,
-.viewer-timeline-actions :is([data-timeline-action="wider"], [data-timeline-action="closer"], [data-timeline-action="fit"]),
-.viewer-timeline-actions:not(:has(> :is([data-timeline-action="nextUse"], .n4-timeline-find-marker):not([hidden]))) {
-  display: none;
-}
-
 /* The timeline and the browser draw in the same colours as the window. Unlayered, so they win over the kit's own. */
 .n4-timeline-surface {
   --n4-timeline-accent: var(--app-accent);
@@ -662,11 +735,7 @@
   --n4-timeline-clip-text: #f2f2f2;
   --n4-timeline-selection: var(--app-select);
   --n4-timeline-key: var(--app-muted);
-  --n4-timeline-range: var(--app-control);
   --n4-timeline-playhead: var(--app-playhead);
-  --n4-timeline-panel: var(--app-bg);
-  --n4-timeline-control: var(--app-control);
-  --n4-timeline-control-hover: var(--app-control-hover);
   --n4-timeline-line: var(--app-line);
   --n4-timeline-text: var(--app-text);
   --n4-timeline-muted: var(--app-muted);

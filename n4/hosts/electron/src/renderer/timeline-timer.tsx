@@ -1,6 +1,8 @@
-import { formatTimelineTime, parseTimelineTime, type TimelineController, type TimelineTimeUnit } from '@n4/host-kit/timeline';
+import { formatTimelineTime, parseTimelineTime, type TimelineController } from '@n4/host-kit/timeline';
+import type { TimelineMarker } from '@n4/host-kit/types';
+import type { Editor } from '@n4/host-kit/viewer';
 import { SlidersHorizontalIcon, XIcon } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Button } from './ui/button.tsx';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from './ui/input-group.tsx';
@@ -9,28 +11,45 @@ import { Popover, PopoverContent, PopoverHeader, PopoverTitle, PopoverTrigger } 
 
 interface TimerProps {
   timeline: TimelineController;
-  actions?: HTMLElement;
-  seek(frame: number): void;
+  editor: Editor;
   notice(message: string): void;
+  onError(error: unknown): void;
 }
 
-function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
-  const [units, setUnits] = useState<TimelineTimeUnit>('milliseconds');
+const noMarkers: readonly TimelineMarker[] = [];
+
+function TimelineTimer({ timeline, editor, notice, onError }: TimerProps) {
+  const subscribeTimeline = useCallback((changed: () => void) => timeline.subscribe(changed), [timeline]);
+  const units = useSyncExternalStore(subscribeTimeline, () => timeline.timeUnit);
+  const markers = useSyncExternalStore(subscribeTimeline, () => {
+    const current = timeline.markers;
+    return timeline.canSetMarker && current.length ? current : noMarkers;
+  });
+  const directMarkers = markers.filter(marker => !marker.projected);
+  const useLabel = useSyncExternalStore(subscribeTimeline, () => {
+    const use = timeline.scopeNavigation.currentUse;
+    return use ? 'Use ' + use.index + '/' + use.count : '';
+  });
   const [open, setOpen] = useState(false);
+  const [loopPending, setLoopPending] = useState(false);
+  const subscribe = useCallback((changed: () => void) => editor.subscribeState(changed), [editor]);
+  const loopPlayback = useSyncExternalStore(subscribe, () => editor.state.loopPlayback);
   const input = useRef<HTMLInputElement>(null);
   const output = useRef<HTMLOutputElement>(null);
   const frames = units === 'frames';
   const describeDuration = () => {
-    const [start, end] = timeline.layout().scope;
+    const [start, end] = timeline.layout().source;
     const length = end - start;
     return formatTimelineTime(length, timeline.fps, units) + (frames ? ' frames' : '');
   };
 
   function writePosition(element: HTMLInputElement) {
-    const [start, end] = timeline.layout().scope;
-    const frame = timeline.skimFrame ?? timeline.cursor;
-    const value = frame < start || frame >= end ? '' :
-      formatTimelineTime(frame - start, timeline.fps, units);
+    const { source: [origin, end] } = timeline.layout();
+    const skim = timeline.skimFrame;
+    const frame = skim ?? timeline.previewFrame;
+    const position = skim ?? timeline.playheadPosition;
+    const value = frame < origin || frame >= end ? '' :
+      formatTimelineTime(position - origin, timeline.fps, units);
     if (element.value !== value) element.value = value;
   }
 
@@ -65,9 +84,9 @@ function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
       return;
     }
 
-    const [start, end] = timeline.layout().scope;
+    const { source: [origin, end] } = timeline.layout();
     element.blur();
-    if (end > start) seek(start + Math.min(frame, end - start - 1));
+    if (end > origin) editor.seek(Math.min(end - 1, origin + frame));
   }
 
   return (
@@ -99,7 +118,7 @@ function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
         <div className="flex items-center justify-between gap-2 text-muted-foreground">
           <label htmlFor="timeline-timer-units">Units</label>
           <NativeSelect id="timeline-timer-units" value={units} data-role="timeline-timer-units"
-            onChange={event => setUnits(event.currentTarget.value === 'frames' ? 'frames' : 'milliseconds')}>
+            onChange={event => timeline.setTimeUnit(event.currentTarget.value === 'frames' ? 'frames' : 'milliseconds')}>
             <option value="milliseconds">Milliseconds</option>
             <option value="frames">Frames</option>
           </NativeSelect>
@@ -112,14 +131,51 @@ function TimelineTimer({ timeline, actions, seek, notice }: TimerProps) {
           }} data-role="timeline-duration" aria-labelledby="timeline-duration-label" aria-live="off"
             className="text-popover-foreground tabular-nums" />
         </div>
-        {actions && <div ref={element => { if (element) element.append(actions); }} />}
+        {loopPlayback !== undefined && (
+          <label className="flex items-center justify-between gap-2 text-muted-foreground" htmlFor="loop-playback">
+            Loop Playback
+            <input id="loop-playback" data-role="loop-playback" type="checkbox"
+              className="size-4 accent-primary aria-disabled:opacity-50"
+              checked={loopPlayback} aria-disabled={loopPending}
+              onChange={event => {
+                if (loopPending) {
+                  event.preventDefault();
+                  return;
+                }
+                setLoopPending(true);
+                void editor.setLoopPlayback(event.currentTarget.checked).catch(onError)
+                  .finally(() => setLoopPending(false));
+              }} />
+          </label>
+        )}
+        <div className="flex items-center gap-1" role="group" aria-label="Timeline view">
+          <Button variant="outline" size="sm" aria-label="Zoom timeline out" onClick={() => timeline.navigate('wider')}>−</Button>
+          <Button variant="outline" size="sm" aria-label="Zoom timeline in" onClick={() => timeline.navigate('closer')}>+</Button>
+          <Button variant="outline" size="sm" data-timeline-action="fit" onClick={() => timeline.navigate('fit')}>Fit</Button>
+          {useLabel && <Button variant="outline" size="sm" title="Next use of this sequence"
+            onClick={() => timeline.navigate('nextUse')}>{useLabel}</Button>}
+        </div>
+        {directMarkers.length > 0 && (
+          <NativeSelect aria-label="Find a marker" data-role="timeline-find-marker" value="" onChange={event => {
+            const marker = directMarkers[event.currentTarget.selectedIndex - 1];
+            if (marker) {
+              setOpen(false);
+              editor.openMarkerDetails(marker);
+            }
+          }}>
+            <option value="">Find marker…</option>
+            {directMarkers.map((marker, index) => <option key={JSON.stringify([marker.file, marker.id])} value={index}>
+              {(marker.label || 'Marker') + ' · ' + formatTimelineTime(marker.start - timeline.scopeZero, timeline.fps, units)}
+            </option>)}
+          </NativeSelect>
+        )}
       </PopoverContent>
     </Popover>
   );
 }
 
-export function mountTimelineTimer(container: HTMLElement, timeline: TimelineController, seek: TimerProps['seek'], notice: TimerProps['notice'], actions?: HTMLElement) {
+export function mountTimelineTimer(container: HTMLElement, props: TimerProps) {
   const root = createRoot(container);
-  root.render(<TimelineTimer timeline={timeline} actions={actions} seek={seek} notice={notice} />);
+  root.render(<TimelineTimer {...props} />);
   return () => root.unmount();
 }

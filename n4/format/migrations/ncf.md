@@ -35,7 +35,7 @@ elements. Keep one timing owner per occurrence.
    scene that places the shared source. [NCF cameras](../../../ncf/spec/spatial.md#cameras)
 6. Change each migrated timeline reference from its extensionless name to
    the explicit `.nothing` path, retaining its row interval and in-point.
-   Keep direct timeline movie and sound rows. Use `n4 validate` and `n4 render`
+   Keep direct timeline movie and sound rows. Use `n4 check` and `n4 render`
    on the new project, compare picture and PCM at matching instants, then make
    a small edit, undo, save and reopen.
 

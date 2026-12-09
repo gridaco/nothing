@@ -1,7 +1,12 @@
 #![cfg(feature = "host-audio")]
 
 use anyhow::{Context, Result, ensure};
-use n4_engine::{Engine, Project, export, transport::Transport};
+use n4_engine::{
+    Engine, Project,
+    editor::{EditorCommand, EditorSession, EditorTransition, Saving, hud::HudImage},
+    export,
+    transport::Transport,
+};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -37,6 +42,177 @@ const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
 const CLEAR: [u8; 4] = [0; 4];
 const BLACK: [u8; 4] = [0, 0, 0, 255];
+const HOVER_SCENE: &str = r##"<scene width='160' height='96' frame-rate='24'>
+  <shape>
+    <rect anchor-u='0' anchor-v='0' offset-x='52' offset-y='36' width='56' height='24'/>
+    <fill><paint><solid color='#008000FF'/></paint></fill>
+  </shape>
+  <shape translate-x='0.00'>
+    <rect anchor-u='0' anchor-v='0' offset-x='12' offset-y='12' width='136' height='72'/>
+    <fill><paint><solid color='#FF0000FF'/></paint></fill>
+  </shape>
+</scene>"##;
+const HOVER_INDEX: &str = "composition fps 24/1 size 160x96\n[0,3) V1 overlap.nothing\n";
+
+fn hover_fixture() -> Result<tempfile::TempDir> {
+    let dir = tempfile::tempdir()?;
+    fs::write(dir.path().join("composition.timeline"), HOVER_INDEX)?;
+    fs::write(dir.path().join("overlap.nothing"), HOVER_SCENE)?;
+    Ok(dir)
+}
+
+fn hover_layer(index: usize) -> Value {
+    json!({"occurrence":"V1:overlap.nothing@0","layers":[index]})
+}
+
+fn hud_pixel(image: &HudImage, [x, y]: [u32; 2]) -> [u8; 4] {
+    let x = x - image.origin[0];
+    let y = y - image.origin[1];
+    assert!(x < image.size[0] && y < image.size[1]);
+    let offset = (4 * (y * image.size[0] + x)) as usize;
+    image.rgba[offset..offset + 4].try_into().unwrap()
+}
+
+#[test]
+fn addressed_hover_shows_an_occluded_layer_on_its_displayed_frame() -> Result<()> {
+    let dir = hover_fixture()?;
+    let mut session = EditorSession::open_saving(dir.path(), Saving::Manual)?;
+    let command = |session: &mut EditorSession, request| -> Result<Value> {
+        let reply = session.dispatch_with_picture(serde_json::from_value(request)?)?;
+        assert!(reply.transition.is_none());
+        Ok(reply.result)
+    };
+    let set = |revision, frame, layer| json!({"op":"setHover","revision":revision,"frame":frame,"layer":layer});
+    let clear = json!({"op":"clearHover","revision":0});
+    let back = hover_layer(0);
+    let front = hover_layer(1);
+    let pick = command(
+        &mut session,
+        json!({"op":"hitTest","revision":0,"frame":1,"point":[80,48]}),
+    )?;
+    assert_eq!(pick["hits"][0], front);
+    let selected = command(
+        &mut session,
+        json!({"op":"select","revision":0,"target":{"kind":"layer","occurrence":front["occurrence"],"layers":front["layers"]}}),
+    )?;
+    let selection_only = session.render_hud(1, None)?.context("selection HUD")?;
+    let selection_pixel = hud_pixel(&selection_only, [80, 12]);
+    assert_ne!(selection_pixel, CLEAR);
+    assert_eq!(hud_pixel(&selection_only, [52, 48]), CLEAR);
+    command(
+        &mut session,
+        json!({"op":"viewportInput","revision":0,"frame":1,"phase":"hover","point":[6,6],"pixel":1,"alt":true}),
+    )?;
+    let measuring = session.render_hud(1, None)?.context("measurement HUD")?;
+    assert_ne!(measuring.rgba, selection_only.rgba);
+
+    let hovered = command(&mut session, set(0, 1, back.clone()))?;
+    let image = session.render_hud(1, None)?.context("hover HUD")?;
+    assert_eq!(hud_pixel(&image, [80, 12]), selection_pixel);
+    assert_ne!(hud_pixel(&image, [52, 48]), CLEAR);
+    let other_frame = session.render_hud(0, None)?.context("other frame HUD")?;
+    assert_eq!(hud_pixel(&other_frame, [52, 48]), CLEAR);
+    assert_eq!(hovered["hover"], back);
+    assert_ne!(hovered["hudVersion"], selected["hudVersion"]);
+    for field in [
+        "frame",
+        "selection",
+        "selections",
+        "revision",
+        "dirty",
+        "canUndo",
+        "canRedo",
+    ] {
+        assert_eq!(hovered[field], selected[field], "{field}");
+    }
+    assert_eq!(command(&mut session, set(0, 1, back.clone()))?, hovered);
+    for (request, code) in [
+        (set(1, 1, back.clone()), "staleRevision"),
+        (set(0, 3, back.clone()), "invalidFrame"),
+        (set(0, 1, hover_layer(20)), "invalidTarget"),
+        (json!({"op":"clearHover","revision":1}), "staleRevision"),
+    ] {
+        assert_eq!(
+            session
+                .dispatch(serde_json::from_value(request)?)
+                .unwrap_err()
+                .code,
+            code
+        );
+        assert_eq!(serde_json::to_value(session.state())?, hovered);
+    }
+    assert!(command(&mut session, set(0, 1, front))?["hover"].is_null());
+    command(&mut session, set(0, 1, back.clone()))?;
+    let cleared = command(&mut session, clear.clone())?;
+    assert!(cleared["hover"].is_null());
+    assert_eq!(command(&mut session, clear.clone())?, cleared);
+    let image = session.render_hud(1, None)?.context("cleared HUD")?;
+    assert_eq!(hud_pixel(&image, [52, 48]), CLEAR);
+
+    command(&mut session, set(0, 1, back.clone()))?;
+    let left = command(
+        &mut session,
+        json!({"op":"viewportInput","revision":0,"frame":1,"phase":"leave"}),
+    )?;
+    assert!(left["state"]["hover"].is_null());
+    command(&mut session, set(0, 0, back.clone()))?;
+    let held = command(
+        &mut session,
+        json!({"op":"viewportInput","revision":0,"frame":0,"phase":"down","pointer":1,"point":[12,12],"pixel":1,"time":1}),
+    )?;
+    let held = &held["state"];
+    assert_eq!(held["viewportGesture"]["kind"], "transform");
+    assert!(held["hover"].is_null());
+    assert_eq!(&command(&mut session, set(0, 0, back))?, held);
+    assert_eq!(&command(&mut session, clear)?, held);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("overlap.nothing"))?,
+        HOVER_SCENE
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("composition.timeline"))?,
+        HOVER_INDEX
+    );
+    Ok(())
+}
+
+#[test]
+fn addressed_hover_defers_writeback_and_expires_at_a_metadata_revision() -> Result<()> {
+    let dir = hover_fixture()?;
+    let mut session = EditorSession::open(dir.path())?;
+    let artwork = dir.path().join("overlap.nothing");
+    let set_property = |revision, value| json!({"op":"setProperty","revision":revision,"layer":hover_layer(1),"property":"translate-x","value":value,"continues":true});
+    let set_hover =
+        |revision| json!({"op":"setHover","revision":revision,"frame":1,"layer":hover_layer(0)});
+    session.dispatch(serde_json::from_value(set_property(0, 8))?)?;
+    for request in [set_hover(1), json!({"op":"clearHover","revision":1})] {
+        let reply = session.dispatch_with_picture(serde_json::from_value(request)?)?;
+        assert!(reply.transition.is_none());
+        assert_eq!(reply.result["dirty"], true);
+        assert_eq!(fs::read_to_string(&artwork)?, HOVER_SCENE);
+    }
+    session.dispatch(serde_json::from_value(set_property(1, 9))?)?;
+    assert_eq!(fs::read_to_string(&artwork)?, HOVER_SCENE);
+    session.dispatch(serde_json::from_value(json!({"op":"endRun","revision":2}))?)?;
+    assert_ne!(fs::read_to_string(&artwork)?, HOVER_SCENE);
+    let undone = session.dispatch(serde_json::from_value(json!({"op":"undo","revision":2}))?)?;
+    assert_eq!(undone["state"]["canUndo"], false);
+    assert_eq!(fs::read_to_string(&artwork)?, HOVER_SCENE);
+
+    let hovered = session.dispatch(serde_json::from_value(set_hover(3))?)?;
+    assert_eq!(hovered["hover"], hover_layer(0));
+    let marker = session.dispatch_with_picture(serde_json::from_value(json!({
+        "op":"addMarker","revision":3,"scope":"root","markerId":"cue",
+        "span":{"kind":"point","at":{"kind":"frames","frame":1}}
+    }))?)?;
+    assert!(matches!(
+        marker.transition,
+        Some(EditorTransition::Metadata(_))
+    ));
+    assert_eq!(marker.result["state"]["revision"], 4);
+    assert!(marker.result["state"]["hover"].is_null());
+    Ok(())
+}
 
 fn fixture(root: &Path) -> Result<()> {
     fs::write(root.join("art.nothing"), SCENE)?;
@@ -74,7 +250,6 @@ fn a_geometry_resize_does_not_offer_shot_scope_for_linked_or_placed_artwork() ->
         )?;
     }
 
-    use n4_engine::editor::{EditorCommand, EditorSession, Saving};
     let wanted = json!({"kind":"layer","occurrence":"V1:card.nothing@0","layers":[0]});
     let run = |session: &mut EditorSession, command: Value| -> Result<Value> {
         let command: EditorCommand = serde_json::from_value(command)?;
@@ -256,11 +431,11 @@ fn project_font_report_groups_authored_sites_and_preserves_source() -> Result<()
     }
 
     let validation = Command::new(env!("CARGO_BIN_EXE_n4"))
-        .arg("validate")
+        .arg("check")
         .arg(root)
         .output()?;
     let stderr = String::from_utf8(validation.stderr)?;
-    ensure!(validation.status.success(), "validate: {stderr}");
+    ensure!(validation.status.success(), "check: {stderr}");
     assert_eq!(stderr.matches("missing font family").count(), 1, "{stderr}");
     let validated: Value = serde_json::from_slice(&validation.stdout)?;
     assert_eq!(validated["missingFamilies"], report["missingFamilies"]);
@@ -1238,7 +1413,7 @@ fn nested_ncf_audio_composes_exact_sample_windows_and_per_use_source_time() -> R
     )?;
     run(Command::new(env!("CARGO_BIN_EXE_n4"))
         .current_dir(root)
-        .args(["validate", "composition.timeline"]))?;
+        .args(["check", "composition.timeline"]))?;
 
     for (path, name, windows) in [
         (outer.as_path(), "standalone", &[[4500, 6500]][..]),
@@ -1274,8 +1449,6 @@ fn nested_ncf_audio_composes_exact_sample_windows_and_per_use_source_time() -> R
 
 #[test]
 fn ncf_canvas_gesture_is_tentative_then_writes_shared_artwork_once() -> Result<()> {
-    use n4_engine::editor::{EditorCommand, EditorSession, Saving};
-
     let dir = tempfile::tempdir()?;
     let root = dir.path();
     let index = root.join("composition.timeline");
@@ -1444,7 +1617,6 @@ fn ncf_overlap_marquee_and_transform_controls_use_sampled_geometry() -> Result<(
 #[cfg(all(feature = "skia-gpu", target_os = "macos"))]
 #[test]
 fn live_ncf_resize_reuses_untouched_prefix_and_matches_commit() -> Result<()> {
-    use n4_engine::editor::{EditorCommand, EditorSession, Saving};
     let dir = tempfile::tempdir()?;
     let art = dir.path().join("resize.nothing");
     let source = r##"<scene width="160" height="120" frame-rate="24" xmlns:host="urn:n4:test">

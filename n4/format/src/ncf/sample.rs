@@ -1,9 +1,11 @@
+use super::path_data::PathData;
 use super::time::{integer, key_time};
 use super::{ExactTime, FrameRate, finite};
 use crate::model::{Colour, Easing};
 use anyhow::{Context, Result, bail, ensure};
 use num_traits::{Signed, ToPrimitive};
 use roxmltree::Node;
+use std::borrow::Cow;
 
 /// Sample an owner's properties without changing the authored tree. Pass
 /// the timeline of the owner, which is the parent clock for a placement.
@@ -129,6 +131,41 @@ pub(super) fn parse_easing(key: Node, last: bool) -> Result<Easing> {
 
 pub(super) fn track_extent(node: Node, rate: &FrameRate) -> Result<ExactTime> {
     Ok(Track::from_node(node, rate)?.end)
+}
+
+pub(super) fn validate_animation(node: Node, rate: &FrameRate) -> Result<()> {
+    let track = Track::from_node(node, rate)?;
+    if node.attribute("attributeName") == Some("d") {
+        let mut previous: Option<(&Key<'_>, PathData)> = None;
+        for key in &track.keys {
+            let data = located(key.node, || {
+                parse_path(key.node.attribute("value").unwrap())
+            })?;
+            if let Some((left, left_data)) = previous
+                && !matches!(left.easing, Easing::Hold)
+            {
+                located(left.node, || compatible_paths(&left_data, &data))?;
+            }
+            previous = Some((key, data));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_path_data(data: &str) -> Result<()> {
+    parse_path(data).map(|_| ())
+}
+
+fn parse_path(data: &str) -> Result<PathData> {
+    PathData::parse(data).map_err(anyhow::Error::msg)
+}
+
+fn compatible_paths(left: &PathData, right: &PathData) -> Result<()> {
+    ensure!(
+        PathData::compatible(left, right),
+        "continuous path keys need matching command structure and coordinate modes"
+    );
+    Ok(())
 }
 
 fn located<T>(node: Node, action: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -326,6 +363,27 @@ impl Sample<'_> {
         )
     }
 
+    /// Read a path in a validated scene, preserving the source spelling at a base,
+    /// exact, or held value. Parse only the endpoints of the sampled morph.
+    pub fn path_data(&self, owner: Node) -> Result<String> {
+        let base = owner.attribute("d").context("missing d")?;
+        self.property(
+            owner,
+            "d",
+            Cow::Borrowed(base),
+            |raw| Ok(Cow::Borrowed(raw)),
+            Some(|a, b, progress| {
+                let left = parse_path(a)?;
+                let right = parse_path(b)?;
+                compatible_paths(&left, &right)?;
+                Ok(Cow::Owned(
+                    PathData::interpolate(&left, &right, progress).into_source(),
+                ))
+            }),
+        )
+        .map(Cow::into_owned)
+    }
+
     pub fn string(&self, owner: Node, name: &str, default: &str) -> Result<String> {
         self.discrete(owner, name, default, |raw| Ok(raw.to_owned()))
     }
@@ -341,12 +399,12 @@ impl Sample<'_> {
         self.property(owner, name, base, parse, None)
     }
 
-    fn property<T: Clone>(
+    fn property<'n, T: Clone>(
         &self,
-        owner: Node,
+        owner: Node<'n, 'n>,
         name: &str,
         base: T,
-        parse: impl Fn(&str) -> Result<T>,
+        parse: impl Fn(&'n str) -> Result<T>,
         interpolate: Option<Interpolation<T>>,
     ) -> Result<T> {
         let mut result = base;

@@ -128,6 +128,9 @@ pub struct Definition {
     /// The length of a composition, which is the extent of its own V1 rows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub duration: Option<u32>,
+    /// The timed extent of an NCF source, measured on the inspection's frame grid.
+    #[serde(rename = "sourceDuration", skip_serializing_if = "Option::is_none")]
+    pub source_duration: Option<u32>,
     /// The rows of a composition's index on its own clock. Each use shows a
     /// window of them, so a row can be absent from a use and present here.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -138,12 +141,17 @@ pub struct Definition {
 }
 
 impl Definition {
-    pub(crate) fn ncf(file: &Path, scene: &n4_format::ncf::NcfDocument) -> Self {
+    pub(crate) fn ncf(
+        file: &Path,
+        scene: &n4_format::ncf::NcfDocument,
+        source_duration: Option<u32>,
+    ) -> Self {
         let xml = scene.xml();
         let root = xml.root_element();
         Self {
             default_camera: root.attribute("camera").map(str::to_owned),
             layers: tracks::ncf_layers(root, &mut vec![]),
+            source_duration,
             ..Self::graphics(file, &[])
         }
     }
@@ -155,6 +163,7 @@ impl Definition {
             default_camera: None,
             layers: tracks::layers(graphics, &[]),
             duration: None,
+            source_duration: None,
             rows: vec![],
             markers: vec![],
         }

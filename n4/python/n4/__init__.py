@@ -55,7 +55,7 @@ class Project:
 
     def validate(self):
         """Validate the saved project and return the native scene index."""
-        return self._run("validate")
+        return self._run("check")
 
     def scene(self, scene_id):
         """Open the authored scene with this project-relative identifier."""
@@ -87,7 +87,7 @@ class Scene:
 
     def validate(self):
         """Validate the pending scene in the project that uses it."""
-        return self.project._run("validate", "--detail", self.id, candidate=self.source.encode("utf-8"))
+        return self.project._run("check", "--detail", self.id, candidate=self.source.encode("utf-8"))
 
     def _check_revision(self):
         try:
@@ -106,7 +106,7 @@ class Scene:
         with self.path.with_name(self.path.name + ".lock").open("ab") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             self._check_revision()
-            self.project._run("validate", "--detail", self.id, candidate=candidate)
+            self.project._run("check", "--detail", self.id, candidate=candidate)
             permissions = stat.S_IMODE(self.path.stat().st_mode)
             with tempfile.NamedTemporaryFile(dir=self.path.parent, prefix=f".{self.path.stem}-",
                                              delete=False) as stage:

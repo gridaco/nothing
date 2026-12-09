@@ -120,6 +120,10 @@ enum Command {
     Play {
         frame: u32,
         generation: u64,
+        range: Option<[u32; 2]>,
+    },
+    SetLoopPlayback {
+        enabled: bool,
     },
     Next {
         generation: u64,
@@ -449,6 +453,8 @@ impl Service {
         fields["supportsStrictRender"] = json!(true);
         fields["supportsAudioSkim"] = json!(true);
         fields["supportsAudioLevels"] = json!(true);
+        fields["supportsLoopPlayback"] = json!(true);
+        fields["supportsPlaybackRange"] = json!(true);
         fields["pictureTargetGeneration"] = json!(self.picture_target_generation);
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
@@ -459,6 +465,7 @@ impl Service {
         }
         if matches!(self.session, Session::Editable(_)) {
             fields["editable"] = json!(true);
+            fields["supportsAddressedHover"] = json!(true);
         }
     }
 
@@ -861,6 +868,7 @@ impl Service {
                     | Command::ClearSkim { .. }
                     | Command::Audition { .. }
                     | Command::AudioLevels
+                    | Command::SetLoopPlayback { .. }
                     | Command::ExportStatus
                     | Command::CancelExport
             )
@@ -1042,11 +1050,20 @@ impl Service {
                     reject(prior.id, anyhow!("thumbnail superseded"))?;
                 }
             }
-            Command::Play { frame, generation } => {
+            Command::Play {
+                frame,
+                generation,
+                range,
+            } => {
                 self.session.check_playback(frame)?;
                 ensure!(generation >= self.generation, "stale generation");
                 self.with_picture_target(req.picture_target, req.picture_target_generation, |service, _| {
-                    service.session.viewer_mut().play(frame)?;
+                    let viewer = service.session.viewer_mut();
+                    if let Some([start, end]) = range {
+                        viewer.play_in(frame, start..end)?;
+                    } else {
+                        viewer.play(frame)?;
+                    }
                     service.advance(generation)?;
                     service.session.set_playhead(frame)?;
                     reply(
@@ -1056,12 +1073,18 @@ impl Service {
                     )
                 })?;
             }
+            Command::SetLoopPlayback { enabled } => {
+                self.session
+                    .viewer_mut()
+                    .controller
+                    .set_loop_playback(enabled);
+                reply(id, json!({"loopPlayback":enabled,"bytes":0}))?;
+            }
             Command::Next { generation } => {
                 ensure!(generation == self.generation, "stale generation");
-                if self.session.viewer().controller.wants_play()
-                    && self.awaiting.is_none()
-                    && let Some(picture) = self.session.viewer_mut().poll()?
-                {
+                let poll_playback =
+                    self.awaiting.is_none() && self.session.viewer().controller.wants_play();
+                if poll_playback && let Some(picture) = self.session.viewer_mut().poll()? {
                     let frame = picture.trace.request.timeline_frame;
                     self.awaiting = Some((frame, self.picture_target_generation));
                     self.send_frame(
@@ -1073,12 +1096,15 @@ impl Service {
                         picture,
                     )?;
                 } else {
-                    reply(
-                        id,
-                        json!({"revision":self.session.viewer().snapshot.revision,"generation":generation,
-                        "playing":self.session.viewer().controller.wants_play(),"bytes":0,
-                        "pictureTargetGeneration":self.picture_target_generation}),
-                    )?;
+                    let playing = self.session.viewer().controller.wants_play();
+                    let mut fields = json!({"revision":self.session.viewer().snapshot.revision,
+                        "generation":generation,"playing":playing,"bytes":0,
+                        "pictureTargetGeneration":self.picture_target_generation});
+                    // A poll can park active playback at its end. Other commands park before this pull.
+                    if poll_playback && !playing {
+                        fields["ended"] = json!(true);
+                    }
+                    reply(id, fields)?;
                 }
             }
             Command::Presented { frame, generation } => {

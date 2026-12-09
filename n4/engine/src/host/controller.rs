@@ -7,7 +7,7 @@ use crate::{
     transport::{ComposedFrameCache, ExportJob, Transport},
 };
 use anyhow::{Context, Result};
-use std::{path::PathBuf, sync::mpsc};
+use std::{ops::Range, path::PathBuf, sync::mpsc};
 
 // Mild picture overload drops frames against the sound clock. A longer stall
 // holds the mix instead of letting the rest of the edit elapse unseen.
@@ -40,6 +40,8 @@ pub struct Controller {
     duration: u32,
     fps: FrameRate,
     mode: Mode,
+    loop_playback: bool,
+    playback_range: Range<u32>,
     pub cursor: u32,
     pub displayed: Option<u32>,
     transport: Option<Transport>,
@@ -86,6 +88,8 @@ impl Controller {
             duration,
             fps,
             mode: Mode::Parked,
+            loop_playback: false,
+            playback_range: 0..duration,
             cursor: 0,
             displayed: None,
             transport: None,
@@ -128,6 +132,12 @@ impl Controller {
     }
     pub fn wants_play(&self) -> bool {
         matches!(self.mode, Mode::Starting | Mode::Playing)
+    }
+    pub(super) fn loop_playback(&self) -> bool {
+        self.loop_playback
+    }
+    pub fn set_loop_playback(&mut self, enabled: bool) {
+        self.loop_playback = enabled;
     }
     pub fn dragging(&self) -> bool {
         self.mode == Mode::Dragging
@@ -187,7 +197,10 @@ impl Controller {
             self.cursor
         };
         if let Some(worker) = &self.transport {
-            worker.play_sized(start, self.picture_target().expect("open transport"))?;
+            worker.play_sized(
+                start..self.playback_range.end,
+                self.picture_target().expect("open transport"),
+            )?;
             self.playback_target_pending = true;
         }
         Ok(())
@@ -279,7 +292,10 @@ impl Controller {
     }
     fn play_command(&mut self) -> Result<()> {
         if let Some(worker) = &self.transport {
-            worker.play_sized(self.cursor, self.picture_target().expect("open transport"))?;
+            worker.play_sized(
+                self.cursor..self.playback_range.end,
+                self.picture_target().expect("open transport"),
+            )?;
         }
         Ok(())
     }
@@ -312,7 +328,16 @@ impl Controller {
     }
 
     pub fn play_at(&mut self, frame: u32) -> Result<()> {
+        self.play_in(frame, 0..self.duration)
+    }
+
+    pub(super) fn play_in(&mut self, frame: u32, range: Range<u32>) -> Result<()> {
         self.pause_output();
+        self.playback_range = range;
+        self.start_pass(frame)
+    }
+
+    fn start_pass(&mut self, frame: u32) -> Result<()> {
         self.cursor = frame;
         self.mode = Mode::Starting;
         self.play_command()
@@ -341,12 +366,12 @@ impl Controller {
         if self.wants_play() {
             self.park(self.displayed.unwrap_or(self.cursor))
         } else {
-            self.pause_output();
-            if self.cursor == self.duration - 1 {
-                self.cursor = 0;
-            }
-            self.mode = Mode::Starting;
-            self.play_command()
+            let start = if self.cursor == self.duration - 1 {
+                0
+            } else {
+                self.cursor
+            };
+            self.play_at(start)
         }
     }
     /// The final landing frame supersedes any outstanding intermediate scrub.
@@ -437,14 +462,21 @@ impl Controller {
             }
             Mode::Playing => {
                 let sample = self.sample();
+                let end = self.playback_range.end;
                 if !self.playback_target_pending
-                    && self.displayed == Some(self.duration - 1)
-                    && sample >= export::sample_boundary(self.fps, self.duration)?
+                    && self.displayed == Some(end - 1)
+                    && sample >= export::sample_boundary(self.fps, end)?
                 {
-                    self.park(self.duration - 1)?;
+                    if self.loop_playback {
+                        // The mix is held at the end until the next pass is presented.
+                        self.upcoming = None;
+                        self.start_pass(self.playback_range.start)?;
+                    } else {
+                        self.park(end - 1)?;
+                    }
                     return Ok(None);
                 }
-                let target = due_frame(self.fps, sample, self.duration);
+                let target = due_frame(self.fps, sample, end);
                 worker.skip_before(target);
                 let mut due = None;
                 loop {
@@ -487,7 +519,7 @@ impl Controller {
                 self.fps,
                 shown,
                 worker.shot_end(shown),
-                self.duration,
+                self.playback_range.end,
             )?);
             if self.mode == Mode::Starting && shown == self.cursor {
                 sound.play_from(export::sample_boundary(self.fps, shown)?);
@@ -517,6 +549,9 @@ mod tests {
         assert!(picture_limit(fps, 141, 240, 240)? > at(142)?);
         assert_eq!(picture_limit(fps, 239, 240, 240)?, at(240)?);
         assert_eq!(due_frame(fps, at(240)?, 240), 239);
+        // The playback range may end well before the next cut or the film's end.
+        assert_eq!(picture_limit(fps, 22, 42, 24)?, at(24)?);
+        assert_eq!(due_frame(fps, at(24)?, 24), 23);
         Ok(())
     }
 }

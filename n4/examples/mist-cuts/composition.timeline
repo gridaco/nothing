@@ -1,0 +1,15 @@
+#timeline 0.9
+composition fps 24/1 size 4096x2304 name "Mist Cuts"
+track A2 off
+marker opening at 24f "Opening plate"
+marker bridge range [36f,72f) "Across the gap"
+
+[0,48) V1 assets/mist.mp4 in 24
+  marker plate at 36f "Footage source frame 36"
+[0,4) A1 assets/cue.wav
+[12,88) V2 label.nothing
+[60,132) V1 passage in 12
+  marker first-use at 36f "First use only"
+[68,72) A2 assets/cue.wav
+[144,204) V1 passage in 36
+[204,252) V1 motion.nothing in 6

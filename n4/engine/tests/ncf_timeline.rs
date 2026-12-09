@@ -1,5 +1,5 @@
 use anyhow::Result;
-use n4_engine::{AuthoringDocument, project_watch::ProjectInputs};
+use n4_engine::{AuthoringDocument, FrameRate, project_watch::ProjectInputs};
 #[cfg(target_os = "macos")]
 use n4_engine::{Engine, Project};
 use n4_format::index::rewrite_row;
@@ -36,6 +36,15 @@ fn a_nothing_definition_is_shared_across_picture_tracks_without_sharing_their_tr
     let users = &inspection.placements;
     assert_eq!(users[0].definition, users[1].definition);
     assert_eq!([users[0].inpoint, users[1].inpoint], [1, 3]);
+    let standalone = AuthoringDocument::load_at_rate(&card, FrameRate(30_000, 1001))?;
+    let source_extent = inspection.definitions["card.nothing"].source_duration;
+    assert_eq!(source_extent, Some(12));
+    assert_eq!(source_extent, Some(standalone.inspection()?.duration));
+    assert_eq!(inspection.definitions["card.nothing"].duration, None);
+    assert_eq!(
+        serde_json::to_value(&inspection.definitions["card.nothing"])?["sourceDuration"],
+        12
+    );
 
     let changed = saved.replace("width='12'", "width='16'");
     let pending = AuthoringDocument::load(root, Some(("card.nothing", changed.as_bytes())))?;
@@ -57,6 +66,10 @@ fn a_nothing_definition_is_shared_across_picture_tracks_without_sharing_their_tr
     assert_eq!(after.placements[0].inpoint, 1);
     assert_eq!(after.placements[1].project, [5, 10]);
     assert_eq!(after.placements[1].inpoint, 4);
+    assert_eq!(
+        after.definitions["card.nothing"].source_duration,
+        source_extent
+    );
     assert_eq!(accepted.ncf_source("card.nothing").unwrap().source(), saved);
     assert_eq!(fs::read_to_string(&index)?, timeline);
     Ok(())
@@ -378,6 +391,63 @@ fn opening_reports_the_first_missing_direct_media_row_with_its_composition_conte
             "{early}"
         );
     }
+    Ok(())
+}
+
+#[cfg(all(target_os = "macos", feature = "host-audio"))]
+#[test]
+fn a_keyed_scene_preview_uses_its_inspected_extent_on_the_film_clock() -> Result<()> {
+    use n4_engine::editor::EditorSession;
+    use serde_json::json;
+
+    let folder = tempfile::tempdir()?;
+    let root = folder.path();
+    fs::write(
+        root.join("composition.timeline"),
+        "composition fps 30/1 size 40x24\n[0,30) V1 card.nothing in 6\n",
+    )?;
+    fs::write(
+        root.join("card.nothing"),
+        r##"<scene width="40" height="24" frame-rate="24">
+          <shape translate-x="2" translate-y="8">
+            <rect anchor-u="0" anchor-v="0" width="6" height="6"/>
+            <fill><paint><solid color="#FF0000FF"/></paint></fill>
+            <animate attributeName="translate-x" fill="freeze">
+              <key frame="0" value="2" ease="linear"/>
+              <key frame="240" value="32"/>
+            </animate>
+          </shape>
+        </scene>"##,
+    )?;
+
+    let mut editor = EditorSession::open(root)?;
+    let revision = editor.state().revision;
+    let extent = editor.inspection().definitions["card.nothing"].source_duration;
+    assert_eq!(extent, Some(301));
+
+    // The frame grid is 30 fps even though the animation was authored at 24 fps.
+    for (frame, x) in [(300, 34), (240, 28), (0, 4)] {
+        let picture = editor.media_picture("card.nothing", frame, 40)?.unwrap();
+        assert_eq!(Some(picture.frames), extent);
+        assert_eq!(picture.frame, frame);
+        assert_eq!(picture.size, [40, 24]);
+        let pixel = 4 * (40 * 10 + x);
+        assert_eq!(&picture.rgba[pixel..pixel + 4], &[255, 0, 0, 255]);
+    }
+    assert_eq!(editor.state().revision, revision);
+    assert_eq!(editor.inspection().duration, 30);
+
+    let listed = editor.dispatch(serde_json::from_value(json!({
+        "op": "listMedia", "revision": revision,
+    }))?)?;
+    assert_eq!(listed["items"][0]["source"], "card.nothing");
+    assert!(listed["items"][0].get("frames").is_none());
+    let landing = editor.dispatch(serde_json::from_value(json!({
+        "op": "landMedia", "revision": revision, "source": "card.nothing",
+        "track": "V1", "frame": 30,
+    }))?)?;
+    assert_eq!(landing["rows"][0]["start"], 30);
+    assert_eq!(landing["rows"][0]["end"], 180);
     Ok(())
 }
 

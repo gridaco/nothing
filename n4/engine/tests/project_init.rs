@@ -192,11 +192,7 @@ fn cli_creates_and_validates_an_offline_starter() {
     let moved = workspace.path().join("moved film");
     fs::rename(&project, &moved).unwrap();
     for path in [moved.clone(), moved.join("thumbnail.nothing")] {
-        let output = Command::new(n4)
-            .arg("validate")
-            .arg(&path)
-            .output()
-            .unwrap();
+        let output = Command::new(n4).arg("check").arg(&path).output().unwrap();
         assert!(output.status.success(), "{}: {output:?}", path.display());
     }
 
@@ -310,7 +306,7 @@ fn cli_admits_only_the_current_authoring_formats() {
     ] {
         let path = project.path().join(name);
         fs::write(&path, bytes).unwrap();
-        let output = Command::new(n4).arg("validate").arg(path).output().unwrap();
+        let output = Command::new(n4).arg("check").arg(path).output().unwrap();
         assert!(!output.status.success(), "accepted {name}");
         assert!(
             String::from_utf8_lossy(&output.stderr)

@@ -78,3 +78,22 @@ test('subticks fill partial ruler intervals and disappear at frame-level zoom', 
   });
   assert.deepEqual(rulerMarks([106, 109], 100, [24, 1], 360, 0).subticks, []);
 });
+
+test('the frame ruler uses whole, scope-relative ticks on a fractional clock', () => {
+  const fps = [24000, 1001] as const;
+  assert.deepEqual(rulerMarks([110.25, 131.75], 100, fps, 192, 24, 'frames'), {
+    ticks: [{ frame: 110, label: '10' }, { frame: 120, label: '20' }, { frame: 130, label: '30' }],
+    subticks: [112, 114, 116, 118, 122, 124, 126, 128],
+  });
+  assert.deepEqual(timelineTicks([110.25, 131.75], 100, fps, 192, 'frames'), [
+    { frame: 120, label: '20' }, { frame: 130, label: '30' },
+  ]);
+  assert.deepEqual(rulerMarks([100, 109], 100, fps, 475, 0, 'frames'), {
+    ticks: [0, 2, 4, 6, 8].map(offset => ({ frame: 100 + offset, label: String(offset) })),
+    subticks: [101, 103, 105, 107],
+  });
+  assert.deepEqual(rulerMarks([100.25, 103.75], 100, fps, 360, 0, 'frames'), {
+    ticks: [{ frame: 101, label: '1' }, { frame: 102, label: '2' }, { frame: 103, label: '3' }],
+    subticks: [],
+  });
+});

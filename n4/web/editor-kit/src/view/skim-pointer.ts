@@ -1,43 +1,90 @@
+type ClientPoint = [number, number];
+
 export interface SkimHold {
   readonly held: boolean;
   /** Notify listeners after `held` changes. Return a function to remove the listener. */
   subscribe(listener: () => void): () => void;
 }
 
-/** Retain the existing skim during host-owned pointer interactions. */
+/** Route hover and modifier input, including during host-owned pointer interactions. */
 export function bindSkimPointer(
   scope: EventTarget,
-  plot: EventTarget & { getBoundingClientRect(): DOMRectReadOnly },
+  plot: EventTarget & {
+    getBoundingClientRect(): DOMRectReadOnly;
+    ownerDocument: EventTarget & { readonly hidden: boolean };
+  },
   hold: SkimHold | undefined,
-  skim: (event: PointerEvent) => void,
-  clear: () => void,
+  input: {
+    modifier: 'Meta' | 'Control';
+    skim(point: ClientPoint, inverted: boolean): void;
+    clear(): void;
+    invertSnap(held: boolean): void;
+  },
   signal: AbortSignal,
-): void {
-  if (signal.aborted) return;
-  let point: readonly [number, number] | undefined;
-  const observe = (event: Event) => {
-    const { clientX, clientY, pointerType } = event as PointerEvent;
-    if (pointerType !== 'touch') point = [clientX, clientY];
+): (point: ClientPoint | null) => void {
+  let inverted = false;
+  const modifierHeld = (event: MouseEvent | KeyboardEvent) => input.modifier === 'Meta' ? event.metaKey : event.ctrlKey;
+  const contains = ([x, y]: ClientPoint) => {
+    const { left, top, right, bottom } = plot.getBoundingClientRect();
+    return x >= left && x < right && y >= top && y < bottom;
+  };
+  function setSkim(client: ClientPoint | null) {
+    if (signal.aborted) return;
+    if (client && contains(client)) input.skim(client, inverted);
+    else input.clear();
+  }
+  if (signal.aborted) return setSkim;
+
+  let point: ClientPoint | undefined;
+  const observe = ({ clientX, clientY, pointerType }: PointerEvent) => {
+    if (pointerType !== 'touch') return point = [clientX, clientY];
   };
 
+  for (const type of ['pointerdown', 'pointerup']) {
+    plot.addEventListener(type, event => {
+      const pointer = event as PointerEvent;
+      if (pointer.pointerType !== 'touch') invertSnap(modifierHeld(pointer));
+    }, { capture: true, signal });
+  }
   plot.addEventListener('pointermove', event => {
-    if (!hold?.held) {
-      if (hold) observe(event);
-      skim(event as PointerEvent);
+    const pointer = event as PointerEvent;
+    if (pointer.buttons !== 0 && pointer.pointerType !== 'touch') invertSnap(modifierHeld(pointer));
+    if (hold?.held) return;
+    const client = observe(pointer);
+    if (client && pointer.buttons === 0) {
+      inverted = modifierHeld(pointer);
+      input.skim(client, inverted);
     }
   }, { signal });
   function clearPointer() {
     point = undefined;
-    clear();
+    input.clear();
   }
   plot.addEventListener('pointerleave', () => {
     if (!hold?.held) clearPointer();
   }, { signal });
-  scope.addEventListener('blur', clearPointer, { signal });
+  function invertSnap(held: boolean) {
+    if (inverted === held) return;
+    inverted = held;
+    input.invertSnap(held);
+  }
+  function reset() {
+    clearPointer();
+    invertSnap(false);
+  }
+  function key(event: Event) {
+    const keyboard = event as KeyboardEvent;
+    if (keyboard.key === input.modifier) invertSnap(event.type === 'keydown' || modifierHeld(keyboard));
+  }
+  scope.addEventListener('keydown', key, { capture: true, signal });
+  scope.addEventListener('keyup', key, { capture: true, signal });
+  scope.addEventListener('blur', reset, { signal });
+  const document = plot.ownerDocument;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); }, { signal });
 
-  if (!hold) return;
+  if (!hold) return setSkim;
   const observeWhileHeld = (event: Event) => {
-    if (hold.held) observe(event);
+    if (hold.held) observe(event as PointerEvent);
   };
   for (const type of ['pointermove', 'pointerdown', 'pointerup']) {
     scope.addEventListener(type, observeWhileHeld, { capture: true, signal });
@@ -52,9 +99,9 @@ export function bindSkimPointer(
 
   const unsubscribe = hold.subscribe(() => {
     if (signal.aborted || hold.held) return;
-    const { left, top, right, bottom } = plot.getBoundingClientRect();
-    if (!point || point[0] < left || point[0] >= right || point[1] < top || point[1] >= bottom) clearPointer();
+    if (!point || !contains(point)) clearPointer();
   });
   if (signal.aborted) unsubscribe();
   else signal.addEventListener('abort', unsubscribe, { once: true });
+  return setSkim;
 }

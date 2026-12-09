@@ -71,7 +71,7 @@ async function fake(body: string, run: (script: string) => Promise<void>) {
       const doc={sessionId:'test',revision:0,size:[1,1],protocol:6,waveforms:{},
         snapshot:{name:'fixture',duration:1,fps:[24,1],placements:[],definitions:{},fontReport:{missingFamilies:[]}}};
       for await (const line of createInterface({ input:process.stdin })) {
-        const {op,id,frame,generation,command,gesture,after,measure,revision,sequence,pictureTarget,pictureTargetGeneration}=JSON.parse(line);
+        const {op,id,frame,generation,command,gesture,after,measure,revision,sequence,pictureTarget,pictureTargetGeneration,enabled}=JSON.parse(line);
         function send(fields) { console.log(JSON.stringify({ id,ok:true,...fields })); }
         ${body}
       }
@@ -397,6 +397,86 @@ test('live audio levels accept a revision-independent stereo peak pair', async (
       assert.equal(session.document.supportsAudioLevels, true);
       assert.deepEqual(await session.audioLevels(), [0.5, 0.25]);
       await assert.rejects(session.audioLevels(), /Invalid N4 audio levels/);
+    } finally { await session.close(); }
+  });
+});
+
+test('loop playback uses an acknowledged boolean independent of revision and generation', async () => {
+  await fake(`
+    if (op === 'inspect') send({...doc, supportsLoopPlayback: true});
+    if (op === 'setloopplayback') {
+      if (revision !== undefined || generation !== undefined || typeof enabled !== 'boolean') {
+        send({ok:false, error:'wrong loop playback request'});
+      } else {
+        send({bytes:0, loopPlayback:id === 4 ? !enabled : enabled});
+      }
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      assert.equal(session.document.supportsLoopPlayback, true);
+      await assert.rejects(session.setLoopPlayback(true, 'previous-session'), /session changed/i);
+      assert.equal(await session.setLoopPlayback(true), true);
+      assert.equal(await session.setLoopPlayback(false), false);
+      await assert.rejects(session.setLoopPlayback(true), /loop playback/i);
+    } finally { await session.close(); }
+  });
+});
+
+test('an older sidecar keeps playback available without a loop setting', async () => {
+  await fake(`
+    if (op === 'inspect') send(doc);
+    if (op === 'setloopplayback') send({bytes:0, loopPlayback:enabled});
+    if (op === 'play' || op === 'pause') send({});
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      assert.equal(session.document.supportsLoopPlayback, undefined);
+      await assert.rejects(session.setLoopPlayback(true), /loop playback is unavailable/i);
+      await session.play(0, 1);
+      await session.pause(2);
+    } finally { await session.close(); }
+  });
+});
+
+test('an older editable sidecar can open without accepting addressed hover commands', async t => {
+  await fake(`
+    if (op === 'inspect') send({...doc, editable: true});
+    if (op === 'editor') throw new Error('Unexpected editor request');
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await openEditor(t, path);
+    try {
+      assert.equal(session.document.supportsAddressedHover, undefined);
+      await assert.rejects(session.editor({op: 'setHover', revision: 0, frame: 0,
+        layer: {occurrence: 'V1:card@0', layers: [0]}}), /addressed hover is unavailable/i);
+    } finally { await session.close(); }
+  });
+});
+
+test('only an empty stopped reply from the requested generation reports natural completion', async () => {
+  await fake(`
+    if (op === 'inspect') send(doc);
+    if (op === 'next') {
+      const reply = { generation, playing: false, bytes: 0, ended: true };
+      if (generation === 2) delete reply.ended;
+      if (generation === 3) reply.generation++;
+      if (generation === 4) reply.playing = true;
+      if (generation === 5) reply.ended = false;
+      if (generation === 6) Object.assign(reply, { frame: 0, width: 1, height: 1, bytes: 4 });
+      send(reply);
+      if (reply.bytes) writeSync(3, Buffer.alloc(4));
+    }
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await NativeSession.open(process.execPath, path);
+    try {
+      assert.deepEqual(await session.next(1), { picture: null, playing: false, ended: true });
+      assert.deepEqual(await session.next(2), { picture: null, playing: false });
+      for (const generation of [3, 4, 5, 6])
+        await assert.rejects(session.next(generation), /invalid host playback completion/i);
     } finally { await session.close(); }
   });
 });
