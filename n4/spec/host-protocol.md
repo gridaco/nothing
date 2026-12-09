@@ -228,6 +228,12 @@ presenter owns peak hold and decay.
 
 ### Editor interactions and export
 
+Editable inspections and accepted document transitions report
+`supportsAddressedHover: true` when `editor` supports `setHover` by layer
+address. Clients send `setHover` only when the capability is true. Pointer
+hover and `clearHover` follow the editor session contract.
+[Editor hover commands](editor-session.md#control-api)
+
 An `editor` interaction can return `result.feedback` with the resulting state and `change: null`. A rejection has `kind: "rejection"`, a stable `code`, and a display-ready `message`. Read feedback from the originating reply. The host owns presentation and dismissal. Command failures continue to use `editorError`. [Editor contract](editor-session.md)
 
 `export` starts from the accepted document and validates the requested revision when supplied. `exportstatus` and `cancelexport` address the session's export job independently of the document revision, including when a marker commit advances it. Native export regression (`b95c2ded:n4/web/editor-kit/test/native-watch.mjs`)

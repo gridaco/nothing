@@ -171,6 +171,7 @@ async function checkEditableReport(project) {
   writeFileSync(wrapper, `#!/bin/sh\nshift\nexec ${executable} --editor --manual-save "$@"\n`, {mode: 0o700});
   const session = await NativeSession.open(wrapper, project, undefined, {editor: true});
   try {
+    assert.equal(session.document.supportsAddressedHover, true);
     const report = session.document.snapshot.fontReport;
     assert.equal(report.missingFamilies[0]?.family, 'N4 Host Contract Missing Caption');
     const inspect = await session.editor({op: 'inspect'});
@@ -185,6 +186,7 @@ async function checkEditableReport(project) {
       }),
     ]);
     assert.ok(marker.metadata, JSON.stringify(marker.error));
+    assert.equal(marker.metadata.supportsAddressedHover, true);
     assert.deepEqual(marker.metadata.snapshot.fontReport, report);
     assert.deepEqual(session.document.snapshot.fontReport, report);
     assert.equal(preview.generation, 2);
@@ -199,6 +201,7 @@ async function checkEditableReport(project) {
       targets: [{kind: 'layer', occurrence, layers: [1]}],
     });
     assert.ok(removal.transition, JSON.stringify(removal.error));
+    assert.equal(removal.transition.supportsAddressedHover, true);
     assert.equal(removal.result.state.dirty, true);
     assert.deepEqual(removal.transition.snapshot.fontReport, {missingFamilies: []});
     assert.deepEqual(session.document.snapshot.fontReport, {missingFamilies: []});
@@ -667,6 +670,7 @@ async function checkLoopPlayback() {
   writeFileSync(index, header + '[0,1) V1 picture.nothing\n');
   await withAudioHost(project, 'dummy', async (exchange, _revision, inspection) => {
     assert.equal(inspection.supportsLoopPlayback, true);
+    assert.equal(inspection.supportsAddressedHover, undefined);
     assert.equal(inspection.snapshot.duration, 1);
     const {play, setLoopPlayback, picture, presented, stopped} = playbackCommands(exchange);
     await play(0, 1);

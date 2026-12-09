@@ -441,6 +441,21 @@ test('an older sidecar keeps playback available without a loop setting', async (
   });
 });
 
+test('an older editable sidecar can open without accepting addressed hover commands', async t => {
+  await fake(`
+    if (op === 'inspect') send({...doc, editable: true});
+    if (op === 'editor') throw new Error('Unexpected editor request');
+    if (op === 'close') { send({}); break; }
+  `, async path => {
+    const session = await openEditor(t, path);
+    try {
+      assert.equal(session.document.supportsAddressedHover, undefined);
+      await assert.rejects(session.editor({op: 'setHover', revision: 0, frame: 0,
+        layer: {occurrence: 'V1:card@0', layers: [0]}}), /addressed hover is unavailable/i);
+    } finally { await session.close(); }
+  });
+});
+
 test('only an empty stopped reply from the requested generation reports natural completion', async () => {
   await fake(`
     if (op === 'inspect') send(doc);

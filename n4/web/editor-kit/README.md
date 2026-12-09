@@ -120,7 +120,8 @@ on the displayed picture while keeping the current selection and playhead.
 Pass the layer's `occurrence` and `layers` address from the current document,
 such as a layer row's target. Pass `null` when the pointer leaves the row or
 the row disappears. The SDK manages the frame, revision and preview pointer
-handoff.
+handoff. Addressed hover is available when the document advertises
+`supportsAddressedHover`.
 
 ## Timeline gestures
 
@@ -203,6 +204,7 @@ preview at whole frames. From 84 CSS pixels per frame it tints the sampled
 frame across the plot. Over the empty tail, the line holds at the end
 boundary and the preview shows the final frame. Leaving the plot restores the
 parked picture. Unused source frames use the editor's picture-only media preview.
+When the bridge has no source sampler, the preview keeps the parked picture.
 For standalone timeline consumers, a seek to unused source time supplies a
 `source` sample alongside the parked project frame. Skim callbacks supply the
 `source` sample as a second argument and `null` for the project frame.

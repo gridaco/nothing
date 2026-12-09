@@ -28,6 +28,8 @@ export interface ViewerDocument {
   supportsLoopPlayback?: true;
   /** The transport accepts an explicit playback range. */
   supportsPlaybackRange?: true;
+  /** The native editor accepts a hover target by layer address. */
+  supportsAddressedHover?: true;
   snapshot: Inspection;
   /**
    * The loudness of each sound placement, by its address: peaks from 0 to 255,

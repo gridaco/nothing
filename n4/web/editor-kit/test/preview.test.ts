@@ -12,7 +12,7 @@ function document(revision: number, audio = false): ViewerDocument {
     name: 'test', fps: [30, 1], duration: 100, placements: [], definitions: {}, fontReport: { missingFamilies: [] },
   } };
 }
-function rig(sized = false, audio = false, source = false) {
+function rig(sized = false, audio = false, source = false, editable = source) {
   const seeks: { frame: number; previewOnly?: boolean; target?: PictureTargetRequest; deliver: (p: Picture) => void; fail: (error: Error) => void }[] = [];
   const targets: { target: PictureTargetRequest; deliver: (p: Picture | null) => void }[] = [];
   const starts: number[] = [];
@@ -43,7 +43,7 @@ function rig(sized = false, audio = false, source = false) {
     next() { return new Promise(done => { sendSample = done; }); },
     async presented(frame) { ack.push(frame); },
   };
-  const player = new PreviewController(bridge, { ...document(1, audio), ...(source && { editable: true }) },
+  const player = new PreviewController(bridge, { ...document(1, audio), ...(editable && { editable: true }) },
     { picture(frame) { published.push(frame); },
       playback(active, _startFrame, ended) {
         playbackChanges.push(active);
@@ -86,6 +86,23 @@ test('unused source preview coalesces frames and restores the independently park
   assert.deepEqual(r.shownSource, [undefined, 2]);
   assert.equal(displayed()?.frame, 25);
   assert.deepEqual(r.drawn, [25, 25]);
+});
+
+test('unused source time keeps the parked picture when source sampling is unavailable', async () => {
+  for (const r of [rig(false, false, false, true), rig(false, false, true, false)]) {
+    const parked = picture(25, 1);
+    r.player.seek(25, 'exact');
+    r.seeks[0].deliver(parked);
+    await setImmediate();
+    r.player.skim(35);
+    r.seeks[1].deliver(picture(35, 1));
+    await setImmediate();
+
+    r.player.showSource({ source: 'scene.nothing', frame: 15 });
+    assert.equal(r.player.displayedPicture, parked);
+    assert.deepEqual(r.shownSource, []);
+    assert.deepEqual(r.sourceRequests, []);
+  }
 });
 
 test('the current parked seek reports its failure separately from skimming', async () => {

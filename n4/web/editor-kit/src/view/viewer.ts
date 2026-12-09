@@ -1524,7 +1524,7 @@ function mountDocument(
         : { ...base, phase: 'leave' });
     };
     setAddressedHover = layer => {
-      if (!hud || !editor || disposed) return;
+      if (!hud || !editor || disposed || !doc.supportsAddressedHover) return;
       resetHover();
       addressedHover = layer ? {
         sessionId: editor.sessionId, revision: doc.revision, scope: editor.scope,

@@ -49,7 +49,7 @@ export class PreviewController {
   private pendingSource = false;
   private renderingSource = false;
   private readonly paintSource?: (picture?: MediaPicture) => void;
-  private readonly canPreviewSource: boolean;
+  private canPreviewSource: boolean;
   private playing = false;
   private playbackRange?: readonly [number, number];
   private playbackDone?: PromiseWithResolvers<void>;
@@ -62,8 +62,8 @@ export class PreviewController {
     this.bridge = bridge; this.events = events; this.present = present; this.wait = wait;
     this.revision = this.pictureRevision = doc.revision; this.duration = doc.snapshot.duration;
     this.supportsAudioSkim = doc.supportsAudioSkim === true;
-    this.canPreviewSource = doc.editable === true && !!bridge.mediaPicture;
     this.paintSource = paintSource;
+    this.canPreviewSource = doc.editable === true && !!bridge.mediaPicture && !!this.paintSource;
   }
 
   private advance() {
@@ -144,6 +144,10 @@ export class PreviewController {
   /** Preview an unused source frame while retaining the parked film picture. */
   showSource(sample?: SourceSample) {
     if (this.disposed || (sample?.source === this.source?.source && sample?.frame === this.source?.frame)) return;
+    if (sample && !this.canPreviewSource) {
+      this.clearSkim();
+      return;
+    }
     const entering = !this.source && sample;
     this.source = sample;
     if (!sample) {
@@ -445,6 +449,7 @@ export class PreviewController {
     this.source = undefined;
     this.stop(); this.revision = this.pictureRevision = doc.revision; this.duration = doc.snapshot.duration;
     this.supportsAudioSkim = doc.supportsAudioSkim === true;
+    this.canPreviewSource = doc.editable === true && !!this.bridge.mediaPicture && !!this.paintSource;
     this.parkedFrame = parked?.frame;
     this.parkedPicture = parked && this.matchesTarget(parked) ? parked : undefined;
     this.acceptedPicture = undefined;

@@ -465,6 +465,7 @@ impl Service {
         }
         if matches!(self.session, Session::Editable(_)) {
             fields["editable"] = json!(true);
+            fields["supportsAddressedHover"] = json!(true);
         }
     }
 

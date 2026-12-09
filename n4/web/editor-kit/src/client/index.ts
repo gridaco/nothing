@@ -107,6 +107,7 @@ function document(fields: Json): ViewerDocument {
     ...(fields.supportsAudioLevels === true && { supportsAudioLevels: true as const }),
     ...(fields.supportsLoopPlayback === true && { supportsLoopPlayback: true as const }),
     ...(fields.supportsPlaybackRange === true && { supportsPlaybackRange: true as const }),
+    ...(fields.editable === true && fields.supportsAddressedHover === true && { supportsAddressedHover: true as const }),
     ...(fields.nativePictureOnly === true && { nativePictureOnly: true as const }) };
 }
 
@@ -635,6 +636,8 @@ export class NativeSession implements ViewerBridge {
 
   async editor<C extends EditorCommand>(command: C): Promise<EditorReply<C>> {
     if (!this.document.editable) throw new Error('Editor session is unavailable');
+    if (command.op === 'setHover' && !this.document.supportsAddressedHover)
+      throw new Error('Addressed hover is unavailable');
     const previous = this.document;
     try {
       // Read the current state while a commit reply might still be in transit.
