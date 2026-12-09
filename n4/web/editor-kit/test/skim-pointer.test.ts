@@ -38,9 +38,9 @@ function fixture(withHold = true, modifier: 'Meta' | 'Control' = 'Meta') {
 }
 
 function pointer(target: EventTarget, type: string, clientX: number, relatedTarget: EventTarget | null = null,
-  { metaKey = false, ctrlKey = false } = {}) {
+  { metaKey = false, ctrlKey = false, buttons = 0 } = {}) {
   target.dispatchEvent(Object.assign(new Event(type), {
-    clientX, clientY: 30, pointerType: 'mouse', buttons: 0, relatedTarget, metaKey, ctrlKey,
+    clientX, clientY: 30, pointerType: 'mouse', buttons, relatedTarget, metaKey, ctrlKey,
   }));
 }
 
@@ -178,4 +178,14 @@ test('modifier input applies during a host hold and resets on blur or document h
   f.abort.abort();
   key(f.scope, 'keydown', 'Meta');
   assert.deepEqual(f.modifierChanges, [true, false, true, false]);
+});
+
+test('pointer samples carry the held modifier during a drag without starting a hover skim', () => {
+  const f = fixture(false, 'Control');
+  pointer(f.plot, 'pointerdown', 40, null, { buttons: 1, ctrlKey: true });
+  pointer(f.plot, 'pointermove', 50, null, { buttons: 1, ctrlKey: true });
+  pointer(f.plot, 'pointermove', 60, null, { buttons: 1 });
+  pointer(f.plot, 'pointerup', 60);
+  assert.deepEqual(f.modifierChanges, [true, false]);
+  assert.deepEqual(f.changes, []);
 });

@@ -1,8 +1,8 @@
 // Browser entry for a parent mounting N4 editor surfaces in its own layout.
-import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, MediaDrop, MediaItem, MediaPicture, Picture, PointTool, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, ResizeMode, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
+import type { EditorCommand, EditorFeedback, EditorResult, EditorState, EditorTarget, LayerRef, MediaDrop, MediaItem, MediaPicture, Picture, PointTool, PropertyList, PropertyValue, ReopenedDocument, RevisionChange, ResizeMode, TextEditAction, TextEditState, TransformPicture, TransformPictureTiming, TransformPropertyValues, TransformState, ViewerBridge, ViewerDocument, ViewportInput, ViewportInputEvent, ViewportPosition } from '../client/types.ts';
 import { sameEditorTarget } from '../client/types.ts';
 import { continuesSession, LiveReload } from '../client/live-reload.ts';
-import { TimelineController, type EditingModel, type Hit, type Placement, type TimelineHeights } from '../timeline/index.ts';
+import { TimelineController, type EditingModel, type Hit, type KeyedLayer, type Placement, type SeekIntent, type TimelineHeights } from '../timeline/index.ts';
 export { connectViewer, unwrapRenderFailure, type ViewerWire, type RenderFailureReply } from '../client/render-result.ts';
 import { mountPreview, imageData } from './preview.ts';
 import { mountTimeline as mountTimelineView, type OwnSlide } from './timeline.ts';
@@ -296,6 +296,11 @@ export class Editor {
     this.attached?.viewer.setTimelineSkim(client);
   }
 
+  /** Highlight a layer in the mounted HUD. Pass null to release the highlight. */
+  setHover(layer: LayerRef | null): void {
+    this.attached?.preview.setHover(layer);
+  }
+
   /** Present an editable marker in the active scope. Returns false if unavailable. */
   openMarkerDetails(marker: MarkerIdentity): boolean {
     if (this.closing) return false;
@@ -388,7 +393,7 @@ export class Editor {
 type ViewerEditorCommand = Extract<EditorCommand, {
   op: 'select' | 'enterScope' | 'renameTimeline' | 'setTrackEnabled' | 'undo' | 'redo' | 'save' | 'reload' |
     'beginPlacementMove' | 'updatePlacementMove' | 'finishPlacementMove' | 'cancelPlacementMove' |
-    'viewportInput' | 'nudgeSelection' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
+    'viewportInput' | 'setHover' | 'clearHover' | 'nudgeSelection' | 'setProperty' | 'endRun' | 'setKeyed' | 'moveKey' |
     'removeKey' | 'setEasing' | 'placeMedia' | 'remove' | 'addMarker' | 'setMarker' |
     'beginTextEdit' | 'textEditInput' | 'textEditPoint' | 'finishTextEdit' | 'setResizeMode' |
     'setPointTool' | 'centerPivot' | 'setGeometryAnchor'
@@ -429,6 +434,7 @@ function mountDocument(
   let bindTimelineDrop: ((attachment: TimelineAttachment) => void) | undefined;
   let editing = false;
   let deferredSeek: number | undefined;
+  let parkedInSource = false;
   let displayedFrame: number | undefined;
   let displayedRevision: number | undefined;
   let showingMedia = false;
@@ -450,6 +456,8 @@ function mountDocument(
   let plainCopySelected = false;
   /** Lists asked for and not yet answered. A film that plays asks for one at a time. */
   let listsWaiting = 0;
+  let sceneKeyRequest: (Revision & { scope: string }) | undefined;
+  let sceneKeyReads = Promise.resolve();
   /** Values being dragged. One busy span covers each run. */
   let scrubs = 0;
   const placementEdits = createPlacementEdits(runEditor, () => !!editor?.placementMove, active => {
@@ -465,6 +473,7 @@ function mountDocument(
   const lead: { grab?: TransformState; base?: Matrix; estimate?: Matrix } = {};
   let acceptViewportState: ((state: EditorState, installed: boolean) => void) | undefined;
   let refreshPointer: (() => void) | undefined;
+  let setAddressedHover: ((layer: LayerRef | null) => void) | undefined;
   let disposePointer: (() => Promise<void> | undefined) | undefined;
   const hud = editor && options.hud && bridge.hud ? mountEditorHud(options.hud, bridge, options.onError) : undefined;
   const abort = new AbortController();
@@ -598,10 +607,12 @@ function mountDocument(
   });
   const timeline = new TimelineController(
     doc.snapshot,
-    intent => requestSeek(intent.frame, intent.phase, intent.phase === 'exact'),
-    frame => {
+    requestSeek,
+    (frame, source) => {
+      const sample = source ?? (frame === null ? timeline.sourceSample(timeline.previewFrame) : undefined);
+      preview.showSource(sample);
       if (frame === null) preview.clearSkim();
-      else preview.skim(frame);
+      else if (!sample) preview.skim(frame);
     },
     editor && {
       select(target) {
@@ -676,6 +687,11 @@ function mountDocument(
   }
   const preview = mountPreview(options.preview, bridge, doc, {
     rendered: reportPicture,
+    sourcePreview() {
+      displayedFrame = undefined;
+      refreshHud();
+      publishPointControls();
+    },
     picture(frame, running, revision) {
       displayedFrame = frame;
       displayedRevision = revision;
@@ -689,9 +705,14 @@ function mountDocument(
     playback(active, startFrame, ended) {
       playing = active;
       if (active) publishPropertyPreview(undefined);
+      else refreshPointer?.();
       attachment?.view.setPlaying(active);
       if (startFrame !== undefined) timeline.setPlaybackFrame(startFrame);
       else if (ended) timeline.finishPlayback();
+      if (active && parkedInSource) {
+        parkedInSource = false;
+        propertiesChanged();
+      }
       publishState();
       timeline.setSkimmingEnabled(!active && !reload.busy && !editing && !editor?.textEdit);
       refreshHud();
@@ -838,6 +859,11 @@ function mountDocument(
     installed?: boolean; keepPlayhead?: boolean; finalValues?: TransformPropertyValues[];
   } = {}) {
     if (publishedEditor?.sessionId === state.sessionId && publishedEditor.hudVersion >= state.hudVersion) return;
+    const scopeChanged = state.scope !== timeline.shownScope;
+    if (scopeChanged) {
+      if (playing) preview.pause();
+      preview.showSource();
+    }
     editor = state;
     if (resizeMode && resizeInterval) {
       resizeMode.value = state.resizeMode ?? 'scale';
@@ -852,6 +878,11 @@ function mountDocument(
     acceptTextView(state, installed);
     if (!lead.grab) showCursor(state.textEdit ? 'text' : handleCursor(state.handle));
     timeline.setEditorState(state, { keepPlayhead: keepPlayhead || playing });
+    if (scopeChanged) {
+      const [start, end] = timeline.layout().scope;
+      if (timeline.cursor < start || timeline.cursor >= end) seek(Math.max(start, Math.min(end - 1, timeline.cursor)));
+    }
+    loadSceneKeys();
     publishState();
     options.onEditorState?.(state);
     refreshHud();
@@ -1069,6 +1100,7 @@ function mountDocument(
    */
   function listProperties(): Promise<PropertyList | undefined> {
     const frame = timeline.cursor;
+    if (timeline.sourceSample(timeline.previewFrame)) return Promise.resolve({ frame, easings: [], layers: [] });
     const of = propertiesOf + ' ' + frame;
     if (listing?.of === of) return listing.list;
     const release = propertyPreview?.held === false && propertyPreview.of === propertiesOf && propertyPreview.frame === frame
@@ -1110,19 +1142,49 @@ function mountDocument(
     return list;
   }
 
-  /** Give the timeline the keys of the selected layers, which it draws under their clips. */
-  async function showKeys() {
-    if (!editor) return;
-    const list = await listProperties().catch(() => undefined);
-    if (!list || disposed) return;
-    timeline.setLayerKeys(list.layers.map(({ layer, properties }) => ({
+  function keyedLayer({ layer, properties }: PropertyList['layers'][number]): KeyedLayer {
+    return {
       layer,
       properties: properties.filter(property => property.keys?.length).map(property => ({
         name: property.name,
         label: labelOf(property.name),
         frames: property.keys!.map(key => key.frame),
       })),
-    })));
+    };
+  }
+
+  /** Give the timeline the keys of the selected layers, which it draws under their clips. */
+  async function showKeys() {
+    if (!editor || timeline.sourceSample(timeline.previewFrame)) return;
+    const list = await listProperties().catch(() => undefined);
+    if (!list || disposed) return;
+    timeline.setLayerKeys(list.layers.map(keyedLayer));
+  }
+
+  function loadSceneKeys() {
+    if (!editor || !bridge.editor) return;
+    const { sessionId, revision } = doc;
+    const scope = timeline.shownScope;
+    if (sceneKeyRequest?.sessionId === sessionId && sceneKeyRequest.revision === revision && sceneKeyRequest.scope === scope) return;
+    const request = sceneKeyRequest = { sessionId, revision, scope };
+    const layers = timeline.sceneLayerTargets();
+    if (!layers.length) return;
+    const current = () => !disposed && sceneKeyRequest === request && doc.sessionId === sessionId &&
+      doc.revision === revision && timeline.shownScope === scope;
+    // Only one layer read can be in flight. New scopes and revisions skip stale reads.
+    sceneKeyReads = sceneKeyReads.then(async () => {
+      const keys: KeyedLayer[] = [];
+      const frame = timeline.cursor;
+      for (const layer of layers) {
+        if (!current()) return;
+        const reply = await bridge.editor!({ op: 'properties', revision, frame, layer });
+        if (!current()) return;
+        if ('result' in reply) keys.push(...reply.result.layers.map(keyedLayer));
+        else if (reply.error.code === 'staleRevision') return;
+        else if (reply.error.code !== 'invalidTarget' && reply.error.code !== 'notEditable') throw new Error(reply.error.message);
+      }
+      timeline.setSceneLayerKeys(keys);
+    }).catch(error => { if (current()) options.onError(error); });
   }
 
   function updateBusy() {
@@ -1136,32 +1198,40 @@ function mountDocument(
     timeline.setSkimmingEnabled(!busy && !playing && !editor?.textEdit);
     if (!busy && textView) receiveTextPicture(textView);
     if (!busy && !editor?.textEdit && deferredSeek !== undefined) {
-      const frame = Math.min(deferredSeek, doc.snapshot.duration - 1);
+      const frame = deferredSeek;
       deferredSeek = undefined;
-      timeline.setPlaybackFrame(frame);
-      preview.seek(frame, 'exact');
+      timeline.seekTo(frame);
     }
     options.onRefreshing?.(busy);
   }
 
-  function requestSeek(frame: number, phase: 'scrub' | 'exact', keepPlaying = false) {
+  function requestSeek({ frame, phase, source }: SeekIntent) {
     if (disposed) return;
+    const position = source ? timeline.previewFrame : frame;
     if (editor?.textEdit) {
-      deferredSeek = frame;
+      deferredSeek = position;
       if (!finishingText) void finishText(true).catch(options.onError);
       return;
     }
-    if (propertyPreview && propertyPreview.frame !== frame) publishPropertyPreview(undefined);
-    if (reload.busy || editing || lead.grab) deferredSeek = frame;
-    else if (keepPlaying && playing) preview.jump(frame);
+    if (propertyPreview && propertyPreview.frame !== position) publishPropertyPreview(undefined);
+    if (reload.busy || editing || lead.grab) {
+      deferredSeek = position;
+      return;
+    }
+    preview.showSource(source);
+    if (parkedInSource !== !!source) {
+      parkedInSource = !!source;
+      propertiesChanged();
+    }
+    if (source) return;
+    if (phase === 'exact' && playing) preview.jump(frame);
     else preview.seek(frame, phase);
   }
 
   function seek(frame: number) {
     if (disposed) return;
     if (!Number.isSafeInteger(frame)) throw new RangeError('Expected an integer project frame');
-    timeline.setPlaybackFrame(Math.max(0, Math.min(doc.snapshot.duration - 1, frame)));
-    requestSeek(timeline.cursor, 'exact');
+    timeline.seekTo(frame);
   }
 
   /** `own` is an edit this viewer asked for. Only a change from outside is pointed out. */
@@ -1187,9 +1257,11 @@ function mountDocument(
       hud?.clear();
     }
     doc = accepted;
+    sceneKeyRequest = undefined;
     pictureRevision = doc.revision;
     viewport.setPicture(doc.size);
     if (state) acceptState(state, { installed: true, finalValues });
+    loadSceneKeys();
     layout();
     attachment?.view.setMedia(media(doc), transition?.timeline, carried, own);
     if (!state && deferredSeek === undefined && timeline.cursor !== parked.frame) deferredSeek = timeline.cursor;
@@ -1226,6 +1298,7 @@ function mountDocument(
           return;
         }
         if ('error' in reply) {
+          if ((request.op === 'setHover' || request.op === 'clearHover') && reply.error.code === 'staleRevision') return;
           if (request.op === 'nudgeSelection' && reply.error.code === 'notTransformable') return;
           if (request.op === 'beginTextEdit' && reply.error.code === 'notEditable') return;
           if (reply.error.code === 'diskConflict' || reply.error.code === 'stepLost') {
@@ -1261,7 +1334,7 @@ function mountDocument(
         } else {
           const keepPlayhead = request.op === 'renameTimeline' || request.op === 'addMarker' || request.op === 'setMarker' ||
             request.op === 'undo' || request.op === 'redo' || request.op === 'setResizeMode' ||
-            request.op === 'setPointTool';
+            request.op === 'setPointTool' || request.op === 'setHover' || request.op === 'clearHover';
           acceptState(state, { keepPlayhead });
         }
         if ('feedback' in reply.result && reply.result.feedback) options.onEditorFeedback?.(reply.result.feedback);
@@ -1393,41 +1466,72 @@ function mountDocument(
     }
     const deepest = (event: Cursor) => event.metaKey || event.ctrlKey;
 
-    // Idle hover waits behind at most one answer, and describes the exact picture seen by the pointer.
-    let hover: ViewportInput | undefined;
+    type IdleHover = ViewportInput | Extract<EditorCommand, {op: 'setHover' | 'clearHover'}>;
+    let addressedHover: (Revision & {scope: string; layer: LayerRef}) | undefined;
+    // Both sources share a command queue and keep only the newest idle hover sample.
+    let hover: {command: IdleHover; sessionId: string; scope: string} | undefined;
+    let hoverVersion = 0;
     let hoverScheduled = 0;
     let hovering = false;
     function scheduleHover() {
       if (!hover || hoverScheduled || hovering || signal.aborted) return;
       hoverScheduled = requestAnimationFrame(() => {
         hoverScheduled = 0;
-        const request = hover;
+        const sample = hover;
         hover = undefined;
-        if (!request) return;
+        if (!sample) return;
+        const { command, sessionId, scope } = sample;
+        const version = hoverVersion;
         hovering = true;
-        void runEditor(revision => !gesture && !editor?.textEdit && !playing && !reload.busy &&
-          revision === request.revision && displayedFrame === request.frame ? request : undefined)
+        void runEditor(revision => version === hoverVersion && !gesture && !editor?.textEdit && !playing && !reload.busy &&
+          editor?.sessionId === sessionId && editor.scope === scope && revision === command.revision &&
+          (!('frame' in command) || displayedFrame === command.frame && displayedRevision === revision) ? command : undefined)
           .catch(options.onError).finally(() => {
             hovering = false;
             scheduleHover();
           });
       });
     }
+    function queueHover(command: IdleHover) {
+      if (!editor) return;
+      hoverVersion++;
+      hover = {command, sessionId: editor.sessionId, scope: editor.scope};
+      scheduleHover();
+    }
     function resetHover() {
+      hoverVersion++;
       hover = undefined;
       cancelAnimationFrame(hoverScheduled);
       hoverScheduled = 0;
     }
     refreshPointer = () => {
-      if (gesture || editor?.textEdit || playing || reload.busy || editing || displayedFrame === undefined) return;
+      if (!editor || gesture || editor.textEdit || playing || reload.busy || editing ||
+          displayedFrame === undefined || displayedRevision !== doc.revision) return;
+      if (addressedHover) {
+        if (addressedHover.sessionId === editor.sessionId && addressedHover.scope === editor.scope &&
+            addressedHover.revision === doc.revision) {
+          queueHover({op: 'setHover', revision: doc.revision, frame: displayedFrame, layer: addressedHover.layer});
+          return;
+        }
+        addressedHover = undefined;
+      }
       const base = { op: 'viewportInput', revision: doc.revision, frame: displayedFrame } as const;
       const box = pane.getBoundingClientRect();
-      hover = cursor && cursor.clientX >= box.left && cursor.clientX < box.right &&
+      queueHover(cursor && cursor.clientX >= box.left && cursor.clientX < box.right &&
         cursor.clientY >= box.top && cursor.clientY < box.bottom
         ? { ...base, phase: 'hover', point: position(cursor, box).point, pixel: 1 / viewport.scale,
           deep: deepest(cursor), alt: cursor.altKey }
-        : { ...base, phase: 'leave' };
-      scheduleHover();
+        : { ...base, phase: 'leave' });
+    };
+    setAddressedHover = layer => {
+      if (!hud || !editor || disposed) return;
+      resetHover();
+      addressedHover = layer ? {
+        sessionId: editor.sessionId, revision: doc.revision, scope: editor.scope,
+        layer: {occurrence: layer.occurrence, layers: [...layer.layers]},
+      } : undefined;
+      if (layer || cursor) refreshPointer?.();
+      else queueHover({op: 'clearHover', revision: doc.revision});
     };
     signal.addEventListener('abort', resetHover, { once: true });
 
@@ -1727,6 +1831,7 @@ function mountDocument(
       event.preventDefault();
       pane.dataset.n4PointerFocus = '';
       pane.focus({ preventScroll: true });
+      addressedHover = undefined;
       resetHover();
       if (event.pointerType !== 'touch') cursor = event;
       const pointer = ++viewportPointerSequence;
@@ -1814,6 +1919,7 @@ function mountDocument(
       cursor = undefined;
       clearTextPointer?.();
       if (gesture) cancel();
+      else if (addressedHover) setAddressedHover?.(null);
       else refreshPointer?.();
     }, { signal });
     // Pointer focus survives nudges. Tab switches back to keyboard navigation.
@@ -1888,16 +1994,18 @@ function mountDocument(
     }, { capture: true, signal });
     disposePointer = () => {
       const held = gesture;
-      if (!held || !bridge.editor) return;
-      close(held, false);
+      const session = editor?.sessionId;
+      if (!bridge.editor || (!held && !hover && !hovering && !editor?.hover)) return;
+      if (held) close(held, false);
       // A request already handed off can settle after this presenter is disposed.
       return editorQueue.then(async () => {
         const current = await bridge.editor!({ op: 'getState' });
-        if ('result' in current && current.result.sessionId === held.session &&
-            current.result.viewportGesture?.pointer === held.pointer) {
+        if ('error' in current || current.result.sessionId !== session) return;
+        if (held && current.result.viewportGesture?.pointer === held.pointer)
           await bridge.editor!({ op: 'viewportInput', phase: 'cancel', pointer: held.pointer,
             revision: current.result.revision, frame: held.frame });
-        }
+        else if (current.result.hover)
+          await bridge.editor!({ op: 'clearHover', revision: current.result.revision });
       }).catch(() => {});
     };
     // Delete and Backspace remove what is selected, wherever the focus is, except where they edit text.
@@ -1920,7 +2028,7 @@ function mountDocument(
   }
   /** A clip or a layer is selected. A track is switched off and never removed. */
   function removable() {
-    return editor?.selections.some(target => target.kind !== 'track') === true;
+    return !timeline.hasMarqueeKeySelection && editor?.selections.some(target => target.kind !== 'track') === true;
   }
   /**
    * Remove the selected clips and layers as one edit. The editing model says
@@ -2159,10 +2267,12 @@ function mountDocument(
         return runPointCommand(revision => ({ op: 'setGeometryAnchor', revision, anchor }), true);
       },
       set(layer, property, value) {
-        return runEditor(revision => ({op: 'setProperty', revision, layer, property, value, frame: timeline.cursor}), true);
+        return runEditor(revision => timeline.sourceSample(timeline.previewFrame) ? undefined :
+          ({op: 'setProperty', revision, layer, property, value, frame: timeline.cursor}), true);
       },
       setKeyed(layer, property, keyed) {
-        return runEditor(revision => ({op: 'setKeyed', revision, layer, property, keyed, frame: timeline.cursor}), true);
+        return runEditor(revision => timeline.sourceSample(timeline.previewFrame) ? undefined :
+          ({op: 'setKeyed', revision, layer, property, keyed, frame: timeline.cursor}), true);
       },
       removeKey(layer, property, frame) {
         return runEditor(revision => ({op: 'removeKey', revision, layer, property, frame}), true);
@@ -2171,6 +2281,7 @@ function mountDocument(
         return runEditor(revision => ({op: 'setEasing', revision, layer, property, frame, easing}), true);
       },
       run(layer, property): PropertyRun {
+        if (timeline.sourceSample(timeline.previewFrame)) return { to() {}, async end() {} };
         // One value on its way and the newest waiting behind it, as a drag on the timeline is sent.
         let waiting: PropertyValue | undefined;
         let last: PropertyValue | undefined;
@@ -2321,6 +2432,8 @@ function mountDocument(
   seek(options.frame ?? 0);
   const previewView = {
     reopen: () => reload.refresh(),
+    /** Highlight the addressed layer in the preview HUD, or release it with null. */
+    setHover: (layer: LayerRef | null) => setAddressedHover?.(layer),
     /** Present an editable marker in the active scope. Returns false if unavailable. */
     openMarkerDetails,
     /** Enable or disable audio during paused timeline hover. */
@@ -2352,8 +2465,16 @@ function mountDocument(
     seek,
     async play() {
       if (editor?.textEdit) await finishText(true).catch(options.onError);
-      if (!reload.busy && !editing && !lead.grab && !editor?.textEdit)
-        await preview.play(timeline.cursor, timeline.skimFrame ?? undefined);
+      if (reload.busy || editing || lead.grab || editor?.textEdit) return;
+      const { scope } = timeline.layout();
+      const range = scope[0] === 0 && scope[1] === doc.snapshot.duration ? undefined : scope;
+      if (range && !doc.supportsPlaybackRange) {
+        options.onError(new Error('Bounded playback is unavailable'));
+        return;
+      }
+      const start = timeline.previewFrame;
+      preview.showSource();
+      await preview.play(start, timeline.skimFrame ?? undefined, range);
     },
     pause() {
       preview.pause();

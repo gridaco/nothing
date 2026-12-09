@@ -1,4 +1,5 @@
 import { formatElapsedTime, type TimelineController, type TimelineRow } from '@n4/host-kit/timeline';
+import type { LayerRef } from '@n4/host-kit/types';
 import { createElement, Eye, EyeOff, Volume2, VolumeX } from 'lucide';
 
 function button(className: string) {
@@ -13,7 +14,7 @@ function displayName(row: TimelineRow) {
   return track ? (track[1] === 'V' ? 'Video ' : 'Audio ') + track[2] : row.label;
 }
 
-function createTrackRow(timeline: TimelineController, initial: TimelineRow) {
+function createTrackRow(timeline: TimelineController, initial: TimelineRow, hover: (layer: LayerRef | null) => void) {
   const container = document.createElement('div');
   container.className = 'viewer-track-row';
   const label = button('viewer-track-label');
@@ -23,6 +24,11 @@ function createTrackRow(timeline: TimelineController, initial: TimelineRow) {
   toggle.dataset.role = 'timeline-track-toggle';
   container.append(disclosure, label, toggle);
   let row = initial;
+  container.onpointerenter = event => {
+    if (event.pointerType !== 'touch' && !event.buttons && row.kind === 'layer' && row.target?.kind === 'layer')
+      hover(row.target);
+  };
+  container.onpointerleave = () => hover(null);
   label.onclick = () => {
     if (row.target) timeline.selectTarget(row.target);
     else timeline.selectRow(row.id);
@@ -77,12 +83,23 @@ function createTrackRow(timeline: TimelineController, initial: TimelineRow) {
   };
 }
 
-export function mountTimelineTracks(panel: HTMLElement, timeline: TimelineController) {
+export function mountTimelineTracks(panel: HTMLElement, timeline: TimelineController, setHover: (layer: LayerRef | null) => void) {
   const root = panel.querySelector<HTMLElement>('[data-role=timeline-tracks]')!;
   const abort = new AbortController();
   const { signal } = abort;
   let previous: ReturnType<TimelineController['rowLayout']> | undefined;
   const mounted = new Map<string, ReturnType<typeof createTrackRow>>();
+  let hovered: string | undefined;
+
+  function hoverRow(id: string, layer: LayerRef | null) {
+    if (layer) {
+      hovered = id;
+      setHover(layer);
+    } else if (id === hovered) {
+      hovered = undefined;
+      setHover(null);
+    }
+  }
 
   function update() {
     const layout = timeline.rowLayout();
@@ -100,13 +117,14 @@ export function mountTimelineTracks(panel: HTMLElement, timeline: TimelineContro
       visible.add(id);
       let entry = mounted.get(id);
       if (!entry) {
-        entry = createTrackRow(timeline, row);
+        entry = createTrackRow(timeline, row, layer => hoverRow(id, layer));
         mounted.set(id, entry);
       }
       entry.show(row, top);
     }
     for (const [id, { container }] of mounted) {
       if (visible.has(id)) continue;
+      hoverRow(id, null);
       container.remove();
       mounted.delete(id);
     }
@@ -137,6 +155,7 @@ export function mountTimelineTracks(panel: HTMLElement, timeline: TimelineContro
   update();
   const unsubscribe = timeline.subscribe(update);
   return () => {
+    if (hovered !== undefined) hoverRow(hovered, null);
     abort.abort();
     unsubscribe();
     root.replaceChildren();

@@ -40,20 +40,42 @@ function ScopeTabs({ tabs, active, panel, onChange }: {
 export function mountScopeTabs(
   container: HTMLElement,
   panel: HTMLElement,
+  navigation: HTMLElement,
   timeline: TimelineController,
   getSnapshot: () => Inspection,
 ) {
   const root = createRoot(container);
   const open = new Set(['root']);
+  const lastChild = new Map<string, string>();
+  const back = navigation.querySelector<HTMLButtonElement>('[data-role=timeline-back]')!;
+  const forward = navigation.querySelector<HTMLButtonElement>('[data-role=timeline-forward]')!;
+  const scopeName = navigation.querySelector<HTMLElement>('[data-role=timeline-scope-name]')!;
   let snapshot: Inspection | undefined;
   let active: string | undefined;
   let pending = false;
   let disposed = false;
   const enter = (scope: string) => timeline.enter(scope === 'root' ? '' : scope);
 
+  function showDestination(button: HTMLButtonElement, direction: string, destination: ScopeTab | undefined) {
+    button.disabled = !destination;
+    button.title = destination ? direction + ' to ' + destination.name : direction;
+    button.setAttribute('aria-label', button.title);
+    button.onclick = destination ? () => { enter(destination.scope); } : null;
+  }
+
   function sync() {
     active = timeline.shownScope;
     snapshot = getSnapshot();
+    const { ancestors } = timeline.scopeNavigation;
+    for (let i = 1; i < ancestors.length; i++) lastChild.set(ancestors[i - 1].scope, ancestors[i].scope);
+    const child = lastChild.get(active);
+    const next = child ? timeline.describeTarget({ kind: 'placement', occurrence: child }) : undefined;
+    if (child && !next) lastChild.delete(active);
+    showDestination(back, 'Back', ancestors.at(-2));
+    showDestination(forward, 'Forward', child && next ? { scope: child, name: next.name } : undefined);
+    const title = ancestors.at(-1)?.name ?? snapshot.name;
+    scopeName.textContent = title;
+    scopeName.title = title;
     open.add(active);
     const tabs: ScopeTab[] = [];
     for (const scope of open) {
@@ -74,5 +96,10 @@ export function mountScopeTabs(
       if (!disposed) sync();
     });
   });
-  return () => { disposed = true; unsubscribe(); root.unmount(); };
+  return () => {
+    disposed = true;
+    unsubscribe();
+    back.onclick = forward.onclick = null;
+    root.unmount();
+  };
 }

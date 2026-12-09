@@ -27,7 +27,7 @@ export function createTimelineControls(controller: TimelineController, signal: A
   canvas.setAttribute('aria-orientation', 'horizontal');
   canvas.setAttribute(
     'aria-description',
-    'Drag the ruler to scrub. Double-click a clip to open it. Left and right arrows step a frame.',
+    'Drag the ruler to scrub. Double-click a scene or composition to open it. Left and right arrows step a frame.',
   );
   playhead.setAttribute('aria-hidden', 'true');
   skimFrame.hidden = true;
@@ -86,9 +86,9 @@ export function createTimelineControls(controller: TimelineController, signal: A
   }
 
   function cursor(view: TimelineLayout) {
-    const frame = controller.cursor;
+    const frame = controller.previewFrame;
     const position = controller.playheadPosition;
-    const ended = position !== frame;
+    const ended = controller.completedPlayback;
     const unit = controller.timeUnit;
     const display = formatTimelineTime(position, controller.fps, unit);
     const spoken = unit === 'frames' ? 'Frame ' + display : display;
@@ -97,11 +97,11 @@ export function createTimelineControls(controller: TimelineController, signal: A
     playhead.toggleAttribute('data-snapped', !playhead.hidden && (controller.skimSnappedToPlayhead || controller.scrubSnapped));
     playhead.toggleAttribute('data-at-right-edge', ended && position === last);
     playhead.style.transform = `translateX(${controller.frameToX(position) - view.gutter}px)`;
-    canvas.setAttribute('aria-valuemin', '0');
-    canvas.setAttribute('aria-valuemax', String(controller.duration - 1));
+    canvas.setAttribute('aria-valuemin', String(view.source[0]));
+    canvas.setAttribute('aria-valuemax', String(view.source[1] - 1));
     canvas.setAttribute('aria-valuenow', String(frame));
     canvas.setAttribute('aria-valuetext', ended ? 'End of film, ' + spoken : spoken);
-    const snap = controller.placementSnapFrame;
+    const snap = controller.editSnapFrame;
     editSnap.hidden = snap === undefined || snap < first || snap > last;
     if (!editSnap.hidden && snap !== undefined) {
       const right = Math.max(0, view.width - view.gutter - 1);
@@ -114,7 +114,7 @@ export function createTimelineControls(controller: TimelineController, signal: A
     const [first, last] = view.visible;
     const frame = controller.skimFrame;
     const boundary = controller.skimBoundary;
-    const hover = frame === null ? null : Math.min(boundary ?? position ?? frame, view.scope[1]);
+    const hover = frame === null ? null : Math.max(view.source[0], Math.min(boundary ?? position ?? frame, view.source[1]));
     skimmer.hidden = hover === null || hover < first || hover > last;
     skimmer.toggleAttribute('data-snapped', boundary !== null);
     if (hover !== null) {

@@ -4,7 +4,7 @@ import { imageData } from '@n4/host-kit/preview';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
 import { rulerHeight, trackEditing } from '@n4/host-kit/timeline';
-import { ArrowUp, BookmarkPlus, createIcons, MessageSquare, Share, TriangleAlert } from 'lucide';
+import { ArrowUp, BookmarkPlus, ChevronLeft, ChevronRight, createIcons, MessageSquare, Share, TriangleAlert } from 'lucide';
 import { toast } from 'sonner';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -277,8 +277,9 @@ async function mount() {
     timeline: timelineRoot,
     mountMarkerDetails,
   }).catch(closeOnMountError);
-  const disposeTabs = mountScopeTabs(scopeTabs, previewPane, timeline, () => session.document.snapshot);
-  const disposeTracks = mountTimelineTracks(timelinePanel, timeline);
+  const navigation = timelinePanel.querySelector<HTMLElement>('[data-role=timeline-navigation]')!;
+  const disposeTabs = mountScopeTabs(scopeTabs, previewPane, navigation, timeline, () => session.document.snapshot);
+  const disposeTracks = mountTimelineTracks(timelinePanel, timeline, layer => session.setHover(layer));
   const transport = timelinePanel.querySelector<HTMLElement>('[data-role=transport]')!;
   const timer = transport.querySelector<HTMLElement>('[data-role=timeline-timer]')!;
 
@@ -301,7 +302,7 @@ async function mount() {
     unsubscribeMarker();
     addMarker.onclick = null;
   }, { once: true });
-  createIcons({ icons: { ArrowUp, BookmarkPlus, MessageSquare, Share, TriangleAlert }, attrs: { 'aria-hidden': 'true' } });
+  createIcons({ icons: { ArrowUp, BookmarkPlus, ChevronLeft, ChevronRight, MessageSquare, Share, TriangleAlert }, attrs: { 'aria-hidden': 'true' } });
   mounted = true;
   setRefreshing(refreshing);
   play.onclick = () => {
@@ -429,7 +430,7 @@ async function mount() {
   function transportKey(event: KeyboardEvent) {
     if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey || typesText(event.target) ||
         event.target === assistantButton ||
-        (event.target instanceof Element && event.target.closest('[data-editor-comment-ui], [data-role=canvas-tools], [data-role=timeline-timer], [data-role=timeline-tracks], [data-role=missing-fonts], [role=dialog], [role=tab], #viewer-notifications'))) return;
+        (event.target instanceof Element && event.target.closest('[data-editor-comment-ui], [data-role=canvas-tools], [data-role=timeline-navigation], [data-role=timeline-timer], [data-role=timeline-tracks], [data-role=missing-fonts], [role=dialog], [role=tab], #viewer-notifications'))) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.type === 'keydown' && !event.repeat) play.click();

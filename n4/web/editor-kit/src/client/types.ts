@@ -26,6 +26,8 @@ export interface ViewerDocument {
   supportsAudioLevels?: true;
   /** The transport can repeat the whole film at its natural end. */
   supportsLoopPlayback?: true;
+  /** The transport accepts an explicit playback range. */
+  supportsPlaybackRange?: true;
   snapshot: Inspection;
   /**
    * The loudness of each sound placement, by its address: peaks from 0 to 255,
@@ -407,6 +409,7 @@ export type EditorCommand =
   | { op: 'finishMarquee'; revision: number; point: [number, number] }
   | { op: 'cancelMarquee'; revision: number }
   | { op: 'hoverAt'; revision: number; frame: number; point: [number, number]; pixel?: number }
+  | { op: 'setHover'; revision: number; frame: number; layer: LayerRef }
   | { op: 'clearHover'; revision: number }
   | { op: 'layerGeometry'; revision: number; frame: number; layer: LayerRef }
   | { op: 'select'; revision: number; target: EditorTarget }
@@ -726,7 +729,8 @@ export interface ViewerBridge {
   thumbnail(frame: number, generation: number, placement?: string): Promise<Picture | null>;
   /** Set the loop preference on the named session and return the accepted value. */
   setLoopPlayback?(enabled: boolean, sessionId: string): Promise<boolean>;
-  play(frame: number, generation: number, target?: PictureTargetRequest): Promise<void>;
+  /** A supplied range is half-open and expressed in project frames. */
+  play(frame: number, generation: number, target?: PictureTargetRequest, range?: readonly [number, number]): Promise<void>;
   next(generation: number): Promise<PlaybackSample>;
   presented(frame: number, generation: number): Promise<void>;
   pause(generation: number): Promise<void>;

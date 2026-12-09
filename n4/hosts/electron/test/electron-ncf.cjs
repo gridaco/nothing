@@ -302,7 +302,8 @@ async function verify(win) {
   await waitFor(() => js(`${timeline}.dataset.thumbnailsReady === 'true'`),
     'The timeline did not settle before the trim');
   const plot = await js(`${timeline}.getBoundingClientRect().toJSON()`);
-  const at = frame => Math.round(plot.x + frame * plot.width / 72) - 3;
+  const frameX = frame => 8 + frame * (plot.width - 8) / 72;
+  const at = frame => Math.round(plot.x + frameX(frame)) - 3;
   const laneBounds = await js(`(() => {
     const lane = [...document.querySelectorAll('[data-role=timeline-row]')]
       .find(button => button.textContent === 'Video 2');
@@ -315,7 +316,7 @@ async function verify(win) {
     const canvas = ${timeline}, ctx = canvas.getContext('2d');
     const scaleX = canvas.width / ${plot.width}, scaleY = canvas.height / ${plot.height};
     const trackTop = ${laneBounds.top - plot.top}, trackBottom = ${laneBounds.bottom - plot.top};
-    const x = ${frame} * ${plot.width} / 72;
+    const x = ${frameX(frame)};
     const yellow = (start, end, top, bottom) => {
       const a = Math.floor(Math.min(start, end) * scaleX);
       const b = Math.ceil(Math.max(start, end) * scaleX);
@@ -329,7 +330,7 @@ async function verify(win) {
     const inner = x + ${sign} * 8, arm = x + ${sign} * 13;
     return {
       spine: yellow(x - 6, x + 6, ${y - plot.top} - 4, ${y - plot.top} + 4),
-      upper: yellow(inner, arm, trackTop + 3, trackTop + 8),
+      upper: yellow(inner, arm, trackTop + 10, trackTop + 15),
       lower: yellow(inner, arm, trackBottom - 8, trackBottom - 3),
     };
   })()`);

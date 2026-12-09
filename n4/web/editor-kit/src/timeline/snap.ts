@@ -2,31 +2,31 @@ import type { FrameRange, TimelineLayout } from './index.ts';
 
 /** All timeline gestures measure snap distance in CSS pixels. */
 export const snapDistance = 16;
+const pixelTolerance = 1e-7;
 
-export type TimelineSnap = { frame: number; kind: 'boundary' | 'playhead' };
+export interface SnapTarget {
+  frame: number;
+  kind: 'clip' | 'marker' | 'key' | 'playhead';
+}
 
-export function playheadInView(position: number, frame: number, { visible: [first, last], scope: [, end] }: TimelineLayout) {
-  return position >= first && (position === frame ? position < last : position === end && position <= last);
+export function playheadInView(position: number, frame: number, { visible: [first, last], source: [start, end], scope }: TimelineLayout) {
+  return position >= Math.max(first, start) && (position === frame ? position < Math.min(last, end) : position === scope[1] && position <= last);
 }
 
 export function snapToTimeline(
   x: number, frameToX: (frame: number) => number, [first, last]: FrameRange,
-  boundaries: Iterable<number>, playhead?: number,
-): TimelineSnap | null {
-  let snap: TimelineSnap | null = null;
+  targets: Iterable<SnapTarget>,
+): SnapTarget | null {
+  let snap: SnapTarget | null = null;
   let distance = snapDistance;
-  if (playhead !== undefined && playhead >= first && playhead <= last) {
-    const gap = Math.abs(x - frameToX(playhead));
-    if (gap <= distance) {
-      snap = { frame: playhead, kind: 'playhead' };
-      distance = gap;
-    }
-  }
-  for (const frame of boundaries) {
+  for (const target of targets) {
+    const { frame, kind } = target;
     if (frame < first || frame > last) continue;
     const gap = Math.abs(x - frameToX(frame));
-    if (gap > distance || (gap === distance && snap && (snap.kind === 'playhead' || frame >= snap.frame))) continue;
-    snap = { frame, kind: 'boundary' };
+    const tied = Math.abs(gap - distance) <= pixelTolerance;
+    if (gap > distance + pixelTolerance ||
+        (tied && snap && (snap.kind === 'playhead' || (kind !== 'playhead' && frame >= snap.frame)))) continue;
+    snap = target;
     distance = gap;
   }
   return snap;

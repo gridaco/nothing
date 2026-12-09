@@ -1,4 +1,5 @@
-import type { Picture, PictureTarget, PictureTargetRequest, TransformPicture, ViewerBridge, ViewerDocument } from '../client/types.ts';
+import type { MediaPicture, Picture, PictureTarget, PictureTargetRequest, TransformPicture, ViewerBridge, ViewerDocument } from '../client/types.ts';
+import type { SourceSample } from '../timeline/index.ts';
 
 export function imageData(picture: Pick<Picture, 'rgba' | 'width' | 'height'>) {
   const { rgba, width, height } = picture;
@@ -8,6 +9,7 @@ export function imageData(picture: Pick<Picture, 'rgba' | 'width' | 'height'>) {
 export interface PreviewEvents {
   rendered?(picture: Picture): void;
   picture(frame: number, playing: boolean, revision: number): void;
+  sourcePreview?(): void;
   playback(playing: boolean, startFrame?: number, ended?: true): void;
   seeking?(active: boolean): void;
   error(error: unknown, origin?: 'parkedPicture'): void;
@@ -43,16 +45,25 @@ export class PreviewController {
   private acceptedPicture?: Picture;
   private showingTentative = false;
   private clipDrag = false;
+  private source?: SourceSample;
+  private pendingSource = false;
+  private renderingSource = false;
+  private readonly paintSource?: (picture?: MediaPicture) => void;
+  private readonly canPreviewSource: boolean;
   private playing = false;
+  private playbackRange?: readonly [number, number];
   private playbackDone?: PromiseWithResolvers<void>;
   private stopping?: Promise<void>;
   private disposed = false;
 
   constructor(bridge: ViewerBridge, doc: ViewerDocument, events: PreviewEvents,
-              present: (picture: Picture, tentative?: TransformPicture, clipDrag?: boolean) => void, wait: () => Promise<void>) {
+              present: (picture: Picture, tentative?: TransformPicture, clipDrag?: boolean) => void, wait: () => Promise<void>,
+              paintSource?: (picture?: MediaPicture) => void) {
     this.bridge = bridge; this.events = events; this.present = present; this.wait = wait;
     this.revision = this.pictureRevision = doc.revision; this.duration = doc.snapshot.duration;
     this.supportsAudioSkim = doc.supportsAudioSkim === true;
+    this.canPreviewSource = doc.editable === true && !!bridge.mediaPicture;
+    this.paintSource = paintSource;
   }
 
   private advance() {
@@ -64,6 +75,7 @@ export class PreviewController {
   private draw(picture: Picture) {
     this.acceptedPicture = picture;
     this.showingTentative = false;
+    if (this.source) return;
     if (!this.clipDrag) this.present(picture);
     this.events.picture(picture.frame, this.playing, picture.revision);
   }
@@ -86,11 +98,16 @@ export class PreviewController {
     if (before?.kind === pictureTarget.kind && (pictureTarget.kind === 'native' ||
         before.kind === 'fit' && before.width === pictureTarget.width && before.height === pictureTarget.height)) {
       void this.drain();
+      void this.drainSource();
       return;
     }
     const pictureTargetGeneration = (targetGenerations.get(this.bridge) ?? 0) + 1;
     targetGenerations.set(this.bridge, pictureTargetGeneration);
     const request = this.presentation = { pictureTarget, pictureTargetGeneration };
+    if (this.source) {
+      this.pendingSource = true;
+      void this.drainSource();
+    }
     if (!this.requestedPicture) {
       // The first seek carries the measured bounds and produces the first raster.
       void this.drain();
@@ -121,7 +138,51 @@ export class PreviewController {
 
   /** The accepted picture shown in the film canvas, when there is no tentative pose over it. */
   get displayedPicture() {
-    return this.showingTentative || this.clipDrag ? undefined : this.acceptedPicture;
+    return this.showingTentative || this.clipDrag || this.source ? undefined : this.acceptedPicture;
+  }
+
+  /** Preview an unused source frame while retaining the parked film picture. */
+  showSource(sample?: SourceSample) {
+    if (this.disposed || (sample?.source === this.source?.source && sample?.frame === this.source?.frame)) return;
+    const entering = !this.source && sample;
+    this.source = sample;
+    if (!sample) {
+      const parked = this.cachedParkedPicture();
+      if (parked) this.draw(parked);
+      else if (this.parkedFrame !== undefined) this.queue(this.parkedFrame, false);
+      return;
+    }
+    if (entering) {
+      this.clearSkim();
+      if (this.playing) this.stop();
+      this.paintSource?.();
+      this.events.sourcePreview?.();
+    }
+    this.pendingSource = true;
+    void this.drainSource();
+  }
+
+  private async drainSource() {
+    if (this.renderingSource || !this.canPreviewSource) return;
+    this.renderingSource = true;
+    try {
+      while (this.source && this.pendingSource && this.paneVisible && !this.disposed) {
+        const sample = this.source;
+        const presentation = this.presentation;
+        const target = presentation?.pictureTarget;
+        const width = target?.kind === 'fit' ? Math.min(1024, target.width) : 1024;
+        this.pendingSource = false;
+        try {
+          const picture = await this.bridge.mediaPicture!(sample.source, sample.frame, width);
+          if (!this.disposed && this.paneVisible && this.source === sample && presentation === this.presentation)
+            this.paintSource?.(picture ?? undefined);
+        } catch (error) {
+          if (!this.disposed && this.source === sample) this.events.error(error);
+        }
+      }
+    } finally {
+      this.renderingSource = false;
+    }
   }
 
   get showingClipDrag() { return this.clipDrag; }
@@ -290,20 +351,28 @@ export class PreviewController {
     }
   }
 
-  async play(frame: number, skimFrame = this.skimFrame) {
+  async play(frame: number, skimFrame = this.skimFrame, range?: readonly [number, number]) {
     if (this.playing || this.disposed || !this.paneVisible) return;
-    const start = skimFrame ?? (frame >= this.duration - 1 ? 0 : frame);
+    this.playbackRange = range;
+    const [first, end] = range ?? [0, this.duration];
+    const start = skimFrame !== undefined && skimFrame >= first && skimFrame < end ? skimFrame :
+      frame < first || frame >= end - 1 ? first : frame;
     const done = this.playbackDone = Promise.withResolvers<void>();
     void this.runPlayback(start, true);
     await done.promise;
   }
 
   jump(frame: number) {
-    if (this.playing) void this.runPlayback(this.clampFrame(frame), false);
+    if (this.playing) {
+      const [first, end] = this.playbackRange ?? [0, this.duration];
+      void this.runPlayback(Math.max(first, Math.min(end - 1, frame)), false);
+    }
     else this.seek(frame, 'exact');
   }
 
   private async runPlayback(start: number, announce: boolean) {
+    const range = this.playbackRange;
+    const end = range?.[1] ?? this.duration;
     void this.cancelAudioSkim();
     this.invalidateSeeks();
     const g = this.advance();
@@ -313,7 +382,7 @@ export class PreviewController {
     let ended: true | undefined;
     try {
       this.requestedPicture = true;
-      await this.bridge.play(start, g, this.presentation);
+      await this.bridge.play(start, g, this.presentation, range);
       while (this.playing && g === this.generation && !this.disposed) {
         const sample = await this.bridge.next(g);
         if (g !== this.generation || this.disposed) break;
@@ -328,7 +397,7 @@ export class PreviewController {
         else if (!sample.playing) {
           // The last picture accepted in this run has already been acknowledged.
           if (sample.ended === true && !sample.picture && this.parkedPicture?.generation === g &&
-              this.parkedPicture.frame === this.duration - 1) ended = true;
+              this.parkedPicture.frame === end - 1) ended = true;
           break;
         } else await this.wait();
       }
@@ -344,6 +413,7 @@ export class PreviewController {
     this.invalidateSeeks();
     if (!this.playing) return;
     this.playing = false;
+    this.playbackRange = undefined;
     this.playbackDone?.resolve();
     this.playbackDone = undefined;
     if (ended) this.events.playback(false, undefined, ended);
@@ -372,6 +442,7 @@ export class PreviewController {
   replace(doc: ViewerDocument, parked?: Picture) {
     if (parked && (parked.revision !== doc.revision || parked.frame >= doc.snapshot.duration))
       throw new Error('Cannot install parked picture from another document');
+    this.source = undefined;
     this.stop(); this.revision = this.pictureRevision = doc.revision; this.duration = doc.snapshot.duration;
     this.supportsAudioSkim = doc.supportsAudioSkim === true;
     this.parkedFrame = parked?.frame;
@@ -410,6 +481,7 @@ export function mountPreview(canvas: HTMLCanvasElement, bridge: ViewerBridge, do
       return;
     }
     delete canvas.dataset.clipDragFrame;
+    delete canvas.dataset.sourceFrame;
     events.rendered?.(picture);
     if (picture.pictureTargetGeneration !== undefined)
       canvas.dataset.pictureTargetGeneration = String(picture.pictureTargetGeneration);
@@ -422,5 +494,18 @@ export function mountPreview(canvas: HTMLCanvasElement, bridge: ViewerBridge, do
       delete canvas.dataset.previewGesture;
       delete canvas.dataset.previewSequence;
     }
-  }, () => new Promise(resolve => requestAnimationFrame(() => resolve())));
+  }, () => new Promise(resolve => requestAnimationFrame(() => resolve())), picture => {
+    delete canvas.dataset.frame;
+    delete canvas.dataset.previewGesture;
+    delete canvas.dataset.previewSequence;
+    if (picture) {
+      if (canvas.width !== picture.width) canvas.width = picture.width;
+      if (canvas.height !== picture.height) canvas.height = picture.height;
+      context.putImageData(imageData(picture), 0, 0);
+      canvas.dataset.sourceFrame = String(picture.frame);
+    } else {
+      delete canvas.dataset.sourceFrame;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+    }
+  });
 }

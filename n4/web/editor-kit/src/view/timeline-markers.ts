@@ -1,6 +1,13 @@
 import type { MarkerSpan, MarkerTime, TimelineMarker } from '../client/types.ts';
 import type { TimelineController, TimelineLayout } from '../timeline/index.ts';
 
+const markerHeight = 13;
+
+/** Leave room for clip markers at the top of each lane. The tip meets the clip edge. */
+export function clipTopInset(rowHeight: number, bottomInset: number) {
+  return rowHeight > markerHeight ? markerHeight - 3 : bottomInset;
+}
+
 function showTime(time: MarkerTime) {
   if (time.kind === 'frames') return String(time.frame);
   return time.numerator + (time.denominator === 1 ? '' : '/' + time.denominator) + 's';
@@ -129,9 +136,16 @@ export function mountMarkers(
   overlay.className = 'n4-timeline-markers';
   plot.append(overlay);
 
+  function markerShape() {
+    const shape = document.createElement('span');
+    shape.className = 'n4-timeline-marker-shape';
+    return shape;
+  }
+
   const draft = document.createElement('div');
   draft.className = 'n4-timeline-marker n4-timeline-marker-draft';
   draft.hidden = true;
+  draft.append(markerShape());
   overlay.append(draft);
   let view: TimelineLayout | undefined;
   let held: {
@@ -253,13 +267,12 @@ export function mountMarkers(
       const clips = new Map(view.rows.flatMap(row => row.clips.map(clip => [clip.placement.path, {row, clip}] as const)));
       const max = view.width - view.gutter;
       const selected = controller.selectedMarker;
-      const rowMarkers = new Map<number, MarkerButton[]>();
+      const rulerMarkers: MarkerButton[] = [];
       for (const marker of controller.markers) {
         if (!marker.visible) continue;
         const placement = marker.clip ? clips.get(marker.clip) : undefined;
-        // Keep note labels out of the clip title strip.
-        const top = marker.clip ? placement && placement.row.top + placement.row.height - 17 : next.bodyTop - next.heights.ruler;
-        if (top === undefined || (placement && top < Math.max(view.bodyTop, placement.row.top))) continue;
+        const top = marker.clip ? placement?.row.top : next.bodyTop - next.heights.ruler;
+        if (top === undefined || (placement && (top < view.bodyTop || placement.row.height <= markerHeight))) continue;
         const start = controller.frameToX(marker.start) - view.gutter;
         const end = marker.end == null ? start : controller.frameToX(marker.end) - view.gutter;
         if (end < 0 || start > max) continue;
@@ -276,7 +289,7 @@ export function mountMarkers(
           caption.setAttribute('aria-hidden', 'true');
           const edge = document.createElement('span');
           edge.dataset.markerEdge = 'end';
-          element.append(caption, edge);
+          element.append(markerShape(), caption, edge);
           button = {element, marker, caption, range: view.scope, row: top, ignoreClick: false, clicks: 0};
           const entry = button;
           element.addEventListener('pointerdown', event => begin(event, entry), { signal });
@@ -321,21 +334,17 @@ export function mountMarkers(
         else if (!marker.projected && mountDetails && controller.canSetMarker) el.title += ' · Double-click to edit';
         el.setAttribute('aria-label', note || 'Marker');
         el.setAttribute('aria-pressed', String(selected?.file === marker.file && selected.id === marker.id));
-        button.caption.textContent = note ?? '';
+        button.caption.textContent = placement ? '' : note ?? '';
         paint(el, marker.start, marker.end ?? null, top);
-        const group = rowMarkers.get(top);
-        if (group) group.push(button);
-        else rowMarkers.set(top, [button]);
+        if (!placement) rulerMarkers.push(button);
       }
-      for (const group of rowMarkers.values()) {
-        group.sort((a, b) => a.marker.start - b.marker.start);
-        for (const [index, button] of group.entries()) {
-          const left = Number.parseFloat(button.element.style.left);
-          const next = group[index + 1];
-          const right = next ? Number.parseFloat(next.element.style.left) : max;
-          button.caption.style.maxWidth = button.marker.end != null ? '' :
-            Math.max(0, Math.min(112, right - left - 16)) + 'px';
-        }
+      rulerMarkers.sort((a, b) => a.marker.start - b.marker.start);
+      for (const [index, button] of rulerMarkers.entries()) {
+        const left = Number.parseFloat(button.element.style.left);
+        const next = rulerMarkers[index + 1];
+        const right = next ? Number.parseFloat(next.element.style.left) : max;
+        button.caption.style.maxWidth = button.marker.end != null ? '' :
+          Math.max(0, Math.min(112, right - left - 16)) + 'px';
       }
       for (const [key, button] of buttons) {
         if (used.has(key)) continue;

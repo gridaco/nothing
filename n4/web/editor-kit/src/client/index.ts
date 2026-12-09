@@ -89,7 +89,10 @@ function document(fields: Json): ViewerDocument {
       !Array.isArray(snapshot.placements) || !snapshot.placements.every(placement) || !object(snapshot.definitions) ||
       (snapshot.markerOccurrences !== undefined &&
         !(Array.isArray(snapshot.markerOccurrences) && snapshot.markerOccurrences.every(timelineMarker))) ||
-      !Object.values(snapshot.definitions).every(d => object(d) && Array.isArray(d.layers) && d.layers.every(layer)) ||
+      !Object.values(snapshot.definitions).every(d => object(d) && Array.isArray(d.layers) && d.layers.every(layer) &&
+        (d.rows === undefined || Array.isArray(d.rows) && d.rows.every(placement)) &&
+        (d.sourceDuration === undefined || Number.isSafeInteger(d.sourceDuration) &&
+          Number(d.sourceDuration) > 0 && Number(d.sourceDuration) <= 0xffffffff)) ||
       typeof snapshot.name !== 'string' || !object(waveforms) ||
       (fields.nativePictureOnly !== undefined && fields.nativePictureOnly !== true) ||
       !Object.values(waveforms).every(peaks => Array.isArray(peaks) && peaks.every(v => Number.isFinite(v))))
@@ -103,6 +106,7 @@ function document(fields: Json): ViewerDocument {
     ...(fields.supportsAudioSkim === true && { supportsAudioSkim: true as const }),
     ...(fields.supportsAudioLevels === true && { supportsAudioLevels: true as const }),
     ...(fields.supportsLoopPlayback === true && { supportsLoopPlayback: true as const }),
+    ...(fields.supportsPlaybackRange === true && { supportsPlaybackRange: true as const }),
     ...(fields.nativePictureOnly === true && { nativePictureOnly: true as const }) };
 }
 
@@ -749,8 +753,9 @@ export class NativeSession implements ViewerBridge {
       throw new Error('Host returned a mismatched loop playback acknowledgement');
     return fields.loopPlayback;
   }
-  async play(frame: number, generation: number, target?: PictureTargetRequest) {
-    await this.request('play', { frame, generation, ...target });
+  async play(frame: number, generation: number, target?: PictureTargetRequest, range?: readonly [number, number]) {
+    if (range && !this.document.supportsPlaybackRange) throw new Error('Bounded playback is unavailable');
+    await this.request('play', { frame, generation, ...target, ...(range && { range }) });
   }
   async pause(generation: number) { await this.request('pause', { generation }); }
   async next(generation: number): Promise<PlaybackSample> {

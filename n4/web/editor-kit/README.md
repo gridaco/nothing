@@ -115,6 +115,13 @@ The native npm runtime supplies the FFmpeg executable for H.264/AAC MP4 export. 
 
 Editable previews expose `preview.inspect` for read-only document state, a snapshot of the accepted preview and its coordinate mapping, and preview or timeline hit testing. A host can retain the preview snapshot across a gesture and use `isCurrent()` to check its document revision later. The media pane's `itemAt()` reports the item and source frame shown at a client position. The Electron host uses these reads to assemble its own comment attachments. [Electron capture](../../hosts/electron/src/renderer/editor-comment-capture.ts)
 
+Use `editor.setHover(layer)` or `preview.setHover(layer)` to outline a layer
+on the displayed picture while keeping the current selection and playhead.
+Pass the layer's `occurrence` and `layers` address from the current document,
+such as a layer row's target. Pass `null` when the pointer leaves the row or
+the row disappears. The SDK manages the frame, revision and preview pointer
+handoff.
+
 ## Timeline gestures
 
 ### Ownership and layout
@@ -164,13 +171,18 @@ navigation. `layout()` supplies the visible, pixel-positioned rows for a plot.
 At ordinary zoom levels the ruler draws
 labeled ticks and lighter subticks. Labels move with their ticks and clip
 progressively at the 4 CSS pixel side insets. At 84 CSS pixels per frame and
-above, the ruler labels each frame and drops the subticks. Panning can show up
-to half a viewport beyond the end of the scope. An 8% black tint marks that
-tail. Edits keep the current time scale when they change the duration. Fit
-shows the whole scope.
+above, the ruler labels each frame and drops the subticks. `layout().source`
+is the source extent and `layout().scope` is the used range, both in project
+frames. Nested timelines fit the source, stripe the unused portion, and draw
+vertical rules at the trim boundaries. Clips and keyframes show through the
+stripes. The unused portion remains available while panning and zooming.
+Skim or park the playhead anywhere in the source to preview its picture.
+Playback and timeline edits use the used range. Panning
+can show up to half a viewport of darker, empty space beyond the source end. Edits
+keep the current time scale when they change the duration.
 
 The timeline defaults to elapsed time (`milliseconds`). Call
-`timeline.setTimeUnit('frames')` to show scope-relative frame numbers and draw
+`timeline.setTimeUnit('frames')` to show source-relative frame numbers and draw
 ticks at frame boundaries. Use `timeline.timeUnit` and `timeline.subscribe()`
 to keep a host's unit selector and timer in sync with the ruler. Pass the same
 unit to `formatTimelineTime()` and `parseTimelineTime()` for an editable time
@@ -188,12 +200,15 @@ call `refreshPalette()` on the mounted view.
 
 While paused, the free skimmer follows the pointer continuously and samples the
 preview at whole frames. From 84 CSS pixels per frame it tints the sampled
-frame across the plot. Over the empty tail, the line holds at the end boundary
-and the preview shows the final frame. Leaving the plot restores the parked
-picture.
+frame across the plot. Over the empty tail, the line holds at the end
+boundary and the preview shows the final frame. Leaving the plot restores the
+parked picture. Unused source frames use the editor's picture-only media preview.
+For standalone timeline consumers, a seek to unused source time supplies a
+`source` sample alongside the parked project frame. Skim callbacks supply the
+`source` sample as a second argument and `null` for the project frame.
 
 When a runtime reports natural playback completion, the playhead shows the
-film's end boundary and the preview holds the last frame. `editor.state.frame`
+playback range's end boundary and the preview holds its last frame. `editor.state.frame`
 still reports that frame. Left from the end boundary returns to the start of
 the last frame. Pausing on a frame parks the playhead at that frame's start.
 
@@ -219,24 +234,28 @@ snaps to them. Hosts can theme the free skimmer and parked playhead with
 `--n4-timeline-playhead`.
 
 Skimming and scrubbing use a 16 CSS pixel snap radius at every zoom and display
-density. Both can snap to visible clip edges, point markers, and range
-boundaries. The skimmer can also snap to the parked playhead and prefers it
-when targets are equally close. Clicking the ruler, a clip body, or an empty
-lane uses the shown snap when there is one. A click seeks while paused and
-jumps while playing, with playback continuing from the destination.
+density. Their targets come from the same projection as the visible clip
+edges, markers, and keyframe diamonds. This also supplies the targets for clip
+trims, slides, and keyframe drags. Diamonds outside the used range have no snap
+target. A dragged key can align to other properties without snapping onto an
+occupied frame of its own property. The skimmer can also snap to the parked
+playhead and prefers it when targets are equally close. Clicking the ruler, a
+clip body, or an empty lane lands on the nearest frame start, with the shown
+snap taking priority. A click seeks while paused and jumps while playing.
 
-Hover snapping defaults to on. Hold Command on macOS or Ctrl on Windows and
-Linux to invert it until release. The mounted timeline updates the active skim
-on press and release, even while the pointer stays still. Hosts can read
-`timeline.skimSnapEnabled` and call `timeline.setSkimSnapEnabled(false)` to set
-free skimming as their baseline. Holding the modifier then enables snapping.
+Snapping defaults to on for skimming, playhead drags, and keyframe drags. Hold
+Command on macOS or Ctrl on Windows and Linux to invert it until release. The
+mounted timeline updates the gesture even while the pointer stays still.
+Hosts can read `timeline.skimSnapEnabled` and call
+`timeline.setSkimSnapEnabled(false)` to make free movement the baseline for
+these gestures. Holding the modifier then enables snapping.
 Custom input surfaces can call `timeline.setSkimSnapInverted(held)` on key
 press and release, and pass `false` when they lose focus.
 
 With timeline focus, Left and Right step one frame, or ten with Shift. The
-first step starts from the active skim, then the playhead takes over. Cmd+Left
-and Cmd+Right jump to the previous or next clip edge or marker in the current
-scope, including targets outside the viewport.
+first step starts from the active skim, then the playhead takes over. Command
+or Ctrl with Left or Right jumps to the previous or next clip edge, marker, or
+keyframe in the current scope, including targets outside the viewport.
 
 On a bridge reporting `editor.document.supportsAudioSkim`, paused hover also
 auditions the accepted mix by default. Call `preview.setAudioSkimming(false)`
@@ -246,8 +265,11 @@ again.
 On an editable timeline, press M or call `timeline.addMarkerAtSkim()` to place
 a point at the active skim and move the playhead there. Hosts can read
 `canEditMarkers` and `addingMarker` for their own controls. With no skim, the
-action uses the parked frame. The marker goes on the selected clip when the frame falls inside it
-and on the ruler otherwise. Click a marker to jump to its start. Drag an
+action uses the parked frame. The clip under the skim takes the marker when
+the skim is over the clip rows. At the ruler or parked playhead, use the
+selected clip if it covers the frame, then the topmost enabled clip. A gap
+gets a ruler marker. Clip markers sit above the clip, with their names
+available on hover. Click a marker to jump to its start. Drag an
 editable marker to move it, or drag its range end to resize it. Option/Alt-drag
 a point to extend it into a range. Double-click opens the marker's label and
 timing editor. For a projected marker, double-click opens its owning timeline.
@@ -306,10 +328,17 @@ can start while the first reply is pending. It uses the first edit's accepted
 placement and keeps its own undo step. Await `unmountTimeline()` to settle
 released edits and cancel an unfinished drag.
 
-A clip opens on the second completed click on the same occurrence within
-350 ms and less than 4 CSS pixels. Moving 4 CSS pixels from the press point
-or canceling the pointer clears the click sequence. Route clip entry through
-the timeline controller to preserve that distinction.
+A placed scene or composition opens on the second completed click on the
+same occurrence within 350 ms and less than 4 CSS pixels. Raw media clips
+can be selected and trimmed in their enclosing timeline. Moving 4 CSS pixels
+from the press point or canceling the pointer clears the click sequence.
+Route clip entry through the timeline controller to preserve that distinction.
+
+Expanded layers in an entered scene show the keyed properties available
+through the editor, even with an empty selection. The diamonds show the
+keys within that use's visible time range. Drag across empty space in the
+layer or property rows to select the diamonds inside the marquee without
+moving the playhead. Escape clears the keyframe selection.
 
 [Timeline tests](test/timeline.test.ts) · [Ruler tests](test/timeline-time.test.ts) · [Parent integration test](test/parent-consumer.mjs) · [Electron timeline replay](../../hosts/electron/test/electron-skim.cjs) · [Native edit contract](../../spec/editor-session.md#history-and-writeback)
 

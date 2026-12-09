@@ -38,18 +38,18 @@ function TimelineTimer({ timeline, editor, notice, onError }: TimerProps) {
   const output = useRef<HTMLOutputElement>(null);
   const frames = units === 'frames';
   const describeDuration = () => {
-    const [start, end] = timeline.layout().scope;
+    const [start, end] = timeline.layout().source;
     const length = end - start;
     return formatTimelineTime(length, timeline.fps, units) + (frames ? ' frames' : '');
   };
 
   function writePosition(element: HTMLInputElement) {
-    const [start, end] = timeline.layout().scope;
+    const { source: [origin, end] } = timeline.layout();
     const skim = timeline.skimFrame;
-    const frame = skim ?? timeline.cursor;
+    const frame = skim ?? timeline.previewFrame;
     const position = skim ?? timeline.playheadPosition;
-    const value = frame < start || frame >= end ? '' :
-      formatTimelineTime(position - start, timeline.fps, units);
+    const value = frame < origin || frame >= end ? '' :
+      formatTimelineTime(position - origin, timeline.fps, units);
     if (element.value !== value) element.value = value;
   }
 
@@ -84,9 +84,9 @@ function TimelineTimer({ timeline, editor, notice, onError }: TimerProps) {
       return;
     }
 
-    const [start, end] = timeline.layout().scope;
+    const { source: [origin, end] } = timeline.layout();
     element.blur();
-    if (end > start) editor.seek(start + Math.min(frame, end - start - 1));
+    if (end > origin) editor.seek(Math.min(end - 1, origin + frame));
   }
 
   return (

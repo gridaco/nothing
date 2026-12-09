@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate } from 'node:timers/promises';
 import { PreviewController } from '../src/view/preview.ts';
-import type { AudioSkimRequest, Picture, PictureTargetRequest, ViewerDocument, ViewerBridge, PlaybackSample } from '../src/client/types.ts';
+import type { AudioSkimRequest, MediaPicture, Picture, PictureTargetRequest, ViewerDocument, ViewerBridge, PlaybackSample } from '../src/client/types.ts';
 
 function picture(frame: number, revision: number, generation = 1): Picture {
   return { frame, revision, generation, width: 1, height: 1, rgba: new Uint8Array(4) };
@@ -12,7 +12,7 @@ function document(revision: number, audio = false): ViewerDocument {
     name: 'test', fps: [30, 1], duration: 100, placements: [], definitions: {}, fontReport: { missingFamilies: [] },
   } };
 }
-function rig(sized = false, audio = false) {
+function rig(sized = false, audio = false, source = false) {
   const seeks: { frame: number; previewOnly?: boolean; target?: PictureTargetRequest; deliver: (p: Picture) => void; fail: (error: Error) => void }[] = [];
   const targets: { target: PictureTargetRequest; deliver: (p: Picture | null) => void }[] = [];
   const starts: number[] = [];
@@ -21,9 +21,12 @@ function rig(sized = false, audio = false) {
   const clearedSkims: number[] = [];
   const auditions: { request: AudioSkimRequest; finish: () => void }[] = [];
   const seeking: boolean[] = [];
+  const ranges: (readonly [number, number] | undefined)[] = [];
   const drawn: number[] = [], ack: number[] = [], errors: unknown[] = [], parkedErrors: unknown[] = [];
   const submissions: {picture: Picture; tentative?: number}[] = [];
   const published: number[] = [];
+  const sourceRequests: { frame: number; deliver: (picture: MediaPicture) => void }[] = [];
+  const shownSource: (number | undefined)[] = [];
   let sendSample: ((sample: PlaybackSample) => void) | undefined;
   const bridge: ViewerBridge = {
     async inspect() { return document(1); },
@@ -34,12 +37,13 @@ function rig(sized = false, audio = false) {
     async clearSkim(generation) { clearedSkims.push(generation); },
     ...(audio && { audition: (request: AudioSkimRequest) => new Promise<void>(finish => auditions.push({ request, finish })) }),
     ...(sized && { setPictureTarget: target => new Promise<Picture | null>(deliver => targets.push({ target, deliver })) }),
+    ...(source && { mediaPicture: (_source: string, frame: number) => new Promise<MediaPicture>(deliver => sourceRequests.push({ frame, deliver })) }),
     async thumbnail() { throw Error('unexpected thumbnail'); },
-    async play(frame) { starts.push(frame); }, async pause() {},
+    async play(frame, _generation, _target, range) { starts.push(frame); ranges.push(range); }, async pause() {},
     next() { return new Promise(done => { sendSample = done; }); },
     async presented(frame) { ack.push(frame); },
   };
-  const player = new PreviewController(bridge, document(1, audio),
+  const player = new PreviewController(bridge, { ...document(1, audio), ...(source && { editable: true }) },
     { picture(frame) { published.push(frame); },
       playback(active, _startFrame, ended) {
         playbackChanges.push(active);
@@ -47,8 +51,8 @@ function rig(sized = false, audio = false) {
       },
       seeking(active) { seeking.push(active); }, error(e, origin) { (origin === 'parkedPicture' ? parkedErrors : errors).push(e); } },
     (p, tentative) => { drawn.push(p.frame); submissions.push({ picture: p, tentative: tentative?.sequence }); },
-    () => setImmediate());
-  return {player, seeks, targets, starts, playbackChanges, playbackEnds, clearedSkims, auditions, seeking, drawn, submissions, published, ack, errors, parkedErrors,
+    () => setImmediate(), picture => shownSource.push(picture?.frame));
+  return {player, seeks, targets, starts, ranges, playbackChanges, playbackEnds, clearedSkims, auditions, seeking, drawn, submissions, published, ack, errors, parkedErrors, sourceRequests, shownSource,
     pendingSample: () => sendSample!,
     send: (p: Picture) => sendSample!({picture:p,playing:true})};
 }
@@ -58,6 +62,31 @@ const native = { kind: 'native' } as const;
 function sampled(frame: number, pictureTargetGeneration: number) {
   return { ...picture(frame, 1), pictureTargetGeneration };
 }
+
+test('unused source preview coalesces frames and restores the independently parked film', async () => {
+  const r = rig(false, false, true);
+  const displayed = () => r.player.displayedPicture;
+  r.player.seek(25, 'exact');
+  r.seeks[0].deliver(picture(25, 1));
+  await setImmediate();
+  for (const frame of [0, 1, 2]) r.player.showSource({ source: 'scene.nothing', frame });
+  assert.deepEqual(r.sourceRequests.map(request => request.frame), [0]);
+  r.sourceRequests[0].deliver({ ...picture(0, 1), frames: 10 });
+  await setImmediate();
+  assert.deepEqual(r.shownSource, [undefined]);
+  assert.deepEqual(r.sourceRequests.map(request => request.frame), [0, 2]);
+  r.sourceRequests[1].deliver({ ...picture(2, 1), frames: 10 });
+  await setImmediate();
+  assert.deepEqual(r.shownSource, [undefined, 2]);
+  assert.equal(displayed(), undefined);
+  r.player.showSource({ source: 'scene.nothing', frame: 4 });
+  r.player.showSource();
+  r.sourceRequests[2].deliver({ ...picture(4, 1), frames: 10 });
+  await setImmediate();
+  assert.deepEqual(r.shownSource, [undefined, 2]);
+  assert.equal(displayed()?.frame, 25);
+  assert.deepEqual(r.drawn, [25, 25]);
+});
 
 test('the current parked seek reports its failure separately from skimming', async () => {
   const { player, seeks, errors, parkedErrors } = rig();
@@ -166,6 +195,22 @@ test('natural completion retains the final presented picture without seeking pas
   assert.deepEqual(r.playbackEnds, [true]);
   assert.equal(r.player.displayedPicture, last);
   assert.deepEqual(r.seeks, []);
+});
+
+test('a bounded preview restarts at its in point and completes on its last picture', async () => {
+  const { player, starts, ranges, ack, playbackEnds, seeks, send, pendingSample } = rig();
+  const playing = player.play(29, undefined, [20, 30]);
+  await setImmediate();
+  assert.deepEqual(starts, [20]);
+  assert.deepEqual(ranges, [[20, 30]]);
+  send(picture(29, 1));
+  await setImmediate();
+  assert.deepEqual(ack, [29]);
+  pendingSample()({ picture: null, playing: false, ended: true });
+  await playing;
+  assert.deepEqual(playbackEnds, [true]);
+  assert.equal(player.displayedPicture?.frame, 29);
+  assert.deepEqual(seeks, []);
 });
 
 test('completion from a paused run cannot move its parked position', async () => {

@@ -40,9 +40,16 @@ export function bindSkimPointer(
     if (pointerType !== 'touch') return point = [clientX, clientY];
   };
 
+  for (const type of ['pointerdown', 'pointerup']) {
+    plot.addEventListener(type, event => {
+      const pointer = event as PointerEvent;
+      if (pointer.pointerType !== 'touch') invertSnap(modifierHeld(pointer));
+    }, { capture: true, signal });
+  }
   plot.addEventListener('pointermove', event => {
-    if (hold?.held) return;
     const pointer = event as PointerEvent;
+    if (pointer.buttons !== 0 && pointer.pointerType !== 'touch') invertSnap(modifierHeld(pointer));
+    if (hold?.held) return;
     const client = observe(pointer);
     if (client && pointer.buttons === 0) {
       inverted = modifierHeld(pointer);
