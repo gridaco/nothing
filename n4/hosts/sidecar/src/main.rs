@@ -120,6 +120,7 @@ enum Command {
     Play {
         frame: u32,
         generation: u64,
+        range: Option<[u32; 2]>,
     },
     SetLoopPlayback {
         enabled: bool,
@@ -453,6 +454,7 @@ impl Service {
         fields["supportsAudioSkim"] = json!(true);
         fields["supportsAudioLevels"] = json!(true);
         fields["supportsLoopPlayback"] = json!(true);
+        fields["supportsPlaybackRange"] = json!(true);
         fields["pictureTargetGeneration"] = json!(self.picture_target_generation);
         fields["sessionId"] = json!(self.session.session_id());
         fields["revision"] = json!(self.session.viewer().snapshot.revision);
@@ -1047,11 +1049,20 @@ impl Service {
                     reject(prior.id, anyhow!("thumbnail superseded"))?;
                 }
             }
-            Command::Play { frame, generation } => {
+            Command::Play {
+                frame,
+                generation,
+                range,
+            } => {
                 self.session.check_playback(frame)?;
                 ensure!(generation >= self.generation, "stale generation");
                 self.with_picture_target(req.picture_target, req.picture_target_generation, |service, _| {
-                    service.session.viewer_mut().play(frame)?;
+                    let viewer = service.session.viewer_mut();
+                    if let Some([start, end]) = range {
+                        viewer.play_in(frame, start..end)?;
+                    } else {
+                        viewer.play(frame)?;
+                    }
                     service.advance(generation)?;
                     service.session.set_playhead(frame)?;
                     reply(

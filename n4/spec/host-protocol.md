@@ -23,6 +23,18 @@ On Windows, the launcher passes the picture pipe in the child C runtime's
 descriptor slot 3. The sidecar keeps the write end private to its process so
 media subprocesses cannot extend the lifetime of the picture pipe.
 
+### Playback range
+
+When inspection reports `supportsPlaybackRange: true`, a `play` request may
+include `range: [start, end]` in project frames. The range is half-open, must
+fit within the film, and must contain the request's `frame`. It limits both
+picture and audio for that playback run. Omit the range to play the whole film.
+
+The inspection's scene definitions can include `sourceDuration`, the scene's
+standalone timed preview extent on the project frame grid. A scene without a
+timed preview extent omits this field. Composition definitions continue to
+report `duration` and their authored `rows`.
+
 ### Loop playback
 
 When inspection reports `supportsLoopPlayback: true`, send `setloopplayback`
@@ -32,15 +44,16 @@ and read-only sessions. It starts disabled in a new session and survives
 edits, reloads, and stops in that session.
 
 The controller decides whether to repeat after the final picture is
-acknowledged and the audio clock reaches the film's end. With looping enabled,
-`next` continues to report `playing: true` and delivers frame zero in the same
-generation. Playback audio for the new pass starts after `presented` for frame
-zero. A setting accepted after the controller has committed a wrap applies at
-the new pass's end. A paused or interrupted run still requires a new `play`.
+acknowledged and the audio clock reaches the playback range's end. With looping
+enabled, `next` continues to report `playing: true` and delivers the range's
+first frame in the same generation. Playback audio for the new pass starts
+after `presented` acknowledges that picture. A setting accepted after the
+controller has committed a wrap applies at the new pass's end. A paused or
+interrupted run still requires a new `play`.
 
 ### Natural completion
 
-When a `next` pull finishes playback at the film's exclusive end, its reply
+When a `next` pull finishes playback at the range's exclusive end, its reply
 includes `ended: true` alongside `playing: false`, `bytes: 0`, and the current
 generation. The last acknowledged picture remains the final playable frame.
 A later pull from the parked transport reports the ordinary stopped state.

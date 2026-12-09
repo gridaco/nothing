@@ -18,6 +18,7 @@ use crate::{
 };
 use anyhow::{Context, Result, ensure};
 use std::{
+    ops::Range,
     path::{Path, PathBuf},
     sync::{
         Arc,
@@ -608,13 +609,21 @@ impl Viewer {
 
     /// The device is opened on demand. Picture-only requests need no audio output.
     pub fn play(&mut self, frame: u32) -> Result<()> {
-        self.check_frame(frame)?;
+        self.play_in(frame, 0..self.inspection.duration)
+    }
+
+    /// Play within a half-open range of project frames, starting at `frame`.
+    pub fn play_in(&mut self, frame: u32, range: Range<u32>) -> Result<()> {
+        ensure!(
+            range.contains(&frame) && range.end <= self.inspection.duration,
+            "frame {frame} is not in a valid project playback range {range:?}"
+        );
         if self.audition_output_unavailable {
             self.controller.take_sound();
         }
         self.ensure_sound()?;
         self.audition_output_unavailable = false;
-        self.controller.play_at(frame)
+        self.controller.play_in(frame, range)
     }
 
     /// Audition the accepted mix while parked, returning false if there is no cue to play.

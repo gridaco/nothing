@@ -318,10 +318,19 @@ impl AuthoringDocument {
             markers,
             ..
         } = &self.layout;
+        let FrameRate(numerator, denominator) = self.project.fps;
+        let rate = n4_format::ncf::ExactTime::new(numerator.into(), denominator.into());
         let mut definitions = self
             .details
             .iter()
-            .map(|(id, file)| (id.clone(), Definition::ncf(&file.path, &file.document)))
+            .map(|(id, file)| {
+                // The source can extend beyond the addressable frame grid even when its use fits.
+                let duration = ncf::preview_duration(&file.document, &rate).ok().flatten();
+                (
+                    id.clone(),
+                    Definition::ncf(&file.path, &file.document, duration),
+                )
+            })
             .collect::<BTreeMap<_, _>>();
         for key in &self.media {
             let mut definition = Definition::graphics(Path::new(key), &[]);

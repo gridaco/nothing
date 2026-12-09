@@ -1,5 +1,5 @@
 use anyhow::Result;
-use n4_engine::{AuthoringDocument, project_watch::ProjectInputs};
+use n4_engine::{AuthoringDocument, FrameRate, project_watch::ProjectInputs};
 #[cfg(target_os = "macos")]
 use n4_engine::{Engine, Project};
 use n4_format::index::rewrite_row;
@@ -36,6 +36,15 @@ fn a_nothing_definition_is_shared_across_picture_tracks_without_sharing_their_tr
     let users = &inspection.placements;
     assert_eq!(users[0].definition, users[1].definition);
     assert_eq!([users[0].inpoint, users[1].inpoint], [1, 3]);
+    let standalone = AuthoringDocument::load_at_rate(&card, FrameRate(30_000, 1001))?;
+    let source_extent = inspection.definitions["card.nothing"].source_duration;
+    assert_eq!(source_extent, Some(12));
+    assert_eq!(source_extent, Some(standalone.inspection()?.duration));
+    assert_eq!(inspection.definitions["card.nothing"].duration, None);
+    assert_eq!(
+        serde_json::to_value(&inspection.definitions["card.nothing"])?["sourceDuration"],
+        12
+    );
 
     let changed = saved.replace("width='12'", "width='16'");
     let pending = AuthoringDocument::load(root, Some(("card.nothing", changed.as_bytes())))?;
@@ -57,6 +66,10 @@ fn a_nothing_definition_is_shared_across_picture_tracks_without_sharing_their_tr
     assert_eq!(after.placements[0].inpoint, 1);
     assert_eq!(after.placements[1].project, [5, 10]);
     assert_eq!(after.placements[1].inpoint, 4);
+    assert_eq!(
+        after.definitions["card.nothing"].source_duration,
+        source_extent
+    );
     assert_eq!(accepted.ncf_source("card.nothing").unwrap().source(), saved);
     assert_eq!(fs::read_to_string(&index)?, timeline);
     Ok(())
