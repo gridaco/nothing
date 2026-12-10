@@ -76,7 +76,7 @@ test('clip source kinds distinguish a nested composition with no visible childre
   ]);
 });
 
-test('quick markers resolve the hovered clip, the parked clip, and gaps in the active lane', async () => {
+test('quick markers target clips by frame regardless of the skim row', async () => {
   const snapshot = structuredClone(doc);
   snapshot.placements[0].in = 8;
   snapshot.placements.push(
@@ -99,20 +99,24 @@ test('quick markers resolve the hovered clip, the parked clip, and gaps in the a
   timeline.resize(1000, 400);
   timeline.setEditorState(state);
   await timeline.addMarkerAtPlayhead();
+  const lowerLane = timeline.layout().rows.find(row => row.label === 'V1')!;
+  const upperLane = timeline.layout().rows.find(row => row.label === 'V2')!;
+  timeline.skimAt(timeline.frameToX(20), false, upperLane.top + 14);
+  await timeline.addMarkerAtSkim();
   timeline.setEditorState({ ...state, hudVersion: 2, selection: null, selections: [] });
   await timeline.addMarkerAtPlayhead();
-  const lane = timeline.layout().rows.find(row => row.label === 'V1')!;
-  timeline.skimAt(timeline.frameToX(20), false, lane.top + 14);
+  timeline.skimAt(timeline.frameToX(20), false, lowerLane.top + 14);
   await timeline.addMarkerAtSkim();
-  timeline.skimAt(timeline.frameToX(65), false, lane.top + 14);
+  timeline.skimAt(timeline.frameToX(65), false, lowerLane.top + 14);
   await timeline.addMarkerAtSkim();
-  timeline.setPlaybackFrame(85);
-  await timeline.addMarkerAtPlayhead();
+  timeline.skimAt(timeline.frameToX(85), false, lowerLane.top + 14);
+  await timeline.addMarkerAtSkim();
   assert.deepEqual(requests, [
     ['root', target.occurrence, {kind: 'point', at: {kind: 'frames', frame: 20}}],
-    ['root', 'V2:badge@10', {kind: 'point', at: {kind: 'frames', frame: 2}}],
     ['root', target.occurrence, {kind: 'point', at: {kind: 'frames', frame: 28}}],
-    ['root', undefined, {kind: 'point', at: {kind: 'frames', frame: 65}}],
+    ['root', 'V2:badge@10', {kind: 'point', at: {kind: 'frames', frame: 2}}],
+    ['root', 'V2:badge@10', {kind: 'point', at: {kind: 'frames', frame: 10}}],
+    ['root', 'V2:badge@10', {kind: 'point', at: {kind: 'frames', frame: 55}}],
     ['root', undefined, {kind: 'point', at: {kind: 'frames', frame: 85}}],
   ]);
 });
