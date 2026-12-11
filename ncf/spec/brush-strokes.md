@@ -126,7 +126,7 @@ The brush never reads a color. A fill that names a fully transparent color still
 
 ## Scattered copies
 
-**Brush trial.** `type="scatter"`, `spacing` and `orient` run in both readers under the rules below, and the cases cover them. They are not ratified. Where copies are anchored while a trim's start moves, how translucent tips build up and how placement varies remain [open](#outside-this-chapter).
+**Brush trial.** `type="scatter"`, `spacing` and `orient` run in both readers under the rules below, and the cases cover them. None of it is part of the proposal, and no rule below is a decision. Four questions are open: where copies are anchored while a trim's start moves, what unit `spacing` takes, how translucent tips build up, and how placement varies. [Trial rules and their alternatives](#design-evidence) · [Open items](#outside-this-chapter)
 
 ```xml
 <stroke stroke-width="20">
@@ -154,8 +154,8 @@ Curves are measured numerically. A copy meant for the exact end of a curved piec
 | --- | --- |
 | `type` | Held keys |
 | `href` | None. A resource reference is static. |
-| `spacing` | Scalar keys with hold, linear and spline segments |
-| `orient` | Held keys |
+| `spacing` | Brush trial. Scalar keys with hold, linear and spline segments |
+| `orient` | Brush trial. Held keys |
 
 A mark has no state. Each sample fits the artwork to the pieces sampled at that instant, so seeking to a frame gives the same picture as playing to it. Three controls stay independent.
 
@@ -165,7 +165,7 @@ A mark has no state. Each sample fits the artwork to the pieces sampled at that 
 | The stroke's `stroke-width` | How far the artwork reaches across the contour | Its extent along the contour |
 | The geometry | The route of every stroke on the shape | Each stroke's trim values and its brush |
 
-A held `type` key can switch a stroke between stretch and scatter. [Held type case](../conformance/brush-strokes/11-held-type.nothing)
+In the trial, a held `type` key switches a stroke between stretch and scatter. [Held type case](../conformance/brush-strokes/11-held-type.nothing)
 
 ## What is reported
 
@@ -181,7 +181,7 @@ Report each condition at its source. A strict reader refuses the affected sample
 | A brush on a stroke of `text` or `boolean` geometry | The brush |
 | Artwork that is missing, unreadable or outside the profile | The brush |
 
-These are all the conditions this chapter adds. [Diagnostics case](../conformance/brush-strokes/12-diagnostics.nothing)
+These are all the conditions this chapter adds. Those that name `scatter`, `spacing` or `orient` belong to the trial. [Diagnostics case](../conformance/brush-strokes/12-diagnostics.nothing)
 
 ## Evaluating
 
@@ -215,7 +215,7 @@ No step reads another stroke, an earlier sample or anything outside the shape.
 | attribute | `brush` | `spacing` | | Brush trial. Distance between scattered copies in local units. |
 | attribute | `brush` | `orient` | `none`, `auto` | Brush trial. Whether scattered copies turn to face along the contour. |
 
-`spacing` joins the core attribute names, and `type`, `href` and `orient` gain `brush` as an owner. A host that used an unqualified `spacing` attribute for its own metadata can move it into its own XML namespace. [Host attributes](README.md#source-and-names)
+`type`, `href` and `orient` gain `brush` as an owner. The trial also reserves `spacing` as a core attribute name while it runs, so a host that used an unqualified `spacing` attribute for its own metadata moves it into its own XML namespace. [Host attributes](README.md#source-and-names)
 
 ## SVG interchange
 
@@ -231,7 +231,7 @@ These were considered and left out. Each is a real need and none is blocked by t
 2. **Tiled and patterned artwork.** A tile repeated along the piece, with separate corner and end tiles.
 3. **Width that varies along the piece.** A pressure or taper profile on the stroke. Today the artwork carries its own taper.
 4. **Artwork with its own color and alpha.** Full-color strips, soft-edged tips and how overlapping translucent copies build up.
-5. **Scatter anchored to the contour.** Copies that stay in place while a trim uncovers them, and variation in their spacing, size and turn.
+5. **Scatter anchored to the contour.** Copies that stay in place while a trim uncovers them, variation in their spacing, size and turn, and a `spacing` counted in tip sizes.
 6. **Other artwork sources.** Raster artwork, a wider SVG profile and artwork authored inside the scene.
 7. **Aligned brushes.** A brushed stroke inside or outside a closed contour.
 8. **Contours without an authored direction.** Text outlines and boolean results.
@@ -265,7 +265,15 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | The artwork is a narrow SVG profile read as filled paths. | Render any SVG and trace it. A native artwork element in the scene. | Geometry in and geometry out: exact at any scale and the same in every reader. SVG tools can write and preview the file. |
 | Caps and joins are inert and stay valid. | Diagnose them on a brushed stroke. | Adding or removing a brush is one element, and the plain stroke returns as authored. |
 | A brushed stroke is centered, and other alignment is diagnosed. | Treat other alignment as center. | The spelling stays free for aligned brushes. Silent centering would change pictures when they arrive. |
-| Scattered copies are anchored to the piece. | Anchor them to the contour and reveal them by their centers. | It is the stretch rule again: the trim defines the stroke that is drawn. The alternative stays under review with the trial. |
+
+**Trial rules.** The scatter trial runs under these. None is a decision, and each stays open with the trial.
+
+| Trial rule | Published alternative | What keeps it open |
+| --- | --- | --- |
+| Copies are anchored to the piece and move with its start. | Anchor them to the contour and uncover them by their centers, as the issue's draft did. Anchor them to the start or to both ends, as Apple Motion offers. | It is the stretch rule again, and no scattered reference was mirrored, so neither answer has been judged by eye. |
+| `spacing` is a distance in local units. | A share of the tip's size, as brush formats count it: GIMP, MyPaint, Google Ink and After Effects paint strokes. | A copy scales with the stroke width and its spacing does not. One tip on strokes of different widths needs a different `spacing` on each. |
+| Coverage is the union of the copies. | Translucent tips that build up where they overlap. | It follows from artwork that has no alpha, which is open item 4. |
+| Placement is exact. | An offset before the first copy, whole copies fitted to the ends, and variation from a written seed. | Open items 10, 11 and 12. The texts that place copies along a line state all three beside a spacing. |
 
 **Traps found in review.** The author trials and the review of the rules turned up these.
 
@@ -275,10 +283,10 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 - **The box sets the scale.** Artwork that inks half of its box height draws a mark half the stroke width.
 - **Paint stays on the shape.** A linear gradient runs across the shape and does not follow the mark.
 - **Caps and joins go quiet.** A brushed stroke ignores them without a report.
-- **`spacing` is a distance.** It is not a share of the length, so a longer contour carries more copies.
+- **In the trial, `spacing` is a distance.** It is not a share of the length, so a longer contour carries more copies. It is not a share of the tip either, so a wider stroke draws larger copies at the same spacing.
 - **Fill color is not read.** Any fill other than `none` inks, whatever its color.
 
-**What ran.** The [cases](../conformance/brush-strokes/) carry 15 scenes and 178 expectations, each derived by hand from the rules above. Each holds over a disc of radius 1.5, so a reader that samples pixels can check it. The standalone preview and N4 pass them, N4 on both its GPU and its CPU painter. Both readers also compare a full box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. A public-domain ensō was mirrored three ways. As a brushed stroke it is a 1,174-byte scene beside a 24,548-byte strip, and its last frame matches the same reader's drawing of the reference outline with an overlap over union of 0.99849. The same animation without the primitive takes 899,610 bytes of keyed path data. Six authors each read a one-page guide to one of the three spellings and nothing else. Their twelve scenes ran at the first attempt, and all 24 of their answers to reading questions were correct. The [decision record](../rfcs/artistic-strokes/README.md) gives each result and the commands.
+**What ran.** The [cases](../conformance/brush-strokes/) carry 15 scenes and 178 expectations, each derived by hand from the rules above. Of the 178, 133 hold the stretch rules and 45 hold the trial. Each holds over a disc of radius 1.5, so a reader that samples pixels can check it. The standalone preview and N4 pass them, N4 on both its GPU and its CPU painter. Both readers also compare a full box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. A public-domain ensō was mirrored three ways. As a brushed stroke it is a 1,174-byte scene beside a 24,548-byte strip, and its last frame matches the same reader's drawing of the reference outline with an overlap over union of 0.99849. The same animation without the primitive takes 899,610 bytes of keyed path data. Six authors each read a one-page guide to one of the three spellings and nothing else. Their twelve scenes ran at the first attempt, and all 24 of their answers to reading questions were correct. The [decision record](../rfcs/artistic-strokes/README.md) gives each result and the commands.
 
 ## Checks for implementation and review
 

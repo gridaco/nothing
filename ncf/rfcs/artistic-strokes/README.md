@@ -153,6 +153,17 @@ The first pass of this record, on 2026-12-06, called the stretch rules ratified.
 
 No stretch rule changed in the review, and neither reader changed. The names stay as they are and are provisional: a later review considers what other spelling could say the same rules. Scatter stays a trial and was out of scope.
 
+### Stamps and `spacing` stay a trial
+
+The first pass listed `spacing` and the anchoring of copies among its accepted decisions. The trial is further from ready than that suggested.
+
+- **No reference.** The mirrored references are continuous marks. No scattered mark was mirrored, so no scatter rule has been judged by eye.
+- **The unit of `spacing`.** The trial counts it in local units. A copy scales with the stroke width and its spacing does not, so one tip on strokes of different widths needs a different value on each. In the private film study one tip on 311 strokes took 104 values. Brush formats count spacing in tip sizes. [Units](precedents.md#units)
+- **What the standards state beside a spacing.** An offset before the first copy, a rule for how whole copies meet the ends, and a seed for anything random. The trial has none of the three. They are open items 10 to 12.
+- **Soft tips.** How overlapping translucent copies build up waits on artwork with its own alpha, open item 4.
+
+Stamps were out of scope for this review, so nothing about them was built or drawn. The trial's rules and cases stand as they were and are labeled as a trial wherever they appear: 45 of the 178 expectations belong to it. The chapter's design evidence now holds the four trial rules in their own table, each beside its published alternative. [Trial rules](../../spec/brush-strokes.md#design-evidence)
+
 ### Five more open items
 
 Reading the standards turned up five things they define along a line that the chapter's open list did not name. They are now items 10 to 14 of [the list](../../spec/brush-strokes.md#outside-this-chapter).
@@ -182,9 +193,9 @@ The chapter makes these. Each is in its [decision table](../../spec/brush-stroke
 9. **Caps and joins are inert and stay valid.**
 10. **A brushed stroke is centered.** Other alignment is diagnosed, on open contours as well, which keeps the spelling free for aligned brushes.
 11. **Text and boolean geometry take no brush**, for the reason they take no trim.
-12. **`href` is static, `type` and `orient` take held keys, and `spacing` takes scalar keys.**
-13. **Scattered copies are anchored to the piece**, in the trial.
-14. **`spacing` joins the core attribute names.** A host that used the unqualified name for its own metadata moves it into its own namespace.
+12. **`href` is static and `type` takes held keys.**
+
+The first pass also listed three rules of the scatter trial here. They are trial rules and not decisions: copies are anchored to the piece, `spacing` is a distance in local units that takes scalar keys, and `orient` takes held keys. The trial reserves `spacing` as a core attribute name while it runs, so a host that used the unqualified name for its own metadata moves it into its own namespace. [Why the trial is not ready](#stamps-and-spacing-stay-a-trial)
 
 ## What building it changed
 
@@ -234,7 +245,7 @@ What the passages say about the format:
 
 ## Open
 
-The scatter trial has three open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on the last of these in three passages of four, on colored artwork in two, and on a width profile and protected ends in one.
+The scatter trial has four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on the last of these in three passages of four, on colored artwork in two, and on a width profile and protected ends in one.
 
 ## What the readers do not do
 

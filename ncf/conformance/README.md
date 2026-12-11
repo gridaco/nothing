@@ -127,9 +127,12 @@ pixels on a clear canvas. [Brush strokes](../spec/brush-strokes.md)
 | `06-pieces`, `15-closed-pieces` | One fitted copy for each piece of a compound path, for open and for closed contours. |
 | `07-artwork` | Inherited `fill`, a `fill-rule` on a group and on a path, a hole, ink beyond the box and a color that is not read. |
 | `08-scatter`, `09-facing`, `10-scatter-lap` | Brush trial. Copy positions on a line and on a trimmed piece, facing at a corner and at an end, and the single copy on the seam of a lap. |
-| `11-held-type` | A held `type` key, and `spacing` required only at samples where the type is scatter. |
-| `12-diagnostics` | Each reported condition, including eight artwork files outside the profile. |
+| `11-held-type` | Brush trial. A held `type` key, and `spacing` required only at samples where the type is scatter. |
+| `12-diagnostics` | Each reported condition, including eight artwork files outside the profile. Three of its observations belong to the brush trial: a scatter brush without `spacing`, an invalid `spacing` and an invalid `orient`. |
 | `13-paint` | Two brushed strokes on one contour and a paint stack laid through the mark. |
+
+Of the 178 observations, 133 hold the stretch rules and 45 hold the brush trial:
+cases 08 to 11 and three lines of case 12.
 
 The [masked taper](brush-strokes/masked/taper-matte.nothing) uncovers a
 finished mark through an alpha mask whose source carries the trim. At frame 0
