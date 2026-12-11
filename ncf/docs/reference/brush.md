@@ -41,7 +41,7 @@ Stretch fits one copy of the artwork to each piece, from its start to its end. S
 
 **Value** `Asset reference relative to the declaring document` · **Required** · **Keys** Static
 
-Path to the artwork, an SVG file of filled paths with an explicit width and height. Its filled region is the ink. Its colors are not read. [Brush artwork](../../spec/brush-strokes.md#the-artwork)
+Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. The accepted file type is an SVG file of filled paths with an explicit width and height. [Brush artwork](../../spec/brush-strokes.md#the-artwork)
 
 ### `spacing`
 

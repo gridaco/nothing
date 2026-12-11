@@ -5,7 +5,7 @@ A stroke may own one `brush`. The brush names a file of artwork with `href` and 
 
 `type="stretch"` fits one copy of the artwork to each piece, from its start to its end. `type="scatter"` places copies of the artwork at a fixed spacing.
 
-**Status.** The stretch rules are proposed for Level 1. Two readers implement them and the shared cases hold them. They join Level 1 when the format owner approves the rendered examples. The names used here (`brush`, `type`, `stretch` and `href`) are provisional: this chapter settles what a brushed stroke means, and its spelling is reviewed separately. Scatter runs under [trial rules](#scattered-copies) and is not part of the proposal. [Review of 2026-12-11](../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11)
+**Status.** The stretch rules are proposed for Level 1. Two readers implement them and the shared cases hold them. They join Level 1 when the format owner approves the [rendered examples](../examples/brush-strokes/README.md). The names used here (`brush`, `type`, `stretch` and `href`) are provisional: this chapter settles what a brushed stroke means, and its spelling is reviewed separately. Scatter runs under [trial rules](#scattered-copies) and is not part of the proposal. [Review of 2026-12-11](../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11)
 
 ## A taper that grows
 
@@ -89,9 +89,17 @@ artwork (x, y)  →  P(s) + (y − h/2) × (W/h) × N(s)      with s = L × x/w
 
 ## The artwork
 
+Artwork is a box and its ink. The box is a rectangle `w` long and `h` high, with (0, 0) at its top left, x along its length and y across it. The ink is a set of points of the box: the points that mark. Every rule in this chapter reads the box and the ink and nothing else. Two artworks with the same box and the same ink draw the same mark, whatever files they came from.
+
+The ink has no color. It says where the mark is, and the stroke's paint says what color it is. [The arrow](../examples/brush-strokes/arrow.nothing) shows one file as a picture in its own color and as a brush in the stroke's.
+
 `href` names the artwork file relative to the document that declares the brush. It is a resource reference and stays static. [Property types](animation.md#property-types-and-exceptions)
 
-A brush reads the artwork as geometry. It takes the region the file fills and does not read how that region is colored. The file is an SVG document in a narrow profile, chosen so that the region a brush reads is the silhouette an SVG viewer shows for opaque fills.
+A file type is accepted by a rule that says how a file of that type gives a box and an ink. Level 1 accepts one type, an SVG document in a narrow profile. A picture read by its alpha, a wider SVG profile and artwork authored in the scene are [open item 6](#outside-this-chapter). Accepting one adds a reading rule here and changes no other rule.
+
+### The SVG profile
+
+The profile is chosen so that the ink is exact at every scale and is the silhouette an SVG viewer shows for opaque fills.
 
 - The root is `svg` in the SVG namespace. Its `width` and `height` are positive numbers without units. They give the artwork box, with (0, 0) at its top left. A `viewBox`, when present, equals `0 0 width height`.
 - The ink is the union of the filled interiors of the file's `path` elements. A path sits directly in the root or inside `g` groups, to any depth.
@@ -111,9 +119,9 @@ Diagnose artwork outside the profile at the brush. Each of these would make a vi
 - A path whose `stroke` is anything but `none`, whether or not the path is filled
 - A filled path with no `d`, or with path data that does not parse
 
-Artwork that fills nothing inside its box is valid and marks nothing. Also diagnose a file that is missing or cannot be read.
+Artwork that fills nothing inside its box is valid and marks nothing. Also diagnose a file that is missing, that cannot be read or that is of any other type.
 
-The brush never reads a color. A fill that names a fully transparent color still inks, though a viewer shows nothing there. [Artwork case](../conformance/brush-strokes/07-artwork.nothing)
+The profile reads no color. A fill that names a fully transparent color still inks, though a viewer shows nothing there. [Artwork case](../conformance/brush-strokes/07-artwork.nothing)
 
 ## Paint, caps and alignment
 
@@ -262,7 +270,8 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | A corner turns the artwork column about the vertex. | Miter or bevel the artwork. Follow `stroke-linejoin`. Cut the artwork at each corner. | It is the limit of rounding the corner, so the mark stays continuous as a radius reaches zero, and it needs no parameter. |
 | A piece is an open run, including a whole lap. | Join the two ends of a lap. | Artwork has two ends. Joining them needs artwork made to tile. |
 | A lap begins at the fractional part of `start`. | Always at the contour's own start. | The trim's unwrapped positions already say where a closed stripe begins. Adding the same amount to both values turns the mark round the loop. |
-| The artwork is a narrow SVG profile read as filled paths. | Render any SVG and trace it. A native artwork element in the scene. | Geometry in and geometry out: exact at any scale and the same in every reader. SVG tools can write and preview the file. |
+| Artwork is a box and its ink. | Define artwork as an SVG document. | Every rule reads only the box and the ink, so a definition in those terms states what the rules already rely on. A second file type then adds a reading rule and changes nothing else. Every published standard that names line artwork takes a picture. |
+| Level 1 accepts one file type, a narrow SVG profile read as filled paths. | Render any SVG and trace it. A native artwork element in the scene. A picture read by its alpha. | Its ink is exact at any scale and the same in every reader, and SVG tools can write and preview the file. A picture needs rules for soft edges and for scale, which are open items 4 and 6. |
 | Caps and joins are inert and stay valid. | Diagnose them on a brushed stroke. | Adding or removing a brush is one element, and the plain stroke returns as authored. |
 | A brushed stroke is centered, and other alignment is diagnosed. | Treat other alignment as center. | The spelling stays free for aligned brushes. Silent centering would change pictures when they arrive. |
 

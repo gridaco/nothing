@@ -20,7 +20,7 @@ The work followed the order the format owner set. Mirror a real reference. Write
 2. **The trim selects pieces and the brush works on each piece.** A piece is an open run of contour with a start and an end. Artwork is fitted to the piece that exists at each sample.
 3. **Stretch maps the artwork box onto the piece.** Its length runs from the start of the piece to its end. Its height spans the stroke width, centered on the contour.
 4. **Coverage is the image of the ink, as a set.** Folded artwork counts, a crossing is covered once, and at a corner the artwork column turns about the vertex.
-5. **The artwork is geometry.** It is an SVG file of filled paths in a narrow profile. Its colors are not read.
+5. **Artwork is a box and its ink.** The rules read nothing else, and never a color. One file type is accepted: an SVG file of filled paths in a narrow profile.
 6. **The stroke's paint stack colors the mark once.**
 7. **Caps and joins have no effect and stay valid.** A brushed stroke is centered. Text and boolean geometry take no brush.
 8. **A mark has no state.** Seeking to a frame and playing to it give the same picture.
@@ -153,6 +153,22 @@ The first pass of this record, on 2026-12-06, called the stretch rules ratified.
 
 No stretch rule changed in the review, and neither reader changed. The names stay as they are and are provisional: a later review considers what other spelling could say the same rules. Scatter stays a trial and was out of scope.
 
+### Artwork is a box and its ink
+
+**What the first pass said.** The chapter defined the artwork as an SVG file of filled paths. That named a file type where a definition belonged.
+
+**What it says now.** Artwork is a box and its ink: a rectangle, and the set of its points that mark. Every rule reads those two and nothing else, and never a color. A file type is accepted by a rule that says how a file of that type gives a box and an ink, and Level 1 accepts one, the SVG profile. No rule changed, because no rule ever read anything else. The map, the coverage rule and the corner rule are all written on points of the box. [The artwork](../../spec/brush-strokes.md#the-artwork)
+
+**Why it matters.** Every published standard that names line artwork takes a picture. Of the 471 strips made in this work, public and private, 434 were traced from pictures. Tracing is already a reading of a box and an ink from a picture, done ahead of time by `strip.py trace`. A reader that takes a picture directly needs two more rules, for soft edges and for scale. They stay open items 4 and 6.
+
+![One file shown as a picture in its box and laid along a route as a brush](pictures/arrow.webp)
+
+[arrow.nothing](../../examples/brush-strokes/arrow.nothing) uses one 804-byte file twice. At the top left an image paint shows it as a picture, in the file's own blue, inside a hairline drawn on its 400 by 50 box. The large mark is the same file laid along a route by a brush. The route is 1,080 long and the stroke 135 wide, so the box lands 2.7 times larger each way. The mark has the picture's silhouette and none of its color: the stroke's paint gave the vermilion.
+
+**Nearest rival.** The arrow baked as one filled outline gives the same pixels for this still. It loses the route: a change of route redraws twelve curve segments, and the mark cannot be drawn on with a trim. A plain stroke with an attached arrowhead keeps the route and a rigid head, which suits a diagram, and cannot give the inked shaft.
+
+**What the readers showed.** N4 reads an SVG in two places under two profiles. As brush artwork it accepts a `fill` on the root or on a group, a matching `viewBox` and a decimal `width`. As an image paint it refuses all four. It also draws a picture from a raster at the file's own size, so an enlarged picture goes soft where the brushed mark stays sharp. The example's file keeps to what both accept, and its specimen is drawn at the file's own size. The standalone preview accepts all four both ways.
+
 ### Stamps and `spacing` stay a trial
 
 The first pass listed `spacing` and the anchoring of copies among its accepted decisions. The trial is further from ready than that suggested.
@@ -189,7 +205,7 @@ The chapter makes these. Each is in its [decision table](../../spec/brush-stroke
 5. **A corner turns the artwork column about the vertex**, through the smaller turn. An exact reversal is a clockwise half turn.
 6. **A piece is an open run, including a whole lap.** A lap's two ends are not joined.
 7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans one lap or more.
-8. **The artwork is a narrow SVG profile read as filled paths.** Anything a viewer would show differently is diagnosed.
+8. **Artwork is a box and its ink, and Level 1 accepts one file type**: a narrow SVG profile read as filled paths. Anything a viewer would show differently is diagnosed.
 9. **Caps and joins are inert and stay valid.**
 10. **A brushed stroke is centered.** Other alignment is diagnosed, on open contours as well, which keeps the spelling free for aligned brushes.
 11. **Text and boolean geometry take no brush**, for the reason they take no trim.
@@ -249,7 +265,7 @@ The scatter trial has four open questions: whether copies stay on the contour wh
 
 ## What the readers do not do
 
-Both readers fit outlines within 0.01 local units and place at most 65,536 scattered copies on one piece. Both read only the artwork profile. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
+Both readers fit outlines within 0.01 local units and place at most 65,536 scattered copies on one piece. Both read only the artwork profile, and refuse a file of another type with their own read error. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
 
 ## Dropped drafts
 

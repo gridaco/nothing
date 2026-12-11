@@ -182,7 +182,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<image>`](./image.md#href) · Path to the still image. `Asset reference relative to the declaring document`. Required. Static.
 - [`<sequence>`](./sequence.md#href) · Optional referenced audio, footage or scene. Omit for inline content. `Asset reference relative to the declaring document`. Static.
-- [`<brush>`](./brush.md#href) · Path to the artwork, an SVG file of filled paths with an explicit width and height. Its filled region is the ink. Its colors are not read. `Asset reference relative to the declaring document`. Required. Static.
+- [`<brush>`](./brush.md#href) · Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. The accepted file type is an SVG file of filled paths with an explicit width and height. `Asset reference relative to the declaring document`. Required. Static.
 
 ## `id`
 
