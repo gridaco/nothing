@@ -5,7 +5,7 @@ A stroke may own one `brush`. The brush names a file of artwork with `href` and 
 
 `type="stretch"` fits one copy of the artwork to each piece, from its start to its end. `type="scatter"` places copies of the artwork at a fixed spacing.
 
-**Status.** The stretch rules are part of Level 1 for opaque ink: artwork in which every point either marks or does not. The format owner approved them on 2026-12-12 from the [rendered examples](../examples/brush-strokes/README.md), with the names `brush`, `type`, `stretch` and `href` as written. Two readers implement them and the shared cases hold them. Scatter runs under [trial rules](#scattered-copies) and is not part of Level 1. [Tonal artwork](#tonal-artwork), read from a PNG image by its alpha, a [width profile](#width-along-a-piece) and [protected ends](#protected-ends) are proposed beyond Level 1. [Review of 2026-12-11](../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11)
+**Status.** The stretch rules are part of Level 1 for opaque ink: artwork in which every point either marks or does not. The format owner approved them on 2026-12-12 from the [rendered examples](../examples/brush-strokes/README.md), with the names `brush`, `type`, `stretch` and `href` as written. Two readers implement them and the shared cases hold them. Scatter runs under [trial rules](#scattered-copies) and is not part of Level 1. [Tonal artwork](#tonal-artwork), read from a PNG image by its alpha, a [width profile](#width-along-a-piece), [protected ends](#protected-ends) and a brushed span that [closes a loop](#closing-a-loop) are proposed beyond Level 1. [Review of 2026-12-11](../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11)
 
 ## A taper that grows
 
@@ -55,7 +55,7 @@ A brush works on pieces. A piece is an open run of contour with a start and an e
 
 - With no trim, each contour of the geometry is one piece. A path gives one piece for each subpath.
 - With a trim, the pieces are the parts of each contour inside the selected interval. Each contour gives at most one piece. [Compound trim](contour-trim.md#paths-with-several-subpaths)
-- A closed contour kept whole is one lap. It begins and ends at the contour's own start. On a single closed contour whose trim spans one lap or more, it begins at the fractional part of `start`, so `start="0.25" end="1.25"` begins a quarter of the way round.
+- A closed contour kept whole is one lap. It begins and ends at the contour's own start. On a single closed contour whose trim spans one lap, it begins at the fractional part of `start`, so `start="0.25" end="1.25"` begins a quarter of the way round. A longer span is [proposed](#closing-a-loop) beyond Level 1 to run on past its start.
 - A shorter interval that crosses the seam of a closed contour is one piece. The seam is a corner inside it.
 - The two ends of a piece are never joined. A lap's two ends share a point and remain two ends.
 - A piece of zero length marks nothing.
@@ -148,6 +148,34 @@ s = L − k × (w − x)                                    for x ≥ w − b
 With both slices 0 it is the plain map, `s = L × x/w`. The rules for pieces, corners, folds and tones read this map in place of the plain one. A trim refits it, so the ends keep their length on a mark that grows. Slices of tonal artwork are counted in pixels. [Trim case](../conformance/brush-strokes/slice/03-trim.nothing) · [Tone case](../conformance/brush-strokes/slice/04-tone.nothing)
 
 `slice` lists one or two nonnegative numbers in the artwork's units, separated by whitespace, and takes held keys. Diagnose any other value, and slices that leave no artwork between them, since something has to stretch. Scattered copies are not stretched, so `slice` has no effect while the type is `scatter`. [Slice diagnostics](../conformance/brush-strokes/slice/06-diagnostics.nothing)
+
+## Closing a loop
+
+**Proposed on 2026-12-12, beyond Level 1.** N4 draws it and the standalone preview reports it. Its [cases](../conformance/brush-strokes/loop/) run in N4. It adds no name. It narrows a Level 1 rule, under which a brushed span of more than one lap drew one lap. [The circled spot](../examples/brush-strokes/circled.nothing)
+
+A hand that paints a ring seldom lifts the brush where it landed. It runs on past its start, and the tail lies over the head. A trim that spans more than one lap already says how far the brush runs.
+
+```xml
+<shape translate-x="100" translate-y="100">
+  <circle r="50"/>
+  <stroke stroke-width="20">
+    <trim start="0" end="1.25"/>
+    <brush type="stretch" href="./assets/rise.svg"/>
+    <paint><solid color="#14120FFF"/></paint>
+  </stroke>
+</shape>
+```
+
+`rise.svg` is 100 × 20 and rises from a point at its start to its full height at its end, so f of the way along a piece the mark reaches 10 f to either side. The circle has radius 50 about (100, 100), and its contour starts at (150, 100) and runs clockwise. The piece goes once round and on for a quarter lap, to (100, 150). 45 degrees round, the head is a tenth of the way along and reaches 1 to either side, and the tail passes over it nine tenths along and reaches 9. With `end="1"` the mark there reaches 1.25 alone. [Overlap case](../conformance/brush-strokes/loop/01-overlap.nothing)
+
+Only a single closed contour takes trim positions outside 0 to 1, so only it can span more than one lap. A brushed trim that does gives one piece:
+
+- The piece begins at the fractional part of `start` and runs on for `end − start` laps. The artwork is fitted to its whole length, as on any piece.
+- Where the piece passes the contour's own start it runs on through it. A corner there is a corner inside the piece, and the artwork column turns about it. [Seam case](../conformance/brush-strokes/loop/02-seam.nothing)
+- Its passes are parts of one mark. Ink where they overlap is laid once, and tonal artwork there takes the largest tone. [Tone case](../conformance/brush-strokes/loop/03-tone.nothing)
+- A trim that grows past one lap refits the artwork at each sample, so the tail runs on over the head as the ring closes. [Growing case](../conformance/brush-strokes/loop/04-grow.nothing)
+
+A span of exactly one lap is the lap of [Pieces](#pieces), with its two ends side by side. A plain stroke still paints its closed band once for a span of one lap or more, as [stroke trimming](contour-trim.md#coverage) says. A reader may limit the laps of one piece and reports a span beyond its limit. N4 allows 64.
 
 ## The artwork
 
@@ -302,6 +330,7 @@ No step reads another stroke, an earlier sample or anything outside the shape.
 | Make the mark wider | `stroke-width` on the stroke, or its keys |
 | Swell or taper the mark along its length | `stroke-profile-widths` and `stroke-profile-positions` on the stroke |
 | Keep the head and tail of the artwork while the middle stretches | `slice` on the brush |
+| Close a ring with the tail over the head | `end` more than one lap past `start` on the stroke's `trim` |
 | Send the mark along another route | The geometry's own values. The stroke is not rewritten. |
 | Swap the artwork | The `href` value on the brush |
 | Change the ink | The stroke's paint |
@@ -423,6 +452,15 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | The length of an end follows `stroke-width`, not the width profile. | Read the profile at each end. | The profile is read at a distance along the piece, and where an end reaches depends on its length, so the end would depend on itself. |
 | `slice` has no effect on scattered copies. | Diagnose it there. | Copies are not stretched. A held type key can switch a stroke between the two kinds, and `orient` is inert on a stretch brush for the same reason. |
 
+**The loop proposal.** Each rule is a recommendation that awaits the format owner's review of [the circled spot](../examples/brush-strokes/circled.nothing). [Sources](../rfcs/artistic-strokes/precedents.md#closing-a-loop)
+
+| Proposed rule | Published alternative | Why this one |
+| --- | --- | --- |
+| A brushed span of more than one lap runs on past its start. | Clamp the span to one lap, as Lottie's trim path does. Give the overlap a value of its own on the brush. | GSAP slices a path past its end and back over its start, and a hand closes a ring the same way. The trim already holds the span, so one track draws the ring on and past its start, and no spelling changes. |
+| A span of exactly one lap stays a lap with two ends. | Join the two ends. | Artwork has two ends, as on any lap. Running past the start is how the mark closes. |
+| A plain stroke is unchanged. | Paint the plain band past its start as well. | Stroke trimming paints a closed band once for a span of one lap or more, and a plain band has no head or tail to overlap. |
+| A reader may limit the laps of one piece. | No limit. | Each lap lengthens the piece the artwork is fitted to. The trial limits copies on one piece the same way. |
+
 **Traps found in review.** The author trials and the review of the rules turned up these.
 
 - **A write-on starts as a sliver.** With `end` rising from 0, the first frames squeeze the whole artwork into a short piece at its full height. Artwork that tapers at its start softens it. Keying the width up from 0 hides it. So does landing the trim on a first value above 0 with a held key, as [the write-on](../examples/brush-strokes/write-on.nothing) does.
@@ -445,8 +483,10 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 - **A profile multiplies the artwork's own shape.** Artwork that tapers still tapers inside a profile. Artwork that fills its box shows the profile alone.
 - **A slice protects artwork, not a shape.** A slice that reaches past the head's detail protects part of the middle as well, and one that stops short of it lets the detail stretch. Put each slice just past the detail of its end.
 - **A short piece squeezes both ends.** Below the length of the two ends together, the head and tail shrink along the piece and keep their height. Start a write-on at the length of the ends.
+- **A lap leaves its seam open.** A trim that stops at exactly one lap draws the head and the tail side by side. Run the end past one lap to close the ring.
+- **The tail covers what it crosses.** Past the start the tail lies over the head, and opaque ink shows only the two together, so where both are solid the overlap is one band. A head that lands thin and a tail that dries into streaks show the crossing.
 
-**What ran.** The [cases](../conformance/brush-strokes/) carry 15 scenes and 178 expectations, each derived by hand from the rules above. Of the 178, 133 hold the stretch rules and 45 hold the trial. Six more scenes with 57 expectations hold the tonal proposal, five with 54 hold the width profile and six with 67 hold protected ends. N4 runs the three sets on both painters. Each holds over a disc of radius 1.5, so a reader that samples pixels can check it. The standalone preview and N4 pass them, N4 on both its GPU and its CPU painter. Both readers also compare a full box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. A public-domain ensō was mirrored three ways. As a brushed stroke it is a 1,174-byte scene beside a 24,548-byte strip, and its last frame matches the same reader's drawing of the reference outline with an overlap over union of 0.99849. The same animation without the primitive takes 899,610 bytes of keyed path data. Six authors each read a one-page guide to one of the three spellings and nothing else. Their twelve scenes ran at the first attempt, and all 24 of their answers to reading questions were correct. The [decision record](../rfcs/artistic-strokes/README.md) gives each result and the commands.
+**What ran.** The [cases](../conformance/brush-strokes/) carry 15 scenes and 178 expectations, each derived by hand from the rules above. Of the 178, 133 hold the stretch rules and 45 hold the trial. Six more scenes with 57 expectations hold the tonal proposal, five with 54 hold the width profile, six with 67 hold protected ends and four with 33 hold closing a loop. N4 runs the four sets on both painters. Each holds over a disc of radius 1.5, so a reader that samples pixels can check it. The standalone preview and N4 pass them, N4 on both its GPU and its CPU painter. Both readers also compare a full box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. A public-domain ensō was mirrored three ways. As a brushed stroke it is a 1,174-byte scene beside a 24,548-byte strip, and its last frame matches the same reader's drawing of the reference outline with an overlap over union of 0.99849. The same animation without the primitive takes 899,610 bytes of keyed path data. Six authors each read a one-page guide to one of the three spellings and nothing else. Their twelve scenes ran at the first attempt, and all 24 of their answers to reading questions were correct. The [decision record](../rfcs/artistic-strokes/README.md) gives each result and the commands.
 
 ## Checks for implementation and review
 
@@ -473,3 +513,5 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | Put `stroke-profile-widths` on a stroke with no brush, or with a scatter brush. | Each is diagnosed at the stroke. |
 | Brush a line from (20, 40) to (320, 40) 40 wide with artwork 100 × 20 whose head fills its first 10 units, and `slice="10 10"`. | The head covers x 20 to 40 at full height, whatever the length of the line. Without the slices it covers x 20 to 50. |
 | End that line at x = 50. | The two ends would need 40 units of a piece 30 long, so each covers 15 and the middle has no length. The mark still reaches 20 to a side in the head. |
+| Stroke a circle of radius 50 about (100, 100) 20 wide with artwork that rises from a point to its full height, trimmed from 0 to 1.25. | The piece runs once round and on to (100, 150), so its tail lies over its head. 45 degrees round the mark reaches 9 to either side, and (140, 140) is covered. Trimmed from 0 to 1, (140, 140) is clear. |
+| Stroke a 200 × 100 rectangle with its corner at (50, 50) 20 wide with the same artwork, trimmed from 0 to 1.1. | The piece runs through the seam corner and covers its outside: (46, 46) is covered. Trimmed from 0 to 1, (46, 46) is clear. |

@@ -26,7 +26,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 
-The stretch rules of the brush chapter are part of Level 1 for opaque ink artwork. Scatter is a labeled brush trial. Tonal artwork from a PNG image, a width profile along each piece and protected ends are proposed beyond Level 1. [Status](brush-strokes.md)
+The stretch rules of the brush chapter are part of Level 1 for opaque ink artwork. Scatter is a labeled brush trial. Tonal artwork from a PNG image, a width profile along each piece, protected ends and a brushed span that closes a loop are proposed beyond Level 1. [Status](brush-strokes.md)
 
 The [scene format type model](type-model.md) defines the structural reference
 for all 33 Level 1 elements and the explicitly labeled spatial trial.

@@ -309,6 +309,17 @@ A brush file often draws a head and a tail that must keep their shape, such as t
 
 Each was chosen among the published answers in the [precedents](precedents.md#protected-ends), and each awaits the format owner's review of [the bars](../../examples/brush-strokes/bars.nothing). N4 draws protected ends on both painters, and six [cases](../../conformance/brush-strokes/slice/) with 67 observations hold them. The standalone preview reports them. Anchors inside the artwork, slices given as percentages and ends with a length of their own are set aside for later.
 
+## The loop proposal of 2026-12-12
+
+A ring painted by hand runs on past where it landed, and its tail lies over its head. Under the Level 1 rule a brushed trim of more than one lap drew one lap, whose two ends met at the seam, so a brush could not close a ring that way. [Closing a loop](../../spec/brush-strokes.md#closing-a-loop)
+
+1. **The trim's span, past one lap.** On a single closed contour, a brushed span of more than one lap is one piece that begins at the fractional part of `start` and runs on past its start. No name is added, and the Level 1 rule now covers exactly one lap.
+2. **One mark.** The passes are laid once, by the rules for any piece. A corner at the seam turns the artwork column, and tones take the largest.
+3. **Plain strokes unchanged.** A plain stroke still paints its closed band once.
+4. **A limit on laps.** A reader may limit the laps of one piece and reports a span beyond it. N4 allows 64.
+
+Each was chosen among the published answers in the [precedents](precedents.md#closing-a-loop), and each awaits the format owner's review of [the circled spot](../../examples/brush-strokes/circled.nothing). N4 draws it on both painters, and four [cases](../../conformance/brush-strokes/loop/) with 33 observations hold it. The standalone preview reports it. A starting offset, open item 10, stays open: the fractional part of `start` already says where a lap begins.
+
 ## Decisions
 
 The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative. The owner approved them with the stretch rules on 2026-12-12.
@@ -319,7 +330,7 @@ The chapter makes these. Each is in its [decision table](../../spec/brush-stroke
 4. **Coverage is the image of the ink, as a set.** A tight bend folds the artwork and the fold counts. It is [one published answer of several](#the-fold).
 5. **A corner turns the artwork column about the vertex**, through the smaller turn. An exact reversal is a clockwise half turn. It is [one published answer of several](#the-corner).
 6. **A piece is an open run, including a whole lap.** A lap's two ends are not joined.
-7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans one lap or more.
+7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans one lap or more. The [loop proposal](#the-loop-proposal-of-2026-12-12) would keep this for exactly one lap and run a longer span on past its start.
 8. **Artwork is a box and its ink, and Level 1 accepts one file type**: a narrow SVG profile read as filled paths. Anything a viewer would show differently is diagnosed.
 9. **Caps and joins are inert and stay valid.**
 10. **A brushed stroke is centered.** Other alignment is diagnosed, on open contours as well, which keeps the spelling free for aligned brushes.

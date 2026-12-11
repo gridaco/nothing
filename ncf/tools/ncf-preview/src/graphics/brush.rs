@@ -302,6 +302,14 @@ pub(super) fn pieces(
     {
         let start = ctx.trim_endpoint(node, "start", true)?;
         let end = ctx.trim_endpoint(node, "end", true)?;
+        // A piece that runs on past its own start is proposed beyond
+        // Level 1.
+        if end - start > 1.0 + 1e-9 {
+            return Err(ctx.error(
+                node,
+                "preview does not draw a brushed span of more than one lap",
+            ));
+        }
         let seam = start.rem_euclid(1.0);
         if start < end && trim::covers_full_turn(start, end) && seam > 0.0 {
             curve = trim::lap(&curve, seam).map_err(|message| ctx.error(node, message))?;

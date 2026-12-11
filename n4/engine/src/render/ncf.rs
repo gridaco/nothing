@@ -4305,6 +4305,52 @@ mod tests {
         Ok(())
     }
 
+    /// A brushed span of more than one lap runs past its own start. The
+    /// standalone preview reports it, so N4 alone runs these.
+    #[test]
+    fn loops_that_run_past_their_start_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("loop")?;
+        ensure!(checked >= 30, "only {checked} expectations ran");
+        Ok(())
+    }
+
+    /// One brushed piece runs at most 64 laps, and a span beyond is reported.
+    #[test]
+    fn a_brushed_span_beyond_the_lap_limit_is_reported() -> Result<()> {
+        let cases =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes/loop");
+        let scratch = tempfile::tempdir()?;
+        std::fs::create_dir(scratch.path().join("assets"))?;
+        std::fs::copy(
+            cases.join("assets/rise.svg"),
+            scratch.path().join("assets/rise.svg"),
+        )?;
+        let original = std::fs::read_to_string(cases.join("01-overlap.nothing"))?;
+        let paint = |end: &str| -> Result<()> {
+            let path = scratch.path().join("laps.nothing");
+            std::fs::write(&path, original.replace(r#"end="1.25""#, end))?;
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::open(&path)?),
+                Arc::default(),
+                &mut |path| NcfDocument::open(path).map(Arc::new),
+                &mut |_| {},
+            )?;
+            scene.paint_frame(
+                [200, 200],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            Ok(())
+        };
+        paint(r#"end="64""#)?;
+        let error = format!("{:#}", paint(r#"end="65""#).unwrap_err());
+        ensure!(error.contains("at most 64 laps"), "{error}");
+        Ok(())
+    }
+
     /// Tonal artwork lays the stroke's paint by the alpha of a PNG image.
     /// The standalone preview reads SVG ink only, so N4 alone runs these.
     #[test]

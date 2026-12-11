@@ -1,8 +1,8 @@
 use super::{Element, PictureContext, elements, text};
 use anyhow::{Context, Result, bail, ensure};
 use skia_safe::{
-    ContourMeasureIter, Paint, Path, PathBuilder, PathDirection, PathOp, PathVerb, Point, RRect,
-    Rect, paint, path_utils,
+    ContourMeasure, ContourMeasureIter, Paint, Path, PathBuilder, PathDirection, PathOp, PathVerb,
+    Point, RRect, Rect, paint, path_utils,
 };
 
 pub(super) struct Geometry<'a, 'input> {
@@ -418,7 +418,8 @@ pub(super) fn stroke_mark<'a>(
 
 /// The part of the contour a trim keeps. A plain stroke keeps a whole closed
 /// lap closed. A brush reads every piece from its start to its end, so
-/// `runs` asks for a whole lap that begins where the trim begins.
+/// `runs` asks for a whole lap that begins where the trim begins, and for a
+/// span of more than one lap as one piece that runs past its own start.
 fn trim_path(
     ctx: &PictureContext<'_>,
     node: Element<'_, '_>,
@@ -463,6 +464,15 @@ fn trim_path(
     if covers_full_turn(start, end) {
         let lap = single.as_ref().filter(|_| runs && closed);
         let from = start.rem_euclid(1.);
+        // A brush runs a span of more than one lap past its own start.
+        if let Some(contour) = lap.filter(|_| range > 1. + LAP) {
+            ensure!(
+                range <= LAPS,
+                "{}",
+                ctx.error(node, format!("a brushed trim runs at most {LAPS} laps"))
+            );
+            return Ok(laps(contour, from, range));
+        }
         if let Some(contour) = lap.filter(|_| from > 0.) {
             let length = contour.length();
             let seam = (from * f64::from(length)) as f32;
@@ -499,6 +509,32 @@ fn trim_path(
         }
     }
     Ok(path.detach())
+}
+
+/// A brushed span that passes one lap by less than this share of a lap is
+/// one lap.
+const LAP: f64 = 1e-9;
+/// Most laps one brushed piece may run.
+const LAPS: f64 = 64.;
+
+/// `laps` laps of a closed contour as one open piece that begins `from` of
+/// the way round. Each pass through the seam keeps the contour's corner
+/// there, and the piece ends past its own start.
+fn laps(contour: &ContourMeasure, from: f64, laps: f64) -> Path {
+    let length = f64::from(contour.length());
+    let mut path = PathBuilder::new();
+    let (mut at, to) = (from, from + laps);
+    let mut first = true;
+    while at < to {
+        let lap = at.floor();
+        let (a, b) = (at - lap, (to - lap).min(1.));
+        if b > a && contour.get_segment((a * length) as f32, (b * length) as f32, &mut path, first)
+        {
+            first = false;
+        }
+        at = lap + 1.;
+    }
+    path.detach()
 }
 
 // Compare lap endpoints before rounding their difference (e.g. 0.4 to 1.4).

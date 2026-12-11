@@ -1,0 +1,10 @@
+<scene width="200" height="200" frame-rate="24">
+  <shape translate-x="100" translate-y="100">
+    <circle r="50"/>
+    <stroke stroke-width="20">
+      <trim start="0" end="1.25"/>
+      <brush type="stretch" href="../tonal/assets/even.png"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

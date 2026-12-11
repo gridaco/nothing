@@ -182,6 +182,18 @@ wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
 | `05-profile` | Ends whose length follows `stroke-width` while a profile narrows them. |
 | `06-diagnostics` | Values that are not one or two nonnegative numbers, slices that leave no artwork between them, no effect on a scatter brush, a held key and a key that would interpolate. |
 
+The [loop cases](brush-strokes/loop/) hold the proposed loop closing: a
+brushed trim that spans more than one lap of a single closed contour. The
+standalone preview reports it, so N4 alone runs their 33 observations, on
+both painters. [Closing a loop](../spec/brush-strokes.md#closing-a-loop)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-overlap` | A tail that runs on over the head of a circle, a span of exactly one lap that does not, a lap that begins a quarter of the way round, two and a half laps, and a plain stroke that stays unchanged. |
+| `02-seam` | A piece that runs through the seam corner of a rectangle and covers its outside, and a lap whose seam stays open. |
+| `03-tone` | Tonal artwork whose passes overlap without darkening. |
+| `04-grow` | A trim that grows past one lap, refitted at each frame as the ring closes. |
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

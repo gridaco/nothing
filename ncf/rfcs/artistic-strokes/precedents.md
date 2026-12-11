@@ -334,6 +334,24 @@ Read with the texts above, they settle four questions.
 
 Anchors inside the artwork, ends given as percentages and ends with a length of their own stay open.
 
+### Closing a loop
+
+[Closing a loop](../../spec/brush-strokes.md#closing-a-loop), proposed on 2026-12-12, lets a brushed trim of more than one lap run on past its start. Three trim definitions were read for it on that date.
+
+| Text | Standing | What it defines |
+| --- | --- | --- |
+| GSAP, `MotionPathPlugin.sliceRawPath()` | Library documentation | Start and end are fractions of the path's length, each any positive or negative number. An end of 1.5 goes on past the end and loops back to the halfway point. An end before the start runs backwards. [sliceRawPath](https://gsap.com/docs/v3/Plugins/MotionPathPlugin/static.sliceRawPath()) |
+| Lottie specification 1.0.1, Trim Path | Lottie Animation Community | Start and end are percentages, divided by 100 and clamped to 0 to 1 before the path is cut, so a trim keeps the whole path at most. The offset is wrapped into one lap. A start equal to the end draws nothing. [Trim Path](https://lottie.github.io/lottie-spec/latest/specs/shapes/#trim-path) |
+| Rive, trim path | Editor documentation | Start and end as a percentage of the path's length, and an offset that moves the kept part along the path. A span longer than the path is not stated. [Trim and dash](https://rive.app/docs/editor/manipulating-shapes/trim-path) |
+
+Read with the chapter on stroke trimming, they settle one question.
+
+| Question | Published answers | The proposal |
+| --- | --- | --- |
+| What a span of more than one lap keeps | The whole path once, in Lottie, whose positions are clamped. A slice that runs on past the end and back over the start, in GSAP. Nothing stated, in Rive. | On a brushed stroke, one piece that runs on past its start, as GSAP slices. A plain stroke paints its band once, as stroke trimming and Lottie do. |
+
+A starting offset, open item 10, stays open. The fractional part of `start` already says where a lap begins.
+
 ### Drawn on one frame
 
 The five ways these texts place artwork were also drawn on one frame of the private film study with one chalk picture: stretched, repeated, as copies at a fixed step, as paint on the stroke's area, and as a plain line with a tip and a width. By eye the stretched and the repeated picture read as the film's chalk. Paint on the area breaks into bars wherever the line leaves the horizontal. Copies at a fixed step read heavier and scalloped. [What stayed private](README.md#what-stayed-private)
@@ -353,6 +371,8 @@ The five ways these texts place artwork were also drawn on one frame of the priv
 **A width profile has a published spelling and no standard.** The SVG working group named its attributes in 2014 and left its interpolation, joins and caps open. The width profile of 2026-12-12 takes those names and the stop rules that CSS and SVG gradients publish, and leaves the open questions where a brushed stroke does not meet them.
 
 **Protected ends have a published form.** CSS border images slice a picture by offsets in its own units and shrink opposite widths by one factor where they would overlap, and the 1993 paper and Illustrator keep the ends of a stretched picture in proportion. The protected ends of 2026-12-12 take those answers for the two ends of a brush mark, under a name that stays provisional.
+
+**A loop that closes has one published form.** GSAP slices a path on past its end and back over its start, where Lottie clamps a trim to the path. The proposal of 2026-12-12 reads a brushed trim as GSAP does, so a ring closes with one trim, and keeps the clamped reading for plain strokes.
 
 ## Limits
 

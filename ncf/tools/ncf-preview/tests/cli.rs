@@ -1389,3 +1389,44 @@ fn protected_ends_are_refused_by_name() {
         );
     }
 }
+
+/// A brushed piece that runs on past its start is proposed beyond Level 1.
+/// A span of exactly one lap is a Level 1 lap.
+#[test]
+fn a_brushed_span_of_more_than_one_lap_is_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/taper.svg"),
+        dir.path().join("taper.svg"),
+    )
+    .unwrap();
+    for (end, refused) in [("1", false), ("1.25", true)] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="200" height="200" frame-rate="24">
+  <shape translate-x="100" translate-y="100">
+    <circle r="50"/>
+    <stroke stroke-width="20">
+      <trim start="0" end="{end}"/>
+      <brush type="stretch" href="./taper.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##
+            ),
+        )
+        .unwrap();
+        let result = cli(&scene).output().unwrap();
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert_eq!(result.status.success(), !refused, "{stderr}");
+        if refused {
+            assert!(
+                stderr.contains("<trim>") && stderr.contains("more than one lap"),
+                "{stderr}"
+            );
+        }
+    }
+}
