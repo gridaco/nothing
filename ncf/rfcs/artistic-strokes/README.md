@@ -1,6 +1,6 @@
 # Brushed strokes
 
-**Proposed for Level 1. The format owner's approval is pending.** This directory preserves the references, experiments and comparisons behind the [chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. Stretched artwork is the proposal. Its rules join Level 1 when the owner approves the rendered examples, and its names are provisional. Scattered copies run in both readers as a trial. [Review of 2026-12-11](#the-review-of-2026-12-11)
+**Level 1 since 2026-12-12, for opaque ink artwork.** This directory preserves the references, experiments and comparisons behind the [chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. The format owner approved the stretch rules for Level 1 on 2026-12-12, with their names as written. Scattered copies run in both readers as a trial. [Approval](#the-approval-of-2026-12-12) · [Review of 2026-12-11](#the-review-of-2026-12-11)
 
 The work followed the order the format owner set. Mirror a real reference. Write it in the format as it stood, with tricks or an outside script. Implement the primitive in the readers. Write the reference again the natural way. Compare candidate spellings by rendering them. Check the rules against published standards. Then ratify, which is the owner's approval of the renders. The owner reviewed the first renders as the work went and corrected one rule: a trim must not clip a brushed mark. That review was held outside the issue, so [How the draft changed](#how-the-draft-changed) states the correction and its reason in full.
 
@@ -272,9 +272,13 @@ Reading the standards turned up five things they define along a line that the ch
 
 None changes a stretch rule, which is why stretch can be approved without them. A stretched copy fills its piece from end to end: the trim's `start` already says where it begins, there is no count to fit and nothing is random. The first three are what the texts that place copies along a line state beside a spacing, so they bear on the scatter trial and on a tiled kind. A tint waits on colored artwork. A shaped tip is another kind of brush. This change has no picture, because nothing in it can be drawn yet. [The table it came from](precedents.md#what-the-sources-define-and-the-chapter-does-not)
 
+## The approval of 2026-12-12
+
+The format owner approved the stretch rules for Level 1 from the five examples of the review, for opaque ink: artwork in which every point either marks or does not, read from the SVG profile. The names `brush`, `type`, `stretch` and `href` are kept as written, which closes the separate review of their spelling. Scatter stays a trial. No rule and no reader changed.
+
 ## Decisions
 
-The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative, and each awaits the owner's approval with the rest of the proposal.
+The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative. The owner approved them with the stretch rules on 2026-12-12.
 
 1. **The trim selects pieces and the artwork is refitted to each.** It is [one published answer of several](#the-trim).
 2. **The brush is a child of the stroke.**

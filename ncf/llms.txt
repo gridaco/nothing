@@ -115,7 +115,7 @@ To reveal just the light stroke, put `<trim start="0" end="1"/>` inside that str
 
 ## Draw a stroke with a brush
 
-To draw a stroke with artwork, put one `brush` inside the stroke, beside its `trim` and `paint` children. Their order among each other has no meaning. The brush is a proposal that awaits approval, and its names may change.
+To draw a stroke with artwork, put one `brush` inside the stroke, beside its `trim` and `paint` children. Their order among each other has no meaning.
 
 ```xml
 <stroke stroke-width="40">

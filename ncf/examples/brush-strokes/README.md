@@ -1,6 +1,6 @@
 # Brushed strokes
 
-One scene for each point that the [review of 2026-12-11](../../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11) settled about [brushed strokes](../../spec/brush-strokes.md). Each is a complete scene beside one artwork file, written to be as short as its picture allows. The format owner approves the stretch rules by looking at these renders.
+One scene for each point that the [review of 2026-12-11](../../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11) settled about [brushed strokes](../../spec/brush-strokes.md). Each is a complete scene beside one artwork file, written to be as short as its picture allows. The format owner approved the stretch rules for Level 1 by looking at these renders, on 2026-12-12.
 
 | Scene | The point | Where to look |
 | --- | --- | --- |

@@ -4,7 +4,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 
 Spatial trial rows list candidate spellings accepted by the runnable perspective subset. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Focus trial](../conformance/README.md#perspective-focus-pull)
 
-Brush trial rows list the scatter spellings that both readers run while their placement rules stay under review. The other brush rows belong to the stretch proposal, which awaits approval, and their spellings are provisional. [Brush strokes](../spec/brush-strokes.md) · [Scattered copies](../spec/brush-strokes.md#scattered-copies)
+Brush trial rows list the scatter spellings that both readers run while their placement rules stay under review. The other brush rows are Level 1. [Brush strokes](../spec/brush-strokes.md) · [Scattered copies](../spec/brush-strokes.md#scattered-copies)
 
 ## Elements
 
@@ -28,7 +28,7 @@ Brush trial rows list the scatter spellings that both readers run while their pl
 | `shape`, `span` | `fill` |  | Paint the interior. |
 | `shape` | `stroke` |  | Paint a band along the contour. Repeat for independent widths. |
 | `stroke` | `trim` |  | Select a distance interval on the contour for this stroke. |
-| `stroke` | `brush` |  | Draw this stroke with artwork laid along each piece of contour it keeps. |
+| `stroke` | `brush` |  | Draw this stroke with artwork laid along each piece of contour it keeps. Level 1 reads the artwork as opaque ink. |
 | `fill`, `stroke` | `paint` |  | One layer in the owner's bottom-to-top paint stack. |
 | `paint` | `solid` |  | Solid color paint. |
 | `paint` | `image` |  | Image paint from a referenced asset, including still SVG artwork. |
