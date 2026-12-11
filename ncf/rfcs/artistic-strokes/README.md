@@ -363,6 +363,8 @@ Two more mirrors were made from real artwork and are not in the repository. Thei
 
 Both figures were re-measured with the readers as they now stand. The studies, their sources and their scripts are kept outside version control under N4's private study folder. So is a still that draws five published placement rules on one frame of the film. [Drawn on one frame](precedents.md#drawn-on-one-frame)
 
+On 2026-12-11 five passages from four more of the studio's films were mirrored in motion on the same terms, to ask which tool a designer would choose for each element and what the format lacked. Their findings are in the precedents. [Five passages in motion](precedents.md#five-passages-in-motion)
+
 ### The film in motion
 
 After the first pass, four passages of the film were rebuilt as scenes and played beside it. They hold 133 of the film's 2,935 frames. Three of them run on from one another and cover its first 112 frames. The format owner set the bar: a rebuild is judged by eye beside the film, without a pixel score. Each passage was written with the brush, and again without it as outlines traced from the film and keyed a pose at a time. N4 drew every version.

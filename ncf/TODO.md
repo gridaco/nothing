@@ -35,7 +35,9 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 - [ ] **Further brush controls.** Fourteen open items: protected ends anchored inside the artwork, tiled artwork, a width profile beyond brushed strokes, colored artwork, contour-anchored scatter, raster and other artwork sources, aligned brushes, brushes on text or boolean contours, artwork that changes over time, a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. [Outside the chapter](spec/brush-strokes.md#outside-this-chapter)
 - [ ] Alternate ordering of fill and stroke beyond fill-first compositing.
 - [x] Place a drawable at an authored vertex and orient it to the path. [Attached drawables](spec/attached-drawables.md) · [Marker interchange](docs/svg-crosswalk.md)
+- [ ] **A rough edge on a shape.** A filled shape whose edge wobbles, dries or tears at a small scale, the same in every reader, and varies from step to step without a new outline. Four of five passages of brush-heavy animation needed it, and a stand-in took three elements for each shape. [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
 - [ ] Tiled pattern paint.
+- [ ] **Texture placement.** Place a texture picture inside a shape at its own scale and position, so a shape whose outline is keyed uncovers more of the texture instead of stretching it. [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
 - [ ] User-authored shader paint across primitives.
 
 ## Composition
@@ -46,6 +48,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 - [x] Ordered source filters with editable Gaussian blur, alpha drop and inner shadows, and independent outer and inset box shadows. [Effects](spec/filters.md)
 - [x] Drawable-owned Gaussian backdrop blur, including isolated groups and referenced scenes. [Contract](spec/filters.md#backdrop-blur) · [Conformance cases](conformance/README.md#layer-effects)
 - [ ] RGB grading.
+- [ ] **Levels.** Set the black point, the white point and the midtones of a finished picture or group, as a levels control does. [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
 
 ## Layout
 
@@ -60,5 +63,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 ## Animation
 
 - [ ] Consider reusable animation definitions and splitting animation data into separate files. [Inline property animation](spec/animation.md)
+- [ ] **Stepped time.** Hold a group, or a whole scene, on a step of two to five frames, so that every value animated inside it changes only on the step. All five passages of brush-heavy animation were drawn on steps, and writing the steps by hand turned 678 keys into 1,262 in one of them. [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
+- [ ] **Reuse.** Use one moving shape or one animated value in several places, each with its own offset in time or space. Four of five passages needed it, and copying by hand turned 177 keys into 715 in one of them. [Five passages in motion](rfcs/artistic-strokes/precedents.md#five-passages-in-motion)
 
 Existing renderer mechanisms and the design work still specific to this format are tracked in [Renderer precedents](docs/renderer-precedents.md).

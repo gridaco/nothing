@@ -11,6 +11,7 @@ A brushed stroke draws artwork along a route. This study asks how published stan
 5. **Corners, folds and a changing length each have more than one published answer.** The 1993 paper gives three joints for the artwork and a deformation model that avoids folds. A paper of 2010 names stretching and tiling as the two simple policies for a line whose length changes, with the cost of each.
 6. **Most brushes are stamps.** Brush formats count spacing in tip sizes and store a seed. The texts that place copies along a line start at a written offset and state what happens at the ends.
 7. **Line artwork is usually a picture.** Every standard that names line artwork takes an image. Artwork limited to outlines appears once, in a working group sketch that chose it for the cost of the alternative.
+8. **In animation the brush holds as a gesture.** Five passages of brush-heavy animation, mirrored privately in motion, needed no change to a stretch rule. They lacked tone in the artwork, a clock that holds on a step, a seed, a rough edge on a shape, width and ends along a stroke, and reuse. [Five passages in motion](#five-passages-in-motion)
 
 ## Scope and method
 
@@ -356,6 +357,29 @@ A starting offset, open item 10, stays open. The fractional part of `start` alre
 
 The five ways these texts place artwork were also drawn on one frame of the private film study with one chalk picture: stretched, repeated, as copies at a fixed step, as paint on the stroke's area, and as a plain line with a tip and a width. By eye the stretched and the repeated picture read as the film's chalk. Paint on the area breaks into bars wherever the line leaves the horizontal. Copies at a fixed step read heavier and scalloped. [What stayed private](README.md#what-stayed-private)
 
+### Five passages in motion
+
+On 2026-12-11 five passages of brush-heavy animation, a few seconds each from four more films by the studio of the reference film, were mirrored privately in motion, one builder to a passage. Each builder sorted every visual element by the tool a designer would choose for it, built it with the matching construct in the format as it stood, and judged it by eye beside the film, in stills, zooms and consecutive frames. Nothing from the films is in the repository. [What stayed private](README.md#what-stayed-private)
+
+| What the passages show | The tool a designer would choose | In the format on that date |
+| --- | --- | --- |
+| A bar of ink, a sun painted round its center, outlines, a ring, wedges | A brush stroke along a path | A trim writes each mark on, with its own dry end at every step. The ink is flat. |
+| Washes, rays of streaks, blocks of dry brush | A shape that holds a texture picture | Picture paint and masks. |
+| The dry edge of a shape, a fringe, a soft taped edge | A rough edge on the shape | No tool. A stand-in takes three elements for each shape. |
+| Paint strokes that keep their exact shape while they turn and grow | Paintings, moved | A picture on a turning, growing group. |
+| A spiral and a figure redrawn at every pose | Painting each frame | An outline keyed a pose at a time, or footage. |
+| Boil: drawings held for two to five frames, each a little different | A hold on a step, and variation at each step | No tool. Each step is keyed by hand: in one passage 678 keys became 1,262. |
+| A wheel, a fan, a zoom | Keyed parts | Keys. Nothing is reused: in one passage 177 keys became 715. |
+
+What the passages say about the format:
+
+- **The stretch rules held.** No rule changed in any passage. Writing a mark on gives each step a whole mark with its own dry end. A ring closes into a disc as its width passes its radius, by the fold rule, and a stroke that laps itself counts once.
+- **The surface did not.** Opaque ink is flat and crisp where the films have thin paint, dry grays and soft edges. Three of the five builders ranked it first among what was missing.
+- **Needs, by how many passages had them.** A clock that holds a group on a step: five of five. A seed, for a mark or a value that varies at each step: five of five. A rough or dry edge on a shape: four. Width along a stroke and ends that keep their shape, including where a loop closes: four. One moving shape or value used in several places: four. Placing a texture inside a shape, and the levels of a finished picture: one each.
+- **Rightly outside.** Paintings, painted figures, photographs of paper and scanned swatches come in as pictures or footage, and the format only has to move them.
+
+Tone, width, ends and the closing loop were then proposed on 2026-12-12, as [tonal artwork](#tonal-artwork), a [width profile](#width-along-a-piece), [protected ends](#protected-ends) and [closing a loop](#closing-a-loop). The seed is open item 12. The other needs lie outside the brush and are listed with the format's open work. [TODO](../../TODO.md)
+
 ## Conclusion
 
 **The stretch brush stands on published ground.** Its box and its map are the skeletal stroke model of 1993, OGC's line graphic with its middle-row rule, SVG's stretched text on a path and the initial fit of a CSS border image. Paint standards paint areas, so a brush cannot be written as a paint. Nothing a standard defines contradicts a stretch rule. The model was tested on the references and does not come from them.
@@ -374,8 +398,11 @@ The five ways these texts place artwork were also drawn on one frame of the priv
 
 **A loop that closes has one published form.** GSAP slices a path on past its end and back over its start, where Lottie clamps a trim to the path. The proposal of 2026-12-12 reads a brushed trim as GSAP does, so a ring closes with one trim, and keeps the clamped reading for plain strokes.
 
+**In animation the brush holds as a gesture.** Five passages mirrored in motion needed no change to a stretch rule. They needed tone, width and ends in the artwork, which are now proposed, and a stepped clock, a seed, a rough edge and reuse, which lie outside the stretch rules.
+
 ## Limits
 
+- **Judged in stills.** The five passages in motion were judged in stills, zooms and consecutive frames. Judging them in playback is left to the format owner.
 - **Read in part.** The 1994 skeletal stroke paper and Asente's paper were read in abstract. The first two pages of the 2010 line stylization paper were read. Every other text was read at the linked section.
 - **Named and not read.** A first pass named these, and nothing above rests on them: the brushes of WPF and Direct2D, curve widths in RenderMan, line styles in glTF, Krita's brush tips and presets, GIMP's image pipe and parametric brush formats, the behaviors and noise of Google Ink brushes, the `marker-segment` property of the SVG Markers draft, the minutes of the 2013 SVG meeting, and the SVG 1.2 vector effects draft.
 - **Tools are described from their documentation.** No mark in this study was made in the tools themselves.
