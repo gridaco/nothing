@@ -7,6 +7,7 @@ One scene for each point that the [review of 2026-12-11](../../rfcs/artistic-str
 | [arrow.nothing](arrow.nothing) | Artwork is a box and its ink. | The small specimen at the top left shows [arrow.svg](assets/arrow.svg) as a picture, in the file's own blue, inside a hairline drawn on its box. The large arrow is the same file laid along a route by a brush, in the stroke's vermilion. The mark has the picture's silhouette and none of its color. |
 | [check.nothing](check.nothing) | The corner rule. The artwork turns about the vertex. | The red hairline is a plain stroke on the same path, so it is the route, and it comes to a point. The outside of the ink at the corner is an arc about that point. The ink's round head and fine tail are [the strip's](assets/pointed-brush.svg) own ends: caps and joins do nothing here. |
 | [chalk.nothing](chalk.nothing) | One brush serves a drawing that is redrawn at every pose. | Play frames 0 to 95. The bulb is redrawn on threes: four poses of 14 strokes, written as held keys on one path. All 56 marks come from [one file](assets/chalk.svg) that the scene names once. Every stroke, short or long, begins heavy and ends dry. |
+| [write-on.nothing](write-on.nothing) | A trim refits the artwork. | Play frames 0 to 59 and stop on any frame from 4 to 32. The mark is whole, with [the strip's](assets/dry-brush.svg) wet head at its start and its dry tail at the moving tip. Nothing is uncovered, so there is never a flat cut. The [uncovered twin](../../rfcs/artistic-strokes/write-on-uncover.nothing) shows the other answer. |
 
 ## Render one
 
@@ -33,4 +34,5 @@ Every file under [assets/](assets/) is original work made for these examples and
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/pointed_brush.py | cmp - ncf/examples/brush-strokes/assets/pointed-brush.svg
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/chalk.py | cmp - ncf/examples/brush-strokes/assets/chalk.svg
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/chalk_scene.py | cmp - ncf/examples/brush-strokes/chalk.nothing
+python3 -I ncf/rfcs/artistic-strokes/tools/artwork/dry_brush.py | cmp - ncf/examples/brush-strokes/assets/dry-brush.svg
 ```

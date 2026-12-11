@@ -284,6 +284,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | Question | Published answers | This chapter | Why it stays | Example |
 | --- | --- | --- | --- | --- |
 | The artwork at a corner | Miter, bevel and round joints for the picture, in the skeletal stroke paper of 1993. A separate corner tile, in CSS border images and Illustrator's pattern brush. | The round joint. The artwork column turns about the vertex. | It is the limit of rounding the corner, so a corner radius can reach zero with no jump in the mark. It takes no parameter, where a miter takes a limit and a corner tile takes artwork made for it. | [The check](../examples/brush-strokes/check.nothing) |
+| Artwork on a line that is being drawn on | Refit it to the length that exists. Keep its scale and let it slide at the ends. Fit it to the whole line and uncover part. | Refit. Uncovering is written as a mask. | A brush draws the stroke that is there, which was the format owner's ruling on the first renders. The cost is the published one: the artwork deforms as the length changes. Keeping the scale belongs to repeated artwork, open item 2. | [The write-on](../examples/brush-strokes/write-on.nothing) |
 
 **Trial rules.** The scatter trial runs under these. None is a decision, and each stays open with the trial.
 
@@ -296,7 +297,8 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 
 **Traps found in review.** The author trials and the review of the rules turned up these.
 
-- **A write-on starts as a sliver.** With `end` rising from 0, the first frames squeeze the whole artwork into a short piece at its full height. Artwork that tapers at its start softens it. Keying the width up from 0 hides it.
+- **A write-on starts as a sliver.** With `end` rising from 0, the first frames squeeze the whole artwork into a short piece at its full height. Artwork that tapers at its start softens it. Keying the width up from 0 hides it. So does landing the trim on a first value above 0 with a held key, as [the write-on](../examples/brush-strokes/write-on.nothing) does.
+- **Short detail does not survive a squeeze.** A write-on squeezes the artwork along its length, so grain shorter than the squeeze turns to speckle. Keep the artwork's detail long.
 - **Features move while the trim moves.** A knot halfway along the artwork is always halfway along the piece. Use the mask arrangement above to pin features to the contour.
 - **Stretching changes proportions.** A longer contour stretches the artwork along it and leaves its width alone.
 - **The box sets the scale.** Artwork that inks half of its box height draws a mark half the stroke width.

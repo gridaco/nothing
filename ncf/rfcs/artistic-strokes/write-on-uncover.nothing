@@ -1,0 +1,28 @@
+<scene width="1280" height="720" frame-rate="24" background="#F3EFE6FF">
+  <!-- The rival of ../../examples/brush-strokes/write-on.nothing: the same
+       finished mark, uncovered. The brushed stroke has no trim. The same trim
+       keys sit on a plain stroke in an alpha mask, wide enough to cover the mark. -->
+  <shape>
+    <path d="M180 400C450 240 810 480 1156 290"/>
+    <stroke stroke-width="180">
+      <brush type="stretch" href="../../examples/brush-strokes/assets/dry-brush.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+    <mask type="alpha">
+      <shape>
+        <path d="M180 400C450 240 810 480 1156 290"/>
+        <stroke stroke-width="200">
+          <trim start="0" end="1">
+            <animate attributeName="end" fill="freeze">
+              <key frame="0" value="0" ease="hold"/>
+              <key frame="4" value="0.2" ease="spline" keySplines="0.3 0 0.4 1"/>
+              <key frame="32" value="1" ease="hold"/>
+              <key frame="59" value="1"/>
+            </animate>
+          </trim>
+          <paint><solid color="#FFFFFFFF"/></paint>
+        </stroke>
+      </shape>
+    </mask>
+  </shape>
+</scene>

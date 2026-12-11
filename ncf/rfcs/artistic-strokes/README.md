@@ -216,6 +216,24 @@ The same corner four ways. From the left: the example; a plain stroke of the sam
 
 **Nearest rival.** A plain stroke with a round join and round caps draws the same outer corner and nearly the same head. It keeps one width to its end, so it has no taper, tail, hairs or gaps.
 
+### The trim
+
+**Published answers.** Three. Refit the artwork to the length that exists: Lottie alters a curve before it styles it, the line stylization paper of 2010 calls this the stretching policy and gives its cost, and Cavalry offers it as compressing. Keep the artwork's scale and let it slide on or off the ends, which that paper calls the tiling policy. Fit the artwork to the whole line and uncover part of it: After Effects uncovers finished lettering through a trimmed matte, and Cavalry offers it as cropping. No text read applies a trim to artwork stretched along a line. [A line whose length changes](precedents.md#a-line-whose-length-changes)
+
+**The chapter's answer, unchanged.** Refit. The trim selects the piece and the whole artwork is fitted to it. Uncovering a finished mark is written as a mask.
+
+**Why it stays.** A brush draws the stroke that is there. That was the format owner's ruling on the first renders, which had clipped the strip. The cost is the published one: the artwork deforms as the length changes. Keeping the scale belongs to repeated artwork, open item 2.
+
+![The write-on at six frames](pictures/write-on.webp)
+
+[write-on.nothing](../../examples/brush-strokes/write-on.nothing) writes one dry-brush swash across the frame with one path, one stroke 180 wide, one trim with one track and one brush. Frames 4, 9, 12, 15, 19 and 32 are shown. At every frame the mark is whole, with the strip's wet head at its start and its dry tail at the moving tip. The trim waits at 0, lands at 0.2 on frame 4 as a dab a little longer than it is wide, and sweeps to 1. No frame shows the sliver that a write-on from 0 begins with.
+
+![Refit on the left and the uncovered twin on the right, at four frames](pictures/write-on-versus.webp)
+
+**Nearest rival.** The same finished mark uncovered: [write-on-uncover.nothing](write-on-uncover.nothing) leaves the brushed stroke untrimmed and puts the same keys on a plain stroke inside an alpha mask. Refit is on the left and the twin on the right, at frames 6, 10, 15 and 22. The twin's moving end is a flat cut through solid ink until the cut reaches the real tail. It is the right tool for revealing a finished picture whose texture must not move, since every streak stays where the finished mark has it. Refit is the right tool for a mark that is whole at every frame. N4 draws the twin. The standalone preview does not draw a stroked mask source.
+
+**The cost, as drawn.** The head and the streaks stretch while the mark grows, most visibly in the slow last frames, and the landing frames flatten the head. Detail shorter than about 50 along the strip did not survive the squeeze to a fifth, so the strip's grain is long. Both are now among the chapter's traps.
+
 ### Five more open items
 
 Reading the standards turned up five things they define along a line that the chapter's open list did not name. They are now items 10 to 14 of [the list](../../spec/brush-strokes.md#outside-this-chapter).
@@ -234,7 +252,7 @@ None changes a stretch rule, which is why stretch can be approved without them. 
 
 The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative, and each awaits the owner's approval with the rest of the proposal.
 
-1. **The trim selects pieces and the artwork is refitted to each.**
+1. **The trim selects pieces and the artwork is refitted to each.** It is [one published answer of several](#the-trim).
 2. **The brush is a child of the stroke.**
 3. **The artwork supplies coverage and the stroke's paint colors it.**
 4. **Coverage is the image of the ink, as a set.** A tight bend folds the artwork and the fold counts.
