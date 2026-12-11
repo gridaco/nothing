@@ -8,7 +8,7 @@ The work followed the order the format owner set. Mirror a real reference. Write
 | --- | --- |
 | [Level 1 chapter](../../spec/brush-strokes.md) | The rules: pieces, fitting, artwork, paint, the scatter trial, animation, reports, vocabulary and interchange |
 | [candidates.md](candidates.md) | Three spellings rendered through adapters, two other models, and why the `brush` child was taken |
-| [precedents.md](precedents.md) | Illustrator, Figma, Inkscape, After Effects and stamp renderers, then the published standards the rules were checked against |
+| [precedents.md](precedents.md) | A survey of published standards, formats, papers and tools, and the chapter read against them rule by rule |
 | [cases/](../../conformance/brush-strokes/) | 15 scenes with 178 expectations that a second reader can run, and one masked case |
 | [authors/](authors/brief.md) | The page six authors read, and their [answer sheets](authors/sheets.md) |
 | [tools/](tools/) | `strip.py` makes and measures strips. `respell.py` writes a scene in each spelling. The patch restores the trial adapters. |
@@ -182,7 +182,7 @@ Two more mirrors were made from real artwork and are not in the repository. Thei
 - **An ink ensō on paper**, from a photograph published under CC BY-SA 3.0. The strip was traced from the photograph along a ring guide with `strip.py trace`. The brushed scene's last frame against the photograph, inside the band the mark occupies, has an overlap over union of 0.9858, with 0.68% of the band's pixels disagreeing.
 - **The reference film** named in the issue. The film is its studio's work, and the materials the studio shares are for educational and personal use only. First a swept ribbon was traced from one frame into a strip, along a guide through eight points. That strip stretched along the guide has an overlap over union of 0.9808 against the frame. A second scene rebuilt the look of the shot from three stretched strokes on the one path: a blurred glow, the body and a bright core. Then four passages were [rebuilt in motion](#the-film-in-motion).
 
-Both figures were re-measured with the ratified reader. The studies, their sources and their scripts are kept outside version control under N4's private study folder. So is a still that draws five published placement rules on one frame of the film. [Standards read against the rules](precedents.md#published-standards-and-specifications)
+Both figures were re-measured with the ratified reader. The studies, their sources and their scripts are kept outside version control under N4's private study folder. So is a still that draws five published placement rules on one frame of the film. [Drawn on one frame](precedents.md#drawn-on-one-frame)
 
 ### The film in motion
 
