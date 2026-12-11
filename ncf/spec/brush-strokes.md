@@ -257,7 +257,9 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 
 ## Design evidence
 
-**Precedents.** Drawing tools separate the route of a stroke from the artwork drawn along it. Illustrator's art brush stretches one piece of artwork along a path, and its scatter brush places copies along one. Figma's file schema carries a brush reference on the stroke with `STRETCH` and `SCATTER` types, and Figma Draw offers both. Inkscape's Pattern Along Path bends a pattern along a skeleton path. After Effects uncovers a finished title through a trimmed matte and keeps a Paint stroke as editable brush marks. NCF takes the two kinds, keeps the stroke as their owner and uses the stroke's trim to draw the mark on. Uncovering stays a matte. [Precedent notes](../rfcs/artistic-strokes/precedents.md)
+**Precedents.** Drawing tools separate the route of a stroke from the artwork drawn along it. Illustrator's art brush stretches one piece of artwork along a path, and its scatter brush places copies along one. Figma's file schema carries a brush reference on the stroke with `STRETCH` and `SCATTER` types, and Figma Draw offers both. Inkscape's Pattern Along Path bends a pattern along a skeleton path. After Effects uncovers a finished title through a trimmed matte and keeps a Paint stroke as editable brush marks. NCF takes the two kinds, keeps the stroke as their owner and uses the stroke's trim to draw the mark on. Uncovering stays a matte.
+
+**Published standards.** The rules were then read against published standards, formats and papers. Stretch is the skeletal stroke model published in 1993, and it agrees with OGC's line graphic, SVG's stretched text on a path and the first fit of a CSS border image. Paint standards paint areas, so a brush cannot be written as a paint. No standard defines artwork stretched along an arbitrary stroke, so the cases here carry the rules no source speaks to. [Standards and precedents](../rfcs/artistic-strokes/precedents.md)
 
 **Decisions.** Each was a choice between written alternatives.
 
@@ -274,6 +276,12 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | Level 1 accepts one file type, a narrow SVG profile read as filled paths. | Render any SVG and trace it. A native artwork element in the scene. A picture read by its alpha. | Its ink is exact at any scale and the same in every reader, and SVG tools can write and preview the file. A picture needs rules for soft edges and for scale, which are open items 4 and 6. |
 | Caps and joins are inert and stay valid. | Diagnose them on a brushed stroke. | Adding or removing a brush is one element, and the plain stroke returns as authored. |
 | A brushed stroke is centered, and other alignment is diagnosed. | Treat other alignment as center. | The spelling stays free for aligned brushes. Silent centering would change pictures when they arrive. |
+
+**Choices among published answers.** For some of the rules above the published sources give more than one answer, and the chapter takes one. Each was recorded on 2026-12-11 with an example, and no rule changed. [The sources](../rfcs/artistic-strokes/precedents.md#three-choices-among-published-alternatives)
+
+| Question | Published answers | This chapter | Why it stays | Example |
+| --- | --- | --- | --- | --- |
+| The artwork at a corner | Miter, bevel and round joints for the picture, in the skeletal stroke paper of 1993. A separate corner tile, in CSS border images and Illustrator's pattern brush. | The round joint. The artwork column turns about the vertex. | It is the limit of rounding the corner, so a corner radius can reach zero with no jump in the mark. It takes no parameter, where a miter takes a limit and a corner tile takes artwork made for it. | [The check](../examples/brush-strokes/check.nothing) |
 
 **Trial rules.** The scatter trial runs under these. None is a decision, and each stays open with the trial.
 
@@ -292,6 +300,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 - **The box sets the scale.** Artwork that inks half of its box height draws a mark half the stroke width.
 - **Paint stays on the shape.** A linear gradient runs across the shape and does not follow the mark.
 - **Caps and joins go quiet.** A brushed stroke ignores them without a report.
+- **Streaks cross inside a sharp corner.** Each leg's artwork runs straight to the corner, so inside the corner the two legs overlap, and at an acute corner the inner half of one leg reaches across the other. Solid artwork hides it. Streaked artwork shows crossing streaks there.
 - **In the trial, `spacing` is a distance.** It is not a share of the length, so a longer contour carries more copies. It is not a share of the tip either, so a wider stroke draws larger copies at the same spacing.
 - **Fill color is not read.** Any fill other than `none` inks, whatever its color.
 

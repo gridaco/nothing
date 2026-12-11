@@ -180,6 +180,26 @@ The first pass listed `spacing` and the anchoring of copies among its accepted d
 
 Stamps were out of scope for this review, so nothing about them was built or drawn. The trial's rules and cases stand as they were and are labeled as a trial wherever they appear: 45 of the 178 expectations belong to it. The chapter's design evidence now holds the four trial rules in their own table, each beside its published alternative. [Trial rules](../../spec/brush-strokes.md#design-evidence)
 
+### The corner
+
+**Published answers.** The skeletal stroke paper of 1993 defines miter, bevel and round joints for the picture. CSS border images, Illustrator's pattern brush and the SVG group's sketch give a corner its own tile. OGC states nothing. [Corners, folds and crossings](precedents.md#corners-folds-and-crossings)
+
+**The chapter's answer, unchanged.** The round joint. The column of artwork at the corner turns about the vertex and covers what it passes over.
+
+**Why it stays.** It is the limit of rounding the corner, so a corner radius can reach zero with no jump in the mark. It takes no parameter, where a miter takes a limit and a corner tile takes artwork made for it.
+
+![A brush check mark with its route drawn over it as a hairline](pictures/check.webp)
+
+[check.nothing](../../examples/brush-strokes/check.nothing) is one path with one sharp corner and two strokes: a pointed-brush strip 128 wide, and a red hairline that is a plain stroke on the same path. The hairline is the route, and it comes to a point. The outer edge of the ink at the corner is an arc about that point. On 21 rays across the 108° turn it lies 61.6 to 61.8 from the vertex, and the artwork's half width at that column is 61.7. Both strokes have the default miter join and butt caps. The hairline shows them and the ink ignores them. The round head is artwork inside the route, and no cap was added beyond it.
+
+![The same corner four ways](pictures/corner-joints.webp)
+
+The same corner four ways. From the left: the example; a plain stroke of the same width with a miter join, which is the outline a mitered picture joint gives; the same with a bevel join; and the example's route with artwork of three bands in place of the strip.
+
+**The cost.** The fourth panel shows it. Each leg's artwork runs straight to the corner, so inside the corner the two legs overlap, and at a corner this sharp the inner half of one leg reaches across the other. Solid artwork hides that, and streaks cross there. Both readers draw it the same way and it matches the rule worked by hand, so it is the rule and no reader fault. The published corrections for a tight bend exist to treat it, and none is taken.
+
+**Nearest rival.** A plain stroke with a round join and round caps draws the same outer corner and nearly the same head. It keeps one width to its end, so it has no taper, tail, hairs or gaps.
+
 ### Five more open items
 
 Reading the standards turned up five things they define along a line that the chapter's open list did not name. They are now items 10 to 14 of [the list](../../spec/brush-strokes.md#outside-this-chapter).
@@ -202,7 +222,7 @@ The chapter makes these. Each is in its [decision table](../../spec/brush-stroke
 2. **The brush is a child of the stroke.**
 3. **The artwork supplies coverage and the stroke's paint colors it.**
 4. **Coverage is the image of the ink, as a set.** A tight bend folds the artwork and the fold counts.
-5. **A corner turns the artwork column about the vertex**, through the smaller turn. An exact reversal is a clockwise half turn.
+5. **A corner turns the artwork column about the vertex**, through the smaller turn. An exact reversal is a clockwise half turn. It is [one published answer of several](#the-corner).
 6. **A piece is an open run, including a whole lap.** A lap's two ends are not joined.
 7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans one lap or more.
 8. **Artwork is a box and its ink, and Level 1 accepts one file type**: a narrow SVG profile read as filled paths. Anything a viewer would show differently is diagnosed.
