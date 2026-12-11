@@ -284,6 +284,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | Question | Published answers | This chapter | Why it stays | Example |
 | --- | --- | --- | --- | --- |
 | The artwork at a corner | Miter, bevel and round joints for the picture, in the skeletal stroke paper of 1993. A separate corner tile, in CSS border images and Illustrator's pattern brush. | The round joint. The artwork column turns about the vertex. | It is the limit of rounding the corner, so a corner radius can reach zero with no jump in the mark. It takes no parameter, where a miter takes a limit and a corner tile takes artwork made for it. | [The check](../examples/brush-strokes/check.nothing) |
+| Artwork in a bend tighter than half the width | Keep the plain map and its fold. Compress the inside of the bend, or spread the deformation between segments. These three are in the 1993 paper. Adjust the skeleton before mapping, in Asente's paper. Adjust joins and folds by an option, in Illustrator. | The plain map. The fold counts, and a place is covered once. | The image of a set has one answer in every reader and takes no parameter. The published corrections do not remove every fold, and the 1993 paper keeps the overlap where a path crosses itself. | [The curl](../examples/brush-strokes/curl.nothing) |
 | Artwork on a line that is being drawn on | Refit it to the length that exists. Keep its scale and let it slide at the ends. Fit it to the whole line and uncover part. | Refit. Uncovering is written as a mask. | A brush draws the stroke that is there, which was the format owner's ruling on the first renders. The cost is the published one: the artwork deforms as the length changes. Keeping the scale belongs to repeated artwork, open item 2. | [The write-on](../examples/brush-strokes/write-on.nothing) |
 
 **Trial rules.** The scatter trial runs under these. None is a decision, and each stays open with the trial.
@@ -306,6 +307,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 - **Caps and joins go quiet.** A brushed stroke ignores them without a report.
 - **Streaks cross inside a sharp corner.** Each leg's artwork runs straight to the corner, so inside the corner the two legs overlap, and at an acute corner the inner half of one leg reaches across the other. Solid artwork hides it. Streaked artwork shows crossing streaks there.
 - **Grain smears round a sharp corner.** The outside of a corner is one column of artwork swept about the vertex, so texture there is drawn out into arcs. Turn the route on a short curve to keep the grain.
+- **A fold closes up texture.** Where the artwork lies over itself, one layer covers the gaps of another, so streaks fill toward solid ink. The middle of a curl is covered only from the last stretch of the route, so artwork with a dry end leaves it bare.
 - **In the trial, `spacing` is a distance.** It is not a share of the length, so a longer contour carries more copies. It is not a share of the tip either, so a wider stroke draws larger copies at the same spacing.
 - **Fill color is not read.** Any fill other than `none` inks, whatever its color.
 

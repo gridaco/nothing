@@ -151,7 +151,7 @@ The first pass of this record, on 2026-12-06, called the stretch rules ratified.
 4. Five things the standards define added to the open list.
 5. One rendered example for each change, drawn with original artwork and judged by eye.
 
-No stretch rule changed in the review, and neither reader changed. The names stay as they are and are provisional: a later review considers what other spelling could say the same rules. Scatter stays a trial and was out of scope.
+No stretch rule changed in the review. One reader fault was found and fixed while the examples were built, and no example draws differently for it. [The fold](#the-fold) The names stay as they are and are provisional: a later review considers what other spelling could say the same rules. Scatter stays a trial and was out of scope.
 
 ### Artwork is a box and its ink
 
@@ -212,9 +212,33 @@ Stamps were out of scope for this review, so nothing about them was built or dra
 
 The same corner four ways. From the left: the example; a plain stroke of the same width with a miter join, which is the outline a mitered picture joint gives; the same with a bevel join; and the example's route with artwork of three bands in place of the strip.
 
-**The cost.** The fourth panel shows it. Each leg's artwork runs straight to the corner, so inside the corner the two legs overlap, and at a corner this sharp the inner half of one leg reaches across the other. Solid artwork hides that, and streaks cross there. Both readers draw it the same way and it matches the rule worked by hand, so it is the rule and no reader fault. The published corrections for a tight bend exist to treat it, and none is taken.
+**The cost.** The fourth panel shows it. Each leg's artwork runs straight to the corner, so inside the corner the two legs overlap, and at a corner this sharp the inner half of one leg reaches across the other. Solid artwork hides that, and streaks cross there. Both readers draw it the same way and it matches the rule worked by hand, so it is the rule and no reader fault. The published corrections for a tight bend exist to treat it, and none is taken. [The fold](#the-fold)
 
 **Nearest rival.** A plain stroke with a round join and round caps draws the same outer corner and nearly the same head. It keeps one width to its end, so it has no taper, tail, hairs or gaps.
+
+### The fold
+
+**Published answers.** Three kinds. Keep the plain map along the normal, which folds the artwork back over itself where a bend is tighter than half the width. Deform the artwork in the bend: the skeletal stroke paper of 1993 gives one model that compresses the inside of the bend and one that spreads the deformation between the bisectors of each segment. Adjust the skeleton before mapping, in Asente's paper, or adjust joins and folds by an option, in Illustrator. Where a mark lies over itself, Google Ink stores whether it is covered once or builds up, SVG fills a stroke's outline once, and the 1993 paper keeps the overlap where a path crosses itself. [Corners, folds and crossings](precedents.md#corners-folds-and-crossings)
+
+**The chapter's answer, unchanged.** The plain map. The folded artwork counts as ink, and a place the artwork reaches more than once is covered once.
+
+**Why it stays.** The image of a set has one answer in every reader and takes no parameter. The published corrections do not remove every fold, and the 1993 paper keeps the overlap where a path crosses itself.
+
+![A brush spiral that winds into a solid head over a red disc](pictures/curl.webp)
+
+[curl.nothing](../../examples/brush-strokes/curl.nothing) draws one spiral, travelled inward, with one path, one stroke 84 wide and one brush, over a disc. The half width is 42. The route winds in to a radius of 2.2 and bends tighter than the half width over its last 160 units, and there the artwork box lies over itself six to eight deep. The ink is 70 percent opaque. The head has no hole. All 2,821 pixels within 30 of the pole are one color, the ink once over the disc, and no pixel of the picture is darker.
+
+![The head four ways](pictures/curl-fold.webp)
+
+**Nearest rivals.** The head four ways. From the left: the example; a plain stroke of the same route and width; and the artwork's bent outline filled under the nonzero rule and under the even-odd rule. The plain stroke leaves a hole in the head, in N4 and in the system renderer that draws the preview's SVG. The bent outline is what a tool draws when it maps the outline and hands it to a fill. Where layers that run forward meet layers that are turned over, their windings cancel under the nonzero rule and the head opens. Under the even-odd rule it opens wherever the count is even. Both are right wherever the artwork does not fold, which is the whole mark outside the head. Painting each layer on its own is a third rival: the 70 percent ink would reach 91 percent under two layers and 99 percent under four, and the disc would vanish under the head.
+
+The bent outline is drawn by the record's own tool, and the panels fill its one path under each rule.
+
+```sh
+python3 -I ncf/rfcs/artistic-strokes/tools/strip.py bend ncf/examples/brush-strokes/assets/bristle-brush.svg --guide "$(python3 -I ncf/rfcs/artistic-strokes/tools/artwork/curl_route.py)" --width 84 --canvas 1280 720
+```
+
+**The cost.** A reader cannot hand the bent outline to a fill, as the last two panels show. It has to find the set that the folded artwork covers. Both readers do, and building the example found a fault in one. N4 stopped with an internal error on a hook tighter than the curl's, 550 units along its route. The short ramp on which N4's fold line leaves the artwork was smaller there than the spacing of the numbers that hold it. The fault was in N4's bookkeeping and not in the rule, and the standalone preview drew the same scene. It is fixed and tested. For an author the cost is texture. Where the artwork lies over itself one layer covers the gaps of another, so the strip's streaks close up toward solid ink in the head. The published corrections exist to keep artwork readable in a bend, and none is taken. A curl also takes care to draw. A point is covered only where a normal of the route passes through it, so a spiral that stops short leaves its middle open, and 12 of this route's 22 cubics lie within 6 units of the pole to close it.
 
 ### The trim
 
@@ -255,7 +279,7 @@ The chapter makes these. Each is in its [decision table](../../spec/brush-stroke
 1. **The trim selects pieces and the artwork is refitted to each.** It is [one published answer of several](#the-trim).
 2. **The brush is a child of the stroke.**
 3. **The artwork supplies coverage and the stroke's paint colors it.**
-4. **Coverage is the image of the ink, as a set.** A tight bend folds the artwork and the fold counts.
+4. **Coverage is the image of the ink, as a set.** A tight bend folds the artwork and the fold counts. It is [one published answer of several](#the-fold).
 5. **A corner turns the artwork column about the vertex**, through the smaller turn. An exact reversal is a clockwise half turn. It is [one published answer of several](#the-corner).
 6. **A piece is an open run, including a whole lap.** A lap's two ends are not joined.
 7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans one lap or more.
