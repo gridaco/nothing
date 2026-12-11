@@ -27,7 +27,7 @@ visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides Level 1.
 
 One stroke can reveal all contours of a path in drawing order. [Compound trim](spec/contour-trim.md#paths-with-several-subpaths)
 
-A stroke can draw its contour with brush artwork. The artwork is fitted to whatever the stroke's trim keeps, so one trim key writes a brush mark on, and the stroke's own paint colors it. N4 and the standalone preview implement the stretched brush. Scattered copies run as a trial in both. [Brush strokes](spec/brush-strokes.md) · [Runnable case](conformance/brush-strokes/01-refit.nothing)
+A stroke can draw its contour with brush artwork. The artwork is fitted to whatever the stroke's trim keeps, so one trim key writes a brush mark on, and the stroke's own paint colors it. N4 and the standalone preview implement the stretched brush. Its rules are proposed for Level 1 and await the format owner's approval, and its names are provisional. Scattered copies run as a trial in both. [Brush strokes](spec/brush-strokes.md) · [Runnable case](conformance/brush-strokes/01-refit.nothing)
 
 A compound path can use the same authored winding rule for its paint, a geometry mask, or a boolean operand. [Path data](spec/graphics.md#path-data)
 

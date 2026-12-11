@@ -5,7 +5,7 @@ Five ways to write a brushed stroke were weighed. Three are spellings of one mod
 | | Where the brush lives | Status |
 | --- | --- | --- |
 | A | A stroke element for each kind of brush: `art-stroke`, and `stamp-stroke` with a `tip` | Rendered. Not taken. This is the issue's sketch. |
-| B | A `brush` child of `stroke` | **Ratified.** |
+| B | A `brush` child of `stroke` | **Taken.** Its names are provisional, and the spelling is reviewed separately. |
 | C | `brush-…` attributes of `stroke` | Rendered. Not taken. |
 | D | An image paint in stroke coordinates on a plain stroke | Rejected by the format owner. Its picture is the matte reveal. |
 | E | A warp on the geometry | Not taken. Recorded only. |

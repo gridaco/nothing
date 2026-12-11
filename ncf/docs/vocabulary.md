@@ -4,7 +4,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 
 Spatial trial rows list candidate spellings accepted by the runnable perspective subset. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Focus trial](../conformance/README.md#perspective-focus-pull)
 
-Brush trial rows list the scatter spellings that both readers run while their placement rules stay under review. [Scattered copies](../spec/brush-strokes.md#scattered-copies)
+Brush trial rows list the scatter spellings that both readers run while their placement rules stay under review. The other brush rows belong to the stretch proposal, which awaits approval, and their spellings are provisional. [Brush strokes](../spec/brush-strokes.md) · [Scattered copies](../spec/brush-strokes.md#scattered-copies)
 
 ## Elements
 

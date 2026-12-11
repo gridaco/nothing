@@ -3,7 +3,9 @@
 A stroke may own one `brush`. The brush names a file of artwork with `href` and lays it along the contour in place of the stroke's band, caps and joins. The stroke keeps the rest of its meaning. Its `trim` selects the pieces of contour to draw, its `stroke-width` sets how far the artwork reaches across them, and its paint stack colors the result. Its position among the stroke's `trim` and `paint` children has no meaning.
 [Stroke trimming](contour-trim.md) · [Cases](../conformance/brush-strokes/) · [Guide entry](../llms.txt) · [Decision record](../rfcs/artistic-strokes/README.md)
 
-`type="stretch"` fits one copy of the artwork to each piece, from its start to its end. `type="scatter"` places copies of the artwork at a fixed spacing. Stretch is part of Level 1. Scatter runs under [trial rules](#scattered-copies).
+`type="stretch"` fits one copy of the artwork to each piece, from its start to its end. `type="scatter"` places copies of the artwork at a fixed spacing.
+
+**Status.** The stretch rules are proposed for Level 1. Two readers implement them and the shared cases hold them. They join Level 1 when the format owner approves the rendered examples. The names used here (`brush`, `type`, `stretch` and `href`) are provisional: this chapter settles what a brushed stroke means, and its spelling is reviewed separately. Scatter runs under [trial rules](#scattered-copies) and is not part of the proposal. [Review of 2026-12-11](../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11)
 
 ## A taper that grows
 

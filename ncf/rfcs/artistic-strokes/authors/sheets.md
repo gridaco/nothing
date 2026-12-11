@@ -1,6 +1,6 @@
 # Answer sheets
 
-Each sheet is an author's whole reply to [the page](brief.md), unedited. Scenes in spellings A and C use names that were not ratified, so only the two B authors' scenes open in a current reader. To run one, save it beside artwork named `flourish.svg` and `fleck.svg`. The trial used the [ensō strip](../assets/enso-strip.svg) and the [chevron](../assets/chevron.svg).
+Each sheet is an author's whole reply to [the page](brief.md), unedited. Scenes in spellings A and C use names that were not taken, so only the two B authors' scenes open in a current reader. To run one, save it beside artwork named `flourish.svg` and `fleck.svg`. The trial used the [ensō strip](../assets/enso-strip.svg) and the [chevron](../assets/chevron.svg).
 
 ![Six authors' scenes: the stretched write-on at frames 9 and 18, then the scattered version at frames 9 and 18](../pictures/authors.webp)
 

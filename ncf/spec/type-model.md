@@ -14,7 +14,8 @@ camera's perspective fields and the scene's metric scale. The
 focus behavior. The [spatial camera proposal](../rfcs/spatial-cameras.md)
 describes source syntax under review and discusses further projections.
 
-A stroke's `brush` is part of Level 1 with its stretch type. Its scatter
+A stroke's `brush` is proposed for Level 1 with its stretch type. The proposal
+awaits the format owner's approval, and its names are provisional. Its scatter
 type runs as a brush trial under rules both readers implement. The `spacing`
 and `orient` fields that serve it say so in their descriptions.
 [Scattered copies](brush-strokes.md#scattered-copies)

@@ -26,7 +26,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 - [ ] Multi-contour alignment, per-side widths and variable-width profiles.
 - [x] Compound and self-intersecting paths use `nonzero` or `evenodd` for fill, mask and boolean coverage. [Path contract](spec/graphics.md#path-data)
 - [x] Stroke trim follows total drawn length across disconnected subpaths in authored order. [Contour trim](spec/contour-trim.md)
-- [x] **Brushed strokes.** A stroke can lay artwork along each piece of contour its trim keeps, colored by its own paint. [Brush strokes](spec/brush-strokes.md) · [Decision record](rfcs/artistic-strokes/README.md) · [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167)
+- [ ] **Brushed strokes.** A stroke can lay artwork along each piece of contour its trim keeps, colored by its own paint. Both readers implement the stretch rules. They await the format owner's approval of the rendered examples, and their names are provisional. [Brush strokes](spec/brush-strokes.md) · [Decision record](rfcs/artistic-strokes/README.md) · [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167)
 - [ ] **Scattered brush placement.** The trial runs in both readers. Decide whether copies stay on the contour or move with a trimmed piece, how translucent tips build up and how placement varies. [Scattered copies](spec/brush-strokes.md#scattered-copies)
 - [ ] **Further brush controls.** Protected ends, tiled artwork, colored and raster artwork, aligned brushes, and brushes on text or boolean contours. [Outside the chapter](spec/brush-strokes.md#outside-this-chapter)
 - [ ] Alternate ordering of fill and stroke beyond fill-first compositing.

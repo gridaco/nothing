@@ -1,8 +1,8 @@
 # Brushed strokes
 
-**Ratified for Level 1 on 2026-12-06.** This directory preserves the references, experiments and comparisons behind the [normative chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. Stretched artwork is ratified. Scattered copies run in both readers as a trial.
+**Proposed for Level 1. The format owner's approval is pending.** This directory preserves the references, experiments and comparisons behind the [chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. Stretched artwork is the proposal. Its rules join Level 1 when the owner approves the rendered examples, and its names are provisional. Scattered copies run in both readers as a trial. [Review of 2026-12-11](#the-review-of-2026-12-11)
 
-The work followed the order the format owner set. Mirror a real reference. Write it in the format as it stood, with tricks or an outside script. Implement the primitive in the readers. Write the reference again the natural way. Compare candidate spellings by rendering them. Then ratify. The owner reviewed the first renders as the work went and corrected one rule: a trim must not clip a brushed mark. That review was held outside the issue, so [How the draft changed](#how-the-draft-changed) states the correction and its reason in full.
+The work followed the order the format owner set. Mirror a real reference. Write it in the format as it stood, with tricks or an outside script. Implement the primitive in the readers. Write the reference again the natural way. Compare candidate spellings by rendering them. Check the rules against published standards. Then ratify, which is the owner's approval of the renders. The owner reviewed the first renders as the work went and corrected one rule: a trim must not clip a brushed mark. That review was held outside the issue, so [How the draft changed](#how-the-draft-changed) states the correction and its reason in full.
 
 | Read | For |
 | --- | --- |
@@ -125,7 +125,7 @@ The guide entry then gained a sentence for each format question: the order has n
 
 ## How the draft changed
 
-The issue's draft sketched one candidate and asked five questions. This is where the ratified chapter landed on each point.
+The issue's draft sketched one candidate and asked five questions. This is where the chapter landed on each point.
 
 | The draft | The chapter | Why |
 | --- | --- | --- |
@@ -141,9 +141,21 @@ The issue's draft sketched one candidate and asked five questions. This is where
 
 The draft's notes on paper grain, noise and displacement concern image operations on any drawable. They are not part of a brush and were not taken up here.
 
-## Accepted decisions
+## The review of 2026-12-11
 
-Each is in the chapter's [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative.
+The first pass of this record, on 2026-12-06, called the stretch rules ratified. The format owner had not approved them. On 2026-12-11 the owner set what approval takes.
+
+1. The rules read against published standards, which the first pass had not done. [precedents.md](precedents.md)
+2. Three corrections to what the first pass claimed.
+3. The corner, fold and refit rules recorded as choices among published alternatives, and left as they are.
+4. Five things the standards define added to the open list.
+5. One rendered example for each change, drawn with original artwork and judged by eye.
+
+No stretch rule changed in the review, and neither reader changed. The names stay as they are and are provisional: a later review considers what other spelling could say the same rules. Scatter stays a trial and was out of scope.
+
+## Decisions
+
+The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative, and each awaits the owner's approval with the rest of the proposal.
 
 1. **The trim selects pieces and the artwork is refitted to each.**
 2. **The brush is a child of the stroke.**
@@ -182,11 +194,11 @@ Two more mirrors were made from real artwork and are not in the repository. Thei
 - **An ink ensō on paper**, from a photograph published under CC BY-SA 3.0. The strip was traced from the photograph along a ring guide with `strip.py trace`. The brushed scene's last frame against the photograph, inside the band the mark occupies, has an overlap over union of 0.9858, with 0.68% of the band's pixels disagreeing.
 - **The reference film** named in the issue. The film is its studio's work, and the materials the studio shares are for educational and personal use only. First a swept ribbon was traced from one frame into a strip, along a guide through eight points. That strip stretched along the guide has an overlap over union of 0.9808 against the frame. A second scene rebuilt the look of the shot from three stretched strokes on the one path: a blurred glow, the body and a bright core. Then four passages were [rebuilt in motion](#the-film-in-motion).
 
-Both figures were re-measured with the ratified reader. The studies, their sources and their scripts are kept outside version control under N4's private study folder. So is a still that draws five published placement rules on one frame of the film. [Drawn on one frame](precedents.md#drawn-on-one-frame)
+Both figures were re-measured with the readers as they now stand. The studies, their sources and their scripts are kept outside version control under N4's private study folder. So is a still that draws five published placement rules on one frame of the film. [Drawn on one frame](precedents.md#drawn-on-one-frame)
 
 ### The film in motion
 
-After ratification, four passages of the film were rebuilt as scenes and played beside it. They hold 133 of the film's 2,935 frames. Three of them run on from one another and cover its first 112 frames. The format owner set the bar: a rebuild is judged by eye beside the film, without a pixel score. Each passage was written with the brush, and again without it as outlines traced from the film and keyed a pose at a time. N4 drew every version.
+After the first pass, four passages of the film were rebuilt as scenes and played beside it. They hold 133 of the film's 2,935 frames. Three of them run on from one another and cover its first 112 frames. The format owner set the bar: a rebuild is judged by eye beside the film, without a pixel score. Each passage was written with the brush, and again without it as outlines traced from the film and keyed a pose at a time. N4 drew every version.
 
 | Passage | Frames | Written with the brush | What the film does |
 | --- | --- | --- | --- |
@@ -199,7 +211,7 @@ By eye the brushed versions read as the film's strokes. Their shapes sit where t
 
 What the passages say about the format:
 
-- **The ratified rules held.** A trim over a tapered strip is the film's write-on for as long as the trail stays where it was drawn. One fixed route with a trim window matched the newest 300 to 500 pixels of the trail and missed the older loops, which had moved. No rule changed.
+- **The stretch rules held.** A trim over a tapered strip is the film's write-on for as long as the trail stays where it was drawn. One fixed route with a trim window matched the newest 300 to 500 pixels of the trail and missed the older loops, which had moved. No rule changed.
 - **Artwork that changes over time carries most of the film.** Three of the four passages redraw the texture at every pose. `href` is static, so each pose is a placement with its own strokes and strips. The strips are traced from the film at its own resolution, and such a scene with its strips weighs from half to about twice as much as its traced twin. What the brushed version keeps is a route and a width that can still be edited.
 - **One tone a stroke.** A mark with a dim tail, a body and a bright core is three strokes on one path, each with its own strip, and a trim is repeated on all three. Colored artwork would make it one.
 - **A width profile and protected ends** would let the ribbon keep one strip while its width follows the perspective.
