@@ -173,6 +173,8 @@ A mark has no state. Each sample fits the artwork to the pieces sampled at that 
 | The stroke's `stroke-width` | How far the artwork reaches across the contour | Its extent along the contour |
 | The geometry | The route of every stroke on the shape | Each stroke's trim values and its brush |
 
+A drawing that is redrawn from pose to pose keeps one brush. Hold a key on the geometry for each pose. Every stroke of a pose is a piece, and every piece takes its own whole copy of the same artwork. [The chalk bulb](../examples/brush-strokes/chalk.nothing) redraws 14 strokes at each of four poses from one file.
+
 In the trial, a held `type` key switches a stroke between stretch and scatter. [Held type case](../conformance/brush-strokes/11-held-type.nothing)
 
 ## What is reported
@@ -301,6 +303,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 - **Paint stays on the shape.** A linear gradient runs across the shape and does not follow the mark.
 - **Caps and joins go quiet.** A brushed stroke ignores them without a report.
 - **Streaks cross inside a sharp corner.** Each leg's artwork runs straight to the corner, so inside the corner the two legs overlap, and at an acute corner the inner half of one leg reaches across the other. Solid artwork hides it. Streaked artwork shows crossing streaks there.
+- **Grain smears round a sharp corner.** The outside of a corner is one column of artwork swept about the vertex, so texture there is drawn out into arcs. Turn the route on a short curve to keep the grain.
 - **In the trial, `spacing` is a distance.** It is not a share of the length, so a longer contour carries more copies. It is not a share of the tip either, so a wider stroke draws larger copies at the same spacing.
 - **Fill color is not read.** Any fill other than `none` inks, whatever its color.
 

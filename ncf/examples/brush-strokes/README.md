@@ -6,6 +6,7 @@ One scene for each point that the [review of 2026-12-11](../../rfcs/artistic-str
 | --- | --- | --- |
 | [arrow.nothing](arrow.nothing) | Artwork is a box and its ink. | The small specimen at the top left shows [arrow.svg](assets/arrow.svg) as a picture, in the file's own blue, inside a hairline drawn on its box. The large arrow is the same file laid along a route by a brush, in the stroke's vermilion. The mark has the picture's silhouette and none of its color. |
 | [check.nothing](check.nothing) | The corner rule. The artwork turns about the vertex. | The red hairline is a plain stroke on the same path, so it is the route, and it comes to a point. The outside of the ink at the corner is an arc about that point. The ink's round head and fine tail are [the strip's](assets/pointed-brush.svg) own ends: caps and joins do nothing here. |
+| [chalk.nothing](chalk.nothing) | One brush serves a drawing that is redrawn at every pose. | Play frames 0 to 95. The bulb is redrawn on threes: four poses of 14 strokes, written as held keys on one path. All 56 marks come from [one file](assets/chalk.svg) that the scene names once. Every stroke, short or long, begins heavy and ends dry. |
 
 ## Render one
 
@@ -17,10 +18,19 @@ n4/target/debug/n4 render ncf/examples/brush-strokes/arrow.nothing --frames 0 --
 cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/brush-strokes/arrow.nothing --frame 0 -o /tmp/arrow.svg
 ```
 
+For a scene that moves, render its frames and encode them.
+
+```sh
+n4/target/debug/n4 render ncf/examples/brush-strokes/chalk.nothing --frames "$(seq 0 95 | paste -sd, -)" --out /tmp/chalk
+ffmpeg -framerate 24 -pattern_type glob -i '/tmp/chalk/*.png' -c:v libx264 -pix_fmt yuv420p /tmp/chalk.mp4
+```
+
 ## The artwork
 
 Every file under [assets/](assets/) is original work made for these examples and dedicated to the public domain under CC0-1.0. None derives from a film, a photograph or another artist's brush. `arrow.svg` is path data written by hand. Each other file is written by a script with a fixed seed, kept under the [record's tools](../../rfcs/artistic-strokes/tools/artwork/), that reproduces it byte for byte.
 
 ```sh
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/pointed_brush.py | cmp - ncf/examples/brush-strokes/assets/pointed-brush.svg
+python3 -I ncf/rfcs/artistic-strokes/tools/artwork/chalk.py | cmp - ncf/examples/brush-strokes/assets/chalk.svg
+python3 -I ncf/rfcs/artistic-strokes/tools/artwork/chalk_scene.py | cmp - ncf/examples/brush-strokes/chalk.nothing
 ```

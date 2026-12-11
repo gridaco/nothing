@@ -169,6 +169,22 @@ No stretch rule changed in the review, and neither reader changed. The names sta
 
 **What the readers showed.** N4 reads an SVG in two places under two profiles. As brush artwork it accepts a `fill` on the root or on a group, a matching `viewBox` and a decimal `width`. As an image paint it refuses all four. It also draws a picture from a raster at the file's own size, so an enlarged picture goes soft where the brushed mark stays sharp. The example's file keeps to what both accept, and its specimen is drawn at the file's own size. The standalone preview accepts all four both ways.
 
+### One brush for a drawing that changes
+
+**What the first pass said.** That three of the film's four passages need artwork that changes over time, because their texture is redrawn at every pose. It named that as what the film leans on most.
+
+**What it says now.** The film uses one brush. What is redrawn at every pose is the route of each stroke. The first rebuild had traced a strip from the film for each stroke of each pose, 411 in all, and took its own method for the film's. Drawn again with a single strip on every stroke of every pose, the two chalk passages read as the film's chalk. [The film in motion](#the-film-in-motion)
+
+**What the format needs for it.** Nothing new. A static `href` serves, with the geometry keyed a pose at a time, and the chapter now says so beside its animation table. [Animation](../../spec/brush-strokes.md#animation)
+
+![The chalk bulb at its four poses](pictures/chalk.webp)
+
+[chalk.nothing](../../examples/brush-strokes/chalk.nothing) is a chalk bulb redrawn on threes, shown here at its four poses. It is one shape with one path of 14 subpaths, a track of held keys on the path's data, and one stroke with one brush. Each subpath is a piece and each piece takes its own whole copy of the artwork, so the scene draws 56 marks from one 13,262-byte file that it names once. Every mark begins heavy and ends dry, whatever its length, from 54 to 367.
+
+**Nearest rival.** The same four poses baked to keyed filled outlines draw the same picture in 6,449,540 bytes, against 17,068 for the scene and its artwork, and no stroke in them can be moved without baking again. A strip for each stroke of each pose would be 56 files. It would give every mark its own grain, as redrawn chalk has, and one brush cannot: here the drawing boils and the texture does not.
+
+**What the readers showed.** The outside of a sharp corner is one column of artwork swept about the vertex, so grain there is drawn out into smooth arcs. The filament turns on short curves for that reason, and the chapter lists it among its traps. N4 ends a standalone scene where its last track ends, so the track repeats eight times to give 96 frames.
+
 ### Stamps and `spacing` stay a trial
 
 The first pass listed `spacing` and the anchoring of copies among its accepted decisions. The trial is further from ready than that suggested.
@@ -273,15 +289,16 @@ By eye the brushed versions read as the film's strokes. Their shapes sit where t
 What the passages say about the format:
 
 - **The stretch rules held.** A trim over a tapered strip is the film's write-on for as long as the trail stays where it was drawn. One fixed route with a trim window matched the newest 300 to 500 pixels of the trail and missed the older loops, which had moved. No rule changed.
-- **Artwork that changes over time carries most of the film.** Three of the four passages redraw the texture at every pose. `href` is static, so each pose is a placement with its own strokes and strips. The strips are traced from the film at its own resolution, and such a scene with its strips weighs from half to about twice as much as its traced twin. What the brushed version keeps is a route and a width that can still be edited.
+- **The film uses one brush.** The first rebuild traced a strip from the film for each stroke of each pose, 411 strips in all, and took that for a texture that changes at every pose. The texture does not change. The two chalk passages were drawn again with a single strip, one clean stretch of one film stroke, on every stroke of every pose. That is the format as it stands and both readers draw it. By eye it reads as the film's chalk. What changes from pose to pose is the route of each stroke. [One brush for a drawing that changes](#one-brush-for-a-drawing-that-changes)
+- **Stretching pulls the grain on long strokes.** It is the one flaw of the single strip, on the long rings. Laid end to end at its own proportions by an adapter outside the format, the same chalk has no such flaw. Repeated artwork is open item 2. The chalk began as a picture and was traced into the profile, so a picture as artwork, open item 6, would save that step.
 - **One tone a stroke.** A mark with a dim tail, a body and a bright core is three strokes on one path, each with its own strip, and a trim is repeated on all three. Colored artwork would make it one.
-- **A width profile and protected ends** would let the ribbon keep one strip while its width follows the perspective.
+- **The ribbon was not drawn again.** It was written with a strip a pose. A width profile and protected ends would let it keep one strip while its width follows the perspective. That is a guess until it is drawn.
 - **A texture that stays still while the mark moves is a mask.** The film hatches its trail with ticks fixed to the screen. A field of lines under an alpha mask of the brushed stroke draws that today, in N4.
 - **Most of the film is not brushwork.** Two more shots that were studied draw even hairlines with dots, which are plain strokes. Most of the rest is painted and three-dimensional imagery.
 
 ## Open
 
-The scatter trial has four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on the last of these in three passages of four, on colored artwork in two, and on a width profile and protected ends in one.
+The scatter trial has four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on repeated artwork and on a picture as artwork in two passages of four, on colored artwork in two, and on a width profile and protected ends in one. The first pass said three of them needed artwork that changes over time. None was shown to.
 
 ## What the readers do not do
 
