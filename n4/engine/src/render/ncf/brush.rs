@@ -625,6 +625,183 @@ pub(super) enum Kind {
 pub(super) struct Brush<'a> {
     art: &'a Artwork,
     kind: Kind,
+    profile: Option<Profile>,
+}
+
+/// Names of the width profile on a stroke.
+const WIDTHS: &str = "stroke-profile-widths";
+const POSITIONS: &str = "stroke-profile-positions";
+
+/// Width along a piece: multiples of the stroke width at fractions of the
+/// piece's length, linear between them and held beyond the first and last.
+pub(super) struct Profile {
+    /// Each stop's fraction and multiple, with fractions in order.
+    stops: Vec<[f32; 2]>,
+}
+
+impl Profile {
+    /// The multiple at a fraction of the piece. At equal fractions the
+    /// width arrives at the first stop's multiple and leaves at the last.
+    fn at(&self, fraction: f32) -> f32 {
+        let after = self.stops.partition_point(|stop| stop[0] <= fraction);
+        match (
+            after.checked_sub(1).map(|i| self.stops[i]),
+            self.stops.get(after).copied(),
+        ) {
+            (Some(a), Some(b)) => a[1] + (b[1] - a[1]) * (fraction - a[0]) / (b[0] - a[0]),
+            (Some(stop), None) | (None, Some(stop)) => stop[1],
+            (None, None) => 1.,
+        }
+    }
+
+    fn widest(&self) -> f32 {
+        self.stops
+            .iter()
+            .fold(0., |widest, stop| widest.max(stop[1]))
+    }
+}
+
+/// Whether a stroke authors a value or keys for it.
+fn authored(stroke: Element<'_, '_>, name: &str) -> bool {
+    stroke.has_attribute(name)
+        || stroke.children().any(|node| {
+            node.has_tag_name("animate") && node.attribute("attributeName") == Some(name)
+        })
+}
+
+/// The width profile a stroke samples, if it authors one.
+fn profile(ctx: &PictureContext<'_>, stroke: Element<'_, '_>) -> Result<Option<Profile>> {
+    if !authored(stroke, WIDTHS) {
+        ensure!(
+            !authored(stroke, POSITIONS),
+            "{}",
+            ctx.error(stroke, format!("{POSITIONS} needs {WIDTHS}"))
+        );
+        return Ok(None);
+    }
+    let numbers = |name: &str| -> Result<Option<Vec<f32>>> {
+        Ok(ctx
+            .string(stroke, name, "")?
+            .split_ascii_whitespace()
+            .map(|value| value.parse::<f32>().ok().filter(|value| value.is_finite()))
+            .collect())
+    };
+    let widths = numbers(WIDTHS)?
+        .filter(|widths| !widths.is_empty() && widths.iter().all(|width| *width >= 0.))
+        .with_context(|| ctx.error(stroke, format!("{WIDTHS} lists nonnegative numbers")))?;
+    let fractions = if authored(stroke, POSITIONS) {
+        let fractions = numbers(POSITIONS)?
+            .filter(|fractions| {
+                fractions.iter().all(|at| (0. ..=1.).contains(at))
+                    && fractions.windows(2).all(|pair| pair[0] <= pair[1])
+            })
+            .with_context(|| {
+                ctx.error(
+                    stroke,
+                    format!("{POSITIONS} lists fractions from 0 to 1 in order"),
+                )
+            })?;
+        ensure!(
+            fractions.len() == widths.len(),
+            "{}",
+            ctx.error(
+                stroke,
+                format!("{POSITIONS} gives one position for each width")
+            )
+        );
+        fractions
+    } else {
+        let gaps = widths.len().saturating_sub(1).max(1) as f32;
+        (0..widths.len()).map(|index| index as f32 / gaps).collect()
+    };
+    let stops = fractions
+        .into_iter()
+        .zip(widths)
+        .map(|(at, width)| [at, width])
+        .collect();
+    Ok(Some(Profile { stops }))
+}
+
+/// Diagnose a width profile on a stroke without a brush. A band of changing
+/// width would need rules for its caps and joins.
+pub(super) fn unbrushed(ctx: &PictureContext<'_>, stroke: Element<'_, '_>) -> Result<()> {
+    ensure!(
+        !authored(stroke, WIDTHS) && !authored(stroke, POSITIONS),
+        "{}",
+        ctx.error(stroke, "a width profile needs a brushed stroke")
+    );
+    Ok(())
+}
+
+/// How one piece carries the artwork: the distance along the piece that
+/// each artwork x lands on, and the width of the mark at each distance.
+struct Fit<'a> {
+    length: f32,
+    size: [f32; 2],
+    width: f32,
+    profile: Option<&'a Profile>,
+}
+
+impl Fit<'_> {
+    fn new<'a>(
+        size: [f32; 2],
+        contour: &ContourMeasure,
+        width: f32,
+        profile: Option<&'a Profile>,
+    ) -> Fit<'a> {
+        Fit {
+            length: contour.length(),
+            size,
+            width,
+            profile,
+        }
+    }
+
+    /// The distance along the piece where artwork x lands.
+    fn distance(&self, x: f32) -> f32 {
+        x * self.length / self.size[0]
+    }
+
+    /// The artwork x that lands at a distance along the piece.
+    fn x(&self, distance: f32) -> f32 {
+        distance * self.size[0] / self.length
+    }
+
+    /// The width of the mark at a distance along the piece.
+    fn width(&self, distance: f32) -> f32 {
+        self.profile.map_or(self.width, |profile| {
+            self.width * profile.at(distance / self.length)
+        })
+    }
+
+    fn widest(&self) -> f32 {
+        self.profile
+            .map_or(self.width, |profile| self.width * profile.widest())
+    }
+
+    /// The signed offset from the contour of artwork y at a distance.
+    fn offset(&self, distance: f32, y: f32) -> f32 {
+        (y - self.size[1] / 2.) * self.width(distance) / self.size[1]
+    }
+
+    /// The most local units that one unit of artwork spans, either way.
+    fn scale(&self) -> f32 {
+        (self.length / self.size[0]).max(self.widest() / self.size[1])
+    }
+
+    /// Distances strictly inside the piece where the fit changes its slope.
+    fn knots(&self) -> Vec<f32> {
+        self.profile
+            .map(|profile| {
+                profile
+                    .stops
+                    .iter()
+                    .map(|stop| stop[0] * self.length)
+                    .filter(|distance| *distance > 0. && *distance < self.length)
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
 }
 
 /// The reference a node makes to brush artwork.
@@ -685,7 +862,14 @@ pub(super) fn of<'a>(
         "{}",
         ctx.error(node, "scattered copies cannot use tonal artwork")
     );
-    Ok(Some(Brush { art, kind }))
+    let profile = profile(ctx, stroke)?;
+    // How a copy's size varies belongs to the scatter trial too.
+    ensure!(
+        matches!(kind, Kind::Stretch) || profile.is_none(),
+        "{}",
+        ctx.error(stroke, "a width profile needs a stretch brush")
+    );
+    Ok(Some(Brush { art, kind, profile }))
 }
 
 /// Coverage of a brushed stroke. `pieces` holds the contours the stroke
@@ -710,7 +894,10 @@ pub(super) fn coverage(brush: &Brush<'_>, pieces: &Path, width: f32) -> Result<P
             continue;
         }
         match brush.kind {
-            Kind::Stretch => stretch(&mut out, art, &outline, &contour, width),
+            Kind::Stretch => {
+                let fit = Fit::new(art.size, &contour, width, brush.profile.as_ref());
+                stretch(&mut out, art, &outline, &contour, &fit);
+            }
             Kind::Scatter { spacing, orient } => {
                 scatter(&mut out, art, &outline, &contour, width, spacing, orient)?;
             }
@@ -793,14 +980,8 @@ pub(super) fn tone<'a>(
     if width > 0. && !footprint.is_empty() {
         for contour in ContourMeasureIter::new(pieces, false, Some(MEASURE)) {
             if contour.length() > 0. {
-                tone_piece(
-                    &mut positions,
-                    &mut texs,
-                    tone.size,
-                    &contour,
-                    width,
-                    margin,
-                );
+                let fit = Fit::new(tone.size, &contour, width, brush.profile.as_ref());
+                tone_piece(&mut positions, &mut texs, &contour, &fit, margin);
             }
         }
     }
@@ -837,34 +1018,37 @@ pub(super) fn tone<'a>(
 fn tone_piece(
     positions: &mut Vec<Point>,
     texs: &mut Vec<Point>,
-    size: [f32; 2],
     contour: &ContourMeasure,
-    width: f32,
+    fit: &Fit<'_>,
     margin: f32,
 ) {
-    let [art_width, art_height] = size;
+    let [art_width, art_height] = fit.size;
     let length = contour.length();
-    let along = length / art_width;
-    let across = width / art_height;
-    let reach = margin / across;
     // Each row band is mapped by two flat triangles, which miss the bend
     // inside a slab by about a quarter of the band times the slab's turn.
-    let count = ((width / ROW_SPAN).ceil() as usize).clamp(ROWS[0], ROWS[1]);
-    let rows: Vec<f32> = (0..=count)
-        .map(|row| -reach + (art_height + 2. * reach) * row as f32 / count as f32)
-        .collect();
-    let offset = |y: f32| (y - art_height / 2.) * across;
-    let place = |at: Point, tangent: Point, y: f32| {
-        let offset = offset(y);
+    let count = ((fit.widest() / ROW_SPAN).ceil() as usize).clamp(ROWS[0], ROWS[1]);
+    let place = |at: Point, tangent: Point, offset: f32| {
         Point::new(at.x - tangent.y * offset, at.y + tangent.x * offset)
     };
-    let column = |at: Point, tangent: Point, x: f32| -> Vec<(Point, Point)> {
-        rows.iter()
-            .map(|&y| (place(at, tangent, y), Point::new(x, y)))
-            .collect()
+    // A column of the artwork at a distance along the piece, laid at a
+    // point with a direction of travel. Its two outer rows lie `margin`
+    // beyond the box and hold the texture's edge values.
+    let column = |at: Point, tangent: Point, distance: f32, x: f32| -> Vec<(Point, Point)> {
+        let half = fit.width(distance) / 2.;
+        let mut column = Vec::with_capacity(count + 3);
+        column.push((place(at, tangent, -half - margin), Point::new(x, 0.)));
+        column.extend((0..=count).map(|row| {
+            let y = art_height * row as f32 / count as f32;
+            (
+                place(at, tangent, fit.offset(distance, y)),
+                Point::new(x, y),
+            )
+        }));
+        column.push((place(at, tangent, half + margin), Point::new(x, art_height)));
+        column
     };
     let mut band = |near: &[(Point, Point)], far: &[(Point, Point)]| {
-        for row in 0..count {
+        for row in 0..near.len() - 1 {
             let corners = [
                 near[row],
                 near[row + 1],
@@ -883,19 +1067,28 @@ fn tone_piece(
     cuts.extend(corners.iter().map(|corner| corner.at));
     cuts.push(length);
     let open = !contour.is_closed();
+    let knots = fit.knots();
     for (run, ends) in cuts.windows(2).enumerate() {
         let entering = run.checked_sub(1).map(|index| &corners[index]);
         let leaving = corners.get(run);
         let mut stations = vec![ends[0]];
         stations.extend(
-            sections(contour, ends[0], ends[1], width)
+            sections(contour, ends[0], ends[1], fit.widest())
                 .iter()
                 .map(|s| s.to),
         );
+        // A column at every place where the width changes its slope.
+        stations.extend(
+            knots
+                .iter()
+                .filter(|knot| **knot > ends[0] && **knot < ends[1]),
+        );
+        stations.sort_by(f32::total_cmp);
+        stations.dedup();
         let mut columns = Vec::with_capacity(stations.len() + 2);
         if run == 0 && open {
             if let Some((at, tangent)) = contour.pos_tan(0.) {
-                columns.push(column(at - tangent * margin, tangent, 0.));
+                columns.push(column(at - tangent * margin, tangent, 0., 0.));
             }
         }
         let last = stations.len() - 1;
@@ -906,12 +1099,12 @@ fn tone_piece(
                 _ => contour.pos_tan(distance),
             };
             if let Some((at, tangent)) = frame {
-                columns.push(column(at, tangent, distance / along));
+                columns.push(column(at, tangent, distance, fit.x(distance)));
             }
         }
         if run + 2 == cuts.len() && open {
             if let Some((at, tangent)) = contour.pos_tan(length) {
-                columns.push(column(at + tangent * margin, tangent, art_width));
+                columns.push(column(at + tangent * margin, tangent, length, art_width));
             }
         }
         for pair in columns.windows(2) {
@@ -920,18 +1113,18 @@ fn tone_piece(
     }
     // At a corner the artwork column turns about the vertex.
     for corner in &corners {
-        let x = corner.at / along;
-        let reach = width / 2. + margin;
+        let x = fit.x(corner.at);
+        let reach = fit.width(corner.at) / 2. + margin;
         let steps = ((corner.turn.abs() / (8. * CHORD / reach).sqrt()).ceil() as usize).max(1);
         let normal = Point::new(-corner.before.y, corner.before.x);
         let columns: Vec<Vec<(Point, Point)>> = (0..=steps)
             .map(|step| {
                 // The first and last columns are the runs' own.
                 if step == 0 {
-                    return column(corner.vertex, corner.before, x);
+                    return column(corner.vertex, corner.before, corner.at, x);
                 }
                 if step == steps {
-                    return column(corner.vertex, corner.after, x);
+                    return column(corner.vertex, corner.after, corner.at, x);
                 }
                 let (sin, cos) = (corner.turn * step as f32 / steps as f32).sin_cos();
                 let turned = Point::new(
@@ -939,7 +1132,7 @@ fn tone_piece(
                     normal.x * sin + normal.y * cos,
                 );
                 // The tangent whose normal is `turned`.
-                column(corner.vertex, Point::new(turned.y, -turned.x), x)
+                column(corner.vertex, Point::new(turned.y, -turned.x), corner.at, x)
             })
             .collect();
         for pair in columns.windows(2) {
@@ -1103,7 +1296,7 @@ struct Fold {
 }
 
 impl Fold {
-    fn new(sections: &[Section], along: f32, across: f32, height: f32, sign: f32) -> Option<Self> {
+    fn new(sections: &[Section], fit: &Fit<'_>, sign: f32) -> Option<Self> {
         let own = |section: &Section| {
             section
                 .fold
@@ -1112,29 +1305,40 @@ impl Fold {
         if !sections.iter().any(|section| own(section).is_some()) {
             return None;
         }
+        let height = fit.size[1];
         let middle = height / 2.;
         let away = middle + sign * height;
-        let line = |offset: f32| middle + offset / across;
+        // The artwork y that lies `offset` from the contour at a distance.
+        // Where the mark has no width nothing folds.
+        let line = |offset: f32, distance: f32| {
+            let width = fit.width(distance);
+            if width > 0. {
+                (middle + offset * height / width).clamp(-height, 2. * height)
+            } else {
+                away
+            }
+        };
         let (mut edges, mut lines) = (Vec::new(), Vec::new());
         for index in 0..=sections.len() {
             let before = index.checked_sub(1).map(|index| &sections[index]);
             let after = sections.get(index);
-            let at = after.map_or_else(|| sections[index - 1].to, |section| section.from) / along;
+            let distance = after.map_or_else(|| sections[index - 1].to, |section| section.from);
+            let at = fit.x(distance);
             let folds = (before.and_then(own), after.and_then(own));
             // Where a bend begins or ends at once, so does its fold. The
             // line leaves the artwork across a sliver of the unfolded slab.
             if let ((None, Some(_)), Some(slab)) = (folds, before) {
-                edges.push(at - (slab.to - slab.from) / along * RAMP);
+                edges.push(at - (fit.x(slab.to) - fit.x(slab.from)) * RAMP);
                 lines.push(away);
             }
             edges.push(at);
             lines.push(match folds {
-                (Some([_, before]), Some([after, _])) => line((before + after) / 2.),
-                (Some([_, only]), None) | (None, Some([only, _])) => line(only),
+                (Some([_, before]), Some([after, _])) => line((before + after) / 2., distance),
+                (Some([_, only]), None) | (None, Some([only, _])) => line(only, distance),
                 (None, None) => away,
             });
             if let ((Some(_), None), Some(slab)) = (folds, after) {
-                edges.push(at + (slab.to - slab.from) / along * RAMP);
+                edges.push(at + (fit.x(slab.to) - fit.x(slab.from)) * RAMP);
                 lines.push(away);
             }
         }
@@ -1216,7 +1420,7 @@ impl Fold {
 ///
 /// Artwork x maps to distance: x / artwork width is the fraction of the
 /// contour's length. Artwork y maps to a signed offset along the normal,
-/// scaled so the artwork height spans `width`. The normal is the tangent
+/// scaled so the artwork height spans the width there. The normal is the tangent
 /// turned a quarter turn from +x toward +y, so a straight contour along +x
 /// reproduces the artwork. Coverage is the image of the ink: where a tight
 /// bend folds the artwork over itself the folded part still counts. A
@@ -1226,18 +1430,20 @@ impl Fold {
 /// The parts of the mark overlap and never merely share an edge. A fill
 /// loses coverage along an edge that two parts share, and more where many
 /// parts meet at one point.
-fn stretch(out: &mut PathBuilder, art: &Art, outline: &Path, contour: &ContourMeasure, width: f32) {
-    let [art_width, art_height] = art.size;
+fn stretch(
+    out: &mut PathBuilder,
+    art: &Art,
+    outline: &Path,
+    contour: &ContourMeasure,
+    fit: &Fit<'_>,
+) {
     let length = contour.length();
-    let along = length / art_width;
-    let across = width / art_height;
-    let polygons = art.polygons(outline, STEP / along.max(across), true);
+    let polygons = art.polygons(outline, STEP / fit.scale(), true);
     let corners = corners(contour);
-    let offset = |y: f32| (y - art_height / 2.) * across;
-    let place = |at: Point, tangent: Point, y: f32| {
-        let offset = offset(y);
+    let place = |at: Point, tangent: Point, offset: f32| {
         Point::new(at.x - tangent.y * offset, at.y + tangent.x * offset)
     };
+    let knots: Vec<f32> = fit.knots().into_iter().map(|knot| fit.x(knot)).collect();
     // The path of a column point as the column turns about a corner, from
     // one share of the turn to another.
     let sweep = |corner: &Corner, offset: f32, from: f32, to: f32| -> Vec<Point> {
@@ -1267,8 +1473,8 @@ fn stretch(out: &mut PathBuilder, art: &Art, outline: &Path, contour: &ContourMe
     for (run, ends) in cuts.windows(2).enumerate() {
         let entering = run.checked_sub(1).map(|index| &corners[index]);
         let leaving = corners.get(run);
-        let (low, high) = (ends[0] / along, ends[1] / along);
-        let fit = |out: &mut PathBuilder, points: &[Point], reverse: bool| {
+        let (low, high) = (fit.x(ends[0]), fit.x(ends[1]));
+        let lay = |out: &mut PathBuilder, points: &[Point], reverse: bool| {
             if points.len() < 3 {
                 return;
             }
@@ -1280,9 +1486,9 @@ fn stretch(out: &mut PathBuilder, art: &Art, outline: &Path, contour: &ContourMe
                     (Some(corner), _) if point.x <= low => (corner, 1., 0.),
                     (_, Some(corner)) if point.x >= high => (corner, 0., 1.),
                     _ => {
-                        let distance = (point.x * along).clamp(0., length);
+                        let distance = fit.distance(point.x).clamp(0., length);
                         if let Some((at, tangent)) = contour.pos_tan(distance) {
-                            mapped.push(place(at, tangent, point.y));
+                            mapped.push(place(at, tangent, fit.offset(distance, point.y)));
                         }
                         continue;
                     }
@@ -1292,14 +1498,17 @@ fn stretch(out: &mut PathBuilder, art: &Art, outline: &Path, contour: &ContourMe
                 } else {
                     corner.after
                 };
-                mapped.push(place(corner.vertex, facing, point.y));
+                mapped.push(place(corner.vertex, facing, fit.offset(corner.at, point.y)));
                 let next = points[(index + 1) % points.len()];
                 if (home == 0. && next.x < high) || (home == 1. && next.x > low) {
                     continue;
                 }
                 // An edge along the column. The column turns about the
                 // vertex, and each side of the center line sweeps a sector.
-                let (first, last) = (offset(point.y), offset(next.y));
+                let (first, last) = (
+                    fit.offset(corner.at, point.y),
+                    fit.offset(corner.at, next.y),
+                );
                 let halves = if first * last < 0. {
                     vec![(first, 0.), (0., last)]
                 } else {
@@ -1341,18 +1550,26 @@ fn stretch(out: &mut PathBuilder, art: &Art, outline: &Path, contour: &ContourMe
             }
         };
 
-        let sections = sections(contour, ends[0], ends[1], width);
-        let seams: Vec<f32> = sections[1..]
+        let sections = sections(contour, ends[0], ends[1], fit.widest());
+        // A vertex at every seam keeps the fitted edges short where the run
+        // bends, and one at every knot of the width keeps its corners.
+        let mut seams: Vec<f32> = sections[1..]
             .iter()
-            .map(|section| section.from / along)
+            .map(|section| fit.x(section.from))
+            .chain(
+                knots
+                    .iter()
+                    .copied()
+                    .filter(|knot| *knot > low && *knot < high),
+            )
             .collect();
+        seams.sort_by(f32::total_cmp);
+        seams.dedup();
         let folds: Vec<Fold> = [1., -1.]
             .into_iter()
-            .filter_map(|sign| Fold::new(&sections, along, across, art_height, sign))
+            .filter_map(|sign| Fold::new(&sections, fit, sign))
             .collect();
         for polygon in &polygons {
-            // A vertex at every seam keeps the fitted edges short where
-            // the run bends.
             let whole = split(&clip(&clip(polygon, low, true), high, false), &seams);
             if whole.len() < 3 {
                 continue;
@@ -1361,10 +1578,10 @@ fn stretch(out: &mut PathBuilder, art: &Art, outline: &Path, contour: &ContourMe
             // part so it adds to what it lands on.
             let mut body = whole.clone();
             for fold in &folds {
-                fit(out, &fold.part(&whole, false), true);
+                lay(out, &fold.part(&whole, false), true);
                 body = fold.part(&body, true);
             }
-            fit(out, &body, false);
+            lay(out, &body, false);
         }
     }
 }
@@ -1582,9 +1799,85 @@ mod tests {
     }
 
     fn fitted(art: &Art, kind: Kind, pieces: &str, width: f32) -> Path {
+        profiled(art, kind, pieces, width, None)
+    }
+
+    fn profiled(
+        art: &Art,
+        kind: Kind,
+        pieces: &str,
+        width: f32,
+        stops: Option<&[[f32; 2]]>,
+    ) -> Path {
         let pieces = Path::from_svg(pieces).unwrap();
         let art = Artwork::Ink(art.clone());
-        coverage(&Brush { art: &art, kind }, &pieces, width).unwrap()
+        let profile = stops.map(|stops| Profile {
+            stops: stops.to_vec(),
+        });
+        let brush = Brush {
+            art: &art,
+            kind,
+            profile,
+        };
+        coverage(&brush, &pieces, width).unwrap()
+    }
+
+    #[test]
+    fn a_profile_is_linear_between_stops_and_holds_beyond_them() {
+        let profile = Profile {
+            stops: vec![[0.2, 0.5], [0.6, 1.5], [0.6, 0.5], [1., 1.]],
+        };
+        let near = |fraction: f32, multiple: f32| (profile.at(fraction) - multiple).abs() < 1e-5;
+        assert!(near(0., 0.5) && near(0.2, 0.5) && near(0.4, 1.));
+        // Two stops at one fraction: the width arrives at the first and
+        // leaves at the last.
+        assert!(near(0.599, 1.4975) && near(0.6, 0.5) && near(0.8, 0.75) && near(1., 1.));
+        assert!((profile.widest() - 1.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_profile_sets_the_width_along_the_piece() {
+        let art = artwork(100., 20., BOX);
+        // From nothing at the start to twice the width at the end.
+        let mark = profiled(
+            &art,
+            Kind::Stretch,
+            "M0 0H200",
+            20.,
+            Some(&[[0., 0.], [1., 2.]]),
+        );
+        // At x = 100 the width is 20, 10 to a side.
+        assert!(covers(&mark, 100., 9.) && covers(&mark, 100., -9.));
+        assert!(!covers(&mark, 100., 11.) && !covers(&mark, 100., -11.));
+        // At x = 150 it is 30, and at x = 10 it is 2.
+        assert!(covers(&mark, 150., 14.) && !covers(&mark, 150., 16.));
+        assert!(covers(&mark, 10., 0.5) && !covers(&mark, 10., 1.5));
+        // A knot in the middle of a run is kept as a corner of the mark.
+        let peak = profiled(
+            &art,
+            Kind::Stretch,
+            "M0 0H200",
+            20.,
+            Some(&[[0., 0.], [0.5, 2.], [1., 0.]]),
+        );
+        assert!(covers(&peak, 100., 19.5) && covers(&peak, 90., 17.5) && !covers(&peak, 90., 18.5));
+    }
+
+    #[test]
+    fn a_profile_turns_with_the_column_at_a_corner() {
+        let art = artwork(100., 20., BOX);
+        // Width 12 at the ends, rising to 24 at the corner, 60 along.
+        let mark = profiled(
+            &art,
+            Kind::Stretch,
+            "M0 0H60V40",
+            12.,
+            Some(&[[0., 1.], [0.6, 2.], [1., 1.]]),
+        );
+        // The outside of the turn is a quarter disc of radius 12.
+        assert!(covers(&mark, 68., -8.) && !covers(&mark, 69.5, -9.5));
+        // At x = 10 the width has grown by a sixth, to 14.
+        assert!(covers(&mark, 10., 6.5) && !covers(&mark, 10., 7.5));
     }
 
     fn covers(path: &Path, x: f32, y: f32) -> bool {

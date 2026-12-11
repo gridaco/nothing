@@ -4275,6 +4275,15 @@ mod tests {
         Ok(())
     }
 
+    /// A width profile sets the width of a brushed mark along each piece.
+    /// The standalone preview reports it, so N4 alone runs these.
+    #[test]
+    fn width_profiles_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("profile")?;
+        ensure!(checked >= 40, "only {checked} expectations ran");
+        Ok(())
+    }
+
     /// Tonal artwork lays the stroke's paint by the alpha of a PNG image.
     /// The standalone preview reads SVG ink only, so N4 alone runs these.
     #[test]

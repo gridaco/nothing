@@ -337,6 +337,10 @@ interface Stroke {
   attribute StrokeJoin linejoin;
   [Xml="stroke-miterlimit", Unit="ratio", Default="4", Keys=Scalar, Meaning="Maximum miter ratio. A miter beyond this limit becomes a bevel."]
   attribute double miterLimit;
+  [Xml="stroke-profile-widths", Grammar="Whitespace-separated nonnegative numbers", Keys=Hold, Spec="brush-strokes.md#width-along-a-piece", Constraint="Only on a stroke with a stretch brush.", Meaning="Proposed. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last."]
+  attribute DOMString profileWidths;
+  [Xml="stroke-profile-positions", Grammar="Whitespace-separated numbers from 0 to 1 in order", Keys=Hold, Spec="brush-strokes.md#width-along-a-piece", Constraint="One for each width. Without positions the widths are spaced evenly from 0 to 1.", Meaning="Proposed. The fraction of each piece's length at which each profile width applies."]
+  attribute DOMString profilePositions;
   [Min="1", Order="Document order, bottom to top.", Meaning="Paints clipped to the expanded and potentially trimmed stroke."]
   readonly attribute FrozenArray<Paint> paints;
   [Order="Independent of its position among paints.", Spec="contour-trim.md#directed-contour-and-distance", Meaning="Select an interval on the contour for this stroke."]

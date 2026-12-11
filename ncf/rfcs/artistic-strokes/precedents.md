@@ -294,6 +294,27 @@ Read with the texts above, they settle three questions.
 | What a mark does where its parts meet | Accumulate opacity, or count once, as Google Ink's `self_overlap` stores. Fill the stroke's outline once, as SVG paints a stroke. | Count once at the largest tone. With opaque ink it is the chapter's existing rule. |
 | Where the color comes from | The stroke's color poured through coverage, as PDF's uncolored pattern and GIMP's grayscale brushes do. A tint over the picture's colors, as in Esri and Illustrator. | The stroke's paint stack through the tones, as for opaque ink. |
 
+### Width along a piece
+
+The [width profile](../../spec/brush-strokes.md#width-along-a-piece) of 2026-12-12 varies the width of a brushed stroke along each piece. These texts were read for it on 2026-12-11 and 2026-12-12.
+
+| Text | Standing | What it defines |
+| --- | --- | --- |
+| Variable width stroke | SVG working group wiki proposal, last edited 9 April 2014 | Names `stroke-profile-widths`, `stroke-profile-positions`, `stroke-profile-repeat` and a shorthand. Widths are percentages of the stroke width or lengths, with an optional second width for the other side. Positions are percentages of the path's length, lengths or the starts of segments. Widths without positions are spaced evenly, a position below the one before is raised to it, and a negative width becomes zero. After the last position the width stays at the last value. Interpolation, joins, caps and dashes are left open. [Proposal](https://www.w3.org/Graphics/SVG/WG/wiki/Proposals/Variable_width_stroke) |
+| CSS Images 3, gradients | Candidate Recommendation Draft, 18 December 2023 | Color stops along a line. A stop without a position is spaced evenly between its neighbors, with the first at 0% and the last at 100%, and a position below an earlier one is raised to it. Before the first stop and after the last the line takes their colors, and between two stops colors are interpolated linearly. Stops at one position change the color there at once, from the first to the last. [Fixup](https://www.w3.org/TR/css-images-3/#color-stop-fixup) · [Coloring the gradient line](https://www.w3.org/TR/css-images-3/#coloring-gradient-line) |
+| SVG 2, gradient stops | Candidate Recommendation, 2018 | An offset below an earlier one is raised to it, and where two stops share an offset the later one gives the color there. [Notes on gradient stops](https://www.w3.org/TR/SVG2/pservers.html#StopNotes) |
+
+The border image row above adds one more answer: a width written as a plain number is a multiple of the border's width. Read together, the texts settle four questions.
+
+| Question | Published answers | The proposal |
+| --- | --- | --- |
+| What a width is counted in | A percentage of the stroke width or a length, in the SVG proposal. A plain number as a multiple of the border width, in CSS border images. | A multiple of `stroke-width`, written as a plain number. Lengths are left out. |
+| Where a position is | A percentage of the path's length, a length or the start of a segment, in the SVG proposal. A percentage of the gradient line. | A fraction of each piece, as a trim's values and the artwork's x are. |
+| What lies between and beyond the positions | Linear between gradient stops, held beyond the first and the last, evenly spaced without positions, and a step where two share a position. The SVG proposal holds the last width and leaves interpolation open. | The gradient rules in full. |
+| What a malformed list does | Positions raised and widths clamped, in CSS, in SVG gradients and in the SVG proposal. | Diagnosed. A reader that reports it today can take up the fixup later without changing a valid file. |
+
+Two widths for the two sides, a repeating profile, positions by length or by segment, and a plain stroke of varying width stay open, with the proposal's own questions on joins, caps and dashes.
+
 ### Drawn on one frame
 
 The five ways these texts place artwork were also drawn on one frame of the private film study with one chalk picture: stretched, repeated, as copies at a fixed step, as paint on the stroke's area, and as a plain line with a tip and a width. By eye the stretched and the repeated picture read as the film's chalk. Paint on the area breaks into bars wherever the line leaves the horizontal. Copies at a fixed step read heavier and scalloped. [What stayed private](README.md#what-stayed-private)
@@ -309,6 +330,8 @@ The five ways these texts place artwork were also drawn on one frame of the priv
 **The stamp trial does not yet stand on published ground.** Brush formats count spacing in tip sizes and store a seed, and the texts that place copies along a line state an offset and a rule for the ends. The trial has an absolute spacing and none of the other three.
 
 **Artwork limited to an SVG file is a limit of Level 1.** Every standard that names line artwork takes a picture. The chapter's rules read a box and its ink and no file, so a picture needs a reading rule and no change to them. The tonal proposal of 2026-12-12 gives that rule for a PNG image, and says where partial tones meet, which the opaque rule settles only at 0 and 1.
+
+**A width profile has a published spelling and no standard.** The SVG working group named its attributes in 2014 and left its interpolation, joins and caps open. The width profile of 2026-12-12 takes those names and the stop rules that CSS and SVG gradients publish, and leaves the open questions where a brushed stroke does not meet them.
 
 ## Limits
 

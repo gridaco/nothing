@@ -104,6 +104,8 @@ Brush trial rows list the scatter spellings that both readers run while their pl
 | `stroke` | `stroke-linecap` | `butt`, `round`, `square` | Shape of the stroke at an open endpoint. |
 | `stroke` | `stroke-linejoin` | `miter`, `round`, `bevel` | Shape of a join between segments. |
 | `stroke` | `stroke-miterlimit` |  | Miter limit, default 4. |
+| `stroke` | `stroke-profile-widths` |  | Proposed. Widths along each piece of a brushed stroke, as multiples of stroke-width. Held keys. |
+| `stroke` | `stroke-profile-positions` |  | Proposed. The fraction of each piece at each profile width, from 0 to 1 in order. Held keys. |
 | `brush` | `type` | `stretch`, `scatter` | Fit one copy of the artwork to each piece, or place copies along it. Scatter is a brush trial. Held keys. |
 | `brush` | `spacing` |  | Brush trial. Positive distance between scattered copies in local units. Required when the type is scatter. |
 | `brush` | `orient` | `none`, `auto` | Brush trial. Whether scattered copies turn to face along the contour. Defaults to none. Changes with held keys. |

@@ -404,6 +404,19 @@ fn validate_node(node: Node) -> Result<()> {
     Ok(())
 }
 
+/// A whitespace-separated list of finite numbers.
+fn numbers(value: &str) -> Option<Vec<f64>> {
+    value
+        .split_ascii_whitespace()
+        .map(|number| {
+            number
+                .parse::<f64>()
+                .ok()
+                .filter(|number| number.is_finite())
+        })
+        .collect()
+}
+
 fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result<()> {
     // Invalid orientation and locators have sample-local fallback rules.
     let locator = name == "orient" && matches!(owner, "shape" | "group" | "sequence");
@@ -426,6 +439,19 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         "points" => {
             super::sample::parse_points(value)?;
         }
+        "stroke-profile-widths" => ensure!(
+            numbers(value).is_some_and(|widths| {
+                !widths.is_empty() && widths.iter().all(|width| *width >= 0.0)
+            }),
+            "stroke-profile-widths lists nonnegative numbers"
+        ),
+        "stroke-profile-positions" => ensure!(
+            numbers(value).is_some_and(|fractions| {
+                fractions.iter().all(|at| (0.0..=1.0).contains(at))
+                    && fractions.windows(2).all(|pair| pair[0] <= pair[1])
+            }),
+            "stroke-profile-positions lists fractions from 0 to 1 in order"
+        ),
         "color" | "background" | "stop-color" => {
             super::sample::parse_colour(value)?;
         }

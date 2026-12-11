@@ -17,6 +17,7 @@ These scenes show rules proposed beyond Level 1. N4 draws them, and the standalo
 | Scene | The proposal | Where to look |
 | --- | --- | --- |
 | [wash.nothing](wash.nothing) | [Tonal artwork](../../spec/brush-strokes.md#tonal-artwork). A PNG image's alpha is a tone, and the stroke's paint colors it. | The specimen at the top left shows [wash.png](assets/wash.png) as a picture, in its own sepia. The mark is the stroke's indigo. It lands wet and dark at the lower left and dries into broken streaks at the right. Over the red disc the route crosses itself, and the two passes show the tone of one. At the top of the loop the route turns tighter than half its width, and the wash folds into a small knot. |
+| [bamboo.nothing](bamboo.nothing) | [Width along a piece](../../spec/brush-strokes.md#width-along-a-piece). The stroke says how wide the mark is along each piece. | The specimen at the top left shows [streak-brush.svg](assets/streak-brush.svg) as a picture: a straight band of streaks with no taper of its own. The eleven leaves are one path under one stroke whose profile rises to full width three tenths along and falls to a point, so every leaf, long or short, takes the same shape at its own length. The grey culm takes the same file under a profile that flares at both ends of each segment, and the twigs and node marks take profiles of their own. |
 
 ## Render one
 
@@ -48,5 +49,6 @@ python3 -I ncf/rfcs/artistic-strokes/tools/artwork/chalk_scene.py | cmp - ncf/ex
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/dry_brush.py | cmp - ncf/examples/brush-strokes/assets/dry-brush.svg
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/bristle_brush.py | cmp - ncf/examples/brush-strokes/assets/bristle-brush.svg
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/wash.py | cmp - ncf/examples/brush-strokes/assets/wash.png
+python3 -I ncf/rfcs/artistic-strokes/tools/artwork/streak_brush.py | cmp - ncf/examples/brush-strokes/assets/streak-brush.svg
 grep -c -F "$(python3 -I ncf/rfcs/artistic-strokes/tools/artwork/curl_route.py)" ncf/examples/brush-strokes/curl.nothing
 ```

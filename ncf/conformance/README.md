@@ -154,6 +154,20 @@ writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tona
 | `05-full` | An image opaque in every pixel, and one without alpha, each drawing the plain band of `02-corner`, and the band along a gentle bend, which follows the curve and not its chords. |
 | `06-diagnostics` | Tonal artwork on a scatter brush, and a file with the PNG signature that does not decode. |
 
+The [profile cases](brush-strokes/profile/) hold the proposed width profile:
+`stroke-profile-widths` and `stroke-profile-positions` on a brushed stroke. The
+standalone preview reports the profile, so N4 alone runs their 54
+observations, on both painters. Their `diag` lines carry N4's wording.
+[Width along a piece](../spec/brush-strokes.md#width-along-a-piece)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-taper` | Widths spaced evenly without positions, positions that move the widest place, a single width held along the piece, and a profile refitted under a trim. |
+| `02-corner` | The artwork column turning about a corner at the width there. |
+| `03-tone` | Tonal artwork whose tones keep their values while the profile changes where they land. |
+| `04-held` | A held key that changes the profile, and a key that would interpolate a list. |
+| `05-diagnostics` | A profile on a plain stroke and on a scatter brush, positions without widths, counts that differ, positions out of order or out of range, and widths that are negative or missing. |
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

@@ -355,6 +355,14 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<stroke>`](./stroke.md#stroke-miterlimit) · Maximum miter ratio. A miter beyond this limit becomes a bevel. Defaults to `4`. Independently keyable with scalar keys.
 
+## `stroke-profile-positions`
+
+- [`<stroke>`](./stroke.md#stroke-profile-positions) · Proposed. The fraction of each piece's length at which each profile width applies. `Whitespace-separated numbers from 0 to 1 in order`. One for each width. Without positions the widths are spaced evenly from 0 to 1. Keyable with held keys.
+
+## `stroke-profile-widths`
+
+- [`<stroke>`](./stroke.md#stroke-profile-widths) · Proposed. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last. `Whitespace-separated nonnegative numbers`. Only on a stroke with a stretch brush. Keyable with held keys.
+
 ## `stroke-width`
 
 - [`<stroke>`](./stroke.md#stroke-width) · Nonnegative width. Zero gives no coverage. Required. Independently keyable with scalar keys.

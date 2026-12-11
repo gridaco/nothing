@@ -1,0 +1,36 @@
+# Three widths without positions sit at 0, 0.5 and 1 of the piece. The mark
+# is 0 wide at x = 20, 40 wide at x = 120 and 20 wide at x = 220, and changes
+# linearly between them. Full-box artwork fills the whole width.
+frame 0: ink 35 40
+frame 0: clear 30 46
+frame 0: ink 70 48
+frame 0: clear 70 52
+frame 0: ink 120 58
+frame 0: clear 120 62
+frame 0: ink 120 22
+frame 0: ink 215 48
+frame 0: clear 215 53
+frame 0: clear 15 40
+frame 0: clear 225 40
+
+# Positions move the widest place to a quarter of the way, x = 70.
+edit: stroke-profile-widths="0 1 0.5" -> stroke-profile-widths="0 1 0.5" stroke-profile-positions="0 0.25 1"
+frame 0: ink 70 58
+frame 0: clear 70 62
+frame 0: clear 120 59
+
+# One width holds along the whole piece.
+edit: stroke-profile-widths="0 1 0.5" -> stroke-profile-widths="0.5"
+frame 0: ink 30 48
+frame 0: clear 30 52
+frame 0: ink 210 48
+frame 0: clear 210 52
+
+# The profile is fitted to each piece, as the artwork is. A trim to the
+# first half puts the widest place at x = 70 and the end, 20 wide, at 120.
+edit: <brush type="stretch" href="../assets/box.svg"/> -> <trim start="0" end="0.5"/><brush type="stretch" href="../assets/box.svg"/>
+frame 0: ink 70 58
+frame 0: clear 70 62
+frame 0: ink 118 48
+frame 0: clear 118 53
+frame 0: clear 125 40

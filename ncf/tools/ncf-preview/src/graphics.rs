@@ -579,6 +579,18 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
                 "preview requires center alignment for paths with several subpaths",
             ));
         }
+        // A width profile is a proposal that N4 draws.
+        let profiled = ["stroke-profile-widths", "stroke-profile-positions"]
+            .iter()
+            .any(|name| {
+                stroke.has_attribute(*name)
+                    || stroke.children().any(|n| {
+                        n.has_tag_name("animate") && n.attribute("attributeName") == Some(*name)
+                    })
+            });
+        if profiled {
+            return Err(ctx.error(stroke, "preview does not draw a width profile"));
+        }
         let trim = elements(stroke).find(|n| n.has_tag_name("trim"));
         if let Some(brush) = elements(stroke).find(|n| n.has_tag_name("brush")) {
             // Artwork replaces the band, its caps and its joins.

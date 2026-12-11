@@ -323,6 +323,9 @@ pub(super) fn stroke_mark<'a>(
     let width = ctx.required(node, "stroke-width")?;
     ensure!(width >= 0., "stroke-width must be nonnegative");
     let brush = super::brush::of(ctx, node)?;
+    if brush.is_none() {
+        super::brush::unbrushed(ctx, node)?;
+    }
     if brush.is_some() {
         // Glyph and boolean outlines have no authored start or direction
         // to fit artwork to, and artwork has no side to move toward.

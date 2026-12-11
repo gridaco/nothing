@@ -1309,3 +1309,44 @@ fn tonal_brush_artwork_is_refused_by_name() {
         "{stderr}"
     );
 }
+
+#[test]
+fn width_profile_is_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/box.svg"),
+        dir.path().join("box.svg"),
+    )
+    .unwrap();
+    // Keyed or written, on a brushed or a plain stroke, the profile is
+    // reported at the stroke.
+    for stroke in [
+        r#"<stroke stroke-width="40" stroke-profile-widths="0 1">"#,
+        r#"<stroke stroke-width="40"><animate attributeName="stroke-profile-positions"><key frame="0" value="0 1" ease="hold"/><key frame="12" value="0 0.5"/></animate>"#,
+    ] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="240" height="80" frame-rate="24">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    {stroke}
+      <brush type="stretch" href="./box.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##
+            ),
+        )
+        .unwrap();
+        let result = cli(&scene).output().unwrap();
+        assert!(!result.status.success());
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            stderr.contains("<stroke>") && stderr.contains("width profile"),
+            "{stderr}"
+        );
+    }
+}

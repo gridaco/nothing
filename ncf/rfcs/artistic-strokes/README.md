@@ -287,6 +287,17 @@ Opaque ink marks a point or does not. The tonal proposal lets ink mark a point p
 
 Each was chosen among the published answers in the [precedents](precedents.md#tonal-artwork), and each awaits the format owner's review of [the wash](../../examples/brush-strokes/wash.nothing). N4 draws tonal artwork on both painters, and six [cases](../../conformance/brush-strokes/tonal/) with 52 observations hold it. The standalone preview reports PNG artwork. Luminance and the picture's own colors are the alternatives the proposal sets aside, because the published readings by lightness run opposite ways and own colors are open item 4.
 
+## The width profile proposal of 2026-12-12
+
+Until this proposal a brushed mark was as wide as its artwork drew it, so every taper or swell had to be drawn into the file. The width profile lets the stroke say how wide the mark is along each piece, so one file of brush texture serves a leaf, a stalk and a hairline. It answers open item 3 for brushed strokes. [Width along a piece](../../spec/brush-strokes.md#width-along-a-piece)
+
+1. **Two attributes on the stroke.** `stroke-profile-widths` lists multiples of `stroke-width`, and `stroke-profile-positions` the fraction of the piece at which each applies. The names are the SVG working group's of 2014 and stay provisional.
+2. **The gradient rules between the positions.** Linear between them, held beyond the first and the last, a step where two are equal, and evenly spaced without positions.
+3. **Fitted to each piece, as the artwork is.** A trim refits the profile with the artwork, so a growing mark keeps its taper at its end.
+4. **On a stretch brush only, with held keys.** A plain band of varying width needs caps and joins for it, and scattered copies stay with the trial. A malformed list is diagnosed, not fixed up.
+
+Each was chosen among the published answers in the [precedents](precedents.md#width-along-a-piece), and each awaits the format owner's review of [the bamboo](../../examples/brush-strokes/bamboo.nothing). N4 draws the profile on both painters, and five [cases](../../conformance/brush-strokes/profile/) with 54 observations hold it. The standalone preview reports it. Two widths for the two sides, a repeating profile, positions by length and smooth interpolation are set aside for later, each as a value of its own.
+
 ## Decisions
 
 The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative. The owner approved them with the stretch rules on 2026-12-12.

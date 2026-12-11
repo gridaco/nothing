@@ -74,6 +74,18 @@ Shape of a join between segments.
 
 Maximum miter ratio. A miter beyond this limit becomes a bevel.
 
+### `stroke-profile-widths`
+
+**Value** `Whitespace-separated nonnegative numbers` · **Keys** Held
+
+Proposed. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last. Only on a stroke with a stretch brush. [Specification](../../spec/brush-strokes.md#width-along-a-piece)
+
+### `stroke-profile-positions`
+
+**Value** `Whitespace-separated numbers from 0 to 1 in order` · **Keys** Held
+
+Proposed. The fraction of each piece's length at which each profile width applies. One for each width. Without positions the widths are spaced evenly from 0 to 1. [Specification](../../spec/brush-strokes.md#width-along-a-piece)
+
 ## Children
 
 | Elements | Cardinality | Declared by | Role and source order |
@@ -86,6 +98,7 @@ Maximum miter ratio. A miter beyond this limit becomes a bevel.
 ## Specifications
 
 - [Paint](../../spec/graphics.md#paint)
+- [Specification](../../spec/brush-strokes.md#width-along-a-piece)
 - [Directed contours and distance](../../spec/contour-trim.md#directed-contour-and-distance)
 - [Pieces of a brushed stroke](../../spec/brush-strokes.md#pieces)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)
