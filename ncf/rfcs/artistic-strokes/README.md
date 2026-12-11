@@ -20,7 +20,7 @@ The work followed the order the format owner set. Mirror a real reference. Write
 2. **The trim selects pieces and the brush works on each piece.** A piece is an open run of contour with a start and an end. Artwork is fitted to the piece that exists at each sample.
 3. **Stretch maps the artwork box onto the piece.** Its length runs from the start of the piece to its end. Its height spans the stroke width, centered on the contour.
 4. **Coverage is the image of the ink, as a set.** Folded artwork counts, a crossing is covered once, and at a corner the artwork column turns about the vertex.
-5. **Artwork is a box and its ink.** The rules read nothing else, and never a color. One file type is accepted: an SVG file of filled paths in a narrow profile.
+5. **Artwork is a box and its ink.** The rules read nothing else, and never a color. One file type is accepted: an SVG file of filled paths in a narrow profile. A PNG image read by its alpha is [proposed](#the-tonal-proposal-of-2026-12-12) as tonal ink.
 6. **The stroke's paint stack colors the mark once.**
 7. **Caps and joins have no effect and stay valid.** A brushed stroke is centered. Text and boolean geometry take no brush.
 8. **A mark has no state.** Seeking to a frame and playing to it give the same picture.
@@ -276,6 +276,17 @@ None changes a stretch rule, which is why stretch can be approved without them. 
 
 The format owner approved the stretch rules for Level 1 from the five examples of the review, for opaque ink: artwork in which every point either marks or does not, read from the SVG profile. The names `brush`, `type`, `stretch` and `href` are kept as written, which closes the separate review of their spelling. Scatter stays a trial. No rule and no reader changed.
 
+## The tonal proposal of 2026-12-12
+
+Opaque ink marks a point or does not. The tonal proposal lets ink mark a point partly, by a tone from 0 to 1, and reads the tone from a PNG image's alpha. It answers part of open items 4, 6 and 13 and adds no attribute: `href` names the image, and the file's signature says it is one. [Tonal artwork](../../spec/brush-strokes.md#tonal-artwork)
+
+1. **A PNG image is read by its alpha.** Its pixel grid is the box. Its colors are not read, and the stroke's paint colors the tones, as it colors opaque ink.
+2. **Between pixel centers the tone is interpolated, and the box edge stays hard.** A picture opaque in every pixel draws exactly the full-box band.
+3. **Where parts of the mark meet, the largest tone counts once.** This is the fold rule at every tone. A wash that crosses itself does not darken.
+4. **Scattered copies take SVG ink only.** How translucent copies build up stays with the trial.
+
+Each was chosen among the published answers in the [precedents](precedents.md#tonal-artwork), and each awaits the format owner's review of [the wash](../../examples/brush-strokes/wash.nothing). N4 draws tonal artwork on both painters, and six [cases](../../conformance/brush-strokes/tonal/) with 52 observations hold it. The standalone preview reports PNG artwork. Luminance and the picture's own colors are the alternatives the proposal sets aside, because the published readings by lightness run opposite ways and own colors are open item 4.
+
 ## Decisions
 
 The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative. The owner approved them with the stretch rules on 2026-12-12.
@@ -348,7 +359,7 @@ The scatter trial has four open questions: whether copies stay on the contour wh
 
 ## What the readers do not do
 
-Both readers fit outlines within 0.01 local units and place at most 65,536 scattered copies on one piece. Both read only the artwork profile, and refuse a file of another type with their own read error. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
+Both readers fit outlines within 0.01 local units and place at most 65,536 scattered copies on one piece. Both read the artwork profile and refuse other files with their own read error. N4 also reads a PNG image as tonal artwork, which the standalone preview reports. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
 
 ## Dropped drafts
 

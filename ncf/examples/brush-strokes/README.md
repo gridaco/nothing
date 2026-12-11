@@ -10,6 +10,14 @@ One scene for each point that the [review of 2026-12-11](../../rfcs/artistic-str
 | [curl.nothing](curl.nothing) | The fold rule. Folded artwork counts, and a place is covered once. | The route winds in to a radius of 2.2 under a stroke 84 wide, so in the head [the strip](assets/bristle-brush.svg) lies over itself six to eight deep. The head has no hole, and the disc behind it shows through the 70 percent ink in one even tone. |
 | [write-on.nothing](write-on.nothing) | A trim refits the artwork. | Play frames 0 to 59 and stop on any frame from 4 to 32. The mark is whole, with [the strip's](assets/dry-brush.svg) wet head at its start and its dry tail at the moving tip. Nothing is uncovered, so there is never a flat cut. The [uncovered twin](../../rfcs/artistic-strokes/write-on-uncover.nothing) shows the other answer. |
 
+## Proposals
+
+These scenes show rules proposed beyond Level 1. N4 draws them, and the standalone preview reports each by name.
+
+| Scene | The proposal | Where to look |
+| --- | --- | --- |
+| [wash.nothing](wash.nothing) | [Tonal artwork](../../spec/brush-strokes.md#tonal-artwork). A PNG image's alpha is a tone, and the stroke's paint colors it. | The specimen at the top left shows [wash.png](assets/wash.png) as a picture, in its own sepia. The mark is the stroke's indigo. It lands wet and dark at the lower left and dries into broken streaks at the right. Over the red disc the route crosses itself, and the two passes show the tone of one. At the top of the loop the route turns tighter than half its width, and the wash folds into a small knot. |
+
 ## Render one
 
 Run these from the repository root. N4 writes PNG frames, and the standalone preview writes one frame as SVG.
@@ -39,5 +47,6 @@ python3 -I ncf/rfcs/artistic-strokes/tools/artwork/chalk.py | cmp - ncf/examples
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/chalk_scene.py | cmp - ncf/examples/brush-strokes/chalk.nothing
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/dry_brush.py | cmp - ncf/examples/brush-strokes/assets/dry-brush.svg
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/bristle_brush.py | cmp - ncf/examples/brush-strokes/assets/bristle-brush.svg
+python3 -I ncf/rfcs/artistic-strokes/tools/artwork/wash.py | cmp - ncf/examples/brush-strokes/assets/wash.png
 grep -c -F "$(python3 -I ncf/rfcs/artistic-strokes/tools/artwork/curl_route.py)" ncf/examples/brush-strokes/curl.nothing
 ```

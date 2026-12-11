@@ -1,0 +1,9 @@
+<scene width="200" height="200" frame-rate="24">
+  <shape>
+    <path d="M20 60L180 140L180 60L20 140"/>
+    <stroke stroke-width="30">
+      <brush type="stretch" href="./assets/even.png"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

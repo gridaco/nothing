@@ -291,11 +291,35 @@ fn boolean(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Path> {
     Ok(region)
 }
 
+/// What a stroke draws: coverage as a path, or a brushed mark of tonal
+/// artwork.
+pub(super) enum Mark<'a> {
+    Path(Path),
+    Tone(super::brush::ToneMark<'a>),
+}
+
+/// The region a stroke covers. For a brush with tonal artwork it is the
+/// footprint of the mark.
 pub(super) fn stroke(
     ctx: &PictureContext<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
 ) -> Result<Path> {
+    Ok(match stroke_mark(ctx, node, geometry, None)? {
+        Mark::Path(path) => path,
+        Mark::Tone(mark) => mark.footprint().clone(),
+    })
+}
+
+/// What a stroke draws. `pixel`, the length of one device pixel in local
+/// units, is needed to draw tonal artwork. Without it a tonal mark is
+/// returned as its footprint.
+pub(super) fn stroke_mark<'a>(
+    ctx: &PictureContext<'a>,
+    node: Element<'_, '_>,
+    geometry: &Geometry<'_, '_>,
+    pixel: Option<f32>,
+) -> Result<Mark<'a>> {
     let width = ctx.required(node, "stroke-width")?;
     ensure!(width >= 0., "stroke-width must be nonnegative");
     let brush = super::brush::of(ctx, node)?;
@@ -317,7 +341,7 @@ pub(super) fn stroke(
         .map(|trim| trim_path(ctx, trim, geometry, brush.is_some()))
         .transpose()?;
     if width == 0. || geometry.path.is_empty() {
-        return Ok(Path::new());
+        return Ok(Mark::Path(Path::new()));
     }
     let cap = match ctx.string(node, "stroke-linecap", "butt")?.as_str() {
         "butt" => paint::Cap::Butt,
@@ -348,11 +372,16 @@ pub(super) fn stroke(
     }
     let path = trimmed.as_ref().unwrap_or(&geometry.path);
     if path.is_empty() {
-        return Ok(Path::new());
+        return Ok(Mark::Path(Path::new()));
     }
     if let Some(brush) = brush {
         // Artwork replaces the band, its caps and its joins.
-        return super::brush::coverage(&brush, path, width);
+        if let Some(pixel) = pixel {
+            if let Some(mark) = super::brush::tone(&brush, path, width, pixel)? {
+                return Ok(Mark::Tone(mark));
+            }
+        }
+        return super::brush::coverage(&brush, path, width).map(Mark::Path);
     }
     let mut brush = Paint::default();
     brush
@@ -378,8 +407,9 @@ pub(super) fn stroke(
                 },
             )
             .context("could not align stroke")
+            .map(Mark::Path)
     } else {
-        Ok(outline)
+        Ok(Mark::Path(outline))
     }
 }
 

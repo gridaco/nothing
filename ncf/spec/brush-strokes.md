@@ -5,7 +5,7 @@ A stroke may own one `brush`. The brush names a file of artwork with `href` and 
 
 `type="stretch"` fits one copy of the artwork to each piece, from its start to its end. `type="scatter"` places copies of the artwork at a fixed spacing.
 
-**Status.** The stretch rules are part of Level 1 for opaque ink: artwork in which every point either marks or does not. The format owner approved them on 2026-12-12 from the [rendered examples](../examples/brush-strokes/README.md), with the names `brush`, `type`, `stretch` and `href` as written. Two readers implement them and the shared cases hold them. Scatter runs under [trial rules](#scattered-copies) and is not part of Level 1. [Review of 2026-12-11](../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11)
+**Status.** The stretch rules are part of Level 1 for opaque ink: artwork in which every point either marks or does not. The format owner approved them on 2026-12-12 from the [rendered examples](../examples/brush-strokes/README.md), with the names `brush`, `type`, `stretch` and `href` as written. Two readers implement them and the shared cases hold them. Scatter runs under [trial rules](#scattered-copies) and is not part of Level 1. [Tonal artwork](#tonal-artwork), read from a PNG image by its alpha, is proposed beyond Level 1. [Review of 2026-12-11](../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11)
 
 ## A taper that grows
 
@@ -95,7 +95,7 @@ The ink has no color. It says where the mark is, and the stroke's paint says wha
 
 `href` names the artwork file relative to the document that declares the brush. It is a resource reference and stays static. [Property types](animation.md#property-types-and-exceptions)
 
-A file type is accepted by a rule that says how a file of that type gives a box and an ink. Level 1 accepts one type, an SVG document in a narrow profile. A picture read by its alpha, a wider SVG profile and artwork authored in the scene are [open item 6](#outside-this-chapter). Accepting one adds a reading rule here and changes no other rule.
+A file type is accepted by a rule that says how a file of that type gives a box and an ink. Level 1 accepts one type, an SVG document in a narrow profile. A PNG image read by its alpha is [proposed](#tonal-artwork) as a second. A wider SVG profile and artwork authored in the scene remain [open item 6](#outside-this-chapter). Accepting a type adds a reading rule here and changes no other rule.
 
 ### The SVG profile
 
@@ -122,6 +122,27 @@ Diagnose artwork outside the profile at the brush. Each of these would make a vi
 Artwork that fills nothing inside its box is valid and marks nothing. Also diagnose a file that is missing, that cannot be read or that is of any other type.
 
 The profile reads no color. A fill that names a fully transparent color still inks, though a viewer shows nothing there. [Artwork case](../conformance/brush-strokes/07-artwork.nothing)
+
+### Tonal artwork
+
+**Proposed on 2026-12-12, beyond Level 1.** N4 draws it and the standalone preview reports it. Its [cases](../conformance/brush-strokes/tonal/) run in N4. [The wash](../examples/brush-strokes/wash.nothing)
+
+Tonal ink marks each point of the box by a value from 0 to 1, its tone. A tone of 1 marks fully and 0 not at all. Opaque ink is tonal ink whose every tone is 0 or 1, and on it the rules below are the rules above.
+
+A file that begins with the [PNG signature](https://www.w3.org/TR/png-3/#3PNGsignature) is a PNG image, and a brush reads it as tonal ink.
+
+- The box is the pixel grid of its [static image](https://www.w3.org/TR/png-3/#x4-1-static-and-animated-images): `w` is the width in pixels and `h` the height. Pixel (i, j) covers the square from (i, j) to (i + 1, j + 1).
+- The tone of a pixel is its alpha as a fraction of the largest sample value. PNG defines alpha as a linear fraction of full opacity that is not multiplied into the color. An alpha that a `tRNS` chunk gives counts. An image without alpha has a tone of 1 at every pixel. [Alpha representation](https://www.w3.org/TR/png-3/#x6-2-alpha-representation) · [Color spaces](https://www.w3.org/TR/png-3/#4Concepts.ColourSpaces)
+- The color is not read, the way an alpha mask reads only alpha. [Mask mode](https://www.w3.org/TR/css-masking-1/#the-mask-mode)
+- Between pixel centers the tone is interpolated linearly from the four nearest centers. Within half a pixel of the box edge it takes the value of the nearest edge pixel, and outside the box there is none. Where the map squeezes several pixels into one pixel of output, a reader may average them, as image scaling does.
+
+The rules for pieces, fitting and corners hold for tones unchanged. Three rules say more.
+
+- **Where parts meet, the largest tone counts.** Where the map lands several points of the artwork on one place, the place takes the largest of their tones and is laid once at that tone. This covers a fold in a tight bend, the inside of a corner, a piece that crosses itself and two pieces of one stroke that cross. On opaque ink it is the rule that a place is covered once. [Fold case](../conformance/brush-strokes/tonal/02-fold.nothing) · [Crossing case](../conformance/brush-strokes/tonal/03-crossing.nothing)
+- **The tone is the coverage.** Assemble the stroke's paint stack and apply the tone to it once as coverage, as a [paint stack](graphics.md#paint) applies the coverage of a plain stroke. An opaque paint over a tone of 0.5 lays alpha 0.5, and a paint of alpha 0.5 lays 0.25. [Paint case](../conformance/brush-strokes/tonal/04-paint.nothing)
+- **The mark ends at the fitted box.** Its ends are cut square and its corners turn about the vertex, as a full box does, so a picture opaque in every pixel draws the plain band. A soft edge is a tone that falls to 0 inside the box. [Tone case](../conformance/brush-strokes/tonal/01-tone.nothing) · [Full picture case](../conformance/brush-strokes/tonal/05-full.nothing)
+
+Scattered copies take SVG ink only. Diagnose tonal artwork on a brush whose type samples to `scatter`, since how translucent copies build up is [open item 4](#outside-this-chapter). [Tonal diagnostics](../conformance/brush-strokes/tonal/06-diagnostics.nothing)
 
 ## Paint, caps and alignment
 
@@ -189,15 +210,16 @@ Report each condition at its source. A strict reader refuses the affected sample
 | A sampled type of `scatter` with no authored `spacing`, or with a sampled `spacing` that is not a positive finite number | The brush |
 | A sampled `stroke-align` other than `center` on a brushed stroke | The stroke |
 | A brush on a stroke of `text` or `boolean` geometry | The brush |
-| Artwork that is missing, unreadable or outside the profile | The brush |
+| Artwork that is missing, unreadable or outside the profile, including a PNG image that does not decode | The brush |
+| Tonal artwork on a brush whose sampled type is `scatter` | The brush |
 
-These are all the conditions this chapter adds. Those that name `scatter`, `spacing` or `orient` belong to the trial. [Diagnostics case](../conformance/brush-strokes/12-diagnostics.nothing)
+These are all the conditions this chapter adds. Those that name `spacing` or `orient`, and a scatter type without its spacing, belong to the trial. Tonal artwork on a scatter brush belongs to the tonal proposal. [Diagnostics case](../conformance/brush-strokes/12-diagnostics.nothing)
 
 ## Evaluating
 
 1. Sample the geometry, the stroke's width and alignment, its trim, and the brush's `type`, `spacing` and `orient` at the owner's time.
 2. Find the pieces: the contours of the sampled geometry, cut by the sampled trim interval.
-3. For each piece, fit the artwork or place the copies in the shape's local coordinates. The union over all pieces is the stroke's coverage.
+3. For each piece, fit the artwork or place the copies in the shape's local coordinates. The union over all pieces is the stroke's coverage. For tonal artwork the coverage at each place is the largest tone that lands there.
 4. Lay the stroke's paint stack through that coverage, in the stroke's place in the shape's paint order.
 5. Continue with the shape's filter, mask, opacity and transform as for any stroke. [Evaluating a shape](graphics.md#evaluating-a-shape)
 
@@ -221,7 +243,7 @@ No step reads another stroke, an earlier sample or anything outside the shape.
 | --- | --- | --- | --- | --- |
 | element | `stroke` | `brush` | | Draw this stroke with artwork laid along each piece of contour it keeps. At most one. |
 | attribute | `brush` | `type` | `stretch`, `scatter` | Fit one copy of the artwork to each piece, or place copies along it. Required. Scatter is a brush trial. |
-| attribute | `brush` | `href` | | The artwork file, relative to the declaring document. Required. |
+| attribute | `brush` | `href` | | The artwork file, relative to the declaring document. Required. An SVG document in the profile, or, as a proposal, a PNG image read by its alpha. |
 | attribute | `brush` | `spacing` | | Brush trial. Distance between scattered copies in local units. |
 | attribute | `brush` | `orient` | `none`, `auto` | Brush trial. Whether scattered copies turn to face along the contour. |
 
@@ -229,7 +251,7 @@ No step reads another stroke, an earlier sample or anything outside the shape.
 
 ## SVG interchange
 
-SVG has no brushed stroke. An exporter writes the mark at each sample as a filled path under the stroke's paint and reports that the contour, the artwork reference and the trim are lost.
+SVG has no brushed stroke. An exporter writes the mark at each sample as a filled path under the stroke's paint and reports that the contour, the artwork reference and the trim are lost. A tonal mark is not a path, so an exporter writes the stroke's paint under an alpha mask that holds an image of the tones.
 
 An importer has no SVG construct to read as a brush. A converter from a tool with art or scatter brushes can write the route as the shape's geometry and the brush artwork as a file in the [profile](#the-artwork). It reports each brush option it cannot carry.
 
@@ -240,9 +262,9 @@ These were considered and left out. Each is a real need and none is blocked by t
 1. **Protected ends.** Artwork whose two ends keep their proportions while its middle stretches.
 2. **Tiled and patterned artwork.** A tile repeated along the piece, with separate corner and end tiles.
 3. **Width that varies along the piece.** A pressure or taper profile on the stroke. Today the artwork carries its own taper.
-4. **Artwork with its own color and alpha.** Full-color strips, soft-edged tips and how overlapping translucent copies build up.
+4. **Artwork with its own color and alpha.** Full-color strips, soft-edged tips and how overlapping translucent copies build up. Alpha alone is [proposed](#tonal-artwork) as tonal artwork. Color, and translucent copies, stay open.
 5. **Scatter anchored to the contour.** Copies that stay in place while a trim uncovers them, variation in their spacing, size and turn, and a `spacing` counted in tip sizes.
-6. **Other artwork sources.** Raster artwork, a wider SVG profile and artwork authored inside the scene.
+6. **Other artwork sources.** Raster artwork, a wider SVG profile and artwork authored inside the scene. A PNG image read by its alpha is [proposed](#tonal-artwork). Other image types, other readings of an image, a wider profile and artwork in the scene stay open.
 7. **Aligned brushes.** A brushed stroke inside or outside a closed contour.
 8. **Contours without an authored direction.** Text outlines and boolean results.
 9. **Artwork that changes over time.** A keyed or animated artwork reference.
@@ -252,7 +274,7 @@ Published standards define five more things along a line. They were added on 202
 10. **A starting offset.** A distance from the start of the piece to where repeated artwork or the first copy begins. Keying it slides a pattern along the line.
 11. **Whole copies fitted to the ends.** How the count or the spacing gives way so that a piece ends on a whole copy, and what a piece shorter than one copy shows.
 12. **A seed.** A written number and a stated generator for anything random, so that every reader varies a mark the same way.
-13. **A tint.** One color laid over artwork that has its own color.
+13. **A tint.** One color laid over artwork that has its own color. Tonal artwork takes the stroke's paint at its own tones, which is what Illustrator's tints method gives artwork drawn in black. Tints over artwork with several colors wait on item 4.
 14. **A shaped tip.** A tip outline swept along the piece, in place of artwork in a box.
 
 None of the five changes a stretch rule. A stretched copy fills its piece from end to end: the trim's `start` already says where it begins, there is no count to fit and nothing is random. A tint waits on item 4. A shaped tip is another kind of brush.
@@ -275,7 +297,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | A piece is an open run, including a whole lap. | Join the two ends of a lap. | Artwork has two ends. Joining them needs artwork made to tile. |
 | A lap begins at the fractional part of `start`. | Always at the contour's own start. | The trim's unwrapped positions already say where a closed stripe begins. Adding the same amount to both values turns the mark round the loop. |
 | Artwork is a box and its ink. | Define artwork as an SVG document. | Every rule reads only the box and the ink, so a definition in those terms states what the rules already rely on. A second file type then adds a reading rule and changes nothing else. Every published standard that names line artwork takes a picture. |
-| Level 1 accepts one file type, a narrow SVG profile read as filled paths. | Render any SVG and trace it. A native artwork element in the scene. A picture read by its alpha. | Its ink is exact at any scale and the same in every reader, and SVG tools can write and preview the file. A picture needs rules for soft edges and for scale, which are open items 4 and 6. |
+| Level 1 accepts one file type, a narrow SVG profile read as filled paths. | Render any SVG and trace it. A native artwork element in the scene. A picture read by its alpha. | Its ink is exact at any scale and the same in every reader, and SVG tools can write and preview the file. A picture needs rules for soft edges and for scale, which are open items 4 and 6. Those rules are now [proposed](#tonal-artwork). |
 | Caps and joins are inert and stay valid. | Diagnose them on a brushed stroke. | Adding or removing a brush is one element, and the plain stroke returns as authored. |
 | A brushed stroke is centered, and other alignment is diagnosed. | Treat other alignment as center. | The spelling stays free for aligned brushes. Silent centering would change pictures when they arrive. |
 
@@ -296,6 +318,15 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | Coverage is the union of the copies. | Translucent tips that build up where they overlap. | It follows from artwork that has no alpha, which is open item 4. |
 | Placement is exact. | An offset before the first copy, whole copies fitted to the ends, and variation from a written seed. | Open items 10, 11 and 12. The texts that place copies along a line state all three beside a spacing. |
 
+**The tonal proposal.** Each rule is a recommendation that awaits the format owner's review of [the wash](../examples/brush-strokes/wash.nothing). [Sources](../rfcs/artistic-strokes/precedents.md#tonal-artwork)
+
+| Proposed rule | Published alternative | Why this one |
+| --- | --- | --- |
+| A PNG image is read by its alpha. | Read its luminance, as a luminance mask does. Keep its colors, as an art brush can. | PNG defines alpha as a linear fraction of opacity, kept apart from the color, and an alpha mask reads it alone. One channel then says how much a point marks, and the stroke's paint keeps the color. Luminance needs a convention for which end is ink, and the published ones disagree: white shows through a luminance mask, and black is the ink of a drawing on paper. Colors are open item 4. |
+| Where parts meet, the largest tone counts. | Lay each part over the others, as Google Ink's accumulating overlap does. | It is the opaque rule at two values, and it does not depend on how many parts a reader lays or in what order. Laying parts over each other darkens the inside of every corner, where the legs overlap. SVG paints a stroke as one area, so a stroke that crosses itself lays its paint once, and Google Ink's discarding overlap does the same. |
+| The tone is interpolated between pixel centers and the box edge is hard. | Repeat or mirror the picture past its edge. Fade the mark at the edge of the box. | The box keeps its meaning for opaque ink, so a picture opaque in every pixel draws exactly a full box. A soft edge is the picture's own, drawn inside the box. |
+| Scattered copies take SVG ink only. | Lay translucent copies by the largest tone. | How translucent copies build up belongs to the trial, as open item 4. A diagnosis keeps the answer open. |
+
 **Traps found in review.** The author trials and the review of the rules turned up these.
 
 - **A write-on starts as a sliver.** With `end` rising from 0, the first frames squeeze the whole artwork into a short piece at its full height. Artwork that tapers at its start softens it. Keying the width up from 0 hides it. So does landing the trim on a first value above 0 with a held key, as [the write-on](../examples/brush-strokes/write-on.nothing) does.
@@ -309,9 +340,13 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 - **Grain smears round a sharp corner.** The outside of a corner is one column of artwork swept about the vertex, so texture there is drawn out into arcs. Turn the route on a short curve to keep the grain.
 - **A fold closes up texture.** Where the artwork lies over itself, one layer covers the gaps of another, so streaks fill toward solid ink. The middle of a curl is covered only from the last stretch of the route, so artwork with a dry end leaves it bare.
 - **In the trial, `spacing` is a distance.** It is not a share of the length, so a longer contour carries more copies. It is not a share of the tip either, so a wider stroke draws larger copies at the same spacing.
-- **Fill color is not read.** Any fill other than `none` inks, whatever its color.
+- **Color is not read.** Any SVG fill other than `none` inks, whatever its color, and a PNG image marks by its alpha alone.
+- **A picture without alpha marks its whole box.** A PNG saved without transparency draws a plain band, whatever its pixels show.
+- **Tones that reach the box edge are cut square.** Leave a clear margin round a soft-edged picture.
+- **A crossing does not darken.** Two passes of partial tone show the larger, so a wash laid over itself does not build up the way glazes do. Building up is open item 4.
+- **A picture has a resolution.** Its pixels stretch with the box, so a piece many times longer than the picture draws each pixel out along the route.
 
-**What ran.** The [cases](../conformance/brush-strokes/) carry 15 scenes and 178 expectations, each derived by hand from the rules above. Of the 178, 133 hold the stretch rules and 45 hold the trial. Each holds over a disc of radius 1.5, so a reader that samples pixels can check it. The standalone preview and N4 pass them, N4 on both its GPU and its CPU painter. Both readers also compare a full box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. A public-domain ensō was mirrored three ways. As a brushed stroke it is a 1,174-byte scene beside a 24,548-byte strip, and its last frame matches the same reader's drawing of the reference outline with an overlap over union of 0.99849. The same animation without the primitive takes 899,610 bytes of keyed path data. Six authors each read a one-page guide to one of the three spellings and nothing else. Their twelve scenes ran at the first attempt, and all 24 of their answers to reading questions were correct. The [decision record](../rfcs/artistic-strokes/README.md) gives each result and the commands.
+**What ran.** The [cases](../conformance/brush-strokes/) carry 15 scenes and 178 expectations, each derived by hand from the rules above. Of the 178, 133 hold the stretch rules and 45 hold the trial. Six more scenes with 57 expectations hold the tonal proposal, and N4 runs them on both painters. Each holds over a disc of radius 1.5, so a reader that samples pixels can check it. The standalone preview and N4 pass them, N4 on both its GPU and its CPU painter. Both readers also compare a full box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. A public-domain ensō was mirrored three ways. As a brushed stroke it is a 1,174-byte scene beside a 24,548-byte strip, and its last frame matches the same reader's drawing of the reference outline with an overlap over union of 0.99849. The same animation without the primitive takes 899,610 bytes of keyed path data. Six authors each read a one-page guide to one of the three spellings and nothing else. Their twelve scenes ran at the first attempt, and all 24 of their answers to reading questions were correct. The [decision record](../rfcs/artistic-strokes/README.md) gives each result and the commands.
 
 ## Checks for implementation and review
 
@@ -331,3 +366,5 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | Use artwork with `transform`, a stroked path, `opacity="0.5"`, a `rect`, a `style` attribute, a scaling `viewBox`, no `width`, or `width="100mm"`. | Each is diagnosed at the brush. |
 | Set `stroke-align="inside"` on a brushed line, or put a brush on a stroke of text or of a boolean. | Each is diagnosed. |
 | Scatter a tip every 120 units round a 120 × 120 square with `orient="auto"`. | Four copies sit on the corners, each facing the way the contour leaves. No second copy lands on the start. |
+| Brush a line from (20, 40) to (220, 40) 40 wide under an opaque paint, with a PNG 100 × 20 whose alpha is 255, 192, 128 and 64 over four quarters of its length. | The mark's alpha is `FF`, `C0`, `80` and `40` over the four quarters of the line. Its color is the paint's. |
+| Stroke the circle of radius 20 at (100, 100) 100 wide under an opaque paint, with a PNG whose alpha is 128 everywhere. | The disc of radius 70 carries alpha `80`, at the center too, where two parts of the artwork land. |

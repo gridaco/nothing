@@ -140,6 +140,20 @@ it is 11 to a side at x = 110, where the refitted taper of `01-refit` is 2.
 The standalone preview does not draw a stroked mask source, so N4 alone runs
 this case.
 
+The [tonal cases](brush-strokes/tonal/) hold the proposal for tonal artwork:
+a PNG image read by its alpha. The standalone preview reports PNG artwork, so
+N4 alone runs their 57 observations, on both painters. Their `diag` lines carry
+N4's wording. `python3 -I ncf/conformance/brush-strokes/tonal/artwork.py`
+writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tonal-artwork)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-tone` | Four tones along a line, clear rows across it, a refit under a trim, and a color in the image that is not read. |
+| `02-fold`, `03-crossing` | The largest tone where the artwork folds in a tight bend, where a contour crosses itself and where two pieces cross. |
+| `04-paint` | A paint stack assembled once and laid through the tone, and a translucent paint times the tone. |
+| `05-full` | An image opaque in every pixel, and one without alpha, each drawing the plain band of `02-corner`, and the band along a gentle bend, which follows the curve and not its chords. |
+| `06-diagnostics` | Tonal artwork on a scatter brush, and a file with the PNG signature that does not decode. |
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

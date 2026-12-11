@@ -363,7 +363,7 @@ interface Trim {
 interface Brush {
   [Xml="type", Required, Keys=Hold, Meaning="Stretch fits one copy of the artwork to each piece, from its start to its end. Scatter places copies along each piece and is a brush trial."]
   attribute BrushKind brushKind;
-  [Required, Grammar="Asset reference relative to the declaring document", Spec="brush-strokes.md#the-artwork", Meaning="Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. The accepted file type is an SVG file of filled paths with an explicit width and height."]
+  [Required, Grammar="Asset reference relative to the declaring document", Spec="brush-strokes.md#the-artwork", Meaning="Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. The accepted file type is an SVG file of filled paths with an explicit width and height. A PNG image read by its alpha as tonal ink is proposed."]
   attribute DOMString href;
   [Unit="local units", Keys=Scalar, Spec="brush-strokes.md#scattered-copies", Constraint="Positive. Author it wherever the type samples to scatter. Unused while the type is stretch.", Meaning="Brush trial. Distance along a piece from one scattered copy to the next."]
   attribute double spacing;

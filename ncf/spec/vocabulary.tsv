@@ -17,7 +17,7 @@ element	shape	boolean		Combine ordered operand shapes into a region. Text contri
 element	shape span	fill		Paint the interior.
 element	shape	stroke		Paint a band along the contour. Repeat for independent widths.
 element	stroke	trim		Select a distance interval on the contour for this stroke.
-element	stroke	brush		Draw this stroke with artwork laid along each piece of contour it keeps. Level 1 reads the artwork as opaque ink.
+element	stroke	brush		Draw this stroke with artwork laid along each piece of contour it keeps. Level 1 reads the artwork as opaque ink. Tonal ink from a PNG image is proposed.
 element	fill stroke	paint		One layer in the owner's bottom-to-top paint stack.
 element	paint	solid		Solid color paint.
 element	paint	image		Image paint from a referenced asset, including still SVG artwork.

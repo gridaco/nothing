@@ -268,14 +268,31 @@ The last column says where the chapter's open list stands on each. Items 10 to 1
 | A copy that bends with the line. | OGC `GraphicStroke`, the morph style of Skia and Compose | Open item 2, as a tile. |
 | A repeat pinned to each corner. | CSS `stroke-dash-corner`, the corner tiles of CSS border images and of Illustrator's pattern brush | Open item 2 names corner tiles. |
 | Protected ends, as slices or anchors. | CSS `border-image-slice`, the anchors and reference points of the 1993 paper, Illustrator's guides | Open item 1. The standards give it a form. |
-| Artwork with its own color, and a tint over it. | OGC external graphics, PDF's colored patterns, GIMP's RGBA brushes, Esri's tint, Illustrator's colorization | Open item 4, and open item 13 for the tint. |
-| A stored rule for a mark that crosses itself, once ink can be translucent. | Google Ink `self_overlap`, Apple Motion's build-up | Open item 4 names the question. |
+| Artwork with its own color, and a tint over it. | OGC external graphics, PDF's colored patterns, GIMP's RGBA brushes, Esri's tint, Illustrator's colorization | Open item 4, and open item 13 for the tint. Alpha alone is proposed as [tonal artwork](#tonal-artwork). |
+| A stored rule for a mark that crosses itself, once ink can be translucent. | Google Ink `self_overlap`, Apple Motion's build-up | Proposed for tonal artwork: the largest tone counts once. For translucent copies, open item 4. |
 | A written seed and a fixed generator for anything random. | Esri, Wacom, Apple Motion, `feTurbulence` | Open item 12. Open item 5 names variation. |
 | Width along the line, as data on the stroke. | The SVG group's variable width proposal, OpenUSD widths, Figma's variable-width points, the size at each point in ink formats, Esri's tapered effect, the width graphs and tapers of motion tools | Open item 3. The proposal gives it a form. |
 | A shaped tip swept along the line. | InkML's tip shape, Wacom's vector brush | Open item 14. |
 | Other joints for the artwork at a corner. | The miter and bevel joints of the 1993 paper, Asente's adjustment, Illustrator's option | Decided. The record rejects them for Level 1. |
 
 SVG and Lottie have no brushed stroke, so a converter bakes the mark into a filled path. [SVG interchange](../../spec/brush-strokes.md#svg-interchange)
+
+### Tonal artwork
+
+The [tonal proposal](../../spec/brush-strokes.md#tonal-artwork) of 2026-12-12 reads a picture by its alpha and lets the largest tone count where parts of the mark meet. These texts were read for it on that date.
+
+| Text | Standing | What it defines |
+| --- | --- | --- |
+| PNG, third edition | W3C Recommendation, 2025 | A datastream begins with an eight-byte signature. Every PNG holds one static image, which a display without animation shows. Alpha is a channel of the image array, or a `tRNS` chunk gives it, and with neither every pixel is fully opaque. Zero is fully transparent and the largest sample value fully opaque. Colors are not multiplied by alpha, and alpha samples are a linear fraction of full opacity that gamma never touches. [Signature](https://www.w3.org/TR/png-3/#3PNGsignature) · [Static image](https://www.w3.org/TR/png-3/#x4-1-static-and-animated-images) · [Color spaces](https://www.w3.org/TR/png-3/#4Concepts.ColourSpaces) · [Alpha representation](https://www.w3.org/TR/png-3/#x6-2-alpha-representation) · [tRNS](https://www.w3.org/TR/png-3/#x11-3-1-1-trns-transparency) |
+| CSS Masking 1, `mask-mode` | Candidate Recommendation Draft, 2021 | An image that masks is read either by its alpha or by its luminance. With `alpha` the image's alpha values are the mask values. [Mask mode](https://www.w3.org/TR/css-masking-1/#the-mask-mode) |
+
+Read with the texts above, they settle three questions.
+
+| Question | Published answers | The proposal |
+| --- | --- | --- |
+| Which channel says how much a picture marks | Alpha, as PNG defines it and an alpha mask reads it. Luminance, as a luminance mask reads it, where white shows. Darkness, as Illustrator's tints method recolors a drawing, where black takes the stroke color. The picture's own colors, with or without a tint, as in Esri and OGC. | Alpha. The two readings by lightness run opposite ways, and own colors are open item 4. |
+| What a mark does where its parts meet | Accumulate opacity, or count once, as Google Ink's `self_overlap` stores. Fill the stroke's outline once, as SVG paints a stroke. | Count once at the largest tone. With opaque ink it is the chapter's existing rule. |
+| Where the color comes from | The stroke's color poured through coverage, as PDF's uncolored pattern and GIMP's grayscale brushes do. A tint over the picture's colors, as in Esri and Illustrator. | The stroke's paint stack through the tones, as for opaque ink. |
 
 ### Drawn on one frame
 
@@ -291,7 +308,7 @@ The five ways these texts place artwork were also drawn on one frame of the priv
 
 **The stamp trial does not yet stand on published ground.** Brush formats count spacing in tip sizes and store a seed, and the texts that place copies along a line state an offset and a rule for the ends. The trial has an absolute spacing and none of the other three.
 
-**Artwork limited to an SVG file is a limit of Level 1.** Every standard that names line artwork takes a picture. The chapter's rules read a box and its ink and no file, so a picture needs a reading rule and no change to them.
+**Artwork limited to an SVG file is a limit of Level 1.** Every standard that names line artwork takes a picture. The chapter's rules read a box and its ink and no file, so a picture needs a reading rule and no change to them. The tonal proposal of 2026-12-12 gives that rule for a PNG image, and says where partial tones meet, which the opaque rule settles only at 0 and 1.
 
 ## Limits
 

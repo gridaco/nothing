@@ -1277,3 +1277,35 @@ fn path_morph_places_its_marker_on_the_same_sampled_endpoint() {
     assert!(!rejected.status.success());
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("matching structure"));
 }
+
+#[test]
+fn tonal_brush_artwork_is_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::write(
+        &scene,
+        r##"<scene width="240" height="80">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    <stroke stroke-width="40">
+      <brush type="stretch" href="./steps.png"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##,
+    )
+    .unwrap();
+    fs::copy(
+        specimen("conformance/brush-strokes/tonal/assets/steps.png"),
+        dir.path().join("steps.png"),
+    )
+    .unwrap();
+    let result = cli(&scene).output().unwrap();
+    assert!(!result.status.success());
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert!(
+        stderr.contains("<brush>") && stderr.contains("SVG files only"),
+        "{stderr}"
+    );
+}

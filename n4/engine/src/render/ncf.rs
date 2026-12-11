@@ -300,7 +300,7 @@ struct SceneFile {
     placements: BTreeMap<usize, ncf::Placement>,
     references: BTreeMap<String, Arc<SceneFile>>,
     images: BTreeMap<String, paint::Picture>,
-    brushes: BTreeMap<String, brush::Art>,
+    brushes: BTreeMap<String, brush::Artwork>,
     media: BTreeMap<String, Arc<media::Picture>>,
     reads_backdrop: bool,
     spatial: bool,
@@ -1119,7 +1119,7 @@ impl Preparation<'_> {
                     let path = reference_path(&doc, node, href)?;
                     (self.observe)(&path);
                     if !brushes.contains_key(href) {
-                        let art = brush::Art::open(&path)
+                        let art = brush::Artwork::open(&path)
                             .with_context(|| ncf::location(doc.path(), node))?;
                         brushes.insert(href.to_owned(), art);
                     }
@@ -1824,9 +1824,26 @@ fn draw_stroke(
     stroke: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
 ) -> Result<()> {
-    let coverage = geometry::stroke(ctx, stroke, geometry)
+    // One device pixel in local units, for drawing tonal artwork.
+    let matrix = canvas.local_to_device_as_3x3();
+    let scale = (matrix.scale_x() * matrix.scale_y() - matrix.skew_x() * matrix.skew_y())
+        .abs()
+        .sqrt();
+    let pixel = if scale.is_finite() && scale > 0. {
+        1. / scale
+    } else {
+        1.
+    };
+    let mark = geometry::stroke_mark(ctx, stroke, geometry, Some(pixel))
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
-    paint::stack(canvas, ctx, stroke, &coverage, geometry.paint_bounds)
+    match &mark {
+        geometry::Mark::Path(coverage) => {
+            paint::stack(canvas, ctx, stroke, coverage, geometry.paint_bounds)
+        }
+        geometry::Mark::Tone(mark) => {
+            paint::stack_toned(canvas, ctx, stroke, mark, geometry.paint_bounds)
+        }
+    }
 }
 
 fn draw_mask(canvas: &Canvas, ctx: &PictureContext<'_>, mask: Element<'_, '_>) -> Result<()> {
@@ -4255,6 +4272,15 @@ mod tests {
     fn a_mask_uncovers_a_finished_brushed_mark() -> Result<()> {
         let checked = brush_cases("masked")?;
         ensure!(checked >= 10, "only {checked} expectations ran");
+        Ok(())
+    }
+
+    /// Tonal artwork lays the stroke's paint by the alpha of a PNG image.
+    /// The standalone preview reads SVG ink only, so N4 alone runs these.
+    #[test]
+    fn tonal_brushes_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("tonal")?;
+        ensure!(checked >= 50, "only {checked} expectations ran");
         Ok(())
     }
 }

@@ -6,8 +6,10 @@
 use super::{Element, PictureContext, child};
 use anyhow::{Context, Result, bail, ensure};
 use skia_safe::{
-    ContourMeasure, ContourMeasureIter, Matrix, Path, PathBuilder, PathFillType, PathOp, PathVerb,
-    Point, Rect,
+    AlphaType, BlendMode, Canvas, Color, ColorSpace, ColorType, ContourMeasure, ContourMeasureIter,
+    Data, FilterMode, Image, ImageInfo, Matrix, MipmapMode, Paint, Path, PathBuilder, PathFillType,
+    PathOp, PathVerb, Point, Rect, SamplingOptions, TileMode, canvas::SaveLayerRec, images,
+    luma_color_filter, vertices,
 };
 use std::{
     cmp::Ordering,
@@ -16,6 +18,7 @@ use std::{
     fs,
     hash::{Hash, Hasher},
     path::Path as FilePath,
+    sync::Arc,
 };
 
 /// Longest edge, in local units, that a fitted outline may keep straight.
@@ -42,6 +45,95 @@ const READ: f32 = 1024.;
 const FINE: f32 = 8192.;
 
 const SVG: &str = "http://www.w3.org/2000/svg";
+/// The PNG signature. Artwork that begins with it is read as tone.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+/// Fewest and most rows of a tonal mesh across a piece.
+const ROWS: [usize; 2] = [2, 48];
+/// Local units of stroke width per row of a tonal mesh, before the limits.
+const ROW_SPAN: f32 = 6.;
+
+/// Brush artwork: opaque ink from an SVG file, or tone from a PNG image.
+#[derive(PartialEq, Eq, Hash)]
+pub(super) enum Artwork {
+    Ink(Art),
+    Tone(Tone),
+}
+
+impl Artwork {
+    /// Read the artwork a brush names. A PNG signature selects tone, and
+    /// anything else is read as an SVG document.
+    pub(super) fn open(path: &FilePath) -> Result<Self> {
+        crate::media::probe::check_regular_file(path)?;
+        let bytes =
+            fs::read(path).with_context(|| format!("read brush artwork {}", path.display()))?;
+        if bytes.starts_with(PNG) {
+            return Tone::decode(path).map(Self::Tone);
+        }
+        let source =
+            String::from_utf8(bytes).context("brush artwork is an SVG document or a PNG image")?;
+        Art::parse(&source).map(Self::Ink)
+    }
+}
+
+/// Brush artwork read as tone. The alpha of each pixel is how much of the
+/// stroke's paint it lays, and its color is not read. The image's pixel
+/// grid is the artwork box, one unit to a pixel.
+pub(super) struct Tone {
+    size: [f32; 2],
+    /// One byte of alpha for each pixel, row by row.
+    alpha: Arc<Vec<u8>>,
+    /// The alpha as an opaque gray picture, which a mark samples.
+    image: Image,
+}
+
+impl Tone {
+    fn decode(path: &FilePath) -> Result<Self> {
+        let raster = super::super::image::paint_image(path)
+            .with_context(|| format!("decode brush artwork {}", path.display()))?;
+        let [width, height] = raster.size;
+        // Premultiplying leaves alpha as the file states it.
+        let alpha: Vec<u8> = raster.rgba.chunks_exact(4).map(|pixel| pixel[3]).collect();
+        let info = ImageInfo::new(
+            (width as i32, height as i32),
+            ColorType::Gray8,
+            AlphaType::Opaque,
+            ColorSpace::new_srgb(),
+        );
+        let image = images::raster_from_data(&info, Data::new_copy(&alpha), width as usize)
+            .context("create brush tone")?;
+        Ok(Self {
+            size: [width as f32, height as f32],
+            alpha: Arc::new(alpha),
+            image,
+        })
+    }
+
+    /// The whole box as ink. Its fitted image is where the tone may lay
+    /// paint, and its anti-aliased edge is the edge of the mark.
+    fn footprint(&self) -> Art {
+        let [width, height] = self.size;
+        Art {
+            size: self.size,
+            data: format!("M0 0H{width}V{height}H0Z"),
+            reversed: vec![false],
+        }
+    }
+}
+
+impl PartialEq for Tone {
+    fn eq(&self, other: &Self) -> bool {
+        self.size == other.size && self.alpha == other.alpha
+    }
+}
+
+impl Eq for Tone {}
+
+impl Hash for Tone {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.size.map(f32::to_bits).hash(state);
+        self.alpha.hash(state);
+    }
+}
 
 /// Brush artwork read as geometry. Its length runs along +x from zero and
 /// its height is centered on `size[1] / 2`. The stroke's paint stack
@@ -49,6 +141,7 @@ const SVG: &str = "http://www.w3.org/2000/svg";
 ///
 /// Scene files cross threads, so the artwork keeps resolved path data and
 /// builds its outline when a frame needs it.
+#[derive(Clone)]
 pub(super) struct Art {
     size: [f32; 2],
     /// Contours of the ink that do not cross, clipped to the artwork box.
@@ -67,14 +160,6 @@ struct Presentation {
 }
 
 impl Art {
-    /// Read the filled paths of an SVG document with an explicit size.
-    pub(super) fn open(path: &FilePath) -> Result<Self> {
-        crate::media::probe::check_regular_file(path)?;
-        let source = fs::read_to_string(path)
-            .with_context(|| format!("read brush artwork {}", path.display()))?;
-        Self::parse(&source)
-    }
-
     fn parse(source: &str) -> Result<Self> {
         let doc = roxmltree::Document::parse(source)
             .context("brush artwork must be well-formed XML without a document type")?;
@@ -538,7 +623,7 @@ pub(super) enum Kind {
 }
 
 pub(super) struct Brush<'a> {
-    art: &'a Art,
+    art: &'a Artwork,
     kind: Kind,
 }
 
@@ -594,14 +679,29 @@ pub(super) fn of<'a>(
             ctx.error(node, format!("unknown brush type {other:?}"))
         ),
     };
+    // How translucent copies build up is a question of the scatter trial.
+    ensure!(
+        matches!(kind, Kind::Stretch) || matches!(art, Artwork::Ink(_)),
+        "{}",
+        ctx.error(node, "scattered copies cannot use tonal artwork")
+    );
     Ok(Some(Brush { art, kind }))
 }
 
 /// Coverage of a brushed stroke. `pieces` holds the contours the stroke
-/// keeps after trim, each traversed from its start to its end.
+/// keeps after trim, each traversed from its start to its end. For tonal
+/// artwork it is the footprint, the region where the tone may lay paint.
 pub(super) fn coverage(brush: &Brush<'_>, pieces: &Path, width: f32) -> Result<Path> {
+    let footprint;
+    let art = match brush.art {
+        Artwork::Ink(art) => art,
+        Artwork::Tone(tone) => {
+            footprint = tone.footprint();
+            &footprint
+        }
+    };
     let mut out = PathBuilder::new();
-    let outline = brush.art.outline()?;
+    let outline = art.outline()?;
     if width <= 0. || outline.is_empty() {
         return Ok(out.detach());
     }
@@ -610,13 +710,242 @@ pub(super) fn coverage(brush: &Brush<'_>, pieces: &Path, width: f32) -> Result<P
             continue;
         }
         match brush.kind {
-            Kind::Stretch => stretch(&mut out, brush.art, &outline, &contour, width),
-            Kind::Scatter { spacing, orient } => scatter(
-                &mut out, brush.art, &outline, &contour, width, spacing, orient,
-            )?,
+            Kind::Stretch => stretch(&mut out, art, &outline, &contour, width),
+            Kind::Scatter { spacing, orient } => {
+                scatter(&mut out, art, &outline, &contour, width, spacing, orient)?;
+            }
         }
     }
     Ok(out.detach())
+}
+
+/// A brushed mark of tonal artwork, ready to draw its coverage.
+pub(super) struct ToneMark<'a> {
+    tone: &'a Tone,
+    footprint: Path,
+    bounds: Rect,
+    vertices: Option<vertices::Vertices>,
+}
+
+impl ToneMark<'_> {
+    pub(super) fn footprint(&self) -> &Path {
+        &self.footprint
+    }
+
+    pub(super) fn bounds(&self) -> Rect {
+        self.bounds
+    }
+
+    /// Draw the mark's coverage as alpha. Where parts of the artwork land
+    /// on one place, the place takes the largest of their values, so a fold
+    /// or a crossing is covered once. The anti-aliased footprint then
+    /// makes the edge of the mark.
+    pub(super) fn draw(&self, canvas: &Canvas) {
+        let Some(vertices) = &self.vertices else {
+            return;
+        };
+        let mut luma = Paint::default();
+        luma.set_color_filter(luma_color_filter::new());
+        let state = canvas.save_layer(&SaveLayerRec::default().bounds(&self.bounds).paint(&luma));
+        let mut black = Paint::default();
+        black.set_color(Color::BLACK);
+        canvas.draw_rect(self.bounds, &black);
+        let mut tone = Paint::default();
+        tone.set_shader(self.tone.image.to_shader(
+            (TileMode::Clamp, TileMode::Clamp),
+            SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear),
+            None,
+        ));
+        // On opaque gray, lighten keeps the larger value.
+        tone.set_blend_mode(BlendMode::Lighten);
+        canvas.draw_vertices(vertices, BlendMode::Modulate, &tone);
+        canvas.restore_to_count(state);
+        let mut inside = Paint::default();
+        inside.set_blend_mode(BlendMode::DstIn);
+        let state = canvas.save_layer(&SaveLayerRec::default().bounds(&self.bounds).paint(&inside));
+        let mut white = Paint::default();
+        white.set_color(Color::WHITE).set_anti_alias(true);
+        canvas.draw_path(&self.footprint, &white);
+        canvas.restore_to_count(state);
+    }
+}
+
+/// The mark of a brushed stroke whose artwork is tone, or nothing for ink.
+/// `pixel` is the length of one device pixel in local units.
+pub(super) fn tone<'a>(
+    brush: &Brush<'a>,
+    pieces: &Path,
+    width: f32,
+    pixel: f32,
+) -> Result<Option<ToneMark<'a>>> {
+    let Artwork::Tone(tone) = brush.art else {
+        return Ok(None);
+    };
+    let footprint = coverage(brush, pieces, width)?;
+    // The mesh reaches past the footprint, so that its own edge, which is
+    // not anti-aliased, never shows.
+    let margin = 1.5 * pixel;
+    let bounds = footprint
+        .compute_tight_bounds()
+        .with_outset((margin, margin));
+    let mut positions = Vec::new();
+    let mut texs = Vec::new();
+    if width > 0. && !footprint.is_empty() {
+        for contour in ContourMeasureIter::new(pieces, false, Some(MEASURE)) {
+            if contour.length() > 0. {
+                tone_piece(
+                    &mut positions,
+                    &mut texs,
+                    tone.size,
+                    &contour,
+                    width,
+                    margin,
+                );
+            }
+        }
+    }
+    ensure!(
+        positions.iter().all(|point| point.is_finite()),
+        "brushed stroke exceeds native coordinates"
+    );
+    let vertices = (!positions.is_empty()).then(|| {
+        let mut builder = vertices::Builder::new(
+            vertices::VertexMode::Triangles,
+            positions.len(),
+            0,
+            vertices::BuilderFlags::HAS_TEX_COORDS,
+        );
+        builder.positions().copy_from_slice(&positions);
+        builder
+            .tex_coords()
+            .expect("texture coordinates were requested")
+            .copy_from_slice(&texs);
+        builder.detach()
+    });
+    Ok(Some(ToneMark {
+        tone,
+        footprint,
+        bounds,
+        vertices,
+    }))
+}
+
+/// Triangles that lay tonal artwork along one piece, by the same map as
+/// `stretch`: positions in local units and texture coordinates in artwork
+/// units. The mesh runs `margin` past the box across the piece and past the
+/// ends of an open piece, where the texture holds its edge values.
+fn tone_piece(
+    positions: &mut Vec<Point>,
+    texs: &mut Vec<Point>,
+    size: [f32; 2],
+    contour: &ContourMeasure,
+    width: f32,
+    margin: f32,
+) {
+    let [art_width, art_height] = size;
+    let length = contour.length();
+    let along = length / art_width;
+    let across = width / art_height;
+    let reach = margin / across;
+    // Each row band is mapped by two flat triangles, which miss the bend
+    // inside a slab by about a quarter of the band times the slab's turn.
+    let count = ((width / ROW_SPAN).ceil() as usize).clamp(ROWS[0], ROWS[1]);
+    let rows: Vec<f32> = (0..=count)
+        .map(|row| -reach + (art_height + 2. * reach) * row as f32 / count as f32)
+        .collect();
+    let offset = |y: f32| (y - art_height / 2.) * across;
+    let place = |at: Point, tangent: Point, y: f32| {
+        let offset = offset(y);
+        Point::new(at.x - tangent.y * offset, at.y + tangent.x * offset)
+    };
+    let column = |at: Point, tangent: Point, x: f32| -> Vec<(Point, Point)> {
+        rows.iter()
+            .map(|&y| (place(at, tangent, y), Point::new(x, y)))
+            .collect()
+    };
+    let mut band = |near: &[(Point, Point)], far: &[(Point, Point)]| {
+        for row in 0..count {
+            let corners = [
+                near[row],
+                near[row + 1],
+                far[row],
+                far[row],
+                near[row + 1],
+                far[row + 1],
+            ];
+            positions.extend(corners.iter().map(|(position, _)| *position));
+            texs.extend(corners.iter().map(|(_, tex)| *tex));
+        }
+    };
+
+    let corners = corners(contour);
+    let mut cuts = vec![0.];
+    cuts.extend(corners.iter().map(|corner| corner.at));
+    cuts.push(length);
+    let open = !contour.is_closed();
+    for (run, ends) in cuts.windows(2).enumerate() {
+        let entering = run.checked_sub(1).map(|index| &corners[index]);
+        let leaving = corners.get(run);
+        let mut stations = vec![ends[0]];
+        stations.extend(
+            sections(contour, ends[0], ends[1], width)
+                .iter()
+                .map(|s| s.to),
+        );
+        let mut columns = Vec::with_capacity(stations.len() + 2);
+        if run == 0 && open {
+            if let Some((at, tangent)) = contour.pos_tan(0.) {
+                columns.push(column(at - tangent * margin, tangent, 0.));
+            }
+        }
+        let last = stations.len() - 1;
+        for (index, &distance) in stations.iter().enumerate() {
+            let frame = match (entering, leaving) {
+                (Some(corner), _) if index == 0 => Some((corner.vertex, corner.after)),
+                (_, Some(corner)) if index == last => Some((corner.vertex, corner.before)),
+                _ => contour.pos_tan(distance),
+            };
+            if let Some((at, tangent)) = frame {
+                columns.push(column(at, tangent, distance / along));
+            }
+        }
+        if run + 2 == cuts.len() && open {
+            if let Some((at, tangent)) = contour.pos_tan(length) {
+                columns.push(column(at + tangent * margin, tangent, art_width));
+            }
+        }
+        for pair in columns.windows(2) {
+            band(&pair[0], &pair[1]);
+        }
+    }
+    // At a corner the artwork column turns about the vertex.
+    for corner in &corners {
+        let x = corner.at / along;
+        let reach = width / 2. + margin;
+        let steps = ((corner.turn.abs() / (8. * CHORD / reach).sqrt()).ceil() as usize).max(1);
+        let normal = Point::new(-corner.before.y, corner.before.x);
+        let columns: Vec<Vec<(Point, Point)>> = (0..=steps)
+            .map(|step| {
+                // The first and last columns are the runs' own.
+                if step == 0 {
+                    return column(corner.vertex, corner.before, x);
+                }
+                if step == steps {
+                    return column(corner.vertex, corner.after, x);
+                }
+                let (sin, cos) = (corner.turn * step as f32 / steps as f32).sin_cos();
+                let turned = Point::new(
+                    normal.x * cos - normal.y * sin,
+                    normal.x * sin + normal.y * cos,
+                );
+                // The tangent whose normal is `turned`.
+                column(corner.vertex, Point::new(turned.y, -turned.x), x)
+            })
+            .collect();
+        for pair in columns.windows(2) {
+            band(&pair[0], &pair[1]);
+        }
+    }
 }
 
 /// A place where the contour's direction jumps.
@@ -672,6 +1001,8 @@ struct Section {
     to: f32,
     /// A bend tight enough to need short slabs.
     tight: bool,
+    /// How far the run turns along the section, either way, in radians.
+    bend: f32,
     /// Signed offsets, at `from` and at `to`, where the normals at the two
     /// ends meet. Past that point the fit turns the artwork over.
     fold: Option<[f32; 2]>,
@@ -689,8 +1020,10 @@ fn meeting((p0, t0): (Point, Point), (p1, t1): (Point, Point)) -> Option<[f32; 2
         .then_some(offsets)
 }
 
-/// Divide a smooth run so that every fitted edge stays within `CHORD` of
-/// the true image, and so that folded artwork can be told from the rest.
+/// Divide a smooth run into sections whose chords stay within `CHORD` of
+/// the true image out to the edge of the mark, so that a mesh with a column
+/// at every section end follows the run, and so that folded artwork can be
+/// told from the rest.
 fn sections(contour: &ContourMeasure, from: f32, to: f32, width: f32) -> Vec<Section> {
     let span = to - from;
     let count = (span / STEP).ceil().max(1.) as usize;
@@ -712,12 +1045,23 @@ fn sections(contour: &ContourMeasure, from: f32, to: f32, width: f32) -> Vec<Sec
         let outer = 1. / curvature.abs().max(f32::MIN_POSITIVE) + width / 2.;
         let folds = curvature.abs() * width / 2. >= TIGHT;
         if !folds && turn * turn * outer / 8. <= CHORD {
+            // Gentle steps join one section until the chord across it, at
+            // the outer edge of the mark, would stray more than CHORD from
+            // the arc. An arc of length l that turns by t strays l t / 8.
+            let joins = |last: &Section| {
+                let bend = last.bend + turn.abs();
+                (b - last.from + width / 2. * bend) * bend / 8. <= CHORD
+            };
             match out.last_mut() {
-                Some(last) if !last.tight => last.to = b,
+                Some(last) if !last.tight && joins(last) => {
+                    last.to = b;
+                    last.bend += turn.abs();
+                }
                 _ => out.push(Section {
                     from: a,
                     to: b,
                     tight: false,
+                    bend: turn.abs(),
                     fold: None,
                 }),
             }
@@ -735,6 +1079,7 @@ fn sections(contour: &ContourMeasure, from: f32, to: f32, width: f32) -> Vec<Sec
                 from: start,
                 to: end,
                 tight: true,
+                bend: turn.abs() / parts as f32,
                 fold: frame(start)
                     .zip(frame(end))
                     .and_then(|(a, b)| meeting(a, b)),
@@ -1238,7 +1583,8 @@ mod tests {
 
     fn fitted(art: &Art, kind: Kind, pieces: &str, width: f32) -> Path {
         let pieces = Path::from_svg(pieces).unwrap();
-        coverage(&Brush { art, kind }, &pieces, width).unwrap()
+        let art = Artwork::Ink(art.clone());
+        coverage(&Brush { art: &art, kind }, &pieces, width).unwrap()
     }
 
     fn covers(path: &Path, x: f32, y: f32) -> bool {

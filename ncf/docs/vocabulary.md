@@ -28,7 +28,7 @@ Brush trial rows list the scatter spellings that both readers run while their pl
 | `shape`, `span` | `fill` |  | Paint the interior. |
 | `shape` | `stroke` |  | Paint a band along the contour. Repeat for independent widths. |
 | `stroke` | `trim` |  | Select a distance interval on the contour for this stroke. |
-| `stroke` | `brush` |  | Draw this stroke with artwork laid along each piece of contour it keeps. Level 1 reads the artwork as opaque ink. |
+| `stroke` | `brush` |  | Draw this stroke with artwork laid along each piece of contour it keeps. Level 1 reads the artwork as opaque ink. Tonal ink from a PNG image is proposed. |
 | `fill`, `stroke` | `paint` |  | One layer in the owner's bottom-to-top paint stack. |
 | `paint` | `solid` |  | Solid color paint. |
 | `paint` | `image` |  | Image paint from a referenced asset, including still SVG artwork. |

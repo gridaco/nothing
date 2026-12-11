@@ -210,7 +210,13 @@ impl Context<'_> {
         if !canonical.is_file() {
             return Err(self.error(brush, &format!("brush artwork {href:?} must be a file")));
         }
-        fs::read_to_string(canonical).map_err(io_error)
+        let bytes = fs::read(canonical).map_err(io_error)?;
+        // Tonal artwork from a PNG image is a proposal that N4 draws.
+        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+            return Err(self.error(brush, "preview reads brush artwork from SVG files only"));
+        }
+        String::from_utf8(bytes)
+            .map_err(|e| io_error(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))
     }
     pub(crate) fn required(&self, node: Node, name: &str) -> Result<f64, String> {
         self.sample

@@ -1,0 +1,7 @@
+# How translucent copies build up belongs to the scatter trial, so scattered
+# copies take SVG ink only.
+frame 0: diag scattered copies cannot use tonal artwork
+
+# A file that begins with the PNG signature is read as a PNG image.
+edit: type="scatter" spacing="30" href="./assets/steps.png" -> type="stretch" href="./assets/broken.png"
+frame 0: diag decode brush artwork
