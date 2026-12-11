@@ -94,6 +94,49 @@ The [SVG preview probes](check_preview.py) render temporary edits to the
 moving card, [rectangle](rectangle.nothing) and [subtraction](cutout.nothing) through
 the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
+### Brushed strokes
+
+The [brushed-stroke cases](brush-strokes/) pair each scene with a hand-derived
+`.expect` file in scene coordinates. A line reads `frame N: ink X Y`,
+`frame N: clear X Y` or `frame N: diag TEXT`. An `ink` line can add the
+`#RRGGBBAA` of the topmost paint at that point. Give a translucent color only
+where no other paint lies beneath it. An `edit: old -> new` line replaces one
+unique run of the scene as written, and the observations after it describe
+that edit.
+
+Each observation holds over the whole disc of radius 1.5 about its point. A
+reader that renders one unit per pixel can therefore check the pixel under the
+point. The text of a `diag` line is the standalone preview's wording. Another
+reader passes it by refusing the sample.
+
+```sh
+cargo build --locked --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview
+```
+
+The runner reads the filled outlines of the emitted SVG and tests twelve
+points on two rings of each disc. N4 runs the same files against rendered
+pixels on a clear canvas. [Brush strokes](../spec/brush-strokes.md)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-refit` | The artwork is refitted to the trimmed piece at each frame and after the contour is lengthened. |
+| `02-corner`, `14-reversal` | Square-cut ends, the turn of the artwork column about a corner, the clockwise half turn where a contour doubles back, and inert caps and joins. |
+| `03-fold` | Coverage through a bend tighter than half the width, laid once under a translucent paint. |
+| `04-lap`, `05-seam` | A closed contour as one open lap, the point where the lap begins on a rectangle, a circle and an ellipse, and a piece that runs through the seam. |
+| `06-pieces`, `15-closed-pieces` | One fitted copy for each piece of a compound path, for open and for closed contours. |
+| `07-artwork` | Inherited `fill`, a `fill-rule` on a group and on a path, a hole, ink beyond the box and a color that is not read. |
+| `08-scatter`, `09-facing`, `10-scatter-lap` | Brush trial. Copy positions on a line and on a trimmed piece, facing at a corner and at an end, and the single copy on the seam of a lap. |
+| `11-held-type` | A held `type` key, and `spacing` required only at samples where the type is scatter. |
+| `12-diagnostics` | Each reported condition, including eight artwork files outside the profile. |
+| `13-paint` | Two brushed strokes on one contour and a paint stack laid through the mark. |
+
+The [masked taper](brush-strokes/masked/taper-matte.nothing) uncovers a
+finished mark through an alpha mask whose source carries the trim. At frame 0
+it is 11 to a side at x = 110, where the refitted taper of `01-refit` is 2.
+The standalone preview does not draw a stroked mask source, so N4 alone runs
+this case.
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

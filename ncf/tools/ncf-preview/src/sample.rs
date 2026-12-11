@@ -98,9 +98,9 @@ fn finite(s: &str) -> Result<f64> {
 fn valid_scalar(owner: Node, name: &str, v: f64) -> bool {
     match (owner.tag_name().name(), name) {
         (_, "opacity" | "offset") => (0.0..=1.0).contains(&v),
-        (_, "font-size" | "line-height" | "inline-size") | ("gradient", "r" | "rx" | "ry") => {
-            v > 0.0
-        }
+        (_, "font-size" | "line-height" | "inline-size")
+        | ("gradient", "r" | "rx" | "ry")
+        | ("brush", "spacing") => v > 0.0,
         (_, "r" | "rx" | "ry" | "width" | "height" | "stroke-width" | "gain" | "sigma") => v >= 0.0,
         (
             "rect",

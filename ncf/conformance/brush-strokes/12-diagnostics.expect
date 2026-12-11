@@ -1,0 +1,53 @@
+frame 0: ink 120 40
+
+# A stroke of no width draws nothing, brushed or not.
+edit: stroke-width="20" -> stroke-width="0"
+frame 0: clear 120 40
+
+# A brushed stroke is centered on its contour.
+edit: stroke-width="20" -> stroke-width="20" stroke-align="inside"
+frame 0: diag a brushed stroke is centered on its contour
+
+# Glyph outlines and boolean results have no authored direction.
+edit: <line x1="20" y1="40" x2="220" y2="40"/> -> <boolean type="union"><shape><rect width="40" height="40"/></shape><shape><circle r="30"/></shape></boolean>
+frame 0: diag a brush requires a directed contour
+edit: <line x1="20" y1="40" x2="220" y2="40"/> -> <text font-family="PT Serif" font-size="24">ink</text>
+frame 0: diag a brush requires a directed contour
+
+# The brush element.
+edit: type="stretch" -> type="smear"
+frame 0: diag invalid type
+edit: type="stretch" -> type="scatter"
+frame 0: diag a scatter brush needs spacing
+edit: type="stretch" -> type="scatter" spacing="0"
+frame 0: diag invalid spacing
+edit: type="stretch" -> type="scatter" spacing="10" orient="along"
+frame 0: diag invalid orient
+edit: type="stretch" href="./assets/box.svg" -> type="stretch"
+frame 0: diag missing required attribute href
+edit: <paint> -> <brush type="stretch" href="./assets/taper.svg"/><paint>
+frame 0: diag at most one brush
+edit: <stroke stroke-width="20"> -> <fill><brush type="stretch" href="./assets/box.svg"/><paint><solid color="#14120FFF"/></paint></fill><stroke stroke-width="20">
+frame 0: diag unexpected element under <fill>
+edit: href="./assets/box.svg"/> -> href="./assets/box.svg"><animate attributeName="href"><key frame="0" value="./assets/box.svg" ease="hold"/><key frame="5" value="./assets/taper.svg"/></animate></brush>
+frame 0: diag invalid animation target brush.href
+
+# The artwork.
+edit: assets/box.svg -> assets/missing.svg
+frame 0: diag brush artwork
+edit: assets/box.svg -> assets/off-profile/transform.svg
+frame 0: diag transform
+edit: assets/box.svg -> assets/off-profile/stroked.svg
+frame 0: diag stroked
+edit: assets/box.svg -> assets/off-profile/translucent.svg
+frame 0: diag opacity
+edit: assets/box.svg -> assets/off-profile/scaled.svg
+frame 0: diag viewBox
+edit: assets/box.svg -> assets/off-profile/shape.svg
+frame 0: diag <rect>
+edit: assets/box.svg -> assets/off-profile/styled.svg
+frame 0: diag style
+edit: assets/box.svg -> assets/off-profile/unsized.svg
+frame 0: diag width
+edit: assets/box.svg -> assets/off-profile/units.svg
+frame 0: diag width

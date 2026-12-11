@@ -264,7 +264,13 @@ fn validate_node(node: Node) -> Result<()> {
         "fill" | "stroke" => {
             ensure!(count("paint") > 0, "expected at least one paint");
             ensure!(count("trim") <= 1, "expected at most one trim");
+            ensure!(count("brush") <= 1, "expected at most one brush");
         }
+        // A held type key can also select scatter, which sampling checks.
+        "brush" => ensure!(
+            node.attribute("type") != Some("scatter") || node.has_attribute("spacing"),
+            "a scatter brush needs spacing"
+        ),
         "paint" => ensure!(
             count("solid") + count("image") + count("gradient") == 1,
             "expected one paint value"
@@ -380,6 +386,7 @@ fn validate_node(node: Node) -> Result<()> {
         "boolean" | "mask" | "gradient" => &["type"],
         "trim" => &["start", "end"],
         "stroke" => &["stroke-width"],
+        "brush" => &["type", "href"],
         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],
         "image" => &["href"],
@@ -399,7 +406,8 @@ fn validate_node(node: Node) -> Result<()> {
 
 fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result<()> {
     // Invalid orientation and locators have sample-local fallback rules.
-    if name != "orient" && !choices.is_empty() {
+    let locator = name == "orient" && matches!(owner, "shape" | "group" | "sequence");
+    if !locator && !choices.is_empty() {
         ensure!(
             choices
                 .split_ascii_whitespace()
@@ -478,6 +486,7 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         | "opacity"
         | "stroke-width"
         | "stroke-miterlimit"
+        | "spacing"
         | "font-size"
         | "inline-size"
         | "line-height"

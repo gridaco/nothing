@@ -22,11 +22,12 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | [Fonts](fonts.md) | Family and weight requests, host font sources, coverage fallback and reproducible layout |
 | [Text](text.md)                   | Editable copy, styled spans, font input, line layout, and replacement keys                                        |
 | [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
+| [Brush strokes](brush-strokes.md) | Lay artwork along the pieces of contour a stroke keeps, colored by the stroke's paint                             |
 
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 
 The [scene format type model](type-model.md) defines the structural reference
-for all 32 Level 1 elements and the explicitly labeled spatial trial.
+for all 33 Level 1 elements and the explicitly labeled spatial trial.
 
 ## A complete document
 
@@ -117,7 +118,7 @@ authored properties, or at an explicit instant to obtain animated values.
 A nested drawable can take its position from its host’s sampled geometry. Each group passes the enclosing time to its children. For each active
 placement, map parent time to source time before resolving its contents.
 Resolve text and its font inputs before using glyph geometry. Each stroke
-can select part of the shared contour. Apply each drawable's local mask
+can select part of the shared contour and can draw it with brush artwork. Apply each drawable's local mask
 and opacity to its assembled picture, then place that result in the parent.
 Spatial operations preserve the audio mix. A composition
 contributes its composited picture and audio mix to its parent. The same
@@ -170,7 +171,7 @@ exercises copy replacement, source slip, framing, stroke trim, and group opacity
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
 | Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
 | Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
-| Geometry modifiers         | Independent strokes and whole-path trim across authored contours                         | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md)      |
+| Geometry modifiers         | Independent strokes, whole-path trim across authored contours and stretched brush artwork | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md), scattered brush placement and [further brush controls](brush-strokes.md#outside-this-chapter) |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these

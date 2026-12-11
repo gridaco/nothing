@@ -1,0 +1,23 @@
+<scene width="360" height="80" frame-rate="24">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    <stroke stroke-width="40">
+      <brush type="stretch" href="../assets/taper.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+    <mask type="alpha">
+      <shape>
+        <line x1="20" y1="40" x2="220" y2="40"/>
+        <stroke stroke-width="40">
+          <trim start="0" end="0.5">
+            <animate attributeName="end" fill="freeze">
+              <key frame="0" value="0.5" ease="linear"/>
+              <key frame="10" value="1"/>
+            </animate>
+          </trim>
+          <paint><solid color="#FFFFFFFF"/></paint>
+        </stroke>
+      </shape>
+    </mask>
+  </shape>
+</scene>

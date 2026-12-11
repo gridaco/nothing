@@ -308,6 +308,7 @@ enum PaintBlend { "normal", "multiply", "screen" };
 enum StrokeAlignment { "center", "inside", "outside" };
 enum StrokeCap { "butt", "round", "square" };
 enum StrokeJoin { "miter", "round", "bevel" };
+enum BrushKind { "stretch", "scatter" };
 enum GradientKind { "linear", "radial", "sweep", "diamond" };
 enum GradientCoordinates { "userSpaceOnUse" };
 enum MaskKind { "geometry", "alpha", "luminance" };
@@ -323,8 +324,8 @@ interface Fill {
 
 [Xml="stroke", Title="Stroke", Spec="graphics.md#paint", Parents="shape",
  Summary="Expand a shape's contour into an independently painted band.",
- Meaning="A stroke paints the owning shape's contour with its own width, styling, optional trim and paint stack. The shape can have several strokes.",
- Constraint="Inside and outside alignment occupy one side of a simple closed contour. Open contours use centered alignment. A trim selects coverage for this stroke alone."]
+ Meaning="A stroke paints the owning shape's contour with its own width, styling, optional trim, optional brush and paint stack. The shape can have several strokes.",
+ Constraint="Inside and outside alignment occupy one side of a simple closed contour. Open contours use centered alignment. A trim selects coverage for this stroke alone. A brush draws artwork in place of the band, and caps and joins then have no effect."]
 interface Stroke {
   [Xml="stroke-width", Unit="local units", Required, Keys=Scalar, Meaning="Nonnegative width. Zero gives no coverage."]
   attribute double width;
@@ -340,6 +341,8 @@ interface Stroke {
   readonly attribute FrozenArray<Paint> paints;
   [Order="Independent of its position among paints.", Spec="contour-trim.md#directed-contour-and-distance", Meaning="Select an interval on the contour for this stroke."]
   readonly attribute Trim? trim;
+  [Order="Independent of its position among paints.", Spec="brush-strokes.md#pieces", Meaning="Draw the pieces of contour this stroke keeps with artwork in place of its band, caps and joins."]
+  readonly attribute Brush? brush;
 };
 
 [Xml="trim", Title="Trim", Spec="contour-trim.md#directed-contour-and-distance", Parents="stroke",
@@ -351,6 +354,21 @@ interface Trim {
   attribute double start;
   [Unit="fraction of total local contour length", Required, Keys=Scalar, Meaning="End of the selected interval."]
   attribute double end;
+};
+
+[Xml="brush", Title="Brush", Spec="brush-strokes.md#fitting-the-artwork", Parents="stroke",
+ Summary="Draw a stroke with artwork laid along the contour it keeps.",
+ Meaning="A brush replaces the stroke's band, caps and joins with artwork from a file. The stroke's trim selects the pieces of contour, its width sets how far the artwork reaches across them, and its paint stack colors the result.",
+ Constraint="A stroke has at most one brush. A brushed stroke is centered on its contour. Diagnose a brush on text or boolean geometry."]
+interface Brush {
+  [Xml="type", Required, Keys=Hold, Meaning="Stretch fits one copy of the artwork to each piece, from its start to its end. Scatter places copies along each piece and is a brush trial."]
+  attribute BrushKind brushKind;
+  [Required, Grammar="Asset reference relative to the declaring document", Spec="brush-strokes.md#the-artwork", Meaning="Path to the artwork, an SVG file of filled paths with an explicit width and height. Its filled region is the ink. Its colors are not read."]
+  attribute DOMString href;
+  [Unit="local units", Keys=Scalar, Spec="brush-strokes.md#scattered-copies", Constraint="Positive. Author it wherever the type samples to scatter. Unused while the type is stretch.", Meaning="Brush trial. Distance along a piece from one scattered copy to the next."]
+  attribute double spacing;
+  [Default="none", Keys=Hold, Spec="brush-strokes.md#scattered-copies", Constraint="No effect while the type is stretch.", Meaning="Brush trial. Auto turns each scattered copy to face along the contour."]
+  attribute Facing orient;
 };
 
 [Xml="paint", Title="Paint", Spec="graphics.md#paint", Parents="fill stroke",

@@ -28,6 +28,24 @@ The [compound trim fixture](../../conformance/compound-trim.nothing) starts with
 
 The bottom stroke uses a fixed trim window from 0.625 to 0.875. It paints eight units on either side of the pen lift as two separate pieces. To add a guide behind the reveal, add a wide untrimmed stroke before the animated stroke. Both keep reading the same path when you edit a segment. [Contour trim and distance](../../spec/contour-trim.md#directed-contour-and-distance) · [Conformance observations](../../conformance/README.md)
 
+## Draw a stroke with a brush
+
+Give a `stroke` one `brush` child to draw its contour with artwork from an SVG file. `type="stretch"` fits the whole artwork to the piece of contour the stroke's `trim` keeps, from the start of that piece to its end. The stroke's width sets how far the artwork reaches across the contour and the stroke's paint colors it. Caps and joins have no effect while the brush is there.
+
+The [taper scene](../../conformance/brush-strokes/01-refit.nothing) stretches a triangle 100 long and 20 high along a line from x = 20 to x = 220, under a stroke 40 wide. Its trim end runs from 0.5 to 1 over ten frames.
+
+| Sample at 24 fps | Piece the trim keeps | The mark at x = 110 |
+| --- | --- | --- |
+| Frame 0 | x 20 to 120 | 2 to either side of the line |
+| Frame 5 | x 20 to 170 | 8 to either side |
+| Frame 10 | x 20 to 220 | 11 to either side |
+
+The point of the taper stays on the end of the piece at every frame, so the mark grows the way a brush mark does. To uncover a finished mark, leave the brushed stroke untrimmed and put the moving trim on a plain stroke inside an alpha mask on the same shape. [Masked taper](../../conformance/brush-strokes/masked/taper-matte.nothing)
+
+Draw the artwork as filled `path` elements in an SVG file whose root has a `width` and `height` without units. The brush reads the region the paths fill and ignores their colors. A file that uses a transform, a stroked path, a shape element or a style is reported at the brush. [Artwork profile](../../spec/brush-strokes.md#the-artwork)
+
+Send the mark along another route by editing the geometry. Swap the artwork by changing `href`. Remove the `brush` element to get the plain stroke back with its caps and joins. `type="scatter"` places copies of the artwork at a fixed `spacing` and runs as a trial in both readers. [Brush strokes](../../spec/brush-strokes.md) · [Scattered copies](../../spec/brush-strokes.md#scattered-copies) · [Brush reference](../reference/brush.md) · [Brushed stroke observations](../../conformance/README.md#brushed-strokes)
+
 For a still, [build a solid paint stack or gradient](./paint-stacks.md). To remove a region while keeping its source geometry editable, [cut a hole with a boolean](./cutouts.md).
 
 <!-- ncf-example -->

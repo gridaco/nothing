@@ -7,6 +7,12 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-06. Ratified brushed strokes for Level 1. A stroke can own one `brush` that fits artwork from an SVG file to each piece of contour the stroke's trim keeps. The stroke's width sets how far the artwork reaches across the contour and its paint stack colors the mark. N4 and the standalone preview implement the contract. `brush` is a new element under `stroke`, and `spacing` joins the core attribute names. Hosts that used an unqualified `spacing` attribute for metadata can move it into their own XML namespace. [Contract](spec/brush-strokes.md) · [Cases](conformance/brush-strokes/) · [Decision](rfcs/artistic-strokes/README.md)
+
+- 2026-12-06. Added a runnable brush trial. `type="scatter"` places copies of the artwork every `spacing` units along each piece, turned by `orient`. Both readers run it. Its placement rules remain under review. [Scattered copies](spec/brush-strokes.md#scattered-copies)
+
+- 2026-12-06. The standalone preview keeps `orient="auto"` facing along a curved stretch a rounding step before its end. It previously faced along +x there.
+
 - 2026-12-03 14:30 UTC. Ratified center registration on both axes for rectangles. Set either registration axis to zero to grow from that edge. [Decision](rfcs/centered-rectangles.md) · [Source migration](migrations/README.md)
 - 2026-12-03. Ratified box-relative registration and geometry-local offsets for rectangles, circles and ellipses. Drawable translation and absolute pivot keep their existing meanings. N4 and the standalone preview implement the contract. The canonical corpus uses the new spellings. [Source migration](migrations/README.md) [Contract](spec/boxed-geometry.md) · [Cases](conformance/boxed-geometry/)
 

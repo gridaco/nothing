@@ -1,0 +1,288 @@
+# Brushing a stroke
+
+A stroke may own one `brush`. The brush names a file of artwork with `href` and lays it along the contour in place of the stroke's band, caps and joins. The stroke keeps the rest of its meaning. Its `trim` selects the pieces of contour to draw, its `stroke-width` sets how far the artwork reaches across them, and its paint stack colors the result. Its position among the stroke's `trim` and `paint` children has no meaning.
+[Stroke trimming](contour-trim.md) · [Cases](../conformance/brush-strokes/) · [Guide entry](../llms.txt) · [Decision record](../rfcs/artistic-strokes/README.md)
+
+`type="stretch"` fits one copy of the artwork to each piece, from its start to its end. `type="scatter"` places copies of the artwork at a fixed spacing. Stretch is part of Level 1. Scatter runs under [trial rules](#scattered-copies).
+
+## A taper that grows
+
+```xml
+<scene width="360" height="80" frame-rate="24">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    <stroke stroke-width="40">
+      <trim start="0" end="0.5">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.5" ease="linear"/>
+          <key frame="10" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/taper.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+```
+
+The artwork is a triangle in a box 100 long and 20 high.
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20">
+  <path d="M0 0L100 10L0 20Z"/>
+</svg>
+```
+
+The stroke is 40 wide, so the artwork's height of 20 covers 40 across the line. Its length of 100 covers whatever piece the trim keeps. A fraction `f` of the way along that piece, the mark reaches 20 × (1 − f) to either side of the line.
+
+At frame 0 the trim keeps x 20 to 120 and the whole taper lies on it. At x = 110 the mark is 2 to a side. At frame 5 the piece ends at x = 170, and at x = 110 the mark is 8 to a side. At frame 10 the taper spans the line and is 11 to a side there. The point of the taper sits on the end of the piece at every frame. The mark grows the way a brush mark does. It is not a finished picture being uncovered. [Runnable case](../conformance/brush-strokes/01-refit.nothing)
+
+| Change or sample | Expected result |
+| --- | --- |
+| Lengthen the line to `x2="320"`. | Every fraction now measures 300 units. Frame 0 keeps x 20 to 170 and draws the taper that frame 5 drew before. One value changes in the source. |
+| Set `stroke-width="20"`. | The mark reaches 10 × (1 − f) to either side. Its length is unchanged. |
+| Point `href` at artwork that inks its whole box. | The mark is a band 40 wide with square-cut ends over the same piece. |
+| Remove the `brush`. | The stroke paints its ordinary band over the same piece, with its own caps and joins. |
+| Add a second `stroke` with no trim and no brush. | It draws the whole line. The two strokes share the geometry and nothing else. |
+
+**Uncovering a finished mark.** To reveal a mark without refitting it, leave the brushed stroke untrimmed and move the trim to a plain stroke inside an alpha [mask](graphics.md#mask-on-a-shape) on the same shape. Give the mask's stroke the same contour and at least the width of the mark. At frame 0 of that arrangement the mark at x = 110 is already 11 to a side, and nothing shows past x = 120. [Masked taper](../conformance/brush-strokes/masked/taper-matte.nothing)
+
+## Pieces
+
+A brush works on pieces. A piece is an open run of contour with a start and an end, in the [direction a trim measures](contour-trim.md#directed-contour-and-distance).
+
+- With no trim, each contour of the geometry is one piece. A path gives one piece for each subpath.
+- With a trim, the pieces are the parts of each contour inside the selected interval. Each contour gives at most one piece. [Compound trim](contour-trim.md#paths-with-several-subpaths)
+- A closed contour kept whole is one lap. It begins and ends at the contour's own start. On a single closed contour whose trim spans one lap or more, it begins at the fractional part of `start`, so `start="0.25" end="1.25"` begins a quarter of the way round.
+- A shorter interval that crosses the seam of a closed contour is one piece. The seam is a corner inside it.
+- The two ends of a piece are never joined. A lap's two ends share a point and remain two ends.
+- A piece of zero length marks nothing.
+
+Only the trim interval divides a contour. A corner does not end a piece.
+
+For example, the path `M20 30H120M20 90H220` has contours of 100 and 200 units. With `<trim start="0.25" end="0.75"/>` the interval runs from 75 to 225 of the total. It keeps the last 25 units of the first contour and the first 125 of the second. Each of the two pieces carries its own whole copy of the artwork. [Pieces case](../conformance/brush-strokes/06-pieces.nothing)
+
+## Fitting the artwork
+
+`type="stretch"` maps the whole artwork onto each piece. Let the artwork box be `w` long and `h` high, the piece `L` long, and the stroke's sampled width `W`.
+
+```text
+artwork (x, y)  →  P(s) + (y − h/2) × (W/h) × N(s)      with s = L × x/w
+```
+
+`P(s)` is the point at distance `s` from the start of the piece, measured by arc length. `N(s)` is the unit normal there: the direction of travel turned a quarter turn clockwise on the canvas, from +x toward +y. It points to the right of travel.
+
+- The artwork's left edge lands on the start of the piece and its right edge on the end.
+- Its top edge lies `W/2` to the left of travel and its bottom edge `W/2` to the right. Its middle line `y = h/2` lies on the contour.
+- The scale along the piece is `L/w` and the scale across it is `W/h`. They are independent. A long piece stretches the artwork without thickening it.
+- On a straight piece along +x with `L = w` and `W = h`, the mark is the artwork.
+
+**Coverage is the image of the ink.** A point is covered when some inked point of the artwork maps to it. Coverage is a set. Where the map lands two parts of the artwork on one place, that place is covered once.
+
+**Tight bends.** Where the contour bends with a radius smaller than `W/2`, artwork on the inside of the bend maps past the center of the bend and lands on its far side. It counts like any other part of the image. On a circle of radius 20 under a stroke 100 wide, artwork that inks its whole box covers the whole disc of radius 70. A rail that maps 25 to 50 toward the center lands 5 to 30 beyond it, as a ring. [Fold case](../conformance/brush-strokes/03-fold.nothing)
+
+**Corners.** At a corner the direction of travel jumps. The column of artwork at that distance turns about the vertex from the arriving normal to the leaving normal, through the smaller turn, and covers everything it passes over. A corner is the limit of a round bend, so a corner radius that animates to zero leaves no jump in the mark. Where the contour doubles straight back, the two normals are opposite. The column then makes a half turn clockwise: the artwork's right side passes behind the vertex and its left side ahead of it. [Corner case](../conformance/brush-strokes/02-corner.nothing) · [Reversal case](../conformance/brush-strokes/14-reversal.nothing)
+
+**A full box is a plain band.** Artwork that inks its whole box marks exactly what a straight segment `W` long sweeps as its midpoint travels the piece, held square to the direction of travel and turned about each corner. That is the stroke of the piece with square-cut ends and round outer corners, filled through every tight bend. Derive it from the sweep. A renderer's own stroker can leave the inside of a tight bend open.
+
+## The artwork
+
+`href` names the artwork file relative to the document that declares the brush. It is a resource reference and stays static. [Property types](animation.md#property-types-and-exceptions)
+
+A brush reads the artwork as geometry. It takes the region the file fills and does not read how that region is colored. The file is an SVG document in a narrow profile, chosen so that the region a brush reads is the silhouette an SVG viewer shows for opaque fills.
+
+- The root is `svg` in the SVG namespace. Its `width` and `height` are positive numbers without units. They give the artwork box, with (0, 0) at its top left. A `viewBox`, when present, equals `0 0 width height`.
+- The ink is the union of the filled interiors of the file's `path` elements. A path sits directly in the root or inside `g` groups, to any depth.
+- Each path fills under its `fill-rule`, `nonzero` by default, with open subpaths closed. [Path interiors](graphics.md#path-data)
+- `fill`, `fill-rule` and `stroke` are read as attributes, on the path or inherited from its groups and the root. `fill="none"` gives a path no ink. Any other fill is ink.
+- Ink outside the box is not used.
+- `title`, `desc` and `metadata` elements are skipped with their contents.
+
+Diagnose artwork outside the profile at the brush. Each of these would make a viewer show something other than the plain filled paths.
+
+- A document that is not well-formed XML, or that carries a DTD or a processing instruction
+- A missing `width` or `height`, a value with a unit, or a `viewBox` that scales or moves the box
+- Any other element, including `defs`, `rect`, `circle`, `use`, `text`, `image`, `style`, a nested `svg` and elements of other namespaces
+- `transform`, `style`, `clip-path`, `mask`, `filter`, `display` or `visibility` on any element
+- `opacity` or `fill-opacity` whose value is anything but a number of 1 or more
+- A `fill` that names a paint server with `url(…)`, or a `fill-rule` other than `nonzero` and `evenodd`
+- A path whose `stroke` is anything but `none`, whether or not the path is filled
+- A filled path with no `d`, or with path data that does not parse
+
+Artwork that fills nothing inside its box is valid and marks nothing. Also diagnose a file that is missing or cannot be read.
+
+The brush never reads a color. A fill that names a fully transparent color still inks, though a viewer shows nothing there. [Artwork case](../conformance/brush-strokes/07-artwork.nothing)
+
+## Paint, caps and alignment
+
+- The brush supplies coverage and the stroke's paint stack colors it. Lay the stack once through the whole mark in the shape's coordinates, as for a plain stroke. A gradient or an image paint keeps its place on the shape and does not travel along the brush. A translucent paint has one alpha throughout the mark, including where artwork folds over itself, where pieces cross and where scattered copies overlap. [Paint stacks](graphics.md#paint)
+- `stroke-width` is the reach of the artwork box across the contour. It samples like any stroke width. Zero gives no coverage.
+- `stroke-linecap`, `stroke-linejoin` and `stroke-miterlimit` have no effect on a brushed stroke. The ends of the mark are the ends of the artwork, and its corners follow the rule above. The attributes stay valid, so removing the brush restores the plain stroke they describe.
+- A brushed stroke is centered on its contour. Diagnose a sampled `stroke-align` of `inside` or `outside` on a brushed stroke. This includes an open contour, where a plain stroke would use center.
+- Diagnose a brush on a stroke of `text` or `boolean` geometry. Their generated contours have no authored direction, which is also why they take no [trim](contour-trim.md#paths-with-several-subpaths).
+- A brush changes one stroke. The shape's fill, its other strokes, its mask, boolean operands and attached drawables use the geometry as before.
+
+## Scattered copies
+
+**Brush trial.** `type="scatter"`, `spacing` and `orient` run in both readers under the rules below, and the cases cover them. They are not ratified. Where copies are anchored while a trim's start moves, how translucent tips build up and how placement varies remain [open](#outside-this-chapter).
+
+```xml
+<stroke stroke-width="20">
+  <brush type="scatter" href="./assets/tip.svg" spacing="50"/>
+  <paint><solid color="#14120FFF"/></paint>
+</stroke>
+```
+
+On a line from (20, 40) to (220, 40) this places five copies, centered at x = 20, 70, 120, 170 and 220. A trim from 0.1 to 0.6 keeps x 40 to 140 and places three, at x = 40, 90 and 140. [Scatter case](../conformance/brush-strokes/08-scatter.nothing)
+
+- Place a copy at the start of each piece and at each further multiple of `spacing` along it, up to its end. A copy whose distance passes the end by no more than `L × 10⁻⁵` sits on the end.
+- Scale each copy uniformly by `W/h`, so the artwork's height equals the stroke width. Put the center of the artwork box on the contour.
+- With `orient="none"`, the default, each copy keeps the artwork's axes. With `orient="auto"`, turn the artwork's +x to the direction of travel at the copy. At a corner that is the direction the contour leaves by. On the end of an open piece it is the direction the contour arrived by. [Facing case](../conformance/brush-strokes/09-facing.nothing)
+- A lap ends where it began. Place no copy within `spacing × 10⁻⁵` of its end, so its start carries one copy. [Lap case](../conformance/brush-strokes/10-scatter-lap.nothing)
+- Copies are anchored to the piece. When a trim moves the start of a piece, every copy on it moves along.
+- `spacing` is a positive distance in the shape's local units. Author it on the brush wherever the type samples to `scatter`. It is unused while the type is `stretch`, and `orient` has no effect then.
+- Coverage is the union of the copies. The paint rules above apply unchanged.
+- A piece of zero length places no copy. A reader may limit the copies on one piece and reports a stroke beyond its limit. The current readers allow 65,536.
+
+Curves are measured numerically. A copy meant for the exact end of a curved piece can fall a rounding step to either side of it, so choose a spacing that does not depend on that.
+
+## Animation
+
+| Value | Keys |
+| --- | --- |
+| `type` | Held keys |
+| `href` | None. A resource reference is static. |
+| `spacing` | Scalar keys with hold, linear and spline segments |
+| `orient` | Held keys |
+
+A mark has no state. Each sample fits the artwork to the pieces sampled at that instant, so seeking to a frame gives the same picture as playing to it. Three controls stay independent.
+
+| The artist keys | What changes | What stays |
+| --- | --- | --- |
+| The stroke's `trim` | Which pieces exist. The artwork is refitted to them. | The geometry, the width and every sibling stroke |
+| The stroke's `stroke-width` | How far the artwork reaches across the contour | Its extent along the contour |
+| The geometry | The route of every stroke on the shape | Each stroke's trim values and its brush |
+
+A held `type` key can switch a stroke between stretch and scatter. [Held type case](../conformance/brush-strokes/11-held-type.nothing)
+
+## What is reported
+
+Report each condition at its source. A strict reader refuses the affected sample. A best-effort reader gives the affected stroke no coverage and draws the rest of the shape. Test the sampled conditions at each instant, since a held key can change a type or an alignment.
+
+| Condition | Reported at |
+| --- | --- |
+| A `brush` under any owner but a `stroke`, or a second `brush` in one stroke | The brush, or the stroke |
+| A missing `type` or `href`, or a `type` or `orient` that is not one of its values | The brush |
+| An animation that targets `href`, or a `type` or `orient` segment that is not held | The track |
+| A sampled type of `scatter` with no authored `spacing`, or with a sampled `spacing` that is not a positive finite number | The brush |
+| A sampled `stroke-align` other than `center` on a brushed stroke | The stroke |
+| A brush on a stroke of `text` or `boolean` geometry | The brush |
+| Artwork that is missing, unreadable or outside the profile | The brush |
+
+These are all the conditions this chapter adds. [Diagnostics case](../conformance/brush-strokes/12-diagnostics.nothing)
+
+## Evaluating
+
+1. Sample the geometry, the stroke's width and alignment, its trim, and the brush's `type`, `spacing` and `orient` at the owner's time.
+2. Find the pieces: the contours of the sampled geometry, cut by the sampled trim interval.
+3. For each piece, fit the artwork or place the copies in the shape's local coordinates. The union over all pieces is the stroke's coverage.
+4. Lay the stroke's paint stack through that coverage, in the stroke's place in the shape's paint order.
+5. Continue with the shape's filter, mask, opacity and transform as for any stroke. [Evaluating a shape](graphics.md#evaluating-a-shape)
+
+No step reads another stroke, an earlier sample or anything outside the shape.
+
+## Editing
+
+| Gesture | Source patch |
+| --- | --- |
+| Draw the mark on, or wipe it off | Keys on the stroke's `trim` |
+| Make the mark wider | `stroke-width` on the stroke, or its keys |
+| Send the mark along another route | The geometry's own values. The stroke is not rewritten. |
+| Swap the artwork | The `href` value on the brush |
+| Change the ink | The stroke's paint |
+| Take the brush off | Remove the `brush` element. The stroke's caps and joins take effect again. |
+| Add a plain line on the same route | A sibling `stroke` in the same shape |
+
+## Vocabulary
+
+| Kind | Owner | Name | Values | Meaning |
+| --- | --- | --- | --- | --- |
+| element | `stroke` | `brush` | | Draw this stroke with artwork laid along each piece of contour it keeps. At most one. |
+| attribute | `brush` | `type` | `stretch`, `scatter` | Fit one copy of the artwork to each piece, or place copies along it. Required. Scatter is a brush trial. |
+| attribute | `brush` | `href` | | The artwork file, relative to the declaring document. Required. |
+| attribute | `brush` | `spacing` | | Brush trial. Distance between scattered copies in local units. |
+| attribute | `brush` | `orient` | `none`, `auto` | Brush trial. Whether scattered copies turn to face along the contour. |
+
+`spacing` joins the core attribute names, and `type`, `href` and `orient` gain `brush` as an owner. A host that used an unqualified `spacing` attribute for its own metadata can move it into its own XML namespace. [Host attributes](README.md#source-and-names)
+
+## SVG interchange
+
+SVG has no brushed stroke. An exporter writes the mark at each sample as a filled path under the stroke's paint and reports that the contour, the artwork reference and the trim are lost.
+
+An importer has no SVG construct to read as a brush. A converter from a tool with art or scatter brushes can write the route as the shape's geometry and the brush artwork as a file in the [profile](#the-artwork). It reports each brush option it cannot carry.
+
+## Outside this chapter
+
+These were considered and left out. Each is a real need and none is blocked by the rules above.
+
+1. **Protected ends.** Artwork whose two ends keep their proportions while its middle stretches.
+2. **Tiled and patterned artwork.** A tile repeated along the piece, with separate corner and end tiles.
+3. **Width that varies along the piece.** A pressure or taper profile on the stroke. Today the artwork carries its own taper.
+4. **Artwork with its own color and alpha.** Full-color strips, soft-edged tips and how overlapping translucent copies build up.
+5. **Scatter anchored to the contour.** Copies that stay in place while a trim uncovers them, and variation in their spacing, size and turn.
+6. **Other artwork sources.** Raster artwork, a wider SVG profile and artwork authored inside the scene.
+7. **Aligned brushes.** A brushed stroke inside or outside a closed contour.
+8. **Contours without an authored direction.** Text outlines and boolean results.
+9. **Artwork that changes over time.** A keyed or animated artwork reference.
+
+## Design evidence
+
+**Precedents.** Drawing tools separate the route of a stroke from the artwork drawn along it. Illustrator's art brush stretches one piece of artwork along a path, and its scatter brush places copies along one. Figma's file schema carries a brush reference on the stroke with `STRETCH` and `SCATTER` types, and Figma Draw offers both. Inkscape's Pattern Along Path bends a pattern along a skeleton path. After Effects uncovers a finished title through a trimmed matte and keeps a Paint stroke as editable brush marks. NCF takes the two kinds, keeps the stroke as their owner and uses the stroke's trim to draw the mark on. Uncovering stays a matte. [Precedent notes](../rfcs/artistic-strokes/precedents.md)
+
+**Decisions.** Each was a choice between written alternatives.
+
+| Decision | Alternative | Why this one |
+| --- | --- | --- |
+| The brush is a child of the stroke. | A separate stroke element for each kind. Flat `brush-` attributes on the stroke. | Eleven scenes drew identically under all three spellings, and ten edits cost 49, 51 and 49 source tokens, so neither settled it. A stroke that gains or loses a brush keeps its identity, its trim, its paints and its keys. `trim` is already a child for the same reason: a group of coupled values with its own tracks. Separate elements made every rule about strokes name three elements. Attributes outside the vocabulary are host metadata, so a reader without brushes draws the flat spelling as a plain band and reports nothing. It reports an unknown `brush` element. |
+| The trim selects pieces and the artwork is refitted to each. | Fit the artwork to the whole contour and reveal an interval of it. | A brush draws the stroke that is there. A growing trim then grows a mark with its own two ends. A reveal is a matte, and a mask already expresses it. |
+| The artwork supplies coverage and the stroke's paint colors it. | Artwork that brings its own color and alpha. | One paint model. Gradients, images, blend modes and stack order work unchanged, and changing the ink is one edit. |
+| Coverage is the image of the ink, as a set. | Clip folded artwork away. Fill the mapped outline under a winding rule. | A set does not depend on how a reader builds the mark, and a translucent paint lays once. Even-odd would cut holes where a mark crosses itself. |
+| A corner turns the artwork column about the vertex. | Miter or bevel the artwork. Follow `stroke-linejoin`. Cut the artwork at each corner. | It is the limit of rounding the corner, so the mark stays continuous as a radius reaches zero, and it needs no parameter. |
+| A piece is an open run, including a whole lap. | Join the two ends of a lap. | Artwork has two ends. Joining them needs artwork made to tile. |
+| A lap begins at the fractional part of `start`. | Always at the contour's own start. | The trim's unwrapped positions already say where a closed stripe begins. Adding the same amount to both values turns the mark round the loop. |
+| The artwork is a narrow SVG profile read as filled paths. | Render any SVG and trace it. A native artwork element in the scene. | Geometry in and geometry out: exact at any scale and the same in every reader. SVG tools can write and preview the file. |
+| Caps and joins are inert and stay valid. | Diagnose them on a brushed stroke. | Adding or removing a brush is one element, and the plain stroke returns as authored. |
+| A brushed stroke is centered, and other alignment is diagnosed. | Treat other alignment as center. | The spelling stays free for aligned brushes. Silent centering would change pictures when they arrive. |
+| Scattered copies are anchored to the piece. | Anchor them to the contour and reveal them by their centers. | It is the stretch rule again: the trim defines the stroke that is drawn. The alternative stays under review with the trial. |
+
+**Traps found in review.** The author trials and the review of the rules turned up these.
+
+- **A write-on starts as a sliver.** With `end` rising from 0, the first frames squeeze the whole artwork into a short piece at its full height. Artwork that tapers at its start softens it. Keying the width up from 0 hides it.
+- **Features move while the trim moves.** A knot halfway along the artwork is always halfway along the piece. Use the mask arrangement above to pin features to the contour.
+- **Stretching changes proportions.** A longer contour stretches the artwork along it and leaves its width alone.
+- **The box sets the scale.** Artwork that inks half of its box height draws a mark half the stroke width.
+- **Paint stays on the shape.** A linear gradient runs across the shape and does not follow the mark.
+- **Caps and joins go quiet.** A brushed stroke ignores them without a report.
+- **`spacing` is a distance.** It is not a share of the length, so a longer contour carries more copies.
+- **Fill color is not read.** Any fill other than `none` inks, whatever its color.
+
+**What ran.** The [cases](../conformance/brush-strokes/) carry 15 scenes and 178 expectations, each derived by hand from the rules above. Each holds over a disc of radius 1.5, so a reader that samples pixels can check it. The standalone preview and N4 pass them, N4 on both its GPU and its CPU painter. Both readers also compare a full box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. A public-domain ensō was mirrored three ways. As a brushed stroke it is a 1,174-byte scene beside a 24,548-byte strip, and its last frame matches the same reader's drawing of the reference outline with an overlap over union of 0.99849. The same animation without the primitive takes 899,610 bytes of keyed path data. Six authors each read a one-page guide to one of the three spellings and nothing else. Their twelve scenes ran at the first attempt, and all 24 of their answers to reading questions were correct. The [decision record](../rfcs/artistic-strokes/README.md) gives each result and the commands.
+
+## Checks for implementation and review
+
+| Change or sample | Expected result |
+| --- | --- |
+| Sample (110, 34) of the taper scene at frames 0, 5 and 10. | Clear at frame 0, where the mark is 2 to a side. Covered at frames 5 and 10. |
+| Run a polyline from (40, 60) through (160, 60) to (160, 180) under a stroke 40 wide with full-box artwork, square caps and a miter join. | The ends are cut square at x = 40 and y = 180. The outside of the corner is a disc of radius 20 about the vertex: (172, 48) is covered and (176, 44) is clear. |
+| On that polyline, use a rail along the artwork's lower quarter. | It lies 10 to 20 to the right of travel: y 70 to 80, then x 140 to 150. At the corner it covers (151.5, 68.5), which lies outside both straight rails, and leaves (156, 64) clear. |
+| Stroke a circle of radius 20 at (100, 100) 100 wide with full-box artwork and the paint `#14120F80`. | The disc of radius 70 is covered. The center and (130, 130) both carry alpha `80`, laid once. |
+| Run `M40 100H160H80` under a stroke 40 wide with the same rail. | The rail is below the line on the way out and above it on the way back. (145, 100) is covered and (175, 100) is clear. |
+| Stroke a 200 × 100 rectangle with its corner at (50, 50) 20 wide, trimmed from 0 to 1, with the taper. | One taper spans the lap from (50, 50). It is 9.5 to a side 30 along the top edge and 0.5 to a side 30 short of the start. (43, 43) is clear: the lap's ends are not joined. |
+| Change that trim to `start="0.25" end="1.25"`. | The lap begins at (200, 50). (210, 44) is covered and (80, 44) is clear. |
+| Replace the rectangle with a circle of radius 30 about (50, 50), trimmed from 0 to 1. | The lap begins at (80, 50) and runs downward first. The mark is 7.5 to a side at the bottom and 2.5 at the top: (50, 85) is covered and (50, 15) is clear. |
+| On the rectangle, use `start="0.875" end="1.125"`, a width of 40 and full-box artwork. | One piece runs 75 up the left edge and 75 along the top. The outside of the seam is a disc of radius 20: (38, 38) is covered and (33, 33) is clear. |
+| Trim `M20 20H80V60H20ZM120 20H180V60H120Z` from 0 to 1, then remove the trim. | Both samples give each closed contour its own lap from its own start. |
+| Give a stroke two paints and stretch the taper along it. | The top paint covers the lower one over the whole mark. Removing the lower paint changes nothing visible. |
+| Use artwork with `transform`, a stroked path, `opacity="0.5"`, a `rect`, a `style` attribute, a scaling `viewBox`, no `width`, or `width="100mm"`. | Each is diagnosed at the brush. |
+| Set `stroke-align="inside"` on a brushed line, or put a brush on a stroke of text or of a boolean. | Each is diagnosed. |
+| Scatter a tip every 120 units round a 120 × 120 square with `orient="auto"`. | Four copies sit on the corners, each facing the way the contour leaves. No second copy lands on the start. |

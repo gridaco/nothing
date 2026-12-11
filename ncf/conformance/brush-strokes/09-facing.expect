@@ -1,0 +1,19 @@
+# Copies sit at (40, 40), on the corner at (160, 40) and on the end at
+# (160, 160). Each inks 20 ahead of its center and 10 to either side.
+frame 0: ink 50 40
+
+# On the corner a copy faces the way the contour leaves: down.
+frame 0: ink 154 52
+frame 0: clear 172 36
+
+# On the end a copy faces the way the contour arrived: down.
+frame 0: ink 156 172
+frame 0: clear 172 156
+
+# Without facing every copy keeps the artwork's own direction.
+edit: orient="auto" -> orient="none"
+frame 0: ink 50 40
+frame 0: ink 172 36
+frame 0: clear 154 52
+frame 0: ink 172 156
+frame 0: clear 156 172

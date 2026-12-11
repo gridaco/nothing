@@ -4,6 +4,8 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 
 Spatial trial rows list candidate spellings accepted by the runnable perspective subset. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Focus trial](../conformance/README.md#perspective-focus-pull)
 
+Brush trial rows list the scatter spellings that both readers run while their placement rules stay under review. [Scattered copies](../spec/brush-strokes.md#scattered-copies)
+
 ## Elements
 
 | Owner | Spelling | Named values | Meaning |
@@ -26,6 +28,7 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `shape`, `span` | `fill` |  | Paint the interior. |
 | `shape` | `stroke` |  | Paint a band along the contour. Repeat for independent widths. |
 | `stroke` | `trim` |  | Select a distance interval on the contour for this stroke. |
+| `stroke` | `brush` |  | Draw this stroke with artwork laid along each piece of contour it keeps. |
 | `fill`, `stroke` | `paint` |  | One layer in the owner's bottom-to-top paint stack. |
 | `paint` | `solid` |  | Solid color paint. |
 | `paint` | `image` |  | Image paint from a referenced asset, including still SVG artwork. |
@@ -101,6 +104,9 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `stroke` | `stroke-linecap` | `butt`, `round`, `square` | Shape of the stroke at an open endpoint. |
 | `stroke` | `stroke-linejoin` | `miter`, `round`, `bevel` | Shape of a join between segments. |
 | `stroke` | `stroke-miterlimit` |  | Miter limit, default 4. |
+| `brush` | `type` | `stretch`, `scatter` | Fit one copy of the artwork to each piece, or place copies along it. Scatter is a brush trial. Held keys. |
+| `brush` | `spacing` |  | Brush trial. Positive distance between scattered copies in local units. Required when the type is scatter. |
+| `brush` | `orient` | `none`, `auto` | Brush trial. Whether scattered copies turn to face along the contour. Defaults to none. Changes with held keys. |
 | `shape`, `group` | `blend-mode` | `normal`, `multiply`, `screen`, `pass-through` | Blend the assembled image or paint into the enclosing scope. Defaults to normal on shape and pass-through on group. Held keys. |
 | `sequence` | `blend-mode` | `normal`, `multiply`, `screen` | Blend the sampled picture into the enclosing scope. Defaults to normal. Held keys. |
 | `paint` | `blend-mode` | `normal`, `multiply`, `screen` | How the paint blends with its destination. |
@@ -109,7 +115,7 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `box-shadow` | `inset` | `false`, `true` | Paint inside the rectangle above its fill and below its strokes. Default false. |
 | `box-shadow` | `spread` |  | Signed local spread, default zero. Positive grows an outer caster or shrinks an inset opening. |
 | `solid`, `drop-shadow`, `inner-shadow`, `box-shadow` | `color` |  | Eight-digit hexadecimal RGBA. |
-| `image`, `sequence` | `href` |  | Source reference relative to the declaring file. |
+| `image`, `sequence`, `brush` | `href` |  | Source reference relative to the declaring file. |
 | `image` | `preserveAspectRatio` |  | The specimen uses xMidYMid slice to center and cover. |
 | `gradient` | `type` | `linear`, `radial`, `sweep`, `diamond` | How the ramp maps onto the shape. |
 | `gradient` | `gradientUnits` | `userSpaceOnUse` | Local coordinates for linear and radial gradients in the draft. |

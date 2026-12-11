@@ -5,7 +5,9 @@ Both are independently animatable, finite positions measured in lengths
 of the shape's sampled path in local coordinates. The stroke paints
 the selected part using its own width, caps,
 joins, alignment, and paint stack. A stroke with no trim follows the whole
-contour. All paints in the stroke share the trim.
+contour. All paints in the stroke share the trim. A stroke that also owns a
+`brush` uses the trim to select pieces of contour and fits its artwork to
+each piece. [Brush strokes](brush-strokes.md#pieces)
 
 ## Full casing, growing stripe
 

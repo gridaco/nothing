@@ -1,0 +1,31 @@
+# Artwork that inks its whole box paints the open stroke with butt ends and
+# a round join. The stroke's own square caps and miter join have no effect.
+frame 0: ink 100 60
+frame 0: ink 100 76
+frame 0: clear 100 84
+frame 0: ink 160 120
+frame 0: ink 150 70
+
+# The outside of the turn is a disc of radius 20 about (160, 60).
+# (172, 48) is 16.97 from the vertex and (176, 44) is 22.63.
+frame 0: ink 172 48
+frame 0: clear 176 44
+
+# Butt ends at x = 40 and y = 180.
+frame 0: clear 36 60
+frame 0: clear 160 184
+
+# A rail along the artwork's lower quarter lies 10 to 20 to the right of
+# travel: y 70 to 80 on the first leg and x 140 to 150 on the second.
+edit: href="./assets/box.svg" -> href="./assets/rail.svg"
+frame 0: ink 100 75
+frame 0: clear 100 60
+frame 0: ink 145 120
+frame 0: clear 175 120
+
+# At the corner the rail turns about the vertex, 10 to 20 away from it.
+# (151.5, 68.5) is 12.02 from the vertex and outside both straight rails.
+# (156, 64) is 5.66 from it.
+frame 0: ink 151.5 68.5
+frame 0: clear 156 64
+frame 0: clear 172 48

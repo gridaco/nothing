@@ -393,7 +393,9 @@ pub(super) fn valid_scalar(owner: &str, name: &str, value: f64) -> bool {
     match name {
         "opacity" | "offset" => (0.0..=1.0).contains(&value),
         "font-size" | "line-height" | "inline-size" | "zoom" | "meters-per-unit" | "clip-near"
-        | "clip-far" | "focal-length-mm" | "sensor-width-mm" | "focus-distance" => value > 0.0,
+        | "clip-far" | "focal-length-mm" | "sensor-width-mm" | "focus-distance" | "spacing" => {
+            value > 0.0
+        }
         "skew-x" => value > -90.0 && value < 90.0,
         "stroke-miterlimit" => value >= 1.0,
         "r" | "rx" | "ry" if owner == "gradient" => value > 0.0,

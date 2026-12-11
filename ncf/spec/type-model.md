@@ -1,6 +1,6 @@
 # Scene format type model
 
-The [WebIDL model](scene.webidl) describes the structure of all 32 Level 1
+The [WebIDL model](scene.webidl) describes the structure of all 33 Level 1
 elements and the separate perspective trial. The generated [reference](../docs/reference/index.md)
 shows legal owners, child slots, exact spellings, defaults, and keyability.
 The specification chapters define evaluation, including timing and rendering.
@@ -13,6 +13,11 @@ camera's perspective fields and the scene's metric scale. The
 [perspective optics decision](perspective-camera-optics.md) defines ratified
 focus behavior. The [spatial camera proposal](../rfcs/spatial-cameras.md)
 describes source syntax under review and discusses further projections.
+
+A stroke's `brush` is part of Level 1 with its stretch type. Its scatter
+type runs as a brush trial under rules both readers implement. The `spacing`
+and `orient` fields that serve it say so in their descriptions.
+[Scattered copies](brush-strokes.md#scattered-copies)
 
 ## Find the governing rule
 
@@ -29,6 +34,7 @@ describes source syntax under review and discusses further projections.
 | Which fonts and resources do I bind to reproduce the layout? | [Text font fields](../docs/reference/text.md#font-family) | [Font matching and resources](fonts.md#reproducing-a-layout) | [Font resolution cases](../conformance/fonts/README.md) |
 | How do I replace a word and preserve its style through reflow? | [Text](../docs/reference/text.md), [Span](../docs/reference/span.md), [Text copy](../docs/reference/text-copy.md) | [Text content and ownership](text.md#content-and-ownership) | [Editable caption and moving card](../conformance/composition-card.md) |
 | How do I reveal just one stroke along its contour? | [Trim](../docs/reference/trim.md) | [Contour distance and coverage](contour-trim.md) | [Trim acceptance checks](contour-trim.md#checks-for-implementation-and-review) |
+| How do I draw a stroke with artwork that follows its contour? | [Brush](../docs/reference/brush.md) | [Pieces and fitting](brush-strokes.md#pieces), [the artwork file](brush-strokes.md#the-artwork) | [Brushed stroke cases](../conformance/README.md#brushed-strokes) |
 | Which perspective rules are ratified and which authoring fields are in trial? | [Camera](../docs/reference/camera.md), [Plane](../docs/reference/plane.md) | [Perspective optics](perspective-camera-optics.md), [spatial camera proposal](../rfcs/spatial-cameras.md) | [Perspective focus pull](../conformance/README.md#perspective-focus-pull) |
 
 Use the [standalone preview coverage](../tools/ncf-preview/README.md#preview-coverage)

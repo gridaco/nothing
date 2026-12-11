@@ -69,8 +69,9 @@ fn check_node(n: Node) -> Result<(), String> {
             }
             continue;
         };
-        // Orientation has a specified, sample-local fallback and diagnostic.
-        if name != "orient"
+        // A locator's facing has a specified, sample-local fallback and
+        // diagnostic. A brush's facing is checked like any other choice.
+        if !(name == "orient" && kind != "brush")
             && !choices.is_empty()
             && !choices.split_whitespace().any(|v| v == a.value())
         {
@@ -122,7 +123,13 @@ fn check_node(n: Node) -> Result<(), String> {
         "stroke" | "fill" => {
             check_count(count("paint") >= 1, "expected at least one paint")?;
             check_count(count("trim") <= 1, "expected at most one trim")?;
+            check_count(count("brush") <= 1, "expected at most one brush")?;
         }
+        // A held type key can also select scatter, which sampling checks.
+        "brush" => check_count(
+            n.attribute("type") != Some("scatter") || n.has_attribute("spacing"),
+            "a scatter brush needs spacing",
+        )?,
         "sequence" => {
             let has_content = count("shape") + count("group") + count("sequence") > 0;
             check_count(
@@ -158,7 +165,7 @@ fn check_node(n: Node) -> Result<(), String> {
             let target = track.attribute("attributeName").unwrap_or("");
             let owner = track.parent_element().map(tag).unwrap_or("");
             if let Some(choices) = VOCAB.attributes.get(&(owner, target))
-                && target != "orient"
+                && !(target == "orient" && owner != "brush")
                 && !choices.is_empty()
                 && !choices
                     .split_whitespace()
@@ -194,6 +201,7 @@ fn check_node(n: Node) -> Result<(), String> {
         "text" => &["font-family", "font-size"],
         "boolean" | "mask" | "gradient" => &["type"],
         "trim" => &["start", "end"],
+        "brush" => &["type", "href"],
         "stroke" => &["stroke-width"],
         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],

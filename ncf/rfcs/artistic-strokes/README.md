@@ -1,0 +1,223 @@
+# Brushed strokes
+
+**Ratified for Level 1 on 2026-12-06.** This directory preserves the references, experiments and comparisons behind the [normative chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. Stretched artwork is ratified. Scattered copies run in both readers as a trial.
+
+The work followed the order the format owner set. Mirror a real reference. Write it in the format as it stood, with tricks or an outside script. Implement the primitive in the readers. Write the reference again the natural way. Compare candidate spellings by rendering them. Then ratify. The owner reviewed the first renders as the work went and corrected one rule: a trim must not clip a brushed mark. That review was held outside the issue, so [How the draft changed](#how-the-draft-changed) states the correction and its reason in full.
+
+| Read | For |
+| --- | --- |
+| [Level 1 chapter](../../spec/brush-strokes.md) | The rules: pieces, fitting, artwork, paint, the scatter trial, animation, reports, vocabulary and interchange |
+| [candidates.md](candidates.md) | Three spellings rendered through adapters, two other models, and why the `brush` child was taken |
+| [precedents.md](precedents.md) | Illustrator, Figma, Inkscape, After Effects and stamp renderers, then the published standards the rules were checked against |
+| [cases/](../../conformance/brush-strokes/) | 15 scenes with 178 expectations that a second reader can run, and one masked case |
+| [authors/](authors/brief.md) | The page six authors read, and their [answer sheets](authors/sheets.md) |
+| [tools/](tools/) | `strip.py` makes and measures strips. `respell.py` writes a scene in each spelling. The patch restores the trial adapters. |
+| [The guide entry](../../llms.txt) | The rules as they are taught to an author |
+
+## The rules
+
+1. **A brush belongs to one stroke.** The shape's geometry is the route. Sibling strokes, the fill, masks and attachments read the same route and ignore the brush.
+2. **The trim selects pieces and the brush works on each piece.** A piece is an open run of contour with a start and an end. Artwork is fitted to the piece that exists at each sample.
+3. **Stretch maps the artwork box onto the piece.** Its length runs from the start of the piece to its end. Its height spans the stroke width, centered on the contour.
+4. **Coverage is the image of the ink, as a set.** Folded artwork counts, a crossing is covered once, and at a corner the artwork column turns about the vertex.
+5. **The artwork is geometry.** It is an SVG file of filled paths in a narrow profile. Its colors are not read.
+6. **The stroke's paint stack colors the mark once.**
+7. **Caps and joins have no effect and stay valid.** A brushed stroke is centered. Text and boolean geometry take no brush.
+8. **A mark has no state.** Seeking to a frame and playing to it give the same picture.
+
+## One reference, written three ways
+
+The public reference is an ensō from Wikimedia Commons, dedicated to the public domain under CC0 1.0 by Kendrick Shaw. [reference/enso-commons.svg](reference/enso-commons.svg) is the file as downloaded on 2026-12-06, with SHA-256 `b45eae2b08517b9c9d66279bdfea566850d3e3ad72bc3a4e768f15c6471c1b7f`. It is a vector sketch made on a computer and has no ink original behind it. Mirrors of a real ink painting and of passages of the reference film were also made and [stayed private](#what-stayed-private). [Source file page](https://commons.wikimedia.org/wiki/File:Enso.svg)
+
+| Scene | How it is written | Size |
+| --- | --- | --- |
+| [enso-keyed.nothing](enso-keyed.nothing) | The format before the brush, with an outside script. A filled path whose data has one held key for each of 41 frames. `strip.py bake` bends the strip for every frame. | 899,610 bytes |
+| [enso-matte.nothing](enso-matte.nothing) | The format before the brush, with a trick. The finished outline is drawn once and uncovered by a trimmed stroke inside an alpha mask. | 23,371 bytes |
+| [enso-brush.nothing](enso-brush.nothing) | The natural way. One path, one stroke 120 wide, one pair of trim keys and a `brush` that links [the strip](assets/enso-strip.svg). | 1,174 bytes and a 24,548-byte strip |
+
+![The brushed ensō at frames 8, 16, 24, 32 and 40](pictures/enso-write-on.webp)
+
+The brushed scene at frames 8, 16, 24, 32 and 40. The mark carries its own head and tail at every frame. Frame 8 also shows the [sliver trap](../../spec/brush-strokes.md#design-evidence): early in a write-on the whole strip is squeezed into a short piece.
+
+![Frame 16 as a brushed stroke, as keyed path data and as a matte](pictures/enso-three-ways.webp)
+
+Frame 16 written the three ways, in that order. The keyed twin reproduces the brush. The matte cuts the finished mark flat across its width, which is the difference the format owner pointed at.
+
+![The reference outline and the brushed scene's last frame](pictures/enso-reference.webp)
+
+The reference outline on the left and the last frame of the brushed scene on the right, both drawn by N4.
+
+What each version costs to change:
+
+| Edit | Keyed path data | Matte | Brushed stroke |
+| --- | --- | --- | --- |
+| Retime the write-on | Run the script again | One key | One key |
+| Move the route | Run the script again | Redraw the finished outline and edit the mask's path | Edit the path |
+| Widen the mark | Run the script again | Redraw the finished outline and widen the mask | One value |
+| Change the artwork | Run the script again | Redraw the finished outline | One `href`, or edit the strip |
+| Keep a growing mark's own tail | Yes | No. The edge is a flat cut. | Yes |
+
+## What ran
+
+Run these from the repository root. They need Python 3.9 or later, ffmpeg for `compare`, and the two readers built. The N4 tests need SDL2.
+
+```sh
+(cd ncf && cargo build --locked -p ncf-preview)
+python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview        # 15 scenes, 178 expectations
+(cd ncf && cargo test --locked -p ncf-preview brush)
+(cd n4 && LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p n4-engine --features host-audio,native-decode --lib brush)
+(cd n4 && just host-native)
+n4/target/debug/n4 render ncf/rfcs/artistic-strokes/enso-brush.nothing --frames 8,16,24,32,40 --out /tmp/enso
+n4/target/debug/n4 render ncf/rfcs/artistic-strokes/reference/enso-reference.nothing --frames 0 --out /tmp/enso-reference
+python3 -I ncf/rfcs/artistic-strokes/tools/strip.py compare /tmp/enso/004-f0040.png /tmp/enso-reference/000-f0000.png --paper '#F3EFE6' --ink '#14120F'
+python3 -I ncf/rfcs/artistic-strokes/tools/respell.py edits ncf/rfcs/artistic-strokes/enso-brush.nothing --out /tmp/spellings
+```
+
+The strip and both older versions come from the reference by these commands, run inside this directory. Each reproduces the committed file byte for byte.
+
+```sh
+G="$(python3 -I tools/strip.py ring --center 274.8 274.84 --radius 212.19 246.25 --from 107 --sweep 360.6)"
+python3 -I tools/strip.py unbend reference/enso-commons.svg --scale 4 --guide "$G" --width 120 --longest 24 \
+  --credit "Straightened from reference/enso-commons.svg (Wikimedia Commons, CC0) with tools/strip.py unbend." > assets/enso-strip.svg
+python3 -I tools/strip.py bake enso-brush.nothing --last 40 --longest 24 --digits 1 > enso-keyed.nothing
+python3 -I tools/strip.py bake enso-brush.nothing --last 40 --longest 24 --digits 1 --as matte > enso-matte.nothing
+```
+
+`ring` prints the guide, a spiral arc through the middle of the mark. It is the path in the brushed scene. `unbend` straightens the reference along that guide into a strip 100 high, the inverse of the map a brush applies.
+
+All figures below were measured on 2026-12-06 on an Apple M4 Pro under macOS 26.6. Overlap over union counts pixels at least half inked, on the 552 × 544 canvas.
+
+| Evidence | Result |
+| --- | --- |
+| Cases | 15 scenes and 178 expectations pass in the standalone preview and in N4. N4 passes on its GPU painter (Metal) and its CPU painter. Each expected value was derived by hand from the rules and holds over a disc of radius 1.5. |
+| Masked reveal | One more case, 10 expectations, puts the trim on a mask's stroke to uncover a finished mark. N4 runs it. The standalone preview does not draw a stroked mask source. |
+| A full box is a band | Both readers compare artwork that inks its whole box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. |
+| The mirror | The last frame of the brushed scene against N4's own drawing of the reference outline: overlap over union 0.99849, mean difference 0.00059 of full ink, 11 pixels differing by more than half. For scale, a second rasterizer drawing the same outline agrees with N4's drawing of it to 0.98806. |
+| The keyed twin | Against the brushed scene on all 41 frames: 0.99736 at the last frame and at least 0.99518 from frame 4 on. Frames 1 to 3 hold under 900 pixels of ink and score 0.95238, 0.99045 and 0.98803. At most 27 pixels in a frame differ by more than half. |
+| The matte | Against the brushed scene: 0.52175 at frame 8, 0.70820 at 16, 0.84388 at 24, 0.95588 at 32 and 0.99736 at 40. The two agree only once the mark is complete. |
+| Spellings | 33 scene files, 11 in each of three spellings, give 64 pairs of frames that are identical byte for byte. Ten edits touch 49, 51 and 49 source tokens. [Candidates](candidates.md) |
+| Authors | Six authors, twelve scenes, all accepted by N4 at the first attempt and all drawn as briefed. All 24 reading answers are right. [The trial](#the-author-trial) |
+| Private mirrors | A photographed ink ensō reaches 0.9858 inside the band of the mark. One frame of the reference film reaches 0.9808. Four passages of the film, 133 of its 2,935 frames, were then rebuilt in motion and judged by eye beside it. [What stayed private](#what-stayed-private) |
+
+No real reference was mirrored for scatter. The three references are continuous marks. The scatter rules are checked against hand-derived cases only, which is one reason they remain a trial.
+
+## The author trial
+
+Six authors each read [one page](authors/brief.md) and nothing else. The page taught the base format, then brushes in one of the three spellings. For each spelling one author ran on a small language model and one on a mid-size one. Each wrote a stretched write-on over a plain line, rewrote it as a scatter, and answered four reading questions.
+
+| Measure | Result |
+| --- | --- |
+| Scenes accepted by the reader as written | 12 of 12 |
+| Scenes that draw what the brief asked | 12 of 12 |
+| Q1, where a notch lands under a trim | 6 of 6 answered 40. The refitting rule was read correctly in every spelling. |
+| Q2, where scattered copies sit under a trim | 6 of 6 answered 50, 80 and 110 |
+| Q3, which value spreads the copies | 6 of 6 named the spacing value on its owner |
+| Q4, what ends a brushed mark has under a round cap | 6 of 6 answered the artwork's own ends |
+
+The spelling made no difference to correctness, which matches the token count. The authors said what they had to guess:
+
+- Whether `spacing` can be keyed. Four of the six raised it.
+- Whether the order of `trim`, `brush` and `paint` matters.
+- Whether a `stroke` can carry an `animate` child. This came from spelling C, where tracks for brush values sit on the stroke.
+- Whether the write-on stays when the brush changes kind, and what control points make a path smooth. Both are gaps in the brief.
+
+The guide entry then gained a sentence for each format question: the order has no meaning, `spacing` takes keys like any scalar, `type` and `orient` change with held keys, and `href` is static.
+
+## How the draft changed
+
+The issue's draft sketched one candidate and asked five questions. This is where the ratified chapter landed on each point.
+
+| The draft | The chapter | Why |
+| --- | --- | --- |
+| Fit the strip to the whole guide and reveal an interval of it without refitting. At a 50% reveal the artist sees the first half of the strip. | The trim selects the piece and the whole strip is fitted to it. At a 50% reveal the artist sees the whole strip on the first half of the guide. | The format owner's correction in review: clipping the strip is not how a brush works. A reveal of finished artwork is a matte, and a mask already says it. |
+| The artwork supplies color and alpha. | The artwork supplies coverage. The stroke's paint stack colors it. | One paint model. Gradients, images, blend modes and stack order work unchanged. Colored artwork is an open item. |
+| `art-stroke` and `stamp-stroke` elements beside `stroke`. | A `brush` child of `stroke`. | [Candidates](candidates.md) |
+| Scatter admits impressions whose centers are inside the trim interval. On a 100-unit line with spacing 10 and a trim from 0.25 to 0.65 the centers are 30, 40, 50 and 60. | In the trial, copies are placed from the start of each piece: 25, 35, 45, 55 and 65. | It is the stretch rule again: the trim defines the stroke that is drawn. The draft's rule stays under review with the trial. |
+| Two overlapping translucent impressions under a translucent paint give 37.5% or 43.75%. | Neither arises. Artwork has no alpha of its own, coverage is a union and the paint is laid once, so a 50% paint gives 50% throughout. | Soft tips and their build-up are an open item. |
+| Should a strip fold, clip or need an authored join at a tight bend or a crossing? Which pass covers the other? | It folds and the folded part counts. A corner turns the artwork column about the vertex. Coverage is a set, so no pass covers another. | A set does not depend on how a reader builds the mark. |
+| Where does a width handle attach? | Not in the chapter. The artwork carries its own taper. | A width profile is an open item for plain strokes too. |
+| What should survive SVG export? | A sampled mark exports as a filled path. The route, the artwork reference and the trim are reported as lost. | SVG has no brushed stroke. |
+| Compare a frame reached directly, from frame 0 and by scrubbing back. | The three agree. A mark has no state. | Each sample reads only the values sampled at that instant. |
+
+The draft's notes on paper grain, noise and displacement concern image operations on any drawable. They are not part of a brush and were not taken up here.
+
+## Accepted decisions
+
+Each is in the chapter's [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative.
+
+1. **The trim selects pieces and the artwork is refitted to each.**
+2. **The brush is a child of the stroke.**
+3. **The artwork supplies coverage and the stroke's paint colors it.**
+4. **Coverage is the image of the ink, as a set.** A tight bend folds the artwork and the fold counts.
+5. **A corner turns the artwork column about the vertex**, through the smaller turn. An exact reversal is a clockwise half turn.
+6. **A piece is an open run, including a whole lap.** A lap's two ends are not joined.
+7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans one lap or more.
+8. **The artwork is a narrow SVG profile read as filled paths.** Anything a viewer would show differently is diagnosed.
+9. **Caps and joins are inert and stay valid.**
+10. **A brushed stroke is centered.** Other alignment is diagnosed, on open contours as well, which keeps the spelling free for aligned brushes.
+11. **Text and boolean geometry take no brush**, for the reason they take no trim.
+12. **`href` is static, `type` and `orient` take held keys, and `spacing` takes scalar keys.**
+13. **Scattered copies are anchored to the piece**, in the trial.
+14. **`spacing` joins the core attribute names.** A host that used the unqualified name for its own metadata moves it into its own namespace.
+
+## What building it changed
+
+| Finding | Change |
+| --- | --- |
+| The first reader fitted the strip to the whole contour and clipped it to the trim. The owner rejected that picture. | Pieces come first. The artwork is fitted to each piece. |
+| A stroker leaves the inside of a tight bend open, where the swept segment covers it. | A full box is defined by the sweep. Both readers test against a brute-force sweep. |
+| A contour that doubles straight back has no smaller turn. | A reversal is a clockwise half turn. Case 14 holds it. |
+| A whole lap had no stated start once a trim wraps. | It begins at the fractional part of `start`. Cases 04 and 15 hold it. |
+| A scattered copy meant for the exact end of a piece fell either side of it by rounding. | A copy within a 10⁻⁵ share of the length sits on the end, and a lap drops the copy that would land on its start again. |
+| Artwork with `opacity`, `defs`, a stroked path or a scaling `viewBox` drew differently in a viewer than in a reader. | Each is diagnosed at the brush. The profile lists what is read. |
+| Fills built from parts that only share an edge showed seams in Skia, and many parts meeting at one point lost coverage. | Both readers build a mark from parts that overlap. The N4 notes record it. |
+| The standalone preview turned an `orient="auto"` drawable to 0° when it sat a rounding step before the end of a curve. | Fixed in the preview. It affected attached drawables as well as scattered copies. |
+| N4 started the contour of a `circle` and an `ellipse` at the top. The format starts it at the rightmost point. | Fixed in N4. A trim on a circle now measures from the same point in both readers. Case 04 holds it, and fails with the old start. |
+| N4 could not read some traced artwork. Skia returned no union for an outline that met the artwork box, or lay inside another, and ran for more than a thousand segments without a crossing. The [film passages](#the-film-in-motion) found it. | N4 resolves the artwork's outlines itself when Skia returns none. Its tests hold the resolver to the fill rules and to Skia's answer where Skia gives one. The standalone preview resolves artwork another way and read every strip of the film study. |
+
+## What stayed private
+
+Two more mirrors were made from real artwork and are not in the repository. Their licenses do not allow it.
+
+- **An ink ensō on paper**, from a photograph published under CC BY-SA 3.0. The strip was traced from the photograph along a ring guide with `strip.py trace`. The brushed scene's last frame against the photograph, inside the band the mark occupies, has an overlap over union of 0.9858, with 0.68% of the band's pixels disagreeing.
+- **The reference film** named in the issue. The film is its studio's work, and the materials the studio shares are for educational and personal use only. First a swept ribbon was traced from one frame into a strip, along a guide through eight points. That strip stretched along the guide has an overlap over union of 0.9808 against the frame. A second scene rebuilt the look of the shot from three stretched strokes on the one path: a blurred glow, the body and a bright core. Then four passages were [rebuilt in motion](#the-film-in-motion).
+
+Both figures were re-measured with the ratified reader. The studies, their sources and their scripts are kept outside version control under N4's private study folder. So is a still that draws five published placement rules on one frame of the film. [Standards read against the rules](precedents.md#published-standards-and-specifications)
+
+### The film in motion
+
+After ratification, four passages of the film were rebuilt as scenes and played beside it. They hold 133 of the film's 2,935 frames. Three of them run on from one another and cover its first 112 frames. The format owner set the bar: a rebuild is judged by eye beside the film, without a pixel score. Each passage was written with the brush, and again without it as outlines traced from the film and keyed a pose at a time. N4 drew every version.
+
+| Passage | Frames | Written with the brush | What the film does |
+| --- | --- | --- | --- |
+| A point of light draws a thin trail | 55 | One path and three brushed strokes, one a tone, with a star attached at the end of the trail. A field of hatching shows through an alpha mask whose source is the brushed trail. | It holds each pose for three frames. The trail keeps drifting after it is drawn, so the path takes a held key a pose. |
+| The trail thickens into chalk loops | 18 | Each thick stroke of each pose is a brushed stroke on its own middle line, with a strip unbent from the film. There are 100 strokes over six poses. | It redraws the chalk at every pose. |
+| Three chalk rings turn about a core | 39 | The same, with 311 strokes over 13 poses. | The same. Rings that cross are found as separate pieces. |
+| A ribbon sweeps through the frame | 21 | A path a pose, with a strip a pose and tone over blurred copies for the glow. | Its texture changes at every pose, its width follows perspective and the frame cuts its ends. |
+
+By eye the brushed versions read as the film's strokes. Their shapes sit where the film's do at every pose that was looked at, and the chalk edges are the film's own. The traced versions read as a posterised film. The differences are in what a stroke does not carry. A blurred plain stroke stands in for the light around the film's chalk. Gradients and a coarse, blurred outline of its warm paint stand in for the painted sphere. Its planets are left out.
+
+What the passages say about the format:
+
+- **The ratified rules held.** A trim over a tapered strip is the film's write-on for as long as the trail stays where it was drawn. One fixed route with a trim window matched the newest 300 to 500 pixels of the trail and missed the older loops, which had moved. No rule changed.
+- **Artwork that changes over time carries most of the film.** Three of the four passages redraw the texture at every pose. `href` is static, so each pose is a placement with its own strokes and strips. The strips are traced from the film at its own resolution, and such a scene with its strips weighs from half to about twice as much as its traced twin. What the brushed version keeps is a route and a width that can still be edited.
+- **One tone a stroke.** A mark with a dim tail, a body and a bright core is three strokes on one path, each with its own strip, and a trim is repeated on all three. Colored artwork would make it one.
+- **A width profile and protected ends** would let the ribbon keep one strip while its width follows the perspective.
+- **A texture that stays still while the mark moves is a mask.** The film hatches its trail with ticks fixed to the screen. A field of lines under an alpha mask of the brushed stroke draws that today, in N4.
+- **Most of the film is not brushwork.** Two more shots that were studied draw even hairlines with dots, which are plain strokes. Most of the rest is painted and three-dimensional imagery.
+
+## Open
+
+The scatter trial has three open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, how translucent tips build up, and how spacing, size and turn vary. The chapter lists nine further items [outside it](../../spec/brush-strokes.md#outside-this-chapter): protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. The [film passages](#the-film-in-motion) lean on the last of these in three passages of four, on colored artwork in two, and on a width profile and protected ends in one.
+
+## What the readers do not do
+
+Both readers fit outlines within 0.01 local units and place at most 65,536 scattered copies on one piece. Both read only the artwork profile. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
+
+## Dropped drafts
+
+Three files from the first pass were removed once the reference changed to the Commons ensō. Nothing else depended on them.
+
+- `enso-art-stroke.nothing` wrote a 520 × 715 ensō in spelling A with a trim from frame 0 to 36. `respell.py spell enso-brush.nothing A` prints the current scene in that spelling.
+- `assets/bristle-strip.svg` was a 218 × 100 bristle strip cut from path 8 of "Patterns for paintbrush imitation 02" by Qexilber on freesvg.org, CC0. The ensō strip replaced it.
+- `assets/enso-baked.svg` was a 227,511-byte baked outline of that first scene. `strip.py bend` and `strip.py bake` produce the same kind of output from the current scene.

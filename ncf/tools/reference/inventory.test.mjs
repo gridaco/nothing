@@ -76,6 +76,32 @@ test('distinguishes the trial plane and optics fields from the Level 1 camera', 
   assert.throws(() => compareVocabulary(resolveModel(source.replace('TrialParents="plane"', 'TrialParents="camera"')).elements, vocabulary), /camera\.shape/);
 });
 
+test('a brush is an optional stroke child with a held type and a static artwork reference', () => {
+  const { elements } = model;
+  const stroke = elements.get('stroke');
+  const brush = elements.get('brush');
+  assert.equal(stroke.children.get('brush').occurs, '0..1');
+  assert.equal(stroke.children.get('brush').specLink, 'brush-strokes.md#pieces');
+  assert.deepEqual(brush.parents, ['stroke']);
+  assert.deepEqual(brush.attributes.get('type').values, ['stretch', 'scatter']);
+  assert.equal(brush.attributes.get('type').required, true);
+  assert.equal(brush.attributes.get('type').keys, 'Hold');
+  assert.equal(brush.attributes.get('href').required, true);
+  assert.equal(brush.attributes.get('href').keys, undefined);
+  assert.equal(brush.attributes.get('spacing').required, false);
+  assert.equal(brush.attributes.get('spacing').keys, 'Scalar');
+  assert.equal(brush.attributes.get('orient').defaultValue, 'none');
+  assert.deepEqual(brush.attributes.get('orient').values, ['none', 'auto']);
+  // Stretch is Level 1. The scatter fields name their trial in prose.
+  assert.equal(brush.status, undefined);
+  for (const name of ['spacing', 'orient']) {
+    assert.equal(brush.attributes.get(name).status, undefined);
+    assert.match(brush.attributes.get(name).meaning, /^Brush trial\./);
+  }
+  assert.ok(brush.children.has('animate'));
+  assert.match(renderPages(model).get('brush.md'), /### `spacing`[\s\S]+Brush trial\./);
+});
+
 test('animation context links each actual property owner and calls out trial parents', () => {
   const page = renderPages(model).get('animate.md');
   const expected = [...model.elements.values()].filter((owner) => owner.children.has('animate'));

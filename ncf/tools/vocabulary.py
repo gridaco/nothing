@@ -28,6 +28,10 @@ def render(rows):
         "Spatial trial rows list candidate spellings accepted by the runnable perspective subset. "
         "[Scene camera RFC](../rfcs/spatial-cameras.md) · "
         "[Focus trial](../conformance/README.md#perspective-focus-pull)",
+        "",
+        "Brush trial rows list the scatter spellings that both readers run while "
+        "their placement rules stay under review. "
+        "[Scattered copies](../spec/brush-strokes.md#scattered-copies)",
     ]
     for kind, heading in [("element", "Elements"), ("attribute", "Attributes"),
                           ("property", "Animation targets with no XML attribute")]:

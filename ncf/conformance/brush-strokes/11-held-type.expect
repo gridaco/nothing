@@ -1,0 +1,18 @@
+# Stretched, the box covers the line from scene x = 60 to 260.
+frame 0: ink 70 40
+frame 0: clear 50 40
+frame 4: clear 50 40
+
+# Scattered at its own size, copies 100 long sit at x = 60, 160 and 260 and
+# reach 50 past each end of the line.
+frame 5: ink 50 40
+frame 5: ink 290 40
+frame 5: clear 5 40
+
+# Spacing is unused while the type is stretch.
+edit: spacing="100" -> data-note="100"
+frame 0: ink 70 40
+frame 5: diag a scatter brush needs spacing
+
+edit: value="stretch" ease="hold" -> value="stretch" ease="linear"
+frame 0: diag requires hold

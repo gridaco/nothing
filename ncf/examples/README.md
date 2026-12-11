@@ -18,6 +18,8 @@ Render the moving card with `cargo run --manifest-path ncf/Cargo.toml -p ncf-pre
 
 The [animated route](../conformance/attached-drawables/02-markers.nothing), [text caret](../conformance/attached-drawables/20-caret.nothing) and [responsive card](../conformance/attached-drawables/04-card.nothing) double as runnable examples of [attached drawables](../spec/attached-drawables.md). Each has a sibling `.expect` file with positions to check after a seek or source edit.
 
+The [growing taper](../conformance/brush-strokes/01-refit.nothing) is the smallest runnable [brushed stroke](../spec/brush-strokes.md). The [ensō write-on](../rfcs/artistic-strokes/enso-brush.nothing) draws a public-domain brush circle with one stroke, one trim key pair and a linked [strip of artwork](../rfcs/artistic-strokes/assets/enso-strip.svg). Sample frames 8, 24 and 40. [How the strip was made](../rfcs/artistic-strokes/README.md)
+
 The `assets/` symlink points to shared images in the repository's `fixtures/`
 directory. The original Draft 0 and Version 3 XML examples remain in the
 legacy fixture corpus. [Migration and fixture provenance](../docs/n0-xml-migration.md)

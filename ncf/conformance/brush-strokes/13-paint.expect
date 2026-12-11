@@ -1,0 +1,10 @@
+# Two brushed strokes share the line. 40 along it, f = 0.2: the wide mark is
+# 16 to a side and the narrow one 8. The later stroke paints on top, and the
+# top paint of its stack covers the one beneath.
+frame 0: ink 60 40 #C8102EFF
+frame 0: ink 60 52 #14120FFF
+frame 0: clear 60 60
+
+# Take the lower paint off the narrow stroke.
+edit: <paint><solid color="#1B3A6BFF"/></paint> -> <!-- removed -->
+frame 0: ink 60 40 #C8102EFF

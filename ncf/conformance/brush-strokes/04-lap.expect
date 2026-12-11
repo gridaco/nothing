@@ -1,0 +1,46 @@
+# The rectangle's contour starts at (50, 50), runs right and is 600 long.
+# One taper spans the lap: f of the way round it reaches 10 x (1 - f) to
+# either side.
+
+# 30 along the top edge, f = 0.05 and the mark is 9.5 to a side.
+frame 0: ink 80 44
+# 140 along it, f = 7/30 and the mark is 7.67 to a side.
+frame 0: ink 190 46
+# 70 up the left edge, f = 0.95 and the mark is 0.5 to a side.
+frame 0: clear 44 80
+
+# The lap is left open where it starts: nothing joins its two ends.
+frame 0: clear 43 43
+
+# At the top right corner f = 1/3. The mark turns about (250, 50), 6.67 away.
+frame 0: ink 253 47
+frame 0: clear 256 44
+
+# A quarter-lap later the lap starts 150 along the top edge, at (200, 50).
+edit: start="0" end="1" -> start="0.25" end="1.25"
+# (80, 50) is now 480 round the lap: f = 0.8 and the mark is 2 to a side.
+frame 0: clear 80 44
+# (190, 50) is 590 round: the mark is 0.17 to a side.
+frame 0: clear 190 46
+# (210, 50) is 10 round: the mark is 9.83 to a side.
+frame 0: ink 210 44
+
+# A circle's contour starts at its rightmost point and runs clockwise, which
+# is downward first where y grows down. This circle has radius 30 about
+# (50, 50), so the lap starts at (80, 50).
+edit: <rect anchor-u="0" anchor-v="0" width="200" height="100"/> -> <circle r="30"/>
+# A quarter of the way round, at the bottom, the mark is 7.5 to a side.
+frame 0: ink 50 85
+# Three quarters round, at the top, it is 2.5 to a side.
+frame 0: clear 50 15
+# (86, 54) is 6.3 degrees past the start and 6.2 outside the circle, where the
+# mark is 9.8 to a side.
+frame 0: ink 86 54
+# (86, 46) is as far before the start, where the lap ends 0.2 to a side.
+frame 0: clear 86 46
+
+# An ellipse starts and turns the same way. With radii 40 and 20 its quarter
+# points are the ends of its axes: the bottom (50, 70) and the top (50, 30).
+edit: <rect anchor-u="0" anchor-v="0" width="200" height="100"/> -> <ellipse rx="40" ry="20"/>
+frame 0: ink 50 75
+frame 0: clear 50 25

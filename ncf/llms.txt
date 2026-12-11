@@ -113,6 +113,29 @@ For a road, put a 12-unit dark stroke and an 8-unit light stroke on one polyline
 
 To reveal just the light stroke, put `<trim start="0" end="1"/>` inside that stroke and animate its `end`. Both endpoints use the contour's local arc length as one unit. For open and compound paths use [0, 1]. A single closed contour accepts unwrapped positions, including negatives. For example, `<trim start="0.875" end="1.125"/>` paints one continuous band across the seam. Key the head on `end` and the tail on `start`. A span of at least one lap paints the closed stroke once. Equal or crossed endpoints give empty coverage. On a compound path, measure all drawn subpaths in order. Moves consume zero distance. Each selected piece keeps its own caps or closing join. [Contour trim](spec/contour-trim.md)
 
+## Draw a stroke with a brush
+
+To draw a stroke with artwork, put one `brush` inside the stroke, beside its `trim` and `paint` children. Their order among each other has no meaning.
+
+```xml
+<stroke stroke-width="40">
+  <trim start="0" end="0">
+    <animate attributeName="end" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="18" value="1"/>
+    </animate>
+  </trim>
+  <brush type="stretch" href="./strip.svg"/>
+  <paint><solid color="#14120FFF"/></paint>
+</stroke>
+```
+
+`type="stretch"` fits one copy of the artwork to each piece of contour the stroke keeps. Draw the artwork along +x. Its left end lands on the start of the piece and its right end on the end. Its box height spans the `stroke-width`. Its horizontal midline follows the contour, with the top of the artwork to the left of travel. The trim selects the piece first and the whole artwork is fitted to that piece, so a mark that is written on always ends in the artwork's own tail. A strip 100 long on a line 200 long, trimmed from 0 to 0.5, puts artwork x = 40 at 40 along the line. To uncover a finished mark without refitting it, leave the brushed stroke untrimmed and put the trim on a plain stroke inside an alpha mask on the same shape.
+
+The artwork is an SVG file with a unitless `width` and `height` and filled `path` elements, optionally inside `g` groups. Leave out transforms, styles, strokes, opacity and every other element. A brush reads only the filled region. The stroke's paints color the mark once, so a translucent paint does not darken where the mark overlaps itself. Caps and joins have no effect on a brushed stroke. Its ends are the ends of the artwork, and at a corner the artwork turns about the vertex. Keep `stroke-align` at its default of `center`. A brush needs a contour with a direction, so it cannot go on text or boolean geometry. Its `href` is static.
+
+In the brush trial, `<brush type="scatter" href="./tip.svg" spacing="12" orient="auto"/>` places a copy at the start of each piece and every `spacing` local units after it. Each copy is as tall as the `stroke-width` and centered on the contour. `orient="auto"` turns each copy to face along the contour. The default `none` keeps the artwork's own axes. On a line from x = 0 to 200 trimmed from 0.25 to 0.65 with spacing 30, copies sit at x = 50, 80 and 110. Key `spacing` on the brush like any scalar. Change `type` or `orient` with held keys. The scatter rules remain under review. [Brush strokes](spec/brush-strokes.md) · [Editable cases](conformance/brush-strokes/)
+
 ## Position and composite the result
 
 A drawable's local origin is (0, 0). The default rectangle is centered there, so changing only its shape's `rotate` turns it in place. A group can place its origin at a hinge and carry its children around it. Editing a child's size leaves the group's pivot in place. [Placement, registration and pivot](spec/boxed-geometry.md#what-follows-an-edit)

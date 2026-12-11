@@ -17,6 +17,7 @@ element	shape	boolean		Combine ordered operand shapes into a region. Text contri
 element	shape span	fill		Paint the interior.
 element	shape	stroke		Paint a band along the contour. Repeat for independent widths.
 element	stroke	trim		Select a distance interval on the contour for this stroke.
+element	stroke	brush		Draw this stroke with artwork laid along each piece of contour it keeps.
 element	fill stroke	paint		One layer in the owner's bottom-to-top paint stack.
 element	paint	solid		Solid color paint.
 element	paint	image		Image paint from a referenced asset, including still SVG artwork.
@@ -87,6 +88,9 @@ attribute	stroke	stroke-align	center inside outside	Placement relative to a clos
 attribute	stroke	stroke-linecap	butt round square	Shape of the stroke at an open endpoint.
 attribute	stroke	stroke-linejoin	miter round bevel	Shape of a join between segments.
 attribute	stroke	stroke-miterlimit		Miter limit, default 4.
+attribute	brush	type	stretch scatter	Fit one copy of the artwork to each piece, or place copies along it. Scatter is a brush trial. Held keys.
+attribute	brush	spacing		Brush trial. Positive distance between scattered copies in local units. Required when the type is scatter.
+attribute	brush	orient	none auto	Brush trial. Whether scattered copies turn to face along the contour. Defaults to none. Changes with held keys.
 attribute	shape group	blend-mode	normal multiply screen pass-through	Blend the assembled image or paint into the enclosing scope. Defaults to normal on shape and pass-through on group. Held keys.
 attribute	sequence	blend-mode	normal multiply screen	Blend the sampled picture into the enclosing scope. Defaults to normal. Held keys.
 attribute	paint	blend-mode	normal multiply screen	How the paint blends with its destination.
@@ -95,7 +99,7 @@ attribute	drop-shadow inner-shadow box-shadow	dx dy		Signed local shadow offsets
 attribute	box-shadow	inset	false true	Paint inside the rectangle above its fill and below its strokes. Default false.
 attribute	box-shadow	spread		Signed local spread, default zero. Positive grows an outer caster or shrinks an inset opening.
 attribute	solid drop-shadow inner-shadow box-shadow	color		Eight-digit hexadecimal RGBA.
-attribute	image sequence	href		Source reference relative to the declaring file.
+attribute	image sequence brush	href		Source reference relative to the declaring file.
 attribute	image	preserveAspectRatio		The specimen uses xMidYMid slice to center and cover.
 attribute	gradient	type	linear radial sweep diamond	How the ramp maps onto the shape.
 attribute	gradient	gradientUnits	userSpaceOnUse	Local coordinates for linear and radial gradients in the draft.

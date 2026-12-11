@@ -59,7 +59,8 @@ pub(super) fn resolve<'a, 'input>(
             if bounds.is_empty() {
                 Path::new()
             } else {
-                Path::oval_with_start_index(bounds, PathDirection::CW, 0)
+                // The contour starts at the rightmost point.
+                Path::oval_with_start_index(bounds, PathDirection::CW, 1)
             }
         }
         "line" => Path::line(
@@ -297,8 +298,23 @@ pub(super) fn stroke(
 ) -> Result<Path> {
     let width = ctx.required(node, "stroke-width")?;
     ensure!(width >= 0., "stroke-width must be nonnegative");
+    let brush = super::brush::of(ctx, node)?;
+    if brush.is_some() {
+        // Glyph and boolean outlines have no authored start or direction
+        // to fit artwork to, and artwork has no side to move toward.
+        ensure!(
+            !matches!(geometry.kind, "text" | "boolean"),
+            "{}",
+            ctx.error(node, "a brush requires a directed contour")
+        );
+        ensure!(
+            ctx.string(node, "stroke-align", "center")? == "center",
+            "{}",
+            ctx.error(node, "a brushed stroke is centered on its contour")
+        );
+    }
     let trimmed = super::child(node, "trim")
-        .map(|trim| trim_path(ctx, trim, geometry))
+        .map(|trim| trim_path(ctx, trim, geometry, brush.is_some()))
         .transpose()?;
     if width == 0. || geometry.path.is_empty() {
         return Ok(Path::new());
@@ -334,6 +350,10 @@ pub(super) fn stroke(
     if path.is_empty() {
         return Ok(Path::new());
     }
+    if let Some(brush) = brush {
+        // Artwork replaces the band, its caps and its joins.
+        return super::brush::coverage(&brush, path, width);
+    }
     let mut brush = Paint::default();
     brush
         .set_style(paint::Style::Stroke)
@@ -363,10 +383,14 @@ pub(super) fn stroke(
     }
 }
 
+/// The part of the contour a trim keeps. A plain stroke keeps a whole closed
+/// lap closed. A brush reads every piece from its start to its end, so
+/// `runs` asks for a whole lap that begins where the trim begins.
 fn trim_path(
     ctx: &PictureContext<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
+    runs: bool,
 ) -> Result<Path> {
     ensure!(
         !matches!(geometry.kind, "text" | "boolean"),
@@ -404,6 +428,19 @@ fn trim_path(
         return Ok(Path::new());
     }
     if covers_full_turn(start, end) {
+        let lap = single.as_ref().filter(|_| runs && closed);
+        let from = start.rem_euclid(1.);
+        if let Some(contour) = lap.filter(|_| from > 0.) {
+            let length = contour.length();
+            let seam = (from * f64::from(length)) as f32;
+            let mut path = PathBuilder::new();
+            if contour.get_segment(seam, length, &mut path, true)
+                && contour.get_segment(0., seam, &mut path, false)
+            {
+                path.close();
+                return Ok(path.detach());
+            }
+        }
         return Ok(geometry.path.clone());
     }
     if is_compound {

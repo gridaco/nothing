@@ -182,6 +182,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<image>`](./image.md#href) · Path to the still image. `Asset reference relative to the declaring document`. Required. Static.
 - [`<sequence>`](./sequence.md#href) · Optional referenced audio, footage or scene. Omit for inline content. `Asset reference relative to the declaring document`. Static.
+- [`<brush>`](./brush.md#href) · Path to the artwork, an SVG file of filled paths with an explicit width and height. Its filled region is the ink. Its colors are not read. `Asset reference relative to the declaring document`. Required. Static.
 
 ## `id`
 
@@ -226,6 +227,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `orient`
 
 - [`<shape>`](./shape.md#orient), [`<group>`](./group.md#orient), [`<sequence>`](./sequence.md#orient) · Declared by [Locator](./locator.md#orient). Facing relative to the host contour. Auto facing requires along or vertex. Defaults to `none`. Keyable with held keys. Values are `none`, `auto`.
+- [`<brush>`](./brush.md#orient) · Brush trial. Auto turns each scattered copy to face along the contour. No effect while the type is stretch. Defaults to `none`. Keyable with held keys. Values are `none`, `auto`.
 
 ## `pivot-x`
 
@@ -321,6 +323,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<sequence>`](./sequence.md#source-start) · Source instant at the placement's beginning. Seconds can be an integer, decimal, or integer fraction. `Exact seconds with s`. Required. Static.
 
+## `spacing`
+
+- [`<brush>`](./brush.md#spacing) · Brush trial. Distance along a piece from one scattered copy to the next. Positive. Author it wherever the type samples to scatter. Unused while the type is stretch. Independently keyable with scalar keys.
+
 ## `spread`
 
 - [`<box-shadow>`](./box-shadow.md#spread) · Positive spread grows an outer caster or shrinks an inset opening. Negative spread reverses the adjustment. Defaults to `0`. Independently keyable with scalar keys.
@@ -378,6 +384,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `type`
 
 - [`<boolean>`](./boolean.md#type) · Choose union, intersection, ordered subtraction or odd-parity exclusion. Required. Keyable with held keys. Values are `union`, `intersection`, `subtraction`, `exclusion`.
+- [`<brush>`](./brush.md#type) · Stretch fits one copy of the artwork to each piece, from its start to its end. Scatter places copies along each piece and is a brush trial. Required. Keyable with held keys. Values are `stretch`, `scatter`.
 - [`<gradient>`](./gradient.md#type) · Choose the geometry that maps local positions onto the ramp. Required. Keyable with held keys. Values are `linear`, `radial`, `sweep`, `diamond`.
 - [`<mask>`](./mask.md#type) · Geometry uses the transformed filled region. Alpha uses rendered opacity. Luminance multiplies rendered alpha by weighted straight sRGB brightness. Required. Keyable with held keys. Values are `geometry`, `alpha`, `luminance`.
 

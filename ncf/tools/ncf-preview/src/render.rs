@@ -191,6 +191,27 @@ impl Context<'_> {
         }
         Ok((media_type, bytes))
     }
+    /// The text of the SVG artwork that a brush lays along its stroke.
+    pub(crate) fn read_artwork(&self, brush: Node) -> Result<String, String> {
+        let href = brush.attribute("href").unwrap(); // Required by the schema.
+        let relative = Path::new(href);
+        if relative.is_absolute() || href.contains(':') {
+            return Err(self.error(brush, "brush artwork requires a local relative reference"));
+        }
+        let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
+        let io_error = |e| self.error(brush, &format!("brush artwork {href:?}: {e}"));
+        let canonical = path.canonicalize().map_err(io_error)?;
+        if self.output.destination.as_ref() == Some(&canonical) {
+            return Err(self.error(
+                brush,
+                &format!("output would overwrite brush artwork {href:?}"),
+            ));
+        }
+        if !canonical.is_file() {
+            return Err(self.error(brush, &format!("brush artwork {href:?} must be a file")));
+        }
+        fs::read_to_string(canonical).map_err(io_error)
+    }
     pub(crate) fn required(&self, node: Node, name: &str) -> Result<f64, String> {
         self.sample
             .scalar(node, name, None)

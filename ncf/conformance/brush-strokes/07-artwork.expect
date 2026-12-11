@@ -1,0 +1,16 @@
+# The artwork is 100 x 20 on a line 200 long under a stroke 40 wide: artwork
+# (x, y) lands on scene (20 + 2x, 20 + 2y).
+
+# Its outer box inherits fill="none" and inks nothing.
+frame 0: clear 30 40
+
+# Its frame is artwork x 10 to 60 with an evenodd hole at 25 to 45 by 5 to 15.
+# The stroke's paint supplies the color. The artwork's gray is not read.
+frame 0: ink 55 40 #14120FFF
+frame 0: ink 90 25
+frame 0: clear 90 40
+
+# Its last path sets its own rule and runs past the box at artwork x = 100.
+frame 0: ink 190 28
+frame 0: clear 190 44
+frame 0: clear 226 28
