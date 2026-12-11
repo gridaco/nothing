@@ -153,6 +153,20 @@ The first pass of this record, on 2026-12-06, called the stretch rules ratified.
 
 No stretch rule changed in the review, and neither reader changed. The names stay as they are and are provisional: a later review considers what other spelling could say the same rules. Scatter stays a trial and was out of scope.
 
+### Five more open items
+
+Reading the standards turned up five things they define along a line that the chapter's open list did not name. They are now items 10 to 14 of [the list](../../spec/brush-strokes.md#outside-this-chapter).
+
+| Item | What it is | Where it is published |
+| --- | --- | --- |
+| 10. A starting offset | A distance before repeated artwork or the first copy begins. Keying it slides a pattern along the line. | OGC `InitialGap`, Esri `offsetAlongLine`, SVG `startOffset`, Skia `phase`, PDF's dash phase |
+| 11. Whole copies fitted to the ends | How the count or the spacing gives way so that a piece ends on a whole copy, and what a piece shorter than one copy shows. | CSS `round` and `space`, the CSS draft for justified dashes, Esri's five ending rules, AutoCAD's alignment, Apple Motion's anchoring |
+| 12. A seed | A written number and a stated generator for anything random. | Esri, Wacom, Apple Motion, `feTurbulence` |
+| 13. A tint | One color laid over artwork that has its own color. | Esri's tint, Illustrator's colorization |
+| 14. A shaped tip | A tip outline swept along the line, in place of artwork in a box. | InkML's tip shape, Wacom's vector brush |
+
+None changes a stretch rule, which is why stretch can be approved without them. A stretched copy fills its piece from end to end: the trim's `start` already says where it begins, there is no count to fit and nothing is random. The first three are what the texts that place copies along a line state beside a spacing, so they bear on the scatter trial and on a tiled kind. A tint waits on colored artwork. A shaped tip is another kind of brush. This change has no picture, because nothing in it can be drawn yet. [The table it came from](precedents.md#what-the-sources-define-and-the-chapter-does-not)
+
 ## Decisions
 
 The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative, and each awaits the owner's approval with the rest of the proposal.
@@ -220,7 +234,7 @@ What the passages say about the format:
 
 ## Open
 
-The scatter trial has three open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, how translucent tips build up, and how spacing, size and turn vary. The chapter lists nine further items [outside it](../../spec/brush-strokes.md#outside-this-chapter): protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. The [film passages](#the-film-in-motion) lean on the last of these in three passages of four, on colored artwork in two, and on a width profile and protected ends in one.
+The scatter trial has three open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on the last of these in three passages of four, on colored artwork in two, and on a width profile and protected ends in one.
 
 ## What the readers do not do
 

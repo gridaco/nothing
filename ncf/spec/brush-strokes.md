@@ -237,6 +237,16 @@ These were considered and left out. Each is a real need and none is blocked by t
 8. **Contours without an authored direction.** Text outlines and boolean results.
 9. **Artwork that changes over time.** A keyed or animated artwork reference.
 
+Published standards define five more things along a line. They were added on 2026-12-11. [What the sources define](../rfcs/artistic-strokes/precedents.md#what-the-sources-define-and-the-chapter-does-not)
+
+10. **A starting offset.** A distance from the start of the piece to where repeated artwork or the first copy begins. Keying it slides a pattern along the line.
+11. **Whole copies fitted to the ends.** How the count or the spacing gives way so that a piece ends on a whole copy, and what a piece shorter than one copy shows.
+12. **A seed.** A written number and a stated generator for anything random, so that every reader varies a mark the same way.
+13. **A tint.** One color laid over artwork that has its own color.
+14. **A shaped tip.** A tip outline swept along the piece, in place of artwork in a box.
+
+None of the five changes a stretch rule. A stretched copy fills its piece from end to end: the trim's `start` already says where it begins, there is no count to fit and nothing is random. A tint waits on item 4. A shaped tip is another kind of brush.
+
 ## Design evidence
 
 **Precedents.** Drawing tools separate the route of a stroke from the artwork drawn along it. Illustrator's art brush stretches one piece of artwork along a path, and its scatter brush places copies along one. Figma's file schema carries a brush reference on the stroke with `STRETCH` and `SCATTER` types, and Figma Draw offers both. Inkscape's Pattern Along Path bends a pattern along a skeleton path. After Effects uncovers a finished title through a trimmed matte and keeps a Paint stroke as editable brush marks. NCF takes the two kinds, keeps the stroke as their owner and uses the stroke's trim to draw the mark on. Uncovering stays a matte. [Precedent notes](../rfcs/artistic-strokes/precedents.md)

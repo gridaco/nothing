@@ -259,20 +259,20 @@ The chapter uses the word brush as drawing tools do, for what shapes the mark, a
 
 ### What the sources define and the chapter does not
 
-The last column says where the chapter's open list stands on each. [Outside this chapter](../../spec/brush-strokes.md#outside-this-chapter)
+The last column says where the chapter's open list stands on each. Items 10 to 14 were added to that list from this table. [Outside this chapter](../../spec/brush-strokes.md#outside-this-chapter)
 
 | What they define | Where | In the chapter |
 | --- | --- | --- |
-| An offset before the first copy. Keying it slides a pattern along the line. | OGC `InitialGap`, Esri `offsetAlongLine`, SVG `startOffset`, Skia `phase`, PDF's dash phase | Not named. |
-| How whole copies meet the ends, and what a piece too short for one copy shows. | CSS `round` and `space`, the CSS draft for justified dashes, Esri's five ending rules, AutoCAD's alignment, Apple Motion's anchoring | Not named. Open item 2 names end tiles. |
+| An offset before the first copy. Keying it slides a pattern along the line. | OGC `InitialGap`, Esri `offsetAlongLine`, SVG `startOffset`, Skia `phase`, PDF's dash phase | Open item 10. |
+| How whole copies meet the ends, and what a piece too short for one copy shows. | CSS `round` and `space`, the CSS draft for justified dashes, Esri's five ending rules, AutoCAD's alignment, Apple Motion's anchoring | Open item 11. Open item 2 names end tiles. |
 | A copy that bends with the line. | OGC `GraphicStroke`, the morph style of Skia and Compose | Open item 2, as a tile. |
 | A repeat pinned to each corner. | CSS `stroke-dash-corner`, the corner tiles of CSS border images and of Illustrator's pattern brush | Open item 2 names corner tiles. |
 | Protected ends, as slices or anchors. | CSS `border-image-slice`, the anchors and reference points of the 1993 paper, Illustrator's guides | Open item 1. The standards give it a form. |
-| Artwork with its own color, and a tint over it. | OGC external graphics, PDF's colored patterns, GIMP's RGBA brushes, Esri's tint, Illustrator's colorization | Open item 4. A tint is not named. |
+| Artwork with its own color, and a tint over it. | OGC external graphics, PDF's colored patterns, GIMP's RGBA brushes, Esri's tint, Illustrator's colorization | Open item 4, and open item 13 for the tint. |
 | A stored rule for a mark that crosses itself, once ink can be translucent. | Google Ink `self_overlap`, Apple Motion's build-up | Open item 4 names the question. |
-| A written seed and a fixed generator for anything random. | Esri, Wacom, Apple Motion, `feTurbulence` | Not named. Open item 5 names variation. |
+| A written seed and a fixed generator for anything random. | Esri, Wacom, Apple Motion, `feTurbulence` | Open item 12. Open item 5 names variation. |
 | Width along the line, as data on the stroke. | The SVG group's variable width proposal, OpenUSD widths, Figma's variable-width points, the size at each point in ink formats, Esri's tapered effect, the width graphs and tapers of motion tools | Open item 3. The proposal gives it a form. |
-| A shaped tip swept along the line. | InkML's tip shape, Wacom's vector brush | Not named. |
+| A shaped tip swept along the line. | InkML's tip shape, Wacom's vector brush | Open item 14. |
 | Other joints for the artwork at a corner. | The miter and bevel joints of the 1993 paper, Asente's adjustment, Illustrator's option | Decided. The record rejects them for Level 1. |
 
 SVG and Lottie have no brushed stroke, so a converter bakes the mark into a filled path. [SVG interchange](../../spec/brush-strokes.md#svg-interchange)
