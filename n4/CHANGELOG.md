@@ -9,4 +9,5 @@
 - Named NCF 2D cameras support pan, zoom, roll and held cuts on the scene clock.
 - A trim on an NCF `circle` or `ellipse` measures from the rightmost point, as the format specifies. It measured from the top before.
 - An NCF stroke can carry a `brush` that draws SVG artwork along its contour. A trim on the same stroke writes the mark on, and the stroke's paint colors it. [Brush strokes](../ncf/spec/brush-strokes.md)
+- A brushed stroke no longer stops the render with an internal error at a bend far tighter than its width that lies far along its route.
 - Launch the Electron editor with `just editor` to open, create, or resume a recent project. Pass a project path to open it directly.

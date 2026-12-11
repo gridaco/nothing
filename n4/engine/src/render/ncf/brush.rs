@@ -748,7 +748,7 @@ fn sections(contour: &ContourMeasure, from: f32, to: f32, width: f32) -> Vec<Sec
 /// over, on one side of the center line. Its image is the path of the points
 /// where neighboring normals meet.
 struct Fold {
-    /// Artwork x where the line changes direction, in rising order.
+    /// Artwork x where the line changes direction, each past the one before.
     edges: Vec<f32>,
     /// Artwork y of the line at each edge. Where the run does not fold on
     /// this side the line runs outside the artwork box.
@@ -791,6 +791,14 @@ impl Fold {
             if let ((Some(_), None), Some(slab)) = (folds, after) {
                 edges.push(at + (slab.to - slab.from) / along * RAMP);
                 lines.push(away);
+            }
+        }
+        // Far along the artwork a ramp is shorter than the spacing of the
+        // values that hold it, and would have no width. Keep each edge past
+        // the one before it, so the line has one value at every x.
+        for index in 1..edges.len() {
+            if edges[index] <= edges[index - 1] {
+                edges[index] = edges[index - 1].next_up();
             }
         }
         Some(Self { edges, lines, sign })
@@ -1199,6 +1207,11 @@ fn split(polygon: &[Point], lines: &[f32]) -> Vec<Point> {
     for (index, a) in polygon.iter().enumerate() {
         let b = polygon[(index + 1) % polygon.len()];
         out.push(*a);
+        // An upright edge crosses no line. It may lie on one, and then the
+        // two counts below would not bound a range.
+        if a.x == b.x {
+            continue;
+        }
         let (low, high) = (a.x.min(b.x), a.x.max(b.x));
         let crossed = &lines[lines.partition_point(|line| *line <= low)
             ..lines.partition_point(|line| *line < high)];
@@ -1293,6 +1306,64 @@ mod tests {
             assert!(covers(&mark, x, y), "({x}, {y})");
         }
         assert!(!covers(&mark, 91., 51.) && !covers(&mark, 50., 9.));
+    }
+
+    #[test]
+    fn an_upright_edge_on_a_line_crosses_no_line() {
+        let square = [
+            Point::new(0., 0.),
+            Point::new(4., 0.),
+            Point::new(4., 2.),
+            Point::new(0., 2.),
+        ];
+        // The right side lies on the second line.
+        assert_eq!(
+            split(&square, &[2., 4.]),
+            [(0., 0.), (2., 0.), (4., 0.), (4., 2.), (2., 2.), (0., 2.)].map(Point::from)
+        );
+    }
+
+    #[test]
+    fn a_tight_hook_after_a_long_lead_is_read() {
+        // A lead of 550 into a hook far tighter than half the width, with a
+        // small kink in it. For one slab at the kink the normals meet on the
+        // other side of the route. That fold begins and ends at once, and
+        // this far along the artwork its ramps are shorter than the spacing
+        // of the values that hold them.
+        let art = artwork(100., 20., BOX);
+        let mark = fitted(
+            &art,
+            Kind::Stretch,
+            "M0 100H550C550.12 100 550.24 99.96 550.32 99.88C550.4 99.81 550.45 99.7 550.46 99.6",
+            84.,
+        );
+        // The lead is the plain band.
+        assert!(covers(&mark, 300., 59.) && !covers(&mark, 300., 57.));
+        // The outside of the hook sweeps a quarter turn about its end, and
+        // nothing lies beyond the last column.
+        assert!(covers(&mark, 570., 120.) && !covers(&mark, 585., 135.));
+        assert!(!covers(&mark, 575., 85.));
+        // No ink strays from the band and the sweep. Sample the square of
+        // 200 units that has the hook at its middle.
+        let fill = |canvas: &skia_safe::Canvas| {
+            let mut paint = skia_safe::Paint::default();
+            paint.set_anti_alias(true);
+            canvas.translate((-450., 0.));
+            canvas.draw_path(&mark, &paint);
+        };
+        let ink = sampled(4, &fill);
+        for y in 0..200usize {
+            for x in 0..200usize {
+                let outside = !(57..143).contains(&y) || x >= 144 || (x >= 102 && y <= 97);
+                assert!(
+                    !outside || ink[y * 200 + x] < 8.,
+                    "({}, {y}): {}",
+                    x + 450,
+                    ink[y * 200 + x]
+                );
+            }
+        }
+        assert!(ink[100 * 200 + 90] >= 255. && ink[120 * 200 + 120] >= 255.);
     }
 
     /// Coverage at one sample per unit, averaged from `scale` squared samples.
