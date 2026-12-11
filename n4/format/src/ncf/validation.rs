@@ -445,6 +445,12 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
             }),
             "stroke-profile-widths lists nonnegative numbers"
         ),
+        "slice" if owner == "brush" => ensure!(
+            numbers(value).is_some_and(|ends| {
+                (1..=2).contains(&ends.len()) && ends.iter().all(|end| *end >= 0.0)
+            }),
+            "slice lists one or two nonnegative numbers"
+        ),
         "stroke-profile-positions" => ensure!(
             numbers(value).is_some_and(|fractions| {
                 fractions.iter().all(|at| (0.0..=1.0).contains(at))

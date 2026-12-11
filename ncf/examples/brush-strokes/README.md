@@ -18,6 +18,7 @@ These scenes show rules proposed beyond Level 1. N4 draws them, and the standalo
 | --- | --- | --- |
 | [wash.nothing](wash.nothing) | [Tonal artwork](../../spec/brush-strokes.md#tonal-artwork). A PNG image's alpha is a tone, and the stroke's paint colors it. | The specimen at the top left shows [wash.png](assets/wash.png) as a picture, in its own sepia. The mark is the stroke's indigo. It lands wet and dark at the lower left and dries into broken streaks at the right. Over the red disc the route crosses itself, and the two passes show the tone of one. At the top of the loop the route turns tighter than half its width, and the wash folds into a small knot. |
 | [bamboo.nothing](bamboo.nothing) | [Width along a piece](../../spec/brush-strokes.md#width-along-a-piece). The stroke says how wide the mark is along each piece. | The specimen at the top left shows [streak-brush.svg](assets/streak-brush.svg) as a picture: a straight band of streaks with no taper of its own. The eleven leaves are one path under one stroke whose profile rises to full width three tenths along and falls to a point, so every leaf, long or short, takes the same shape at its own length. The grey culm takes the same file under a profile that flares at both ends of each segment, and the twigs and node marks take profiles of their own. |
+| [bars.nothing](bars.nothing) | [Protected ends](../../spec/brush-strokes.md#protected-ends). The head and the tail of the artwork keep their proportions while its middle stretches. | Play frames 0 to 71. The specimen at the top left shows [flat-brush.svg](assets/flat-brush.svg) as a picture, with two vermilion hairlines at its slices, 70 units in from the start and 150 in from the end. The five bars run 900 to 200 long on one file with `slice="70 150"`, so every one lands on the same wet, blunt, slanted head by the axis and lifts on the same dry, broken tail with its few flicked hairs. Only the streaked middle stretches. At frame 0 each bar is a stub of its two ends alone, 132 long, and as each grows its tail rides at the moving end at full size. |
 
 ## Render one
 
@@ -50,5 +51,6 @@ python3 -I ncf/rfcs/artistic-strokes/tools/artwork/dry_brush.py | cmp - ncf/exam
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/bristle_brush.py | cmp - ncf/examples/brush-strokes/assets/bristle-brush.svg
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/wash.py | cmp - ncf/examples/brush-strokes/assets/wash.png
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/streak_brush.py | cmp - ncf/examples/brush-strokes/assets/streak-brush.svg
+python3 -I ncf/rfcs/artistic-strokes/tools/artwork/flat_brush.py | cmp - ncf/examples/brush-strokes/assets/flat-brush.svg
 grep -c -F "$(python3 -I ncf/rfcs/artistic-strokes/tools/artwork/curl_route.py)" ncf/examples/brush-strokes/curl.nothing
 ```

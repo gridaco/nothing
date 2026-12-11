@@ -1,0 +1,98 @@
+<scene width="1280" height="720" frame-rate="24" background="#F3EFE6FF">
+  <!-- Five bars painted with one file. The artwork is 600 by 100, and slice="70 150"
+       protects its first 70 units, the wet, blunt head where the brush lands, and its
+       last 150, the dry, flicked tail where it lifts. The strokes are 60 wide, so on
+       every bar the head is 42 long and the tail 90, and only the streaked middle
+       stretches, over what is left of 900, 690, 560, 370 or 200. Each trim holds at the
+       132 units the two ends need, then eases out to the whole bar, so at every frame
+       the five heads match in their column and the five tails match wherever they are.
+       The specimen shows the file as a picture, with its two slices marked. -->
+  <shape>
+    <rect width="270" height="45" offset-x="327" offset-y="92.5"/>
+    <fill><paint><image href="./assets/flat-brush.svg"/></paint></fill>
+    <stroke stroke-width="1" stroke-align="inside"><paint><solid color="#14120FFF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M223.5 64V121M394.5 64V121"/>
+    <stroke stroke-width="1"><paint><solid color="#D4432BFF"/></paint></stroke>
+  </shape>
+  <shape>
+    <line x1="188" y1="184" x2="188" y2="652"/>
+    <stroke stroke-width="1.5"><paint><solid color="#3A3530FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <line x1="192" y1="234" x2="1092" y2="234"/>
+    <stroke stroke-width="60">
+      <trim start="0" end="1">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.1467" ease="hold"/>
+          <key frame="2" value="0.1467" ease="spline" keySplines="0.3 0 0.2 1"/>
+          <key frame="30" value="1" ease="hold"/>
+          <key frame="71" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/flat-brush.svg" slice="70 150"/>
+      <paint><solid color="#2A2723FF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <line x1="192" y1="326" x2="882" y2="326"/>
+    <stroke stroke-width="60">
+      <trim start="0" end="1">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.1914" ease="hold"/>
+          <key frame="6" value="0.1914" ease="spline" keySplines="0.3 0 0.2 1"/>
+          <key frame="34" value="1" ease="hold"/>
+          <key frame="71" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/flat-brush.svg" slice="70 150"/>
+      <paint><solid color="#2E3C6BFF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <line x1="192" y1="418" x2="752" y2="418"/>
+    <stroke stroke-width="60">
+      <trim start="0" end="1">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.2358" ease="hold"/>
+          <key frame="10" value="0.2358" ease="spline" keySplines="0.3 0 0.2 1"/>
+          <key frame="38" value="1" ease="hold"/>
+          <key frame="71" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/flat-brush.svg" slice="70 150"/>
+      <paint><solid color="#C24A30FF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <line x1="192" y1="510" x2="562" y2="510"/>
+    <stroke stroke-width="60">
+      <trim start="0" end="1">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.3568" ease="hold"/>
+          <key frame="14" value="0.3568" ease="spline" keySplines="0.3 0 0.2 1"/>
+          <key frame="42" value="1" ease="hold"/>
+          <key frame="71" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/flat-brush.svg" slice="70 150"/>
+      <paint><solid color="#C4923AFF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <line x1="192" y1="602" x2="392" y2="602"/>
+    <stroke stroke-width="60">
+      <trim start="0" end="1">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.66" ease="hold"/>
+          <key frame="18" value="0.66" ease="spline" keySplines="0.3 0 0.2 1"/>
+          <key frame="46" value="1" ease="hold"/>
+          <key frame="71" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/flat-brush.svg" slice="70 150"/>
+      <paint><solid color="#7F9474FF"/></paint>
+    </stroke>
+  </shape>
+</scene>

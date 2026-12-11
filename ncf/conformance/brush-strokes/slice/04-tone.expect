@@ -1,0 +1,14 @@
+# Slices of tonal artwork are counted in pixels. steps.png is 100 by 20 with
+# alpha 255, 192, 128 and 64 over four quarters of its length. The first
+# and last quarters are protected and cover 50 units each. The middle two
+# stretch over 100 units each.
+frame 0: ink 60 40 #14120FFF
+frame 0: ink 90 40 #14120FC0
+frame 0: ink 250 40 #14120F80
+frame 0: ink 280 40 #14120F40
+
+# Without slices each quarter covers 75 units.
+edit: href="../tonal/assets/steps.png" slice="25 25" -> href="../tonal/assets/steps.png"
+frame 0: ink 90 40 #14120FFF
+frame 0: ink 200 40 #14120F80
+frame 0: ink 280 40 #14120F40

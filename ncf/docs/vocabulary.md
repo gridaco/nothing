@@ -109,6 +109,7 @@ Brush trial rows list the scatter spellings that both readers run while their pl
 | `brush` | `type` | `stretch`, `scatter` | Fit one copy of the artwork to each piece, or place copies along it. Scatter is a brush trial. Held keys. |
 | `brush` | `spacing` |  | Brush trial. Positive distance between scattered copies in local units. Required when the type is scatter. |
 | `brush` | `orient` | `none`, `auto` | Brush trial. Whether scattered copies turn to face along the contour. Defaults to none. Changes with held keys. |
+| `brush` | `slice` |  | Proposed. Lengths of artwork at its start and its end, in artwork units, that keep their proportions while the middle stretches. One value slices both ends. Held keys. |
 | `shape`, `group` | `blend-mode` | `normal`, `multiply`, `screen`, `pass-through` | Blend the assembled image or paint into the enclosing scope. Defaults to normal on shape and pass-through on group. Held keys. |
 | `sequence` | `blend-mode` | `normal`, `multiply`, `screen` | Blend the sampled picture into the enclosing scope. Defaults to normal. Held keys. |
 | `paint` | `blend-mode` | `normal`, `multiply`, `screen` | How the paint blends with its destination. |

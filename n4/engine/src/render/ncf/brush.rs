@@ -60,6 +60,14 @@ pub(super) enum Artwork {
 }
 
 impl Artwork {
+    /// The artwork box, its length and its height.
+    fn size(&self) -> [f32; 2] {
+        match self {
+            Artwork::Ink(art) => art.size,
+            Artwork::Tone(tone) => tone.size,
+        }
+    }
+
     /// Read the artwork a brush names. A PNG signature selects tone, and
     /// anything else is read as an SVG document.
     pub(super) fn open(path: &FilePath) -> Result<Self> {
@@ -626,6 +634,9 @@ pub(super) struct Brush<'a> {
     art: &'a Artwork,
     kind: Kind,
     profile: Option<Profile>,
+    /// The lengths of artwork at its start and its end that keep their
+    /// proportions while the middle stretches.
+    ends: [f32; 2],
 }
 
 /// Names of the width profile on a stroke.
@@ -722,6 +733,38 @@ fn profile(ctx: &PictureContext<'_>, stroke: Element<'_, '_>) -> Result<Option<P
     Ok(Some(Profile { stops }))
 }
 
+/// The protected ends a brush names with `slice`, in artwork units.
+fn slice(ctx: &PictureContext<'_>, node: Element<'_, '_>, size: [f32; 2]) -> Result<[f32; 2]> {
+    if !authored(node, "slice") {
+        return Ok([0., 0.]);
+    }
+    let values: Option<Vec<f32>> = ctx
+        .string(node, "slice", "")?
+        .split_ascii_whitespace()
+        .map(|value| {
+            value
+                .parse::<f32>()
+                .ok()
+                .filter(|value| value.is_finite() && *value >= 0.)
+        })
+        .collect();
+    let ends = match values.as_deref() {
+        Some(&[both]) => [both, both],
+        Some(&[head, tail]) => [head, tail],
+        _ => bail!(
+            "{}",
+            ctx.error(node, "slice lists one or two nonnegative numbers")
+        ),
+    };
+    // Something has to stretch.
+    ensure!(
+        ends[0] + ends[1] < size[0],
+        "{}",
+        ctx.error(node, "the slices leave no artwork between them")
+    );
+    Ok(ends)
+}
+
 /// Diagnose a width profile on a stroke without a brush. A band of changing
 /// width would need rules for its caps and joins.
 pub(super) fn unbrushed(ctx: &PictureContext<'_>, stroke: Element<'_, '_>) -> Result<()> {
@@ -740,31 +783,67 @@ struct Fit<'a> {
     size: [f32; 2],
     width: f32,
     profile: Option<&'a Profile>,
+    /// The artwork lengths of the protected head and tail.
+    ends: [f32; 2],
+    /// The local units along the piece that one unit of an end spans: the
+    /// scale across, or less where the piece is too short for both ends.
+    end_scale: f32,
 }
 
 impl Fit<'_> {
-    fn new<'a>(
-        size: [f32; 2],
-        contour: &ContourMeasure,
-        width: f32,
-        profile: Option<&'a Profile>,
-    ) -> Fit<'a> {
+    fn new<'a>(brush: &'a Brush<'_>, contour: &ContourMeasure, width: f32) -> Fit<'a> {
+        let size = brush.art.size();
+        let length = contour.length();
+        let protected = brush.ends[0] + brush.ends[1];
+        let end_scale = if protected > 0. {
+            (width / size[1]).min(length / protected)
+        } else {
+            0.
+        };
         Fit {
-            length: contour.length(),
+            length,
             size,
             width,
-            profile,
+            profile: brush.profile.as_ref(),
+            ends: brush.ends,
+            end_scale,
         }
+    }
+
+    /// The artwork range of the stretched middle, and the distances it
+    /// spans along the piece.
+    fn middle(&self) -> ([f32; 2], [f32; 2]) {
+        let [head, tail] = self.ends;
+        (
+            [head, self.size[0] - tail],
+            [head * self.end_scale, self.length - tail * self.end_scale],
+        )
     }
 
     /// The distance along the piece where artwork x lands.
     fn distance(&self, x: f32) -> f32 {
-        x * self.length / self.size[0]
+        let ([from, to], [near, far]) = self.middle();
+        if x <= from {
+            x * self.end_scale
+        } else if x >= to {
+            self.length - (self.size[0] - x) * self.end_scale
+        } else {
+            near + (x - from) * (far - near) / (to - from)
+        }
     }
 
     /// The artwork x that lands at a distance along the piece.
     fn x(&self, distance: f32) -> f32 {
-        distance * self.size[0] / self.length
+        let ([from, to], [near, far]) = self.middle();
+        if distance < near && self.end_scale > 0. {
+            distance / self.end_scale
+        } else if distance > far && self.end_scale > 0. {
+            self.size[0] - (self.length - distance) / self.end_scale
+        } else if far > near {
+            from + (distance - near) * (to - from) / (far - near)
+        } else {
+            from
+        }
     }
 
     /// The width of the mark at a distance along the piece.
@@ -786,21 +865,33 @@ impl Fit<'_> {
 
     /// The most local units that one unit of artwork spans, either way.
     fn scale(&self) -> f32 {
-        (self.length / self.size[0]).max(self.widest() / self.size[1])
+        let ([from, to], [near, far]) = self.middle();
+        ((far - near) / (to - from))
+            .max(self.end_scale)
+            .max(self.widest() / self.size[1])
     }
 
-    /// Distances strictly inside the piece where the fit changes its slope.
+    /// Distances strictly inside the piece where the fit changes its slope:
+    /// the knots of the width profile and the edges of the stretched middle.
     fn knots(&self) -> Vec<f32> {
-        self.profile
+        let mut knots: Vec<f32> = self
+            .profile
             .map(|profile| {
                 profile
                     .stops
                     .iter()
                     .map(|stop| stop[0] * self.length)
-                    .filter(|distance| *distance > 0. && *distance < self.length)
                     .collect()
             })
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if self.end_scale > 0. {
+            let (_, [near, far]) = self.middle();
+            knots.extend([near, far]);
+        }
+        knots.retain(|distance| *distance > 0. && *distance < self.length);
+        knots.sort_by(f32::total_cmp);
+        knots.dedup();
+        knots
     }
 }
 
@@ -869,7 +960,14 @@ pub(super) fn of<'a>(
         "{}",
         ctx.error(stroke, "a width profile needs a stretch brush")
     );
-    Ok(Some(Brush { art, kind, profile }))
+    // Scattered copies are not stretched, so slices have no effect there.
+    let ends = slice(ctx, node, art.size())?;
+    Ok(Some(Brush {
+        art,
+        kind,
+        profile,
+        ends,
+    }))
 }
 
 /// Coverage of a brushed stroke. `pieces` holds the contours the stroke
@@ -895,7 +993,7 @@ pub(super) fn coverage(brush: &Brush<'_>, pieces: &Path, width: f32) -> Result<P
         }
         match brush.kind {
             Kind::Stretch => {
-                let fit = Fit::new(art.size, &contour, width, brush.profile.as_ref());
+                let fit = Fit::new(brush, &contour, width);
                 stretch(&mut out, art, &outline, &contour, &fit);
             }
             Kind::Scatter { spacing, orient } => {
@@ -980,7 +1078,7 @@ pub(super) fn tone<'a>(
     if width > 0. && !footprint.is_empty() {
         for contour in ContourMeasureIter::new(pieces, false, Some(MEASURE)) {
             if contour.length() > 0. {
-                let fit = Fit::new(tone.size, &contour, width, brush.profile.as_ref());
+                let fit = Fit::new(brush, &contour, width);
                 tone_piece(&mut positions, &mut texs, &contour, &fit, margin);
             }
         }
@@ -1809,6 +1907,17 @@ mod tests {
         width: f32,
         stops: Option<&[[f32; 2]]>,
     ) -> Path {
+        brushed(art, kind, pieces, width, stops, [0., 0.])
+    }
+
+    fn brushed(
+        art: &Art,
+        kind: Kind,
+        pieces: &str,
+        width: f32,
+        stops: Option<&[[f32; 2]]>,
+        ends: [f32; 2],
+    ) -> Path {
         let pieces = Path::from_svg(pieces).unwrap();
         let art = Artwork::Ink(art.clone());
         let profile = stops.map(|stops| Profile {
@@ -1818,8 +1927,60 @@ mod tests {
             art: &art,
             kind,
             profile,
+            ends,
         };
         coverage(&brush, &pieces, width).unwrap()
+    }
+
+    /// A full-height head 10 long, a rail 4 high and a tail 12 high.
+    const ENDS: &str = r#"<path d="M0 0H10V8H90V4H100V16H90V12H10V20H0Z"/>"#;
+
+    #[test]
+    fn protected_ends_keep_their_proportions() {
+        let art = artwork(100., 20., ENDS);
+        // At width 40 one unit of artwork spans 2 across, so each end is 20
+        // long, and the middle stretches 80 units of artwork over 260.
+        let mark = brushed(&art, Kind::Stretch, "M20 40H320", 40., None, [10., 10.]);
+        assert!(covers(&mark, 30., 58.) && covers(&mark, 30., 22.));
+        assert!(covers(&mark, 45., 43.) && !covers(&mark, 45., 47.));
+        assert!(covers(&mark, 310., 50.) && !covers(&mark, 310., 54.));
+        // Without slices the head is 30 long.
+        let plain = fitted(&art, Kind::Stretch, "M20 40H320", 40.);
+        assert!(covers(&plain, 45., 58.));
+        // An unprotected tail stretches with the middle.
+        let head = brushed(&art, Kind::Stretch, "M20 40H320", 40., None, [10., 0.]);
+        assert!(covers(&head, 295., 50.) && !covers(&mark, 295., 50.));
+    }
+
+    #[test]
+    fn short_pieces_shrink_both_ends_alike() {
+        let art = artwork(100., 20., ENDS);
+        // The ends would take 40 of a piece 30 long, so each takes 15 and
+        // nothing is left between them. Across, the scale is unchanged.
+        let mark = brushed(&art, Kind::Stretch, "M20 40H50", 40., None, [10., 10.]);
+        assert!(covers(&mark, 30., 58.) && covers(&mark, 34., 58.));
+        assert!(covers(&mark, 40., 50.) && !covers(&mark, 40., 54.));
+        assert!(!covers(&mark, 36., 58.));
+    }
+
+    #[test]
+    fn the_fit_inverts_across_its_parts() {
+        let art = Artwork::Ink(artwork(100., 20., ENDS));
+        let brush = Brush {
+            art: &art,
+            kind: Kind::Stretch,
+            profile: None,
+            ends: [10., 30.],
+        };
+        let pieces = Path::from_svg("M0 0H500").unwrap();
+        let contour = ContourMeasureIter::new(&pieces, false, None)
+            .next()
+            .unwrap();
+        let fit = Fit::new(&brush, &contour, 40.);
+        for x in [0., 5., 10., 40., 69.9, 70., 85., 100.] {
+            assert!((fit.x(fit.distance(x)) - x).abs() < 1e-3, "{x}");
+        }
+        assert_eq!(fit.knots(), vec![20., 440.]);
     }
 
     #[test]

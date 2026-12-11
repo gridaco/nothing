@@ -373,6 +373,8 @@ interface Brush {
   attribute double spacing;
   [Default="none", Keys=Hold, Spec="brush-strokes.md#scattered-copies", Constraint="No effect while the type is stretch.", Meaning="Brush trial. Auto turns each scattered copy to face along the contour."]
   attribute Facing orient;
+  [Grammar="One or two whitespace-separated nonnegative numbers", Unit="artwork units", Keys=Hold, Spec="brush-strokes.md#protected-ends", Constraint="The slices leave part of the artwork between them. No effect while the type is scatter.", Meaning="Proposed. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends."]
+  attribute DOMString slice;
 };
 
 [Xml="paint", Title="Paint", Spec="graphics.md#paint", Parents="fill stroke",

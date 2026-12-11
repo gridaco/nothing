@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20">
+  <!-- A full-height head 10 long, a rail 4 high and a tail 12 high. -->
+  <path d="M0 0H10V8H90V4H100V16H90V12H10V20H0Z"/>
+</svg>

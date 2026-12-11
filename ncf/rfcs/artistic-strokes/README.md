@@ -298,6 +298,17 @@ Until this proposal a brushed mark was as wide as its artwork drew it, so every 
 
 Each was chosen among the published answers in the [precedents](precedents.md#width-along-a-piece), and each awaits the format owner's review of [the bamboo](../../examples/brush-strokes/bamboo.nothing). N4 draws the profile on both painters, and five [cases](../../conformance/brush-strokes/profile/) with 54 observations hold it. The standalone preview reports it. Two widths for the two sides, a repeating profile, positions by length and smooth interpolation are set aside for later, each as a value of its own.
 
+## The protected ends proposal of 2026-12-12
+
+A brush file often draws a head and a tail that must keep their shape, such as the blunt landing of a flat brush or the point of an arrow. Under the stretch rule they stretch with the rest, so one file looks different on every length of mark. Protected ends keep them. They answer open item 1 for the two ends of the artwork. [Protected ends](../../spec/brush-strokes.md#protected-ends)
+
+1. **One attribute on the brush.** `slice` gives the head and the tail as lengths of artwork in its own units, and one value slices both. The name follows CSS's `border-image-slice` and stays provisional.
+2. **Ends in proportion at the stroke width.** One unit of artwork spans as far along the piece as it does across it. The length of an end follows `stroke-width`, not the width profile.
+3. **One factor for a short piece.** Below the length of the two ends, both shrink together until they meet, as CSS reduces border image widths.
+4. **A middle that is never empty, and held keys.** Slices that leave no artwork between them are diagnosed. `slice` has no effect on scattered copies.
+
+Each was chosen among the published answers in the [precedents](precedents.md#protected-ends), and each awaits the format owner's review of [the bars](../../examples/brush-strokes/bars.nothing). N4 draws protected ends on both painters, and six [cases](../../conformance/brush-strokes/slice/) with 67 observations hold them. The standalone preview reports them. Anchors inside the artwork, slices given as percentages and ends with a length of their own are set aside for later.
+
 ## Decisions
 
 The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative. The owner approved them with the stretch rules on 2026-12-12.

@@ -319,6 +319,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<shape>`](./shape.md#skew-x), [`<group>`](./group.md#skew-x), [`<sequence>`](./sequence.md#skew-x) · Declared by [Transform](./transform.md#skew-x). Horizontal shear angle, strictly between −90 and 90. Defaults to `0`. Independently keyable with scalar keys.
 
+## `slice`
+
+- [`<brush>`](./brush.md#slice) · Proposed. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. `One or two whitespace-separated nonnegative numbers`. The slices leave part of the artwork between them. No effect while the type is scatter. Keyable with held keys.
+
 ## `source-start`
 
 - [`<sequence>`](./sequence.md#source-start) · Source instant at the placement's beginning. Seconds can be an integer, decimal, or integer fraction. `Exact seconds with s`. Required. Static.

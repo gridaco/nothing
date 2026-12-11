@@ -1350,3 +1350,42 @@ fn width_profile_is_refused_by_name() {
         );
     }
 }
+
+#[test]
+fn protected_ends_are_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/box.svg"),
+        dir.path().join("box.svg"),
+    )
+    .unwrap();
+    for brush in [
+        r#"<brush type="stretch" href="./box.svg" slice="10 10"/>"#,
+        r#"<brush type="stretch" href="./box.svg"><animate attributeName="slice"><key frame="0" value="10" ease="hold"/><key frame="12" value="20"/></animate></brush>"#,
+    ] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="240" height="80" frame-rate="24">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    <stroke stroke-width="40">
+      {brush}
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##
+            ),
+        )
+        .unwrap();
+        let result = cli(&scene).output().unwrap();
+        assert!(!result.status.success());
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            stderr.contains("<brush>") && stderr.contains("protected ends"),
+            "{stderr}"
+        );
+    }
+}

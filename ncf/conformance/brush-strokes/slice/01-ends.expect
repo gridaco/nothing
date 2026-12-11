@@ -1,0 +1,38 @@
+# The artwork is 100 by 20 under a stroke 40 wide, so one unit of artwork
+# spans 2 across. Each protected end keeps that scale along the line: the
+# full-height head covers x 20 to 40 and the tail, 12 high in the artwork,
+# covers x 300 to 320 at 12 to a side. The rail between them, 4 high, is
+# stretched over the 260 units left.
+frame 0: ink 30 57
+frame 0: ink 30 23
+frame 0: ink 45 42
+frame 0: clear 45 47
+frame 0: clear 295 50
+frame 0: ink 310 50
+frame 0: clear 310 55
+frame 0: clear 15 40
+frame 0: clear 325 40
+
+# Without slices the head is a tenth of the line, 30 long, and so is the tail.
+edit: href="./assets/ends.svg" slice="10 10" -> href="./assets/ends.svg"
+frame 0: ink 45 57
+frame 0: ink 295 50
+
+# Slices of 0 protect nothing.
+edit: slice="10 10" -> slice="0"
+frame 0: ink 45 57
+
+# One value slices both ends.
+edit: slice="10 10" -> slice="10"
+frame 0: ink 30 57
+frame 0: clear 45 47
+frame 0: ink 310 50
+frame 0: clear 295 50
+
+# A tail that is not protected stretches with the middle. It begins at
+# artwork x 90, which lands at x = 288.9.
+edit: slice="10 10" -> slice="10 0"
+frame 0: ink 30 57
+frame 0: clear 45 47
+frame 0: ink 295 50
+frame 0: clear 295 55

@@ -168,6 +168,20 @@ observations, on both painters. Their `diag` lines carry N4's wording.
 | `04-held` | A held key that changes the profile, and a key that would interpolate a list. |
 | `05-diagnostics` | A profile on a plain stroke and on a scatter brush, positions without widths, counts that differ, positions out of order or out of range, and widths that are negative or missing. |
 
+The [slice cases](brush-strokes/slice/) hold the proposed protected ends:
+`slice` on a stretch brush. The standalone preview reports it, so N4 alone
+runs their 67 observations, on both painters. Their `diag` lines carry N4's
+wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-ends` | A head and a tail that keep their length at the stroke width while the rail between them stretches, the same line without slices, slices of 0, one value for both ends, and a tail left to stretch. |
+| `02-short` | Both ends shrunk by one factor on a piece shorter than the two, with their reach across unchanged, and the same ends at full scale under a narrower stroke. |
+| `03-trim` | Ends of one length at every frame of a growing trim. |
+| `04-tone` | Slices of tonal artwork, counted in its pixels. |
+| `05-profile` | Ends whose length follows `stroke-width` while a profile narrows them. |
+| `06-diagnostics` | Values that are not one or two nonnegative numbers, slices that leave no artwork between them, no effect on a scatter brush, a held key and a key that would interpolate. |
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

@@ -348,6 +348,14 @@ pub(super) fn coverage(
     pieces: &[Piece],
     width: f64,
 ) -> Result<String> {
+    // Protected ends are a proposal that N4 draws.
+    let sliced = brush.has_attribute("slice")
+        || brush
+            .children()
+            .any(|n| n.has_tag_name("animate") && n.attribute("attributeName") == Some("slice"));
+    if sliced {
+        return Err(ctx.error(brush, "preview does not draw protected ends"));
+    }
     let kind = match value(ctx, brush, "type", "")?.as_str() {
         "stretch" => Kind::Stretch,
         "scatter" => {

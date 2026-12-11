@@ -55,6 +55,12 @@ Brush trial. Distance along a piece from one scattered copy to the next. Positiv
 
 Brush trial. Auto turns each scattered copy to face along the contour. No effect while the type is stretch. [Scattered copies](../../spec/brush-strokes.md#scattered-copies)
 
+### `slice`
+
+**Value** artwork units · **Keys** Held
+
+Proposed. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. The slices leave part of the artwork between them. No effect while the type is scatter. [Specification](../../spec/brush-strokes.md#protected-ends)
+
 ## Children
 
 | Elements | Cardinality | Declared by | Role and source order |
@@ -66,4 +72,5 @@ Brush trial. Auto turns each scattered copy to face along the contour. No effect
 - [Fitting artwork to a piece](../../spec/brush-strokes.md#fitting-the-artwork)
 - [Brush artwork](../../spec/brush-strokes.md#the-artwork)
 - [Scattered copies](../../spec/brush-strokes.md#scattered-copies)
+- [Specification](../../spec/brush-strokes.md#protected-ends)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

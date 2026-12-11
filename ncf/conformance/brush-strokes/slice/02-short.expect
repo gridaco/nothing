@@ -1,0 +1,17 @@
+# At width 40 the two ends would take 40 of a line 30 long. Both shrink by
+# the same factor until they meet: the head covers x 20 to 35 and the tail
+# x 35 to 50, and nothing is left between them. The reach across is
+# unchanged, 20 to a side in the head and 12 in the tail.
+frame 0: ink 27 57
+frame 0: clear 39 57
+frame 0: ink 43 50
+frame 0: clear 43 55
+
+# At width 20 the ends take 10 each and keep their scale. The middle 10
+# units carry the rail, 2 to a side.
+edit: stroke-width="40" -> stroke-width="20"
+frame 0: ink 25 48
+frame 0: ink 35 40
+frame 0: clear 35 44
+frame 0: ink 45 45
+frame 0: clear 45 47

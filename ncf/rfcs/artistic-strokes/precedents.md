@@ -267,7 +267,7 @@ The last column says where the chapter's open list stands on each. Items 10 to 1
 | How whole copies meet the ends, and what a piece too short for one copy shows. | CSS `round` and `space`, the CSS draft for justified dashes, Esri's five ending rules, AutoCAD's alignment, Apple Motion's anchoring | Open item 11. Open item 2 names end tiles. |
 | A copy that bends with the line. | OGC `GraphicStroke`, the morph style of Skia and Compose | Open item 2, as a tile. |
 | A repeat pinned to each corner. | CSS `stroke-dash-corner`, the corner tiles of CSS border images and of Illustrator's pattern brush | Open item 2 names corner tiles. |
-| Protected ends, as slices or anchors. | CSS `border-image-slice`, the anchors and reference points of the 1993 paper, Illustrator's guides | Open item 1. The standards give it a form. |
+| Protected ends, as slices or anchors. | CSS `border-image-slice`, the anchors and reference points of the 1993 paper, Illustrator's guides | Open item 1. Slices are proposed as [protected ends](#protected-ends). |
 | Artwork with its own color, and a tint over it. | OGC external graphics, PDF's colored patterns, GIMP's RGBA brushes, Esri's tint, Illustrator's colorization | Open item 4, and open item 13 for the tint. Alpha alone is proposed as [tonal artwork](#tonal-artwork). |
 | A stored rule for a mark that crosses itself, once ink can be translucent. | Google Ink `self_overlap`, Apple Motion's build-up | Proposed for tonal artwork: the largest tone counts once. For translucent copies, open item 4. |
 | A written seed and a fixed generator for anything random. | Esri, Wacom, Apple Motion, `feTurbulence` | Open item 12. Open item 5 names variation. |
@@ -315,6 +315,25 @@ The border image row above adds one more answer: a width written as a plain numb
 
 Two widths for the two sides, a repeating profile, positions by length or by segment, and a plain stroke of varying width stay open, with the proposal's own questions on joins, caps and dashes.
 
+### Protected ends
+
+[Protected ends](../../spec/brush-strokes.md#protected-ends), proposed on 2026-12-12, keep the head and the tail of brush artwork in proportion while its middle stretches. CSS border images were read for them on that date, with the skeletal strokes paper and Illustrator's art brush options above.
+
+| Text | Standing | What it defines |
+| --- | --- | --- |
+| CSS Backgrounds and Borders 3, `border-image-slice` and `border-image-width` | Candidate Recommendation Draft, 11 March 2024 | Offsets measured in from each edge slice the image. A plain number is a pixel of a raster image or a coordinate of a vector image, a percentage is of the image's size, and a negative value is invalid. Slices may overlap, but where two opposite slices together reach across the image, the edges and the middle between them are empty. A border image width written as a plain number is a multiple of the border width. Where two opposite widths would overlap, all four are reduced by one factor until they no longer do. Each corner image is scaled to its region, along and across apart. [Slice](https://www.w3.org/TR/css-backgrounds-3/#border-image-slice) · [Width](https://www.w3.org/TR/css-backgrounds-3/#border-image-width) · [Drawing](https://www.w3.org/TR/css-backgrounds-3/#border-image-process) |
+
+Read with the texts above, they settle four questions.
+
+| Question | Published answers | The proposal |
+| --- | --- | --- |
+| How an end is named | Offsets into the picture in its own pixels or coordinates, or percentages of its size, in CSS. Two guides on the artwork, in Illustrator. Anchors on chosen features, and reference points that split the backbone, in the 1993 paper. | Offsets in the artwork's own units, as CSS slices. Percentages and anchors are left out. |
+| How long an end lies on the mark | The border region's width, with the corner scaled to it along and across apart, in CSS. In proportion, in Illustrator and for an anchored feature in the 1993 paper. | In proportion at the stroke width. |
+| What a mark too short for its ends does | All four border widths reduced by one factor, in CSS. | Both ends reduced by one factor. |
+| What slices that meet leave | Empty edges and an empty middle, in CSS. | Diagnosed. A reader that reports it today can draw an empty middle later without changing a valid file. |
+
+Anchors inside the artwork, ends given as percentages and ends with a length of their own stay open.
+
 ### Drawn on one frame
 
 The five ways these texts place artwork were also drawn on one frame of the private film study with one chalk picture: stretched, repeated, as copies at a fixed step, as paint on the stroke's area, and as a plain line with a tip and a width. By eye the stretched and the repeated picture read as the film's chalk. Paint on the area breaks into bars wherever the line leaves the horizontal. Copies at a fixed step read heavier and scalloped. [What stayed private](README.md#what-stayed-private)
@@ -332,6 +351,8 @@ The five ways these texts place artwork were also drawn on one frame of the priv
 **Artwork limited to an SVG file is a limit of Level 1.** Every standard that names line artwork takes a picture. The chapter's rules read a box and its ink and no file, so a picture needs a reading rule and no change to them. The tonal proposal of 2026-12-12 gives that rule for a PNG image, and says where partial tones meet, which the opaque rule settles only at 0 and 1.
 
 **A width profile has a published spelling and no standard.** The SVG working group named its attributes in 2014 and left its interpolation, joins and caps open. The width profile of 2026-12-12 takes those names and the stop rules that CSS and SVG gradients publish, and leaves the open questions where a brushed stroke does not meet them.
+
+**Protected ends have a published form.** CSS border images slice a picture by offsets in its own units and shrink opposite widths by one factor where they would overlap, and the 1993 paper and Illustrator keep the ends of a stretched picture in proportion. The protected ends of 2026-12-12 take those answers for the two ends of a brush mark, under a name that stays provisional.
 
 ## Limits
 

@@ -4209,12 +4209,24 @@ mod tests {
                         });
                     let refused = wanted.iter().any(|want| want.starts_with("diag "));
                     let raster = match picture {
-                        Err(_) if refused => {
+                        Err(error) if refused => {
                             // A refused sample has no picture to observe.
                             ensure!(
                                 wanted.iter().all(|want| want.starts_with("diag ")),
                                 "{name} frame {frame}"
                             );
+                            // The shared cases word a diagnosis as the
+                            // preview does. A folder that N4 alone reads
+                            // carries N4's own wording.
+                            if !folder.is_empty() {
+                                for want in &wanted {
+                                    let words = &want["diag ".len()..];
+                                    ensure!(
+                                        error.contains(words),
+                                        "{name} frame {frame}: {want}; got {error}"
+                                    );
+                                }
+                            }
                             checked += wanted.len();
                             continue;
                         }
@@ -4281,6 +4293,15 @@ mod tests {
     fn width_profiles_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("profile")?;
         ensure!(checked >= 40, "only {checked} expectations ran");
+        Ok(())
+    }
+
+    /// Protected ends keep their proportions while the middle stretches.
+    /// The standalone preview reports them, so N4 alone runs these.
+    #[test]
+    fn protected_ends_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("slice")?;
+        ensure!(checked >= 60, "only {checked} expectations ran");
         Ok(())
     }
 
