@@ -128,7 +128,7 @@ pixels on a clear canvas. [Brush strokes](../spec/brush-strokes.md)
 | `07-artwork` | Inherited `fill`, a `fill-rule` on a group and on a path, a hole, ink beyond the box and a color that is not read. |
 | `08-scatter`, `09-facing`, `10-scatter-lap` | Brush trial. Copy positions on a line and on a trimmed piece, facing at a corner and at an end, and the single copy on the seam of a lap. |
 | `11-held-type` | Brush trial. A held `type` key, and `spacing` required only at samples where the type is scatter. |
-| `12-diagnostics` | Each reported condition, including eight artwork files outside the profile. Three of its observations belong to the brush trial: a scatter brush without `spacing`, an invalid `spacing` and an invalid `orient`. |
+| `12-diagnostics` | Reported conditions of Level 1 and the trial, including eight artwork files outside the profile. Three of its observations belong to the brush trial: a scatter brush without `spacing`, an invalid `spacing` and an invalid `orient`. |
 | `13-paint` | Two brushed strokes on one contour and a paint stack laid through the mark. |
 
 Of the 178 observations, 133 hold the stretch rules and 45 hold the brush trial:
@@ -142,8 +142,7 @@ this case.
 
 The [tonal cases](brush-strokes/tonal/) hold tonal artwork, a Level 2 rule:
 a PNG image read by its alpha. The standalone preview reports PNG artwork, so
-N4 alone runs their 57 observations, on both painters. Their `diag` lines carry
-N4's wording. `python3 -I ncf/conformance/brush-strokes/tonal/artwork.py`
+N4 alone runs their 57 observations. Their `diag` lines carry N4's wording. `python3 -I ncf/conformance/brush-strokes/tonal/artwork.py`
 writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tonal-artwork)
 
 | Cases | What they establish |
@@ -157,7 +156,7 @@ writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tona
 The [profile cases](brush-strokes/profile/) hold the Level 2 width profile:
 `stroke-profile-widths` and `stroke-profile-positions` on a brushed stroke. The
 standalone preview reports the profile, so N4 alone runs their 54
-observations, on both painters. Their `diag` lines carry N4's wording.
+observations. Their `diag` lines carry N4's wording.
 [Width along a piece](../spec/brush-strokes.md#width-along-a-piece)
 
 | Cases | What they establish |
@@ -170,8 +169,7 @@ observations, on both painters. Their `diag` lines carry N4's wording.
 
 The [slice cases](brush-strokes/slice/) hold the Level 2 protected ends:
 `slice` on a stretch brush. The standalone preview reports it, so N4 alone
-runs their 67 observations, on both painters. Their `diag` lines carry N4's
-wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
+runs their 67 observations. Their `diag` lines carry N4's wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
 
 | Cases | What they establish |
 | --- | --- |
@@ -184,8 +182,8 @@ wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
 
 The [loop cases](brush-strokes/loop/) hold the Level 2 loop closing: a
 brushed trim that spans more than one lap of a single closed contour. The
-standalone preview reports it, so N4 alone runs their 33 observations, on
-both painters. [Closing a loop](../spec/brush-strokes.md#closing-a-loop)
+standalone preview reports it, so N4 alone runs their 33 observations.
+[Closing a loop](../spec/brush-strokes.md#closing-a-loop)
 
 | Cases | What they establish |
 | --- | --- |

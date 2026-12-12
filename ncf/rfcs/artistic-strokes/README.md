@@ -64,8 +64,8 @@ Run these from the repository root. They need Python 3.9 or later, ffmpeg for `c
 ```sh
 (cd ncf && cargo build --locked -p ncf-preview)
 python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview        # 15 scenes, 178 expectations
-(cd ncf && cargo test --locked -p ncf-preview brush)
-(cd n4 && LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p n4-engine --features host-audio,native-decode --lib brush)
+(cd ncf && cargo test --locked -p ncf-preview -- brush refused_by_name)
+(cd n4 && LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p n4-engine --features host-audio,native-decode --lib -- brush meet_the_shared_cases)
 (cd n4 && just host-native)
 n4/target/debug/n4 render ncf/rfcs/artistic-strokes/enso-brush.nothing --frames 8,16,24,32,40 --out /tmp/enso
 n4/target/debug/n4 render ncf/rfcs/artistic-strokes/reference/enso-reference.nothing --frames 0 --out /tmp/enso-reference
@@ -89,7 +89,7 @@ All figures below were measured on 2026-12-06 on an Apple M4 Pro under macOS 26.
 
 | Evidence | Result |
 | --- | --- |
-| Cases | 15 scenes and 178 expectations pass in the standalone preview and in N4. N4 passes on its GPU painter (Metal) and its CPU painter. Each expected value was derived by hand from the rules and holds over a disc of radius 1.5. |
+| Cases | 15 scenes and 178 expectations pass in the standalone preview and in N4. N4's tests draw with its CPU painter, which runs the same brush code as its GPU painter. Each expected value was derived by hand from the rules and holds over a disc of radius 1.5. |
 | Masked reveal | One more case, 10 expectations, puts the trim on a mask's stroke to uncover a finished mark. N4 runs it. The standalone preview does not draw a stroked mask source. |
 | A full box is a band | Both readers compare artwork that inks its whole box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. |
 | The mirror | The last frame of the brushed scene against N4's own drawing of the reference outline: overlap over union 0.99849, mean difference 0.00059 of full ink, 11 pixels differing by more than half. For scale, a second rasterizer drawing the same outline agrees with N4's drawing of it to 0.98806. |
@@ -226,7 +226,7 @@ The same corner four ways. From the left: the example; a plain stroke of the sam
 
 ![A brush spiral that winds into a solid head over a red disc](pictures/curl.webp)
 
-[curl.nothing](../../examples/brush-strokes/curl.nothing) draws one spiral, travelled inward, with one path, one stroke 84 wide and one brush, over a disc. The half width is 42. The route winds in to a radius of 2.2 and bends tighter than the half width over its last 160 units, and there the artwork box lies over itself six to eight deep. The ink is 70 percent opaque. The head has no hole. All 2,821 pixels within 30 of the pole are one color, the ink once over the disc, and no pixel of the picture is darker.
+[curl.nothing](../../examples/brush-strokes/curl.nothing) draws one spiral, traveled inward, with one path, one stroke 84 wide and one brush, over a disc. The half width is 42. The route winds in to a radius of 2.2 and bends tighter than the half width over its last 160 units, and there the artwork box lies over itself six to eight deep. The ink is 70 percent opaque. The head has no hole. All 2,821 pixels within 30 of the pole are one color, the ink once over the disc, and no pixel of the picture is darker.
 
 ![The head four ways](pictures/curl-fold.webp)
 
@@ -285,7 +285,7 @@ Opaque ink marks a point or does not. The tonal proposal lets ink mark a point p
 3. **Where parts of the mark meet, the largest tone counts once.** This is the fold rule at every tone. A wash that crosses itself does not darken.
 4. **Scattered copies take SVG ink only.** How translucent copies build up stays with the trial.
 
-Each was chosen among the published answers in the [precedents](precedents.md#tonal-artwork), and the format owner approved them for Level 2 from [the wash](../../examples/brush-strokes/wash.nothing). N4 draws tonal artwork on both painters, and six [cases](../../conformance/brush-strokes/tonal/) with 57 observations hold it. The standalone preview reports PNG artwork. Luminance and the picture's own colors are the alternatives the proposal sets aside, because the published readings by lightness run opposite ways and own colors are open item 4.
+Each was chosen among the published answers in the [precedents](precedents.md#tonal-artwork), and the format owner approved them for Level 2 from [the wash](../../examples/brush-strokes/wash.nothing). N4 draws tonal artwork, and six [cases](../../conformance/brush-strokes/tonal/) with 57 observations hold it. The standalone preview reports PNG artwork. Luminance and the picture's own colors are the alternatives the proposal sets aside, because the published readings by lightness run opposite ways and own colors are open item 4.
 
 ## The width profile proposal of 2026-12-12
 
@@ -296,7 +296,7 @@ Until this proposal a brushed mark was as wide as its artwork drew it, so every 
 3. **Fitted to each piece, as the artwork is.** A trim refits the profile with the artwork, so a growing mark keeps its taper at its end.
 4. **On a stretch brush only, with held keys.** A plain band of varying width needs caps and joins for it, and scattered copies stay with the trial. A malformed list is diagnosed, not fixed up.
 
-Each was chosen among the published answers in the [precedents](precedents.md#width-along-a-piece), and the format owner approved them for Level 2 from [the bamboo](../../examples/brush-strokes/bamboo.nothing). N4 draws the profile on both painters, and five [cases](../../conformance/brush-strokes/profile/) with 54 observations hold it. The standalone preview reports it. Two widths for the two sides, a repeating profile, positions by length and smooth interpolation are set aside for later, each as a value of its own.
+Each was chosen among the published answers in the [precedents](precedents.md#width-along-a-piece), and the format owner approved them for Level 2 from [the bamboo](../../examples/brush-strokes/bamboo.nothing). N4 draws the profile, and five [cases](../../conformance/brush-strokes/profile/) with 54 observations hold it. The standalone preview reports it. Two widths for the two sides, a repeating profile, positions by length and smooth interpolation are set aside for later, each as a value of its own.
 
 ## The protected ends proposal of 2026-12-12
 
@@ -307,7 +307,7 @@ A brush file often draws a head and a tail that must keep their shape, such as t
 3. **One factor for a short piece.** Below the length of the two ends, both shrink together until they meet, as CSS reduces border image widths.
 4. **A middle that is never empty, and held keys.** Slices that leave no artwork between them are diagnosed. `slice` has no effect on scattered copies.
 
-Each was chosen among the published answers in the [precedents](precedents.md#protected-ends), and the format owner approved them for Level 2 from [the bars](../../examples/brush-strokes/bars.nothing). N4 draws protected ends on both painters, and six [cases](../../conformance/brush-strokes/slice/) with 67 observations hold them. The standalone preview reports them. Anchors inside the artwork, slices given as percentages and ends with a length of their own are set aside for later.
+Each was chosen among the published answers in the [precedents](precedents.md#protected-ends), and the format owner approved them for Level 2 from [the bars](../../examples/brush-strokes/bars.nothing). N4 draws protected ends, and six [cases](../../conformance/brush-strokes/slice/) with 67 observations hold them. The standalone preview reports them. Anchors inside the artwork, slices given as percentages and ends with a length of their own are set aside for later.
 
 ## The loop proposal of 2026-12-12
 
@@ -318,17 +318,17 @@ A ring painted by hand runs on past where it landed, and its tail lies over its 
 3. **Plain strokes unchanged.** A plain stroke still paints its closed band once.
 4. **A limit on laps.** A reader may limit the laps of one piece and reports a span beyond it. N4 allows 64.
 
-Each was chosen among the published answers in the [precedents](precedents.md#closing-a-loop), and the format owner approved them for Level 2 from [the circled spot](../../examples/brush-strokes/circled.nothing). N4 draws it on both painters, and four [cases](../../conformance/brush-strokes/loop/) with 33 observations hold it. The standalone preview reports it. A starting offset, open item 10, stays open: the fractional part of `start` already says where a lap begins.
+Each was chosen among the published answers in the [precedents](precedents.md#closing-a-loop), and the format owner approved them for Level 2 from [the circled spot](../../examples/brush-strokes/circled.nothing). N4 draws it, and four [cases](../../conformance/brush-strokes/loop/) with 33 observations hold it. The standalone preview reports it. A starting offset, open item 10, stays open: the fractional part of `start` already says where a lap begins.
 
 ## The approval for Level 2
 
-On 2026-12-12 the format owner approved the four proposals above from [the wash](../../examples/brush-strokes/wash.nothing), [the bamboo](../../examples/brush-strokes/bamboo.nothing), [the bars](../../examples/brush-strokes/bars.nothing) and [the circled spot](../../examples/brush-strokes/circled.nothing), with every rule as recommended. They are the first rules of [Level 2](../../spec/README.md#level-2), which adds to Level 1 and changes none of its meanings. The owner settled three questions with them.
+On 2026-12-12 the format owner approved the four proposals above from [the wash](../../examples/brush-strokes/wash.nothing), [the bamboo](../../examples/brush-strokes/bamboo.nothing), [the bars](../../examples/brush-strokes/bars.nothing) and [the circled spot](../../examples/brush-strokes/circled.nothing), with every rule as recommended. They are the first rules of [Level 2](../../spec/README.md#level-2), which adds to Level 1. The owner settled three questions with them.
 
 - **The loop rule's change to Level 1 stands.** A brushed span of more than one lap, which Level 1 drew as one lap, runs on past its start at Level 2, and a reader of Level 1 alone reports it.
-- **The names are kept as written.** `stroke-profile-widths`, `stroke-profile-positions` and `slice` are no longer provisional.
+- **The names are kept as written.** `stroke-profile-widths`, `stroke-profile-positions` and `slice` are no longer provisional. As core names they are no longer free for a host's own metadata.
 - **N4 is the one reader at release.** The standalone preview reads Level 1 and reports each of the four by name. A second reader is open work. [TODO](../../TODO.md)
 
-No rule and no reader changed.
+The approval changed no proposed rule and no reader.
 
 ## Decisions
 
@@ -340,7 +340,7 @@ The chapter makes these. Each is in its [decision table](../../spec/brush-stroke
 4. **Coverage is the image of the ink, as a set.** A tight bend folds the artwork and the fold counts. It is [one published answer of several](#the-fold).
 5. **A corner turns the artwork column about the vertex**, through the smaller turn. An exact reversal is a clockwise half turn. It is [one published answer of several](#the-corner).
 6. **A piece is an open run, including a whole lap.** A lap's two ends are not joined.
-7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans one lap or more. At Level 2 the [loop rule](#the-loop-proposal-of-2026-12-12) keeps this for exactly one lap and runs a longer span on past its start.
+7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans exactly one lap. It covered longer spans too until the [loop rule](#the-loop-proposal-of-2026-12-12) narrowed it, and a reader of Level 1 alone now reports a longer span.
 8. **Artwork is a box and its ink, and Level 1 accepts one file type**: a narrow SVG profile read as filled paths. Anything a viewer would show differently is diagnosed.
 9. **Caps and joins are inert and stay valid.**
 10. **A brushed stroke is centered.** Other alignment is diagnosed, on open contours as well, which keeps the spelling free for aligned brushes.
@@ -388,7 +388,7 @@ After the first pass, four passages of the film were rebuilt as scenes and playe
 | Three chalk rings turn about a core | 39 | The same, with 311 strokes over 13 poses. | The same. Rings that cross are found as separate pieces. |
 | A ribbon sweeps through the frame | 21 | A path a pose, with a strip a pose and tone over blurred copies for the glow. | Its texture changes at every pose, its width follows perspective and the frame cuts its ends. |
 
-By eye the brushed versions read as the film's strokes. Their shapes sit where the film's do at every pose that was looked at, and the chalk edges are the film's own. The traced versions read as a posterised film. The differences are in what a stroke does not carry. A blurred plain stroke stands in for the light around the film's chalk. Gradients and a coarse, blurred outline of its warm paint stand in for the painted sphere. Its planets are left out.
+By eye the brushed versions read as the film's strokes. Their shapes sit where the film's do at every pose that was looked at, and the chalk edges are the film's own. The traced versions read as a posterized film. The differences are in what a stroke does not carry. A blurred plain stroke stands in for the light around the film's chalk. Gradients and a coarse, blurred outline of its warm paint stand in for the painted sphere. Its planets are left out.
 
 What the passages say about the format:
 
@@ -402,11 +402,11 @@ What the passages say about the format:
 
 ## Open
 
-The scatter trial has four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on repeated artwork and on a picture as artwork in two passages of four, on colored artwork in two, and on a width profile and protected ends in one. The first pass said three of them needed artwork that changes over time. None was shown to. Three of the passages of 2026-12-11, rebuilt with the proposals, found three needs inside the brush with no item: an end that fits its pull, a mark uncovered as it grows and a swell that changes while it is painted. [Three passages rebuilt](precedents.md#three-passages-rebuilt)
+The scatter trial has four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: ends anchored inside the artwork, tiled artwork, width beyond the brush profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on repeated artwork and on a picture as artwork in two passages of four, on colored artwork in two, and on a width profile and protected ends in one. The first pass said three of them needed artwork that changes over time. None was shown to. Three of the passages of 2026-12-11, rebuilt with the proposals, found three needs inside the brush with no item: an end that fits its pull, a mark uncovered as it grows and a swell that changes while it is painted. [Three passages rebuilt](precedents.md#three-passages-rebuilt)
 
 ## What the readers do not do
 
-Both readers fit outlines within 0.01 local units and place at most 65,536 scattered copies on one piece. Both read the artwork profile and refuse other files with their own read error. N4 also reads the four rules of Level 2, and the standalone preview reports each by name. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
+Both readers fit outlines within 0.01 local units, place at most 65,536 scattered copies on one piece and build at most 16,777,216 points for one stroke. Both read the artwork profile and refuse other files with their own read error. N4 also reads the four rules of Level 2, and the standalone preview reports each by name. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
 
 ## Dropped drafts
 

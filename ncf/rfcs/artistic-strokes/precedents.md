@@ -359,7 +359,7 @@ The five ways these texts place artwork were also drawn on one frame of the priv
 
 ### Five passages in motion
 
-On 2026-12-11 five passages of brush-heavy animation, a few seconds each from four more films by the studio of the reference film, were mirrored privately in motion, one builder to a passage. Each builder sorted every visual element by the tool a designer would choose for it, built it with the matching construct in the format as it stood, and judged it by eye beside the film, in stills, zooms and consecutive frames. Nothing from the films is in the repository. [What stayed private](README.md#what-stayed-private)
+On 2026-12-11 five passages of brush-heavy animation, a few seconds each from four more films by the studio of the reference film, were mirrored privately in motion, each passage on its own. For each, every visual element was sorted by the tool a designer would choose for it, built with the matching construct in the format as it stood, and judged by eye beside the film, in stills, zooms and consecutive frames. Nothing from the films is in the repository. [What stayed private](README.md#what-stayed-private)
 
 | What the passages show | The tool a designer would choose | In the format on that date |
 | --- | --- | --- |
@@ -374,7 +374,7 @@ On 2026-12-11 five passages of brush-heavy animation, a few seconds each from fo
 What the passages say about the format:
 
 - **The stretch rules held.** No rule changed in any passage. Writing a mark on gives each step a whole mark with its own dry end. A ring closes into a disc as its width passes its radius, by the fold rule, and a stroke that laps itself counts once.
-- **The surface did not.** Opaque ink is flat and crisp where the films have thin paint, dry grays and soft edges. Three of the five builders ranked it first among what was missing.
+- **The surface did not.** Opaque ink is flat and crisp where the films have thin paint, dry grays and soft edges. In three of the five passages it came first among what was missing.
 - **Needs, by how many passages had them.** A clock that holds a group on a step: five of five. A seed, for a mark or a value that varies at each step: five of five. A rough or dry edge on a shape: four. Width along a stroke and ends that keep their shape, including where a loop closes: four. One moving shape or value used in several places: four. Placing a texture inside a shape, and the levels of a finished picture: one each.
 - **Rightly outside.** Paintings, painted figures, photographs of paper and scanned swatches come in as pictures or footage, and the format only has to move them.
 

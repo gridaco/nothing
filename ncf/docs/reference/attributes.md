@@ -182,7 +182,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<image>`](./image.md#href) · Path to the still image. `Asset reference relative to the declaring document`. Required. Static.
 - [`<sequence>`](./sequence.md#href) · Optional referenced audio, footage or scene. Omit for inline content. `Asset reference relative to the declaring document`. Static.
-- [`<brush>`](./brush.md#href) · Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. The accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink. `Asset reference relative to the declaring document`. Required. Static.
+- [`<brush>`](./brush.md#href) · Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. At Level 1 the one accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink. `Asset reference relative to the declaring document`. Required. Static.
 
 ## `id`
 
@@ -365,7 +365,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `stroke-profile-widths`
 
-- [`<stroke>`](./stroke.md#stroke-profile-widths) · Level 2. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last. `Whitespace-separated nonnegative numbers`. Only on a stroke with a stretch brush. Keyable with held keys.
+- [`<stroke>`](./stroke.md#stroke-profile-widths) · Level 2. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last. `One or more whitespace-separated nonnegative numbers`. Only on a stroke with a stretch brush. Keyable with held keys.
 
 ## `stroke-width`
 

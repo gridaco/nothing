@@ -939,7 +939,7 @@ def main():
     r.add_argument("--center", type=float, nargs=2, required=True)
     r.add_argument("--radius", type=float, nargs=2, required=True, help="radius at the start and at the end")
     r.add_argument("--from", dest="start", type=float, required=True, help="start angle in degrees, clockwise from +x")
-    r.add_argument("--sweep", type=float, required=True, help="degrees travelled, negative for counterclockwise")
+    r.add_argument("--sweep", type=float, required=True, help="degrees traveled, negative for counterclockwise")
     r.add_argument("--pieces", type=int, default=16)
     r.set_defaults(run=lambda a: print(ring_guide(*a.center, *a.radius, a.start, a.sweep, a.pieces)))
 

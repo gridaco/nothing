@@ -370,6 +370,8 @@ const specLabels = {
   'contour-trim.md#directed-contour-and-distance': 'Directed contours and distance',
   'brush-strokes.md#pieces': 'Pieces of a brushed stroke',
   'brush-strokes.md#fitting-the-artwork': 'Fitting artwork to a piece',
+  'brush-strokes.md#width-along-a-piece': 'Width along a brushed piece',
+  'brush-strokes.md#protected-ends': 'Protected ends of brush artwork',
   'brush-strokes.md#the-artwork': 'Brush artwork',
   'brush-strokes.md#scattered-copies': 'Scattered copies',
   'fonts.md#authored-request': 'Authored font requests',

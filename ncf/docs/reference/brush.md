@@ -41,7 +41,7 @@ Stretch fits one copy of the artwork to each piece, from its start to its end. S
 
 **Value** `Asset reference relative to the declaring document` · **Required** · **Keys** Static
 
-Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. The accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink. [Brush artwork](../../spec/brush-strokes.md#the-artwork)
+Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. At Level 1 the one accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink. [Brush artwork](../../spec/brush-strokes.md#the-artwork)
 
 ### `spacing`
 
@@ -59,7 +59,7 @@ Brush trial. Auto turns each scattered copy to face along the contour. No effect
 
 **Value** artwork units · **Keys** Held
 
-Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. The slices leave part of the artwork between them. No effect while the type is scatter. [Specification](../../spec/brush-strokes.md#protected-ends)
+Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. The slices leave part of the artwork between them. No effect while the type is scatter. [Protected ends of brush artwork](../../spec/brush-strokes.md#protected-ends)
 
 ## Children
 
@@ -72,5 +72,5 @@ Level 2. Lengths of artwork measured in from its start and its end that keep the
 - [Fitting artwork to a piece](../../spec/brush-strokes.md#fitting-the-artwork)
 - [Brush artwork](../../spec/brush-strokes.md#the-artwork)
 - [Scattered copies](../../spec/brush-strokes.md#scattered-copies)
-- [Specification](../../spec/brush-strokes.md#protected-ends)
+- [Protected ends of brush artwork](../../spec/brush-strokes.md#protected-ends)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

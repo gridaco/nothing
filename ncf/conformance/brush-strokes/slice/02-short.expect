@@ -13,5 +13,5 @@ edit: stroke-width="40" -> stroke-width="20"
 frame 0: ink 25 48
 frame 0: ink 35 40
 frame 0: clear 35 44
-frame 0: ink 45 45
-frame 0: clear 45 47
+frame 0: ink 45 44
+frame 0: clear 45 48

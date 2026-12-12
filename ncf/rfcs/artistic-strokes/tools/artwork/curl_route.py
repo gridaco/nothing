@@ -4,7 +4,7 @@
     python3 -I curl_route.py             the `d` of the scene's path
     python3 -I curl_route.py --measure   its length, bounds and tightest bend
 
-The route is one spiral about a pole, travelled inward. At radius r it has
+The route is one spiral about a pole, traveled inward. At radius r it has
 turned through
 
     theta(r) = (r / C) ** (1 / N) - A / (r - R)

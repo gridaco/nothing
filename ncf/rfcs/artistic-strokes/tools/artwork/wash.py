@@ -20,7 +20,7 @@ past that place it leaves ink only where the paper's tooth catches it. The
 detail runs mostly along x, so it still reads as brushed where the stroke
 bends.
 
-The tone is stored as the alpha of an 8-bit RGBA image whose colour is one
+The tone is stored as the alpha of an 8-bit RGBA image whose color is one
 sepia throughout, so the file shows the wash when it is viewed as a
 picture. A brush reads only the alpha. The ink keeps a clear margin of at
 least five pixels inside the box.

@@ -1,5 +1,5 @@
 <scene width="1280" height="720" frame-rate="24" background="#F3EFE6FF">
-  <!-- One spiral, travelled inward. The stroke is 84 wide, so the artwork reaches 42 to each
+  <!-- One spiral, traveled inward. The stroke is 84 wide, so the artwork reaches 42 to each
        side of the route. Over its last 160 units the route bends tighter than that, down to
        a radius of 2.2, and the artwork folds over itself. The ink is 70 percent opaque. -->
   <shape>

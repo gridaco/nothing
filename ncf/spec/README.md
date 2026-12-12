@@ -168,18 +168,29 @@ exercises copy replacement, source slip, framing, stroke trim, and group opacity
 
 ## Level 2
 
-Level 2 is the next level. A rule marked Level 2 adds to Level 1 and changes
-none of its meanings, so a document within Level 1 means the same to a reader
-of either level. A reader of Level 1 alone reports each Level 2 construct it
-meets at its source, as it reports any construct it cannot evaluate, and it
-does not read a Level 2 attribute as host metadata. [Diagnostics and evidence](#diagnostics-and-evidence)
+Level 2 is the next level. A rule marked Level 2 adds to Level 1. A reader of
+Level 1 alone reports each Level 2 construct it meets at its source, as it
+reports any construct it cannot evaluate, and it does not read a Level 2
+attribute as host metadata. [Diagnostics and evidence](#diagnostics-and-evidence)
+
+Adding Level 2 changed Level 1 in two ways, both in the brush chapter. A
+brushed span of more than one lap, which Level 1 drew as one lap,
+[runs on past its start](brush-strokes.md#closing-a-loop) at Level 2, and a
+reader of Level 1 alone reports it. `stroke-profile-widths`,
+`stroke-profile-positions` and `slice` became core names, so a host that used
+one of them unqualified for its own metadata moves it into its own XML
+namespace. Every other document within Level 1 means the same to a reader of
+either level.
 
 Level 2 begins with four rules of the brush chapter, which the format owner
 approved on 2026-12-12: [tonal artwork](brush-strokes.md#tonal-artwork) read
 from a PNG image's alpha, a [width profile](brush-strokes.md#width-along-a-piece)
 along each piece, [protected ends](brush-strokes.md#protected-ends) and a
 brushed span that [closes a loop](brush-strokes.md#closing-a-loop). N4 reads
-them. The standalone preview reads Level 1 and reports each by name.
+them. The standalone preview reads Level 1 and reports each by name. The format
+owner is the maintainer who approves the format's rules, and the
+[decision record](../rfcs/artistic-strokes/README.md#the-approval-for-level-2)
+keeps this approval.
 
 ## Scope under review
 
