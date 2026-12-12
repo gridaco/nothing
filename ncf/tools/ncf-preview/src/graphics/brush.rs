@@ -1131,6 +1131,11 @@ fn split(polygon: &[Point], lines: &[f64]) -> Polygon {
     for (index, a) in polygon.iter().enumerate() {
         let b = polygon[(index + 1) % polygon.len()];
         out.push(*a);
+        // An upright edge crosses no line. It may lie on one, and then the
+        // two counts below would not bound a range.
+        if a.x == b.x {
+            continue;
+        }
         let (low, high) = (a.x.min(b.x), a.x.max(b.x));
         let crossed = &lines[lines.partition_point(|line| *line <= low)
             ..lines.partition_point(|line| *line < high)];
@@ -1243,6 +1248,29 @@ mod tests {
         assert!(covers(&mark, 30., 5.4) && covers(&mark, 54.6, 20.));
         assert!(covers(&mark, 56.18, 3.82));
         assert!(!covers(&mark, 58., 2.) && !covers(&mark, 64., -4.));
+    }
+
+    #[test]
+    fn an_upright_edge_on_a_line_crosses_no_line() {
+        let square = [
+            Point::new(0.0, 0.0),
+            Point::new(4.0, 0.0),
+            Point::new(4.0, 2.0),
+            Point::new(0.0, 2.0),
+        ];
+        // The right side lies on the second line.
+        assert_eq!(
+            split(&square, &[2.0, 4.0]),
+            [
+                (0.0, 0.0),
+                (2.0, 0.0),
+                (4.0, 0.0),
+                (4.0, 2.0),
+                (2.0, 2.0),
+                (0.0, 2.0)
+            ]
+            .map(Point::from)
+        );
     }
 
     #[test]
