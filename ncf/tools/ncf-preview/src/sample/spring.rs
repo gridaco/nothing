@@ -26,7 +26,7 @@ use std::f64::consts::PI;
 use std::rc::Rc;
 
 /// Steps per second. A step is h = 1/240 s, a constant of the format.
-const STEPS: i64 = 240;
+pub(super) const STEPS: i64 = 240;
 const H: f64 = 1.0 / STEPS as f64;
 
 /// Stands for the sample that reads a step, in a refusal raised while stepping. The sample that
@@ -37,6 +37,8 @@ const READER: &str = "\u{3}";
 #[derive(Clone, Default)]
 pub(crate) struct Springs {
     cache: Rc<RefCell<Cache>>,
+    /// The opacities of each pose's parts at each step from 0, by pose.
+    pub(super) poses: Rc<RefCell<HashMap<NodeId, Vec<Vec<f64>>>>>,
     /// Read the pose before springs, as an IK chain does.
     before: bool,
     /// The step whose inputs this sample reads, if it is one.
@@ -391,12 +393,13 @@ impl Sample {
     }
 
     /// The sample at step `k` that reads a spring's inputs, sharing this document's states.
-    fn at_step(&self, k: i64) -> Sample {
+    pub(super) fn at_step(&self, k: i64) -> Sample {
         Sample {
             time: Some(Time::new(BigInt::from(k), BigInt::from(STEPS))),
             rate: self.rate.clone(),
             springs: Springs {
                 cache: self.springs.cache.clone(),
+                poses: self.springs.poses.clone(),
                 before: false,
                 step: Some(k),
             },

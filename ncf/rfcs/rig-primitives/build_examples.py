@@ -81,6 +81,7 @@ def draw_order():
     back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
     face = warp("face", 38, 14, "\n".join([
         mesh("face", ' order="20"'),
+        mesh("mouth-smile", ' order="21"'),
         mesh("brows", ' order="60"'),
     ]))
     front = warp("front hair: most travel", 52, 18, "\n".join([
@@ -94,8 +95,42 @@ def draw_order():
     return scene("\n".join([back, face, front]))
 
 
+def poses():
+    # Three mouths take turns: a held weight picks one, and the pose fades it in over 0.2 s
+    # while the one it replaces fades out under it. A switch from the first mouth to the third
+    # never shows the second.
+    talk = """<morph id="mouth">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="14" value="2" ease="hold"/>
+        <key frame="30" value="1" ease="hold"/>
+        <key frame="46" value="0" ease="hold"/>
+        <key frame="62" value="2" ease="hold"/>
+        <key frame="78" value="0"/>
+      </animate>
+    </morph>
+    <pose morph="mouth" parts="smile open o" fade="0.2s"/>"""
+    back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
+    group = lambda name, part: f'      <group id="{name}" order="21">\n{mesh(part, indent="        ")}\n      </group>'
+    face = warp("face", 38, 14, "\n".join([
+        mesh("face", ' order="20"'),
+        group("smile", "mouth-smile"),
+        group("open", "mouth-open"),
+        group("o", "mouth-o"),
+        mesh("brows", ' order="60"'),
+    ]))
+    front = warp("front hair: most travel", 52, 18, "\n".join([
+        mesh("lock-right", ' order="30"', '        <morph-target morph="turn" order="10"/>'),
+        mesh("lock-left", ' order="30"', '        <morph-target morph="turn" order="50"/>'),
+        mesh("bang-shadow", ' order="40" blend-mode="multiply"'),
+        mesh("bangs", ' order="50"'),
+    ]))
+    return scene("\n".join(["    " + talk, back, face, front]))
+
+
 def main():
     (HERE / "draw-order.nothing").write_text(draw_order())
+    (HERE / "poses.nothing").write_text(poses())
 
 
 if __name__ == "__main__":

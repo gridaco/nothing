@@ -372,6 +372,10 @@ rendered media are not generated yet.
 
 Draft. The [sandwich case](draw-order/01-sandwich.nothing) sorts four shapes in two open groups by `order`, with a target that moves a lock through the stack, and checks a unit and a refusal by pixel probes and diagnostics in the shape-key format. Run `python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview`. [Draw order](../spec/draw-order.md)
 
+### Poses
+
+Draft. The [fade case](poses/01-fade.nothing) switches three parts with held keys and checks the fade's opacities by pixel colours derived from the pose rule, a cut with a fade of 0, and two refusals. Run `python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview`. [Poses](../spec/poses.md)
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

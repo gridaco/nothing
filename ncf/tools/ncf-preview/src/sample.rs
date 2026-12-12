@@ -10,6 +10,7 @@ mod corrective;
 mod geometry;
 pub(crate) mod ik;
 pub(crate) mod morph;
+pub(crate) mod pose;
 pub(crate) mod spring;
 
 pub type Time = BigRational;

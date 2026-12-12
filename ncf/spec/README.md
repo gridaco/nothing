@@ -33,6 +33,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | Chapter | What it defines |
 | --- | --- |
 | [Draw order](draw-order.md) | Paint order apart from the tree, keyable and set by targets, within scopes that composite |
+| [Poses](poses.md) | Parts that take turns showing, selected by a keyed weight and faded by time |
 
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 

@@ -3,7 +3,7 @@
 //! A scope (the scene, an inline sequence's content, or a group that composites) paints its
 //! members in increasing `order`, ties in document order. Its members are its drawable
 //! children, and the drawable children of every open group or warp among them, recursively.
-//! An open group composites nothing of its own (no opacity, blend, mask or filter),
+//! An open group composites nothing of its own (no opacity, blend, mask, filter or pose),
 //! so a member carries only the transforms of the open groups above it.
 use super::{attachments::drawable, tag};
 use roxmltree::Node;
@@ -41,6 +41,7 @@ pub(crate) fn composites(node: Node) -> bool {
                         .iter()
                         .any(|name| is(c, name))
                 })
+                || crate::sample::pose::posed(node)
         }
         _ => true,
     }

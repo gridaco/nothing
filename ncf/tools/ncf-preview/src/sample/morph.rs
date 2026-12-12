@@ -290,6 +290,7 @@ pub(crate) fn check<'a, 'i>(node: Node<'a, 'i>) -> std::result::Result<(), Refus
         "drive" | "combine" => corrective::check(node),
         "ik" => super::ik::check(node),
         "spring" => super::spring::check(node),
+        "pose" => super::pose::check(node),
         "camera" => {
             // Camera-to-camera duplicates keep the scene's own camera diagnostic.
             if let Some(id) = node.attribute("id")

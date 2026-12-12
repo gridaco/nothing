@@ -15,3 +15,7 @@ attribute	warp	x y width height		Draft. The lattice's rest rectangle in the pare
 attribute	warp	columns rows		Draft. Cells across and down, each at least 1. Static.
 attribute	warp	points		Draft. (columns+1)×(rows+1) control points in the parent space, row-major, x,y pairs.
 attribute	shape group sequence mesh	order		Draft. Draw order among the members of the enclosing scope; higher paints later, ties in document order. Keyable, and settable by targets.
+element	group	pose		Draft. Parts that take turns showing, selected by a keyed weight, fading over time.
+attribute	pose	morph		Draft. The keyed morph whose weight, rounded half up, selects the part to show.
+attribute	pose	parts		Draft. Two or more parts separated by whitespace, each one or more group IDs joined by commas.
+attribute	pose	fade		Draft. How long a part takes to fade in, as a frame count with f or seconds with s. Defaults to 0.5s. Static.

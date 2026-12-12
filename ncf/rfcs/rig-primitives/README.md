@@ -18,4 +18,8 @@ ncf-preview ncf/rfcs/rig-primitives/draw-order.nothing --frames 0..95 --png -o -
   side lock passes behind the face as its side turns away: a target on its `order`. Sample
   frames 0, 24 and 60. [Draw order](../../spec/draw-order.md)
 
+- [Poses](poses.nothing). Three mouths take turns on the turning head. A held weight picks
+  one, and the pose fades it in over 0.2 s. A switch from the first mouth to the third never
+  shows the second. [Poses](../../spec/poses.md)
+
 The original artwork is dedicated to the public domain under CC0-1.0.

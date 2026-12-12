@@ -119,9 +119,25 @@ def main():
         fd.ellipse(pts([(cx - 8, 204), (cx - 1, 213)]), fill=(255, 255, 255, 255))
         fd.line(pts([(cx - 18, 199), (cx - 4, 192), (cx + 12, 193), (cx + 19, 200)]),
                 fill=LINE + (255,), width=4 * S, joint="curve")
-    fd.arc(pts([(190, 262), (210, 276)]), 20, 160, fill=(170, 70, 80, 255), width=2 * S)
     face = Image.alpha_composite(face, feat)
     save("face", outline(face, 1, LINE), parts)
+
+    # Mouths: three parts a pose switches between.
+    mouth = canvas()
+    ImageDraw.Draw(mouth).arc(pts([(188, 258), (212, 278)]), 20, 160,
+                              fill=(170, 70, 80, 255), width=round(2.5 * S))
+    save("mouth-smile", mouth, parts)
+    m = mask()
+    ImageDraw.Draw(m).chord(pts([(184, 256), (216, 290)]), 0, 180, fill=255)
+    mouth = fill(m, (120, 36, 56))
+    tongue = mask()
+    ImageDraw.Draw(tongue).ellipse(pts([(192, 274), (208, 292)]), fill=255)
+    mouth = Image.alpha_composite(mouth, fill(ImageChops.multiply(tongue, m), (232, 120, 130)))
+    save("mouth-open", outline(mouth, 1, LINE), parts)
+    m = mask()
+    ImageDraw.Draw(m).ellipse(pts([(193, 262), (207, 280)]), fill=255)
+    mouth = fill(m, (120, 36, 56))
+    save("mouth-o", outline(mouth, 1, LINE), parts)
 
     # Brows: two strokes that sit under the bangs' tips.
     brows = canvas()

@@ -1,5 +1,8 @@
 back-hair 89 67 222 276
 face 119 107 162 222
+mouth-smile 186 266 29 17
+mouth-open 181 270 38 23
+mouth-o 190 259 20 24
 brows 141 168 118 19
 bangs 105 81 190 114
 bang-shadow 99 83 203 125

@@ -551,6 +551,16 @@ impl Context<'_> {
         if !(0.0..=1.0).contains(&opacity) {
             return Err(self.error(node, "opacity outside [0,1]"));
         }
+        // A part of a pose shows at the pose's opacity for it.
+        let opacity = if node.has_tag_name("group") {
+            opacity
+                * self
+                    .sample
+                    .pose_opacity(node)
+                    .map_err(|e| self.error(node, &e))?
+        } else {
+            opacity
+        };
         let mask = node.children().find(|n| n.has_tag_name("mask"));
         let sigma = backdrop::operation(node)
             .map(|blur| {

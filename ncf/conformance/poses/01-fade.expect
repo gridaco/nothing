@@ -1,0 +1,42 @@
+# A pose of three parts: a, then b with its tip, then c. The held weight selects b at frame 24
+# (1 s, step 240) and c at frame 48 (step 480). Steps are h = 1/240 s; the fade is 0.5 s, so the
+# shown part rises by 1/120 a step. At each step the shown part rises first. Each other part is
+# then held at or under a cap: 1 - n for the shown part's opacity n, or 1 - 0.15 / (1 - n) where
+# n (1 - n) > 0.15. The cap falls as n rises, so a part that fades out follows it.
+#
+# Frame 0: a shows alone. Probes: (20, 30) a only, (40, 30) a and b, (60, 30) b only, (90, 30) the
+# tip, (108, 30) c.
+frame 0: ink 20 30 #FF0000
+frame 0: ink 40 30 #FF0000
+frame 0: clear 60 30
+frame 0: clear 90 30
+frame 0: clear 108 30
+# Frame 30, step 300: b has risen 61 steps, n = 61/120 = 0.508333. n (1 - n) = 0.249931 > 0.15, so
+# a = 1 - 0.15 / 0.491667 = 0.694915.
+#   a alone over white: (255, 255 (1 - a), same) = (255, 77.8, 77.8).
+#   b alone: (255 (1 - n), same, 255) = (125.4, 125.4, 255).
+#   b over a: (125.4, 77.8 (1 - n), 77.8 (1 - n) + 255 n) = (125.4, 38.2, 167.9).
+frame 30: ink 20 30 #FF4E4E
+frame 30: ink 60 30 #7D7DFF
+frame 30: ink 40 30 #7D26A8
+frame 30: ink 90 30 #7D7DFF
+# Frame 36, step 360: n = 121/120 reaches 1 and a is 0. b and its tip show alone.
+frame 36: clear 20 30
+frame 36: ink 40 30 #0000FF
+frame 36: ink 90 30 #0000FF
+# Frame 51, step 510: c has risen 31 steps, n = 31/120 = 0.258333 and n (1 - n) = 0.191597, so
+# b and its tip are held at 1 - 0.15 / 0.741667 = 0.797753: (51.6, 51.6, 255).
+# c over white: 255 (1 - n) = 189.1.
+frame 51: ink 108 30 #BDBDBD
+frame 51: ink 90 30 #3434FF
+# A fade of 0 switches at the step.
+edit: fade="0.5s" -> fade="0s"
+frame 24: ink 60 30 #0000FF
+frame 24: ink 20 30 #FFFFFF
+frame 23: ink 20 30 #FF0000
+# A morph with a drive is refused.
+edit: <morph id="arm"><!-- 0 shows a, 1 shows b, 2 shows c --> -> <morph id="arm"><drive morph="arm2" weight-at="0 1" weight="0 1"/></morph><morph id="arm2">
+diag 10:5 morph "arm" is driven or combined; a pose reads a keyed weight
+# A group in two parts.
+edit: parts="a b,b-tip c" -> parts="a b,a c"
+diag 10:5 group "a" is listed twice
