@@ -1,0 +1,16 @@
+kind	owner	name	values	meaning
+element	scene group sequence warp	mesh		Draft. A painted image bent by its points: textured triangles whose rest points are the texture coordinates.
+element	mask	mesh		Draft. A mesh as a mask source.
+element	scene group sequence warp	warp		Draft. A lattice that bends the points of everything inside it.
+element	warp	group		Draft. A group inside a warp; its transform applies before the warp.
+element	mesh warp	morph-target		Draft. Absolute points the mesh or warp reaches at a morph's weight.
+element	mesh	skin		Draft. Moves the mesh's points with weighted bones.
+attribute	mesh	href		Draft. Local PNG painted on the mesh. Static.
+attribute	mesh	x y		Draft. Where the image's origin sits in the parent space. Default zero.
+attribute	mesh	points		Draft. Rest points in the image's pixels, x,y pairs; the rest point is the texture coordinate.
+attribute	mesh	triangles		Draft. Point indices, three per triangle, drawn in list order. Static.
+attribute	mesh	opacity		Draft. Opacity of the mesh.
+attribute	mesh	blend-mode	normal multiply screen	Draft. Blend of the mesh into the enclosing scope.
+attribute	warp	x y width height		Draft. The lattice's rest rectangle in the parent space. Static.
+attribute	warp	columns rows		Draft. Cells across and down, each at least 1. Static.
+attribute	warp	points		Draft. (columns+1)×(rows+1) control points in the parent space, row-major, x,y pairs.

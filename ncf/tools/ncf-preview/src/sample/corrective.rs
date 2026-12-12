@@ -20,6 +20,8 @@ const CONTOUR: &[(&str, &str)] = &[
     ("path", "d"),
     ("polyline", "points"),
     ("polygon", "points"),
+    ("mesh", "points"),
+    ("warp", "points"),
     ("line", "x1"),
     ("line", "y1"),
     ("line", "x2"),

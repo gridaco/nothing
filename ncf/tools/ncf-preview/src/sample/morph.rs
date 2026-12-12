@@ -73,6 +73,8 @@ const OWNERS: &[&str] = &[
     "box-shadow",
     "text",
     "span",
+    "mesh",
+    "warp",
 ];
 
 const COLORS: &[&str] = &["color", "stop-color"];
@@ -123,7 +125,9 @@ fn settable(owner: &str, name: &str) -> Option<(Kind, Base, Range)> {
         (_, "anchor-u" | "anchor-v" | "offset-x" | "offset-y") if boxed => (Scalar, Default, Free),
         ("circle", "r") | ("ellipse", "rx" | "ry") => (Scalar, Authored, AT_LEAST_0),
         ("line", "x1" | "y1" | "x2" | "y2") => (Scalar, Authored, Free),
-        ("polyline" | "polygon", "points") => (Points, Authored, Free),
+        ("polyline" | "polygon" | "mesh" | "warp", "points") => (Points, Authored, Free),
+        ("mesh", "opacity") => (Scalar, Default, Clamp(0.0, 1.0)),
+        ("mesh", "x" | "y") => (Scalar, Default, Free),
         ("path", "d") => (Path, Authored, Free),
         ("stroke", "stroke-width") => (Scalar, Authored, AT_LEAST_0),
         ("stroke", "stroke-miterlimit") => (Scalar, Default, Free),
@@ -811,12 +815,17 @@ mod tests {
             "inline-size",
             "line-height",
         ];
-        let pairs = OWNERS
-            .iter()
-            .flat_map(|owner| names.iter().map(move |name| (*owner, *name)))
-            .filter(|(owner, name)| settable(owner, name).is_some())
-            .count();
-        assert_eq!(pairs, 100);
+        let pairs = |draft: bool| {
+            OWNERS
+                .iter()
+                .filter(|owner| matches!(**owner, "mesh" | "warp") == draft)
+                .flat_map(|owner| names.iter().map(move |name| (*owner, *name)))
+                .filter(|(owner, name)| settable(owner, name).is_some())
+                .count()
+        };
+        assert_eq!(pairs(false), 100);
+        // Draft owners: a mesh's points, opacity, x and y, and a warp's points.
+        assert_eq!(pairs(true), 5);
         for (owner, name) in [("path", "d"), ("trim", "end"), ("stop", "offset")] {
             assert!(schema::has_property(owner, name), "{owner} {name}");
         }

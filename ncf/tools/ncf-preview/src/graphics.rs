@@ -8,6 +8,7 @@ use std::fmt::Write;
 pub(crate) mod attachment;
 mod boolean;
 mod box_shadow;
+pub(crate) mod mesh;
 pub(crate) mod path;
 mod rounded_rect;
 pub(crate) mod skin;
@@ -658,6 +659,18 @@ fn mask_content(
     host: &attachment::Host,
 ) -> Result<String> {
     let kind = value(ctx, node, "type", "")?;
+    if let Some(mesh) = elements(node).find(|e| e.has_tag_name("mesh")) {
+        // A mesh source: its paint's alpha or luminance, or for geometry its triangles' coverage.
+        let coverage = std::mem::replace(&mut ctx.meshes.coverage, kind == "geometry");
+        let svg_kind = if kind == "luminance" {
+            "luminance"
+        } else {
+            "alpha"
+        };
+        let result = painted_mask(ctx, svg_kind, mesh, content, host);
+        ctx.meshes.coverage = coverage;
+        return result;
+    }
     let source = elements(node)
         .find(|e| e.has_tag_name("shape"))
         .ok_or_else(|| ctx.error(node, "mask requires a source shape"))?;

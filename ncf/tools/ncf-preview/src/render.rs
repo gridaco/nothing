@@ -66,6 +66,7 @@ pub(crate) struct Context<'a> {
     pub(crate) fonts: &'a Fonts,
     output: &'a mut Output,
     pub(crate) skins: graphics::skin::Skins,
+    pub(crate) meshes: graphics::mesh::Meshes,
 }
 
 impl Context<'_> {
@@ -141,9 +142,20 @@ impl Context<'_> {
         node: Node,
         host: &Host,
     ) -> Result<(String, String), String> {
+        if graphics::mesh::flattened(node) {
+            // Meshes carry their own placement, and warps bend what lies inside them.
+            return Ok(("matrix(1 0 0 1 0 0)".into(), String::new()));
+        }
         let frame = self.locate(node, host)?;
         let transform = frame.apply(self.transform(node)?);
         Ok((transform, self.inspection(node, frame.point, true)))
+    }
+    /// A local reference resolved against the source file, as a cache key.
+    pub(crate) fn resolve_local(&self, href: &str) -> PathBuf {
+        self.path.parent().unwrap_or(Path::new(".")).join(href)
+    }
+    pub(crate) fn viewport_size(&self) -> (f64, f64) {
+        self.viewport
     }
     pub(crate) fn read_image(&self, image: Node) -> Result<(&'static str, Vec<u8>), String> {
         let href = image.attribute("href").unwrap(); // Required by the schema.
@@ -454,7 +466,7 @@ impl Context<'_> {
         let mode = self.string(
             node,
             "blend-mode",
-            if tag(node) == "group" {
+            if matches!(tag(node), "group" | "warp") {
                 "pass-through"
             } else {
                 "normal"
@@ -481,8 +493,9 @@ impl Context<'_> {
             .transpose()?
             .unwrap_or_default();
         let content = |ctx: &mut Self, picture: &mut String| match tag(node) {
-            "group" => ctx.paint_children(node, host, picture),
+            "group" | "warp" => ctx.paint_children(node, host, picture),
             "shape" => ctx.paint_shape(node, host, picture),
+            "mesh" => graphics::mesh::paint(ctx, node, picture),
             "sequence" => {
                 picture.push_str(&ctx.sequence(
                     node,
@@ -769,6 +782,7 @@ fn render_file(
         fonts,
         output,
         skins: graphics::skin::Skins::default(),
+        meshes: graphics::mesh::Meshes::default(),
     };
     let body = graphics::skin::check(&mut context, root).and_then(|skins| {
         context.skins = skins;

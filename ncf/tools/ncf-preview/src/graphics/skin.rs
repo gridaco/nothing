@@ -19,7 +19,7 @@ type Result<T> = std::result::Result<T, String>;
 
 const MALFORMED_ID: &str =
     "id must be nonempty and use only ASCII letters, digits, underscores or hyphens";
-const GEOMETRIES: [&str; 3] = ["path", "polyline", "polygon"];
+const GEOMETRIES: [&str; 4] = ["path", "polyline", "polygon", "mesh"];
 const LOCATORS: [&str; 4] = ["u", "v", "along", "vertex"];
 
 /// The accepted skins of one document.
@@ -59,7 +59,8 @@ fn authored(node: Node, name: &str) -> bool {
 pub(crate) fn on_timeline<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
     let mut previous: Option<Node> = None;
     node.ancestors().take_while(move |n| {
-        let content = previous.is_some_and(|p| matches!(tag(p), "shape" | "group" | "sequence"));
+        let content = previous
+            .is_some_and(|p| matches!(tag(p), "shape" | "group" | "sequence" | "mesh" | "warp"));
         previous = Some(*n);
         !(matches!(tag(*n), "scene" | "plane") || (n.has_tag_name("sequence") && content))
     })
@@ -85,7 +86,7 @@ pub(crate) fn check_placement(skin: Node) -> Result<()> {
         .parent_element()
         .filter(|owner| GEOMETRIES.contains(&tag(*owner)))
     else {
-        return Err("a skin is a direct child of <path>, <polyline> or <polygon>".into());
+        return Err("a skin is a direct child of <path>, <polyline>, <polygon> or <mesh>".into());
     };
     if let Some(first) = owner.children().find(|n| n.has_tag_name("skin"))
         && first != skin
@@ -304,12 +305,32 @@ fn local(ctx: &Context, node: Node) -> Result<Affine> {
     Ok(Affine::new([t.a, t.b, t.c, t.d, t.e, t.f]))
 }
 
+/// The drawable whose map places a skinned contour: the shape around a geometry, or a mesh.
+fn skinned_drawable<'a, 'i>(geometry: Node<'a, 'i>) -> Node<'a, 'i> {
+    if geometry.has_tag_name("mesh") {
+        geometry
+    } else {
+        geometry.parent_element().unwrap()
+    }
+}
+
+/// A mesh's own map: its image placed at `x`, `y`.
+pub(crate) fn mesh_offset(ctx: &Context, mesh: Node) -> Result<Affine> {
+    let x = ctx.scalar(mesh, "x", 0.0)?;
+    let y = ctx.scalar(mesh, "y", 0.0)?;
+    Ok(Affine::translate((x, y)))
+}
+
 /// Compose the local maps of the node and its ancestors out to the root of its timeline.
+/// A warp is not an affine map: skins, drives, chains and springs read group maps as if
+/// every warp were absent, and the warp bends the result afterwards.
 fn map(ctx: &Context, node: Node) -> Result<Affine> {
     let mut result = Affine::IDENTITY;
     for n in on_timeline(node) {
         if matches!(tag(n), "shape" | "group" | "sequence") {
             result = local(ctx, n)? * result;
+        } else if n.has_tag_name("mesh") {
+            result = mesh_offset(ctx, n)? * result;
         }
     }
     Ok(result)
@@ -404,9 +425,10 @@ fn rig(
     if skin.ancestors().any(|n| n.has_tag_name("plane")) {
         return Err("a skin cannot be inside a <plane>".to_owned().into());
     }
-    // The schema has already placed the skin directly in a geometry of a shape.
+    // The schema has already placed the skin directly in a geometry of a shape, or in a mesh,
+    // which is its own skinned drawable.
     let geometry = skin.parent_element().unwrap();
-    let shape = geometry.parent_element().unwrap();
+    let shape = skinned_drawable(geometry);
     let names: Vec<&str> = skin
         .attribute("bones")
         .unwrap_or("")
@@ -526,7 +548,7 @@ fn deformer(ctx: &mut Context, geometry: Node) -> Result<Option<Deformer>> {
         return Ok(None);
     };
     let (bones, weights) = (rig.bones.clone(), rig.weights.clone());
-    let shape = geometry.parent_element().unwrap();
+    let shape = skinned_drawable(geometry);
     let now = map(ctx, shape)?;
     if singular(now) {
         return Ok(None);

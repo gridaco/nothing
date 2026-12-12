@@ -20,7 +20,10 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
         attribute_names: HashSet::new(),
         properties: Names::new(),
     };
-    for line in include_str!("../../../spec/vocabulary.tsv").lines().skip(1) {
+    // Draft rows for elements that the specification has not yet ratified (mesh and warp).
+    let spec = include_str!("../../../spec/vocabulary.tsv").lines().skip(1);
+    let draft = include_str!("draft-vocabulary.tsv").lines().skip(1);
+    for line in spec.chain(draft) {
         let mut row = line.split('\t');
         let (kind, owners, names, values) = (
             row.next().unwrap(),
@@ -120,9 +123,11 @@ fn check_node(n: Node) -> Result<(), String> {
         "span" => check_count(count("fill") <= 1, "expected at most one span fill")?,
         "boolean" => check_count(count("shape") >= 2, "expected at least two operand shapes")?,
         "mask" => check_count(
-            count("shape") == 1,
+            count("shape") + count("mesh") == 1,
             "expected exactly one mask source shape",
         )?,
+        "mesh" => crate::graphics::mesh::check(n)?,
+        "warp" => crate::graphics::mesh::check_warp(n)?,
         "paint" => check_count(
             count("solid") + count("image") + count("gradient") == 1,
             "expected one paint value",
@@ -206,7 +211,7 @@ fn check_node(n: Node) -> Result<(), String> {
         "stroke" => &["stroke-width"],
         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],
-        "image" => &["href"],
+        "image" | "mesh" => &["href"],
         "sequence" => &["begin", "dur", "source-start"],
         "camera" => &["id"],
         "key" => &["value"],

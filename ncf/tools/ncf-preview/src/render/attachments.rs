@@ -5,7 +5,7 @@ use kurbo::Point;
 use roxmltree::Node;
 
 pub(super) fn drawable(node: Node) -> bool {
-    node.is_element() && matches!(tag(node), "shape" | "group" | "sequence")
+    node.is_element() && matches!(tag(node), "shape" | "group" | "sequence" | "mesh" | "warp")
 }
 
 fn keys(node: Node, name: &str) -> bool {
