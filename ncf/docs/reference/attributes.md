@@ -21,6 +21,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<rect>`](./rect.md#anchor-v), [`<circle>`](./circle.md#anchor-v), [`<ellipse>`](./ellipse.md#anchor-v) · Declared by [Registration](./registration.md#anchor-v). Vertical registration. Zero selects the top edge and one the bottom edge. Values outside that interval extrapolate. Defaults to `0.5`. Independently keyable with scalar keys.
 
+## `at`
+
+- [`<morph-target>`](./morph-target.md#at) · Weight at which the values apply, greater than 0 and at most 1. Below 1 the target is an in-between, and the target at 1 for the same morph sets each property it sets. Defaults to `1`. Static.
+
 ## `attributeName`
 
 - [`<animate>`](./animate.md#attributename) · Select the XML attribute or an animation-only target such as the literal copy value on leaf text. `Case-sensitive keyable property name on the enclosing owner`. Required. Static.
@@ -185,7 +189,8 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `id`
 
-- [`<camera>`](./camera.md#id) · Case-sensitive name unique among the scene's cameras. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<camera>`](./camera.md#id) · Case-sensitive name, unique among the cameras and morphs of the document. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<morph>`](./morph.md#id) · Case-sensitive name, unique among the cameras and morphs of the document. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
 
 ## `inline-size`
 
@@ -206,6 +211,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `meters-per-unit`
 
 - [`<scene>`](./scene.md#meters-per-unit) · Spatial trial. Positive metric scale for the spatial trial. Defaults to `0.001`. Static.
+
+## `morph`
+
+- [`<morph-target>`](./morph-target.md#morph) · The morph this target follows: declared by the parent if it is a group, or by the nearest enclosing group that declares that ID. The walk stops at the content of an inline sequence. `Morph ID`. Required. Static.
 
 ## `offset`
 
@@ -396,6 +405,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `vertex`
 
 - [`<shape>`](./shape.md#vertex), [`<group>`](./group.md#vertex), [`<sequence>`](./sequence.md#vertex) · Declared by [Locator](./locator.md#vertex). Zero-based vertex and fractional distance along its following segment. Open contours with n vertices admit [0, n − 1]. Closed contours wrap every n vertices. A track requires an authored base. Independently keyable with scalar keys.
+
+## `weight`
+
+- [`<morph>`](./morph.md#weight) · Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Defaults to `0`. Independently keyable with scalar keys.
 
 ## `width`
 

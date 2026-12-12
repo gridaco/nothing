@@ -1,0 +1,5 @@
+# Morphs are not part of the spatial trial. A morph inside a plane is refused at the morph.
+diag 7:7 a <morph> cannot be inside a <plane>
+# A target inside a plane is refused at the target, with that report only.
+edit: <morph id="m" weight="1"/> -> <morph-target morph="m" translate-x="10"/>
+diag 7:7 a <morph-target> cannot be inside a <plane>

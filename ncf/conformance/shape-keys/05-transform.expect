@@ -1,0 +1,15 @@
+# The 20 x 20 square is centred on its group's origin. With the turn, the group's translate-x
+# runs 40 -> 140 and scale-x 1 -> 2, so the square spans x (40 + 100w) +- 10(1 + w), y 40..60.
+#   w = 0: x 30..50    w = 0.5: x 75..105    w = 1: x 120..160
+frame 0: ink 40 50
+frame 0: clear 25 50
+frame 0: clear 55 50
+frame 5: ink 80 50
+frame 5: ink 100 50
+frame 5: clear 70 50
+frame 5: clear 110 50
+frame 10: ink 125 50
+frame 10: ink 155 50
+frame 10: clear 115 50
+frame 10: clear 165 50
+frame 10: clear 140 35

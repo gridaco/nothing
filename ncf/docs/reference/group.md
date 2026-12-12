@@ -133,9 +133,11 @@ Blend the assembled drawable into its enclosing paint scope.
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
 | [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md) | Zero or more | `<group>` | Drawables that share the group's transform and clock. Document order, bottom to top. |
+| [`<morph>`](./morph.md) | Zero or more | `<group>` | Named weights that blend the morph targets reaching them. Independent of their position among the group's children. Declarations occupy no paint slot. [Morphs and weights](../../spec/shape-keys.md#the-morph-element) |
 | [`<filter>`](./filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Source-image operations on the assembled drawable. Independent of its position among siblings. |
 | [`<backdrop-filter>`](./backdrop-filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Blur the accumulated picture at this drawable's paint position. Independent of its position among siblings. [Backdrop blur](../../spec/filters.md#backdrop-blur) |
 | [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
@@ -144,7 +146,9 @@ Blend the assembled drawable into its enclosing paint scope.
 - [Local-to-parent transforms](../../spec/spatial.md#local-to-parent)
 - [Locators](../../spec/attached-drawables.md#locators)
 - [Compositing and coverage](../../spec/spatial.md#compositing-and-coverage)
+- [Morphs and weights](../../spec/shape-keys.md#the-morph-element)
 - [Filters and shadows](../../spec/filters.md)
 - [Backdrop blur](../../spec/filters.md#backdrop-blur)
 - [Mask sources](../../spec/graphics.md#mask-on-a-shape)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

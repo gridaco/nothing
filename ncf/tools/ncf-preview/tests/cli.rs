@@ -1277,3 +1277,46 @@ fn path_morph_places_its_marker_on_the_same_sampled_endpoint() {
     assert!(!rejected.status.success());
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("matching structure"));
 }
+
+#[test]
+fn shape_key_refusals_are_located_at_the_target_and_name_the_instant() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("lean.nothing");
+    let source = r##"<scene width="40" height="40" frame-rate="24">
+  <group>
+    <morph id="lean"><animate attributeName="weight" fill="freeze">
+      <key frame="0" value="0" ease="hold"/><key frame="1" value="2"/>
+    </animate></morph>
+    <shape>
+      <morph-target morph="lean" skew-x="45"/>
+      <rect width="10" height="10"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>"##;
+    fs::write(&scene, source).unwrap();
+    assert!(svg_output(&scene, &["--frame", "0"]).contains("skewX(0)"));
+    let output = cli(&scene).args(["--frame", "1"]).output().unwrap();
+    assert!(!output.status.success() && output.stdout.is_empty());
+    let report = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        report.contains("lean.nothing:7:7: <morph-target>: skew-x reaches 90 at frame 1;"),
+        "{report}"
+    );
+
+    // A document refusal samples nothing at any frame.
+    fs::write(
+        &scene,
+        source.replace(
+            "<fill><paint>",
+            r#"<fill><morph-target morph="lean" opacity="1"/><paint>"#,
+        ),
+    )
+    .unwrap();
+    let output = cli(&scene).args(["--frame", "0"]).output().unwrap();
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains(":9:13: <morph-target>: a morph target cannot be placed under <fill>")
+    );
+}

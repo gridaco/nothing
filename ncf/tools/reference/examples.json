@@ -130,6 +130,27 @@
     "description": "Each M starts a subpath and each h draws a relative horizontal segment. The first length is 48 and the second is 16. Both lengths count toward the one stroke trim. The move between them does not add length.",
     "evidence": "spec/contour-trim.md#paths-with-several-subpaths"
   },
+  "morph": {
+    "source": "shape-keys/01-weights.nothing",
+    "firstLine": "<morph id=\"stretch\">",
+    "title": "Stretch a box with one keyed weight",
+    "description": "Declare the morph `stretch` directly inside a group and key its `weight` from 0 at frame 0 to 1 at frame 10. In the complete scene a target inside the group's path names it and moves the right edge from x 60 to x 140. At frame 5 the weight is 0.5 and the edge is at 100. From frame 10 it stays at 140.",
+    "evidence": "conformance/README.md#shape-keys"
+  },
+  "morph-target": {
+    "source": "shape-keys/04-inbetween.nothing",
+    "firstLine": "<morph-target morph=\"stretch\" at=\"0.5\" d=\"M20 20 L120 20 L120 80 L20 80 Z\"/>",
+    "title": "Bend a pose with an in-between",
+    "description": "Put this in-between beside the path's target at 1, which moves the right edge from x 60 to x 140. The in-between puts the edge at 120 at weight 0.5. The edge then follows a bent curve: at weight 0.25 it is at 90, at 0.75 at 130, and at 1.25 it extrapolates the last segment to 150.",
+    "evidence": "conformance/README.md#shape-keys"
+  },
+  "morph-targets": {
+    "source": "shape-keys/02-sum.nothing",
+    "firstLine": "<path d=\"M20 10 L60 10 L60 50 L20 50 Z\">",
+    "title": "Add two morphs on one path",
+    "description": "Morph targets belong to elements with continuous properties, such as `<path>`, `<rect>`, `<stroke>` and `<group>`. Here `tall`, from the inner group, moves the bottom edge from y 50 to 90, and `wide`, from the outer group, moves the right edge from x 60 to 140. Their offsets add. With both weights at 0.5 the corner they share is at (100, 70).",
+    "evidence": "conformance/README.md#shape-keys"
+  },
   "boolean": {
     "referenceExample": "editable-cutout",
     "source": "cutout.nothing",

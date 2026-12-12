@@ -1,0 +1,19 @@
+<!-- Held weights beyond the unit interval extrapolate the blend. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="stretch">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="1.5" ease="hold"/>
+        <key frame="2" value="-0.5" ease="hold"/>
+        <key frame="3" value="1"/>
+      </animate>
+    </morph>
+    <shape>
+      <path d="M20 20 L60 20 L60 80 L20 80 Z">
+        <morph-target morph="stretch" d="M20 20 L100 20 L100 80 L20 80 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

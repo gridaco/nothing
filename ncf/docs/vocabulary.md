@@ -41,6 +41,8 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `scene`, `plane`, `group`, `sequence`, `shape` | `sequence` |  | Place referenced media, a scene, or inline content in time. |
 | property owner | `animate` |  | Key one animatable property on the enclosing element. |
 | `animate` | `key` |  | Assign a typed value at a frame or exact time. |
+| `group` | `morph` |  | A named weight that blends the morph targets naming it. Takes no drawing slot. |
+| `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text`, `span` | `morph-target` |  | Absolute values that the parent's continuous properties reach at a morph's weight. Static, with no children. |
 
 ## Attributes
 
@@ -51,7 +53,7 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `scene` | `frame-rate` |  | Positive integer or rational frames per second. |
 | `scene` | `camera` |  | ID of the base camera. Mandatory when the scene declares cameras. |
 | `scene` | `meters-per-unit` |  | Spatial trial. Positive static scale in meters per scene unit, default 0.001. |
-| `camera` | `id` |  | Unique, case-sensitive ID among this scene's cameras. |
+| `camera` | `id` |  | Case-sensitive ID, unique among the cameras and morphs of the document. |
 | `camera` | `projection` | `2d`, `perspective` | Spatial trial. Static type of view. Defaults to 2d. |
 | `camera` | `center-x`, `center-y` |  | Scene point framed at viewport center. Missing axes default to the corresponding viewport center coordinate. |
 | `camera` | `zoom` |  | Positive factor, default one. Larger values enlarge artwork in the viewport. |
@@ -127,6 +129,10 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `key` | `value` |  | Value in the target property's grammar. |
 | `key` | `ease` | `hold`, `linear`, `spline` | Interpolation of the outgoing segment. |
 | `key` | `keySplines` |  | Four cubic Bézier controls for spline easing. |
+| `morph` | `id` |  | Required case-sensitive ID, unique among the cameras and morphs of the document. Static. |
+| `morph` | `weight` |  | Finite blend weight, default 0. Keyable. Not clamped. |
+| `morph-target` | `morph` |  | Required ID of a morph declared by the parent group or an enclosing group, within the same sequence content. |
+| `morph-target` | `at` |  | Weight at which the values apply, greater than 0 and at most 1. Default 1. Static. |
 
 ## Animation targets with no XML attribute
 

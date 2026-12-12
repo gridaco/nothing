@@ -1,0 +1,14 @@
+<!-- A placed scene is another document. It reuses the ID "open", and its morph runs on its
+     own clock. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="open" weight="1"/>
+    <sequence href="placed/eye.nothing" begin="10f" dur="30f" source-start="0s" translate-x="100"/>
+    <shape>
+      <path d="M10 45 L50 45 L50 55 L10 55 Z">
+        <morph-target morph="open" d="M10 15 L50 15 L50 85 L10 85 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

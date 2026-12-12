@@ -82,6 +82,8 @@ def check_spellings(rows, documents, extra_host_names):
             for name, value in node.attrib.items():
                 if name in host_names and name not in core_names:
                     continue
+                if node.tag == "morph-target" and name not in {"morph", "at"}:
+                    continue  # a property of the parent, checked with the parent below
                 allowed = attributes.get((node.tag, name))
                 if allowed is None or (allowed and value not in allowed):
                     raise SystemExit(f"{path}: unlisted spelling {node.tag}.{name}={value!r}")
@@ -90,10 +92,19 @@ def check_spellings(rows, documents, extra_host_names):
                     name = child.get("attributeName")
                     if ((node.tag, name) not in target_names
                             or (node.tag == "scene" and name not in {"background", "camera"})
-                            or (node.tag == "camera" and name in {"id", "projection"})):
+                            or (node.tag == "camera" and name in {"id", "projection"})
+                            or (node.tag == "morph" and name != "weight")
+                            or node.tag == "morph-target"):
                         raise SystemExit(f"{path}: unlisted animation target {node.tag}.{name}")
-                elif node.tag not in parents.get(child.tag, ()):
+                    continue
+                if node.tag not in parents.get(child.tag, ()):
                     raise SystemExit(f"{path}: unlisted child {child.tag} of {node.tag}")
+                if child.tag == "morph-target":
+                    for name, value in child.attrib.items():
+                        if name in {"morph", "at"} or (name in host_names and name not in core_names):
+                            continue
+                        if attributes.get((node.tag, name)) != []:
+                            raise SystemExit(f"{path}: unlisted morph target property {node.tag}.{name}={value!r}")
 
 
 def main():

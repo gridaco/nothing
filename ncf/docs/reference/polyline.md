@@ -27,7 +27,7 @@ Allowed parents are [`<shape>`](./shape.md).
 
 Inherits from [Geometry](./geometry.md).
 
-Includes [Points](./points.md).
+Includes [Points](./points.md), [Morph targets](./morph-targets.md).
 
 ## Attributes
 
@@ -43,9 +43,11 @@ Authored vertices. An empty list gives no bounds or contour. Continuous segments
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Shapes and geometry](../../spec/graphics.md#shapes)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

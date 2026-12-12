@@ -52,6 +52,8 @@ struct Output {
     destination: Option<PathBuf>,
     options: Options,
     reported: HashSet<String>,
+    // The requested instant, as a sample refusal names it.
+    instant: String,
 }
 
 pub(crate) struct Context<'a> {
@@ -67,6 +69,11 @@ pub(crate) struct Context<'a> {
 
 impl Context<'_> {
     pub(crate) fn error(&self, node: Node, message: &str) -> String {
+        if let Some(located) = message.strip_prefix(sample::morph::LOCATED) {
+            // A shape-key sample refusal is located at its first target, not at the reader.
+            let located = located.replace(sample::morph::INSTANT, &self.output.instant);
+            return format!("{}:{located}", self.path.display());
+        }
         format!("{}: {message}", location(self.path, node))
     }
     pub(crate) fn report(&mut self, node: Node, message: &str) -> Result<(), String> {
@@ -764,12 +771,32 @@ pub(crate) fn preview(
     destination: Option<PathBuf>,
     options: Options,
 ) -> Result<String, String> {
+    let instant = match &address {
+        Address::Base => "the base sample".to_owned(),
+        Address::Frame(frame) => format!("frame {frame}"),
+        Address::Time(time) => format!("{time}s"),
+    };
     let mut output = Output {
         destination,
         options,
+        instant,
         ..Output::default()
     };
     render_file(path, address, viewport, fonts, &mut output)
+}
+
+/// Rasterize a standalone sample at one pixel per scene unit.
+pub(crate) fn raster(svg: &str) -> Result<Vec<u8>, String> {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default())
+        .map_err(|error| format!("raster: {error}"))?;
+    let size = tree.size().to_int_size();
+    let mut image =
+        tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("raster: invalid viewport")?;
+    resvg::render(&tree, tiny_skia::Transform::identity(), &mut image.as_mut());
+    image
+        .encode_png()
+        .map_err(|error| format!("raster: {error}"))
 }
 
 fn needs_destination(node: Node) -> bool {

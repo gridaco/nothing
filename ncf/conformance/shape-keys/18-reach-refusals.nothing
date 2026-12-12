@@ -1,0 +1,32 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF" camera="main">
+  <camera id="main"/>
+  <group>
+    <morph id="turn" weight="1"/>
+    <group>
+      <shape>
+        <path d="M20 20 L60 20 L60 80 L20 80 Z">
+          <morph-target morph="turn" d="M20 20 L80 20 L80 80 L20 80 Z"/>
+        </path>
+        <fill><paint blend-mode="normal"><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+    <sequence begin="0f" dur="24f" source-start="0s">
+      <morph-target morph="turn" translate-y="10"/>
+      <group>
+        <morph id="inner" weight="1"/>
+        <shape>
+          <path d="M100 10 L140 10 L140 50 L100 50 Z">
+            <morph-target morph="inner" d="M100 10 L160 10 L160 50 L100 50 Z"/>
+          </path>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </sequence>
+  </group>
+  <group>
+    <shape>
+      <path d="M100 70 L140 70 L140 90 L100 90 Z"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

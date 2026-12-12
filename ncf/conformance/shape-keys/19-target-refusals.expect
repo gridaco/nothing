@@ -1,0 +1,82 @@
+# As written the scene is accepted with no report. m holds 0.75. Accepted forms: an
+# in-between whose path closes with z where the basis has Z; a namespaced host attribute on a
+# target; implicit repetitions of M against explicit L; an authored per-corner radius as a
+# base; at="1" written out; a target on a sequence's own placement.
+#   0/0 path: right edge curve (0, 60), (0.5, 50), (1, 40): at 0.75, 50 - 10 x 0.5 = 45
+#   0/1 path: right edge 120 + 20 x 0.75 = 135, y 20..40
+#   0/2 rect: width 20 + 10 x 0.75 = 27.5: x 160..187.5, y 20..40
+#   0/4 polygon: right edge 170 + 20 x 0.75 = 185, y 60..80
+#   0/5 sequence: translate-y 7.5, so its square is x 115..125, y 57.5..67.5
+frame 0: point 0/0 2 45 20
+frame 0: point 0/1 2 135 20
+frame 0: point 0/4 2 185 60
+frame 0: point 0/4 3 185 80
+frame 0: ink 41 50
+frame 0: clear 49 50
+frame 0: ink 130 30
+frame 0: clear 139 30
+frame 0: ink 183 30
+frame 0: clear 192 30
+frame 0: ink 181 70
+frame 0: clear 189 70
+frame 0: ink 120 62
+frame 0: clear 120 53
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the reported element's "<" in the edited source. "…" matches any text.
+
+# at and in-betweens
+edit: at="0.5" -> at="0"
+diag 6:9 at must be a number greater than 0 and at most 1
+edit: at="0.5" -> at="1.5"
+diag 6:9 at must be a number greater than 0 and at most 1
+edit: at="0.5" -> at="half"
+diag 6:9 at must be a number greater than 0 and at most 1
+edit: <morph-target morph="m" d="M100 20 L140 20 L140 40 L100 40 Z"/> -> <morph-target morph="m" d="M100 20 L140 20 L140 40 L100 40 Z"/><morph-target morph="m" at="1" d="M100 20 L130 20 L130 40 L100 40 Z"/>
+diag 13:72 a second target for morph "m" at 1 on this <path> (first at 13:9)
+edit: <morph-target morph="m" d="M100 20 L140 -> <morph-target morph="m" at="0.5" d="M100 20 L140
+diag 13:9 sets d at 0.5, but no target for morph "m" at 1 sets it
+edit: <morph-target morph="m" corner-top-left-radius="8" width="30"/> -> <morph-target morph="m" corner-top-left-radius="8" width="30"/><morph-target morph="m" at="0.5" height="25"/>
+diag 19:72 sets height at 0.5, but no target for morph "m" at 1 sets it
+
+# What a target may set
+edit: <morph-target morph="m" d="M100 20 L140 -> <morph-target morph="m" stroke-width="3" d="M100 20 L140
+diag 13:9 cannot set stroke-width on <path>: <path> has no property stroke-width
+edit: <box-shadow sigma="0" color="#00000000"/> -> <box-shadow sigma="0" color="#00000000"><morph-target morph="m" color="#000000FF"/></box-shadow>
+diag 22:47 cannot set color on <box-shadow>: colors are not blended
+edit: <morph-target morph="m" at="1" h:note="pose" -> <morph-target morph="m" at="1" fill-rule="evenodd" h:note="pose"
+diag 7:9 cannot set fill-rule on <path>: fill-rule changes only at held keys
+edit: <morph-target morph="m" translate-y="10"/> -> <morph-target morph="m" translate-y="10" begin="2f"/>
+diag 37:7 cannot set begin on <sequence>: begin is not animatable
+edit: corner-top-left-radius="8" width="30" -> corner-top-left-radius="8" corner-top-right-radius="8" width="30"
+diag 19:9 corner-top-right-radius needs an authored base on <rect>
+edit: <morph-target morph="m" d="M100 20 L140 20 L140 40 L100 40 Z"/> -> <animate attributeName="d" fill="freeze"><key frame="0" value="M100 20 L120 20 L120 40 L100 40 Z" ease="linear"/><key frame="1" value="M100 20 L130 20 L130 40 L100 40 Z"/></animate><morph-target morph="m" d="M100 20 L140 20 L140 40 L100 40 Z"/>
+diag 13:190 d is also keyed by <animate> at 13:9; a property takes a track or targets, not both
+
+# Values
+edit: d="M100 20 L140 20 L140 40 L100 40 Z" -> d="M100 20 L140 20 L140"
+diag 13:9 invalid d: …
+edit: width="30" -> width="wide"
+diag 19:9 invalid width: …
+edit: d="M100 20 L140 20 L140 40 L100 40 Z" -> d="M100 20 L140 20 L140 40 Z"
+diag 13:9 path structure differs from its basis (basis: M L L L Z, 5 commands; target: M L L Z, 4 commands)
+edit: d="M100 20 L140 20 L140 40 L100 40 Z" -> d="M100 20 l40 0 L140 40 L100 40 Z"
+diag 13:9 path structure differs from its basis at command 2 (basis L, target l)
+edit: A20 20 0 0 1 100 90 -> A20 20 0 1 1 100 90
+diag 26:9 arc flags differ from its basis at command 2 (basis 0 1, target 1 1)
+edit: points="150,60 190,60 190,80 150,80" -> points="150,60 190,60 190,80"
+diag 32:9 point count differs from its basis (basis: 4 pairs; target: 3 pairs)
+edit: <shape opacity="1"> -> <shape opacity="1"><morph-target morph="m" opacity="1.5"/>
+diag 4:24 opacity 1.5 is out of range; it must be within [0, 1]
+edit: <shape opacity="1"> -> <shape opacity="1"><morph-target morph="m" skew-x="90"/>
+diag 4:24 skew-x 90 is out of range; it must be strictly between -90 and 90
+edit: width="30" -> width="-1"
+diag 19:9 width -1 is out of range; it must be at least 0
+
+# Children and emptiness
+edit: <morph-target morph="m" d="M100 20 L140 20 L140 40 L100 40 Z"/> -> <morph-target morph="m" d="M100 20 L140 20 L140 40 L100 40 Z"><animate attributeName="d" fill="freeze"><key frame="0" value="M100 20 L140 20 L140 40 L100 40 Z" ease="hold"/><key frame="1" value="M100 20 L150 20 L150 40 L100 40 Z"/></animate></morph-target>
+diag 13:71 a morph target has no children
+edit: <shape opacity="1"> -> <shape opacity="1"><morph-target morph="m"/>
+diag 4:24 sets no property
+edit: <shape opacity="1"> -> <shape opacity="1"><morph-target morph="m" h:note="empty"/>
+diag 4:24 sets no property

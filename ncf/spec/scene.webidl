@@ -125,6 +125,8 @@ Rect includes Registration;
 interface Group : Drawable {
   [Order="Document order, bottom to top.", Meaning="Drawables that share the group's transform and clock."]
   readonly attribute FrozenArray<(Shape or Group or Sequence)> drawables;
+  [Order="Independent of their position among the group's children. Declarations occupy no paint slot.", Spec="shape-keys.md#the-morph-element", Meaning="Named weights that blend the morph targets reaching them."]
+  readonly attribute FrozenArray<Morph> morphs;
 };
 
 
@@ -162,7 +164,7 @@ interface Scene {
  Meaning="A Level 1 camera frames the composition in its viewport. Name it with an ID and select it on the scene. Center, zoom, and roll can be animated independently of the artwork.",
  Constraint="The perspective trial proposes additional authoring fields separately from Level 1. Its focus behavior has been ratified under the [perspective optics contract](../../spec/perspective-camera-optics.md). A trial scene may not mix 2D and spatial cameras. The linked RFC also discusses orthographic projection, which is outside this trial."]
 interface Camera {
-  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Meaning="Case-sensitive name unique among the scene's cameras."]
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Meaning="Case-sensitive name, unique among the cameras and morphs of the document."]
   attribute DOMString id;
   [Xml="center-x", Unit="scene units", Default="viewport center x", Keys=Scalar, Meaning="Scene x coordinate framed at viewport center by a 2D camera."]
   attribute double centerX;
@@ -622,4 +624,54 @@ interface Key {
   attribute KeyEase ease;
   [Grammar="Four space-separated Bézier coordinates x1 y1 x2 y2, each in [0, 1]", Spec="animation.md#evaluation", Meaning="Required with spline ease and used only for that outgoing segment."]
   attribute DOMString keySplines;
+};
+
+// Shape keys.
+
+[Title="Morph targets", Summary="Blend continuous properties toward absolute values with named weights.", Spec="shape-keys.md#the-morph-target-element",
+ Meaning="An element with a property that a target may set admits `morph-target` children. Each target gives values that the element's properties reach at a morph's weight."]
+interface mixin MorphTargets {
+  [Order="Independent of source order. Targets occupy no paint slot and add no copy.", Meaning="Absolute values for continuous properties of this element, one set per morph and weight."]
+  readonly attribute FrozenArray<MorphTarget> morphTargets;
+};
+
+Drawable includes MorphTargets;
+Rect includes MorphTargets;
+Circle includes MorphTargets;
+Ellipse includes MorphTargets;
+Line includes MorphTargets;
+Polyline includes MorphTargets;
+Polygon includes MorphTargets;
+Path includes MorphTargets;
+Stroke includes MorphTargets;
+Trim includes MorphTargets;
+Gradient includes MorphTargets;
+Stop includes MorphTargets;
+Blur includes MorphTargets;
+DropShadow includes MorphTargets;
+InnerShadow includes MorphTargets;
+BoxShadow includes MorphTargets;
+TextGeometry includes MorphTargets;
+Span includes MorphTargets;
+
+[Xml="morph", Title="Morph", Spec="shape-keys.md#the-morph-element", Parents="group",
+ Summary="Declare a named weight that blends morph targets.",
+ Meaning="The `<morph>` element names a weight on its group. Targets on the group or inside it name the morph and give absolute values that their elements' properties reach at weight 1. The weight blends every target that names it, and extrapolates below 0 and above 1.",
+ Constraint="Takes no drawing slot. Its only children are tracks on weight. Not part of the spatial trial."]
+interface Morph {
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Spec="shape-keys.md#morph-ids", Meaning="Case-sensitive name, unique among the cameras and morphs of the document. Targets name the morph by it."]
+  attribute DOMString id;
+  [Unit="blend factor", Default="0", Keys=Scalar, Spec="shape-keys.md#evaluating", Meaning="Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1."]
+  attribute double weight;
+};
+
+[Xml="morph-target", Title="Morph target", Spec="shape-keys.md#the-morph-target-element", Parents="shape group sequence rect circle ellipse line polyline polygon path stroke trim gradient stop blur drop-shadow inner-shadow box-shadow text span",
+ Summary="Give values that the parent's properties reach at a morph's weight.",
+ Meaning="The `<morph-target>` element names a morph and sets some of its parent's continuous properties to absolute values. At weight w each property moves from its basis toward its value by w, and the offsets of several morphs add. Every unqualified attribute other than `morph` and `at` names a property of the parent.",
+ Constraint="Each set property is a scalar, point list or path of the parent, has a fixed default or an authored base, and takes no track on the parent. A path target keeps its basis's expanded commands and arc flags, and a point-list target its number of pairs. No children. Static. Not part of the spatial trial."]
+interface MorphTarget {
+  [Grammar="Morph ID", Required, Spec="shape-keys.md#reaching-a-morph", Meaning="The morph this target follows: declared by the parent if it is a group, or by the nearest enclosing group that declares that ID. The walk stops at the content of an inline sequence."]
+  attribute DOMString morph;
+  [Unit="weight", Default="1", Spec="shape-keys.md#in-betweens", Meaning="Weight at which the values apply, greater than 0 and at most 1. Below 1 the target is an in-between, and the target at 1 for the same morph sets each property it sets."]
+  attribute double at;
 };

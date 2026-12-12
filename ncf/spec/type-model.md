@@ -1,6 +1,6 @@
 # Scene format type model
 
-The [WebIDL model](scene.webidl) describes the structure of all 32 Level 1
+The [WebIDL model](scene.webidl) describes the structure of all 34 Level 1
 elements and the separate perspective trial. The generated [reference](../docs/reference/index.md)
 shows legal owners, child slots, exact spellings, defaults, and keyability.
 The specification chapters define evaluation, including timing and rendering.
@@ -25,6 +25,7 @@ describes source syntax under review and discusses further projections.
 | Which element owns a track, and how do its addresses resolve? | [Animate](../docs/reference/animate.md), [Key](../docs/reference/key.md) | [Property animation](animation.md) | [Property animation cases](../conformance/README.md#property-animation-cases) |
 | Which clock controls a sequence and which clock controls its source? | [Sequence](../docs/reference/sequence.md) | [Resolving a composition](sequences.md#resolving-a-composition-at-time-t) | [Moving card](../conformance/composition-card.md) |
 | How does a child stay attached to a changing contour? | [Locator](../docs/reference/locator.md) | [Attachment hosts and locators](attached-drawables.md#hosts) | [Attachment conformance](../conformance/README.md#running-the-wider-conformance-cases) |
+| How does one keyed weight drive many properties? | [Morph](../docs/reference/morph.md), [Morph target](../docs/reference/morph-target.md) | [Shape keys](shape-keys.md) | [Shape-key cases](../conformance/README.md#shape-keys) |
 | How do groups, transform pivots and cameras affect coordinates? | [Group](../docs/reference/group.md), [Transform](../docs/reference/transform.md), [Camera](../docs/reference/camera.md) | [Spatial composition](spatial.md) | [Camera cuts](../conformance/README.md#camera-cuts), [drawable blending](../conformance/README.md#drawable-blending) |
 | Which fonts and resources do I bind to reproduce the layout? | [Text font fields](../docs/reference/text.md#font-family) | [Font matching and resources](fonts.md#reproducing-a-layout) | [Font resolution cases](../conformance/fonts/README.md) |
 | How do I replace a word and preserve its style through reflow? | [Text](../docs/reference/text.md), [Span](../docs/reference/span.md), [Text copy](../docs/reference/text-copy.md) | [Text content and ownership](text.md#content-and-ownership) | [Editable caption and moving card](../conformance/composition-card.md) |
@@ -58,7 +59,7 @@ owner. Abstract interfaces and mixins have their own reference pages.
   use the corresponding continuous interpolation rules. `[Keys=Hold]`
   permits held changes. The trial's `[Keys=Focus]` uses scalar interpolation
   between positive f-numbers and holds when crossing between zero and a
-  positive value. Attributes without a key annotation are static.
+  positive value. Attributes without a key annotation are static, such as a morph's `id` and a morph target's `morph` and `at`.
   `[Target]` gives an animation-only property its own heading and removes
   it from the XML attribute set. An owner with a keyable attribute or
   logical target admits `animate` children. [Property animation](animation.md)
@@ -77,6 +78,46 @@ owner. Abstract interfaces and mixins have their own reference pages.
   `[Meaning="…"]` and `[Constraint="…"]` explain the role and restrictions.
   `[Spec="chapter.md#section"]` links to the governing rule. When a member
   gives no rule of its own, it uses its declaring interface or mixin's link.
+
+## Morph targets
+
+A `morph-target` sets properties of its parent element that key continuously: those marked `Keys=Scalar`, `Keys=PointList` or `Keys=Path`. A morph's `weight` is itself a `Keys=Scalar` property with a default of 0 and no range. Its tracks follow the ordinary animation rules. The [shape-key chapter](shape-keys.md) defines evaluation.
+
+Each set property needs a base. *Default* means the owner may omit the attribute and the target blends from that fixed value. *Authored* means the owner must author the attribute before a target can set it, because the property is required, its default derives from another value, or its track needs an authored base. The range rule applies to the blended sum. *Clamp* takes a closed bound. *Open* refuses the sample that reaches the bound. *Contour* checks the property's own rule, which depends on the sampled contour.
+
+| Owners | Properties | Base | Range after blending |
+| --- | --- | --- | --- |
+| `shape`, `group`, `sequence` | `translate-x`, `translate-y`, `pivot-x`, `pivot-y`, `rotate` | Default 0 | None |
+| `shape`, `group`, `sequence` | `scale-x`, `scale-y` | Default 1 | None |
+| `shape`, `group`, `sequence` | `skew-x` | Default 0 | Open, strictly between −90 and 90 |
+| `shape`, `group`, `sequence` | `opacity` | Default 1 | Clamp to [0, 1] |
+| `shape`, `group`, `sequence` | `u`, `v` | Authored | None |
+| `shape`, `group`, `sequence` | `along`, `vertex` | Authored | Contour |
+| `sequence` | `gain` | Default 1 | Clamp at 0 |
+| `rect` | `width`, `height` | Authored | Clamp at 0 |
+| `rect` | `corner-radius` | Default 0 | Clamp at 0 |
+| `rect` | `corner-top-left-radius`, `corner-top-right-radius`, `corner-bottom-right-radius`, `corner-bottom-left-radius` | Authored | Clamp at 0 |
+| `rect`, `circle`, `ellipse` | `anchor-u`, `anchor-v` | Default 0.5 | None |
+| `rect`, `circle`, `ellipse` | `offset-x`, `offset-y` | Default 0 | None |
+| `circle` | `r` | Authored | Clamp at 0 |
+| `ellipse` | `rx`, `ry` | Authored | Clamp at 0 |
+| `line` | `x1`, `y1`, `x2`, `y2` | Authored | None |
+| `polyline`, `polygon` | `points` | Authored | None. Same number of pairs |
+| `path` | `d` | Authored | None. Same expanded commands and arc flags |
+| `stroke` | `stroke-width` | Authored | Clamp at 0 |
+| `stroke` | `stroke-miterlimit` | Default 4 | None |
+| `trim` | `start`, `end` | Authored | Contour |
+| `gradient` | `cx`, `cy`, `x1`, `y1`, `x2`, `y2` | Authored | None |
+| `gradient` | `r`, `rx`, `ry` | Authored | Open, greater than 0 |
+| `stop` | `offset` | Authored | Clamp to [0, 1] |
+| `blur`, `drop-shadow`, `inner-shadow`, `box-shadow` | `sigma` | Default 0 | Clamp at 0 |
+| `drop-shadow`, `inner-shadow`, `box-shadow` | `dx`, `dy` | Default 0 | None |
+| `box-shadow` | `spread` | Default 0 | None |
+| `text` | `x`, `y` | Default 0 | None |
+| `text`, `span` | `font-size` | Authored | Open, greater than 0 |
+| `text` | `inline-size`, `line-height` | Authored | Open, greater than 0 |
+
+The table holds 100 pairs of owner and property. Every other attribute of these owners is a color, holds at keys or is static, and a target that sets it is refused.
 
 ## Keeping the reference current
 

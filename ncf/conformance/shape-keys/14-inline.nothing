@@ -1,0 +1,29 @@
+<!-- An inline sequence: its content's weight runs on source time, and the target on the
+     sequence's own placement reaches the outer morph on parent time. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="outer">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="20" value="1"/>
+      </animate>
+    </morph>
+    <sequence begin="10f" dur="20f" source-start="0s">
+      <morph-target morph="outer" translate-y="20"/>
+      <group>
+        <morph id="open">
+          <animate attributeName="weight" fill="freeze">
+            <key frame="0" value="0" ease="linear"/>
+            <key frame="10" value="1"/>
+          </animate>
+        </morph>
+        <shape>
+          <path d="M20 10 L60 10 L60 60 L20 60 Z">
+            <morph-target morph="open" d="M20 10 L140 10 L140 60 L20 60 Z"/>
+          </path>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </sequence>
+  </group>
+</scene>

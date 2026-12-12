@@ -47,6 +47,9 @@ struct Args {
     /// Annotate SVG drawables with their source address and sampled attachment point.
     #[arg(long)]
     inspect_attachments: bool,
+    /// Write a PNG raster of the sample, one pixel per scene unit, instead of SVG.
+    #[arg(long)]
+    png: bool,
 }
 
 fn positive(s: &str) -> Result<f64, String> {
@@ -123,7 +126,7 @@ fn run(args: Args) -> Result<(), String> {
         best_effort: args.best_effort,
         inspect_attachments: args.inspect_attachments,
     };
-    let mut svg = render::preview(
+    let svg = render::preview(
         &args.input,
         address,
         args.viewport,
@@ -131,7 +134,11 @@ fn run(args: Args) -> Result<(), String> {
         destination,
         options,
     )?;
-    svg.push('\n');
+    let bytes = if args.png {
+        render::raster(&svg)?
+    } else {
+        format!("{svg}\n").into_bytes()
+    };
     if let Some(path) = args.output {
         let dir = path
             .parent()
@@ -139,16 +146,14 @@ fn run(args: Args) -> Result<(), String> {
             .unwrap_or(Path::new("."));
         let mut output =
             tempfile::NamedTempFile::new_in(dir).map_err(|e| format!("{}: {e}", path.display()))?;
-        output
-            .write_all(svg.as_bytes())
-            .map_err(|e| e.to_string())?;
+        output.write_all(&bytes).map_err(|e| e.to_string())?;
         output
             .persist(&path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
     } else {
         io::stdout()
             .lock()
-            .write_all(svg.as_bytes())
+            .write_all(&bytes)
             .map_err(|e| e.to_string())?;
     }
     Ok(())

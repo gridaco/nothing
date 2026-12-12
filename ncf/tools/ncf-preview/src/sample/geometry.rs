@@ -6,7 +6,7 @@ use svgtypes::{PathParser, PathSegment};
 
 type Points = Vec<(f64, f64)>;
 
-fn points(data: &str) -> Result<Points> {
+pub(super) fn points(data: &str) -> Result<Points> {
     data.split_ascii_whitespace()
         .map(|pair| {
             let (x, y) = pair.split_once(',').ok_or("expected x,y point pairs")?;
@@ -16,9 +16,9 @@ fn points(data: &str) -> Result<Points> {
 }
 
 #[derive(Clone)]
-struct Command {
-    verb: char,
-    args: Vec<f64>,
+pub(super) struct Command {
+    pub(super) verb: char,
+    pub(super) args: Vec<f64>,
 }
 
 impl From<PathSegment> for Command {
@@ -74,14 +74,14 @@ impl From<PathSegment> for Command {
 }
 
 #[derive(Clone)]
-struct PathData {
+pub(super) struct PathData {
     // Preserve authored spelling at Base and at a held or exact key.
-    source: String,
-    commands: Vec<Command>,
+    pub(super) source: String,
+    pub(super) commands: Vec<Command>,
 }
 
 impl PathData {
-    fn parse(data: &str) -> Result<Self> {
+    pub(super) fn parse(data: &str) -> Result<Self> {
         // svgtypes also accepts trailing decimal points and list commas.
         for (index, byte) in data.bytes().enumerate() {
             let rest = &data.as_bytes()[index + 1..];
@@ -148,6 +148,9 @@ impl PathData {
 impl Sample {
     pub(crate) fn points(&self, owner: Node) -> Result<Points> {
         let base = points(owner.attribute("points").unwrap_or("")).map_err(|e| at(owner, e))?;
+        if let Some(blended) = self.morphed_points(owner, &base)? {
+            return Ok(blended);
+        }
         self.property(
             owner,
             "points",
@@ -165,6 +168,9 @@ impl Sample {
 
     pub(crate) fn path_data(&self, owner: Node) -> Result<String> {
         let base = PathData::parse(owner.attribute("d").unwrap_or("")).map_err(|e| at(owner, e))?;
+        if let Some(blended) = self.morphed_path(owner, &base)? {
+            return Ok(blended);
+        }
         self.property(
             owner,
             "d",

@@ -39,6 +39,8 @@ Choose local coordinates and place the endpoints at x = 24 and x = 80. At x = 52
 
 Allowed parents are [`<paint>`](./paint.md).
 
+Includes [Morph targets](./morph-targets.md).
+
 Supply the points and positive radii required by the sampled type. A linear gradient requires distinct endpoints. Linear and radial authors explicitly set gradientUnits to userSpaceOnUse.
 
 ## Attributes
@@ -116,9 +118,11 @@ Vertical coordinate of the second endpoint, required for a linear gradient.
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
 | [`<stop>`](./stop.md) | Zero or more | `<gradient>` | Zero stops give transparent paint. One stop gives a consistent color across the ramp. Document order. Effective offsets never decrease, and later stops win at a shared position. |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Paint](../../spec/graphics.md#paint)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

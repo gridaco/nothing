@@ -273,6 +273,7 @@ for (const required of [
   "/spec/graphics",
   "/spec/perspective-camera-optics",
   "/spec/sequences",
+  "/spec/shape-keys",
   "/spec/spatial",
   "/spec/text",
   "/spec/type-model",

@@ -103,6 +103,8 @@ Paths use the same `d` command strings as SVG 2, including compact syntax, relat
 Scenes can declare named 2D cameras. Hold keys switch between views, and
 scalar keys animate camera framing on the scene clock. A perspective camera trial uses transformed planes carrying editable 2D artwork and supports animated lens focus. The optical behavior is ratified. Spatial authoring syntax, units and defaults remain under review. [2D camera contract](spec/spatial.md#cameras) · [Perspective optics](spec/perspective-camera-optics.md) · [Run the focus trial](conformance/README.md#perspective-focus-pull)
 
+A group can declare named weights, and targets inside it give values that paths, transforms, opacity and other continuous properties reach at each weight. One keyed weight then drives a whole pose. The standalone preview implements the chapter and passes its hand-derived cases. N4 does not implement it yet. [Shape keys](spec/shape-keys.md) · [Cases](conformance/README.md#shape-keys)
+
 The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.
 

@@ -1,0 +1,28 @@
+<!-- Two morphs from nested groups set the same path. Their offsets add. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="wide">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="1" ease="hold"/>
+        <key frame="3" value="0.5"/>
+      </animate>
+    </morph>
+    <group>
+      <morph id="tall">
+        <animate attributeName="weight" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="2" value="1" ease="hold"/>
+          <key frame="3" value="0.5"/>
+        </animate>
+      </morph>
+      <shape>
+        <path d="M20 10 L60 10 L60 50 L20 50 Z">
+          <morph-target morph="tall" d="M20 10 L60 10 L60 90 L20 90 Z"/>
+          <morph-target morph="wide" d="M20 10 L140 10 L140 50 L20 50 Z"/>
+        </path>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

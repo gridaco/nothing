@@ -52,6 +52,8 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Animation
 
+- [ ] **Shape keys in N4.** N4 implements the [shape-key chapter](spec/shape-keys.md) and passes its [cases](conformance/README.md#shape-keys), as the standalone preview does. The `<morph>` and `<morph-target>` reference pages then gain rendered media.
+- [ ] **Shape-key limits.** In-betweens outside (0, 1], relative in-betweens, correctives and reusable rigs. [Outside the chapter](spec/shape-keys.md#outside-this-chapter)
 - [ ] Consider reusable animation definitions and splitting animation data into separate files. [Inline property animation](spec/animation.md)
 
 Existing renderer mechanisms and the design work still specific to this format are tracked in [Renderer precedents](docs/renderer-precedents.md).

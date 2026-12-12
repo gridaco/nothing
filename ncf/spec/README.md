@@ -17,6 +17,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | [Image effects](filters.md) | Drawable-owned backdrop blur, ordered source filters, Gaussian blur, alpha-based drop and inner shadows, and outer and inset rectangle shadows |
 | [Animation](animation.md)         | Property ownership, base values, key addresses, interpolation, repetition, and seeking                            |
 | [Sequences](sequences.md)         | Placement of picture, sound, and nested compositions, local clocks, and audio mixing                              |
+| [Shape keys](shape-keys.md) | Named weights, morph targets and in-betweens, how offsets add, and the range rule for blended values |
 | [Attached drawables](attached-drawables.md) | Placement on bounds, a contour or a vertex, host ownership, facing and paint order |
 | [Spatial composition](spatial.md) | Groups, local coordinates, pivots, cameras, mask ownership, and composited opacity                                |
 | [Fonts](fonts.md) | Family and weight requests, host font sources, coverage fallback and reproducible layout |
@@ -26,7 +27,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 
 The [scene format type model](type-model.md) defines the structural reference
-for all 32 Level 1 elements and the explicitly labeled spatial trial.
+for all 34 Level 1 elements and the explicitly labeled spatial trial.
 
 ## A complete document
 
@@ -171,7 +172,7 @@ exercises copy replacement, source slip, framing, stroke trim, and group opacity
 | Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
 | Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
 | Geometry modifiers         | Independent strokes and whole-path trim across authored contours                         | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md)      |
-| Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
+| Time and exchange          | Local property tracks, keyed weights that blend absolute targets, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming, [shape-key limits](shape-keys.md#outside-this-chapter) and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these
 decisions. The [authoring guide](../llms.txt) teaches the current vocabulary.

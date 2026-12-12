@@ -7,6 +7,8 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-08. Added shape keys to the Level 1 draft. A `morph` declared on a group is a named, keyable weight. A `morph-target` inside an element of that group gives absolute values for the element's continuous properties, reached at weight 1, with optional in-betweens. Offsets from several morphs add, closed ranges clamp after blending, and an open bound refuses the sample that reaches it. Morph and camera IDs share one space per document. The standalone preview implements the chapter and passes its cases. N4 does not read it yet. [Shape keys](spec/shape-keys.md) · [Cases](conformance/shape-keys/)
+
 - 2026-12-03 14:30 UTC. Ratified center registration on both axes for rectangles. Set either registration axis to zero to grow from that edge. [Decision](rfcs/centered-rectangles.md) · [Source migration](migrations/README.md)
 - 2026-12-03. Ratified box-relative registration and geometry-local offsets for rectangles, circles and ellipses. Drawable translation and absolute pivot keep their existing meanings. N4 and the standalone preview implement the contract. The canonical corpus uses the new spellings. [Source migration](migrations/README.md) [Contract](spec/boxed-geometry.md) · [Cases](conformance/boxed-geometry/)
 
