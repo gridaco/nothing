@@ -22,6 +22,14 @@ const CHORD: f64 = 0.01;
 const TIGHT: f64 = 0.9;
 /// Most copies one scattered piece may place.
 const COPIES: f64 = 65_536.0;
+/// Most points the preview builds for one brushed stroke: fitted outline
+/// points, sections and the points of every scattered copy.
+const POINTS: f64 = 16_777_216.0;
+/// Most outline points the preview clips for one brushed stroke, counted
+/// once for each run between corners that its outline is cut to.
+const CLIPS: f64 = 4_294_967_296.0;
+/// What the preview reports for a stroke beyond either limit.
+const TOO_MANY: &str = "a brushed stroke needs too many points for the preview";
 /// Share of a slab over which a fold that ends at once leaves the artwork.
 const RAMP: f64 = 1e-3;
 
@@ -39,6 +47,36 @@ pub(super) struct Art {
     /// Contours of the ink that do not cross, clipped to the artwork box,
     /// and whether each one bounds ink or a hole.
     contours: Vec<(BezPath, bool)>,
+}
+
+/// The points and clips one brushed stroke has spent, against `POINTS` and
+/// `CLIPS`.
+#[derive(Default)]
+struct Budget {
+    points: f64,
+    clips: f64,
+}
+
+impl Budget {
+    /// Whether the stroke can still build this many points. A count that
+    /// is not a number passes no test.
+    fn afford(&self, points: f64) -> Reading<()> {
+        if self.points + points <= POINTS {
+            Ok(())
+        } else {
+            Err(TOO_MANY.into())
+        }
+    }
+
+    fn spend(&mut self, points: f64, clips: f64) -> Reading<()> {
+        self.points += points;
+        self.clips += clips;
+        if self.points <= POINTS && self.clips <= CLIPS {
+            Ok(())
+        } else {
+            Err(TOO_MANY.into())
+        }
+    }
 }
 
 /// SVG presentation that a path takes from itself or its groups.
@@ -106,6 +144,25 @@ impl Art {
             height,
             contours,
         })
+    }
+
+    /// Before the ink is flattened at `scale`: the fewest points it takes
+    /// with edges cut every STEP local units, and about how many its curves
+    /// take within CHORD local units without cutting. Each counts a
+    /// segment's chord, which is never longer than the segment.
+    fn estimate(&self, scale: f64) -> (f64, f64) {
+        let (mut cut, mut curved) = (0.0, 0.0);
+        for (contour, _) in &self.contours {
+            for segment in contour.segments() {
+                let chord = segment.start().distance(segment.end());
+                cut += 1.0 + chord * scale / STEP;
+                curved += 1.0;
+                if !matches!(segment, PathSeg::Line(_)) {
+                    curved += (chord * scale / CHORD).sqrt();
+                }
+            }
+        }
+        (cut, curved)
     }
 
     /// Closed polygons of the ink. Curves stay within `tolerance` of their
@@ -404,6 +461,7 @@ fn mark(art: &Art, kind: &Kind, pieces: &[Piece], width: f64) -> Reading<Vec<Pol
     if width <= 0.0 || art.contours.is_empty() {
         return Ok(out);
     }
+    let mut budget = Budget::default();
     for piece in pieces {
         if !piece.run.is_finite() {
             return Err("brushed contour exceeds preview precision".into());
@@ -411,10 +469,14 @@ fn mark(art: &Art, kind: &Kind, pieces: &[Piece], width: f64) -> Reading<Vec<Pol
         let Some(trace) = Trace::new(&piece.run) else {
             continue;
         };
+        if !trace.length.is_finite() {
+            return Err("brushed contour exceeds preview precision".into());
+        }
         match *kind {
-            Kind::Stretch => stretch(&mut out, art, &trace, width),
+            Kind::Stretch => stretch(&mut out, art, &trace, width, &mut budget)?,
             Kind::Scatter { spacing, orient } => {
-                scatter(&mut out, art, &trace, piece.lap, width, spacing, orient)?;
+                let place = (spacing, orient);
+                scatter(&mut out, art, &trace, piece.lap, width, place, &mut budget)?;
             }
         }
     }
@@ -515,7 +577,8 @@ impl Trace {
                 legs.push(leg);
             }
         }
-        (offset > 0.0 && offset.is_finite()).then_some(Self {
+        // A length too large for f64 is kept, so that it is reported.
+        (offset > 0.0).then_some(Self {
             legs,
             length: offset,
         })
@@ -776,12 +839,25 @@ impl Fold {
 /// The parts of the mark overlap and never merely share an edge. Fillers
 /// lose coverage along an edge that two parts share, and more where many
 /// parts meet at one point.
-fn stretch(out: &mut Vec<Polygon>, art: &Art, trace: &Trace, width: f64) {
+fn stretch(
+    out: &mut Vec<Polygon>,
+    art: &Art,
+    trace: &Trace,
+    width: f64,
+    budget: &mut Budget,
+) -> Reading<()> {
     let along = trace.length / art.width;
     let across = width / art.height;
     let scale = along.max(across);
-    let polygons = art.polygons(CHORD / scale, Some(STEP / scale));
     let corners = corners(trace);
+    // Each run between corners clips every outline point, and each run
+    // keeps a section for each STEP of its length.
+    let runs = corners.len() as f64 + 1.0;
+    let steps = trace.length / STEP + runs;
+    budget.afford(art.estimate(scale).0 + steps)?;
+    let polygons = art.polygons(CHORD / scale, Some(STEP / scale));
+    let points: f64 = polygons.iter().map(|polygon| polygon.len() as f64).sum();
+    budget.spend(points + steps, points * runs)?;
     let offset = |y: f64| (y - art.height / 2.0) * across;
     let place =
         |at: Point, tangent: Vec2, y: f64| at + Vec2::new(-tangent.y, tangent.x) * offset(y);
@@ -913,6 +989,7 @@ fn stretch(out: &mut Vec<Polygon>, art: &Art, trace: &Trace, width: f64) {
             fit(out, &body, false);
         }
     }
+    Ok(())
 }
 
 /// Place copies of the artwork along the run, `spacing` apart from its
@@ -925,15 +1002,19 @@ fn scatter(
     trace: &Trace,
     lap: bool,
     width: f64,
-    spacing: f64,
-    orient: bool,
+    (spacing, orient): (f64, bool),
+    budget: &mut Budget,
 ) -> Reading<()> {
     let count = (trace.length / spacing * (1.0 + 1e-5)).floor();
     if count >= COPIES {
         return Err("brush spacing places too many copies for the preview".into());
     }
     let scale = width / art.height;
+    // Every copy keeps all the artwork's points.
+    budget.afford((count + 1.0) * art.estimate(scale).1)?;
     let polygons = art.polygons(CHORD / scale, None);
+    let points: f64 = polygons.iter().map(|polygon| polygon.len() as f64).sum();
+    budget.spend((count + 1.0) * points, 0.0)?;
     for index in 0..=count as usize {
         let distance = (index as f64 * spacing).min(trace.length);
         if lap && index > 0 && distance > trace.length - spacing * 1e-5 {

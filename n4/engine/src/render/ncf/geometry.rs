@@ -382,12 +382,21 @@ pub(super) fn stroke_mark<'a>(
     }
     if let Some(brush) = brush {
         // Artwork replaces the band, its caps and its joins.
+        // What the fit reports belongs to the brush.
+        let at_brush = |error: anyhow::Error| {
+            ctx.error(
+                super::child(node, "brush").unwrap_or(node),
+                format!("{error:#}"),
+            )
+        };
         if let Some(pixel) = pixel {
-            if let Some(mark) = super::brush::tone(&brush, path, width, pixel)? {
+            if let Some(mark) = super::brush::tone(&brush, path, width, pixel).map_err(at_brush)? {
                 return Ok(Mark::Tone(mark));
             }
         }
-        return super::brush::coverage(&brush, path, width).map(Mark::Path);
+        return super::brush::coverage(&brush, path, width)
+            .map(Mark::Path)
+            .map_err(at_brush);
     }
     let mut brush = Paint::default();
     brush

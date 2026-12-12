@@ -4351,6 +4351,49 @@ mod tests {
         Ok(())
     }
 
+    /// A brushed stroke that would build more points than N4 allows is
+    /// reported at its brush, before the points are made.
+    #[test]
+    fn a_brushed_stroke_beyond_the_point_limit_is_reported() -> Result<()> {
+        let cases =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes/loop");
+        let scratch = tempfile::tempdir()?;
+        std::fs::create_dir(scratch.path().join("assets"))?;
+        std::fs::copy(
+            cases.join("assets/rise.svg"),
+            scratch.path().join("assets/rise.svg"),
+        )?;
+        let original = std::fs::read_to_string(cases.join("01-overlap.nothing"))?;
+        let path = scratch.path().join("wide.nothing");
+        std::fs::write(
+            &path,
+            original.replace(r#"stroke-width="20""#, r#"stroke-width="1e9""#),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(NcfDocument::open(&path)?),
+            Arc::default(),
+            &mut |path| NcfDocument::open(path).map(Arc::new),
+            &mut |_| {},
+        )?;
+        let error = scene
+            .paint_frame(
+                [200, 200],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+            .map(|_| ())
+            .unwrap_err();
+        let error = format!("{error:#}");
+        ensure!(
+            error.contains("<brush>") && error.contains("too many points"),
+            "{error}"
+        );
+        Ok(())
+    }
+
     /// Tonal artwork lays the stroke's paint by the alpha of a PNG image.
     /// The standalone preview reads SVG ink only, so N4 alone runs these.
     #[test]

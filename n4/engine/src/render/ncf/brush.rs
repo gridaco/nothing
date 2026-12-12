@@ -32,6 +32,12 @@ const CHORD: f32 = 0.01;
 const TIGHT: f32 = 0.9;
 /// Most copies one scattered piece may place.
 const COPIES: f32 = 65_536.;
+/// Most points one brushed stroke may build: fitted outline points,
+/// sections, the points of every scattered copy and tonal mesh vertices.
+const POINTS: f64 = 16_777_216.;
+/// Most outline points one brushed stroke may clip, counted once for each
+/// run between corners that its outline is cut to.
+const CLIPS: f64 = 4_294_967_296.;
 /// Share of a slab over which a fold that ends at once leaves the artwork.
 const RAMP: f32 = 1e-3;
 /// How finely a piece is measured. A curve is read as chords that stray
@@ -974,6 +980,10 @@ pub(super) fn of<'a>(
 /// keeps after trim, each traversed from its start to its end. For tonal
 /// artwork it is the footprint, the region where the tone may lay paint.
 pub(super) fn coverage(brush: &Brush<'_>, pieces: &Path, width: f32) -> Result<Path> {
+    coverage_in(brush, pieces, width, &mut Budget::default())
+}
+
+fn coverage_in(brush: &Brush<'_>, pieces: &Path, width: f32, budget: &mut Budget) -> Result<Path> {
     let footprint;
     let art = match brush.art {
         Artwork::Ink(art) => art,
@@ -994,10 +1004,11 @@ pub(super) fn coverage(brush: &Brush<'_>, pieces: &Path, width: f32) -> Result<P
         match brush.kind {
             Kind::Stretch => {
                 let fit = Fit::new(brush, &contour, width);
-                stretch(&mut out, art, &outline, &contour, &fit);
+                stretch(&mut out, art, &outline, &contour, &fit, budget)?;
             }
             Kind::Scatter { spacing, orient } => {
-                scatter(&mut out, art, &outline, &contour, width, spacing, orient)?;
+                let place = (spacing, orient);
+                scatter(&mut out, art, &outline, &contour, width, place, budget)?;
             }
         }
     }
@@ -1066,7 +1077,8 @@ pub(super) fn tone<'a>(
     let Artwork::Tone(tone) = brush.art else {
         return Ok(None);
     };
-    let footprint = coverage(brush, pieces, width)?;
+    let mut budget = Budget::default();
+    let footprint = coverage_in(brush, pieces, width, &mut budget)?;
     // The mesh reaches past the footprint, so that its own edge, which is
     // not anti-aliased, never shows.
     let margin = 1.5 * pixel;
@@ -1079,7 +1091,14 @@ pub(super) fn tone<'a>(
         for contour in ContourMeasureIter::new(pieces, false, Some(MEASURE)) {
             if contour.length() > 0. {
                 let fit = Fit::new(brush, &contour, width);
-                tone_piece(&mut positions, &mut texs, &contour, &fit, margin);
+                tone_piece(
+                    &mut positions,
+                    &mut texs,
+                    &contour,
+                    &fit,
+                    margin,
+                    &mut budget,
+                )?;
             }
         }
     }
@@ -1119,7 +1138,8 @@ fn tone_piece(
     contour: &ContourMeasure,
     fit: &Fit<'_>,
     margin: f32,
-) {
+    budget: &mut Budget,
+) -> Result<()> {
     let [art_width, art_height] = fit.size;
     let length = contour.length();
     // Each row band is mapped by two flat triangles, which miss the bend
@@ -1205,6 +1225,8 @@ fn tone_piece(
                 columns.push(column(at + tangent * margin, tangent, length, art_width));
             }
         }
+        // Each pair of neighboring columns lays two triangles a row band.
+        budget.spend(6. * (count * columns.len()) as f64, 0.)?;
         for pair in columns.windows(2) {
             band(&pair[0], &pair[1]);
         }
@@ -1214,6 +1236,12 @@ fn tone_piece(
         let x = fit.x(corner.at);
         let reach = fit.width(corner.at) / 2. + margin;
         let steps = ((corner.turn.abs() / (8. * CHORD / reach).sqrt()).ceil() as usize).max(1);
+        // A column holds two points a row, and a band two triangles.
+        let fan = steps as f64;
+        budget.spend(
+            (fan + 1.) * (2 * count + 6) as f64 + 6. * count as f64 * fan,
+            0.,
+        )?;
         let normal = Point::new(-corner.before.y, corner.before.x);
         let columns: Vec<Vec<(Point, Point)>> = (0..=steps)
             .map(|step| {
@@ -1237,6 +1265,7 @@ fn tone_piece(
             band(&pair[0], &pair[1]);
         }
     }
+    Ok(())
 }
 
 /// A place where the contour's direction jumps.
@@ -1534,10 +1563,17 @@ fn stretch(
     outline: &Path,
     contour: &ContourMeasure,
     fit: &Fit<'_>,
-) {
+    budget: &mut Budget,
+) -> Result<()> {
     let length = contour.length();
-    let polygons = art.polygons(outline, STEP / fit.scale(), true);
+    let stride = STEP / fit.scale();
     let corners = corners(contour);
+    // Each run between corners clips every outline point, and each run
+    // keeps a section for each STEP of its length.
+    let points = polygon_points(outline, stride, true);
+    let runs = corners.len() as f64 + 1.;
+    budget.spend(points + f64::from(length / STEP) + runs, points * runs)?;
+    let polygons = art.polygons(outline, stride, true);
     let place = |at: Point, tangent: Point, offset: f32| {
         Point::new(at.x - tangent.y * offset, at.y + tangent.x * offset)
     };
@@ -1682,6 +1718,7 @@ fn stretch(
             lay(out, &body, false);
         }
     }
+    Ok(())
 }
 
 /// Place copies of the artwork along the contour, `spacing` apart from its
@@ -1694,14 +1731,17 @@ fn scatter(
     outline: &Path,
     contour: &ContourMeasure,
     width: f32,
-    spacing: f32,
-    orient: bool,
+    (spacing, orient): (f32, bool),
+    budget: &mut Budget,
 ) -> Result<()> {
     let [art_width, art_height] = art.size;
     let length = contour.length();
     let count = (length / spacing * (1. + 1e-5)).floor();
     ensure!(count < COPIES, "brush spacing places too many copies");
     let scale = width / art_height;
+    // Every copy keeps all the artwork's points.
+    let points = polygon_points(outline, STEP / scale, false);
+    budget.spend(f64::from(count + 1.) * points, 0.)?;
     let polygons = art.polygons(outline, STEP / scale, false);
     for index in 0..=count as usize {
         let distance = (index as f32 * spacing).min(length);
@@ -1728,6 +1768,46 @@ fn scatter(
         }
     }
     Ok(())
+}
+
+/// The points and clips one brushed stroke has spent, against `POINTS` and
+/// `CLIPS`.
+#[derive(Default)]
+struct Budget {
+    points: f64,
+    clips: f64,
+}
+
+impl Budget {
+    fn spend(&mut self, points: f64, clips: f64) -> Result<()> {
+        self.points += points;
+        self.clips += clips;
+        // A count that is not a number passes neither test.
+        ensure!(
+            self.points <= POINTS && self.clips <= CLIPS,
+            "a brushed stroke needs too many points"
+        );
+        Ok(())
+    }
+}
+
+/// How many points `polygons` makes from an outline, counted without
+/// making them.
+fn polygon_points(outline: &Path, stride: f32, split_lines: bool) -> f64 {
+    let mut count = 0.;
+    for contour in ContourMeasureIter::new(outline, true, Some(4.)) {
+        let mut from = 0.;
+        for verb in contour.verbs() {
+            let to = verb.distance();
+            count += if verb.verb() == PathVerb::Line && !split_lines {
+                1.
+            } else {
+                f64::from(((to - from) / stride).ceil().max(1.))
+            };
+            from = to;
+        }
+    }
+    count
 }
 
 /// Closed polygons of an outline, one per contour. A fill closes a contour

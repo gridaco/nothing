@@ -1430,3 +1430,45 @@ fn a_brushed_span_of_more_than_one_lap_is_refused_by_name() {
         }
     }
 }
+
+#[test]
+fn a_brushed_stroke_too_large_for_the_preview_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/box.svg"),
+        dir.path().join("box.svg"),
+    )
+    .unwrap();
+    // A huge width and a huge length, each refused before the points are
+    // made, and a length beyond the preview's precision.
+    for (x2, width, report) in [
+        ("220", "1e9", "too many points"),
+        ("1e15", "20", "too many points"),
+        ("1e300", "20", "exceeds preview precision"),
+    ] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="240" height="80">
+  <shape>
+    <line x1="20" y1="40" x2="{x2}" y2="40"/>
+    <stroke stroke-width="{width}">
+      <brush type="stretch" href="./box.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##
+            ),
+        )
+        .unwrap();
+        let result = cli(&scene).output().unwrap();
+        assert!(!result.status.success(), "{x2} {width}");
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            stderr.contains("<brush>") && stderr.contains(report),
+            "{stderr}"
+        );
+    }
+}
