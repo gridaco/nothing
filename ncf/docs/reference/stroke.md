@@ -38,6 +38,8 @@ The dark casing paints the whole 100-unit road. The narrow, light sibling begins
 
 Allowed parents are [`<shape>`](./shape.md).
 
+Includes [Morph targets](./morph-targets.md).
+
 Inside and outside alignment occupy one side of a simple closed contour. Open contours use centered alignment. A trim selects coverage for this stroke alone.
 
 ## Attributes
@@ -80,10 +82,12 @@ Maximum miter ratio. A miter beyond this limit becomes a bevel.
 | --- | --- | --- | --- |
 | [`<paint>`](./paint.md) | One or more | `<stroke>` | Paints clipped to the expanded and potentially trimmed stroke. Document order, bottom to top. |
 | [`<trim>`](./trim.md) | Optional, at most one | `<stroke>` | Select an interval on the contour for this stroke. Independent of its position among paints. [Directed contours and distance](../../spec/contour-trim.md#directed-contour-and-distance) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Paint](../../spec/graphics.md#paint)
 - [Directed contours and distance](../../spec/contour-trim.md#directed-contour-and-distance)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

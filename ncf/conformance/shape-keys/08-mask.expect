@@ -1,0 +1,11 @@
+# The geometry mask's window is x 20..(60 + 120w), y 20..80. The masked rectangle covers the
+# whole canvas.
+frame 0: ink 50 50
+frame 0: clear 70 50
+frame 0: clear 10 50
+frame 5: ink 115 50               # right edge 120
+frame 5: clear 125 50
+frame 10: ink 175 50              # right edge 180
+frame 10: clear 185 50
+frame 10: clear 100 10
+frame 10: clear 100 90

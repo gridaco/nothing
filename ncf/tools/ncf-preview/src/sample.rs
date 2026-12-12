@@ -7,6 +7,7 @@ use roxmltree::Node;
 use std::fmt::Display;
 
 mod geometry;
+pub(crate) mod morph;
 
 pub type Time = BigRational;
 type Result<T> = std::result::Result<T, String>;
@@ -357,6 +358,11 @@ impl Sample {
         let number = |raw: &str| {
             finite(raw).map_err(|_| format!(r#"{name}="{raw}" is not a finite number"#))
         };
+        if let Ok(value) = number(base)
+            && let Some(blended) = self.morphed_scalar(owner, name, value, &|_| true)?
+        {
+            return Ok(Ok(blended));
+        }
         self.property(
             owner,
             name,
@@ -424,6 +430,9 @@ impl Sample {
             None => validate(default.ok_or_else(|| at(owner, format!("missing {name}")))?)
                 .map_err(|e| at(owner, e))?,
         };
+        if let Some(blended) = self.morphed_scalar(owner, name, base, &valid)? {
+            return Ok(blended);
+        }
         self.property(
             owner,
             name,

@@ -33,13 +33,15 @@ element	shape group sequence	mask		Apply coverage from one source shape.
 element	scene plane group sequence shape	sequence		Place referenced media, a scene, or inline content in time.
 element	property owner	animate		Key one animatable property on the enclosing element.
 element	animate	key		Assign a typed value at a frame or exact time.
+element	group	morph		A named weight that blends the morph targets naming it. Takes no drawing slot.
+element	shape group sequence rect circle ellipse line polyline polygon path stroke trim gradient stop blur drop-shadow inner-shadow box-shadow text span	morph-target		Absolute values that the parent's continuous properties reach at a morph's weight. Static, with no children.
 attribute	scene	width height		Positive finite canvas dimensions supplied together. Omit both to use the caller's viewport.
 attribute	scene	background		Solid viewport background as #RRGGBBAA. Defaults to transparent black.
 attribute	scene	frame-rate		Positive integer or rational frames per second.
 attribute	scene	camera		ID of the base camera. Mandatory when the scene declares cameras.
 attribute	scene	meters-per-unit		Spatial trial. Positive static scale in meters per scene unit, default 0.001.
-attribute	camera	id		Case-sensitive ID, unique among the cameras and groups of the document.
-attribute	group	id		Optional case-sensitive ID, unique among the cameras and groups of the document. A skin names its bones by it. Static.
+attribute	camera	id		Case-sensitive ID, unique among the groups, cameras and morphs of the document.
+attribute	group	id		Optional case-sensitive ID, unique among the groups, cameras and morphs of the document. A skin names its bones by it. Static.
 attribute	camera	projection	2d perspective	Spatial trial. Static type of view. Defaults to 2d.
 attribute	camera	center-x center-y		Scene point framed at viewport center. Missing axes default to the corresponding viewport center coordinate.
 attribute	camera	zoom		Positive factor, default one. Larger values enlarge artwork in the viewport.
@@ -117,4 +119,8 @@ attribute	key	time		Exact time in seconds as an alternative key address.
 attribute	key	value		Value in the target property's grammar.
 attribute	key	ease	hold linear spline	Interpolation of the outgoing segment.
 attribute	key	keySplines		Four cubic Bézier controls for spline easing.
+attribute	morph	id		Required case-sensitive ID, unique among the groups, cameras and morphs of the document. Static.
+attribute	morph	weight		Finite blend weight, default 0. Keyable. Not clamped.
+attribute	morph-target	morph		Required ID of a morph declared by the parent group or an enclosing group, within the same sequence content.
+attribute	morph-target	at		Weight at which the values apply, greater than 0 and at most 1. Default 1. Static.
 property	text span	value		Held replacement of literal character data on a text or span without child spans. Only legal as an animation target.

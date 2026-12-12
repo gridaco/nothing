@@ -22,6 +22,8 @@ export const formatSpecFiles: Record<string, string> = {
   "animation.md":
     "Property ownership, key addresses, interpolation and fill behavior.",
   "sequences.md": "Placement timing, nested scene clocks and audio mixing.",
+  "shape-keys.md":
+    "Drive many properties with one keyed weight through absolute morph targets.",
   "attached-drawables.md":
     "Attach artwork to a shape’s bounds, contour or authored vertices.",
   "skinning.md":

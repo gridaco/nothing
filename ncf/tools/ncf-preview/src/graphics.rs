@@ -19,8 +19,9 @@ type Result<T> = std::result::Result<T, String>;
 type Point = (f64, f64);
 
 fn elements<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
-    node.children()
-        .filter(|child| child.is_element() && child.tag_name().name() != "animate")
+    node.children().filter(|child| {
+        child.is_element() && !matches!(child.tag_name().name(), "animate" | "morph-target")
+    })
 }
 
 pub(crate) fn geometry<'a, 'i>(shape: Node<'a, 'i>) -> Node<'a, 'i> {

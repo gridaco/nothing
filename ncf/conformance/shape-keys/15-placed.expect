@@ -1,0 +1,23 @@
+# This document's box (address 0/1) uses its own "open" at weight 1: x 10..50, y 15..85.
+# The placed scene (address 0/0/source/0/0) starts at frame 10 at x + 100. It reuses the ID
+# "open", which is allowed in another document. Its weight runs on its own clock: source
+# frame = f - 10, w = source frame / 10, and its bar is x 110..190, y (45 - 30w)..(55 + 30w).
+#   f 10: y 45..55    f 15: y 30..70    f 20: y 15..85
+frame 0: point 0/1 1 10 15
+frame 0: point 0/1 3 50 85
+frame 15: point 0/0/source/0/0 1 110 30
+frame 15: point 0/0/source/0/0 3 190 70
+frame 20: point 0/0/source/0/0 1 110 15
+frame 5: clear 150 50
+frame 5: ink 30 20
+frame 10: ink 150 50
+frame 10: clear 150 40
+frame 15: ink 150 35
+frame 15: clear 150 25
+frame 20: ink 150 20
+frame 20: clear 150 10
+
+# The placed scene's morph is out of reach. Renaming this document's own declaration leaves
+# its target with nothing to resolve.
+edit: <morph id="open" weight="1"/> -> <morph id="shut" weight="1"/>
+diag 9:9 no enclosing group declares a morph with id "open"

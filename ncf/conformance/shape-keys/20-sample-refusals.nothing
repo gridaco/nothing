@@ -1,0 +1,25 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="lean">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="2" ease="hold"/>
+        <key frame="2" value="1"/>
+      </animate>
+    </morph>
+    <shape skew-x="0">
+      <morph-target morph="lean" skew-x="30"/>
+      <rect width="40" height="40" anchor-u="0" anchor-v="0" offset-x="20" offset-y="0"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M100 30 L140 30 M150 30 L190 30"/>
+      <stroke stroke-width="6">
+        <trim start="0" end="0.5">
+          <morph-target morph="lean" end="0.75"/>
+        </trim>
+        <paint><solid color="#000000FF"/></paint>
+      </stroke>
+    </shape>
+  </group>
+</scene>

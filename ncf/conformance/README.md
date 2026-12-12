@@ -133,8 +133,9 @@ with no report. Pixel probes sit at least 3 units from every painted edge.
 `N` is a frame on the root scene's clock.
 
 An address names a drawable as in the attached-drawable cases. `2/1` is the
-second drawable inside the third drawable of the scene. Content of a scene
-placed by `sequence href` adds `/source/`, as in `4/source/1`.
+second drawable inside the third drawable of the scene. Morphs and cameras are
+not drawables. Content of a scene placed by `sequence href` adds `/source/`, as
+in `4/source/1`.
 
 A runner can read points from the preview's SVG output. Under
 `--inspect-attachments`, ncf-preview wraps each shape's own paint in
@@ -156,12 +157,97 @@ point list.
 | [06-rest](skinning/06-rest.nothing) | Bind = rest: a bone authored at 30° moves nothing at 30°. A child bone's rest includes its parent's. The shape's authored transform places the art. |
 | [07-sequence](skinning/07-sequence.nothing) | A skin and its bone inside an inline sequence use source time. The placement moves the whole picture. |
 | [08-consumers](skinning/08-consumers.nothing) | A stroke and an attached drawable read the skinned contour. An ancestor's scale track widens a stroke without moving its points. |
-| [09-id-refusals](skinning/09-id-refusals.nothing) | Group IDs, shared with cameras and inline sequences. A [placed scene](skinning/placed/arm.nothing) reuses IDs. |
+| [09-id-refusals](skinning/09-id-refusals.nothing) | Group IDs, shared with cameras, morphs and inline sequences. A skin that names a morph. A [placed scene](skinning/placed/arm.nothing) reuses IDs. |
 | [10-skin-refusals](skinning/10-skin-refusals.nothing) | Every skin diagnostic, and the forms that are accepted. |
 | [11-plane-refusal](skinning/11-plane-refusal.nothing) | A skin inside the spatial trial's plane. |
+| [12-key-then-skin](skinning/12-key-then-skin.nothing) | A morph target bulges a skinned point at rest, then a bone turns 90°. The target blends in rest space and the bones move the blended point. Adding the offset after skinning would put it elsewhere. |
 
 The [`<skin>` reference page](../docs/reference/skin.md) cites case 01. Its
 rendered media are not generated yet.
+
+### Shape keys
+
+The [shape-key cases](shape-keys/) pair each scene with a hand-derived
+`.expect` file for the [shape-key chapter](../spec/shape-keys.md). The
+expectations were derived from the chapter alone, and the comments in each
+file show the arithmetic. The standalone preview implements the chapter. Build
+it, then run every case, or name some:
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview 04-inbetween 20-sample-refusals
+```
+
+The [runner](check_shape_keys.py) reads points from the SVG under
+`--inspect-attachments` and pixel probes from the PNG that `--png` writes. It
+needs only the Python standard library.
+
+Every case scene is 200 × 100 on a white background at 24 fps. Unless a probe
+names a color, the art is black. Probes and points are in the root scene's
+coordinates at one pixel per unit. The cameras in these scenes are the
+identity view.
+
+| Line | Meaning |
+| --- | --- |
+| `frame N: point A K X Y` | Point K, counted from 1, of the contour of the shape at address A lies at (X, Y) within 0.01. |
+| `frame N: ink X Y` | The four pixels that meet at (X, Y) are within 2 of black on each 8-bit channel. A trailing `#RRGGBB` names another color. |
+| `frame N: clear X Y` | The four pixels that meet at (X, Y) are within 2 of the white background. |
+| `edit: OLD -> NEW` | Later lines apply to the scene with the one occurrence of OLD replaced by NEW. Each edit starts again from the scene as written. |
+| `diag L:C TEXT` | The variant is refused. A report located at `L:C`, such as `file:L:C: …`, contains TEXT. `…` in TEXT matches any text. |
+| `frame N: diag L:C TEXT` | The variant is accepted, but the sample at frame N is refused with such a report. Samples at other frames render. |
+
+Lines before the first `edit:` apply to the scene as written. A `#` followed
+by a space, or at the end of a line, starts a comment. `#RRGGBB` after a probe
+is a color. Columns count characters from 1, at the element's `<`. Each refused
+variant has exactly one condition, so a strict reader's single report must
+match, and the reader samples nothing. A variant with no `diag` line renders
+with no report. Pixel probes sit at least 3 units from every painted edge.
+`N` is a frame on the root scene's clock.
+
+An address names a drawable as in the attached-drawable cases. `0/1` is the
+second drawable inside the first drawable of the scene. Morphs and cameras are
+not drawables. Content of a scene placed by `sequence href` adds `/source/`,
+as in `0/0/source/0/0`.
+
+A point of a `path` is one coordinate pair of a command, in source order,
+after implicit repetitions are expanded. `Z` has none. A point of a `polygon`
+is one pair of its `points`. Point lines appear only for paths written with
+absolute `M`, `L` and `Z` and for point lists. A runner for the standalone
+preview can read them from its SVG output under `--inspect-attachments`, which
+wraps each shape's own paint in `<g data-ncf-paint="A">`, by composing the
+`transform` of every enclosing element, as
+[check_attached_drawables.py](check_attached_drawables.py) does.
+
+| Case | What it shows |
+| --- | --- |
+| [01-weights](shape-keys/01-weights.nothing) | One path at weights 0, 0.5 and 1. |
+| [02-sum](shape-keys/02-sum.nothing) | Two morphs from nested groups set one path. Their offsets add. |
+| [03-overshoot](shape-keys/03-overshoot.nothing) | Weights 1.5 and −0.5 extrapolate. |
+| [04-inbetween](shape-keys/04-inbetween.nothing) | An in-between at 0.5, extrapolation past 1 and below 0, and a property the in-between does not set. |
+| [05-transform](shape-keys/05-transform.nothing) | Translate and scale targets on a nested group. |
+| [06-self](shape-keys/06-self.nothing) | A target on the declaring group. |
+| [07-opacity](shape-keys/07-opacity.nothing) | Opacity clamped to [0, 1] after blending. `skew-x` reaching its open bound refuses two samples. |
+| [08-mask](shape-keys/08-mask.nothing) | A target in a geometry mask's source. |
+| [09-trim](shape-keys/09-trim.nothing) | Trim measures the blended contour. Targets on the trim hold its end still at the keyed weights. |
+| [10-boolean](shape-keys/10-boolean.nothing) | A target on a boolean operand. |
+| [11-boxed](shape-keys/11-boxed.nothing) | Circle `r` and rectangle `width`, clamped at 0. |
+| [12-points](shape-keys/12-points.nothing) | A polygon's points. |
+| [13-attach](shape-keys/13-attach.nothing) | A drawable attached at `along="1"` rides the blended end. |
+| [14-inline](shape-keys/14-inline.nothing) | An inline sequence: its content's weight runs on source time, and a target on the placement uses parent time. A target cannot reach out of the content. |
+| [15-placed](shape-keys/15-placed.nothing) | A [placed scene](shape-keys/placed/eye.nothing) reuses an ID, runs its weight on its own clock and is out of reach. |
+| [16-repeat](shape-keys/16-repeat.nothing) | `repeatCount` and `fill` on a weight track. |
+| [17-morph-refusals](shape-keys/17-morph-refusals.nothing) | Every morph diagnostic, IDs shared with groups, cameras and inline sequences, a target that names a group, and the forms that are accepted. |
+| [18-reach-refusals](shape-keys/18-reach-refusals.nothing) | Target placement and every way a morph can be out of reach. |
+| [19-target-refusals](shape-keys/19-target-refusals.nothing) | `at`, in-betweens, what a target may set, bases, values, structure and ranges. |
+| [20-sample-refusals](shape-keys/20-sample-refusals.nothing) | An open bound and a contour range reached at one sample. |
+| [21-plane-refusal](shape-keys/21-plane-refusal.nothing) | A morph and a target inside the spatial trial's plane. |
+| [22-clamp-after-sum](shape-keys/22-clamp-after-sum.nothing) | Two morphs on one opacity: the range clamps the sum, not each morph's part. |
+
+The [`<morph>`](../docs/reference/morph.md) and
+[`<morph-target>`](../docs/reference/morph-target.md) reference pages cite
+cases 01 and 04, and the morph-targets page case 02. Their rendered media are
+not generated yet.
 
 ### Camera cuts
 

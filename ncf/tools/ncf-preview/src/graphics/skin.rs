@@ -3,7 +3,9 @@
 //!
 //! The document is checked once, before sampling. Each sample then computes,
 //! for every bone, Bᵢ(t) · (Bᵢ⁰)⁻¹ = O(t)⁻¹ · Wᵢ(t) · (Wᵢ⁰)⁻¹ · O⁰ in the skinned
-//! shape's local coordinates and blends the authored points with it. Everything
+//! shape's local coordinates and blends the authored points with it. Shape keys
+//! come first: morph targets blend the contour in rest space, and the skin moves
+//! the blended points. Everything
 //! that reads the contour (fill, stroke, trim, attachments, masks and booleans)
 //! receives the skinned points.
 use crate::{Context, tag};
@@ -326,28 +328,33 @@ fn singular(m: Affine) -> bool {
     det == 0.0 || !det.is_finite()
 }
 
-/// Check every group ID and every skin of one document. A strict reader stops
-/// at the first refusal. A best-effort reader reports each, ignores the refused
-/// ID or skin, and draws that contour as authored.
+/// Check every group ID and every skin of one document. Groups, cameras and
+/// morphs share one ID space. A strict reader stops at the first refusal. A
+/// best-effort reader reports each, ignores the refused ID or skin, and draws
+/// that contour as authored.
 pub(crate) fn check(ctx: &mut Context, root: Node) -> Result<Skins> {
     let mut ids: HashMap<&str, Node> = HashMap::new();
     for node in root.descendants().filter(|n| {
-        (n.has_tag_name("group") || n.has_tag_name("camera")) && n.tag_name().namespace().is_none()
+        matches!(tag(*n), "group" | "camera" | "morph")
+            && n.is_element()
+            && n.tag_name().namespace().is_none()
     }) {
         let Some(id) = node.attribute("id") else {
             continue;
         };
         let group = node.has_tag_name("group");
         if !valid_id(id) {
-            // The camera reader reports a malformed camera ID.
+            // The camera reader and the shape-key checks report other malformed IDs.
             if group {
                 ctx.refuse(node, MALFORMED_ID)?;
             }
             continue;
         }
         match ids.get(id) {
-            // The camera reader reports two cameras with one ID.
-            Some(first) if !group && first.has_tag_name("camera") => {}
+            // The camera reader reports two cameras with one ID. The shape-key
+            // checks report a morph, or a camera after a morph, that repeats an ID.
+            Some(_) if node.has_tag_name("morph") => {}
+            Some(first) if node.has_tag_name("camera") && !first.has_tag_name("group") => {}
             Some(first) => {
                 let message = format!(
                     "duplicate id \"{id}\" (first declared at {})",
@@ -416,8 +423,9 @@ fn rig(
         let Some(&bone) = ids.get(name) else {
             return Err(format!("no group has id \"{name}\"").into());
         };
-        if bone.has_tag_name("camera") {
-            return Err(format!("\"{name}\" names a <camera>, not a <group>").into());
+        if !bone.has_tag_name("group") {
+            let kind = tag(bone);
+            return Err(format!("\"{name}\" names a <{kind}>, not a <group>").into());
         }
         let declared = position(bone);
         if timeline(bone) != timeline(skin) {
@@ -534,7 +542,8 @@ fn deformer(ctx: &mut Context, geometry: Node) -> Result<Option<Deformer>> {
     Ok(Some(Deformer { motions, weights }))
 }
 
-/// The sampled points of a polyline or polygon, moved by its skin.
+/// The sampled points of a polyline or polygon, blended by its morph targets
+/// in rest space, then moved by its skin.
 pub(crate) fn points(
     ctx: &mut Context,
     geometry: Node,
@@ -553,7 +562,8 @@ pub(crate) fn points(
         .collect())
 }
 
-/// The sampled path data of a path, moved by its skin. Errors are located.
+/// The sampled path data of a path, blended by its morph targets in rest space,
+/// then moved by its skin. Errors are located.
 pub(crate) fn path_data(ctx: &mut Context, geometry: Node) -> Result<String> {
     let data = ctx
         .sample

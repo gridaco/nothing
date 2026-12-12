@@ -33,7 +33,7 @@ Apply weight 700 and a local fill to the same text range. At frame 24 the leaf s
 
 Allowed parents are [`<text>`](./text.md), [`<span>`](./span.md).
 
-Includes [Text copy](./text-copy.md).
+Includes [Text copy](./text-copy.md), [Morph targets](./morph-targets.md).
 
 Literal copy, including spaces beside elements, is significant. A span's paint boundary does not break shaping. Diagnose a shaped cluster crossing differently assigned fills. [Span appearance](../../spec/text.md#appearance-and-editing)
 
@@ -75,6 +75,7 @@ Replace the copy at the key's time. In an XML key value, write LF and tab as cha
 | --- | --- | --- | --- |
 | [`<span>`](./span.md) | Zero or more | `<span>` | Nested text ranges. Document order interleaved with literal character data. |
 | [`<fill>`](./fill.md) | Optional, at most one | `<span>` | Local paint stack. When absent, use the nearest enclosing span fill or the shape fill. Apply stacks in their owning spans' preorder, after the shape fill and before the shape strokes. [Span appearance and editing](../../spec/text.md#appearance-and-editing) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
@@ -83,4 +84,5 @@ Replace the copy at the key's time. In an XML key value, write LF and tab as cha
 - [Authored font requests](../../spec/fonts.md#authored-request)
 - [Typeface and paragraph](../../spec/text.md#typeface-and-paragraph)
 - [Span appearance and editing](../../spec/text.md#appearance-and-editing)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

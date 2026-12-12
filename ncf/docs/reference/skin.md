@@ -25,7 +25,7 @@ Give each of the path’s six points a row of two weights, one for bone a and on
 
 Allowed parents are [`<path>`](./path.md), [`<polyline>`](./polyline.md), [`<polygon>`](./polygon.md).
 
-At most one skin per geometry. It has no children and takes no track. The skinned `d` or `points` takes no track. A skinned `d` uses absolute `M`, `L`, `C`, `Q` and `Z` commands only. A bone is a group on the same timeline, outside every shape, and neither it nor its ancestors carry a locator.
+At most one skin per geometry. It has no children and takes no track. The skinned `d` or `points` takes no track. Morph targets may set it, and the skin moves the blended points. A skinned `d` uses absolute `M`, `L`, `C`, `Q` and `Z` commands only. A bone is a group on the same timeline, outside every shape, and neither it nor its ancestors carry a locator.
 
 ## Attributes
 

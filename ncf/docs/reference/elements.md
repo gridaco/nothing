@@ -81,6 +81,14 @@ Connect two authored endpoints with a straight open contour. [Reference article]
 
 Limit a drawable's assembled picture with one local source shape. [Reference article](./mask.md)
 
+## `<morph>`
+
+Declare a named weight that blends morph targets. [Reference article](./morph.md)
+
+## `<morph-target>`
+
+Give values that the parent's properties reach at a morph's weight. [Reference article](./morph-target.md)
+
 ## `<paint>`
 
 Add one typed value to a fill or stroke's paint stack. [Reference article](./paint.md)

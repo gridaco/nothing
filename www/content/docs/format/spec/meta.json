@@ -6,6 +6,7 @@
     "filters",
     "animation",
     "sequences",
+    "shape-keys",
     "attached-drawables",
     "skinning",
     "spatial",

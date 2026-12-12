@@ -9,7 +9,7 @@ leave the children's coordinates editable.
 
 A `scene` can declare one or more named `camera` children. Cameras consume no
 paint slot. Each `id` is nonempty, case-sensitive, and uses only ASCII
-letters, digits, underscores or hyphens. Cameras and groups share one ID space. An ID is unique among the cameras and groups of the document, as [group IDs](skinning.md#group-ids) define it.
+letters, digits, underscores or hyphens. Groups, cameras and morphs share one ID space. An ID is unique among the groups, cameras and morphs of the document, as [group IDs](skinning.md#group-ids) and [morph IDs](shape-keys.md#morph-ids) define it.
 With cameras present, the scene supplies a `camera` attribute naming its base
 view. A scene without cameras uses the identity view. Diagnose a missing
 base selector, a duplicate ID or a selector value that names no camera in
@@ -53,6 +53,7 @@ a host shape, or an inline sequence. Later drawable children paint over earlier 
 A group also admits its own property animations, at most one source filter, one backdrop filter and one mask. A backdrop filter on a group requires that mask.
 Those children describe the group and occupy no drawing slots.
 A group may carry an `id`. A skin names groups by it and moves contour points with them. [Skinning](skinning.md)
+A group may also declare morphs, named weights that targets inside it follow. A morph occupies no drawing slot. [Shape keys](shape-keys.md)
 
 Grouping introduces local coordinates. By default, wrapping adjacent siblings in a group preserves their composite.
 A group's coordinate plane extends beyond its children's bounds. Its visible

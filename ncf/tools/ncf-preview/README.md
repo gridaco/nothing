@@ -19,6 +19,17 @@ Use `--viewport 320x200` to supply dimensions for a scene that omits them.
 Omitting `-o` writes the complete SVG to standard output. Add `--png` to
 write the same sample as a PNG raster at one pixel per scene unit instead.
 
+A `morph-target` blends its parent's continuous properties by the weight of
+the morph it reaches, sampled on the same clock as the property. Every reader
+of that property then sees the blended value: geometry, transforms, opacity,
+paint, trim, attached drawables, masks and booleans. A skin then moves a
+blended contour's points. The preview checks every
+morph and target before it samples and refuses the document with the
+chapter's located message. A blended value that reaches an open bound, or a
+trim or locator that leaves its contour, refuses only that sample, reported at
+the first target that sets it. `--best-effort` does not relax these
+refusals. [Shape keys](../../spec/shape-keys.md) · [Shape-key cases](../../conformance/README.md#shape-keys)
+
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
 The preview resolves font families from explicit bindings, bundled PT Serif
@@ -113,6 +124,7 @@ cargo test --manifest-path ncf/Cargo.toml -p ncf-preview
 cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
 python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
 ```
 
 For pixel probes, build the binary, then run the following with the

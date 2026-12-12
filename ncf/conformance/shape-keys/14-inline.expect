@@ -1,0 +1,32 @@
+# The sequence plays parent frames 10..29. Its own placement, target included, uses parent
+# time: translate-y = 20 w_outer, w_outer = f / 20 (frozen at 1 from frame 20). Its content
+# uses source time s = f - 10: w_open = s / 10 (frozen at 1 from s = 10).
+# The box is x 20..(60 + 80 w_open), y (10 + ty)..(60 + ty).
+#   f 10: ty 10, w_open 0: x 20..60, y 20..70
+#   f 15: ty 15, w_open 0.5: x 20..100, y 25..75 (source time for the placement would give
+#         ty 5; parent time for the content would give x to 140)
+#   f 20 and 25: ty 20, w_open 1: x 20..140, y 30..80
+# The shape is address 0/0/0/0: group, sequence, group, shape.
+frame 10: point 0/0/0/0 1 20 20
+frame 10: point 0/0/0/0 3 60 70
+frame 15: point 0/0/0/0 1 20 25
+frame 15: point 0/0/0/0 2 100 25
+frame 15: point 0/0/0/0 3 100 75
+frame 20: point 0/0/0/0 3 140 80
+frame 5: clear 50 50              # not yet placed
+frame 10: ink 50 50
+frame 10: clear 70 50
+frame 10: clear 40 16
+frame 15: ink 95 50
+frame 15: clear 105 50
+frame 15: ink 40 72
+frame 15: clear 40 21
+frame 25: ink 135 50
+frame 25: clear 145 50
+frame 25: ink 40 77
+frame 25: clear 40 26
+frame 30: clear 50 50             # the placement has ended
+
+# A target in the sequence's content cannot use a morph declared outside it.
+edit: <morph-target morph="open" -> <morph-target morph="outer"
+diag 22:13 morph "outer" is declared at 5:5, outside the sequence that holds this target

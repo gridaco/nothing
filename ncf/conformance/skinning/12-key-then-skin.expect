@@ -1,0 +1,35 @@
+# A morph target on a skinned contour blends its points in rest space; then the bones move
+# the blended points. The target sets d, which is not a track, so the skin accepts it.
+# The weight w is 0 at frame 0, 1 at frames 1 and 2, and 0.5 from frame 3. b is at 0° at
+# frames 0 and 1 and at 90° from frame 2. Only point 2 differs between basis and target.
+# Blended point 2 at rest: (100, 20 − 10w).
+# b turns about c = (100, 30), y down, clockwise: at 90°, (x, y) → (130 − y, x − 70).
+# Point 2 rides a and b half and half; a is still, so it lands halfway between p and b's p.
+#   Frame 1, w 1, 0°:  p = (100, 10). b does not move it: (100, 10).
+#   Frame 2, w 1, 90°: p = (100, 10) → b (120, 30); halfway (110, 20).
+#   Frame 3, w .5, 90°: p = (100, 15) → b (115, 30); halfway (107.5, 22.5).
+# Blending after skinning would add the rest-space offset (0, −10w) to the skinned basis
+# point (105, 25) of case 01 instead: (105, 15) at frame 2 and (105, 20) at frame 3. The
+# point lines below and the clear probe at (100, 16) on frame 2 tell the two orders apart:
+# with the offset added after skinning, the top edge would rise through (100, 16).
+# The other points are those of case 01 at 0° and 90°.
+# The shape is the only drawable inside the scene's third drawable: address 2/0. A morph is
+# not a drawable.
+frame 0: point 2/0 2 100 20
+frame 1: point 2/0 1 40 20
+frame 1: point 2/0 2 100 10
+frame 1: point 2/0 3 160 20
+frame 2: point 2/0 1 40 20
+frame 2: point 2/0 2 110 20
+frame 2: point 2/0 3 110 90
+frame 2: point 2/0 4 90 90
+frame 2: point 2/0 5 95 35
+frame 2: point 2/0 6 40 40
+frame 3: point 2/0 2 107.5 22.5
+frame 3: point 2/0 5 95 35
+frame 0: clear 100 15
+frame 1: ink 100 15          # the lifted point, drawn at rest
+frame 2: ink 70 30
+frame 2: ink 100 70          # the right end hangs down
+frame 2: clear 100 16        # above the top edge y = 20; inked if blended after skinning
+frame 2: clear 140 30

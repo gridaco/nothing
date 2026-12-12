@@ -1,0 +1,18 @@
+<!-- Opacity follows a weight and clamps to [0, 1] after blending. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="fade">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="2" ease="hold"/>
+        <key frame="2" value="-2" ease="hold"/>
+        <key frame="3" value="0.5"/>
+      </animate>
+    </morph>
+    <shape opacity="0.5">
+      <morph-target morph="fade" opacity="1"/>
+      <rect width="160" height="60" anchor-u="0" anchor-v="0" offset-x="20" offset-y="20"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

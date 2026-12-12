@@ -1,0 +1,25 @@
+# Basis x 20..60, y 10..50. "wide" (outer group) moves the right edge by +80; "tall" (inner
+# group) moves the bottom edge by +40. Offsets add per coordinate:
+#   right = 60 + 80 w_wide, bottom = 50 + 40 w_tall.
+# Held weights (wide, tall): frame 0 (0, 0), frame 1 (1, 0), frame 2 (1, 1), frame 3 (0.5, 0.5).
+# The targets are written tall first: order has no effect. The shape is address 0/0/0.
+frame 0: point 0/0/0 3 60 50
+frame 1: point 0/0/0 2 140 10
+frame 1: point 0/0/0 3 140 50
+frame 2: point 0/0/0 3 140 90     # the corner both morphs move
+frame 2: point 0/0/0 4 20 90
+frame 3: point 0/0/0 2 100 10
+frame 3: point 0/0/0 3 100 70
+frame 3: point 0/0/0 4 20 70
+frame 0: ink 50 40
+frame 0: clear 70 40
+frame 0: clear 50 60
+frame 1: ink 130 40
+frame 1: clear 150 40
+frame 1: clear 50 60
+frame 2: ink 130 80
+frame 2: clear 150 80
+frame 2: clear 130 95
+frame 3: ink 95 65
+frame 3: clear 105 65
+frame 3: clear 95 75

@@ -1,0 +1,42 @@
+# As written the scene is accepted with no report. turn and inner hold weight 1.
+#   The first shape (address 0/0/0) reaches turn through two groups: x 20..80, y 20..80.
+#   The sequence's own target reaches turn, past the sequence: translate-y 10.
+#   The inner shape (address 0/1/0/0) reaches inner inside the sequence's content:
+#   x 100..160, y 10..50, moved down 10 to y 20..60.
+#   The last shape has no target: x 100..140, y 70..90.
+frame 0: point 0/0/0 2 80 20
+frame 0: point 0/1/0/0 2 160 20
+frame 0: point 0/1/0/0 3 160 60
+frame 0: ink 70 50
+frame 0: clear 85 50
+frame 0: ink 155 25
+frame 0: clear 155 15
+frame 0: clear 165 40
+frame 0: ink 120 80
+frame 0: clear 150 80
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the target's "<" in the edited source.
+
+# Placement: a target's parent is an element with a property a target may set. A misplaced
+# target is reported with that message only, even where its morph is also out of reach.
+edit: <fill><paint blend-mode="normal"> -> <fill><morph-target morph="turn" opacity="1"/><paint blend-mode="normal">
+diag 10:15 a morph target cannot be placed under <fill>
+edit: <camera id="main"/> -> <camera id="main"><morph-target morph="turn" zoom="2"/></camera>
+diag 2:21 a morph target cannot be placed under <camera>
+edit: <morph-target morph="turn" d="M20 20 L80 -> <morph-target d="M20 20 L80
+diag 8:11 missing required attribute morph
+
+# Resolution walks out through enclosing groups and stops at a sequence's content.
+edit: <path d="M100 70 L140 70 L140 90 L100 90 Z"/> -> <path d="M100 70 L140 70 L140 90 L100 90 Z"><morph-target morph="turn" d="M100 70 L180 70 L180 90 L100 90 Z"/></path>
+diag 28:51 morph "turn" is declared at 4:5, outside this target's enclosing groups
+edit: <path d="M100 70 L140 70 L140 90 L100 90 Z"/> -> <path d="M100 70 L140 70 L140 90 L100 90 Z"><morph-target morph="lift" d="M100 70 L180 70 L180 90 L100 90 Z"/></path>
+diag 28:51 no enclosing group declares a morph with id "lift"
+edit: <path d="M100 70 L140 70 L140 90 L100 90 Z"/> -> <path d="M100 70 L140 70 L140 90 L100 90 Z"><morph-target morph="main" d="M100 70 L180 70 L180 90 L100 90 Z"/></path>
+diag 28:51 "main" names a <camera>, not a <morph>
+edit: <morph-target morph="inner" -> <morph-target morph="turn"
+diag 19:13 morph "turn" is declared at 4:5, outside the sequence that holds this target
+# The sequence's own target walks from the sequence outward, so it cannot reach a morph in
+# the sequence's content either.
+edit: <morph-target morph="turn" translate-y="10"/> -> <morph-target morph="inner" translate-y="10"/>
+diag 14:7 morph "inner" is declared at 16:9, outside this target's enclosing groups

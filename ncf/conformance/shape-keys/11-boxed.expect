@@ -1,0 +1,18 @@
+# Circle about (50, 50): r = 10 + 20w. Rectangle with anchor-u 0 at x 110, y 30..70:
+# width = 20 + 40w. Held weights 0, 0.5, 1, -1.
+#   w = 0: r 10, x 110..130    w = 0.5: r 20, x 110..150    w = 1: r 30, x 110..170
+#   w = -1: r -10 and width -20 clamp to 0 after blending, and nothing is drawn.
+frame 0: ink 50 50
+frame 0: clear 64 50
+frame 0: ink 125 50
+frame 0: clear 135 50
+frame 1: ink 65 50
+frame 1: clear 75 50
+frame 1: ink 145 50
+frame 1: clear 155 50
+frame 2: ink 75 50
+frame 2: clear 85 50
+frame 2: ink 165 50
+frame 2: clear 175 50
+frame 3: clear 50 50
+frame 3: clear 115 50

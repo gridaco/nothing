@@ -25,7 +25,7 @@ With sigma zero, the translucent source at (160, 27) casts a sharp shadow at (16
 
 Allowed parents are [`<filter>`](./filter.md).
 
-Includes [Gaussian blur](./gaussian-blur.md), [Shadow style](./shadow-style.md).
+Includes [Gaussian blur](./gaussian-blur.md), [Shadow style](./shadow-style.md), [Morph targets](./morph-targets.md).
 
 ## Attributes
 
@@ -59,9 +59,11 @@ Required shadow tint in encoded sRGB with linear alpha. The filter converts the 
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Source filter operations](../../spec/filters.md#operations)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

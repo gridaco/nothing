@@ -1,0 +1,10 @@
+# The declaring group's translate-x is 0 + 100w. The box is x (20..60) + 100w, y 40..60.
+#   w = 0: x 20..60    w = 0.5: x 70..110    w = 1: x 120..160
+frame 0: ink 40 50
+frame 0: clear 70 50
+frame 5: ink 90 50
+frame 5: clear 65 50
+frame 5: clear 115 50
+frame 10: ink 140 50
+frame 10: clear 115 50
+frame 10: clear 165 50

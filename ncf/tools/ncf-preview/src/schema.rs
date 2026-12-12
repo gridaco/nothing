@@ -46,6 +46,11 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
     vocab
 });
 
+/// Whether `name` is an attribute or property of `owner` in the vocabulary.
+pub(crate) fn has_property(owner: &str, name: &str) -> bool {
+    VOCAB.attributes.contains_key(&(owner, name)) || VOCAB.properties.contains_key(&(owner, name))
+}
+
 pub(crate) const GEOMETRIES: &[&str] = &[
     "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "boolean",
 ];
@@ -229,7 +234,12 @@ pub(super) fn validate(doc: &Document, path: &Path) -> Result<(), String> {
             ));
         }
         if n.is_element() {
-            check_node(n).map_err(|e| format!("{}: {e}", location(path, n)))?;
+            // Shape-key elements carry their own diagnostics, located where the chapter says.
+            crate::sample::morph::check(n)
+                .map_err(|(at, e)| format!("{}: {e}", location(path, at)))?;
+            if n.tag_name().namespace().is_some() || !matches!(tag(n), "morph" | "morph-target") {
+                check_node(n).map_err(|e| format!("{}: {e}", location(path, n)))?;
+            }
         }
     }
     Ok(())

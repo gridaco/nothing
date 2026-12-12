@@ -148,11 +148,22 @@ impl Context<'_> {
                 let Some(value) = self.locator_number(node, kind)? else {
                     return Ok(Frame::origin());
                 };
-                if kind == "vertex" {
+                let located = if kind == "vertex" {
                     host.vertex(value)
                 } else {
                     host.along(value)
+                };
+                // A blended locator that leaves the open contour refuses this sample.
+                if located.as_ref().is_ok_and(|p| p.clamped)
+                    && let Some(target) = crate::sample::morph::first_target(node, kind)
+                {
+                    let message = format!(
+                        "{kind} reaches {value} at {}; {kind} is outside the open contour",
+                        crate::sample::morph::INSTANT
+                    );
+                    return Err(self.error(node, &crate::sample::morph::refusal(target, &message)));
                 }
+                located
             }
         };
         match located {

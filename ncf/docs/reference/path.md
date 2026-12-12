@@ -27,6 +27,8 @@ Allowed parents are [`<shape>`](./shape.md).
 
 Inherits from [Geometry](./geometry.md).
 
+Includes [Morph targets](./morph-targets.md).
+
 ## Attributes
 
 [Property animation](../../spec/animation.md#property-types-and-exceptions)
@@ -48,10 +50,12 @@ Winding rule for the path interior. The rule also applies when this path supplie
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
 | [`<skin>`](./skin.md) | Optional, at most one | `<path>` | Move the points with weighted bone groups. Independent of its position among the geometry's children. A skinned d uses absolute M, L, C, Q and Z commands only. [Skins, bones and points](../../spec/skinning.md#the-skin-element) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [SVG path data](../../spec/graphics.md#path-data)
 - [Skins, bones and points](../../spec/skinning.md#the-skin-element)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

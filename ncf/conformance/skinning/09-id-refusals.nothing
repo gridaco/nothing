@@ -19,4 +19,5 @@
     <group id="tail"/>
   </sequence>
   <sequence href="placed/arm.nothing" begin="0f" dur="48f" source-start="0s" translate-x="100"/>
+  <group><morph id="wave"/></group>
 </scene>

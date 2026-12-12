@@ -41,6 +41,8 @@ At frame 12 the narrow stripe has covered half the 120-unit contour, ending at (
 
 Allowed parents are [`<stroke>`](./stroke.md).
 
+Includes [Morph targets](./morph-targets.md).
+
 Open and compound contours use positions in [0, 1]. A single closed contour uses signed unwrapped laps. An end at or before the start produces no stroke coverage. Diagnose trim on text or boolean geometry.
 
 ## Attributes
@@ -63,9 +65,11 @@ End of the selected interval.
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Directed contours and distance](../../spec/contour-trim.md#directed-contour-and-distance)
+- [Morph targets](../../spec/shape-keys.md#the-morph-target-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

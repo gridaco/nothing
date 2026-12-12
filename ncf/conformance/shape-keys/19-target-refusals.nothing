@@ -1,0 +1,44 @@
+<scene xmlns:h="https://example.com/host" width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="m" weight="0.75"/>
+    <shape opacity="1">
+      <path d="M20 20 L60 20 L60 80 L20 80 Z">
+        <morph-target morph="m" at="0.5" d="M20 20 L50 20 L50 80 L20 80 z"/>
+        <morph-target morph="m" at="1" h:note="pose" d="M20 20 L40 20 L40 80 L20 80 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M100 20 120 20 120 40 100 40 Z">
+        <morph-target morph="m" d="M100 20 L140 20 L140 40 L100 40 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <rect width="20" height="20" corner-radius="2" corner-top-left-radius="4" anchor-u="0" anchor-v="0" offset-x="160" offset-y="20">
+        <morph-target morph="m" corner-top-left-radius="8" width="30"/>
+      </rect>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+      <box-shadow sigma="0" color="#00000000"/>
+    </shape>
+    <shape>
+      <path d="M60 90 A10 10 0 0 1 80 90 Z">
+        <morph-target morph="m" d="M60 90 A20 20 0 0 1 100 90 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <polygon points="150,60 170,60 170,80 150,80">
+        <morph-target morph="m" points="150,60 190,60 190,80 150,80"/>
+      </polygon>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <sequence begin="0f" dur="24f" source-start="0s">
+      <morph-target morph="m" translate-y="10"/>
+      <shape>
+        <rect width="10" height="10" anchor-u="0" anchor-v="0" offset-x="115" offset-y="50"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </sequence>
+  </group>
+</scene>

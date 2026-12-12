@@ -42,7 +42,7 @@ At frame 2, `b` has turned 90° clockwise about the joint (100, 30). The right e
 
 A `group` may carry an `id`. An ID is nonempty and case-sensitive. It uses only ASCII letters, digits, underscores or hyphens, like a camera ID. A skin names its bones by ID. An ID has no other effect on the sample.
 
-Groups and cameras share one ID space. An ID is unique among the groups and cameras of its document. A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its skins name its own groups.
+Groups, cameras and [morphs](shape-keys.md#morph-ids) share one ID space. An ID is unique among the groups, cameras and morphs of its document. A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its skins name its own groups.
 
 An `id` is static. It takes no track.
 
@@ -89,11 +89,13 @@ A skinned `d` uses absolute `M`, `L`, `C`, `Q` and `Z` commands only. A lowercas
 
 ### Static
 
-A skin takes no track. The skinned contour's `d` or `points` takes no track. The geometry's other properties, such as `fill-rule`, keep their tracks.
+A skin takes no track. The skinned contour's `d` or `points` takes no track. A [morph target](shape-keys.md#skinned-contours) may still set it, because a target is not a track. The geometry's other properties, such as `fill-rule`, keep their tracks.
 
 ## Rest
 
 The rest pose is the scene at Base. Every transform attribute has its authored value or its default, and no track applies. A bone's rest includes all of its transform attributes and those of its ancestors: translate, pivot, scale, skew and rotate.
+
+At Base a morph has its authored `weight` and no track. So a morph with a nonzero authored weight that targets a bone's transform is part of that bone's rest, and the art stays where it is drawn at Base. A keyed weight is a track, so its targets move the bone away from rest.
 
 **Bind = rest.** The skin binds each point where it is drawn at rest. No bind matrices are stored. Keying a bone, or one of its ancestors, away from its authored values moves the points the bone carries. A bone whose map equals its rest map moves nothing.
 
@@ -137,15 +139,19 @@ Skinning moves points and changes nothing else.
 - **Local drawing.** Fills, strokes, paints, trims and attached drawables are drawn in the shape's local coordinates and placed by O(t). A scale track on an ancestor therefore widens a skinned stroke, though it moves none of its points.
 - **A collapsed map.** If O(t) is singular, the shape draws nothing, like any [collapsed drawable](spatial.md#local-to-parent). A bone whose map is singular at t collapses the points it carries. That is allowed.
 
+### Shape keys
+
+Morph targets that set a skinned contour's `d` or `points` blend its points in rest space first. The point p above is the authored point blended by those targets at t, and skinning then moves the blended point, so a target's offset turns with the bones that carry it. [Shape keys](shape-keys.md#skinned-contours) · [Case 12](../conformance/skinning/12-key-then-skin.nothing)
+
 ### What reads the skinned contour
 
 At t the skinned contour replaces the authored one for everything that reads the shape's geometry. That includes fill and stroke coverage, trim lengths, bounds, and the contour and vertices that [attached drawables](attached-drawables.md) use. It also includes a mask whose source is the shape and a boolean that uses the shape as an operand. The vertices of a skinned path are the skinned end points of its segments.
 
 ### Order
 
-1. Sample every property at its owner's time.
+1. Sample every property at its owner's time. Morph targets blend the properties they set, a skinned contour's `d` or `points` included.
 2. Compute each bone's map and rest map. Neither reads geometry.
-3. Move the points of each skinned contour.
+3. Move the blended points of each skinned contour.
 4. Resolve the geometry as usual: attachments, trims, masks, booleans and paint.
 
 Skins do not read each other, so their order does not matter and there is no cycle. The result is a function of t. Seeking to an instant gives the same contour as playing to it.
@@ -167,6 +173,7 @@ A reader checks a skinned `d`'s commands before it counts points. Points and com
 | Bone listed twice | `bone "a" is listed twice` |
 | Unknown group | `no group has id "hand"` |
 | A camera named | `"main" names a <camera>, not a <group>` |
+| A morph named | `"smile" names a <morph>, not a <group>` |
 | Across a sequence boundary | `group "outer" is declared at 22:3, across a sequence boundary` |
 | Bone inside a shape | `group "pin" is declared at 48:5 inside a <shape>; a bone is placed by group transforms only` |
 | Bone placed by a locator | `group "loc" is placed by a locator at 6:3`, at the bone or the ancestor that carries it |
@@ -188,6 +195,7 @@ The positions in the messages are examples. Skinning is not part of the spatial 
 | --- | --- |
 | Pose a bone | A key on the bone's transform attribute. No point or weight changes. |
 | Move a point of the art | The contour's `d` or `points`. Its weight row stays. |
+| Reshape the art with a pose | A morph target's `d` or `points`. The pose is drawn at rest, and the bones carry it. |
 | Change a bone's rest | The bone's authored attribute. The art at rest does not move. Posed instants change, because the bone's keys now differ from its rest by other amounts. |
 | Insert or delete a point | A structural edit. The editor inserts or removes that point's row in `weights`. |
 | Paint weights | The `weights` value. |
@@ -216,7 +224,7 @@ These were considered and left out. None is blocked by the rules above.
 
 1. **Rotation-preserving blends.** Points blend linearly. A joint that turns far pinches its middle points. Dual-quaternion blending is not adopted. Add points or helper bones near the joint.
 2. **Stretch and stops.** A bone has no length and no limits.
-3. **Keys on a skinned contour.** A skinned contour takes no track at all, even one whose structure stays fixed.
+3. **Keys on a skinned contour.** A skinned contour takes no track at all, even one whose structure stays fixed. Morph targets reshape it instead.
 4. **A rig pasted twice.** IDs are unique per document, so a pasted rig needs its groups renamed. A rig placed as its own scene keeps its IDs.
 5. **Bounds for culling.** A skinned contour's bounds change with each sample. Nothing normative is said about a conservative bound.
 6. **Other geometry.** A `line`, `rect`, `circle`, `ellipse`, `text` or `boolean` takes no skin. Write a path or point list instead.
@@ -239,8 +247,8 @@ These were considered and left out. None is blocked by the rules above.
 | Absolute `M`, `L`, `C`, `Q` and `Z` only. | Any path data. | A blended map does not preserve `H`, `V`, `S`, `T`, `A` or relative offsets. |
 | A skinned contour takes no track. | Keys and a skin together. | The contour's motion has one owner. |
 | Bones lie outside shapes and carry no locator. | Allow them. | A bone that reads geometry could depend on a contour it moves. |
-| Groups and cameras share IDs. | Separate spaces. | An ID names one thing, and a skin that names a camera gets a clear report. |
+| Groups, cameras and morphs share IDs. | Separate spaces. | An ID names one thing, and a skin that names a camera or a morph gets a clear report. |
 | A shape's own transform places the art at rest. | It moves the points too. | The art is drawn once where the author sees it at Base. Moving it is the bones' job. |
 | Drawing stays in the shape's local coordinates. | Draw the skinned contour in the root. | Strokes, paints and attachments keep one coordinate system with or without a skin. |
 
-**What ran.** Before this chapter, a working-group study rigged two characters with these rules, and three authors new to them wrote skinned scenes correctly at the first attempt. The [cases](../conformance/skinning/) carry hand-derived expectations for a second implementation: eight scenes with numeric points and pixel probes, and three scenes of refusals that cover every message above. The format's previewer implements this chapter and passes every case. [Conformance](../conformance/README.md#skinning)
+**What ran.** Before this chapter, a working-group study rigged two characters with these rules, and three authors new to them wrote skinned scenes correctly at the first attempt. The [cases](../conformance/skinning/) carry hand-derived expectations for a second implementation: nine scenes with numeric points and pixel probes, and three scenes of refusals that cover every message above. The format's previewer implements this chapter and passes every case. [Conformance](../conformance/README.md#skinning)
