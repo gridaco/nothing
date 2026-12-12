@@ -261,6 +261,7 @@ The specification defines authoring behavior. Implementation support records whi
 - [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md)
 - [Inline property animation](spec/animation.md)
 - [RFCs and open proposals](rfcs/README.md)
+- Drafts outside Level 1, read only by the standalone preview: [draw order](spec/draw-order.md), [poses](spec/poses.md), [clips](spec/clips.md), [parameters](spec/parameters.md) and [physics](spec/physics.md), modelled on Live2D Cubism. [Rig primitives](rfcs/rig-primitives/README.md)
 - [Supporting documentation](docs/README.md)
 - [Conformance](conformance/README.md)
 - [Examples](examples/README.md)

@@ -48,6 +48,8 @@ The standalone preview implements inverse kinematics. N4 does not read `ik` yet.
 
 The standalone preview implements springs. N4 does not read `spring` yet. The [spring cases](conformance/README.md#springs) give derived world angles at a tolerance of 1e-6°, points, pixel probes and diagnostics, in the shape-key format with its `angle` line. Reproduce all fifteen with `python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview` after building the preview. [Springs](spec/springs.md)
 
+The standalone preview implements five draft chapters outside Level 1: draw order, poses, clips, parameters and physics. N4 reads none of them. Their cases use the shape-key format, with an `args:` line for host values. Reproduce them with `check_draw_order.py`, `check_poses.py`, `check_clips.py`, `check_parameters.py` and `check_physics.py` in `ncf/conformance/`. The physics cases reproduce the spring cases' angles to 1e-6° through written weights. [Draw order](spec/draw-order.md) · [Poses](spec/poses.md) · [Clips](spec/clips.md) · [Parameters](spec/parameters.md) · [Physics](spec/physics.md)
+
 Run `python3 ncf/conformance/check_composition.py` to check both XML
 files in the [moving-card case](conformance/composition-card.md), including
 frame-addressed placements, the independent source slip and held copy edit. The script samples the
