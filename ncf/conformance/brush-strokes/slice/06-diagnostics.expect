@@ -17,11 +17,6 @@ frame 0: diag the slices leave no artwork between them
 edit: slice="10 10" -> slice="60 50"
 frame 0: diag the slices leave no artwork between them
 
-# Scattered copies are not stretched, so slices have no effect on them.
-# The copy at x = 140 is 200 long and its head covers x 40 to 60.
-edit: type="stretch" href="./assets/ends.svg" slice="10 10" -> type="scatter" spacing="30" href="./assets/ends.svg" slice="10 10"
-frame 0: ink 50 57
-
 # Slices take held keys. From frame 12 nothing is protected, and the head
 # is a tenth of the line, 30 long.
 edit: href="./assets/ends.svg" slice="10 10"/> -> href="./assets/ends.svg"><animate attributeName="slice" fill="freeze"><key frame="0" value="10" ease="hold"/><key frame="12" value="0"/></animate></brush>

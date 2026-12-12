@@ -4,7 +4,7 @@ Generated from the [keyword inventory](../spec/vocabulary.tsv). Each row gives t
 
 Spatial trial rows list candidate spellings accepted by the runnable perspective subset. [Scene camera RFC](../rfcs/spatial-cameras.md) · [Focus trial](../conformance/README.md#perspective-focus-pull)
 
-Brush trial rows list the scatter spellings that both readers run while their placement rules stay under review. Rows that begin Level 2 add to Level 1. The other brush rows are Level 1. [Brush strokes](../spec/brush-strokes.md) · [Scattered copies](../spec/brush-strokes.md#scattered-copies)
+Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. [Brush strokes](../spec/brush-strokes.md) · [Level 2](../spec/README.md#level-2)
 
 ## Elements
 
@@ -106,9 +106,7 @@ Brush trial rows list the scatter spellings that both readers run while their pl
 | `stroke` | `stroke-miterlimit` |  | Miter limit, default 4. |
 | `stroke` | `stroke-profile-widths` |  | Level 2. Widths along each piece of a brushed stroke, as multiples of stroke-width. Held keys. |
 | `stroke` | `stroke-profile-positions` |  | Level 2. The fraction of each piece at each profile width, from 0 to 1 in order. Held keys. |
-| `brush` | `type` | `stretch`, `scatter` | Fit one copy of the artwork to each piece, or place copies along it. Scatter is a brush trial. Held keys. |
-| `brush` | `spacing` |  | Brush trial. Positive distance between scattered copies in local units. Required when the type is scatter. |
-| `brush` | `orient` | `none`, `auto` | Brush trial. Whether scattered copies turn to face along the contour. Defaults to none. Changes with held keys. |
+| `brush` | `type` | `stretch` | Fit one copy of the artwork to each piece. Held keys. |
 | `brush` | `slice` |  | Level 2. Lengths of artwork at its start and its end, in artwork units, that keep their proportions while the middle stretches. One value slices both ends. Held keys. |
 | `shape`, `group` | `blend-mode` | `normal`, `multiply`, `screen`, `pass-through` | Blend the assembled image or paint into the enclosing scope. Defaults to normal on shape and pass-through on group. Held keys. |
 | `sequence` | `blend-mode` | `normal`, `multiply`, `screen` | Blend the sampled picture into the enclosing scope. Defaults to normal. Held keys. |

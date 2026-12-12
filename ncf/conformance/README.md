@@ -121,18 +121,15 @@ pixels on a clear canvas. [Brush strokes](../spec/brush-strokes.md)
 | Cases | What they establish |
 | --- | --- |
 | `01-refit` | The artwork is refitted to the trimmed piece at each frame and after the contour is lengthened. |
-| `02-corner`, `14-reversal` | Square-cut ends, the turn of the artwork column about a corner, the clockwise half turn where a contour doubles back, and inert caps and joins. |
+| `02-corner`, `10-reversal` | Square-cut ends, the turn of the artwork column about a corner, the clockwise half turn where a contour doubles back, and inert caps and joins. |
 | `03-fold` | Coverage through a bend tighter than half the width, laid once under a translucent paint. |
 | `04-lap`, `05-seam` | A closed contour as one open lap, the point where the lap begins on a rectangle, a circle and an ellipse, and a piece that runs through the seam. |
-| `06-pieces`, `15-closed-pieces` | One fitted copy for each piece of a compound path, for open and for closed contours. |
+| `06-pieces`, `11-closed-pieces` | One fitted copy for each piece of a compound path, for open and for closed contours. |
 | `07-artwork` | Inherited `fill`, a `fill-rule` on a group and on a path, a hole, ink beyond the box and a color that is not read. |
-| `08-scatter`, `09-facing`, `10-scatter-lap` | Brush trial. Copy positions on a line and on a trimmed piece, facing at a corner and at an end, and the single copy on the seam of a lap. |
-| `11-held-type` | Brush trial. A held `type` key, and `spacing` required only at samples where the type is scatter. |
-| `12-diagnostics` | Reported conditions of Level 1 and the trial, including eight artwork files outside the profile. Three of its observations belong to the brush trial: a scatter brush without `spacing`, an invalid `spacing` and an invalid `orient`. |
-| `13-paint` | Two brushed strokes on one contour and a paint stack laid through the mark. |
+| `08-diagnostics` | Reported conditions of Level 1, including eight artwork files outside the profile. |
+| `09-paint` | Two brushed strokes on one contour and a paint stack laid through the mark. |
 
-Of the 178 observations, 133 hold the stretch rules and 45 hold the brush trial:
-cases 08 to 11 and three lines of case 12.
+The eleven scenes carry 134 observations.
 
 The [masked taper](brush-strokes/masked/taper-matte.nothing) uncovers a
 finished mark through an alpha mask whose source carries the trim. At frame 0
@@ -142,7 +139,7 @@ this case.
 
 The [tonal cases](brush-strokes/tonal/) hold tonal artwork, a Level 2 rule:
 a PNG image read by its alpha. The standalone preview reports PNG artwork, so
-N4 alone runs their 57 observations. Their `diag` lines carry N4's wording. `python3 -I ncf/conformance/brush-strokes/tonal/artwork.py`
+N4 alone runs their 56 observations. Their `diag` lines carry N4's wording. `python3 -I ncf/conformance/brush-strokes/tonal/artwork.py`
 writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tonal-artwork)
 
 | Cases | What they establish |
@@ -151,11 +148,11 @@ writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tona
 | `02-fold`, `03-crossing` | The largest tone where the artwork folds in a tight bend, where a contour crosses itself and where two pieces cross. |
 | `04-paint` | A paint stack assembled once and laid through the tone, and a translucent paint times the tone. |
 | `05-full` | An image opaque in every pixel, and one without alpha, each drawing the plain band of `02-corner`, and the band along a gentle bend, which follows the curve and not its chords. |
-| `06-diagnostics` | Tonal artwork on a scatter brush, and a file with the PNG signature that does not decode. |
+| `06-diagnostics` | A file with the PNG signature that does not decode. |
 
 The [profile cases](brush-strokes/profile/) hold the Level 2 width profile:
 `stroke-profile-widths` and `stroke-profile-positions` on a brushed stroke. The
-standalone preview reports the profile, so N4 alone runs their 54
+standalone preview reports the profile, so N4 alone runs their 53
 observations. Their `diag` lines carry N4's wording.
 [Width along a piece](../spec/brush-strokes.md#width-along-a-piece)
 
@@ -165,11 +162,11 @@ observations. Their `diag` lines carry N4's wording.
 | `02-corner` | The artwork column turning about a corner at the width there. |
 | `03-tone` | Tonal artwork whose tones keep their values while the profile changes where they land. |
 | `04-held` | A held key that changes the profile, and a key that would interpolate a list. |
-| `05-diagnostics` | A profile on a plain stroke and on a scatter brush, positions without widths, counts that differ, positions out of order or out of range, and widths that are negative or missing. |
+| `05-diagnostics` | A profile on a plain stroke, positions without widths, counts that differ, positions out of order or out of range, and widths that are negative or missing. |
 
 The [slice cases](brush-strokes/slice/) hold the Level 2 protected ends:
 `slice` on a stretch brush. The standalone preview reports it, so N4 alone
-runs their 67 observations. Their `diag` lines carry N4's wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
+runs their 66 observations. Their `diag` lines carry N4's wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
 
 | Cases | What they establish |
 | --- | --- |
@@ -178,7 +175,7 @@ runs their 67 observations. Their `diag` lines carry N4's wording. [Protected en
 | `03-trim` | Ends of one length at every frame of a growing trim. |
 | `04-tone` | Slices of tonal artwork, counted in its pixels. |
 | `05-profile` | Ends whose length follows `stroke-width` while a profile narrows them. |
-| `06-diagnostics` | Values that are not one or two nonnegative numbers, slices that leave no artwork between them, no effect on a scatter brush, a held key and a key that would interpolate. |
+| `06-diagnostics` | Values that are not one or two nonnegative numbers, slices that leave no artwork between them, a held key and a key that would interpolate. |
 
 The [loop cases](brush-strokes/loop/) hold the Level 2 loop closing: a
 brushed trim that spans more than one lap of a single closed contour. The

@@ -70,8 +70,8 @@ fn check_node(n: Node) -> Result<(), String> {
             continue;
         };
         // A locator's facing has a specified, sample-local fallback and
-        // diagnostic. A brush's facing is checked like any other choice.
-        if !(name == "orient" && kind != "brush")
+        // diagnostic.
+        if name != "orient"
             && !choices.is_empty()
             && !choices.split_whitespace().any(|v| v == a.value())
         {
@@ -125,11 +125,6 @@ fn check_node(n: Node) -> Result<(), String> {
             check_count(count("trim") <= 1, "expected at most one trim")?;
             check_count(count("brush") <= 1, "expected at most one brush")?;
         }
-        // A held type key can also select scatter, which sampling checks.
-        "brush" => check_count(
-            n.attribute("type") != Some("scatter") || n.has_attribute("spacing"),
-            "a scatter brush needs spacing",
-        )?,
         "sequence" => {
             let has_content = count("shape") + count("group") + count("sequence") > 0;
             check_count(
@@ -165,7 +160,7 @@ fn check_node(n: Node) -> Result<(), String> {
             let target = track.attribute("attributeName").unwrap_or("");
             let owner = track.parent_element().map(tag).unwrap_or("");
             if let Some(choices) = VOCAB.attributes.get(&(owner, target))
-                && !(target == "orient" && owner != "brush")
+                && target != "orient"
                 && !choices.is_empty()
                 && !choices
                     .split_whitespace()

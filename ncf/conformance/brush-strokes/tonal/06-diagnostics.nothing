@@ -2,7 +2,7 @@
   <shape>
     <line x1="20" y1="40" x2="220" y2="40"/>
     <stroke stroke-width="40">
-      <brush type="scatter" spacing="30" href="./assets/steps.png"/>
+      <brush type="stretch" href="./assets/broken.png"/>
       <paint><solid color="#14120FFF"/></paint>
     </stroke>
   </shape>

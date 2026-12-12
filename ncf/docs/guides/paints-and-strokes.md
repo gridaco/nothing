@@ -44,7 +44,7 @@ The point of the taper stays on the end of the piece at every frame, so the mark
 
 Draw the artwork as filled `path` elements in an SVG file whose root has a `width` and `height` without units. The brush reads the region the paths fill and ignores their colors. A file that uses a transform, a stroked path, a shape element or a style is reported at the brush. [Artwork profile](../../spec/brush-strokes.md#the-artwork)
 
-Send the mark along another route by editing the geometry. Swap the artwork by changing `href`. Remove the `brush` element to get the plain stroke back with its caps and joins. `type="scatter"` places copies of the artwork at a fixed `spacing` and runs as a trial in both readers. [Brush strokes](../../spec/brush-strokes.md) · [Scattered copies](../../spec/brush-strokes.md#scattered-copies) · [Brush reference](../reference/brush.md) · [Brushed stroke observations](../../conformance/README.md#brushed-strokes)
+Send the mark along another route by editing the geometry. Swap the artwork by changing `href`. Remove the `brush` element to get the plain stroke back with its caps and joins. [Brush strokes](../../spec/brush-strokes.md) · [Brush reference](../reference/brush.md) · [Brushed stroke observations](../../conformance/README.md#brushed-strokes)
 
 For a still, [build a solid paint stack or gradient](./paint-stacks.md). To remove a region while keeping its source geometry editable, [cut a hole with a boolean](./cutouts.md).
 

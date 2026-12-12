@@ -7,10 +7,6 @@ frame 0: clear 200 60
 edit: <brush type="stretch" href="../assets/box.svg"/> -> <!-- no brush -->
 frame 0: diag a width profile needs a brushed stroke
 
-# How the size of scattered copies varies belongs to the brush trial.
-edit: type="stretch" -> type="scatter" spacing="30"
-frame 0: diag a width profile needs a stretch brush
-
 # Positions need widths, one each, as fractions from 0 to 1 in order.
 edit: stroke-profile-widths="0 1" -> stroke-profile-positions="0 1"
 frame 0: diag stroke-profile-positions needs stroke-profile-widths

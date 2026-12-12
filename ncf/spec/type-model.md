@@ -15,10 +15,7 @@ focus behavior. The [spatial camera proposal](../rfcs/spatial-cameras.md)
 describes source syntax under review and discusses further projections.
 
 A stroke's `brush` is part of Level 1 with its stretch type, for opaque ink
-artwork. Its scatter
-type runs as a brush trial under rules both readers implement. The `spacing`
-and `orient` fields that serve it say so in their descriptions.
-[Scattered copies](brush-strokes.md#scattered-copies)
+artwork. [Brush strokes](brush-strokes.md)
 
 The stroke's width profile fields, the brush's `slice` and PNG artwork are
 Level 2, and their descriptions say so. [Level 2](README.md#level-2)

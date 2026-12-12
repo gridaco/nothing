@@ -373,7 +373,6 @@ const specLabels = {
   'brush-strokes.md#width-along-a-piece': 'Width along a brushed piece',
   'brush-strokes.md#protected-ends': 'Protected ends of brush artwork',
   'brush-strokes.md#the-artwork': 'Brush artwork',
-  'brush-strokes.md#scattered-copies': 'Scattered copies',
   'fonts.md#authored-request': 'Authored font requests',
   'graphics.md#boolean-geometry': 'Boolean regions and operand order',
   'graphics.md#path-data': 'SVG path data',

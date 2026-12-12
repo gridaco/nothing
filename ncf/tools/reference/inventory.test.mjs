@@ -83,23 +83,17 @@ test('a brush is an optional stroke child with a held type and a static artwork 
   assert.equal(stroke.children.get('brush').occurs, '0..1');
   assert.equal(stroke.children.get('brush').specLink, 'brush-strokes.md#pieces');
   assert.deepEqual(brush.parents, ['stroke']);
-  assert.deepEqual(brush.attributes.get('type').values, ['stretch', 'scatter']);
+  assert.deepEqual(brush.attributes.get('type').values, ['stretch']);
   assert.equal(brush.attributes.get('type').required, true);
   assert.equal(brush.attributes.get('type').keys, 'Hold');
   assert.equal(brush.attributes.get('href').required, true);
   assert.equal(brush.attributes.get('href').keys, undefined);
-  assert.equal(brush.attributes.get('spacing').required, false);
-  assert.equal(brush.attributes.get('spacing').keys, 'Scalar');
-  assert.equal(brush.attributes.get('orient').defaultValue, 'none');
-  assert.deepEqual(brush.attributes.get('orient').values, ['none', 'auto']);
-  // Stretch is Level 1. The scatter fields name their trial in prose.
+  // The brush is Level 1. Its slice names Level 2 in prose.
   assert.equal(brush.status, undefined);
-  for (const name of ['spacing', 'orient']) {
-    assert.equal(brush.attributes.get(name).status, undefined);
-    assert.match(brush.attributes.get(name).meaning, /^Brush trial\./);
-  }
+  assert.equal(brush.attributes.has('spacing'), false);
+  assert.equal(brush.attributes.has('orient'), false);
+  assert.match(brush.attributes.get('slice').meaning, /^Level 2\./);
   assert.ok(brush.children.has('animate'));
-  assert.match(renderPages(model).get('brush.md'), /### `spacing`[\s\S]+Brush trial\./);
 });
 
 test('animation context links each actual property owner and calls out trial parents', () => {

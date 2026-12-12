@@ -27,7 +27,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 
-The stretch rules of the brush chapter are part of Level 1 for opaque ink artwork. Scatter is a labeled brush trial. Tonal artwork from a PNG image, a width profile along each piece, protected ends and a brushed span that closes a loop are [Level 2](#level-2). [Status](brush-strokes.md)
+The stretch rules of the brush chapter are part of Level 1 for opaque ink artwork. Tonal artwork from a PNG image, a width profile along each piece, protected ends and a brushed span that closes a loop are [Level 2](#level-2). [Status](brush-strokes.md)
 
 The [scene format type model](type-model.md) defines the structural reference
 for all 33 Level 1 elements and the explicitly labeled spatial trial.
@@ -200,7 +200,7 @@ keeps this approval.
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
 | Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
 | Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
-| Geometry modifiers         | Independent strokes, whole-path trim across authored contours and stretched brush artwork, with tone, width, protected ends and closing loops at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md), scattered brush placement and [further brush controls](brush-strokes.md#outside-this-chapter) |
+| Geometry modifiers         | Independent strokes, whole-path trim across authored contours and stretched brush artwork, with tone, width, protected ends and closing loops at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md), scattered brush copies and [further brush controls](brush-strokes.md#outside-this-chapter) |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these

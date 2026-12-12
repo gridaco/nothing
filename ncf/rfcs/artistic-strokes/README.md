@@ -1,15 +1,15 @@
 # Brushed strokes
 
-**Level 1 since 2026-12-12, for opaque ink artwork, with four rules of Level 2.** This directory preserves the references, experiments and comparisons behind the [chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. The format owner approved the stretch rules for Level 1 on 2026-12-12, with their names as written, and the same day approved tonal artwork, a width profile, protected ends and closing a loop as the first rules of Level 2. Scattered copies run in both readers as a trial. [Approval](#the-approval-of-2026-12-12) · [Level 2](#the-approval-for-level-2) · [Review of 2026-12-11](#the-review-of-2026-12-11)
+**Level 1 since 2026-12-12, for opaque ink artwork, with four rules of Level 2.** This directory preserves the references, experiments and comparisons behind the [chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. The format owner approved the stretch rules for Level 1 on 2026-12-12, with their names as written, and the same day approved tonal artwork, a width profile, protected ends and closing a loop as the first rules of Level 2. A scatter trial ran in both readers and was [withdrawn on 2026-12-13](#the-scatter-trial-withdrawn-on-2026-12-13). [Approval](#the-approval-of-2026-12-12) · [Level 2](#the-approval-for-level-2) · [Review of 2026-12-11](#the-review-of-2026-12-11)
 
 The work followed the order the format owner set. Mirror a real reference. Write it in the format as it stood, with tricks or an outside script. Implement the primitive in the readers. Write the reference again the natural way. Compare candidate spellings by rendering them. Check the rules against published standards. Then ratify, which is the owner's approval of the renders. The owner reviewed the first renders as the work went and corrected one rule: a trim must not clip a brushed mark. That review was held outside the issue, so [How the draft changed](#how-the-draft-changed) states the correction and its reason in full.
 
 | Read | For |
 | --- | --- |
-| [Brush chapter](../../spec/brush-strokes.md) | The rules of Level 1 and Level 2: pieces, fitting, width, ends, loops, artwork and tone, paint, the scatter trial, animation, reports, vocabulary and interchange |
+| [Brush chapter](../../spec/brush-strokes.md) | The rules of Level 1 and Level 2: pieces, fitting, width, ends, loops, artwork and tone, paint, animation, reports, vocabulary and interchange |
 | [candidates.md](candidates.md) | Three spellings rendered through adapters, two other models, and why the `brush` child was taken |
 | [precedents.md](precedents.md) | A survey of published standards, formats, papers and tools, and the chapter read against them rule by rule |
-| [cases/](../../conformance/brush-strokes/) | 15 scenes with 178 expectations that a second reader can run, and one masked case |
+| [cases/](../../conformance/brush-strokes/) | 11 scenes with 134 expectations that a second reader can run, and one masked case |
 | [authors/](authors/brief.md) | The page six authors read, and their [answer sheets](authors/sheets.md) |
 | [tools/](tools/) | `strip.py` makes and measures strips. `respell.py` writes a scene in each spelling. The patch restores the trial adapters. |
 | [The guide entry](../../llms.txt) | The rules as they are taught to an author |
@@ -63,7 +63,7 @@ Run these from the repository root. They need Python 3.9 or later, ffmpeg for `c
 
 ```sh
 (cd ncf && cargo build --locked -p ncf-preview)
-python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview        # 15 scenes, 178 expectations
+python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview        # 11 scenes, 134 expectations
 (cd ncf && cargo test --locked -p ncf-preview -- brush refused_by_name)
 (cd n4 && LIBRARY_PATH="$(sdl2-config --prefix)/lib" cargo test --locked -p n4-engine --features host-audio,native-decode --lib -- brush meet_the_shared_cases)
 (cd n4 && just host-native)
@@ -89,7 +89,7 @@ All figures below were measured on 2026-12-06 on an Apple M4 Pro under macOS 26.
 
 | Evidence | Result |
 | --- | --- |
-| Cases | 15 scenes and 178 expectations pass in the standalone preview and in N4. N4's tests draw with its CPU painter, which runs the same brush code as its GPU painter. Each expected value was derived by hand from the rules and holds over a disc of radius 1.5. |
+| Cases | 11 scenes and 134 expectations pass in the standalone preview and in N4. Until 2026-12-13 the scatter trial added four scenes and 45 expectations. N4's tests draw with its CPU painter, which runs the same brush code as its GPU painter. Each expected value was derived by hand from the rules and holds over a disc of radius 1.5. |
 | Masked reveal | One more case, 10 expectations, puts the trim on a mask's stroke to uncover a finished mark. N4 runs it. The standalone preview does not draw a stroked mask source. |
 | A full box is a band | Both readers compare artwork that inks its whole box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. |
 | The mirror | The last frame of the brushed scene against N4's own drawing of the reference outline: overlap over union 0.99849, mean difference 0.00059 of full ink, 11 pixels differing by more than half. For scale, a second rasterizer drawing the same outline agrees with N4's drawing of it to 0.98806. |
@@ -99,7 +99,7 @@ All figures below were measured on 2026-12-06 on an Apple M4 Pro under macOS 26.
 | Authors | Six authors, twelve scenes, all accepted by N4 at the first attempt and all drawn as briefed. All 24 reading answers are right. [The trial](#the-author-trial) |
 | Private mirrors | A photographed ink ensō reaches 0.9858 inside the band of the mark. One frame of the reference film reaches 0.9808. Four passages of the film, 133 of its 2,935 frames, were then rebuilt in motion and judged by eye beside it. [What stayed private](#what-stayed-private) |
 
-No real reference was mirrored for scatter. The three references are continuous marks. The scatter rules are checked against hand-derived cases only, which is one reason they remain a trial.
+No real reference was mirrored for scatter. The three references are continuous marks. The scatter rules were checked against hand-derived cases only, which is one reason the trial was withdrawn.
 
 ## The author trial
 
@@ -194,7 +194,7 @@ The first pass listed `spacing` and the anchoring of copies among its accepted d
 - **What the standards state beside a spacing.** An offset before the first copy, a rule for how whole copies meet the ends, and a seed for anything random. The trial has none of the three. They are open items 10 to 12.
 - **Soft tips.** How overlapping translucent copies build up waits on artwork with its own alpha, open item 4.
 
-Stamps were out of scope for this review, so nothing about them was built or drawn. The trial's rules and cases stand as they were and are labeled as a trial wherever they appear: 45 of the 178 expectations belong to it. The chapter's design evidence now holds the four trial rules in their own table, each beside its published alternative. [Trial rules](../../spec/brush-strokes.md#design-evidence)
+Stamps were out of scope for this review, so nothing about them was built or drawn. The trial's rules and cases stand as they were and are labeled as a trial wherever they appear: 45 of the 178 expectations belong to it. The chapter's design evidence now holds the four trial rules in their own table, each beside its published alternative. The trial was later [withdrawn](#the-scatter-trial-withdrawn-on-2026-12-13), and [gridaco/nothing#184](https://github.com/gridaco/nothing/issues/184) keeps that table.
 
 ### The corner
 
@@ -330,6 +330,10 @@ On 2026-12-12 the format owner approved the four proposals above from [the wash]
 
 The approval changed no proposed rule and no reader.
 
+## The scatter trial withdrawn on 2026-12-13
+
+Before the chapter landed, the format owner asked that it hold only ratified rules, and that each need still open wait in an issue of its own unless adding it later would change a valid document. Every open need adds a value, an attribute or a construct that is an error today, so none would. The scatter trial was withdrawn from the chapter, both readers, the type model and the cases: `type="scatter"`, `spacing` and `orient` on a brush, the limit of 65,536 copies on one piece, and 45 of the 178 expectations, in four scenes and three lines of the diagnostics case, with one line in each of three Level 2 diagnostics cases. Three Level 2 rules that named scattered copies fell away with it, on tonal artwork, a width profile and `slice` on a scatter brush. `type` keeps one value, `stretch`, and its held keys, so a second kind adds a value. The diagnostics case gained one line for a `type` key that is not held, which the removed held-type case had checked. [gridaco/nothing#184](https://github.com/gridaco/nothing/issues/184) records the trial's rules, cases and open questions, with pictures. No stretch or Level 2 rule changed.
+
 ## Decisions
 
 The chapter makes these. Each is in its [decision table](../../spec/brush-strokes.md#design-evidence) with its alternative. The owner approved them with the stretch rules on 2026-12-12.
@@ -402,11 +406,11 @@ What the passages say about the format:
 
 ## Open
 
-The scatter trial has four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: ends anchored inside the artwork, tiled artwork, width beyond the brush profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on repeated artwork and on a picture as artwork in two passages of four, on colored artwork in two, and on a width profile and protected ends in one. The first pass said three of them needed artwork that changes over time. None was shown to. Three of the passages of 2026-12-11, rebuilt with the proposals, found three needs inside the brush with no item: an end that fits its pull, a mark uncovered as it grows and a swell that changes while it is painted. [Three passages rebuilt](precedents.md#three-passages-rebuilt)
+Scattered copies wait in [gridaco/nothing#184](https://github.com/gridaco/nothing/issues/184) with four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: ends anchored inside the artwork, tiled artwork, width beyond the brush profile, colored artwork, scattered copies, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on repeated artwork and on a picture as artwork in two passages of four, on colored artwork in two, and on a width profile and protected ends in one. The first pass said three of them needed artwork that changes over time. None was shown to. Three of the passages of 2026-12-11, rebuilt with the proposals, found three needs inside the brush with no item: an end that fits its pull, a mark uncovered as it grows and a swell that changes while it is painted. [Three passages rebuilt](precedents.md#three-passages-rebuilt)
 
 ## What the readers do not do
 
-Both readers fit outlines within 0.01 local units, place at most 65,536 scattered copies on one piece and build at most 16,777,216 points for one stroke. Both read the artwork profile and refuse other files with their own read error. N4 also reads the four rules of Level 2, and the standalone preview reports each by name. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
+Both readers fit outlines within 0.01 local units and build at most 16,777,216 points for one stroke. Both read the artwork profile and refuse other files with their own read error. N4 also reads the four rules of Level 2, and the standalone preview reports each by name. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
 
 ## Dropped drafts
 

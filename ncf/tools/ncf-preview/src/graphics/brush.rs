@@ -6,7 +6,7 @@
 //! coordinates. Its parts overlap freely and add up under the nonzero rule.
 use super::{Contour, Result, attachment, boolean, path, trim, value};
 use crate::Context;
-use kurbo::{Affine, BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, Shape, Vec2};
+use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, Shape, Vec2};
 use linesweeper::{BinaryOp, FillRule, binary_op, topology::Topology};
 use roxmltree::{Document, Node};
 use std::{f64::consts::PI, fmt::Write};
@@ -20,10 +20,8 @@ const CHORD: f64 = 0.01;
 /// Share of the half width a bend's radius may fall to before the fit
 /// checks for folded artwork.
 const TIGHT: f64 = 0.9;
-/// Most copies one scattered piece may place.
-const COPIES: f64 = 65_536.0;
 /// Most points the preview builds for one brushed stroke: fitted outline
-/// points, sections and the points of every scattered copy.
+/// points and sections.
 const POINTS: f64 = 16_777_216.0;
 /// Most outline points the preview clips for one brushed stroke, counted
 /// once for each run between corners that its outline is cut to.
@@ -147,28 +145,23 @@ impl Art {
     }
 
     /// Before the ink is flattened at `scale`: the fewest points it takes
-    /// with edges cut every STEP local units, and about how many its curves
-    /// take within CHORD local units without cutting. Each counts a
-    /// segment's chord, which is never longer than the segment.
-    fn estimate(&self, scale: f64) -> (f64, f64) {
-        let (mut cut, mut curved) = (0.0, 0.0);
+    /// with edges cut every STEP local units. Each counts a segment's chord,
+    /// which is never longer than the segment.
+    fn estimate(&self, scale: f64) -> f64 {
+        let mut cut = 0.0;
         for (contour, _) in &self.contours {
             for segment in contour.segments() {
                 let chord = segment.start().distance(segment.end());
                 cut += 1.0 + chord * scale / STEP;
-                curved += 1.0;
-                if !matches!(segment, PathSeg::Line(_)) {
-                    curved += (chord * scale / CHORD).sqrt();
-                }
             }
         }
-        (cut, curved)
+        cut
     }
 
     /// Closed polygons of the ink. Curves stay within `tolerance` of their
-    /// chords, and no edge is longer than a given `stride`. Inked regions
-    /// run clockwise on a y-down canvas and holes run the other way.
-    fn polygons(&self, tolerance: f64, stride: Option<f64>) -> Vec<Polygon> {
+    /// chords, and no edge is longer than `stride`. Inked regions run
+    /// clockwise on a y-down canvas and holes run the other way.
+    fn polygons(&self, tolerance: f64, stride: f64) -> Vec<Polygon> {
         let mut polygons = Vec::new();
         for (contour, outer) in &self.contours {
             let mut corners: Polygon = Vec::new();
@@ -183,9 +176,7 @@ impl Art {
             let mut points: Polygon = Vec::new();
             for (index, &from) in corners.iter().enumerate() {
                 let to = corners[(index + 1) % corners.len()];
-                let pieces = stride.map_or(1, |stride| {
-                    ((to - from).hypot() / stride).ceil().max(1.0) as usize
-                });
+                let pieces = ((to - from).hypot() / stride).ceil().max(1.0) as usize;
                 points.extend((0..pieces).map(|piece| from.lerp(to, piece as f64 / pieces as f64)));
             }
             if points.len() < 3 {
@@ -319,19 +310,10 @@ fn interior(outline: &BezPath, evenodd: bool) -> Reading<BezPath> {
         .collect())
 }
 
-enum Kind {
-    /// One copy of the artwork spans each piece.
-    Stretch,
-    /// Copies of the artwork sit at a fixed distance along each piece.
-    Scatter { spacing: f64, orient: bool },
-}
-
 /// One contour a stroke keeps after trim, as an open run from its start to
 /// its end.
 pub(super) struct Piece {
     run: BezPath,
-    /// A whole lap of a closed contour, whose two ends are one point.
-    lap: bool,
 }
 
 /// The pieces of a contour that a stroke keeps. A closed contour kept whole
@@ -347,7 +329,6 @@ pub(super) fn pieces(
         None => contour.path.clone(),
     };
     let mut curve = path::curve(&data).map_err(|error| ctx.error(stroke, &error))?;
-    let mut rotated = false;
     let compound = contour
         .trim_curve
         .as_ref()
@@ -369,22 +350,21 @@ pub(super) fn pieces(
         let seam = start.rem_euclid(1.0);
         if start < end && trim::covers_full_turn(start, end) && seam > 0.0 {
             curve = trim::lap(&curve, seam).map_err(|message| ctx.error(node, message))?;
-            rotated = true;
         }
     }
     let mut pieces = Vec::new();
     let mut run = BezPath::new();
     let (mut first, mut last) = (Point::ORIGIN, Point::ORIGIN);
-    let mut finish = |run: &mut BezPath, lap: bool| {
+    let mut finish = |run: &mut BezPath| {
         let run = std::mem::take(run);
         if run.elements().len() > 1 {
-            pieces.push(Piece { run, lap });
+            pieces.push(Piece { run });
         }
     };
     for element in curve.elements() {
         match *element {
             PathEl::MoveTo(point) => {
-                finish(&mut run, rotated);
+                finish(&mut run);
                 run.move_to(point);
                 (first, last) = (point, point);
             }
@@ -392,7 +372,7 @@ pub(super) fn pieces(
                 if last != first {
                     run.line_to(first);
                 }
-                finish(&mut run, true);
+                finish(&mut run);
             }
             PathEl::LineTo(point) | PathEl::QuadTo(_, point) | PathEl::CurveTo(_, _, point) => {
                 run.push(*element);
@@ -400,7 +380,7 @@ pub(super) fn pieces(
             }
         }
     }
-    finish(&mut run, rotated);
+    finish(&mut run);
     Ok(pieces)
 }
 
@@ -420,24 +400,13 @@ pub(super) fn coverage(
     if sliced {
         return Err(ctx.error(brush, "preview does not draw protected ends"));
     }
-    let kind = match value(ctx, brush, "type", "")?.as_str() {
-        "stretch" => Kind::Stretch,
-        "scatter" => {
-            if !brush.has_attribute("spacing") {
-                return Err(ctx.error(brush, "a scatter brush needs spacing"));
-            }
-            let spacing = ctx.required(brush, "spacing")?;
-            let orient = match value(ctx, brush, "orient", "none")?.as_str() {
-                "auto" => true,
-                "none" => false,
-                _ => return Err(ctx.error(brush, "unknown brush orient")),
-            };
-            Kind::Scatter { spacing, orient }
-        }
-        _ => return Err(ctx.error(brush, "unknown brush type")),
-    };
+    // Stretch is the one type of brush: one copy of the artwork spans each
+    // piece.
+    if value(ctx, brush, "type", "")? != "stretch" {
+        return Err(ctx.error(brush, "unknown brush type"));
+    }
     let art = Art::parse(&ctx.read_artwork(brush)?).map_err(|error| ctx.error(brush, &error))?;
-    let polygons = mark(&art, &kind, pieces, width).map_err(|error| ctx.error(brush, &error))?;
+    let polygons = mark(&art, pieces, width).map_err(|error| ctx.error(brush, &error))?;
     let mut data = String::new();
     for polygon in &polygons {
         for (index, point) in polygon.iter().enumerate() {
@@ -456,7 +425,7 @@ fn rounded(value: f64) -> f64 {
 }
 
 /// Closed polygons whose nonzero union is the mark.
-fn mark(art: &Art, kind: &Kind, pieces: &[Piece], width: f64) -> Reading<Vec<Polygon>> {
+fn mark(art: &Art, pieces: &[Piece], width: f64) -> Reading<Vec<Polygon>> {
     let mut out = Vec::new();
     if width <= 0.0 || art.contours.is_empty() {
         return Ok(out);
@@ -472,13 +441,7 @@ fn mark(art: &Art, kind: &Kind, pieces: &[Piece], width: f64) -> Reading<Vec<Pol
         if !trace.length.is_finite() {
             return Err("brushed contour exceeds preview precision".into());
         }
-        match *kind {
-            Kind::Stretch => stretch(&mut out, art, &trace, width, &mut budget)?,
-            Kind::Scatter { spacing, orient } => {
-                let place = (spacing, orient);
-                scatter(&mut out, art, &trace, piece.lap, width, place, &mut budget)?;
-            }
-        }
+        stretch(&mut out, art, &trace, width, &mut budget)?;
     }
     if out.iter().flatten().any(|point| !point.is_finite()) {
         return Err("brushed stroke exceeds preview precision".into());
@@ -854,8 +817,8 @@ fn stretch(
     // keeps a section for each STEP of its length.
     let runs = corners.len() as f64 + 1.0;
     let steps = trace.length / STEP + runs;
-    budget.afford(art.estimate(scale).0 + steps)?;
-    let polygons = art.polygons(CHORD / scale, Some(STEP / scale));
+    budget.afford(art.estimate(scale) + steps)?;
+    let polygons = art.polygons(CHORD / scale, STEP / scale);
     let points: f64 = polygons.iter().map(|polygon| polygon.len() as f64).sum();
     budget.spend(points + steps, points * runs)?;
     let offset = |y: f64| (y - art.height / 2.0) * across;
@@ -992,51 +955,6 @@ fn stretch(
     Ok(())
 }
 
-/// Place copies of the artwork along the run, `spacing` apart from its
-/// start. Each copy is scaled so its height equals `width` and centered on
-/// the contour. A whole lap of a closed contour ends where it starts, so no
-/// second copy lands on its seam.
-fn scatter(
-    out: &mut Vec<Polygon>,
-    art: &Art,
-    trace: &Trace,
-    lap: bool,
-    width: f64,
-    (spacing, orient): (f64, bool),
-    budget: &mut Budget,
-) -> Reading<()> {
-    let count = (trace.length / spacing * (1.0 + 1e-5)).floor();
-    if count >= COPIES {
-        return Err("brush spacing places too many copies for the preview".into());
-    }
-    let scale = width / art.height;
-    // Every copy keeps all the artwork's points.
-    budget.afford((count + 1.0) * art.estimate(scale).1)?;
-    let polygons = art.polygons(CHORD / scale, None);
-    let points: f64 = polygons.iter().map(|polygon| polygon.len() as f64).sum();
-    budget.spend((count + 1.0) * points, 0.0)?;
-    for index in 0..=count as usize {
-        let distance = (index as f64 * spacing).min(trace.length);
-        if lap && index > 0 && distance > trace.length - spacing * 1e-5 {
-            break;
-        }
-        // At a corner a copy faces the way the contour leaves it.
-        let (at, leaving) = trace.at(distance, true);
-        let mut placed = Affine::translate(at.to_vec2());
-        if orient {
-            placed *= Affine::rotate(leaving.y.atan2(leaving.x));
-        }
-        placed *= Affine::scale(scale);
-        placed *= Affine::translate((-art.width / 2.0, -art.height / 2.0));
-        out.extend(
-            polygons
-                .iter()
-                .map(|polygon| polygon.iter().map(|point| placed * *point).collect()),
-        );
-    }
-    Ok(())
-}
-
 /// Twice-signed area is positive for a polygon that runs clockwise on a
 /// y-down canvas.
 fn area(polygon: &[Point]) -> f64 {
@@ -1160,12 +1078,11 @@ mod tests {
         .unwrap()
     }
 
-    fn fitted(art: &Art, kind: Kind, run: &str, lap: bool, width: f64) -> Vec<Polygon> {
+    fn fitted(art: &Art, run: &str, width: f64) -> Vec<Polygon> {
         let piece = Piece {
             run: path::curve(run).unwrap(),
-            lap,
         };
-        mark(art, &kind, &[piece], width).unwrap()
+        mark(art, &[piece], width).unwrap()
     }
 
     /// Whether the nonzero union of the polygons holds a point.
@@ -1190,7 +1107,7 @@ mod tests {
     #[test]
     fn a_full_box_paints_the_plain_band_with_butt_ends() {
         let art = artwork(100., 20., BOX);
-        let mark = fitted(&art, Kind::Stretch, "M10 30H210", false, 12.);
+        let mark = fitted(&art, "M10 30H210", 12.);
         assert!(covers(&mark, 110., 35.5) && covers(&mark, 110., 24.5));
         assert!(!covers(&mark, 110., 36.5) && !covers(&mark, 110., 23.5));
         assert!(covers(&mark, 10.5, 30.) && covers(&mark, 209.5, 30.));
@@ -1201,8 +1118,8 @@ mod tests {
     fn the_whole_artwork_is_fitted_to_the_piece() {
         // A taper from the full height at its start to a point at its end.
         let art = artwork(100., 20., r#"<path d="M0 0L100 10L0 20Z"/>"#);
-        let half = fitted(&art, Kind::Stretch, "M0 0H100", false, 20.);
-        let whole = fitted(&art, Kind::Stretch, "M0 0H200", false, 20.);
+        let half = fitted(&art, "M0 0H100", 20.);
+        let whole = fitted(&art, "M0 0H200", 20.);
         // Half way along either piece the taper is half as tall.
         assert!(covers(&half, 50., 4.5) && !covers(&half, 50., 5.5));
         assert!(covers(&whole, 100., 4.5) && !covers(&whole, 100., 5.5));
@@ -1216,13 +1133,7 @@ mod tests {
         // A quarter circle of radius 100 is 157.08 long. Half the taper's
         // height is left half way along it, at 45 degrees.
         let art = artwork(100., 20., r#"<path d="M0 0L100 10L0 20Z"/>"#);
-        let mark = fitted(
-            &art,
-            Kind::Stretch,
-            "M100 0A100 100 0 0 1 0 100",
-            false,
-            20.,
-        );
+        let mark = fitted(&art, "M100 0A100 100 0 0 1 0 100", 20.);
         let on = |radius: f64, degrees: f64| {
             let (sin, cos) = degrees.to_radians().sin_cos();
             covers(&mark, radius * cos, radius * sin)
@@ -1235,7 +1146,7 @@ mod tests {
     #[test]
     fn a_corner_turns_the_artwork_column_about_the_vertex() {
         let art = artwork(100., 20., BOX);
-        let mark = fitted(&art, Kind::Stretch, "M0 0H60V40", false, 12.);
+        let mark = fitted(&art, "M0 0H60V40", 12.);
         // The outside of the turn is round, as a round join is.
         assert!(covers(&mark, 64., -4.) && !covers(&mark, 65.5, -5.5));
         assert!(covers(&mark, 57., 3.) && covers(&mark, 30., 5.5) && covers(&mark, 65.5, 20.));
@@ -1244,7 +1155,7 @@ mod tests {
         // A rail along the inside edge keeps its distance from the vertex
         // through the turn.
         let rail = artwork(100., 20., r#"<path d="M0 18H100V20H0Z"/>"#);
-        let mark = fitted(&rail, Kind::Stretch, "M0 0H60V40", false, 12.);
+        let mark = fitted(&rail, "M0 0H60V40", 12.);
         assert!(covers(&mark, 30., 5.4) && covers(&mark, 54.6, 20.));
         assert!(covers(&mark, 56.18, 3.82));
         assert!(!covers(&mark, 58., 2.) && !covers(&mark, 64., -4.));
@@ -1279,7 +1190,7 @@ mod tests {
         // artwork crosses the center and lands on the far side.
         let art = artwork(100., 20., BOX);
         let circle = "M60 50A10 10 0 0 1 40 50A10 10 0 0 1 60 50";
-        let mark = fitted(&art, Kind::Stretch, circle, true, 60.);
+        let mark = fitted(&art, circle, 60.);
         for (x, y) in [(50., 50.), (55., 55.), (50., 65.), (88., 50.), (50., 11.)] {
             assert!(covers(&mark, x, y), "({x}, {y})");
         }
@@ -1287,7 +1198,7 @@ mod tests {
 
         // A rail that lies wholly beyond the center draws a ring there.
         let rail = artwork(100., 20., r#"<path d="M0 16H100V20H0Z"/>"#);
-        let mark = fitted(&rail, Kind::Stretch, circle, true, 60.);
+        let mark = fitted(&rail, circle, 60.);
         assert!(covers(&mark, 64., 50.) && covers(&mark, 50., 35.));
         assert!(!covers(&mark, 50., 50.) && !covers(&mark, 73., 50.));
     }
@@ -1320,7 +1231,7 @@ mod tests {
             // A folded bend that runs into a corner.
             ("M20 60H80A10 10 0 0 1 90 70H150", 36.),
         ] {
-            let mark = fitted(&art, Kind::Stretch, run, false, width);
+            let mark = fitted(&art, run, width);
             let trace = Trace::new(&path::curve(run).unwrap()).unwrap();
             let count = (trace.length / 0.02).ceil() as usize;
             let frames: Vec<(Point, Vec2)> = (0..=count)
@@ -1360,78 +1271,21 @@ mod tests {
             20.,
             r#"<path fill-rule="evenodd" d="M0 0H100V20H0ZM40 5H60V15H40Z"/>"#,
         );
-        let mark = fitted(&ring, Kind::Stretch, "M0 0H100", false, 20.);
+        let mark = fitted(&ring, "M0 0H100", 20.);
         assert!(covers(&mark, 20., 0.) && covers(&mark, 50., 7.));
         assert!(!covers(&mark, 50., 0.) && !covers(&mark, 45., -4.));
         // The same subpaths fill the hole under the default rule.
         let solid = artwork(100., 20., r#"<path d="M0 0H100V20H0ZM40 5H60V15H40Z"/>"#);
-        let mark = fitted(&solid, Kind::Stretch, "M0 0H100", false, 20.);
+        let mark = fitted(&solid, "M0 0H100", 20.);
         assert!(covers(&mark, 50., 0.));
     }
 
     #[test]
     fn ink_outside_the_box_is_not_used() {
         let art = artwork(100., 20., r#"<path d="M-50 -30H150V50H-50Z"/>"#);
-        let mark = fitted(&art, Kind::Stretch, "M0 0H100", false, 20.);
+        let mark = fitted(&art, "M0 0H100", 20.);
         assert!(covers(&mark, 50., 9.5) && !covers(&mark, 50., 10.5));
         assert!(!covers(&mark, -1., 0.) && !covers(&mark, 101., 0.));
-    }
-
-    #[test]
-    fn scattered_copies_start_at_the_start_of_the_piece() {
-        let tip = artwork(20., 10., r#"<path d="M0 0H20V10H0Z"/>"#);
-        let kind = || Kind::Scatter {
-            spacing: 30.,
-            orient: false,
-        };
-        let mark = fitted(&tip, kind(), "M0 0H100", false, 10.);
-        for center in [0., 30., 60., 90.] {
-            assert!(covers(&mark, center + 9., 4.) && covers(&mark, center - 9., -4.));
-            assert!(!covers(&mark, center + 11., 0.) && !covers(&mark, center, 6.));
-        }
-        assert!(!covers(&mark, 120., 0.));
-        // A piece that starts later carries its copies with it.
-        let mark = fitted(&tip, kind(), "M50 0H130", false, 10.);
-        assert!(covers(&mark, 50., 0.) && covers(&mark, 80., 0.) && covers(&mark, 110., 0.));
-        assert!(!covers(&mark, 65., 0.) && !covers(&mark, 135., 0.));
-        // A copy lands on the end of a piece when the spacing divides it.
-        let mark = fitted(&tip, kind(), "M0 0H120", false, 20.);
-        assert!(covers(&mark, 120., 9.) && covers(&mark, 139., 0.));
-    }
-
-    #[test]
-    fn oriented_copies_face_the_way_the_contour_leaves() {
-        // A tip that inks only its leading half.
-        let tip = artwork(20., 10., r#"<path d="M10 0H20V10H10Z"/>"#);
-        let facing = |orient| {
-            let kind = Kind::Scatter {
-                spacing: 60.,
-                orient,
-            };
-            fitted(&tip, kind, "M0 0H60V60", false, 10.)
-        };
-        let upright = facing(false);
-        assert!(covers(&upright, 65., 0.) && !covers(&upright, 60., 8.));
-        let turned = facing(true);
-        assert!(covers(&turned, 5., 0.) && covers(&turned, 60., 8.) && !covers(&turned, 68., 0.));
-        // The last copy sits on the end and faces the way it arrived.
-        assert!(covers(&turned, 60., 68.));
-    }
-
-    #[test]
-    fn a_closed_lap_places_no_second_copy_on_its_seam() {
-        let tip = artwork(20., 10., r#"<path d="M10 0H20V10H10Z"/>"#);
-        let kind = || Kind::Scatter {
-            spacing: 40.,
-            orient: true,
-        };
-        let mark = fitted(&tip, kind(), "M0 0H40V40H0V0", true, 10.);
-        // The copy at the seam faces along the first edge only.
-        assert!(covers(&mark, 5., 0.) && !covers(&mark, 2., -8.));
-        assert!(covers(&mark, 40., 5.) && covers(&mark, 35., 40.) && covers(&mark, 0., 35.));
-        // The same run left open ends with a copy that faces the way it came.
-        let mark = fitted(&tip, kind(), "M0 0H40V40H0V0", false, 10.);
-        assert!(covers(&mark, 2., -8.));
     }
 
     #[test]

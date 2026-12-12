@@ -266,11 +266,6 @@ fn validate_node(node: Node) -> Result<()> {
             ensure!(count("trim") <= 1, "expected at most one trim");
             ensure!(count("brush") <= 1, "expected at most one brush");
         }
-        // A held type key can also select scatter, which sampling checks.
-        "brush" => ensure!(
-            node.attribute("type") != Some("scatter") || node.has_attribute("spacing"),
-            "a scatter brush needs spacing"
-        ),
         "paint" => ensure!(
             count("solid") + count("image") + count("gradient") == 1,
             "expected one paint value"
@@ -527,7 +522,6 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         | "opacity"
         | "stroke-width"
         | "stroke-miterlimit"
-        | "spacing"
         | "font-size"
         | "inline-size"
         | "line-height"

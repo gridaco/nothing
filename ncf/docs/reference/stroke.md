@@ -78,7 +78,7 @@ Maximum miter ratio. A miter beyond this limit becomes a bevel.
 
 **Value** `One or more whitespace-separated nonnegative numbers` · **Keys** Held
 
-Level 2. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last. Only on a stroke with a stretch brush. [Width along a brushed piece](../../spec/brush-strokes.md#width-along-a-piece)
+Level 2. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last. Only on a brushed stroke. [Width along a brushed piece](../../spec/brush-strokes.md#width-along-a-piece)
 
 ### `stroke-profile-positions`
 

@@ -3,9 +3,9 @@
 A stroke may own one `brush`. The brush names a file of artwork with `href` and lays it along the contour in place of the stroke's band, caps and joins. The stroke keeps the rest of its meaning. Its `trim` selects the pieces of contour to draw, its `stroke-width` sets how far the artwork reaches across them, and its paint stack colors the result. Its position among the stroke's `trim` and `paint` children has no meaning.
 [Stroke trimming](contour-trim.md) · [Cases](../conformance/brush-strokes/) · [Guide entry](../llms.txt) · [Decision record](../rfcs/artistic-strokes/README.md)
 
-`type="stretch"` fits one copy of the artwork to each piece, from its start to its end. `type="scatter"` places copies of the artwork at a fixed spacing.
+`type="stretch"` fits one copy of the artwork to each piece, from its start to its end. It is the one type. Copies placed along a piece are [open item 5](#outside-this-chapter).
 
-**Status.** The stretch rules are part of Level 1 for opaque ink: artwork in which every point either marks or does not. The format owner approved them on 2026-12-12 from the [rendered examples](../examples/brush-strokes/README.md), with the names `brush`, `type`, `stretch` and `href` as written. Two readers implement them and the shared cases hold them. Scatter runs under [trial rules](#scattered-copies) and is not part of Level 1. [Tonal artwork](#tonal-artwork), read from a PNG image by its alpha, a [width profile](#width-along-a-piece), [protected ends](#protected-ends) and a brushed span that [closes a loop](#closing-a-loop) are part of Level 2. The format owner approved them on 2026-12-12 from four more rendered examples, with the names `stroke-profile-widths`, `stroke-profile-positions` and `slice` as written. N4 implements them and their cases hold them. The standalone preview reads Level 1 and reports each by name. [Review of 2026-12-11](../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11) · [Level 2](README.md#level-2)
+**Status.** The stretch rules are part of Level 1 for opaque ink: artwork in which every point either marks or does not. The format owner approved them on 2026-12-12 from the [rendered examples](../examples/brush-strokes/README.md), with the names `brush`, `type`, `stretch` and `href` as written. Two readers implement them and the shared cases hold them. [Tonal artwork](#tonal-artwork), read from a PNG image by its alpha, a [width profile](#width-along-a-piece), [protected ends](#protected-ends) and a brushed span that [closes a loop](#closing-a-loop) are part of Level 2. The format owner approved them on 2026-12-12 from four more rendered examples, with the names `stroke-profile-widths`, `stroke-profile-positions` and `slice` as written. N4 implements them and their cases hold them. The standalone preview reads Level 1 and reports each by name. [Review of 2026-12-11](../rfcs/artistic-strokes/README.md#the-review-of-2026-12-11) · [Level 2](README.md#level-2)
 
 ## A taper that grows
 
@@ -83,7 +83,7 @@ artwork (x, y)  →  P(s) + (y − h/2) × (W/h) × N(s)      with s = L × x/w
 
 **Tight bends.** Where the contour bends with a radius smaller than `W/2`, artwork on the inside of the bend maps past the center of the bend and lands on its far side. It counts like any other part of the image. On a circle of radius 20 under a stroke 100 wide, artwork that inks its whole box covers the whole disc of radius 70. A rail that maps 25 to 50 toward the center lands 5 to 30 beyond it, as a ring. [Fold case](../conformance/brush-strokes/03-fold.nothing)
 
-**Corners.** At a corner the direction of travel jumps. The column of artwork at that distance, the artwork points that map onto the normal there, turns about the vertex from the arriving normal to the leaving normal, through the smaller turn, and covers everything it passes over. A corner is the limit of a round bend, so a corner radius that animates to zero leaves no jump in the mark. Where the contour doubles straight back, the two normals are opposite. The column then makes a half turn clockwise: the artwork's right side passes behind the vertex and its left side ahead of it. [Corner case](../conformance/brush-strokes/02-corner.nothing) · [Reversal case](../conformance/brush-strokes/14-reversal.nothing)
+**Corners.** At a corner the direction of travel jumps. The column of artwork at that distance, the artwork points that map onto the normal there, turns about the vertex from the arriving normal to the leaving normal, through the smaller turn, and covers everything it passes over. A corner is the limit of a round bend, so a corner radius that animates to zero leaves no jump in the mark. Where the contour doubles straight back, the two normals are opposite. The column then makes a half turn clockwise: the artwork's right side passes behind the vertex and its left side ahead of it. [Corner case](../conformance/brush-strokes/02-corner.nothing) · [Reversal case](../conformance/brush-strokes/10-reversal.nothing)
 
 **A full box is a plain band.** Artwork that inks its whole box marks exactly what a straight segment `W` long sweeps as its midpoint travels the piece, held square to the direction of travel and turned about each corner. That is the stroke of the piece with square-cut ends and round outer corners, filled through every tight bend. Derive it from the sweep. A renderer's own stroker can leave the inside of a tight bend open.
 
@@ -117,7 +117,7 @@ artwork (x, y)  →  P(s) + (y − h/2) × (W × p(s/L) / h) × N(s)      with s
 
 Widths are one or more nonnegative numbers, and positions are numbers from 0 to 1 in order, one for each width. Both are lists separated by whitespace and take held keys. [Held profile case](../conformance/brush-strokes/profile/04-held.nothing)
 
-Diagnose a profile on a stroke without a brush and on a brush whose sampled type is `scatter`. A band whose width varies needs rules for its caps and joins, and how the size of a scattered copy varies belongs to the [trial](#scattered-copies). [Profile diagnostics](../conformance/brush-strokes/profile/05-diagnostics.nothing)
+Diagnose a profile on a stroke without a brush. A band whose width varies needs rules for its caps and joins. [Profile diagnostics](../conformance/brush-strokes/profile/05-diagnostics.nothing)
 
 ## Protected ends
 
@@ -147,7 +147,7 @@ s = L − k × (w − x)                                    for x ≥ w − b
 
 With both slices 0 it is the plain map, `s = L × x/w`. The rules for pieces, corners, folds and tones read this map in place of the plain one. A trim refits it, so the ends keep their length on a mark that grows. Slices of tonal artwork are counted in pixels. [Trim case](../conformance/brush-strokes/slice/03-trim.nothing) · [Tone case](../conformance/brush-strokes/slice/04-tone.nothing)
 
-`slice` lists one or two nonnegative numbers in the artwork's units, separated by whitespace, and takes held keys. Diagnose any other value, and slices that leave no artwork between them, since something has to stretch. Scattered copies are not stretched, so `slice` has no effect while the type is `scatter`. [Slice diagnostics](../conformance/brush-strokes/slice/06-diagnostics.nothing)
+`slice` lists one or two nonnegative numbers in the artwork's units, separated by whitespace, and takes held keys. Diagnose any other value, and slices that leave no artwork between them, since something has to stretch. [Slice diagnostics](../conformance/brush-strokes/slice/06-diagnostics.nothing)
 
 ## Closing a loop
 
@@ -232,40 +232,16 @@ The rules for pieces, fitting and corners hold for tones unchanged. Three rules 
 - **The tone is the coverage.** Assemble the stroke's paint stack and apply the tone to it once as coverage, as a [paint stack](graphics.md#paint) applies the coverage of a plain stroke. An opaque paint over a tone of 0.5 lays alpha 0.5, and a paint of alpha 0.5 lays 0.25. [Paint case](../conformance/brush-strokes/tonal/04-paint.nothing)
 - **The mark ends at the fitted box.** Its ends are cut square and its corners turn about the vertex, as a full box does, so a picture opaque in every pixel draws the plain band. A soft edge is a tone that falls to 0 inside the box. [Tone case](../conformance/brush-strokes/tonal/01-tone.nothing) · [Full picture case](../conformance/brush-strokes/tonal/05-full.nothing)
 
-Scattered copies take SVG ink only. Diagnose tonal artwork on a brush whose type samples to `scatter`, since how translucent copies build up is [open item 4](#outside-this-chapter). [Tonal diagnostics](../conformance/brush-strokes/tonal/06-diagnostics.nothing)
+Diagnose a PNG image that does not decode, at the brush. [Tonal diagnostics](../conformance/brush-strokes/tonal/06-diagnostics.nothing)
 
 ## Paint, caps and alignment
 
-- The brush supplies coverage and the stroke's paint stack colors it. Lay the stack once through the whole mark in the shape's coordinates, as for a plain stroke. A gradient or an image paint keeps its place on the shape and does not travel along the brush. A translucent paint has one alpha throughout the mark, including where artwork folds over itself, where pieces cross and where scattered copies overlap. [Paint stacks](graphics.md#paint)
+- The brush supplies coverage and the stroke's paint stack colors it. Lay the stack once through the whole mark in the shape's coordinates, as for a plain stroke. A gradient or an image paint keeps its place on the shape and does not travel along the brush. A translucent paint has one alpha throughout the mark, including where artwork folds over itself and where pieces cross. [Paint stacks](graphics.md#paint)
 - `stroke-width` is the reach of the artwork box across the contour. It samples like any stroke width. Zero gives no coverage. A [width profile](#width-along-a-piece) scales it along each piece.
 - `stroke-linecap`, `stroke-linejoin` and `stroke-miterlimit` have no effect on a brushed stroke. The ends of the mark are the ends of the artwork, and its corners follow the rule above. The attributes stay valid, so removing the brush restores the plain stroke they describe.
 - A brushed stroke is centered on its contour. Diagnose a sampled `stroke-align` of `inside` or `outside` on a brushed stroke. This includes an open contour, where a plain stroke would use center.
 - Diagnose a brush on a stroke of `text` or `boolean` geometry. Their generated contours have no authored direction, which is also why they take no [trim](contour-trim.md#paths-with-several-subpaths).
 - A brush changes one stroke. The shape's fill, its other strokes, its mask, boolean operands and attached drawables use the geometry as before.
-
-## Scattered copies
-
-**Brush trial.** `type="scatter"`, `spacing` and `orient` run in both readers under the rules below, and the cases cover them. None of it is part of Level 1 or Level 2, and no rule below is a decision. Four questions are open: where copies are anchored while a trim's start moves, what unit `spacing` takes, how translucent tips build up, and how placement varies. [Trial rules and their alternatives](#design-evidence) · [Open items](#outside-this-chapter)
-
-```xml
-<stroke stroke-width="20">
-  <brush type="scatter" href="./assets/tip.svg" spacing="50"/>
-  <paint><solid color="#14120FFF"/></paint>
-</stroke>
-```
-
-On a line from (20, 40) to (220, 40) this places five copies, centered at x = 20, 70, 120, 170 and 220. A trim from 0.1 to 0.6 keeps x 40 to 140 and places three, at x = 40, 90 and 140. [Scatter case](../conformance/brush-strokes/08-scatter.nothing)
-
-- Place a copy at the start of each piece and at each further multiple of `spacing` along it, up to its end. A copy whose distance passes the end by no more than `L × 10⁻⁵` sits on the end.
-- Scale each copy uniformly by `W/h`, so the artwork's height equals the stroke width. Put the center of the artwork box on the contour.
-- With `orient="none"`, the default, each copy keeps the artwork's axes. With `orient="auto"`, turn the artwork's +x to the direction of travel at the copy. At a corner that is the direction the contour leaves by. On the end of an open piece it is the direction the contour arrived by. [Facing case](../conformance/brush-strokes/09-facing.nothing)
-- A lap ends where it began. Place no copy within `spacing × 10⁻⁵` of its end, so its start carries one copy. [Lap case](../conformance/brush-strokes/10-scatter-lap.nothing)
-- Copies are anchored to the piece. When a trim moves the start of a piece, every copy on it moves along.
-- `spacing` is a positive distance in the shape's local units. Author it on the brush wherever the type samples to `scatter`. It is unused while the type is `stretch`, and `orient` has no effect then.
-- Coverage is the union of the copies. The paint rules above apply unchanged.
-- A piece of zero length places no copy. A reader may limit the copies on one piece and reports a stroke beyond its limit. The current readers allow 65,536.
-
-Curves are measured numerically. A copy meant for the exact end of a curved piece can fall a rounding step to either side of it, so choose a spacing that does not depend on that.
 
 ## Animation
 
@@ -273,8 +249,6 @@ Curves are measured numerically. A copy meant for the exact end of a curved piec
 | --- | --- |
 | `type` | Held keys |
 | `href` | None. A resource reference is static. |
-| `spacing` | Brush trial. Scalar keys with hold, linear and spline segments |
-| `orient` | Brush trial. Held keys |
 | `stroke-profile-widths`, `stroke-profile-positions` | Level 2. Held keys |
 | `slice` | Level 2. Held keys |
 
@@ -288,8 +262,6 @@ A mark has no state. Each sample fits the artwork to the pieces sampled at that 
 
 A drawing that is redrawn from pose to pose keeps one brush. Hold a key on the geometry for each pose. Every stroke of a pose is a piece, and every piece takes its own whole copy of the same artwork. [The chalk bulb](../examples/brush-strokes/chalk.nothing) redraws 14 strokes at each of four poses from one file.
 
-In the trial, a held `type` key switches a stroke between stretch and scatter. [Held type case](../conformance/brush-strokes/11-held-type.nothing)
-
 ## What is reported
 
 Report each condition at its source. A strict reader refuses the affected sample. A best-effort reader gives the affected stroke no coverage and draws the rest of the shape. Test the sampled conditions at each instant, since a held key can change a type or an alignment.
@@ -297,29 +269,26 @@ Report each condition at its source. A strict reader refuses the affected sample
 | Condition | Reported at |
 | --- | --- |
 | A `brush` under any owner but a `stroke`, or a second `brush` in one stroke | The brush, or the stroke |
-| A missing `type` or `href`, or a `type` or `orient` that is not one of its values | The brush |
-| An animation that targets `href`, or a `type` or `orient` segment that is not held | The track |
-| A sampled type of `scatter` with no authored `spacing`, or with a sampled `spacing` that is not a positive finite number | The brush |
+| A missing `type` or `href`, or a `type` that is not one of its values | The brush |
+| An animation that targets `href`, or a `type` segment that is not held | The track |
 | A sampled `stroke-align` other than `center` on a brushed stroke | The stroke |
 | A brush on a stroke of `text` or `boolean` geometry | The brush |
 | Artwork that is missing, unreadable or outside the profile, including a PNG image that does not decode | The brush |
-| Tonal artwork on a brush whose sampled type is `scatter` | The brush |
-| A width profile on a stroke without a brush, or with a brush whose sampled type is `scatter` | The stroke |
+| A width profile on a stroke without a brush | The stroke |
 | Profile widths that are not one or more nonnegative numbers, positions without widths, a count of positions that differs from the count of widths, or positions outside 0 to 1 or out of order | The stroke |
 | A profile segment that is not held | The track |
 | A `slice` that is not one or two nonnegative numbers, or slices that leave no artwork between them | The brush |
 | A `slice` segment that is not held | The track |
 | A brushed span of more laps than the reader allows on one piece | The trim |
-| More scattered copies on one piece than the reader allows | The brush |
 | A brushed stroke that needs more work than the reader allows | The brush |
 
-These are all the conditions this chapter adds. Those that name `spacing` or `orient`, a scatter type without its spacing and the limit on copies belong to the trial. Tonal artwork on a scatter brush, the three rows that name a profile, the two that name `slice` and the limit on laps belong to Level 2. A reader of Level 1 alone reports a PNG image as artwork at the brush, a width profile at the stroke, `slice` at the brush and a brushed span of more than one lap at the trim, as the standalone preview's [tests](../tools/ncf-preview/tests/cli.rs) check. The [diagnostics case](../conformance/brush-strokes/12-diagnostics.nothing) holds conditions of Level 1 and the trial, and the [profile](../conformance/brush-strokes/profile/05-diagnostics.nothing), [slice](../conformance/brush-strokes/slice/06-diagnostics.nothing) and [tonal](../conformance/brush-strokes/tonal/06-diagnostics.nothing) cases hold those of Level 2.
+These are all the conditions this chapter adds. The three rows that name a profile, the two that name `slice` and the limit on laps belong to Level 2. A reader of Level 1 alone reports a PNG image as artwork at the brush, a width profile at the stroke, `slice` at the brush and a brushed span of more than one lap at the trim, as the standalone preview's [tests](../tools/ncf-preview/tests/cli.rs) check. The [diagnostics case](../conformance/brush-strokes/08-diagnostics.nothing) holds conditions of Level 1, and the [profile](../conformance/brush-strokes/profile/05-diagnostics.nothing), [slice](../conformance/brush-strokes/slice/06-diagnostics.nothing) and [tonal](../conformance/brush-strokes/tonal/06-diagnostics.nothing) cases hold those of Level 2.
 
 ## Evaluating
 
-1. Sample the geometry, the stroke's width, width profile and alignment, its trim, and the brush's `type`, `slice`, `spacing` and `orient` at the owner's time.
+1. Sample the geometry, the stroke's width, width profile and alignment, its trim, and the brush's `type` and `slice` at the owner's time.
 2. Find the pieces: the contours of the sampled geometry, cut by the sampled trim interval.
-3. For each piece, fit the artwork at the width the profile gives at each distance, or place the copies, in the shape's local coordinates. The union over all pieces is the stroke's coverage. For tonal artwork the coverage at each place is the largest tone that lands there.
+3. For each piece, fit the artwork at the width the profile gives at each distance, in the shape's local coordinates. The union over all pieces is the stroke's coverage. For tonal artwork the coverage at each place is the largest tone that lands there.
 4. Lay the stroke's paint stack through that coverage, in the stroke's place in the shape's paint order.
 5. Continue with the shape's filter, mask, opacity and transform as for any stroke. [Evaluating a shape](graphics.md#evaluating-a-shape)
 
@@ -347,21 +316,19 @@ A reader may limit the work of one brushed stroke and reports a stroke beyond it
 | Kind | Owner | Name | Values | Meaning |
 | --- | --- | --- | --- | --- |
 | element | `stroke` | `brush` | | Draw this stroke with artwork laid along each piece of contour it keeps. At most one. |
-| attribute | `brush` | `type` | `stretch`, `scatter` | Fit one copy of the artwork to each piece, or place copies along it. Required. Scatter is a brush trial. |
+| attribute | `brush` | `type` | `stretch` | Fit one copy of the artwork to each piece. Required. |
 | attribute | `brush` | `href` | | The artwork file, relative to the declaring document. Required. An SVG document in the profile, or at Level 2 a PNG image read by its alpha. |
-| attribute | `brush` | `spacing` | | Brush trial. Distance between scattered copies in local units. |
-| attribute | `brush` | `orient` | `none`, `auto` | Brush trial. Whether scattered copies turn to face along the contour. |
 | attribute | `stroke` | `stroke-profile-widths` | | Level 2. Widths along each piece of a brushed stroke, as multiples of `stroke-width`. |
 | attribute | `stroke` | `stroke-profile-positions` | | Level 2. The fraction of each piece at each profile width. |
 | attribute | `brush` | `slice` | | Level 2. Lengths of artwork at its start and its end that keep their proportions while the middle stretches. |
 
-`type`, `href` and `orient` gain `brush` as an owner. Level 2 adds two attributes on `stroke` for the width profile, named as in the SVG working group's [proposal](https://www.w3.org/Graphics/SVG/WG/wiki/Proposals/Variable_width_stroke) of 2014, and `slice` on `brush` for protected ends, after CSS's [`border-image-slice`](https://www.w3.org/TR/css-backgrounds-3/#border-image-slice). They are core names, so a reader of Level 1 alone reports them and does not read them as host metadata, and a host that used one of them unqualified for its own metadata moves it into its own XML namespace. The trial reserves `spacing` as a core attribute name while it runs, so a host that used an unqualified `spacing` attribute for its own metadata moves it into its own XML namespace. [Host attributes](README.md#source-and-names)
+`type` and `href` gain `brush` as an owner. Level 2 adds two attributes on `stroke` for the width profile, named as in the SVG working group's [proposal](https://www.w3.org/Graphics/SVG/WG/wiki/Proposals/Variable_width_stroke) of 2014, and `slice` on `brush` for protected ends, after CSS's [`border-image-slice`](https://www.w3.org/TR/css-backgrounds-3/#border-image-slice). They are core names, so a reader of Level 1 alone reports them and does not read them as host metadata, and a host that used one of them unqualified for its own metadata moves it into its own XML namespace. [Host attributes](README.md#source-and-names)
 
 ## SVG interchange
 
 SVG has no brushed stroke. An exporter writes the mark at each sample as a filled path under the stroke's paint and reports that the contour, the artwork reference and the trim are lost. A tonal mark is not a path, so an exporter writes the stroke's paint under an alpha mask that holds an image of the tones.
 
-An importer has no SVG construct to read as a brush. A converter from a tool with art or scatter brushes can write the route as the shape's geometry and the brush artwork as a file in the [profile](#the-artwork). It reports each brush option it cannot carry.
+An importer has no SVG construct to read as a brush. A converter from a tool with art brushes can write the route as the shape's geometry and the brush artwork as a file in the [profile](#the-artwork). It reports each brush option it cannot carry, and any scatter brush, which has no spelling here yet.
 
 ## Outside this chapter
 
@@ -370,8 +337,8 @@ These were considered and left out. Each is a real need and none is blocked by t
 1. **Ends anchored inside the artwork.** Ends that keep their proportions about a point inside the artwork rather than at a slice. [Slices](#protected-ends) are part of Level 2.
 2. **Tiled and patterned artwork.** A tile repeated along the piece, with separate corner and end tiles.
 3. **Width beyond the brush profile.** A plain stroke of varying width, two widths for the two sides, smooth interpolation, positions by distance and a repeating profile. A profile on a brushed stroke is [part of Level 2](#width-along-a-piece).
-4. **Artwork with its own color.** Full-color strips and how overlapping translucent copies build up. Alpha alone, as tonal artwork, is [part of Level 2](#tonal-artwork).
-5. **Scatter anchored to the contour.** Copies that stay in place while a trim uncovers them, variation in their spacing, size and turn, and a `spacing` counted in tip sizes.
+4. **Artwork with its own color.** Full-color strips, and tones that build up where they overlap. Alpha alone, as tonal artwork, is [part of Level 2](#tonal-artwork).
+5. **Scattered copies.** Copies of the artwork placed along each piece: where they are anchored while a trim moves, the unit of their spacing, whether they turn with the contour and how they vary.
 6. **Other artwork sources.** Image types other than PNG, other readings of an image, a wider SVG profile and artwork authored inside the scene. A PNG image read by its alpha is [part of Level 2](#tonal-artwork).
 7. **Aligned brushes.** A brushed stroke inside or outside a closed contour.
 8. **Contours without an authored direction.** Text outlines and boolean results.
@@ -389,7 +356,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 
 ## Design evidence
 
-**Precedents.** Drawing tools separate the route of a stroke from the artwork drawn along it. Illustrator's art brush stretches one piece of artwork along a path, and its scatter brush places copies along one. Figma's file schema carries a brush reference on the stroke with `STRETCH` and `SCATTER` types, and Figma Draw offers both. Inkscape's Pattern Along Path bends a pattern along a skeleton path. After Effects uncovers a finished title through a trimmed matte and keeps a Paint stroke as editable brush marks. NCF takes the two kinds, keeps the stroke as their owner and uses the stroke's trim to draw the mark on. Uncovering stays a matte.
+**Precedents.** Drawing tools separate the route of a stroke from the artwork drawn along it. Illustrator's art brush stretches one piece of artwork along a path, and its scatter brush places copies along one. Figma's file schema carries a brush reference on the stroke with `STRETCH` and `SCATTER` types, and Figma Draw offers both. Inkscape's Pattern Along Path bends a pattern along a skeleton path. After Effects uncovers a finished title through a trimmed matte and keeps a Paint stroke as editable brush marks. NCF takes the stretch kind, keeps the stroke as the brush's owner and uses the stroke's trim to draw the mark on. Uncovering stays a matte. `type` leaves room for scattered copies, open item 5.
 
 **Published standards.** The rules were then read against published standards, formats and papers. Stretch is the skeletal stroke model published in 1993, and it agrees with OGC's line graphic, SVG's stretched text on a path and the first fit of a CSS border image. Paint standards paint areas, so a brush cannot be written as a paint. No standard defines artwork stretched along an arbitrary stroke, so the cases here carry the rules no source speaks to. [Standards and precedents](../rfcs/artistic-strokes/precedents.md)
 
@@ -417,15 +384,6 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | Artwork in a bend tighter than half the width | Keep the plain map and its fold. Compress the inside of the bend, or spread the deformation between segments. These three are in the 1993 paper. Adjust the skeleton before mapping, in Asente's paper. Adjust joins and folds by an option, in Illustrator. | The plain map. The fold counts, and a place is covered once. | The image of a set has one answer in every reader and takes no parameter. The published corrections do not remove every fold, and the 1993 paper keeps the overlap where a path crosses itself. | [The curl](../examples/brush-strokes/curl.nothing) |
 | Artwork on a line that is being drawn on | Refit it to the length that exists. Keep its scale and let it slide at the ends. Fit it to the whole line and uncover part. | Refit. Uncovering is written as a mask. | A brush draws the stroke that is there, which was the format owner's ruling on the first renders. The cost is the published one: the artwork deforms as the length changes. Keeping the scale belongs to repeated artwork, open item 2. | [The write-on](../examples/brush-strokes/write-on.nothing) |
 
-**Trial rules.** The scatter trial runs under these. None is a decision, and each stays open with the trial.
-
-| Trial rule | Published alternative | What keeps it open |
-| --- | --- | --- |
-| Copies are anchored to the piece and move with its start. | Anchor them to the contour and uncover them by their centers, as the issue's draft did. Anchor them to the start or to both ends, as Apple Motion offers. | It is the stretch rule again, and no scattered reference was mirrored, so neither answer has been judged by eye. |
-| `spacing` is a distance in local units. | A share of the tip's size, as brush formats count it: GIMP, MyPaint, Google Ink and After Effects paint strokes. | A copy scales with the stroke width and its spacing does not. One tip on strokes of different widths needs a different `spacing` on each. |
-| Coverage is the union of the copies. | Translucent tips that build up where they overlap. | It follows from artwork that has no alpha, which is open item 4. |
-| Placement is exact. | An offset before the first copy, whole copies fitted to the ends, and variation from a written seed. | Open items 10, 11 and 12. The texts that place copies along a line state all three beside a spacing. |
-
 **Tonal artwork.** The format owner approved these rules for Level 2 on 2026-12-12 from [the wash](../examples/brush-strokes/wash.nothing). [Sources](../rfcs/artistic-strokes/precedents.md#tonal-artwork)
 
 | Rule | Published alternative | Why this one |
@@ -433,7 +391,6 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | A PNG image is read by its alpha. | Read its luminance, as a luminance mask does. Keep its colors, as an art brush can. | PNG defines alpha as a linear fraction of opacity, kept apart from the color, and an alpha mask reads it alone. One channel then says how much a point marks, and the stroke's paint keeps the color. Luminance needs a convention for which end is ink, and the published ones disagree: white shows through a luminance mask, and black is the ink of a drawing on paper. Colors are open item 4. |
 | Where parts meet, the largest tone counts. | Lay each part over the others, as Google Ink's accumulating overlap does. | It is the opaque rule at two values, and it does not depend on how many parts a reader lays or in what order. Laying parts over each other darkens the inside of every corner, where the legs overlap. SVG paints a stroke as one area, so a stroke that crosses itself lays its paint once, and Google Ink's discarding overlap does the same. |
 | The tone is interpolated between pixel centers and the box edge is hard. | Repeat or mirror the picture past its edge. Fade the mark at the edge of the box. | The box keeps its meaning for opaque ink, so a picture opaque in every pixel draws exactly a full box. A soft edge is the picture's own, drawn inside the box. |
-| Scattered copies take SVG ink only. | Lay translucent copies by the largest tone. | How translucent copies build up belongs to the trial, as open item 4. A diagnosis keeps the answer open. |
 
 **Width along a piece.** The format owner approved these rules for Level 2 on 2026-12-12 from [the bamboo](../examples/brush-strokes/bamboo.nothing). [Sources](../rfcs/artistic-strokes/precedents.md#width-along-a-piece)
 
@@ -444,7 +401,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | Linear between positions, held beyond the first and the last, a step where two are equal, and evenly spaced without positions. | Smooth interpolation, as drawing tools offer. | CSS and SVG gradients color a line by these rules, and the SVG proposal holds the last width too. Smooth interpolation can come later as a value of its own. |
 | The profile is fitted to each piece. | One profile along the whole contour. | It is the artwork's own rule. A growing mark keeps its taper at its end, and the pieces of a compound path are shaped alike. |
 | A malformed list is diagnosed. | Raise positions and clamp widths, as gradient stops and the SVG proposal do. | A diagnosis can give way to the published fixup without changing a valid file. The reverse would change pictures. |
-| Only a stretch brush takes a profile. | Vary the width of a plain band. | A band of varying width needs caps and joins for it, which the SVG proposal leaves open. A brushed stroke has neither, and the size of a scattered copy belongs to the trial. |
+| Only a brushed stroke takes a profile. | Vary the width of a plain band. | A band of varying width needs caps and joins for it, which the SVG proposal leaves open. A brushed stroke has neither. |
 
 **Protected ends.** The format owner approved these rules for Level 2 on 2026-12-12 from [the bars](../examples/brush-strokes/bars.nothing). [Sources](../rfcs/artistic-strokes/precedents.md#protected-ends)
 
@@ -455,7 +412,6 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | A piece too short for both ends shrinks them by one factor. | Cut the ends off, or let them overlap. | CSS reduces opposite border widths by one factor until they no longer overlap. The mark keeps both of its ends. |
 | Slices that leave no artwork between them are diagnosed. | Leave the middle empty, as CSS does. | A stretched mark with an empty middle has a gap in it. A diagnosis can give way later without changing a valid file. |
 | The length of an end follows `stroke-width`, not the width profile. | Read the profile at each end. | The profile is read at a distance along the piece, and where an end reaches depends on its length, so the end would depend on itself. |
-| `slice` has no effect on scattered copies. | Diagnose it there. | Copies are not stretched. A held type key can switch a stroke between the two kinds, and `orient` is inert on a stretch brush for the same reason. |
 
 **Closing a loop.** The format owner approved these rules for Level 2 on 2026-12-12 from [the circled spot](../examples/brush-strokes/circled.nothing). [Sources](../rfcs/artistic-strokes/precedents.md#closing-a-loop)
 
@@ -464,7 +420,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | A brushed span of more than one lap runs on past its start. | Clamp the span to one lap, as Lottie's trim path does. Give the overlap a value of its own on the brush. | GSAP slices a path past its end and back over its start, and a hand closes a ring the same way. The trim already holds the span, so one track draws the ring on and past its start, and no spelling changes. |
 | A span of exactly one lap stays a lap with two ends. | Join the two ends. | Artwork has two ends, as on any lap. Running past the start is how the mark closes. |
 | A plain stroke is unchanged. | Paint the plain band past its start as well. | Stroke trimming paints a closed band once for a span of one lap or more, and a plain band has no head or tail to overlap. |
-| A reader may limit the laps of one piece. | No limit. | Each lap lengthens the piece the artwork is fitted to. The trial limits copies on one piece the same way. |
+| A reader may limit the laps of one piece. | No limit. | Each lap lengthens the piece the artwork is fitted to, so the work of one piece grows with its laps. |
 
 **Traps found in review.** The author trials and the review of the rules turned up these.
 
@@ -478,7 +434,6 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 - **Streaks cross inside a sharp corner.** Each leg's artwork runs straight to the corner, so inside the corner the two legs overlap, and at an acute corner the inner half of one leg reaches across the other. Solid artwork hides it. Streaked artwork shows crossing streaks there.
 - **Grain smears round a sharp corner.** The outside of a corner is one column of artwork swept about the vertex, so texture there is drawn out into arcs. Turn the route on a short curve to keep the grain.
 - **A fold closes up texture.** Where the artwork lies over itself, one layer covers the gaps of another, so streaks fill toward solid ink. The middle of a curl is covered only from the last stretch of the route, so artwork with a dry end leaves it bare.
-- **In the trial, `spacing` is a distance.** It is not a share of the length, so a longer contour carries more copies. It is not a share of the tip either, so a wider stroke draws larger copies at the same spacing.
 - **Color is not read.** Any SVG fill other than `none` inks, whatever its color, and a PNG image marks by its alpha alone.
 - **A picture without alpha marks its whole box.** A PNG saved without transparency draws a plain band, whatever its pixels show.
 - **Tones that reach the box edge are cut square.** Leave a clear margin round a soft-edged picture.
@@ -491,7 +446,7 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 - **A lap leaves its seam open.** A trim that stops at exactly one lap draws the head and the tail side by side. Run the end past one lap to close the ring.
 - **The tail covers what it crosses.** Past the start the tail lies over the head, and opaque ink shows only the two together, so where both are solid the overlap is one band. A head that lands thin and a tail that dries into streaks show the crossing.
 
-**What ran.** The [cases](../conformance/brush-strokes/) carry 15 scenes and 178 expectations, each derived by hand from the rules above. Of the 178, 133 hold the stretch rules and 45 hold the trial. The standalone preview and N4 pass them. Six more scenes with 57 expectations hold tonal artwork, five with 54 hold the width profile, six with 67 hold protected ends and four with 33 hold closing a loop, the four rules of Level 2. N4 passes the four sets. N4's tests draw with its CPU painter, which runs the same brush code as its GPU painter. Each expectation holds over a disc of radius 1.5, so a reader that samples pixels can check it. Both readers also compare a full box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. A public-domain ensō was mirrored three ways. As a brushed stroke it is a 1,174-byte scene beside a 24,548-byte strip, and its last frame matches the same reader's drawing of the reference outline with an overlap over union of 0.99849. The same animation without the primitive takes 899,610 bytes of keyed path data. Six authors each read a one-page guide to one of the three spellings and nothing else. Their twelve scenes ran at the first attempt, and all 24 of their answers to reading questions were correct. The [decision record](../rfcs/artistic-strokes/README.md) gives each result and the commands.
+**What ran.** The [cases](../conformance/brush-strokes/) carry 11 scenes and 134 expectations, each derived by hand from the rules above. The standalone preview and N4 pass them. Six more scenes with 56 expectations hold tonal artwork, five with 53 hold the width profile, six with 66 hold protected ends and four with 33 hold closing a loop, the four rules of Level 2. N4 passes the four sets. N4's tests draw with its CPU painter, which runs the same brush code as its GPU painter. Each expectation holds over a disc of radius 1.5, so a reader that samples pixels can check it. Both readers also compare a full box against a brute-force sweep of the segment over six contours, among them an S-curve, a hairpin, a reversal and a tight bend that runs into a corner. A public-domain ensō was mirrored three ways. As a brushed stroke it is a 1,174-byte scene beside a 24,548-byte strip, and its last frame matches the same reader's drawing of the reference outline with an overlap over union of 0.99849. The same animation without the primitive takes 899,610 bytes of keyed path data. Six authors each read a one-page guide to one of the three spellings and nothing else. Their twelve scenes ran at the first attempt, and all 24 of their answers to reading questions were correct. The [decision record](../rfcs/artistic-strokes/README.md) gives each result and the commands.
 
 ## Checks for implementation and review
 
@@ -510,12 +465,11 @@ None of the five changes a stretch rule. A stretched copy fills its piece from e
 | Give a stroke two paints and stretch the taper along it. | The top paint covers the lower one over the whole mark. Removing the lower paint changes nothing visible. |
 | Use artwork with `transform`, a stroked path, `opacity="0.5"`, a `rect`, a `style` attribute, a scaling `viewBox`, no `width`, or `width="100mm"`. | Each is diagnosed at the brush. |
 | Set `stroke-align="inside"` on a brushed line, or put a brush on a stroke of text or of a boolean. | Each is diagnosed. |
-| Scatter a tip every 120 units round a 120 × 120 square with `orient="auto"`. | Four copies sit on the corners, each facing the way the contour leaves. No second copy lands on the start. |
 | Brush a line from (20, 40) to (220, 40) 40 wide under an opaque paint, with a PNG 100 × 20 whose alpha is 255, 192, 128 and 64 over four quarters of its length. | The mark's alpha is `FF`, `C0`, `80` and `40` over the four quarters of the line. Its color is the paint's. |
 | Stroke the circle of radius 20 at (100, 100) 100 wide under an opaque paint, with a PNG whose alpha is 128 everywhere. | The disc of radius 70 carries alpha `80`, at the center too, where two parts of the artwork land. |
 | Brush a line from (20, 40) to (220, 40) 40 wide with full-box artwork and `stroke-profile-widths="0 1 0.5"`. | The mark is 0 wide at x = 20, 40 wide at x = 120 and 20 wide at x = 220. (70, 48) is covered and (70, 52) is clear. |
 | Give the polyline from (40, 60) through (160, 60) to (160, 180) a stroke 40 wide with full-box artwork and `stroke-profile-widths="1 2 1"`. | The mark is 80 wide at the corner, half way along. The outside of the corner is a disc of radius 40: (184, 36) is covered and (192, 28) is clear. |
-| Put `stroke-profile-widths` on a stroke with no brush, or with a scatter brush. | Each is diagnosed at the stroke. |
+| Put `stroke-profile-widths` on a stroke with no brush. | It is diagnosed at the stroke. |
 | Brush a line from (20, 40) to (320, 40) 40 wide with artwork 100 × 20 whose head fills its first 10 units, and `slice="10 10"`. | The head covers x 20 to 40 at full height, whatever the length of the line. Without the slices it covers x 20 to 50. |
 | End that line at x = 50. | The two ends would need 40 units of a piece 30 long, so each covers 15 and the middle has no length. The mark still reaches 20 to a side in the head. |
 | Stroke a circle of radius 50 about (100, 100) 20 wide with artwork that rises from a point to its full height, trimmed from 0 to 1.25. | The piece runs once round and on to (100, 150), so its tail lies over its head. 45 degrees round the mark reaches 9 to either side, and (140, 140) is covered. Trimmed from 0 to 1, (140, 140) is clear. |

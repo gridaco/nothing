@@ -90,9 +90,7 @@ attribute	stroke	stroke-linejoin	miter round bevel	Shape of a join between segme
 attribute	stroke	stroke-miterlimit		Miter limit, default 4.
 attribute	stroke	stroke-profile-widths		Level 2. Widths along each piece of a brushed stroke, as multiples of stroke-width. Held keys.
 attribute	stroke	stroke-profile-positions		Level 2. The fraction of each piece at each profile width, from 0 to 1 in order. Held keys.
-attribute	brush	type	stretch scatter	Fit one copy of the artwork to each piece, or place copies along it. Scatter is a brush trial. Held keys.
-attribute	brush	spacing		Brush trial. Positive distance between scattered copies in local units. Required when the type is scatter.
-attribute	brush	orient	none auto	Brush trial. Whether scattered copies turn to face along the contour. Defaults to none. Changes with held keys.
+attribute	brush	type	stretch	Fit one copy of the artwork to each piece. Held keys.
 attribute	brush	slice		Level 2. Lengths of artwork at its start and its end, in artwork units, that keep their proportions while the middle stretches. One value slices both ends. Held keys.
 attribute	shape group	blend-mode	normal multiply screen pass-through	Blend the assembled image or paint into the enclosing scope. Defaults to normal on shape and pass-through on group. Held keys.
 attribute	sequence	blend-mode	normal multiply screen	Blend the sampled picture into the enclosing scope. Defaults to normal. Held keys.
