@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>co.grida.nothing.ncf-track</string>
+	<key>CFBundleName</key>
+	<string>ncf-track</string>
+	<key>NSCameraUsageDescription</key>
+	<string>ncf-track reads your face from the camera to drive a live avatar. Frames stay on this Mac.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>ncf-track reads your voice level to move the avatar's mouth. Audio stays on this Mac.</string>
+</dict>
+</plist>
