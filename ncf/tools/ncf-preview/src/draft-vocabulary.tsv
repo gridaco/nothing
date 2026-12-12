@@ -14,3 +14,4 @@ attribute	mesh	blend-mode	normal multiply screen	Draft. Blend of the mesh into t
 attribute	warp	x y width height		Draft. The lattice's rest rectangle in the parent space. Static.
 attribute	warp	columns rows		Draft. Cells across and down, each at least 1. Static.
 attribute	warp	points		Draft. (columns+1)×(rows+1) control points in the parent space, row-major, x,y pairs.
+attribute	shape group sequence mesh	order		Draft. Draw order among the members of the enclosing scope; higher paints later, ties in document order. Keyable, and settable by targets.

@@ -75,6 +75,11 @@ A singular world map at a step the sample reads, or a condition of keys or IK
 at that step, refuses only that sample, reported with the step. `--best-effort`
 does not relax these refusals. [Springs](../../spec/springs.md) · [Spring cases](../../conformance/README.md#springs)
 
+Draft: `order` on a shape, mesh, sequence or a group that composites sorts the members of
+its scope, lowest first, ties in document order. Open groups and warps pass their drawables to
+the scope, and each member is painted with the transforms and warps above it. A scope with no
+`order` paints in document order. [Draw order](../../spec/draw-order.md)
+
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
 The preview resolves font families from explicit bindings, bundled PT Serif
@@ -173,6 +178,7 @@ python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview
 ```
 
 For pixel probes, build the binary, then run the following with the

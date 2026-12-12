@@ -1,0 +1,33 @@
+# Two open groups, face and hair, hold four shapes. Their orders, not the tree, set paint order.
+# The brow (2) lies in the face group but paints over the bangs (1).
+# The lock's order is -1 + 4 w, with w the keyed weight of turn: w = frame / 8.
+# It passes the skin (0) at w = 1/4, the bangs (1) at 1/2 and the brow (2) at 3/4.
+# Ties keep document order, and the lock comes after every other shape in the document.
+#
+# Probes: (50, 28) brow over bangs; (50, 40) skin; (70, 40) skin or lock;
+# (70, 28) bangs over brow, brow over lock, or lock; (85, 50) lock outside the skin.
+frame 0: ink 50 28 #000000
+frame 0: ink 50 40 #FF0000
+frame 0: ink 70 40 #FF0000
+frame 0: ink 85 50 #00FF00
+frame 0: ink 65 28 #000000
+frame 0: ink 75 31 #0000FF
+# Frame 2: w = 1/4, order 0. A tie with the skin, later in the document: the lock is over it.
+frame 2: ink 70 40 #00FF00
+frame 2: ink 75 31 #0000FF
+# Frame 4: order 1 ties the bangs and paints over them, still under the brow.
+frame 4: ink 75 31 #00FF00
+frame 4: ink 65 28 #000000
+# Frame 8: order 3, over everything.
+frame 8: ink 65 28 #00FF00
+frame 8: ink 50 28 #000000
+frame 8: ink 50 40 #FF0000
+# A group that composites is a unit: its drawables sort among themselves.
+edit: <group id="hair"> -> <group id="hair" opacity="1">
+# The hair unit has order 0, after the face's skin (0) in the document and before the brow (2).
+frame 0: ink 70 40 #00FF00
+frame 0: ink 50 28 #000000
+frame 0: ink 75 31 #0000FF
+# Order on a group that composites nothing.
+edit: <group id="face"> -> <group id="face" order="1">
+diag 9:5 a <group> that composites nothing has no order; its drawables sort by their own

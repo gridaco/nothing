@@ -368,6 +368,10 @@ scenes are 200 × 100 at 24 fps with the identity view.
 The [`<spring>` reference page](../docs/reference/spring.md) cites case 01. Its
 rendered media are not generated yet.
 
+### Draw order
+
+Draft. The [sandwich case](draw-order/01-sandwich.nothing) sorts four shapes in two open groups by `order`, with a target that moves a lock through the stack, and checks a unit and a refusal by pixel probes and diagnostics in the shape-key format. Run `python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview`. [Draw order](../spec/draw-order.md)
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

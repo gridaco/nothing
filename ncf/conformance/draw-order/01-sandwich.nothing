@@ -1,0 +1,31 @@
+<scene width="120" height="80" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="turn">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="8" value="1"/>
+      </animate>
+    </morph>
+    <group id="face"><!-- transforms only: open, so its drawables sort in the scene -->
+      <shape order="0"><!-- skin, x 20..80 -->
+        <rect width="60" height="40" anchor-u="0" anchor-v="0" offset-x="20" offset-y="20"/>
+        <fill><paint><solid color="#FF0000FF"/></paint></fill>
+      </shape>
+      <shape order="2"><!-- brow, x 30..70, y 26..30: paints over the hair -->
+        <rect width="40" height="4" anchor-u="0" anchor-v="0" offset-x="30" offset-y="26"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+    <group id="hair">
+      <shape order="1"><!-- bangs, y 10..32 -->
+        <rect width="80" height="22" anchor-u="0" anchor-v="0" offset-x="10" offset-y="10"/>
+        <fill><paint><solid color="#0000FFFF"/></paint></fill>
+      </shape>
+      <shape order="-1"><!-- far lock, x 60..90, y 24..70: behind the face at rest -->
+        <morph-target morph="turn" order="3"/>
+        <rect width="30" height="46" anchor-u="0" anchor-v="0" offset-x="60" offset-y="24"/>
+        <fill><paint><solid color="#00FF00FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

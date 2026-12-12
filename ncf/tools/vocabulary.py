@@ -8,6 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "spec/vocabulary.tsv"
+# Draft chapters may also use the spellings the preview drafts. They stay out of the inventory.
+DRAFT = ROOT / "tools/ncf-preview/src/draft-vocabulary.tsv"
 OUTPUT = ROOT / "docs/vocabulary.md"
 
 
@@ -50,8 +52,24 @@ def authoring_documents():
     for path in sorted((ROOT / "conformance").glob("*.nothing")):
         yield path, path.read_bytes(), set()
     for path in [ROOT / "llms.txt", *sorted((ROOT / "spec").glob("*.md"))]:
-        for block in re.findall(r"^```xml\n(.*?)^```", path.read_text(), re.M | re.S):
+        text = path.read_text()
+        if is_draft(text):
+            continue  # checked against the draft rows by draft_documents
+        for block in re.findall(r"^```xml\n(.*?)^```", text, re.M | re.S):
             yield path, block, set()
+
+
+def is_draft(text):
+    """A draft chapter opens with a paragraph that starts **Draft.**"""
+    return any(p.startswith("**Draft.**") for p in text.split("\n\n")[1:2])
+
+
+def draft_documents():
+    for path in sorted((ROOT / "spec").glob("*.md")):
+        text = path.read_text()
+        if is_draft(text):
+            for block in re.findall(r"^```xml\n(.*?)^```", text, re.M | re.S):
+                yield path, block, set()
 
 
 def host_spellings(path):
@@ -60,7 +78,10 @@ def host_spellings(path):
 
 
 def check_spellings(rows, documents, extra_host_names):
-    parents = {r["name"]: r["owner"].split() for r in rows if r["kind"] == "element"}
+    parents = {}
+    for r in rows:
+        if r["kind"] == "element":
+            parents.setdefault(r["name"], []).extend(r["owner"].split())
     attributes = {
         (owner, name): row["values"].split()
         for row in rows if row["kind"] == "attribute"
@@ -124,6 +145,9 @@ def main():
         check_spellings(rows, ((p, p.read_bytes(), set()) for p in args.scenes), host_names)
         return
     check_spellings(rows, authoring_documents(), host_names)
+    with DRAFT.open() as draft:
+        drafted = rows + list(csv.DictReader(draft, delimiter="\t"))
+    check_spellings(drafted, draft_documents(), host_names)
     table = render(rows)
     if args.check:
         if not OUTPUT.exists() or OUTPUT.read_text() != table:

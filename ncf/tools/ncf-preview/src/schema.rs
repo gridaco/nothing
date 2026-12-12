@@ -183,6 +183,9 @@ fn check_node(n: Node) -> Result<(), String> {
         }
         _ => {}
     }
+    if matches!(kind, "shape" | "group" | "sequence" | "mesh" | "warp") {
+        crate::render::order::check(n)?;
+    }
     if matches!(kind, "shape" | "group" | "sequence") {
         check_count(count("filter") <= 1, "expected at most one filter")?;
         check_count(count("mask") <= 1, "expected at most one mask")?;

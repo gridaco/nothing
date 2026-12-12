@@ -1,0 +1,7 @@
+back-hair 89 67 222 276
+face 119 107 162 222
+brows 141 168 118 19
+bangs 105 81 190 114
+bang-shadow 99 83 203 125
+lock-left 99 123 50 228
+lock-right 251 123 50 228

@@ -1,0 +1,102 @@
+"""Write the rig-primitive example scenes from the painted parts in art/.
+
+Each part becomes a mesh on a grid of points over its image. The head turns with one keyed
+weight, `turn`, from -1 to 1. Three warps carry the parts, each with its own travel for the
+turn: the back hair, the face, and the front hair. Run python3 make_art.py first.
+"""
+
+from math import pi, sin
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PARTS = {}
+for line in (HERE / "art" / "parts.txt").read_text().splitlines():
+    name, *box = line.split()
+    PARTS[name] = tuple(int(v) for v in box)
+
+TURN = """<morph id="turn">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="24" value="1" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="60" value="-1" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="96" value="0"/>
+      </animate>
+    </morph>"""
+
+
+def fmt(v):
+    return f"{v:.2f}".rstrip("0").rstrip(".")
+
+
+def mesh(name, extra="", children="", indent="      "):
+    x, y, w, h = PARTS[name]
+    cols, rows = max(2, round(w / 28)), max(2, round(h / 28))
+    points = [(w * i / cols, h * j / rows) for j in range(rows + 1) for i in range(cols + 1)]
+    tris = []
+    for j in range(rows):
+        for i in range(cols):
+            a = j * (cols + 1) + i
+            b, c, d = a + 1, a + cols + 1, a + cols + 2
+            tris += [a, b, d, a, d, c]
+    pts = " ".join(f"{fmt(px)},{fmt(py)}" for px, py in points)
+    attrs = f'href="art/{name}.png" x="{x}" y="{y}"{extra}'
+    body = f'<mesh {attrs} points="{pts}" triangles="{" ".join(map(str, tris))}"'
+    if not children:
+        return f"{indent}{body}/>"
+    return f"{indent}{body}>\n{children}\n{indent}</mesh>"
+
+
+def warp(label, travel, squash, content):
+    """A 4 x 4 lattice over the head. At turn 1 its middle moves `travel` to the right and its
+    far (right) side narrows by `squash`; at turn -1 the move mirrors."""
+    x, y, w, h, cols, rows = 60, 40, 280, 340, 4, 4
+    rest, turned = [], []
+    for j in range(rows + 1):
+        for i in range(cols + 1):
+            u = i / cols
+            px, py = x + w * u, y + h * j / rows
+            rest.append((px, py))
+            turned.append((px + travel * sin(pi * u) - squash * u * u, py))
+    flat = lambda ps: " ".join(f"{fmt(a)},{fmt(b)}" for a, b in ps)
+    return f"""    <!-- {label} -->
+    <warp x="{x}" y="{y}" width="{w}" height="{h}" columns="{cols}" rows="{rows}" points="{flat(rest)}">
+      <morph-target morph="turn" points="{flat(turned)}"/>
+{content}
+    </warp>"""
+
+
+def scene(body, frames=96):
+    return f"""<scene width="400" height="400" frame-rate="24" background="#ECE8F4FF">
+  <group>
+    {TURN}
+{body}
+  </group>
+</scene>
+"""
+
+
+def draw_order():
+    # Paint order is set by `order`, not by the warps: the brows ride the face but paint over
+    # the bangs, and each side lock passes behind the face as its side turns away.
+    back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
+    face = warp("face", 38, 14, "\n".join([
+        mesh("face", ' order="20"'),
+        mesh("brows", ' order="60"'),
+    ]))
+    front = warp("front hair: most travel", 52, 18, "\n".join([
+        mesh("lock-right", ' order="30"',
+             '        <morph-target morph="turn" order="10"/>'),
+        mesh("lock-left", ' order="30"',
+             '        <morph-target morph="turn" order="50"/>'),
+        mesh("bang-shadow", ' order="40" blend-mode="multiply"'),
+        mesh("bangs", ' order="50"'),
+    ]))
+    return scene("\n".join([back, face, front]))
+
+
+def main():
+    (HERE / "draw-order.nothing").write_text(draw_order())
+
+
+if __name__ == "__main__":
+    main()

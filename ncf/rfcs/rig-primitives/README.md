@@ -1,0 +1,21 @@
+# Rig primitives
+
+Drafts of the primitives a painted VTuber rig study found missing, modelled on Live2D Cubism:
+draw order apart from the tree, part switching, clips by other drawables, and parameters with
+physics. Each has a draft chapter in the specification, cases, and a scene here.
+
+A small painted head, cut into meshes on warps, shows each drafted rig primitive. The parts are
+painted by [make_art.py](make_art.py) and the scenes are written by
+[build_examples.py](build_examples.py). Render a scene's turn as a video from the repository
+root:
+
+```sh
+ncf-preview ncf/rfcs/rig-primitives/draw-order.nothing --frames 0..95 --png -o - \
+  | ffmpeg -f image2pipe -framerate 24 -c:v png -i - draw-order.mp4
+```
+
+- [Draw order](draw-order.nothing). The brows ride the face warp but paint over the bangs. Each
+  side lock passes behind the face as its side turns away: a target on its `order`. Sample
+  frames 0, 24 and 60. [Draw order](../../spec/draw-order.md)
+
+The original artwork is dedicated to the public domain under CC0-1.0.

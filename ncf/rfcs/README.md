@@ -9,3 +9,4 @@ This directory holds ideas under discussion. Accepted behavior belongs in the [s
 - [Native-size image placement](native-size-images.md) records the deferred drawable proposal, its sizing precedents and open questions.
 - [Attached drawables](attached-drawables/README.md) records the proposal promoted into the [Level 1 specification](../spec/attached-drawables.md), including its author trials and independent resolver. [gridaco/nothing#146](https://github.com/gridaco/nothing/issues/146)
 - [Pins](pins/README.md) records the deferred proposal that places a box against its parent or a named sibling, with its cases. It was set aside when attached drawables was chosen. [gridaco/nothing#147](https://github.com/gridaco/nothing/issues/147)
+- [Rig primitives](rig-primitives/README.md) records the drafted Live2D-model primitives, with example scenes painted on one small head. Their draft chapters are in the specification, starting with [draw order](../spec/draw-order.md).

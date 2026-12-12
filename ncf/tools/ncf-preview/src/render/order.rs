@@ -1,0 +1,138 @@
+//! Draft: draw order apart from the tree.
+//!
+//! A scope (the scene, an inline sequence's content, or a group that composites) paints its
+//! members in increasing `order`, ties in document order. Its members are its drawable
+//! children, and the drawable children of every open group or warp among them, recursively.
+//! An open group composites nothing of its own (no opacity, blend, mask or filter),
+//! so a member carries only the transforms of the open groups above it.
+use super::{attachments::drawable, tag};
+use roxmltree::Node;
+
+fn is(node: Node, name: &str) -> bool {
+    node.is_element() && node.tag_name().namespace().is_none() && tag(node) == name
+}
+
+fn keyed(node: Node, name: &str) -> bool {
+    node.children()
+        .any(|c| is(c, "animate") && c.attribute("attributeName") == Some(name))
+}
+
+fn targeted(node: Node, name: &str) -> bool {
+    node.children()
+        .any(|c| is(c, "morph-target") && c.has_attribute(name))
+}
+
+/// Whether the group or warp is a unit of its scope: it composites, so its drawables sort only
+/// among themselves and the unit sorts by its own `order`. Shapes, meshes and sequences are
+/// always units. The test reads the source alone, so it never changes from sample to sample.
+pub(crate) fn composites(node: Node) -> bool {
+    match tag(node) {
+        "warp" => false,
+        "group" => {
+            node.has_attribute("opacity")
+                || keyed(node, "opacity")
+                || targeted(node, "opacity")
+                || node
+                    .attribute("blend-mode")
+                    .is_some_and(|mode| mode != "pass-through")
+                || keyed(node, "blend-mode")
+                || node.children().any(|c| {
+                    ["mask", "filter", "backdrop-filter"]
+                        .iter()
+                        .any(|name| is(c, name))
+                })
+        }
+        _ => true,
+    }
+}
+
+/// An open group or warp: its drawables are members of the enclosing scope.
+pub(crate) fn open(node: Node) -> bool {
+    matches!(tag(node), "group" | "warp") && !composites(node)
+}
+
+/// Whether `order` is authored on the node, as an attribute, a track or a target.
+pub(crate) fn has_order(node: Node) -> bool {
+    node.has_attribute("order") || keyed(node, "order") || targeted(node, "order")
+}
+
+/// The members of a scope in document order, each with the open groups and warps between the
+/// scope and it, outermost first.
+pub(crate) fn members<'a, 'i>(scope: Node<'a, 'i>) -> Vec<(Node<'a, 'i>, Vec<Node<'a, 'i>>)> {
+    fn visit<'a, 'i>(
+        node: Node<'a, 'i>,
+        chain: &mut Vec<Node<'a, 'i>>,
+        out: &mut Vec<(Node<'a, 'i>, Vec<Node<'a, 'i>>)>,
+    ) {
+        for child in node.children().filter(|&n| drawable(n)) {
+            if open(child) {
+                chain.push(child);
+                visit(child, chain, out);
+                chain.pop();
+            } else {
+                out.push((child, chain.clone()));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    visit(scope, &mut Vec::new(), &mut out);
+    out
+}
+
+/// Document checks: `order` belongs to units only, and not to the spatial trial.
+pub(crate) fn check(node: Node) -> Result<(), String> {
+    if !has_order(node) {
+        return Ok(());
+    }
+    if node.ancestors().skip(1).any(|n| is(n, "plane")) {
+        return Err("order is not part of the spatial trial".into());
+    }
+    if open(node) {
+        return Err(format!(
+            "a <{}> that composites nothing has no order; its drawables sort by their own",
+            tag(node)
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use roxmltree::Document;
+
+    #[test]
+    fn open_groups_pass_their_drawables_to_the_scope() {
+        let doc = Document::parse(
+            r#"<scene><group id="a"><shape id="s1"/><warp><mesh id="m"/></warp></group>
+              <group opacity="0.5"><shape/></group><shape id="s2"/></scene>"#,
+        )
+        .unwrap();
+        let members = members(doc.root_element());
+        let kinds: Vec<_> = members
+            .iter()
+            .map(|(m, chain)| (tag(*m), chain.len()))
+            .collect();
+        assert_eq!(
+            kinds,
+            [("shape", 1), ("mesh", 2), ("group", 0), ("shape", 0)]
+        );
+    }
+
+    #[test]
+    fn composing_is_read_from_the_source() {
+        let doc = Document::parse(
+            r#"<scene><group blend-mode="pass-through"/><group blend-mode="multiply"/>
+              <group><morph-target morph="m" opacity="0"/></group>
+              <group><animate attributeName="translate-x"/></group></scene>"#,
+        )
+        .unwrap();
+        let groups: Vec<_> = doc
+            .root_element()
+            .children()
+            .filter(|n| n.is_element())
+            .map(composites)
+            .collect();
+        assert_eq!(groups, [false, true, true, false]);
+    }
+}

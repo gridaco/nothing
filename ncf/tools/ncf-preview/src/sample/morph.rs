@@ -110,6 +110,7 @@ fn settable(owner: &str, name: &str) -> Option<(Kind, Base, Range)> {
         (_, "scale-x" | "scale-y") if drawable => (Scalar, Default, Free),
         (_, "skew-x") if drawable => (Scalar, Default, Open(-90.0, 90.0)),
         (_, "opacity") if drawable => (Scalar, Default, Clamp(0.0, 1.0)),
+        (_, "order") if drawable || owner == "mesh" => (Scalar, Default, Free),
         (_, "u" | "v") if drawable => (Scalar, Authored, Free),
         (_, "along" | "vertex") if drawable => (Scalar, Authored, Contour),
         ("sequence", "gain") => (Scalar, Default, AT_LEAST_0),

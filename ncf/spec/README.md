@@ -28,6 +28,12 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | [Text](text.md)                   | Editable copy, styled spans, font input, line layout, and replacement keys                                        |
 | [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
 
+**Drafts.** These chapters are not yet part of Level 1. They come from a painted rig study and mirror Live2D Cubism's model. The standalone preview implements them.
+
+| Chapter | What it defines |
+| --- | --- |
+| [Draw order](draw-order.md) | Paint order apart from the tree, keyable and set by targets, within scopes that composite |
+
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 
 The [scene format type model](type-model.md) defines the structural reference

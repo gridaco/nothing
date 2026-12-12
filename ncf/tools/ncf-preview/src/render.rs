@@ -35,6 +35,7 @@ fn shared_springs(path: &Path, text: &str) -> sample::spring::Springs {
 pub(crate) mod attachments;
 mod backdrop;
 pub(crate) mod filters;
+pub(crate) mod order;
 mod spatial;
 
 #[derive(Default)]
@@ -413,8 +414,55 @@ impl Context<'_> {
         host: &Host,
         picture: &mut String,
     ) -> Result<(), String> {
+        // An open group's drawables belong to the enclosing scope. A scope whose members carry
+        // no order paints in document order, which is the order of the tree.
+        if !order::open(node) && !node.has_tag_name("shape") {
+            let members = order::members(node);
+            if members.iter().any(|(member, _)| order::has_order(*member)) {
+                return self.paint_sorted(members, host, picture);
+            }
+        }
         for child in node.children().filter(|&n| attachments::drawable(n)) {
             self.paint_into(child, host, picture)?;
+        }
+        Ok(())
+    }
+
+    /// Paint a scope's members by increasing `order`, ties in document order. Each member is
+    /// placed by the transforms of the open groups above it, which composite nothing else.
+    fn paint_sorted(
+        &mut self,
+        members: Vec<(Node, Vec<Node>)>,
+        host: &Host,
+        picture: &mut String,
+    ) -> Result<(), String> {
+        let mut keyed = Vec::with_capacity(members.len());
+        for (index, (member, chain)) in members.into_iter().enumerate() {
+            let order = self.scalar(member, "order", 0.)?;
+            keyed.push((order, index, member, chain));
+        }
+        keyed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        for (_, _, member, chain) in keyed {
+            if chain.is_empty() {
+                self.paint_into(member, host, picture)?;
+                continue;
+            }
+            let mut local = Affine::IDENTITY;
+            for group in &chain {
+                let (transform, _) = self.placed_transform(*group, host)?;
+                local *= backdrop::affine(&transform).map_err(|e| self.error(*group, &e))?;
+            }
+            let scope = self.scope_to_viewport.map(|parent| parent * local);
+            if scope.is_some() && member.descendants().any(needs_destination) {
+                // The member reads what the scope painted so far, in its own coordinates.
+                let mut body = backdrop::transformed(local.inverse(), picture);
+                self.in_scope(scope, |ctx| ctx.paint_into(member, host, &mut body))?;
+                *picture = backdrop::transformed(local, &body);
+            } else {
+                let mut body = String::new();
+                self.in_scope(scope, |ctx| ctx.paint_into(member, host, &mut body))?;
+                picture.push_str(&backdrop::transformed(local, &body));
+            }
         }
         Ok(())
     }

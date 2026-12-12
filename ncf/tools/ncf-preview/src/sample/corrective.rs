@@ -329,7 +329,8 @@ pub(super) fn check_target(owner: Node, name: &str) -> std::result::Result<(), S
     let kind = tag(owner);
     let contour = CONTOUR.contains(&(kind, name))
         || (matches!(kind, "rect" | "circle" | "ellipse") && PLACEMENT.contains(&name));
-    if contour || name == "opacity" {
+    // Draw order is read by painting alone, so a corrective may set it too.
+    if contour || name == "opacity" || name == "order" {
         return Ok(());
     }
     if !(kind == "group" && TRANSFORM.contains(&name)) {
