@@ -385,6 +385,10 @@ Draft. The [across-warps case](clips/01-across-warps.nothing) clips a scaled sha
 
 Draft. The [host case](parameters/01-host.nothing) checks a parameter's range on keys and on host values passed with `--set`, a host track, and three refusals. Run `python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview`. [Parameters](../spec/parameters.md)
 
+### Physics
+
+Draft. The [step](physics/01-step.nothing) and [chain](physics/02-chain.nothing) cases write the swing of springs cases 01 and 09 into morphs and check the same angles, with a scale and a held host value. The [turn case](physics/03-turn.nothing) matches an angle input against a bone under a turning parent, and a fourth case holds the refusals. Run `python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview`. [Physics](../spec/physics.md)
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

@@ -24,3 +24,9 @@ element	shape group mesh	clip		Draft. Shows the drawable only where the named me
 attribute	clip	by		Draft. One or more mesh IDs separated by whitespace. Static.
 attribute	clip	invert	true false	Draft. Shows the drawable only where the meshes have no paint. Defaults to false. Static.
 attribute	morph	min max		Draft. Makes a keyed morph a parameter: its weight, keyed or set by a host, is clamped to this range. Static.
+attribute	spring	morphs		Draft. Morph IDs the spring writes, one per link of a virtual chain, instead of turning bones.
+attribute	spring	scale		Draft. What multiplies each link's swing: the bone's added rotate, or the output morph's weight per degree. One value, or one per link. Defaults to 1.
+element	spring	input		Draft. A keyed weight that moves and turns the first link of a spring that writes morphs.
+attribute	input	morph		Draft. The keyed morph whose weight is read.
+attribute	input	x y		Draft. How far one unit of weight moves the first link's pivot, in the timeline's root. Default 0.
+attribute	input	angle		Draft. How far one unit of weight turns the first link, in degrees. Default 0.

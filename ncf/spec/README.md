@@ -36,6 +36,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | [Poses](poses.md) | Parts that take turns showing, selected by a keyed weight and faded by time |
 | [Clips](clips.md) | Drawables shown only where named meshes have paint, each where it is at the sample |
 | [Parameters](parameters.md) | Keyed morphs with a range that a host may set over time |
+| [Physics](physics.md) | Springs that write morphs from weighted inputs, and a scale on every spring |
 
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 

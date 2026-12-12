@@ -193,13 +193,44 @@ HOST = {
 }
 
 
-def host():
+def lock_warp(name, extra, links):
+    """A side lock in its own lattice of 1 x 3 cells, which the physics outputs bend: the first
+    link sways the whole lock from its root, the second adds a flick at its tip. One unit of
+    weight is 12.5 degrees of swing."""
+    x, y, w, h = PARTS[name]
+    rows = 3
+    rest = [(x + w * i, y + h * j / rows) for j in range(rows + 1) for i in (0, 1)]
+    flat = lambda ps: " ".join(f"{fmt(a)},{fmt(b)}" for a, b in ps)
+    sway = [(px - 34 * (j / rows) ** 1.5, py) for (px, py), j in zip(rest, [j for j in range(rows + 1) for _ in (0, 1)])]
+    flick = [(px - 20 * max(0.0, j / rows - 0.34) / 0.66, py) for (px, py), j in zip(rest, [j for j in range(rows + 1) for _ in (0, 1)])]
+    return f"""      <warp x="{x}" y="{y}" width="{w}" height="{h}" columns="1" rows="{rows}" points="{flat(rest)}">
+        <morph-target morph="{links[0]}" points="{flat(sway)}"/>
+        <morph-target morph="{links[1]}" points="{flat(flick)}"/>
+{mesh(name, extra[0], extra[1], indent="        ")}
+      </warp>"""
+
+
+def host(physics=False):
     """Every primitive on one head, with its controls as parameters and no keys: a host sets
-    `turn`, `look` and `mouth` at each instant."""
+    `turn`, `look` and `mouth` at each instant. With `physics`, two springs swing the side
+    locks: each reads the turn as a sideways move of the head and writes two morphs that bend
+    its lock's lattice."""
     params = """<morph id="turn" min="-1" max="1"/>
     <morph id="look" min="-1" max="1"/>
     <morph id="mouth" min="0" max="2"/>
     <pose morph="mouth" parts="smile open o" fade="0.1s"/>"""
+    if physics:
+        params += """
+    <morph id="lockL1"/>
+    <morph id="lockL2"/>
+    <morph id="lockR1"/>
+    <morph id="lockR2"/>
+    <spring morphs="lockL1 lockL2" frequency="1.4 2.2" damping="0.26" reach="70 60" scale="0.08">
+      <input morph="turn" x="64"/>
+    </spring>
+    <spring morphs="lockR1 lockR2" frequency="1.3 2" damping="0.26" reach="74 64" scale="0.08">
+      <input morph="turn" x="64"/>
+    </spring>"""
     back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
     group = lambda name, part: f'      <group id="{name}" order="21">\n{mesh(part, indent="        ")}\n      </group>'
     face = warp("face", 38, 14, "\n".join([
@@ -210,9 +241,14 @@ def host():
         group("o", "mouth-o"),
         mesh("brows", ' order="60"'),
     ]))
+    right = (' order="30"', '        <morph-target morph="turn" order="10"/>')
+    left = (' order="30"', '        <morph-target morph="turn" order="50"/>')
+    locks = [
+        lock_warp("lock-right", right, ("lockR1", "lockR2")) if physics else mesh("lock-right", *right),
+        lock_warp("lock-left", left, ("lockL1", "lockL2")) if physics else mesh("lock-left", *left),
+    ]
     front = warp("front hair: most travel", 52, 18, "\n".join([
-        mesh("lock-right", ' order="30"', '        <morph-target morph="turn" order="10"/>'),
-        mesh("lock-left", ' order="30"', '        <morph-target morph="turn" order="50"/>'),
+        *locks,
         mesh("bang-shadow", ' order="40" blend-mode="multiply"', '        <clip by="face"/>'),
         mesh("bangs", ' order="50"'),
     ]))
@@ -223,6 +259,7 @@ def main():
     (HERE / "draw-order.nothing").write_text(draw_order())
     (HERE / "clips.nothing").write_text(clips())
     (HERE / "host.nothing").write_text(host())
+    (HERE / "physics.nothing").write_text(host(physics=True))
     (HERE / "host.args").write_text(" ".join(f"--set {k}={v}" for k, v in HOST.items()) + "\n")
     (HERE / "poses.nothing").write_text(poses())
 

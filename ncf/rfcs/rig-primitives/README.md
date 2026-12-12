@@ -36,4 +36,9 @@ ncf-preview ncf/rfcs/rig-primitives/draw-order.nothing --frames 0..95 --png -o -
 
   [Parameters](../../spec/parameters.md)
 
+- [Physics](physics.nothing). The host-driven head with two springs that write morphs. Each
+  reads `turn` as a sideways move of the head and bends its side lock's lattice from two
+  weights: a sway from the root and a flick at the tip. Render it with host.args as above.
+  [Physics](../../spec/physics.md)
+
 The original artwork is dedicated to the public domain under CC0-1.0.

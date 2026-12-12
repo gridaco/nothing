@@ -78,6 +78,13 @@ pub(crate) fn host_values(
         let parameter = doc
             .descendants()
             .find(|n| is(*n, "morph") && n.attribute("id") == Some(id) && range(*n).is_some());
+        if let Some(morph) = parameter
+            && super::physics::writer(morph).is_some()
+        {
+            return Err(format!(
+                "--set {set:?}: parameter \"{id}\" is written by a spring"
+            ));
+        }
         if parameter.is_none() {
             if root_document {
                 return Err(format!(
@@ -136,6 +143,17 @@ impl Sample {
     /// The weight of a morph with no drive or combine: the host's value for a parameter the
     /// host sets, otherwise its keyed weight, clamped to a parameter's range.
     pub(super) fn keyed_weight(&self, morph: Node) -> Result<f64> {
+        // A morph a spring writes has no keys and no weight of its own.
+        if !morph.has_attribute("weight")
+            && !morph.children().any(|n| is(n, "animate"))
+            && let Some((spring, index)) = super::physics::writer(morph)
+        {
+            let weight = self.written_weight(spring, index)?;
+            return Ok(match range(morph) {
+                Some((low, high)) => weight.clamp(low, high),
+                None => weight,
+            });
+        }
         let host = morph
             .attribute("id")
             .and_then(|id| self.springs.inputs.get(id));

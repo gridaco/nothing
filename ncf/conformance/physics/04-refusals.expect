@@ -1,0 +1,21 @@
+# The scene as written samples cleanly.
+frame 0: clear 50 50
+# Outputs are morphs with no weight of their own.
+edit: <morph id="swing"/> -> <morph id="swing" weight="0.5"/>
+diag 6:5 morph "swing" has its own weight; a spring writes a morph with no keys, weight, drive or combine
+edit: <spring morphs="swing" -> <spring morphs="lean"
+diag 6:5 morph "lean" has its own weight; a spring writes a morph with no keys, weight, drive or combine
+edit: <spring morphs="swing" -> <spring morphs="swing swing"
+diag 6:5 morph "swing" is listed twice
+edit: <spring morphs="swing" -> <spring morphs="swung"
+diag 6:5 no enclosing group declares a morph with id "swung"
+# Inputs read keyed weights.
+edit: <input morph="head" x="10"/> -> <input morph="lean" x="10"/>
+diag 7:7 morph "lean" is driven, combined or written by a spring; an input reads a keyed weight
+edit: <input morph="head" x="10"/> -> <input morph="swing" x="10"/>
+diag 7:7 morph "swing" is driven, combined or written by a spring; an input reads a keyed weight
+edit: <input morph="head" x="10"/> -> <!-- no input -->
+diag 6:5 a spring that writes morphs has at least one <input>
+# A spring turns bones or writes morphs.
+edit: <spring morphs="swing" -> <spring bones="bar" morphs="swing"
+diag 6:5 a spring turns bones or writes morphs, not both

@@ -27,16 +27,16 @@ use std::rc::Rc;
 
 /// Steps per second. A step is h = 1/240 s, a constant of the format.
 pub(super) const STEPS: i64 = 240;
-const H: f64 = 1.0 / STEPS as f64;
+pub(super) const H: f64 = 1.0 / STEPS as f64;
 
 /// Stands for the sample that reads a step, in a refusal raised while stepping. The sample that
 /// started the replay replaces it with [`INSTANT`], so nested steps keep their own step names.
-const READER: &str = "\u{3}";
+pub(super) const READER: &str = "\u{3}";
 
 /// Spring states shared by every sample of one document, and how a sample reads springs.
 #[derive(Clone, Default)]
 pub(crate) struct Springs {
-    cache: Rc<RefCell<Cache>>,
+    pub(super) cache: Rc<RefCell<Cache>>,
     /// The opacities of each pose's parts at each step from 0, by pose.
     pub(super) poses: Rc<RefCell<HashMap<NodeId, Vec<Vec<f64>>>>>,
     /// The host's values for parameters, by morph ID.
@@ -44,7 +44,7 @@ pub(crate) struct Springs {
     /// Read the pose before springs, as an IK chain does.
     before: bool,
     /// The step whose inputs this sample reads, if it is one.
-    step: Option<i64>,
+    pub(super) step: Option<i64>,
 }
 
 impl std::fmt::Debug for Springs {
@@ -57,42 +57,55 @@ impl std::fmt::Debug for Springs {
 }
 
 #[derive(Default)]
-struct Cache {
+pub(super) struct Cache {
     springs: HashMap<NodeId, Rc<Params>>,
-    /// The states of one bone from one start, indexed by step − start.
-    runs: HashMap<(NodeId, i64), Vec<State>>,
+    /// The states of one bone, or one output morph, from one start, indexed by step − start.
+    pub(super) runs: HashMap<(NodeId, i64), Vec<State>>,
 }
 
 /// One bone's constants.
 #[derive(Clone, Copy, Debug)]
-struct Constants {
+pub(super) struct Constants {
     /// ω₀ = 2π · frequency.
     omega0: f64,
     /// ζ, the damping ratio.
     zeta: f64,
-    reach: f64,
+    pub(super) reach: f64,
+    /// What multiplies φ: the bone's swing, or the output morph's weight per degree.
+    pub(super) scale: f64,
 }
 
 /// A checked spring: each bone's constants, and its starts in increasing order, step 0 first.
-struct Params {
-    constants: Vec<Constants>,
-    starts: Vec<i64>,
+pub(super) struct Params {
+    pub(super) constants: Vec<Constants>,
+    pub(super) starts: Vec<i64>,
 }
 
 /// The inputs at one step: P, θ in radians, and ρ.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Input {
-    pivot: Vec2,
-    theta: f64,
-    rho: f64,
+pub(super) struct Input {
+    pub(super) pivot: Vec2,
+    pub(super) theta: f64,
+    pub(super) rho: f64,
 }
 
 /// φ and ω after one step, with that step's inputs.
 #[derive(Clone, Copy, Debug)]
-struct State {
-    phi: f64,
+pub(super) struct State {
+    pub(super) phi: f64,
     omega: f64,
-    input: Input,
+    pub(super) input: Input,
+}
+
+impl State {
+    /// The state at a run's start: at rest, with that step's inputs.
+    pub(super) fn rest(input: Input) -> State {
+        State {
+            phi: 0.0,
+            omega: 0.0,
+            input,
+        }
+    }
 }
 
 /// Map an angle in radians into (−π, π]: wrap(x) = x − 2π · ⌈(x − π) / 2π⌉.
@@ -101,7 +114,7 @@ fn wrap(x: f64) -> f64 {
 }
 
 /// One step of the update, after `previous` and with `earlier` the inputs one step before that.
-fn advance(c: Constants, previous: State, earlier: Input, input: Input) -> State {
+pub(super) fn advance(c: Constants, previous: State, earlier: Input, input: Input) -> State {
     let h2 = H * H;
     let (p, p1, p2) = (input.pivot, previous.input.pivot, earlier.pivot);
     let a = Vec2::new(
@@ -120,7 +133,7 @@ fn advance(c: Constants, previous: State, earlier: Input, input: Input) -> State
 }
 
 /// k = ⌊t / h⌋ and f = t / h − k, from the rational instant.
-fn instant(t: &Time) -> Option<(i64, f64)> {
+pub(super) fn instant(t: &Time) -> Option<(i64, f64)> {
     let steps = t * Time::from_integer(BigInt::from(STEPS));
     let k = steps.floor();
     let f = (&steps - &k).to_f64()?;
@@ -139,7 +152,7 @@ fn reset_step(r: &Time) -> Option<i64> {
 }
 
 /// The latest start at or before step `k`.
-fn start(starts: &[i64], k: i64) -> i64 {
+pub(super) fn start(starts: &[i64], k: i64) -> i64 {
     starts.iter().rev().copied().find(|s| *s <= k).unwrap_or(0)
 }
 
@@ -152,6 +165,15 @@ fn bones<'a>(spring: Node<'a, '_>) -> Vec<&'a str> {
         .collect()
 }
 
+/// The links of a spring: its bones, or the morphs it writes.
+fn links(spring: Node) -> usize {
+    if spring.has_attribute("morphs") {
+        super::physics::outputs(spring).len()
+    } else {
+        bones(spring).len()
+    }
+}
+
 /// The group that declares `id`, if a group does.
 fn group<'a, 'i>(node: Node<'a, 'i>, id: &str) -> Option<Node<'a, 'i>> {
     declaration(node, id).filter(|n| is(*n, "group"))
@@ -161,12 +183,12 @@ fn in_plane(node: Node) -> bool {
     node.ancestors().skip(1).any(|n| is(n, "plane"))
 }
 
-fn plural(n: usize, word: &str) -> String {
+pub(super) fn plural(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
 /// The frame rate of the document's scene, at which a frame count in `resets` resolves.
-fn scene_rate(node: Node) -> Option<Time> {
+pub(super) fn scene_rate(node: Node) -> Option<Time> {
     node.document()
         .root_element()
         .attribute("frame-rate")
@@ -174,7 +196,7 @@ fn scene_rate(node: Node) -> Option<Time> {
 }
 
 /// A reset instant, written as `begin` is.
-fn reset(token: &str, rate: Option<Time>) -> std::result::Result<Time, String> {
+pub(super) fn reset(token: &str, rate: Option<Time>) -> std::result::Result<Time, String> {
     let clock = Sample {
         time: None,
         rate,
@@ -192,6 +214,12 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
     let fail = |message: String| Err((spring, message));
     if in_plane(spring) {
         return fail("a spring cannot be inside a <plane>".into());
+    }
+    if spring.has_attribute("morphs") {
+        if spring.has_attribute("bones") {
+            return fail("a spring turns bones or writes morphs, not both".into());
+        }
+        return super::physics::check(spring);
     }
     let parent = spring.parent_element().expect("the scene is the root");
     let names = bones(spring);
@@ -243,64 +271,7 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
     for name in &names {
         named_group(spring, name, "a spring").map_err(|message| (spring, message))?;
     }
-    const PARAMETERS: [&str; 3] = ["frequency", "damping", "reach"];
-    for name in PARAMETERS {
-        if !spring.has_attribute(name) {
-            return fail(format!("missing required attribute {name}"));
-        }
-    }
-    let mut lists = Vec::with_capacity(3);
-    for name in PARAMETERS {
-        let mut list = Vec::new();
-        for token in spring.attribute(name).unwrap().split_ascii_whitespace() {
-            let Some(value) = number(token) else {
-                return fail(format!(
-                    "invalid {name} \"{token}\"; a spring value is a finite number"
-                ));
-            };
-            list.push((value, token));
-        }
-        lists.push(list);
-    }
-    for (name, list) in PARAMETERS.iter().zip(&lists) {
-        if list.iter().any(|(v, _)| *v <= 0.0) {
-            return fail(format!("{name} must be greater than 0"));
-        }
-    }
-    let n = names.len();
-    for (name, list) in PARAMETERS.iter().zip(&lists) {
-        if list.len() != 1 && list.len() != n {
-            let choices = if n == 1 {
-                "1".to_owned()
-            } else {
-                format!("1 or {n}")
-            };
-            return fail(format!(
-                "{name} has {}; give {choices}",
-                plural(list.len(), "value")
-            ));
-        }
-    }
-    for (value, token) in &lists[0] {
-        if 2.0 * PI * value / STEPS as f64 >= 1.0 {
-            return fail(format!(
-                "frequency {token} is too high; 2π × frequency / 240 must be below 1"
-            ));
-        }
-    }
-    if let Some(raw) = spring.attribute("resets") {
-        let rate = scene_rate(spring);
-        let mut instants = Vec::new();
-        for token in raw.split_ascii_whitespace() {
-            instants.push(reset(token, rate.clone()).map_err(|message| (spring, message))?);
-        }
-        if instants.is_empty() {
-            return fail("resets names no instant".into());
-        }
-        if !instants.windows(2).all(|w| w[0] < w[1]) {
-            return fail("resets must strictly increase".into());
-        }
-    }
+    values(spring, names.len()).map_err(|message| (spring, message))?;
     let doc = spring.document();
     for name in &names {
         if let Some(earlier) = doc
@@ -329,9 +300,76 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
     Ok(())
 }
 
+/// Checks of a spring's constants and resets, for `n` links: bones or output morphs.
+pub(super) fn values(spring: Node, n: usize) -> std::result::Result<(), String> {
+    const PARAMETERS: [&str; 4] = ["frequency", "damping", "reach", "scale"];
+    for name in &PARAMETERS[..3] {
+        if !spring.has_attribute(*name) {
+            return Err(format!("missing required attribute {name}"));
+        }
+    }
+    let mut lists = Vec::with_capacity(4);
+    for name in PARAMETERS {
+        let mut list = Vec::new();
+        for token in spring
+            .attribute(name)
+            .unwrap_or("1")
+            .split_ascii_whitespace()
+        {
+            let Some(value) = number(token) else {
+                return Err(format!(
+                    "invalid {name} \"{token}\"; a spring value is a finite number"
+                ));
+            };
+            list.push((value, token));
+        }
+        lists.push(list);
+    }
+    // A scale may be negative, to mirror the swing, or 0.
+    for (name, list) in PARAMETERS.iter().zip(&lists).take(3) {
+        if list.iter().any(|(v, _)| *v <= 0.0) {
+            return Err(format!("{name} must be greater than 0"));
+        }
+    }
+    for (name, list) in PARAMETERS.iter().zip(&lists) {
+        if list.len() != 1 && list.len() != n {
+            let choices = if n == 1 {
+                "1".to_owned()
+            } else {
+                format!("1 or {n}")
+            };
+            return Err(format!(
+                "{name} has {}; give {choices}",
+                plural(list.len(), "value")
+            ));
+        }
+    }
+    for (value, token) in &lists[0] {
+        if 2.0 * PI * value / STEPS as f64 >= 1.0 {
+            return Err(format!(
+                "frequency {token} is too high; 2π × frequency / 240 must be below 1"
+            ));
+        }
+    }
+    if let Some(raw) = spring.attribute("resets") {
+        let rate = scene_rate(spring);
+        let mut instants = Vec::new();
+        for token in raw.split_ascii_whitespace() {
+            instants.push(reset(token, rate.clone())?);
+        }
+        if instants.is_empty() {
+            return Err("resets names no instant".into());
+        }
+        if !instants.windows(2).all(|w| w[0] < w[1]) {
+            return Err("resets must strictly increase".into());
+        }
+    }
+    Ok(())
+}
+
 /// The constants and starts of a checked spring.
 fn params(spring: Node, rate: Option<Time>) -> Result<Params> {
-    let bones = bones(spring).len();
+    let bones = links(spring);
     let list = |name| -> Result<Vec<f64>> {
         spring
             .attribute(name)
@@ -341,12 +379,18 @@ fn params(spring: Node, rate: Option<Time>) -> Result<Params> {
             .collect()
     };
     let (frequency, damping, reach) = (list("frequency")?, list("damping")?, list("reach")?);
+    let scale = if spring.has_attribute("scale") {
+        list("scale")?
+    } else {
+        vec![1.0]
+    };
     let one = |values: &[f64], i: usize| values[if values.len() == 1 { 0 } else { i }];
     let constants = (0..bones)
         .map(|i| Constants {
             omega0: 2.0 * PI * one(&frequency, i),
             zeta: one(&damping, i),
             reach: one(&reach, i),
+            scale: one(&scale, i),
         })
         .collect();
     let mut starts = vec![0];
@@ -444,7 +488,8 @@ impl Sample {
         } else {
             1.0
         };
-        Ok(sigma * phi.to_degrees())
+        let scale = self.params(spring)?.constants[index].scale;
+        Ok(sigma * scale * phi.to_degrees())
     }
 
     /// The determinant of the composed linear maps of `nodes`: the product of their scales,
@@ -458,7 +503,7 @@ impl Sample {
         Ok(det)
     }
 
-    fn params(&self, spring: Node) -> Result<Rc<Params>> {
+    pub(super) fn params(&self, spring: Node) -> Result<Rc<Params>> {
         if let Some(params) = self.springs.cache.borrow().springs.get(&spring.id()) {
             return Ok(params.clone());
         }
@@ -603,6 +648,7 @@ mod tests {
         omega0: 4.0 * PI,
         zeta: 0.2,
         reach: 48.0,
+        scale: 1.0,
     };
 
     #[test]
@@ -633,6 +679,14 @@ mod tests {
         close(rotate(&at_frame("0"), &doc, "bob"), 0.0, 0.0);
         close(rotate(&at_frame("1"), &doc, "bob"), 28.6478898, 1e-6);
         close(rotate(&at_frame("2"), &doc, "bob"), 19.4687037, 1e-6);
+    }
+
+    #[test]
+    fn scale_multiplies_the_swing_and_not_the_motion() {
+        let source = pendulum("24", r#"scale="-0.5""#);
+        let doc = Document::parse(&source).unwrap();
+        close(rotate(&at_frame("1"), &doc, "bob"), -14.3239449, 1e-6);
+        close(rotate(&at_frame("2"), &doc, "bob"), -9.73435185, 1e-6);
     }
 
     #[test]
