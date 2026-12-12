@@ -4273,7 +4273,7 @@ mod tests {
     #[test]
     fn brushed_strokes_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("")?;
-        ensure!(checked >= 178, "only {checked} expectations ran");
+        ensure!(checked == 178, "{checked} expectations ran, not 178");
         Ok(())
     }
 
@@ -4283,7 +4283,7 @@ mod tests {
     #[test]
     fn a_mask_uncovers_a_finished_brushed_mark() -> Result<()> {
         let checked = brush_cases("masked")?;
-        ensure!(checked >= 10, "only {checked} expectations ran");
+        ensure!(checked == 10, "{checked} expectations ran, not 10");
         Ok(())
     }
 
@@ -4292,7 +4292,7 @@ mod tests {
     #[test]
     fn width_profiles_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("profile")?;
-        ensure!(checked >= 40, "only {checked} expectations ran");
+        ensure!(checked == 54, "{checked} expectations ran, not 54");
         Ok(())
     }
 
@@ -4301,7 +4301,7 @@ mod tests {
     #[test]
     fn protected_ends_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("slice")?;
-        ensure!(checked >= 60, "only {checked} expectations ran");
+        ensure!(checked == 67, "{checked} expectations ran, not 67");
         Ok(())
     }
 
@@ -4310,7 +4310,7 @@ mod tests {
     #[test]
     fn loops_that_run_past_their_start_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("loop")?;
-        ensure!(checked >= 30, "only {checked} expectations ran");
+        ensure!(checked == 33, "{checked} expectations ran, not 33");
         Ok(())
     }
 
@@ -4356,7 +4356,7 @@ mod tests {
     #[test]
     fn tonal_brushes_meet_the_shared_cases() -> Result<()> {
         let checked = brush_cases("tonal")?;
-        ensure!(checked >= 50, "only {checked} expectations ran");
+        ensure!(checked == 57, "{checked} expectations ran, not 57");
         Ok(())
     }
 }

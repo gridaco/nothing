@@ -332,7 +332,10 @@ pub(super) fn stroke_mark<'a>(
         ensure!(
             !matches!(geometry.kind, "text" | "boolean"),
             "{}",
-            ctx.error(node, "a brush requires a directed contour")
+            ctx.error(
+                super::child(node, "brush").unwrap_or(node),
+                "a brush requires a directed contour"
+            )
         );
         ensure!(
             ctx.string(node, "stroke-align", "center")? == "center",

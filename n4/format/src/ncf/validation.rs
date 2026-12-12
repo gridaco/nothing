@@ -352,8 +352,15 @@ fn validate_node(node: Node) -> Result<()> {
             if !choices.is_empty()
                 || matches!(
                     target,
-                    "value" | "font-family" | "font-weight" | "preserveAspectRatio" | "camera"
+                    "value"
+                        | "font-family"
+                        | "font-weight"
+                        | "preserveAspectRatio"
+                        | "camera"
+                        | "stroke-profile-widths"
+                        | "stroke-profile-positions"
                 )
+                || (target == "slice" && target_kind == "brush")
             {
                 ensure!(
                     matches!(node.attribute("ease"), None | Some("hold")),
@@ -404,15 +411,17 @@ fn validate_node(node: Node) -> Result<()> {
     Ok(())
 }
 
-/// A whitespace-separated list of finite numbers.
+/// A whitespace-separated list of finite numbers, read at the renderer's
+/// single precision, so a value too large for it is refused here too.
 fn numbers(value: &str) -> Option<Vec<f64>> {
     value
         .split_ascii_whitespace()
         .map(|number| {
             number
-                .parse::<f64>()
+                .parse::<f32>()
                 .ok()
                 .filter(|number| number.is_finite())
+                .map(f64::from)
         })
         .collect()
 }

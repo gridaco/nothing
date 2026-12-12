@@ -726,3 +726,47 @@ fn strings_keep_both_mounts_while_their_join_moves() -> anyhow::Result<()> {
     assert!(format!("{:#}", bad.validate().unwrap_err()).contains("matching point counts"));
     Ok(())
 }
+
+#[test]
+fn brush_profile_and_slice_keys_are_held() -> anyhow::Result<()> {
+    let scene = |stroke: &str| {
+        format!(
+            r##"<scene width="240" height="80" frame-rate="24"><shape><line x1="20" y1="40" x2="220" y2="40"/>{stroke}</shape></scene>"##
+        )
+    };
+    let brush =
+        r##"<brush type="stretch" href="./box.svg"/><paint><solid color="#14120FFF"/></paint>"##;
+    for (stroke, expected) in [
+        (
+            format!(
+                r#"<stroke stroke-width="40"><animate attributeName="stroke-profile-widths"><key frame="0" value="0 1" ease="linear"/><key frame="12" value="1 0"/></animate>{brush}</stroke>"#
+            ),
+            "discrete stroke-profile-widths requires hold easing",
+        ),
+        (
+            format!(
+                r#"<stroke stroke-width="40" stroke-profile-widths="0 1"><animate attributeName="stroke-profile-positions"><key frame="0" value="0 1" ease="linear"/><key frame="12" value="0 0.5"/></animate>{brush}</stroke>"#
+            ),
+            "discrete stroke-profile-positions requires hold easing",
+        ),
+        (
+            r##"<stroke stroke-width="40"><brush type="stretch" href="./box.svg"><animate attributeName="slice"><key frame="0" value="4" ease="linear"/><key frame="12" value="8"/></animate></brush><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "discrete slice requires hold easing",
+        ),
+        // The renderer reads these lists at single precision.
+        (
+            r##"<stroke stroke-width="40"><brush type="stretch" href="./box.svg" slice="1e39"/><paint><solid color="#14120FFF"/></paint></stroke>"##
+                .to_owned(),
+            "slice lists one or two nonnegative numbers",
+        ),
+    ] {
+        let document = NcfDocument::parse("brush.nothing", scene(&stroke))?;
+        let actual = format!("{:#}", document.validate().unwrap_err());
+        assert!(
+            actual.contains(expected),
+            "expected {expected:?} in {actual:?}"
+        );
+    }
+    Ok(())
+}
