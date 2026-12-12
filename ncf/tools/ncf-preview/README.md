@@ -22,6 +22,10 @@ write the same sample as a PNG raster at one pixel per scene unit instead.
 process; `{frame}` alone is unpadded. Spring states are cached per source
 text for the life of the process, so a run steps each spring once; every
 frame is byte-identical to the same frame rendered alone.
+`--frames 0..239 --png -o -` streams the frames to standard output one
+after another, so an encoder can read them without a frame folder:
+`ncf-preview scene.nothing --frames 0..239 --png -o - | ffmpeg -f image2pipe
+-framerate 30 -c:v png -i - out.mp4`.
 
 A `morph-target` blends its parent's continuous properties by the weight of
 the morph it reaches, sampled on the same clock as the property. Every reader

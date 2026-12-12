@@ -52,7 +52,8 @@ struct Args {
     png: bool,
     /// Render the integer frames FIRST..LAST (inclusive) in one run, so springs step once for
     /// the whole sequence. The output path must contain {frame}, replaced by the frame number,
-    /// or {frame:0N}, zero-padded to N digits.
+    /// or {frame:0N}, zero-padded to N digits. `-o -` streams the frames to stdout instead,
+    /// one after another, for a pipe into an encoder.
     #[arg(long, value_name = "FIRST..LAST", conflicts_with_all = ["frame", "time"])]
     frames: Option<String>,
 }
@@ -156,15 +157,47 @@ fn frame_pattern(pattern: &str) -> Result<(String, String, usize), String> {
     ))
 }
 
+/// Write the frames one after another to stdout, for a pipe into an encoder
+/// (`ffmpeg -f image2pipe -c:v png -i -` reads the PNG stream).
+fn stream_frames(args: &Args, first: i64, last: i64, fonts: &Fonts) -> Result<(), String> {
+    let mut out = io::BufWriter::new(io::stdout().lock());
+    for frame in first..=last {
+        let text = frame.to_string();
+        let options = render::Options {
+            best_effort: args.best_effort,
+            inspect_attachments: args.inspect_attachments,
+        };
+        let svg = render::preview(
+            &args.input,
+            Address::Frame(&text),
+            args.viewport,
+            fonts,
+            None,
+            options,
+        )?;
+        let bytes = if args.png {
+            render::raster(&svg)?
+        } else {
+            format!("{svg}\n").into_bytes()
+        };
+        out.write_all(&bytes).map_err(|e| e.to_string())?;
+        out.flush().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 fn run_frames(args: Args, range: &str) -> Result<(), String> {
     let (first, last) = frame_range(range)?;
     let pattern = args
         .output
         .as_ref()
         .map(|p| p.to_string_lossy().into_owned())
-        .ok_or("--frames needs --output with {frame} in it")?;
-    let (head, tail, width) = frame_pattern(&pattern)?;
+        .ok_or("--frames needs --output with {frame} in it, or - for stdout")?;
     let fonts = font_environment(&args.fonts, None, args.fonts_only)?;
+    if pattern == "-" {
+        return stream_frames(&args, first, last, &fonts);
+    }
+    let (head, tail, width) = frame_pattern(&pattern)?;
     for frame in first..=last {
         let path = PathBuf::from(format!("{head}{frame:0width$}{tail}"));
         if is_scene_path(&path) {
