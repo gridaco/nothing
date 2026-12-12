@@ -406,7 +406,7 @@ impl Sample {
     /// combined weight resolves after every driven or combined weight it reads.
     pub(super) fn weight(&self, morph: Node) -> Result<f64> {
         if source(morph).is_none() {
-            return self.scalar(morph, "weight", Some(0.0));
+            return self.keyed_weight(morph);
         }
         let mut resolved = HashMap::new();
         for m in dependency_order(morph) {
@@ -419,7 +419,7 @@ impl Sample {
     /// The weight of a morph that a drive or combine reads.
     fn read(&self, morph: Node, resolved: &HashMap<NodeId, f64>) -> Result<f64> {
         if source(morph).is_none() {
-            return self.scalar(morph, "weight", Some(0.0));
+            return self.keyed_weight(morph);
         }
         resolved
             .get(&morph.id())

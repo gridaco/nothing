@@ -26,4 +26,14 @@ ncf-preview ncf/rfcs/rig-primitives/draw-order.nothing --frames 0..95 --png -o -
   the bang shadow stays on the face. Each clip follows its source on the face warp while the
   clipped part rides its own. [Clips](../../spec/clips.md)
 
+- [Host](host.nothing). Every drafted primitive on one head, with `turn`, `look` and `mouth`
+  as parameters and no keys. [host.args](host.args) holds what a face tracker would send:
+
+  ```sh
+  ncf-preview ncf/rfcs/rig-primitives/host.nothing $(cat ncf/rfcs/rig-primitives/host.args) \
+    --frames 0..95 --png -o - | ffmpeg -f image2pipe -framerate 24 -c:v png -i - host.mp4
+  ```
+
+  [Parameters](../../spec/parameters.md)
+
 The original artwork is dedicated to the public domain under CC0-1.0.

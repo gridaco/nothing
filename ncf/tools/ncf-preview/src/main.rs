@@ -50,6 +50,11 @@ struct Args {
     /// Write a PNG raster of the sample, one pixel per scene unit, instead of SVG.
     #[arg(long)]
     png: bool,
+    /// Set a parameter as a host does: `ID=VALUE`, held at every instant, or
+    /// `ID=VALUE@TIME,VALUE@TIME,…` with TIME as 12f or 0.5s, linear between and held outside.
+    /// The morph must declare min and max. Repeat per parameter.
+    #[arg(long = "set", value_name = "ID=VALUE", allow_hyphen_values = true)]
+    sets: Vec<String>,
     /// Render the integer frames FIRST..LAST (inclusive) in one run, so springs step once for
     /// the whole sequence. The output path must contain {frame}, replaced by the frame number,
     /// or {frame:0N}, zero-padded to N digits. `-o -` streams the frames to stdout instead,
@@ -166,6 +171,7 @@ fn stream_frames(args: &Args, first: i64, last: i64, fonts: &Fonts) -> Result<()
         let options = render::Options {
             best_effort: args.best_effort,
             inspect_attachments: args.inspect_attachments,
+            sets: args.sets.clone(),
         };
         let svg = render::preview(
             &args.input,
@@ -208,6 +214,7 @@ fn run_frames(args: Args, range: &str) -> Result<(), String> {
         let options = render::Options {
             best_effort: args.best_effort,
             inspect_attachments: args.inspect_attachments,
+            sets: args.sets.clone(),
         };
         let svg = render::preview(
             &args.input,
@@ -255,6 +262,7 @@ fn run(args: Args) -> Result<(), String> {
     let options = render::Options {
         best_effort: args.best_effort,
         inspect_attachments: args.inspect_attachments,
+        sets: args.sets.clone(),
     };
     let svg = render::preview(
         &args.input,

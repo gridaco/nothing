@@ -376,6 +376,7 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
     if sources > 1 {
         return fail("a morph has at most one <drive> or <combine>");
     }
+    super::parameter::check(morph).map_err(|message| (morph, message))?;
     // A weight track follows the animation chapter. Report a bad track on its animation.
     let rate = morph
         .document()

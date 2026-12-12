@@ -23,3 +23,4 @@ attribute	mesh	id		Draft. Names the mesh for clips, in the ID space of groups, c
 element	shape group mesh	clip		Draft. Shows the drawable only where the named meshes have paint, each where it is at this sample.
 attribute	clip	by		Draft. One or more mesh IDs separated by whitespace. Static.
 attribute	clip	invert	true false	Draft. Shows the drawable only where the meshes have no paint. Defaults to false. Static.
+attribute	morph	min max		Draft. Makes a keyed morph a parameter: its weight, keyed or set by a host, is clamped to this range. Static.

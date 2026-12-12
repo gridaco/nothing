@@ -39,6 +39,8 @@ pub(crate) struct Springs {
     cache: Rc<RefCell<Cache>>,
     /// The opacities of each pose's parts at each step from 0, by pose.
     pub(super) poses: Rc<RefCell<HashMap<NodeId, Vec<Vec<f64>>>>>,
+    /// The host's values for parameters, by morph ID.
+    pub(crate) inputs: Rc<super::parameter::Inputs>,
     /// Read the pose before springs, as an IK chain does.
     before: bool,
     /// The step whose inputs this sample reads, if it is one.
@@ -400,6 +402,7 @@ impl Sample {
             springs: Springs {
                 cache: self.springs.cache.clone(),
                 poses: self.springs.poses.clone(),
+                inputs: self.springs.inputs.clone(),
                 before: false,
                 step: Some(k),
             },

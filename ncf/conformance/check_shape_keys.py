@@ -7,6 +7,8 @@ ncf-preview writes with --png. An angle line reads a shape's world angle from
 the same composed SVG transforms. Refusals run without --best-effort: a strict
 reader reports one located condition and samples nothing. A refused sample
 (`frame N: diag`) is one run at frame N that reports one located condition.
+An `args:` line passes preview arguments, such as --set, to the samples that
+follow it, up to the next edit.
 """
 
 import argparse
@@ -185,7 +187,8 @@ def strip_comment(line):
 def variants(fixture):
     """Group the expectation lines by the edited source they apply to."""
     original = fixture.read_text()
-    source, result = original, {original: {"diags": [], "frames": {}}}
+    source, extra = original, ()
+    result = {(original, extra): {"diags": [], "frames": {}}}
     for number, raw in enumerate(fixture.with_suffix(".expect").read_text().splitlines(), 1):
         line = strip_comment(raw)
         if not line:
@@ -199,9 +202,14 @@ def variants(fixture):
                 if original.count(old) != 1:
                     raise ValueError(f"{where}: OLD must occur exactly once: {old}")
                 source = original.replace(old, new)
-            result.setdefault(source, {"diags": [], "frames": {}})
+            extra = ()
+            result.setdefault((source, extra), {"diags": [], "frames": {}})
+        elif line.startswith("args: "):
+            # Preview arguments, such as --set, for this source from here to the next edit.
+            extra = tuple(line.removeprefix("args: ").split())
+            result.setdefault((source, extra), {"diags": [], "frames": {}})
         elif line.startswith("diag "):
-            result[source]["diags"].append((where, *diag(where, line.removeprefix("diag "))))
+            result[(source, extra)]["diags"].append((where, *diag(where, line.removeprefix("diag "))))
         else:
             match = re.fullmatch(r"frame (-?\d+): (\w+) (.*)", line)
             if not match:
@@ -222,7 +230,7 @@ def variants(fixture):
                 probe = (kind, float(rest[0]), float(rest[1]), color)
             else:
                 raise ValueError(f"{where}: malformed {kind} line")
-            result[source]["frames"].setdefault(frame, []).append((where, probe))
+            result[(source, extra)]["frames"].setdefault(frame, []).append((where, probe))
     return original, result
 
 
@@ -243,12 +251,12 @@ def preview(binary, fixture, *args):
     return subprocess.run([binary, fixture, *args], capture_output=True)
 
 
-def check_refusal(binary, fixture, diags, args):
+def check_refusal(binary, fixture, diags, args, extra=()):
     """One strict run that samples nothing and reports exactly one located condition."""
     if len(diags) != 1:
         raise AssertionError(f"{diags[0][0]}: a refusal has exactly one condition")
     where, spot, text = diags[0]
-    run = preview(binary, fixture, *args)
+    run = preview(binary, fixture, *extra, *args)
     reports = [line for line in run.stderr.decode().splitlines() if line.strip()]
     pattern = re.escape(f":{spot}: <") + r"[\w-]+>: .*" + \
         ".*".join(re.escape(part) for part in text.split("…"))
@@ -259,14 +267,14 @@ def check_refusal(binary, fixture, diags, args):
     return []
 
 
-def check_frame(binary, fixture, frame, probes):
+def check_frame(binary, fixture, frame, probes, extra=()):
     refusals = [(where, probe[1], probe[2]) for where, probe in probes if probe[0] == "diag"]
     if refusals:
         if len(refusals) != len(probes):
             raise ValueError(f"{refusals[0][0]}: a refused sample has no other probes")
-        return check_refusal(binary, fixture, refusals, ["--frame", str(frame)])
+        return check_refusal(binary, fixture, refusals, ["--frame", str(frame)], extra)
     failures = []
-    run = preview(binary, fixture, "--frame", str(frame), "--inspect-attachments")
+    run = preview(binary, fixture, *extra, "--frame", str(frame), "--inspect-attachments")
     if run.returncode or run.stderr.strip():
         return [f"{probes[0][0]}: frame {frame} was not sampled cleanly: {run.stderr.decode()}"]
     shapes = contours(run.stdout.decode())
@@ -299,7 +307,7 @@ def check_frame(binary, fixture, frame, probes):
                                     f"expected ({x:g}, {y:g}), got ({gx:.4f}, {gy:.4f})")
             continue
         if raster is None:
-            png = preview(binary, fixture, "--frame", str(frame), "--png")
+            png = preview(binary, fixture, *extra, "--frame", str(frame), "--png")
             if png.returncode:
                 return failures + [f"{where}: frame {frame}: {png.stderr.decode()}"]
             raster = read_png(png.stdout)
@@ -320,22 +328,22 @@ def check(binary, fixture):
     timed = 'frame-rate="' in original
     count, failures = 0, []
     try:
-        for source, expectations in cases.items():
+        for (source, extra), expectations in cases.items():
             fixture.write_text(source)  # Only the private copy is edited.
             diags, frames = expectations["diags"], expectations["frames"]
             if diags:
                 if frames:
                     raise ValueError(f"{diags[0][0]}: a refused variant has no samples")
                 failures += check_refusal(binary, fixture, diags,
-                                          ["--frame", "0"] if timed else [])
+                                          ["--frame", "0"] if timed else [], extra)
                 count += 1
                 continue
             if not frames:
-                if source == original:
+                if source == original and not extra:
                     continue  # The scene as written carries no samples of its own.
                 raise ValueError(f"{fixture.name}: an edit with no expectations")
             for frame, probes in sorted(frames.items()):
-                failures += check_frame(binary, fixture, frame, probes)
+                failures += check_frame(binary, fixture, frame, probes, extra)
                 count += len(probes)
     finally:
         fixture.write_text(original)

@@ -46,6 +46,7 @@ jobs:
       - run: python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview
       - run: python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview
       - run: python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview
 
   reference-media:
     runs-on: ubuntu-latest

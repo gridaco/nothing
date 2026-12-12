@@ -122,6 +122,7 @@ identity view.
 | `frame N: ink X Y` | The four pixels that meet at (X, Y) are within 2 of black on each 8-bit channel. A trailing `#RRGGBB` names another color. |
 | `frame N: clear X Y` | The four pixels that meet at (X, Y) are within 2 of the white background. |
 | `edit: OLD -> NEW` | Later lines apply to the scene with the one occurrence of OLD replaced by NEW. `edit: none` returns to the scene as written. |
+| `args: ARGS` | Later lines, up to the next `edit:`, sample the current scene with these preview arguments, such as `--set look=1`, as a host would set its parameters. |
 | `diag L:C TEXT` | The variant is refused. A report located at `L:C`, such as `file:L:C: <skin>: …`, contains TEXT. `…` in TEXT matches any text. |
 
 Lines before the first `edit:` apply to the scene as written. A `#` followed
@@ -379,6 +380,10 @@ Draft. The [fade case](poses/01-fade.nothing) switches three parts with held key
 ### Clips
 
 Draft. The [across-warps case](clips/01-across-warps.nothing) clips a scaled shape in one branch by a hidden mesh that a warp carries in another. It checks the cut by pixels at three positions, inverted, and with three refusals. Run `python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview`. [Clips](../spec/clips.md)
+
+### Parameters
+
+Draft. The [host case](parameters/01-host.nothing) checks a parameter's range on keys and on host values passed with `--set`, a host track, and three refusals. Run `python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview`. [Parameters](../spec/parameters.md)
 
 ### Camera cuts
 

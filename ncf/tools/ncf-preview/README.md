@@ -88,6 +88,10 @@ Draft: a `clip` names meshes. The preview rasterizes them in output pixels where
 the sample, joins their alpha, and applies it as an alpha mask placed back into the clipped
 drawable's content space. [Clips](../../spec/clips.md)
 
+Draft: `--set ID=VALUE`, or `--set ID=VALUE@TIME,…` linear between instants, sets a parameter
+as a host does: a morph with `min` and `max`. The value replaces its keys at every instant,
+springs' and poses' earlier steps included, and the range clamps it. [Parameters](../../spec/parameters.md)
+
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
 The preview resolves font families from explicit bindings, bundled PT Serif
@@ -189,6 +193,7 @@ python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview
 ```
 
 For pixel probes, build the binary, then run the following with the

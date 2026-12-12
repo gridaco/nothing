@@ -42,6 +42,8 @@ mod spatial;
 pub(crate) struct Options {
     pub best_effort: bool,
     pub inspect_attachments: bool,
+    /// Host values for parameters: `ID=V`, or `ID=V@T,V@T,…` linear between instants.
+    pub sets: Vec<String>,
 }
 
 pub(crate) fn tag<'input>(node: Node<'_, 'input>) -> &'input str {
@@ -851,13 +853,22 @@ fn render_file(
             })?,
         )?),
     };
+    let root_document = output.sources.is_empty();
+    let inputs =
+        sample::parameter::host_values(&doc, &output.options.sets, rate.clone(), root_document)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
     output.sources.push(canonical.clone());
+    let mut springs = shared_springs(
+        &canonical,
+        &format!("{input}\u{0}{:?}", output.options.sets),
+    );
+    springs.inputs = std::rc::Rc::new(inputs);
     let mut context = Context {
         path,
         sample: Sample {
             time,
             rate,
-            springs: shared_springs(&canonical, &input),
+            springs,
         },
         viewport: dims,
         backdrop_viewport: dims,

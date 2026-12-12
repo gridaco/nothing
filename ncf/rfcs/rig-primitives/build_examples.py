@@ -65,10 +65,10 @@ def warp(label, travel, squash, content):
     </warp>"""
 
 
-def scene(body, frames=96):
+def scene(body, turn=TURN):
     return f"""<scene width="400" height="400" frame-rate="24" background="#ECE8F4FF">
   <group>
-    {TURN}
+    {turn}
 {body}
   </group>
 </scene>
@@ -185,9 +185,45 @@ def clips():
     return scene("\n".join(["    " + LOOK, back, face, front]))
 
 
+# The host's side of host.nothing: what a face tracker would send, as --set tracks.
+HOST = {
+    "turn": "0@0f,1@20f,1@30f,-1@56f,-1@64f,0@84f",
+    "look": "0@0f,1@12f,1@26f,-1@50f,-1@70f,0@86f",
+    "mouth": "0@0f,0@15f,2@16f,2@31f,1@32f,1@47f,0@48f,0@61f,2@62f,2@77f,0@78f",
+}
+
+
+def host():
+    """Every primitive on one head, with its controls as parameters and no keys: a host sets
+    `turn`, `look` and `mouth` at each instant."""
+    params = """<morph id="turn" min="-1" max="1"/>
+    <morph id="look" min="-1" max="1"/>
+    <morph id="mouth" min="0" max="2"/>
+    <pose morph="mouth" parts="smile open o" fade="0.1s"/>"""
+    back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
+    group = lambda name, part: f'      <group id="{name}" order="21">\n{mesh(part, indent="        ")}\n      </group>'
+    face = warp("face", 38, 14, "\n".join([
+        mesh("face", ' id="face" order="20"'),
+        *eyes(clip=True, look=True),
+        group("smile", "mouth-smile"),
+        group("open", "mouth-open"),
+        group("o", "mouth-o"),
+        mesh("brows", ' order="60"'),
+    ]))
+    front = warp("front hair: most travel", 52, 18, "\n".join([
+        mesh("lock-right", ' order="30"', '        <morph-target morph="turn" order="10"/>'),
+        mesh("lock-left", ' order="30"', '        <morph-target morph="turn" order="50"/>'),
+        mesh("bang-shadow", ' order="40" blend-mode="multiply"', '        <clip by="face"/>'),
+        mesh("bangs", ' order="50"'),
+    ]))
+    return scene("\n".join([back, face, front]), turn=params)
+
+
 def main():
     (HERE / "draw-order.nothing").write_text(draw_order())
     (HERE / "clips.nothing").write_text(clips())
+    (HERE / "host.nothing").write_text(host())
+    (HERE / "host.args").write_text(" ".join(f"--set {k}={v}" for k, v in HOST.items()) + "\n")
     (HERE / "poses.nothing").write_text(poses())
 
 
