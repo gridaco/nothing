@@ -579,7 +579,7 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
                 "preview requires center alignment for paths with several subpaths",
             ));
         }
-        // A width profile is a proposal that N4 draws.
+        // A width profile is Level 2, which N4 draws.
         let profiled = ["stroke-profile-widths", "stroke-profile-positions"]
             .iter()
             .any(|name| {

@@ -20,6 +20,9 @@ type runs as a brush trial under rules both readers implement. The `spacing`
 and `orient` fields that serve it say so in their descriptions.
 [Scattered copies](brush-strokes.md#scattered-copies)
 
+The stroke's width profile fields, the brush's `slice` and PNG artwork are
+Level 2, and their descriptions say so. [Level 2](README.md#level-2)
+
 ## Find the governing rule
 
 | Authoring question | Reference | Governing rule | Evidence |

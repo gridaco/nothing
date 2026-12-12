@@ -30,7 +30,8 @@ def render(rows):
         "[Focus trial](../conformance/README.md#perspective-focus-pull)",
         "",
         "Brush trial rows list the scatter spellings that both readers run while "
-        "their placement rules stay under review. The other brush rows are Level 1. "
+        "their placement rules stay under review. Rows that begin Level 2 add to Level 1. "
+        "The other brush rows are Level 1. "
         "[Brush strokes](../spec/brush-strokes.md) · "
         "[Scattered copies](../spec/brush-strokes.md#scattered-copies)",
     ]

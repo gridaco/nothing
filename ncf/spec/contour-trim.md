@@ -78,9 +78,8 @@ Diagnose trim on text and boolean geometry, whose generated contours have no aut
 - If `end <= start`, the stroke has zero coverage, including when
   `start=0.8` and `end=0.2` on a closed contour. On a closed contour a
   span of one lap or more paints the full closed stroke exactly once,
-  preserving its seam join and paint opacity. On a brushed stroke a span of
-  more than one lap is [proposed](brush-strokes.md#closing-a-loop) to run on
-  past its start.
+  preserving its seam join and paint opacity. At Level 2 a brushed stroke's
+  span of more than one lap [runs on past its start](brush-strokes.md#closing-a-loop).
 - For a closed span strictly between zero and one lap, begin at the
   fractional part of `start` (its value minus its floor) and travel
   forward by `end - start` laps. Crossing the seam continues the same

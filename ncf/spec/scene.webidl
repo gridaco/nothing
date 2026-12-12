@@ -337,9 +337,9 @@ interface Stroke {
   attribute StrokeJoin linejoin;
   [Xml="stroke-miterlimit", Unit="ratio", Default="4", Keys=Scalar, Meaning="Maximum miter ratio. A miter beyond this limit becomes a bevel."]
   attribute double miterLimit;
-  [Xml="stroke-profile-widths", Grammar="Whitespace-separated nonnegative numbers", Keys=Hold, Spec="brush-strokes.md#width-along-a-piece", Constraint="Only on a stroke with a stretch brush.", Meaning="Proposed. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last."]
+  [Xml="stroke-profile-widths", Grammar="Whitespace-separated nonnegative numbers", Keys=Hold, Spec="brush-strokes.md#width-along-a-piece", Constraint="Only on a stroke with a stretch brush.", Meaning="Level 2. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last."]
   attribute DOMString profileWidths;
-  [Xml="stroke-profile-positions", Grammar="Whitespace-separated numbers from 0 to 1 in order", Keys=Hold, Spec="brush-strokes.md#width-along-a-piece", Constraint="One for each width. Without positions the widths are spaced evenly from 0 to 1.", Meaning="Proposed. The fraction of each piece's length at which each profile width applies."]
+  [Xml="stroke-profile-positions", Grammar="Whitespace-separated numbers from 0 to 1 in order", Keys=Hold, Spec="brush-strokes.md#width-along-a-piece", Constraint="One for each width. Without positions the widths are spaced evenly from 0 to 1.", Meaning="Level 2. The fraction of each piece's length at which each profile width applies."]
   attribute DOMString profilePositions;
   [Min="1", Order="Document order, bottom to top.", Meaning="Paints clipped to the expanded and potentially trimmed stroke."]
   readonly attribute FrozenArray<Paint> paints;
@@ -367,13 +367,13 @@ interface Trim {
 interface Brush {
   [Xml="type", Required, Keys=Hold, Meaning="Stretch fits one copy of the artwork to each piece, from its start to its end. Scatter places copies along each piece and is a brush trial."]
   attribute BrushKind brushKind;
-  [Required, Grammar="Asset reference relative to the declaring document", Spec="brush-strokes.md#the-artwork", Meaning="Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. The accepted file type is an SVG file of filled paths with an explicit width and height. A PNG image read by its alpha as tonal ink is proposed."]
+  [Required, Grammar="Asset reference relative to the declaring document", Spec="brush-strokes.md#the-artwork", Meaning="Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. The accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink."]
   attribute DOMString href;
   [Unit="local units", Keys=Scalar, Spec="brush-strokes.md#scattered-copies", Constraint="Positive. Author it wherever the type samples to scatter. Unused while the type is stretch.", Meaning="Brush trial. Distance along a piece from one scattered copy to the next."]
   attribute double spacing;
   [Default="none", Keys=Hold, Spec="brush-strokes.md#scattered-copies", Constraint="No effect while the type is stretch.", Meaning="Brush trial. Auto turns each scattered copy to face along the contour."]
   attribute Facing orient;
-  [Grammar="One or two whitespace-separated nonnegative numbers", Unit="artwork units", Keys=Hold, Spec="brush-strokes.md#protected-ends", Constraint="The slices leave part of the artwork between them. No effect while the type is scatter.", Meaning="Proposed. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends."]
+  [Grammar="One or two whitespace-separated nonnegative numbers", Unit="artwork units", Keys=Hold, Spec="brush-strokes.md#protected-ends", Constraint="The slices leave part of the artwork between them. No effect while the type is scatter.", Meaning="Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends."]
   attribute DOMString slice;
 };
 

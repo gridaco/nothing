@@ -140,7 +140,7 @@ it is 11 to a side at x = 110, where the refitted taper of `01-refit` is 2.
 The standalone preview does not draw a stroked mask source, so N4 alone runs
 this case.
 
-The [tonal cases](brush-strokes/tonal/) hold the proposal for tonal artwork:
+The [tonal cases](brush-strokes/tonal/) hold tonal artwork, a Level 2 rule:
 a PNG image read by its alpha. The standalone preview reports PNG artwork, so
 N4 alone runs their 57 observations, on both painters. Their `diag` lines carry
 N4's wording. `python3 -I ncf/conformance/brush-strokes/tonal/artwork.py`
@@ -154,7 +154,7 @@ writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tona
 | `05-full` | An image opaque in every pixel, and one without alpha, each drawing the plain band of `02-corner`, and the band along a gentle bend, which follows the curve and not its chords. |
 | `06-diagnostics` | Tonal artwork on a scatter brush, and a file with the PNG signature that does not decode. |
 
-The [profile cases](brush-strokes/profile/) hold the proposed width profile:
+The [profile cases](brush-strokes/profile/) hold the Level 2 width profile:
 `stroke-profile-widths` and `stroke-profile-positions` on a brushed stroke. The
 standalone preview reports the profile, so N4 alone runs their 54
 observations, on both painters. Their `diag` lines carry N4's wording.
@@ -168,7 +168,7 @@ observations, on both painters. Their `diag` lines carry N4's wording.
 | `04-held` | A held key that changes the profile, and a key that would interpolate a list. |
 | `05-diagnostics` | A profile on a plain stroke and on a scatter brush, positions without widths, counts that differ, positions out of order or out of range, and widths that are negative or missing. |
 
-The [slice cases](brush-strokes/slice/) hold the proposed protected ends:
+The [slice cases](brush-strokes/slice/) hold the Level 2 protected ends:
 `slice` on a stretch brush. The standalone preview reports it, so N4 alone
 runs their 67 observations, on both painters. Their `diag` lines carry N4's
 wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
@@ -182,7 +182,7 @@ wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
 | `05-profile` | Ends whose length follows `stroke-width` while a profile narrows them. |
 | `06-diagnostics` | Values that are not one or two nonnegative numbers, slices that leave no artwork between them, no effect on a scatter brush, a held key and a key that would interpolate. |
 
-The [loop cases](brush-strokes/loop/) hold the proposed loop closing: a
+The [loop cases](brush-strokes/loop/) hold the Level 2 loop closing: a
 brushed trim that spans more than one lap of a single closed contour. The
 standalone preview reports it, so N4 alone runs their 33 observations, on
 both painters. [Closing a loop](../spec/brush-strokes.md#closing-a-loop)

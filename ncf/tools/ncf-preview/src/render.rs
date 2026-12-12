@@ -211,7 +211,7 @@ impl Context<'_> {
             return Err(self.error(brush, &format!("brush artwork {href:?} must be a file")));
         }
         let bytes = fs::read(canonical).map_err(io_error)?;
-        // Tonal artwork from a PNG image is a proposal that N4 draws.
+        // Tonal artwork from a PNG image is Level 2, which N4 draws.
         if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
             return Err(self.error(brush, "preview reads brush artwork from SVG files only"));
         }

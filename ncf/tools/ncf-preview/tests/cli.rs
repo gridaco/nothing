@@ -1390,7 +1390,7 @@ fn protected_ends_are_refused_by_name() {
     }
 }
 
-/// A brushed piece that runs on past its start is proposed beyond Level 1.
+/// A brushed piece that runs on past its start is Level 2.
 /// A span of exactly one lap is a Level 1 lap.
 #[test]
 fn a_brushed_span_of_more_than_one_lap_is_refused_by_name() {

@@ -268,11 +268,11 @@ The last column says where the chapter's open list stands on each. Items 10 to 1
 | How whole copies meet the ends, and what a piece too short for one copy shows. | CSS `round` and `space`, the CSS draft for justified dashes, Esri's five ending rules, AutoCAD's alignment, Apple Motion's anchoring | Open item 11. Open item 2 names end tiles. |
 | A copy that bends with the line. | OGC `GraphicStroke`, the morph style of Skia and Compose | Open item 2, as a tile. |
 | A repeat pinned to each corner. | CSS `stroke-dash-corner`, the corner tiles of CSS border images and of Illustrator's pattern brush | Open item 2 names corner tiles. |
-| Protected ends, as slices or anchors. | CSS `border-image-slice`, the anchors and reference points of the 1993 paper, Illustrator's guides | Open item 1. Slices are proposed as [protected ends](#protected-ends). |
-| Artwork with its own color, and a tint over it. | OGC external graphics, PDF's colored patterns, GIMP's RGBA brushes, Esri's tint, Illustrator's colorization | Open item 4, and open item 13 for the tint. Alpha alone is proposed as [tonal artwork](#tonal-artwork). |
-| A stored rule for a mark that crosses itself, once ink can be translucent. | Google Ink `self_overlap`, Apple Motion's build-up | Proposed for tonal artwork: the largest tone counts once. For translucent copies, open item 4. |
+| Protected ends, as slices or anchors. | CSS `border-image-slice`, the anchors and reference points of the 1993 paper, Illustrator's guides | Open item 1. Slices are part of Level 2 as [protected ends](#protected-ends). |
+| Artwork with its own color, and a tint over it. | OGC external graphics, PDF's colored patterns, GIMP's RGBA brushes, Esri's tint, Illustrator's colorization | Open item 4, and open item 13 for the tint. Alpha alone is part of Level 2 as [tonal artwork](#tonal-artwork). |
+| A stored rule for a mark that crosses itself, once ink can be translucent. | Google Ink `self_overlap`, Apple Motion's build-up | At Level 2, for tonal artwork, the largest tone counts once. For translucent copies, open item 4. |
 | A written seed and a fixed generator for anything random. | Esri, Wacom, Apple Motion, `feTurbulence` | Open item 12. Open item 5 names variation. |
-| Width along the line, as data on the stroke. | The SVG group's variable width proposal, OpenUSD widths, Figma's variable-width points, the size at each point in ink formats, Esri's tapered effect, the width graphs and tapers of motion tools | Open item 3. The proposal gives it a form. |
+| Width along the line, as data on the stroke. | The SVG group's variable width proposal, OpenUSD widths, Figma's variable-width points, the size at each point in ink formats, Esri's tapered effect, the width graphs and tapers of motion tools | Open item 3. Level 2 gives it a form on a brushed stroke. |
 | A shaped tip swept along the line. | InkML's tip shape, Wacom's vector brush | Open item 14. |
 | Other joints for the artwork at a corner. | The miter and bevel joints of the 1993 paper, Asente's adjustment, Illustrator's option | Decided. The record rejects them for Level 1. |
 
@@ -378,7 +378,7 @@ What the passages say about the format:
 - **Needs, by how many passages had them.** A clock that holds a group on a step: five of five. A seed, for a mark or a value that varies at each step: five of five. A rough or dry edge on a shape: four. Width along a stroke and ends that keep their shape, including where a loop closes: four. One moving shape or value used in several places: four. Placing a texture inside a shape, and the levels of a finished picture: one each.
 - **Rightly outside.** Paintings, painted figures, photographs of paper and scanned swatches come in as pictures or footage, and the format only has to move them.
 
-Tone, width, ends and the closing loop were then proposed on 2026-12-12, as [tonal artwork](#tonal-artwork), a [width profile](#width-along-a-piece), [protected ends](#protected-ends) and [closing a loop](#closing-a-loop). The seed is open item 12. The other needs lie outside the brush and are listed with the format's open work. [TODO](../../TODO.md)
+Tone, width, ends and the closing loop were then proposed on 2026-12-12 and ratified for Level 2 the same day, as [tonal artwork](#tonal-artwork), a [width profile](#width-along-a-piece), [protected ends](#protected-ends) and [closing a loop](#closing-a-loop). The seed is open item 12. The other needs lie outside the brush and are listed with the format's open work. [TODO](../../TODO.md)
 
 ### Three passages rebuilt
 
@@ -413,15 +413,15 @@ The three functions with no item are listed with the format's open work. [TODO](
 
 **The stamp trial does not yet stand on published ground.** Brush formats count spacing in tip sizes and store a seed, and the texts that place copies along a line state an offset and a rule for the ends. The trial has an absolute spacing and none of the other three.
 
-**Artwork limited to an SVG file is a limit of Level 1.** Every standard that names line artwork takes a picture. The chapter's rules read a box and its ink and no file, so a picture needs a reading rule and no change to them. The tonal proposal of 2026-12-12 gives that rule for a PNG image, and says where partial tones meet, which the opaque rule settles only at 0 and 1.
+**Artwork limited to an SVG file is a limit of Level 1.** Every standard that names line artwork takes a picture. The chapter's rules read a box and its ink and no file, so a picture needs a reading rule and no change to them. Level 2 gives that rule for a PNG image, and says where partial tones meet, which the opaque rule settles only at 0 and 1.
 
 **A width profile has a published spelling and no standard.** The SVG working group named its attributes in 2014 and left its interpolation, joins and caps open. The width profile of 2026-12-12 takes those names and the stop rules that CSS and SVG gradients publish, and leaves the open questions where a brushed stroke does not meet them.
 
-**Protected ends have a published form.** CSS border images slice a picture by offsets in its own units and shrink opposite widths by one factor where they would overlap, and the 1993 paper and Illustrator keep the ends of a stretched picture in proportion. The protected ends of 2026-12-12 take those answers for the two ends of a brush mark, under a name that stays provisional.
+**Protected ends have a published form.** CSS border images slice a picture by offsets in its own units and shrink opposite widths by one factor where they would overlap, and the 1993 paper and Illustrator keep the ends of a stretched picture in proportion. The protected ends of Level 2 take those answers for the two ends of a brush mark.
 
-**A loop that closes has one published form.** GSAP slices a path on past its end and back over its start, where Lottie clamps a trim to the path. The proposal of 2026-12-12 reads a brushed trim as GSAP does, so a ring closes with one trim, and keeps the clamped reading for plain strokes.
+**A loop that closes has one published form.** GSAP slices a path on past its end and back over its start, where Lottie clamps a trim to the path. Level 2 reads a brushed trim as GSAP does, so a ring closes with one trim, and keeps the clamped reading for plain strokes.
 
-**In animation the brush holds as a gesture.** Five passages mirrored in motion needed no change to a stretch rule. They needed tone, width and ends in the artwork, which are now proposed, and a stepped clock, a seed, a rough edge and reuse, which lie outside the stretch rules. Three of them, rebuilt with the proposals, gained what each proposal is for. All three then met the refit, the third of the choices above: a short or growing mark in the films keeps its grain at its own scale, where refitted artwork is squeezed.
+**In animation the brush holds as a gesture.** Five passages mirrored in motion needed no change to a stretch rule. They needed tone, width and ends in the artwork, which are now Level 2, and a stepped clock, a seed, a rough edge and reuse, which lie outside the stretch rules. Three of them, rebuilt with the proposals, gained what each proposal is for. All three then met the refit, the third of the choices above: a short or growing mark in the films keeps its grain at its own scale, where refitted artwork is squeezed.
 
 ## Limits
 

@@ -1,12 +1,12 @@
 # Brushed strokes
 
-**Level 1 since 2026-12-12, for opaque ink artwork.** This directory preserves the references, experiments and comparisons behind the [chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. The format owner approved the stretch rules for Level 1 on 2026-12-12, with their names as written. Scattered copies run in both readers as a trial. [Approval](#the-approval-of-2026-12-12) · [Review of 2026-12-11](#the-review-of-2026-12-11)
+**Level 1 since 2026-12-12, for opaque ink artwork, with four rules of Level 2.** This directory preserves the references, experiments and comparisons behind the [chapter](../../spec/brush-strokes.md). Decision: [gridaco/nothing#167](https://github.com/gridaco/nothing/issues/167). A stroke may own one `brush`. The brush lays artwork from a file along each piece of contour the stroke's trim keeps, the stroke's width sets how far the artwork reaches across the contour, and the stroke's paint colors it. The format owner approved the stretch rules for Level 1 on 2026-12-12, with their names as written, and the same day approved tonal artwork, a width profile, protected ends and closing a loop as the first rules of Level 2. Scattered copies run in both readers as a trial. [Approval](#the-approval-of-2026-12-12) · [Level 2](#the-approval-for-level-2) · [Review of 2026-12-11](#the-review-of-2026-12-11)
 
 The work followed the order the format owner set. Mirror a real reference. Write it in the format as it stood, with tricks or an outside script. Implement the primitive in the readers. Write the reference again the natural way. Compare candidate spellings by rendering them. Check the rules against published standards. Then ratify, which is the owner's approval of the renders. The owner reviewed the first renders as the work went and corrected one rule: a trim must not clip a brushed mark. That review was held outside the issue, so [How the draft changed](#how-the-draft-changed) states the correction and its reason in full.
 
 | Read | For |
 | --- | --- |
-| [Level 1 chapter](../../spec/brush-strokes.md) | The rules: pieces, fitting, artwork, paint, the scatter trial, animation, reports, vocabulary and interchange |
+| [Brush chapter](../../spec/brush-strokes.md) | The rules of Level 1 and Level 2: pieces, fitting, width, ends, loops, artwork and tone, paint, the scatter trial, animation, reports, vocabulary and interchange |
 | [candidates.md](candidates.md) | Three spellings rendered through adapters, two other models, and why the `brush` child was taken |
 | [precedents.md](precedents.md) | A survey of published standards, formats, papers and tools, and the chapter read against them rule by rule |
 | [cases/](../../conformance/brush-strokes/) | 15 scenes with 178 expectations that a second reader can run, and one masked case |
@@ -20,7 +20,7 @@ The work followed the order the format owner set. Mirror a real reference. Write
 2. **The trim selects pieces and the brush works on each piece.** A piece is an open run of contour with a start and an end. Artwork is fitted to the piece that exists at each sample.
 3. **Stretch maps the artwork box onto the piece.** Its length runs from the start of the piece to its end. Its height spans the stroke width, centered on the contour.
 4. **Coverage is the image of the ink, as a set.** Folded artwork counts, a crossing is covered once, and at a corner the artwork column turns about the vertex.
-5. **Artwork is a box and its ink.** The rules read nothing else, and never a color. One file type is accepted: an SVG file of filled paths in a narrow profile. A PNG image read by its alpha is [proposed](#the-tonal-proposal-of-2026-12-12) as tonal ink.
+5. **Artwork is a box and its ink.** The rules read nothing else, and never a color. Level 1 accepts one file type: an SVG file of filled paths in a narrow profile. Level 2 also [accepts](#the-tonal-proposal-of-2026-12-12) a PNG image read by its alpha, as tonal ink.
 6. **The stroke's paint stack colors the mark once.**
 7. **Caps and joins have no effect and stay valid.** A brushed stroke is centered. Text and boolean geometry take no brush.
 8. **A mark has no state.** Seeking to a frame and playing to it give the same picture.
@@ -285,29 +285,29 @@ Opaque ink marks a point or does not. The tonal proposal lets ink mark a point p
 3. **Where parts of the mark meet, the largest tone counts once.** This is the fold rule at every tone. A wash that crosses itself does not darken.
 4. **Scattered copies take SVG ink only.** How translucent copies build up stays with the trial.
 
-Each was chosen among the published answers in the [precedents](precedents.md#tonal-artwork), and each awaits the format owner's review of [the wash](../../examples/brush-strokes/wash.nothing). N4 draws tonal artwork on both painters, and six [cases](../../conformance/brush-strokes/tonal/) with 52 observations hold it. The standalone preview reports PNG artwork. Luminance and the picture's own colors are the alternatives the proposal sets aside, because the published readings by lightness run opposite ways and own colors are open item 4.
+Each was chosen among the published answers in the [precedents](precedents.md#tonal-artwork), and the format owner approved them for Level 2 from [the wash](../../examples/brush-strokes/wash.nothing). N4 draws tonal artwork on both painters, and six [cases](../../conformance/brush-strokes/tonal/) with 57 observations hold it. The standalone preview reports PNG artwork. Luminance and the picture's own colors are the alternatives the proposal sets aside, because the published readings by lightness run opposite ways and own colors are open item 4.
 
 ## The width profile proposal of 2026-12-12
 
 Until this proposal a brushed mark was as wide as its artwork drew it, so every taper or swell had to be drawn into the file. The width profile lets the stroke say how wide the mark is along each piece, so one file of brush texture serves a leaf, a stalk and a hairline. It answers open item 3 for brushed strokes. [Width along a piece](../../spec/brush-strokes.md#width-along-a-piece)
 
-1. **Two attributes on the stroke.** `stroke-profile-widths` lists multiples of `stroke-width`, and `stroke-profile-positions` the fraction of the piece at which each applies. The names are the SVG working group's of 2014 and stay provisional.
+1. **Two attributes on the stroke.** `stroke-profile-widths` lists multiples of `stroke-width`, and `stroke-profile-positions` the fraction of the piece at which each applies. The names are the SVG working group's of 2014, kept as written.
 2. **The gradient rules between the positions.** Linear between them, held beyond the first and the last, a step where two are equal, and evenly spaced without positions.
 3. **Fitted to each piece, as the artwork is.** A trim refits the profile with the artwork, so a growing mark keeps its taper at its end.
 4. **On a stretch brush only, with held keys.** A plain band of varying width needs caps and joins for it, and scattered copies stay with the trial. A malformed list is diagnosed, not fixed up.
 
-Each was chosen among the published answers in the [precedents](precedents.md#width-along-a-piece), and each awaits the format owner's review of [the bamboo](../../examples/brush-strokes/bamboo.nothing). N4 draws the profile on both painters, and five [cases](../../conformance/brush-strokes/profile/) with 54 observations hold it. The standalone preview reports it. Two widths for the two sides, a repeating profile, positions by length and smooth interpolation are set aside for later, each as a value of its own.
+Each was chosen among the published answers in the [precedents](precedents.md#width-along-a-piece), and the format owner approved them for Level 2 from [the bamboo](../../examples/brush-strokes/bamboo.nothing). N4 draws the profile on both painters, and five [cases](../../conformance/brush-strokes/profile/) with 54 observations hold it. The standalone preview reports it. Two widths for the two sides, a repeating profile, positions by length and smooth interpolation are set aside for later, each as a value of its own.
 
 ## The protected ends proposal of 2026-12-12
 
 A brush file often draws a head and a tail that must keep their shape, such as the blunt landing of a flat brush or the point of an arrow. Under the stretch rule they stretch with the rest, so one file looks different on every length of mark. Protected ends keep them. They answer open item 1 for the two ends of the artwork. [Protected ends](../../spec/brush-strokes.md#protected-ends)
 
-1. **One attribute on the brush.** `slice` gives the head and the tail as lengths of artwork in its own units, and one value slices both. The name follows CSS's `border-image-slice` and stays provisional.
+1. **One attribute on the brush.** `slice` gives the head and the tail as lengths of artwork in its own units, and one value slices both. The name follows CSS's `border-image-slice`, kept as written.
 2. **Ends in proportion at the stroke width.** One unit of artwork spans as far along the piece as it does across it. The length of an end follows `stroke-width`, not the width profile.
 3. **One factor for a short piece.** Below the length of the two ends, both shrink together until they meet, as CSS reduces border image widths.
 4. **A middle that is never empty, and held keys.** Slices that leave no artwork between them are diagnosed. `slice` has no effect on scattered copies.
 
-Each was chosen among the published answers in the [precedents](precedents.md#protected-ends), and each awaits the format owner's review of [the bars](../../examples/brush-strokes/bars.nothing). N4 draws protected ends on both painters, and six [cases](../../conformance/brush-strokes/slice/) with 67 observations hold them. The standalone preview reports them. Anchors inside the artwork, slices given as percentages and ends with a length of their own are set aside for later.
+Each was chosen among the published answers in the [precedents](precedents.md#protected-ends), and the format owner approved them for Level 2 from [the bars](../../examples/brush-strokes/bars.nothing). N4 draws protected ends on both painters, and six [cases](../../conformance/brush-strokes/slice/) with 67 observations hold them. The standalone preview reports them. Anchors inside the artwork, slices given as percentages and ends with a length of their own are set aside for later.
 
 ## The loop proposal of 2026-12-12
 
@@ -318,7 +318,17 @@ A ring painted by hand runs on past where it landed, and its tail lies over its 
 3. **Plain strokes unchanged.** A plain stroke still paints its closed band once.
 4. **A limit on laps.** A reader may limit the laps of one piece and reports a span beyond it. N4 allows 64.
 
-Each was chosen among the published answers in the [precedents](precedents.md#closing-a-loop), and each awaits the format owner's review of [the circled spot](../../examples/brush-strokes/circled.nothing). N4 draws it on both painters, and four [cases](../../conformance/brush-strokes/loop/) with 33 observations hold it. The standalone preview reports it. A starting offset, open item 10, stays open: the fractional part of `start` already says where a lap begins.
+Each was chosen among the published answers in the [precedents](precedents.md#closing-a-loop), and the format owner approved them for Level 2 from [the circled spot](../../examples/brush-strokes/circled.nothing). N4 draws it on both painters, and four [cases](../../conformance/brush-strokes/loop/) with 33 observations hold it. The standalone preview reports it. A starting offset, open item 10, stays open: the fractional part of `start` already says where a lap begins.
+
+## The approval for Level 2
+
+On 2026-12-12 the format owner approved the four proposals above from [the wash](../../examples/brush-strokes/wash.nothing), [the bamboo](../../examples/brush-strokes/bamboo.nothing), [the bars](../../examples/brush-strokes/bars.nothing) and [the circled spot](../../examples/brush-strokes/circled.nothing), with every rule as recommended. They are the first rules of [Level 2](../../spec/README.md#level-2), which adds to Level 1 and changes none of its meanings. The owner settled three questions with them.
+
+- **The loop rule's change to Level 1 stands.** A brushed span of more than one lap, which Level 1 drew as one lap, runs on past its start at Level 2, and a reader of Level 1 alone reports it.
+- **The names are kept as written.** `stroke-profile-widths`, `stroke-profile-positions` and `slice` are no longer provisional.
+- **N4 is the one reader at release.** The standalone preview reads Level 1 and reports each of the four by name. A second reader is open work. [TODO](../../TODO.md)
+
+No rule and no reader changed.
 
 ## Decisions
 
@@ -330,7 +340,7 @@ The chapter makes these. Each is in its [decision table](../../spec/brush-stroke
 4. **Coverage is the image of the ink, as a set.** A tight bend folds the artwork and the fold counts. It is [one published answer of several](#the-fold).
 5. **A corner turns the artwork column about the vertex**, through the smaller turn. An exact reversal is a clockwise half turn. It is [one published answer of several](#the-corner).
 6. **A piece is an open run, including a whole lap.** A lap's two ends are not joined.
-7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans one lap or more. The [loop proposal](#the-loop-proposal-of-2026-12-12) would keep this for exactly one lap and run a longer span on past its start.
+7. **A lap begins at the fractional part of `start`** on a single closed contour whose trim spans one lap or more. At Level 2 the [loop rule](#the-loop-proposal-of-2026-12-12) keeps this for exactly one lap and runs a longer span on past its start.
 8. **Artwork is a box and its ink, and Level 1 accepts one file type**: a narrow SVG profile read as filled paths. Anything a viewer would show differently is diagnosed.
 9. **Caps and joins are inert and stay valid.**
 10. **A brushed stroke is centered.** Other alignment is diagnosed, on open contours as well, which keeps the spelling free for aligned brushes.
@@ -396,7 +406,7 @@ The scatter trial has four open questions: whether copies stay on the contour wh
 
 ## What the readers do not do
 
-Both readers fit outlines within 0.01 local units and place at most 65,536 scattered copies on one piece. Both read the artwork profile and refuse other files with their own read error. N4 also reads a PNG image as tonal artwork, which the standalone preview reports. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
+Both readers fit outlines within 0.01 local units and place at most 65,536 scattered copies on one piece. Both read the artwork profile and refuse other files with their own read error. N4 also reads the four rules of Level 2, and the standalone preview reports each by name. The standalone preview does not draw a stroked mask source, so it cannot run [enso-matte.nothing](enso-matte.nothing) or the masked case. `strip.py` reads filled paths and decodes images through ffmpeg. Its `bake` command handles one brushed stroke on a static open path.
 
 ## Dropped drafts
 

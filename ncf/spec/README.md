@@ -3,8 +3,9 @@
 **Ratified internal rehearsal · 0.9.0.** A `.nothing` file describes an editable 2D scene. The same
 source can be opened as artwork, sampled at a time, or placed in another
 composition. Level 1 defines the meaning of the source independently of any
-renderer, editor, or conversion tool. “Level 1” names this specification. It
-introduces no version attribute or file migration. The first review draft and
+renderer, editor, or conversion tool. “Level 1” names this specification, and
+the rules it marks [Level 2](#level-2) extend it. Neither introduces a version
+attribute or file migration. The first review draft and
 subsequent contract decisions are listed under Unreleased. [Changelog](../CHANGELOG.md)
 
 Start here for the document contract. The chapters below define how its
@@ -26,7 +27,7 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 
-The stretch rules of the brush chapter are part of Level 1 for opaque ink artwork. Scatter is a labeled brush trial. Tonal artwork from a PNG image, a width profile along each piece, protected ends and a brushed span that closes a loop are proposed beyond Level 1. [Status](brush-strokes.md)
+The stretch rules of the brush chapter are part of Level 1 for opaque ink artwork. Scatter is a labeled brush trial. Tonal artwork from a PNG image, a width profile along each piece, protected ends and a brushed span that closes a loop are [Level 2](#level-2). [Status](brush-strokes.md)
 
 The [scene format type model](type-model.md) defines the structural reference
 for all 33 Level 1 elements and the explicitly labeled spatial trial.
@@ -61,7 +62,7 @@ data is significant inside `text` and `span`; elsewhere only inter-element
 whitespace is permitted. See [text content](text.md) before indenting mixed
 content. A DTD, processing instruction, or unknown element requires a diagnostic. [XML 1.0](https://www.w3.org/TR/xml/)
 
-Attributes outside the Level 1 vocabulary are permitted on any element.
+Attributes outside the vocabulary of Level 1 and [Level 2](#level-2) are permitted on any element.
 Their values are opaque to NCF evaluation and have no effect on the sampled
 picture, audio mix, or animation. Source-preserving editors retain them on
 unrelated edits. An unqualified core attribute still requires its specified
@@ -165,6 +166,21 @@ timing together. These are expectations for implementations. The
 against the inventory. The [moving card](../conformance/composition-card.md)
 exercises copy replacement, source slip, framing, stroke trim, and group opacity together.
 
+## Level 2
+
+Level 2 is the next level. A rule marked Level 2 adds to Level 1 and changes
+none of its meanings, so a document within Level 1 means the same to a reader
+of either level. A reader of Level 1 alone reports each Level 2 construct it
+meets at its source, as it reports any construct it cannot evaluate, and it
+does not read a Level 2 attribute as host metadata. [Diagnostics and evidence](#diagnostics-and-evidence)
+
+Level 2 begins with four rules of the brush chapter, which the format owner
+approved on 2026-12-12: [tonal artwork](brush-strokes.md#tonal-artwork) read
+from a PNG image's alpha, a [width profile](brush-strokes.md#width-along-a-piece)
+along each piece, [protected ends](brush-strokes.md#protected-ends) and a
+brushed span that [closes a loop](brush-strokes.md#closing-a-loop). N4 reads
+them. The standalone preview reads Level 1 and reports each by name.
+
 ## Scope under review
 
 | Area                       | In this draft                                                                         | Decision still needed                                                                    |
@@ -173,7 +189,7 @@ exercises copy replacement, source slip, framing, stroke trim, and group opacity
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
 | Structure and placement    | Geometry attachments, spatial groups, pivoted scale, X-skew and rotation, independent parent and source clocks      | Arbitrary matrices and automatic fitting on resize                                 |
 | Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
-| Geometry modifiers         | Independent strokes, whole-path trim across authored contours and stretched brush artwork | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md), scattered brush placement and [further brush controls](brush-strokes.md#outside-this-chapter) |
+| Geometry modifiers         | Independent strokes, whole-path trim across authored contours and stretched brush artwork, with tone, width, protected ends and closing loops at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md), scattered brush placement and [further brush controls](brush-strokes.md#outside-this-chapter) |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these

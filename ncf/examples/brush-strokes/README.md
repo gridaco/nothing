@@ -10,11 +10,11 @@ One scene for each point that the [review of 2026-12-11](../../rfcs/artistic-str
 | [curl.nothing](curl.nothing) | The fold rule. Folded artwork counts, and a place is covered once. | The route winds in to a radius of 2.2 under a stroke 84 wide, so in the head [the strip](assets/bristle-brush.svg) lies over itself six to eight deep. The head has no hole, and the disc behind it shows through the 70 percent ink in one even tone. |
 | [write-on.nothing](write-on.nothing) | A trim refits the artwork. | Play frames 0 to 59 and stop on any frame from 4 to 32. The mark is whole, with [the strip's](assets/dry-brush.svg) wet head at its start and its dry tail at the moving tip. Nothing is uncovered, so there is never a flat cut. The [uncovered twin](../../rfcs/artistic-strokes/write-on-uncover.nothing) shows the other answer. |
 
-## Proposals
+## Level 2
 
-These scenes show rules proposed beyond Level 1. N4 draws them, and the standalone preview reports each by name.
+These scenes show the four rules of [Level 2](../../spec/README.md#level-2). The format owner approved them by looking at these renders, on 2026-12-12. N4 draws them, and the standalone preview, which reads Level 1, reports each by name.
 
-| Scene | The proposal | Where to look |
+| Scene | The rule | Where to look |
 | --- | --- | --- |
 | [wash.nothing](wash.nothing) | [Tonal artwork](../../spec/brush-strokes.md#tonal-artwork). A PNG image's alpha is a tone, and the stroke's paint colors it. | The specimen at the top left shows [wash.png](assets/wash.png) as a picture, in its own sepia. The mark is the stroke's indigo. It lands wet and dark at the lower left and dries into broken streaks at the right. Over the red disc the route crosses itself, and the two passes show the tone of one. At the top of the loop the route turns tighter than half its width, and the wash folds into a small knot. |
 | [bamboo.nothing](bamboo.nothing) | [Width along a piece](../../spec/brush-strokes.md#width-along-a-piece). The stroke says how wide the mark is along each piece. | The specimen at the top left shows [streak-brush.svg](assets/streak-brush.svg) as a picture: a straight band of streaks with no taper of its own. The eleven leaves are one path under one stroke whose profile rises to full width three tenths along and falls to a point, so every leaf, long or short, takes the same shape at its own length. The grey culm takes the same file under a profile that flares at both ends of each segment, and the twigs and node marks take profiles of their own. |

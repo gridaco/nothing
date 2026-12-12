@@ -302,8 +302,7 @@ pub(super) fn pieces(
     {
         let start = ctx.trim_endpoint(node, "start", true)?;
         let end = ctx.trim_endpoint(node, "end", true)?;
-        // A piece that runs on past its own start is proposed beyond
-        // Level 1.
+        // A piece that runs on past its own start is Level 2.
         if end - start > 1.0 + 1e-9 {
             return Err(ctx.error(
                 node,
@@ -356,7 +355,7 @@ pub(super) fn coverage(
     pieces: &[Piece],
     width: f64,
 ) -> Result<String> {
-    // Protected ends are a proposal that N4 draws.
+    // Protected ends are Level 2, which N4 draws.
     let sliced = brush.has_attribute("slice")
         || brush
             .children()
