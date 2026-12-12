@@ -2,6 +2,7 @@ back-hair 89 67 222 276
 face 119 107 162 222
 eye-whites 147 192 107 49
 irises 152 197 96 40
+eye-shine 157 203 86 28
 lashes 143 186 116 20
 mouth-smile 186 266 29 17
 mouth-open 181 270 38 23

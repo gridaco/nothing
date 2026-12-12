@@ -126,9 +126,15 @@ def main():
         fd.ellipse(pts([(cx - 11, 200), (cx + 11, 234)]), fill=(98, 70, 160, 255))
         fd.ellipse(pts([(cx - 8, 214), (cx + 8, 233)]), fill=(140, 110, 200, 255))
         fd.ellipse(pts([(cx - 6, 208), (cx + 6, 230)]), fill=(46, 26, 80, 255))
-        fd.ellipse(pts([(cx - 8, 204), (cx - 1, 213)]), fill=(255, 255, 255, 255))
-        fd.ellipse(pts([(cx + 3, 222), (cx + 6, 226)]), fill=(255, 255, 255, 220))
     save("irises", outline(iris, 1, (40, 24, 70)), parts)
+    # The shine is its own part: it moves two thirds as far as the irises when they look about, so
+    # the eye's rim never cuts it.
+    shine = canvas()
+    fd = ImageDraw.Draw(shine)
+    for cx in (166, 234):
+        fd.ellipse(pts([(cx - 4.5, 206), (cx + 1.5, 214)]), fill=(255, 255, 255, 255))
+        fd.ellipse(pts([(cx + 1, 222), (cx + 4, 226)]), fill=(255, 255, 255, 220))
+    save("eye-shine", shine, parts)
     lashes = canvas()
     fd = ImageDraw.Draw(lashes)
     for cx in (166, 234):

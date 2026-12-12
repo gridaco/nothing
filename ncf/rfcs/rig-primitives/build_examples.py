@@ -88,18 +88,24 @@ LOOK = """<morph id="look">
 
 
 def eyes(clip=False, look=False):
-    """The eye whites, the irises and the lash lines. With `look` the irises shift 12 px; a
-    clip by the whites keeps them inside the eyes."""
-    x, y, w, h = PARTS["irises"]
-    cols, rows = max(2, round(w / 28)), max(2, round(h / 28))
-    shifted = " ".join(f"{fmt(w * i / cols + 12)},{fmt(h * j / rows)}"
-                       for j in range(rows + 1) for i in range(cols + 1))
-    iris_children = f'        <morph-target morph="look" points="{shifted}"/>' if look else ""
-    if clip:
-        iris_children = "\n".join(filter(None, [iris_children, '        <clip by="eye-whites"/>']))
+    """The eye whites, the irises, their shine and the lash lines. With `look` the irises shift
+    12 px and the shine 8 px; a clip by the whites keeps both inside the eyes."""
+    def moving(name, order, shift):
+        x, y, w, h = PARTS[name]
+        cols, rows = max(2, round(w / 28)), max(2, round(h / 28))
+        shifted = " ".join(f"{fmt(w * i / cols + shift)},{fmt(h * j / rows)}"
+                           for j in range(rows + 1) for i in range(cols + 1))
+        children = []
+        if look:
+            children.append(f'        <morph-target morph="look" points="{shifted}"/>')
+        if clip:
+            children.append('        <clip by="eye-whites"/>')
+        return mesh(name, f' order="{order}"', "\n".join(children))
+
     return [
         mesh("eye-whites", ' id="eye-whites" order="22"'),
-        mesh("irises", ' order="23"', iris_children),
+        moving("irises", 23, 12),
+        moving("eye-shine", 23.5, 8),
         mesh("lashes", ' order="24"'),
     ]
 
