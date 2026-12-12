@@ -90,7 +90,9 @@ def check_spellings(rows, documents, extra_host_names):
                     name = child.get("attributeName")
                     if ((node.tag, name) not in target_names
                             or (node.tag == "scene" and name not in {"background", "camera"})
-                            or (node.tag == "camera" and name in {"id", "projection"})):
+                            or (node.tag == "camera" and name in {"id", "projection"})
+                            or (node.tag == "group" and name == "id")
+                            or node.tag == "skin"):
                         raise SystemExit(f"{path}: unlisted animation target {node.tag}.{name}")
                 elif node.tag not in parents.get(child.tag, ()):
                     raise SystemExit(f"{path}: unlisted child {child.tag} of {node.tag}")

@@ -38,6 +38,8 @@ The [font resolution cases](conformance/fonts/README.md) compare a mixed-script 
 
 Four independent authors used the compact attachment rules to build a progress bar, route, price label and dial. Across the four trials they answered 36 placement questions. Reproduce the 22 executable checks on their four scenes alongside the 235 assertions on the original 21 cases with `python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview` after building the preview. The trials exercised the original guide entry. Future revisions can repeat the same briefs against the current guide. [Briefs, questions and authored scenes](rfcs/attached-drawables/authors/) · [Original trial record](rfcs/attached-drawables/README.md) · [Current guide](llms.txt)
 
+The standalone preview implements skinning. N4 does not read `skin` or a group's `id` yet. The [skinning cases](conformance/README.md#skinning) give hand-derived points, pixel probes and diagnostics. Reproduce all eleven with `python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview` after building the preview. [Skinning](spec/skinning.md)
+
 Run `python3 ncf/conformance/check_composition.py` to check both XML
 files in the [moving-card case](conformance/composition-card.md), including
 frame-addressed placements, the independent source slip and held copy edit. The script samples the

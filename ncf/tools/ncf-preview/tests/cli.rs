@@ -1277,3 +1277,101 @@ fn path_morph_places_its_marker_on_the_same_sampled_endpoint() {
     assert!(!rejected.status.success());
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("matching structure"));
 }
+
+fn paint_path(svg: &str, address: &str) -> BezPath {
+    let doc = Document::parse(svg).unwrap();
+    let group = doc
+        .descendants()
+        .find(|n| n.attribute("data-ncf-paint") == Some(address))
+        .unwrap_or_else(|| panic!("no paint group {address}"));
+    let path = group
+        .descendants()
+        .find(|n| n.has_tag_name((SVG_NS, "path")))
+        .unwrap();
+    BezPath::from_svg(path.attribute("d").unwrap()).unwrap()
+}
+
+#[test]
+fn skins_move_the_contour_that_masks_and_booleans_read() {
+    use kurbo::Shape;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("skin.nothing");
+    let scene = r##"<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+      <group id="b">
+        <animate attributeName="translate-x" fill="freeze">
+          <key frame="0" value="0" ease="hold"/><key frame="1" value="10"/>
+        </animate>
+      </group>
+      <group>
+        <mask type="geometry"><shape><path d="M0 0 L20 0 L20 20 L0 20 Z"><skin bones="b"/></path></shape></mask>
+        <shape><rect anchor-u="0" anchor-v="0" width="200" height="100"/><fill><paint><solid color="#000000FF"/></paint></fill></shape>
+      </group>
+      <shape>
+        <boolean type="union">
+          <shape><polygon points="0,40 20,40 20,60 0,60"><skin bones="b"/></polygon></shape>
+          <shape><rect anchor-u="0" anchor-v="0" offset-x="100" offset-y="40" width="20" height="20"/></shape>
+        </boolean>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </scene>"##;
+    fs::write(&file, scene).unwrap();
+    for (frame, left) in [("0", 0.0), ("1", 10.0)] {
+        let svg = svg_output(&file, &["--frame", frame, "--inspect-attachments"]);
+        let doc = Document::parse(&svg).unwrap();
+        let clip = doc
+            .descendants()
+            .find(|n| n.has_tag_name((SVG_NS, "clipPath")))
+            .and_then(|n| n.first_element_child())
+            .unwrap();
+        let mask = BezPath::from_svg(clip.attribute("d").unwrap()).unwrap();
+        assert_eq!(mask.bounding_box().x0, left, "mask at frame {frame}");
+        let union = paint_path(&svg, "2").bounding_box();
+        assert_eq!(
+            (union.x0, union.x1),
+            (left, 120.0),
+            "boolean at frame {frame}"
+        );
+    }
+
+    // A best-effort reader reports the refused skin and draws the contour as authored.
+    fs::write(
+        &file,
+        scene.replace(
+            r#"<skin bones="b"/></polygon>"#,
+            r#"<skin bones="c"/></polygon>"#,
+        ),
+    )
+    .unwrap();
+    let output = cli(&file).args(["--frame", "1"]).output().unwrap();
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(r#":13:58: <skin>: no group has id "c""#),
+        "{stderr}"
+    );
+    let output = cli(&file)
+        .args(["--frame", "1", "--best-effort", "--inspect-attachments"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains(r#"no group has id "c""#));
+    let svg = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(paint_path(&svg, "2").bounding_box().x0, 0.0);
+}
+
+#[test]
+fn png_output_rasterizes_the_sample() {
+    let output = cli(&specimen("conformance/skinning/01-bend.nothing"))
+        .args(["--frame", "2", "--png"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let decoder = png::Decoder::new(std::io::Cursor::new(output.stdout));
+    let mut reader = decoder.read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    let info = reader.next_frame(&mut pixels).unwrap();
+    assert_eq!((info.width, info.height), (200, 100));
+    let at = |x: usize, y: usize| &pixels[(y * 200 + x) * 4..][..4];
+    assert_eq!(at(100, 80), [0, 0, 0, 255], "the bent end hangs down");
+    assert_eq!(at(140, 30), [255, 255, 255, 255], "its old place is clear");
+}

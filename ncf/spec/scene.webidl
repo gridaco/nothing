@@ -123,6 +123,8 @@ Rect includes Registration;
  Meaning="The `<group>` element gives its child drawables shared local coordinates and uses its enclosing composition’s clock. Later drawable children paint over earlier ones.",
  Constraint="A backdrop filter requires an explicit mask. Use at most one locator kind. `u` and `v` form one kind, `along` a second, and `vertex` a third. A locator uses the nearest enclosing shape or the scene viewport."]
 interface Group : Drawable {
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Spec="skinning.md#group-ids", Meaning="Optional case-sensitive name, unique among the cameras and groups of the document. A skin names its bones by it. It has no other effect on the sample."]
+  attribute DOMString id;
   [Order="Document order, bottom to top.", Meaning="Drawables that share the group's transform and clock."]
   readonly attribute FrozenArray<(Shape or Group or Sequence)> drawables;
 };
@@ -162,7 +164,7 @@ interface Scene {
  Meaning="A Level 1 camera frames the composition in its viewport. Name it with an ID and select it on the scene. Center, zoom, and roll can be animated independently of the artwork.",
  Constraint="The perspective trial proposes additional authoring fields separately from Level 1. Its focus behavior has been ratified under the [perspective optics contract](../../spec/perspective-camera-optics.md). A trial scene may not mix 2D and spatial cameras. The linked RFC also discusses orthographic projection, which is outside this trial."]
 interface Camera {
-  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Meaning="Case-sensitive name unique among the scene's cameras."]
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Meaning="Case-sensitive name, unique among the cameras and groups of the document."]
   attribute DOMString id;
   [Xml="center-x", Unit="scene units", Default="viewport center x", Keys=Scalar, Meaning="Scene x coordinate framed at viewport center by a 2D camera."]
   attribute double centerX;
@@ -266,14 +268,20 @@ interface mixin Points {
 [Xml="polyline", Title="Polyline", Spec="graphics.md#shapes", Parents="shape",
  Summary="Follow successive local vertices with straight segments.",
  Meaning="A polyline connects its points in source order and leaves the contour open."]
-interface Polyline : Geometry {};
+interface Polyline : Geometry {
+  [Order="Independent of its position among the geometry's children.", Spec="skinning.md#the-skin-element", Meaning="Move the points with weighted bone groups."]
+  readonly attribute Skin? skin;
+};
 
 Polyline includes Points;
 
 [Xml="polygon", Title="Polygon", Spec="graphics.md#shapes", Parents="shape",
  Summary="Connect local vertices into a closed contour.",
  Meaning="A polygon follows its points in order and closes from the last point back to the first."]
-interface Polygon : Geometry {};
+interface Polygon : Geometry {
+  [Order="Independent of its position among the geometry's children.", Spec="skinning.md#the-skin-element", Meaning="Move the points with weighted bone groups."]
+  readonly attribute Skin? skin;
+};
 
 Polygon includes Points;
 
@@ -287,6 +295,19 @@ interface Path : Geometry {
   attribute DOMString d;
   [Xml="fill-rule", Default="nonzero", Keys=Hold, Meaning="Winding rule for the path interior. The rule also applies when this path supplies a filled mask or boolean region."]
   attribute FillRule fillRule;
+  [Order="Independent of its position among the geometry's children.", Spec="skinning.md#the-skin-element", Meaning="Move the points with weighted bone groups.", Constraint="A skinned d uses absolute M, L, C, Q and Z commands only."]
+  readonly attribute Skin? skin;
+};
+
+[Xml="skin", Title="Skin", Spec="skinning.md#the-skin-element", Parents="path polyline polygon",
+ Summary="Bend a contour by moving its points with weighted bone groups.",
+ Meaning="The `<skin>` element names groups as bones and gives each point of its parent geometry a weight for each bone. At each instant a point moves by the weighted motion of its bones since their authored rest pose. The art is drawn once, at rest, and the bones bend it.",
+ Constraint="At most one skin per geometry. It has no children and takes no track. The skinned `d` or `points` takes no track. A skinned `d` uses absolute `M`, `L`, `C`, `Q` and `Z` commands only. A bone is a group on the same timeline, outside every shape, and neither it nor its ancestors carry a locator."]
+interface Skin {
+  [Required, Grammar="One or more group IDs separated by whitespace, each listed once", Meaning="The bone groups. Their order gives the weight columns."]
+  attribute DOMString bones;
+  [Grammar="Finite nonnegative numbers separated by whitespace or commas", Default="1 for every point when bones names one group", Spec="skinning.md#weights", Meaning="Dense weight rows: one row per point of the contour in order, control points included, and one column per bone.", Constraint="Required with two or more bones. Each row sums to 1 within 0.001 and is then divided by its sum."]
+  attribute DOMString weights;
 };
 
 enum BooleanOperation { "union", "intersection", "subtraction", "exclusion" };

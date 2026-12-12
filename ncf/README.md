@@ -103,6 +103,8 @@ Paths use the same `d` command strings as SVG 2, including compact syntax, relat
 Scenes can declare named 2D cameras. Hold keys switch between views, and
 scalar keys animate camera framing on the scene clock. A perspective camera trial uses transformed planes carrying editable 2D artwork and supports animated lens focus. The optical behavior is ratified. Spatial authoring syntax, units and defaults remain under review. [2D camera contract](spec/spatial.md#cameras) · [Perspective optics](spec/perspective-camera-optics.md) · [Run the focus trial](conformance/README.md#perspective-focus-pull)
 
+A path, polyline or polygon can bend with groups used as bones. The art is drawn once at rest, and keyed bones move its weighted points. The specification and hand-derived cases are in place. The standalone preview and N4 do not implement it yet. [Skinning](spec/skinning.md) · [Cases](conformance/README.md#skinning)
+
 The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.
 

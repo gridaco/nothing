@@ -47,9 +47,11 @@ Winding rule for the path interior. The rule also applies when this path supplie
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
+| [`<skin>`](./skin.md) | Optional, at most one | `<path>` | Move the points with weighted bone groups. Independent of its position among the geometry's children. A skinned d uses absolute M, L, C, Q and Z commands only. [Skins, bones and points](../../spec/skinning.md#the-skin-element) |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [SVG path data](../../spec/graphics.md#path-data)
+- [Skins, bones and points](../../spec/skinning.md#the-skin-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

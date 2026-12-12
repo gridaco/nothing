@@ -1,0 +1,31 @@
+<!-- A one-bone skin is a rigid attachment that keeps its own place in paint order.
+     The hand rides arm but is painted first, beneath the grey hip. The cuff is content
+     of arm and is also skinned to it: it moves with arm once, not twice. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <shape>
+    <path d="M20 20 L40 20 L40 40 L20 40 Z">
+      <skin bones="arm"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+  <shape>
+    <rect anchor-u="0" anchor-v="0" offset-x="100" offset-y="10" width="60" height="40"/>
+    <fill><paint><solid color="#808080FF"/></paint></fill>
+  </shape>
+  <group id="arm">
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="100"/>
+    </animate>
+    <shape>
+      <path d="M10 60 L50 60 L50 80 L10 80 Z"/>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+    <shape>
+      <path d="M60 60 L80 60 L80 80 L60 80 Z">
+        <skin bones="arm"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

@@ -128,6 +128,12 @@ Opacity from 0 to 1, applied once to the completed visual result.
 
 Blend the assembled drawable into its enclosing paint scope.
 
+### `id`
+
+**Value** `Nonempty ASCII letters, digits, underscores, or hyphens` · **Keys** Static
+
+Optional case-sensitive name, unique among the cameras and groups of the document. A skin names its bones by it. It has no other effect on the sample. [Group IDs](../../spec/skinning.md#group-ids)
+
 ## Children
 
 | Elements | Cardinality | Declared by | Role and source order |
@@ -144,6 +150,7 @@ Blend the assembled drawable into its enclosing paint scope.
 - [Local-to-parent transforms](../../spec/spatial.md#local-to-parent)
 - [Locators](../../spec/attached-drawables.md#locators)
 - [Compositing and coverage](../../spec/spatial.md#compositing-and-coverage)
+- [Group IDs](../../spec/skinning.md#group-ids)
 - [Filters and shadows](../../spec/filters.md)
 - [Backdrop blur](../../spec/filters.md#backdrop-blur)
 - [Mask sources](../../spec/graphics.md#mask-on-a-shape)

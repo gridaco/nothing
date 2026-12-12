@@ -1,0 +1,2 @@
+# Skinning is not part of the spatial trial. A skin inside a plane is refused at the skin.
+diag 9:9 a skin cannot be inside a <plane>

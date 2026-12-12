@@ -130,6 +130,13 @@
     "description": "Each M starts a subpath and each h draws a relative horizontal segment. The first length is 48 and the second is 16. Both lengths count toward the one stroke trim. The move between them does not add length.",
     "evidence": "spec/contour-trim.md#paths-with-several-subpaths"
   },
+  "skin": {
+    "source": "skinning/01-bend.nothing",
+    "firstLine": "<skin bones=\"a b\" weights=\"1 0  .5 .5  0 1  0 1  .5 .5  1 0\"/>",
+    "title": "Bend a bar at a joint",
+    "description": "Give each of the path’s six points a row of two weights, one for bone a and one for bone b. The left end follows a, the right end follows b, and the middle points follow both equally. At frame 2 b has turned 90° about (100, 30): the right end hangs from (90, 90) to (110, 90) and the top middle point is at (105, 25).",
+    "evidence": "conformance/README.md#skinning"
+  },
   "boolean": {
     "referenceExample": "editable-cutout",
     "source": "cutout.nothing",

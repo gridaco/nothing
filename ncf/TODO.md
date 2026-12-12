@@ -52,6 +52,7 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Animation
 
+- [ ] **Skinning in the readers.** The standalone preview and N4 implement the [skinning chapter](spec/skinning.md) and pass its [cases](conformance/README.md#skinning). The `<skin>` reference page then gains rendered media.
 - [ ] Consider reusable animation definitions and splitting animation data into separate files. [Inline property animation](spec/animation.md)
 
 Existing renderer mechanisms and the design work still specific to this format are tracked in [Renderer precedents](docs/renderer-precedents.md).

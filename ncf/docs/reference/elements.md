@@ -117,6 +117,10 @@ Place referenced media or inline artwork on a parent timeline. [Reference articl
 
 Place and paint a single geometry as a drawable. [Reference article](./shape.md)
 
+## `<skin>`
+
+Bend a contour by moving its points with weighted bone groups. [Reference article](./skin.md)
+
 ## `<solid>`
 
 Use one RGBA color throughout a paint's coverage. [Reference article](./solid.md)

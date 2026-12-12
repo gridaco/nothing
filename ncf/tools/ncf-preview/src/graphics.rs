@@ -10,6 +10,7 @@ mod boolean;
 mod box_shadow;
 pub(crate) mod path;
 mod rounded_rect;
+pub(crate) mod skin;
 mod trim;
 
 use rounded_rect::RoundedRect;
@@ -375,11 +376,8 @@ impl Contour {
     }
 }
 
-fn parsed_path(ctx: &Context, node: Node) -> Result<Contour> {
-    let data = ctx
-        .sample
-        .path_data(node)
-        .map_err(|e| ctx.error(node, &e))?;
+fn parsed_path(ctx: &mut Context, node: Node) -> Result<Contour> {
+    let data = skin::path_data(ctx, node)?;
     let curve = path::curve(&data).map_err(|e| ctx.error(node, &e))?;
     let closed = curve
         .elements()
@@ -419,6 +417,7 @@ fn sampled_contour(ctx: &mut Context, node: Node) -> Result<Contour> {
         )),
         "polygon" | "polyline" => {
             let points = ctx.sample.points(node).map_err(|e| ctx.error(node, &e))?;
+            let points = skin::points(ctx, node, points)?;
             Ok(Contour::polygon(points, node.has_tag_name("polygon")))
         }
         "path" => parsed_path(ctx, node),

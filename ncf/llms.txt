@@ -50,6 +50,30 @@ The arrow follows the last segment. Change the line’s last point and the arrow
 
 Give each keyed locator an authored base. Use `orient="auto"` on a contour or vertex to face the path. A whole vertex bisects the corner. The offset from `translate-x` and `translate-y` turns with this frame. A mask source can use a locator. Boolean operands supply the geometry itself and cannot attach. A drawable before the geometry paints beneath its host, one after the geometry paints above it. The host’s filter, mask and opacity apply once to the assembled picture. [Placement, limits and diagnostics](spec/attached-drawables.md) · [Editable cases](conformance/attached-drawables/)
 
+## Bend a contour with bones
+
+Give a group an `id` and name it in a `skin` inside a `path`, `polyline` or `polygon`. The named groups are bones. Draw the art straight, at rest, and key the bones.
+
+```xml
+<scene width="200" height="100" frame-rate="24">
+  <group id="upper"/>
+  <group id="lower" pivot-x="100" pivot-y="30">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="24" value="90"/>
+    </animate>
+  </group>
+  <shape>
+    <path d="M40 20 L100 20 L160 20 L160 40 L100 40 L40 40 Z">
+      <skin bones="upper lower" weights="1 0  .5 .5  0 1  0 1  .5 .5  1 0"/>
+    </path>
+    <fill><paint><solid color="#2B2F36FF"/></paint></fill>
+  </shape>
+</scene>
+```
+
+`weights` has one row per point and one column per bone. Count control points: `C` has three points and `Q` two. Each row sums to 1 within 0.001. A one-bone skin may omit `weights`; it rides that bone rigidly but keeps its own paint order. At frame 24 the right end hangs down from the joint and the middle points sit halfway. The rest pose is the authored transforms, so a bone moves points only as far as its keys differ from its own attributes. Tracks on the shape or on ancestors that are not bones move no skinned point; their opacity and masks still apply. Use absolute `M L C Q Z` only, and no `d` or `points` track on a skinned contour. A bone is a group of the same document and timeline, outside every shape, with no locator on it or its ancestors. IDs are unique among a document's groups and cameras. [Skinning](spec/skinning.md) · [Cases](conformance/skinning/)
+
 ## Animate one owned value
 
 Give a timed scene a frame rate. Place an animation directly on the element that owns the property you want to change. Here a gradient owns the stops, and one stop owns a track.

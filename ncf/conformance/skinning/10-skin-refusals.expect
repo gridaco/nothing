@@ -1,0 +1,100 @@
+# Every variant below is one edit of this scene, which is itself accepted. Each refused
+# variant has exactly one condition, so a strict reader reports that one and samples nothing.
+# Positions are line:column of the element's "<" in the edited source. "…" matches any text.
+#
+# As written the scene is accepted with no report: one-bone weights written out ("1 1 1 1"),
+# a row summing to 0.9995 (renormalised), commas in a polygon's rows, bones listed in another
+# order than the tree, the control points of C and Q, a lowercase z, a still bone with a
+# pivot, and, named by no skin, a zero-scale group, a group with a locator and a group inside
+# a shape. The last shape and its bone share one inline sequence.
+frame 0: ink 20 20
+frame 0: ink 50 20
+frame 0: ink 80 20
+frame 0: ink 115 18
+frame 0: ink 150 10
+frame 0: ink 50 60
+# Implicit repetitions of an absolute M are absolute L: the same four points.
+edit: M10 10 L30 10 L30 30 L10 30 Z -> M10 10 30 10 30 30 10 30 Z
+frame 0: ink 20 20
+
+# Placement
+edit: <group id="spare"/> -> <skin bones="a"/>
+diag 10:3 a skin is a direct child of <path>, <polyline> or <polygon>
+edit: <line x1="170" y1="10" x2="190" y2="10"/> -> <line x1="170" y1="10" x2="190" y2="10"><skin bones="a"/></line>
+diag 42:45 a skin is a direct child of <path>, <polyline> or <polygon>
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="a" weights="1 1 1 1"/><skin bones="a"/>
+diag 13:42 a second <skin> on this <path> (first at 13:7)
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="a"><animate attributeName="weights" fill="freeze"><key frame="0" value="1 1 1 1" ease="hold"/><key frame="1" value="1 1 1 1"/></animate></skin>
+diag 13:7 a skin has no children
+
+# Bones
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin weights="1 1 1 1"/>
+diag 13:7 bones must name one or more groups
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones=" " weights="1 1 1 1"/>
+diag 13:7 bones must name one or more groups
+edit: <skin bones="a b" weights="1 0  .5 .4995  0 1  0 1"/> -> <skin bones="a a" weights="1 0  .5 .4995  0 1  0 1"/>
+diag 19:7 bone "a" is listed twice
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="hand" weights="1 1 1 1"/>
+diag 13:7 no group has id "hand"
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="main" weights="1 1 1 1"/>
+diag 13:7 "main" names a <camera>, not a <group>
+edit: <skin bones="local"/> -> <skin bones="a"/>
+diag 54:9 group "a" is declared at 3:3, across a sequence boundary
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="local" weights="1 1 1 1"/>
+diag 13:7 group "local" is declared at 51:5, across a sequence boundary
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="pin" weights="1 1 1 1"/>
+diag 13:7 group "pin" is declared at 48:5 inside a <shape>; a bone is placed by group transforms only
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="loc" weights="1 1 1 1"/>
+diag 13:7 group "loc" is placed by a locator at 6:3
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="deep" weights="1 1 1 1"/>
+diag 13:7 group "deep" is placed by a locator at 7:3
+edit: <shape translate-x="0"> -> <shape translate-x="0" v="0">
+diag 13:7 the skinned shape is placed by a locator at 11:3
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="flat" weights="1 1 1 1"/>
+diag 13:7 the rest map of group "flat" is singular
+edit: <shape translate-x="0"> -> <shape translate-x="0" scale-y="0">
+diag 13:7 the rest map of the skinned shape is singular
+
+# Weights
+edit: <skin bones="a b" weights="1 0  .5 .4995  0 1  0 1"/> -> <skin bones="a b"/>
+diag 19:7 missing weights; only a one-bone skin may omit them
+edit: <skin bones="a b" weights="1 0  .5 .4995  0 1  0 1"/> -> <skin bones="a b" weights="1 0  .5 .4995  0 1  0"/>
+diag 19:7 7 weights for 4 points × 2 bones; expected 8
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="a" weights="1 1 1"/>
+diag 13:7 3 weights for 4 points × 1 bone; expected 4
+edit: <skin bones="a b" weights="1 0  .5 .4995  0 1  0 1"/> -> <skin bones="a b" weights="1 0  .5 .49  0 1  0 1"/>
+diag 19:7 point 2 weights sum to … each point's weights sum to 1 within 0.001
+edit: <skin bones="a b" weights="1 0  .5 .4995  0 1  0 1"/> -> <skin bones="a b" weights="1 0  .5 .502  0 1  0 1"/>
+diag 19:7 point 2 weights sum to … each point's weights sum to 1 within 0.001
+edit: weights="0,1 0.25,0.75 1,0 1,0" -> weights="0,1 0,0 1,0 1,0"
+diag 25:7 point 2 weights sum to … each point's weights sum to 1 within 0.001
+edit: <skin bones="a b" weights="1 0  .5 .4995  0 1  0 1"/> -> <skin bones="a b" weights="1.5 -0.5  .5 .4995  0 1  0 1"/>
+diag 19:7 invalid weight "-0.5" at point 1; a weight is finite and not negative
+edit: <skin bones="a b" weights="1 0  .5 .4995  0 1  0 1"/> -> <skin bones="a b" weights="1 0  .5 .4995  0 1  0 one"/>
+diag 19:7 invalid weight "one" at point 4; a weight is finite and not negative
+edit: <skin bones="a" weights="1 1 1 1"/> -> <skin bones="a" weights="1e999 1 1 1"/>
+diag 13:7 invalid weight "1e999" at point 1; a weight is finite and not negative
+
+# Path commands, counted from 1 after implicit repetitions are expanded
+edit: M10 10 L30 10 L30 30 L10 30 Z -> M10 10 H30 V30 H10 Z
+diag 13:7 a skinned d uses absolute M, L, C, Q and Z only (command 2 is H)
+edit: M10 10 L30 10 L30 30 L10 30 Z -> M10 10 L30 10 V30 L10 30 Z
+diag 13:7 a skinned d uses absolute M, L, C, Q and Z only (command 3 is V)
+edit: M10 10 L30 10 L30 30 L10 30 Z -> M10 10 l20 0 L30 30 L10 30 Z
+diag 13:7 a skinned d uses absolute M, L, C, Q and Z only (command 2 is l)
+edit: M10 10 L30 10 L30 30 L10 30 Z -> m10 10 L30 10 L30 30 L10 30 Z
+diag 13:7 a skinned d uses absolute M, L, C, Q and Z only (command 1 is m)
+edit: M10 10 L30 10 L30 30 L10 30 Z -> M10 10 30 10 30 30 v-20 Z
+diag 13:7 a skinned d uses absolute M, L, C, Q and Z only (command 4 is v)
+edit: M10 10 L30 10 L30 30 L10 30 Z -> M10 10 L30 10 A10 10 0 0 1 30 30 L10 30 Z
+diag 13:7 a skinned d uses absolute M, L, C, Q and Z only (command 3 is A)
+edit: M100 10 C110 10 120 10 130 10 Q130 30 100 30 z -> M100 10 C110 10 120 10 130 10 S120 30 100 30 z
+diag 31:7 a skinned d uses absolute M, L, C, Q and Z only (command 3 is S)
+edit: M100 10 C110 10 120 10 130 10 Q130 30 100 30 z -> M100 10 C110 10 120 10 130 10 Q130 30 100 30 T100 10 z
+diag 31:7 a skinned d uses absolute M, L, C, Q and Z only (command 4 is T)
+
+# Keyed contour
+edit: <skin bones="b"/> -> <skin bones="b"/><animate attributeName="d" fill="freeze"><key frame="0" value="M100 10 C110 10 120 10 130 10 Q130 30 100 30 z" ease="hold"/><key frame="1" value="M100 10 C110 10 120 10 130 10 Q130 20 100 30 z"/></animate>
+diag 31:7 d is keyed by <animate> at 31:24; a skinned contour takes no track
+edit: <skin bones="a"/> -> <skin bones="a"/><animate attributeName="points" fill="freeze"><key frame="0" value="140,10 160,10 160,30" ease="hold"/><key frame="1" value="140,10 160,10 160,40"/></animate>
+diag 37:7 points is keyed by <animate> at 37:24; a skinned contour takes no track

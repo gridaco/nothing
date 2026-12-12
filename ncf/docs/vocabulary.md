@@ -22,6 +22,7 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `shape` | `polyline` |  | Open chain of line segments. |
 | `shape` | `polygon` |  | Closed chain of line segments. |
 | `shape` | `path` |  | Contour described by path commands. |
+| `path`, `polyline`, `polygon` | `skin` |  | Move the contour's points with weighted bone groups. At most one per geometry. Static. |
 | `shape` | `boolean` |  | Combine ordered operand shapes into a region. Text contributes its laid-out glyph ink. |
 | `shape`, `span` | `fill` |  | Paint the interior. |
 | `shape` | `stroke` |  | Paint a band along the contour. Repeat for independent widths. |
@@ -51,7 +52,8 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `scene` | `frame-rate` |  | Positive integer or rational frames per second. |
 | `scene` | `camera` |  | ID of the base camera. Mandatory when the scene declares cameras. |
 | `scene` | `meters-per-unit` |  | Spatial trial. Positive static scale in meters per scene unit, default 0.001. |
-| `camera` | `id` |  | Unique, case-sensitive ID among this scene's cameras. |
+| `camera` | `id` |  | Case-sensitive ID, unique among the cameras and groups of the document. |
+| `group` | `id` |  | Optional case-sensitive ID, unique among the cameras and groups of the document. A skin names its bones by it. Static. |
 | `camera` | `projection` | `2d`, `perspective` | Spatial trial. Static type of view. Defaults to 2d. |
 | `camera` | `center-x`, `center-y` |  | Scene point framed at viewport center. Missing axes default to the corresponding viewport center coordinate. |
 | `camera` | `zoom` |  | Positive factor, default one. Larger values enlarge artwork in the viewport. |
@@ -95,6 +97,8 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `polyline`, `polygon` | `points` |  | Ordered coordinate pairs. |
 | `path` | `fill-rule` | `nonzero`, `evenodd` | Winding rule for the path interior. Defaults to nonzero. Held keys. |
 | `path` | `d` |  | SVG 2 XML path data, including absolute and relative commands, implicit repetitions, and elliptical arcs. |
+| `skin` | `bones` |  | Required group IDs separated by whitespace, each listed once. Their order gives the weight columns. Static. |
+| `skin` | `weights` |  | Dense rows of finite nonnegative numbers: one row per contour point, control points included, one column per bone. Each row sums to 1 within 0.001. Optional with one bone. Static. |
 | `boolean` | `type` | `union`, `intersection`, `subtraction`, `exclusion` | Operation on operand regions in document order. |
 | `stroke` | `stroke-width` |  | Width of this stroke in local units. |
 | `stroke` | `stroke-align` | `center`, `inside`, `outside` | Placement relative to a closed contour. Open contours use center. |

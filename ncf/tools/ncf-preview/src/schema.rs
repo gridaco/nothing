@@ -52,6 +52,9 @@ pub(crate) const GEOMETRIES: &[&str] = &[
 
 fn check_node(n: Node) -> Result<(), String> {
     let kind = tag(n);
+    if kind == "skin" && n.tag_name().namespace().is_none() {
+        crate::graphics::skin::check_placement(n)?;
+    }
     let owner = n.parent_element().map(tag).unwrap_or("document");
     if n.tag_name().namespace().is_some()
         || (kind != "animate" && !VOCAB.elements.contains_key(&(owner, kind)))
@@ -136,6 +139,7 @@ fn check_node(n: Node) -> Result<(), String> {
                 .ok_or("missing attributeName")?;
             if (owner == "scene" && !matches!(target, "background" | "camera"))
                 || (owner == "camera" && matches!(target, "id" | "projection"))
+                || (owner == "group" && target == "id")
                 || matches!(owner, "animate" | "key")
                 || matches!(target, "href" | "begin" | "dur" | "source-start")
                 || !(VOCAB.attributes.contains_key(&(owner, target))

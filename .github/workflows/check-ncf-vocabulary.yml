@@ -38,6 +38,7 @@ jobs:
       - run: cargo build --locked -p ncf-preview
         working-directory: ncf
       - run: python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
 
   reference-media:
     runs-on: ubuntu-latest

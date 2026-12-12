@@ -16,7 +16,8 @@ Use `--time 1/3s` for an exact instant in seconds. `--frame` counts from
 zero at the root scene's authored rate. With neither option the command
 uses authored base values. Rendering a placement requires a sample time.
 Use `--viewport 320x200` to supply dimensions for a scene that omits them.
-Omitting `-o` writes the complete SVG to standard output.
+Omitting `-o` writes the complete SVG to standard output. Add `--png` to
+write the same sample as a PNG raster at one pixel per scene unit instead.
 
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
@@ -93,6 +94,13 @@ and parity interiors differ are outside the
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.nothing)
 currently reports its sweep gradient.
 
+A `skin` moves the points of a path, polyline or polygon with its bone groups
+before anything reads the contour: fill, stroke, trim, attached drawables,
+masks and booleans. The preview checks group IDs and every skin before it
+samples and refuses the document with the chapter's located message. With
+`--best-effort` it reports each refused skin or ID instead and draws that
+contour as authored. [Skinning](../../spec/skinning.md) · [Skinning cases](../../conformance/README.md#skinning)
+
 The preview reports a contour whose successive arc lengths exceed its numeric precision. Its host bounds can still place a drawable with `u` and `v`. An unsupported sampled operation reports its source file and XML location.
 The CLI finishes sampling before replacing an output file. The exported
 SVG contains one visual sample. The [Level 1 specification](../../spec/README.md)
@@ -104,6 +112,7 @@ defines the editable source.
 cargo test --manifest-path ncf/Cargo.toml -p ncf-preview
 cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
 python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
 ```
 
 For pixel probes, build the binary, then run the following with the

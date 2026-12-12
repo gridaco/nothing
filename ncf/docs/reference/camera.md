@@ -51,7 +51,7 @@ The perspective trial proposes additional authoring fields separately from Level
 
 **Value** `Nonempty ASCII letters, digits, underscores, or hyphens` · **Required** · **Keys** Static
 
-Case-sensitive name unique among the scene's cameras.
+Case-sensitive name, unique among the cameras and groups of the document.
 
 ### `center-x`
 

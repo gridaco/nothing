@@ -1,0 +1,28 @@
+# As written the scene is accepted with no report. The placed scene reuses the IDs arm and
+# hand: it is another document. Its skin names its own still hand, so its square stays at
+# scene x 110..130 while this document's hand lowers its square by 40 at frame 1.
+# The shape is address 2; the placed scene's shape is 4/source/1.
+frame 0: point 2 1 20 20
+frame 1: point 2 1 20 60
+frame 1: point 4/source/1 1 110 10
+frame 0: ink 30 30
+frame 0: ink 120 20
+frame 1: clear 30 30
+frame 1: ink 30 70
+frame 1: ink 120 20
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the element's "<" in the edited source. Groups and cameras share one ID space,
+# and the content of an inline sequence belongs to the document.
+edit: <group id="leg"/> -> <group id="arm"/>
+diag 11:3 duplicate id "arm" (first declared at 3:3)
+edit: <group id="leg"/> -> <group id="main"/>
+diag 11:3 duplicate id "main" (first declared at 2:3)
+edit: <group id="tail"/> -> <group id="leg"/>
+diag 19:5 duplicate id "leg" (first declared at 11:3)
+edit: <group id="leg"/> -> <group id="left leg"/>
+diag 11:3 id must be nonempty and use only ASCII letters, digits, underscores or hyphens
+edit: <group id="leg"/> -> <group id=""/>
+diag 11:3 id must be nonempty and use only ASCII letters, digits, underscores or hyphens
+edit: <group id="leg"/> -> <group id="pé"/>
+diag 11:3 id must be nonempty and use only ASCII letters, digits, underscores or hyphens

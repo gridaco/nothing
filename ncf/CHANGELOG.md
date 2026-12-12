@@ -7,6 +7,8 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-08. Added skinning to the Level 1 draft. A `skin` inside a `path`, `polyline` or `polygon` moves each point by the weighted motion of named groups, its bones, since their authored rest pose. Groups accept an optional static `id`. Group and camera IDs share one space per document. An unqualified `id` on a group now has core meaning, so hosts that used it for metadata can namespace it. The standalone preview implements the chapter and passes its cases. N4 does not read it yet. [Skinning](spec/skinning.md) · [Cases](conformance/skinning/)
+
 - 2026-12-03 14:30 UTC. Ratified center registration on both axes for rectangles. Set either registration axis to zero to grow from that edge. [Decision](rfcs/centered-rectangles.md) · [Source migration](migrations/README.md)
 - 2026-12-03. Ratified box-relative registration and geometry-local offsets for rectangles, circles and ellipses. Drawable translation and absolute pivot keep their existing meanings. N4 and the standalone preview implement the contract. The canonical corpus uses the new spellings. [Source migration](migrations/README.md) [Contract](spec/boxed-geometry.md) · [Cases](conformance/boxed-geometry/)
 

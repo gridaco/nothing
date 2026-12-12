@@ -1,0 +1,20 @@
+# Points in order: M (40,60); C (80,60) (120,60) (160,60); L (160,80); L (40,80). Z has none.
+# Rows: the ends ride a, the two handles ride h. h lifts 40 at frame 1, so the handles go to
+# (80,20) and (120,20). The control x values stay evenly spaced, x = 40 + 120 s, and
+# y = 60 − 120 s (1 − s): at s = 0.5 the top is at (100, 30). Handles bound to a would leave it at 60.
+# The shape is the scene's third drawable: address 2.
+frame 0: point 2 2 80 60
+frame 0: point 2 3 120 60
+frame 1: point 2 1 40 60
+frame 1: point 2 2 80 20
+frame 1: point 2 3 120 20
+frame 1: point 2 4 160 60
+frame 1: point 2 5 160 80
+frame 1: point 2 6 40 80
+frame 0: ink 100 65
+frame 0: clear 100 55
+frame 0: ink 50 70
+frame 1: ink 100 40
+frame 1: clear 100 25
+frame 1: ink 50 70
+frame 1: clear 100 85

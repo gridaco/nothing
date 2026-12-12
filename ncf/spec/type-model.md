@@ -1,6 +1,6 @@
 # Scene format type model
 
-The [WebIDL model](scene.webidl) describes the structure of all 32 Level 1
+The [WebIDL model](scene.webidl) describes the structure of all 33 Level 1
 elements and the separate perspective trial. The generated [reference](../docs/reference/index.md)
 shows legal owners, child slots, exact spellings, defaults, and keyability.
 The specification chapters define evaluation, including timing and rendering.
@@ -25,6 +25,7 @@ describes source syntax under review and discusses further projections.
 | Which element owns a track, and how do its addresses resolve? | [Animate](../docs/reference/animate.md), [Key](../docs/reference/key.md) | [Property animation](animation.md) | [Property animation cases](../conformance/README.md#property-animation-cases) |
 | Which clock controls a sequence and which clock controls its source? | [Sequence](../docs/reference/sequence.md) | [Resolving a composition](sequences.md#resolving-a-composition-at-time-t) | [Moving card](../conformance/composition-card.md) |
 | How does a child stay attached to a changing contour? | [Locator](../docs/reference/locator.md) | [Attachment hosts and locators](attached-drawables.md#hosts) | [Attachment conformance](../conformance/README.md#running-the-wider-conformance-cases) |
+| How does a contour bend with groups as bones? | [Skin](../docs/reference/skin.md), [Group](../docs/reference/group.md#id) | [Skinning](skinning.md) | [Skinning cases](../conformance/README.md#skinning) |
 | How do groups, transform pivots and cameras affect coordinates? | [Group](../docs/reference/group.md), [Transform](../docs/reference/transform.md), [Camera](../docs/reference/camera.md) | [Spatial composition](spatial.md) | [Camera cuts](../conformance/README.md#camera-cuts), [drawable blending](../conformance/README.md#drawable-blending) |
 | Which fonts and resources do I bind to reproduce the layout? | [Text font fields](../docs/reference/text.md#font-family) | [Font matching and resources](fonts.md#reproducing-a-layout) | [Font resolution cases](../conformance/fonts/README.md) |
 | How do I replace a word and preserve its style through reflow? | [Text](../docs/reference/text.md), [Span](../docs/reference/span.md), [Text copy](../docs/reference/text-copy.md) | [Text content and ownership](text.md#content-and-ownership) | [Editable caption and moving card](../conformance/composition-card.md) |
@@ -58,7 +59,7 @@ owner. Abstract interfaces and mixins have their own reference pages.
   use the corresponding continuous interpolation rules. `[Keys=Hold]`
   permits held changes. The trial's `[Keys=Focus]` uses scalar interpolation
   between positive f-numbers and holds when crossing between zero and a
-  positive value. Attributes without a key annotation are static.
+  positive value. Attributes without a key annotation are static, such as a group's `id` and both attributes of `skin`.
   `[Target]` gives an animation-only property its own heading and removes
   it from the XML attribute set. An owner with a keyable attribute or
   logical target admits `animate` children. [Property animation](animation.md)

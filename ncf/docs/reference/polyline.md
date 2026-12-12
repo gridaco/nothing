@@ -43,9 +43,11 @@ Authored vertices. An empty list gives no bounds or contour. Continuous segments
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
+| [`<skin>`](./skin.md) | Optional, at most one | `<polyline>` | Move the points with weighted bone groups. Independent of its position among the geometry's children. [Skins, bones and points](../../spec/skinning.md#the-skin-element) |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Shapes and geometry](../../spec/graphics.md#shapes)
+- [Skins, bones and points](../../spec/skinning.md#the-skin-element)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

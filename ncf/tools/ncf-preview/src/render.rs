@@ -63,6 +63,7 @@ pub(crate) struct Context<'a> {
     measuring_plane: bool,
     pub(crate) fonts: &'a Fonts,
     output: &'a mut Output,
+    pub(crate) skins: graphics::skin::Skins,
 }
 
 impl Context<'_> {
@@ -77,6 +78,15 @@ impl Context<'_> {
         if self.output.reported.insert(message.clone()) {
             eprintln!("{message}");
         }
+        Ok(())
+    }
+
+    /// Refuse a document, or in best-effort mode report and continue.
+    pub(crate) fn refuse(&mut self, node: Node, message: &str) -> Result<(), String> {
+        if !self.output.options.best_effort {
+            return Err(self.error(node, message));
+        }
+        self.warn(node, message);
         Ok(())
     }
 
@@ -734,7 +744,7 @@ fn render_file(
         )?),
     };
     output.sources.push(canonical);
-    let body = Context {
+    let mut context = Context {
         path,
         sample: Sample { time, rate },
         viewport: dims,
@@ -746,8 +756,12 @@ fn render_file(
         measuring_plane: false,
         fonts,
         output,
-    }
-    .scene(root);
+        skins: graphics::skin::Skins::default(),
+    };
+    let body = graphics::skin::check(&mut context, root).and_then(|skins| {
+        context.skins = skins;
+        context.scene(root)
+    });
     output.sources.pop();
     let (w, h) = dims;
     Ok(format!(
@@ -770,6 +784,20 @@ pub(crate) fn preview(
         ..Output::default()
     };
     render_file(path, address, viewport, fonts, &mut output)
+}
+
+/// Rasterize a standalone sample at one pixel per scene unit.
+pub(crate) fn raster(svg: &str) -> Result<Vec<u8>, String> {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_str(svg, &usvg::Options::default())
+        .map_err(|error| format!("raster: {error}"))?;
+    let size = tree.size().to_int_size();
+    let mut image =
+        tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("raster: invalid viewport")?;
+    resvg::render(&tree, tiny_skia::Transform::identity(), &mut image.as_mut());
+    image
+        .encode_png()
+        .map_err(|error| format!("raster: {error}"))
 }
 
 fn needs_destination(node: Node) -> bool {

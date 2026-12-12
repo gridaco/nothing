@@ -1,0 +1,39 @@
+<!-- Everything that reads a contour reads the skinned one, and it is drawn in the shape's
+     local coordinates. The elbow's stroke and the red dot attached at its last vertex follow
+     b. The second line rides the still bone a inside a carrier that scales 3 times: its points
+     stay put, but its stroke, drawn in local units, becomes 3 times as wide. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="a"/>
+  <group id="b" pivot-x="100" pivot-y="50">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="-90"/>
+    </animate>
+  </group>
+  <shape>
+    <polyline points="40,50 100,50 140,50">
+      <skin bones="a b" weights="1 0  1 0  0 1"/>
+    </polyline>
+    <stroke stroke-width="8"><paint><solid color="#000000FF"/></paint></stroke>
+    <shape vertex="2">
+      <circle r="4"/>
+      <fill><paint><solid color="#FF0000FF"/></paint></fill>
+    </shape>
+  </shape>
+  <group pivot-x="50" pivot-y="85">
+    <animate attributeName="scale-x" fill="freeze">
+      <key frame="0" value="1" ease="hold"/>
+      <key frame="1" value="3"/>
+    </animate>
+    <animate attributeName="scale-y" fill="freeze">
+      <key frame="0" value="1" ease="hold"/>
+      <key frame="1" value="3"/>
+    </animate>
+    <shape>
+      <polyline points="20,85 80,85">
+        <skin bones="a"/>
+      </polyline>
+      <stroke stroke-width="6"><paint><solid color="#000000FF"/></paint></stroke>
+    </shape>
+  </group>
+</scene>

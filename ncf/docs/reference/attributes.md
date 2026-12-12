@@ -41,6 +41,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
   - [`<sequence>`](./sequence.md#blend-mode). Defaults to `normal`. Keyable with held keys. Values are `normal`, `multiply`, `screen`.
 - [`<paint>`](./paint.md#blend-mode) · Blend this layer into the paint below. The bottom paint's mode composites the assembled stack into its destination. Defaults to `normal`. Keyable with held keys. Values are `normal`, `multiply`, `screen`.
 
+## `bones`
+
+- [`<skin>`](./skin.md#bones) · The bone groups. Their order gives the weight columns. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
+
 ## `camera`
 
 - [`<scene>`](./scene.md#camera) · Choose the scene's base view. Required when the scene has camera declarations. With no cameras use the identity view. `Case-sensitive camera ID`. Keyable with held keys.
@@ -185,7 +189,8 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `id`
 
-- [`<camera>`](./camera.md#id) · Case-sensitive name unique among the scene's cameras. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<camera>`](./camera.md#id) · Case-sensitive name, unique among the cameras and groups of the document. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<group>`](./group.md#id) · Optional case-sensitive name, unique among the cameras and groups of the document. A skin names its bones by it. It has no other effect on the sample. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
 
 ## `inline-size`
 
@@ -396,6 +401,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `vertex`
 
 - [`<shape>`](./shape.md#vertex), [`<group>`](./group.md#vertex), [`<sequence>`](./sequence.md#vertex) · Declared by [Locator](./locator.md#vertex). Zero-based vertex and fractional distance along its following segment. Open contours with n vertices admit [0, n − 1]. Closed contours wrap every n vertices. A track requires an authored base. Independently keyable with scalar keys.
+
+## `weights`
+
+- [`<skin>`](./skin.md#weights) · Dense weight rows: one row per point of the contour in order, control points included, and one column per bone. `Finite nonnegative numbers separated by whitespace or commas`. Required with two or more bones. Each row sums to 1 within 0.001 and is then divided by its sum. Defaults to `1 for every point when bones names one group`. Static.
 
 ## `width`
 

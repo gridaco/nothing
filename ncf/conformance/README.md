@@ -94,6 +94,75 @@ The [SVG preview probes](check_preview.py) render temporary edits to the
 moving card, [rectangle](rectangle.nothing) and [subtraction](cutout.nothing) through
 the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
+### Skinning
+
+The [skinning cases](skinning/) pair each scene with a hand-derived `.expect`
+file for the [skinning chapter](../spec/skinning.md). The expectations were
+derived from the chapter alone, and the comments in each file show the
+arithmetic. The standalone preview implements the chapter. Build it, then run
+[check_skinning.py](check_skinning.py), which reports each case and exits
+non-zero on any failure:
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
+```
+
+The runner reads points from the inspected SVG and pixels from the preview's
+`--png` raster. It runs refused variants without `--best-effort`.
+
+Every case scene is 200 × 100 on a white background, at 24 fps when it has tracks. Unless a probe names
+a color, the art is black. Probes and points are in the root scene's
+coordinates at one pixel per unit. Every camera in these scenes is the
+identity view.
+
+| Line | Meaning |
+| --- | --- |
+| `frame N: point A K X Y` | Point K, counted from 1, of the skinned contour of the shape at address A lies at (X, Y) within 0.01. |
+| `frame N: ink X Y` | The four pixels that meet at (X, Y) are within 2 of black on each 8-bit channel. A trailing `#RRGGBB` names another color. |
+| `frame N: clear X Y` | The four pixels that meet at (X, Y) are within 2 of the white background. |
+| `edit: OLD -> NEW` | Later lines apply to the scene with the one occurrence of OLD replaced by NEW. `edit: none` returns to the scene as written. |
+| `diag L:C TEXT` | The variant is refused. A report located at `L:C`, such as `file:L:C: <skin>: …`, contains TEXT. `…` in TEXT matches any text. |
+
+Lines before the first `edit:` apply to the scene as written. A `#` followed
+by a space, or at the end of a line, starts a comment. `#RRGGBB` after a probe
+is a color. Columns count characters from 1, at the element's `<`. Each refused
+variant has exactly one condition, so a strict reader's single report must
+match, and the reader samples nothing. A variant with no `diag` line renders
+with no report. Pixel probes sit at least 3 units from every painted edge.
+`N` is a frame on the root scene's clock.
+
+An address names a drawable as in the attached-drawable cases. `2/1` is the
+second drawable inside the third drawable of the scene. Content of a scene
+placed by `sequence href` adds `/source/`, as in `4/source/1`.
+
+A runner can read points from the preview's SVG output. Under
+`--inspect-attachments`, ncf-preview wraps each shape's own paint in
+`<g data-ncf-paint="A">`. The first `path` there is the fill or the stroke
+geometry. Its `d` is written in the shape's local coordinates. Compose the
+`transform` of every enclosing element, as
+[check_attached_drawables.py](check_attached_drawables.py) does, to reach root
+coordinates. This assumes the emitted `d` keeps one coordinate pair per point
+in source order: `M`, `L`, `C`, `Q` and `Z`, and `M` then `L` and `Z` for a
+point list.
+
+| Case | What it shows |
+| --- | --- |
+| [01-bend](skinning/01-bend.nothing) | A two-bone bar at 0°, 45° and 90°. Middle points blend half and half. |
+| [02-handles](skinning/02-handles.nothing) | A cubic's handles ride another bone than its ends. Control points count as points. |
+| [03-attach](skinning/03-attach.nothing) | A one-bone skin is a rigid attachment painted beneath other art, out of tree order. A shape inside its own bone moves once. |
+| [04-parent-space](skinning/04-parent-space.nothing) | An animated ancestor or the shape's own track never moves a skinned point twice. The ancestor's opacity still applies. |
+| [05-polygon](skinning/05-polygon.nothing) | A polygon's pairs are its points. A bone's scale about its pivot stretches what it carries. Commas in weights carry no meaning. |
+| [06-rest](skinning/06-rest.nothing) | Bind = rest: a bone authored at 30° moves nothing at 30°. A child bone's rest includes its parent's. The shape's authored transform places the art. |
+| [07-sequence](skinning/07-sequence.nothing) | A skin and its bone inside an inline sequence use source time. The placement moves the whole picture. |
+| [08-consumers](skinning/08-consumers.nothing) | A stroke and an attached drawable read the skinned contour. An ancestor's scale track widens a stroke without moving its points. |
+| [09-id-refusals](skinning/09-id-refusals.nothing) | Group IDs, shared with cameras and inline sequences. A [placed scene](skinning/placed/arm.nothing) reuses IDs. |
+| [10-skin-refusals](skinning/10-skin-refusals.nothing) | Every skin diagnostic, and the forms that are accepted. |
+| [11-plane-refusal](skinning/11-plane-refusal.nothing) | A skin inside the spatial trial's plane. |
+
+The [`<skin>` reference page](../docs/reference/skin.md) cites case 01. Its
+rendered media are not generated yet.
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

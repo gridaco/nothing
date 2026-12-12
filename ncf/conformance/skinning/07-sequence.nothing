@@ -1,0 +1,18 @@
+<!-- A skin and its bone inside one inline sequence share its timeline. The bone's keys use
+     source time; the sequence's own translate-x places the whole picture. -->
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <sequence begin="12f" dur="24f" source-start="0s" translate-x="20">
+    <group id="lift">
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="-30"/>
+      </animate>
+    </group>
+    <shape>
+      <path d="M20 50 L60 50 L60 70 L20 70 Z">
+        <skin bones="lift"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </sequence>
+</scene>
