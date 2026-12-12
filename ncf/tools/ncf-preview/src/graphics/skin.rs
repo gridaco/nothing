@@ -56,7 +56,7 @@ fn authored(node: Node, name: &str) -> bool {
 /// The node and its ancestors on its timeline, out to the root: the scene, or
 /// the inline sequence whose content holds them. A sequence's own placement,
 /// mask included, belongs to the enclosing timeline.
-fn on_timeline<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
+pub(crate) fn on_timeline<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
     let mut previous: Option<Node> = None;
     node.ancestors().take_while(move |n| {
         let content = previous.is_some_and(|p| matches!(tag(p), "shape" | "group" | "sequence"));
@@ -66,12 +66,12 @@ fn on_timeline<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>>
 }
 
 /// The nearest element on the node's timeline, itself included, that carries a locator.
-fn locator<'a, 'i>(node: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
+pub(crate) fn locator<'a, 'i>(node: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
     on_timeline(node).find(|n| LOCATORS.iter().any(|name| authored(*n, name)))
 }
 
 /// The inline sequence whose content holds the node, if any.
-fn timeline(node: Node) -> Option<NodeId> {
+pub(crate) fn timeline(node: Node) -> Option<NodeId> {
     on_timeline(node)
         .last()
         .and_then(|n| n.parent_element())
@@ -104,7 +104,7 @@ pub(crate) fn check_placement(skin: Node) -> Result<()> {
 
 /// A scalar in the core number grammar: optional sign, digits with an optional
 /// fraction or a leading dot and digits, and an optional signed exponent.
-fn number(token: &str) -> Option<f64> {
+pub(crate) fn number(token: &str) -> Option<f64> {
     let bytes = token.as_bytes();
     let mut i = usize::from(matches!(bytes.first(), Some(b'+' | b'-')));
     let digits = |i: &mut usize| {

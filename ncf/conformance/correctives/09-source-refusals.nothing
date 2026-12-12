@@ -1,0 +1,40 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="upper">
+    <group id="fore" pivot-x="100" pivot-y="50">
+      <animate attributeName="rotate" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="90"/>
+      </animate>
+    </group>
+  </group>
+  <group>
+    <morph id="k" weight="0.5"/>
+    <morph id="j">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="1" ease="hold"/>
+        <key frame="1" value="0.5"/>
+      </animate>
+    </morph>
+    <morph id="bend">
+      <drive from="upper" to="fore" angle="0 90" weight="0 1"/>
+    </morph>
+    <morph id="mix">
+      <combine morphs="bend k j" by="product"/>
+    </morph>
+    <morph id="sq">
+      <combine morphs="j j" by="min"/>
+    </morph>
+    <morph id="loop-a">
+      <drive morph="k" weight-at="0 1" weight="0 1"/>
+    </morph>
+    <morph id="loop-b">
+      <drive morph="loop-a" weight-at="0 1" weight="0 1"/>
+    </morph>
+    <shape>
+      <path d="M20 20 L60 20 L60 80 L20 80 Z">
+        <morph-target morph="mix" d="M20 20 L140 20 L140 80 L20 80 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

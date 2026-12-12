@@ -2,7 +2,7 @@
 //!
 //! A target and the morph it names share one timeline, so a weight is sampled with the same
 //! clock as the property it drives. Offsets of several morphs add, then the range rule applies.
-use super::{Result, Sample, at, finite, geometry::PathData, geometry::points};
+use super::{Result, Sample, at, corrective, finite, geometry::PathData, geometry::points};
 use crate::schema;
 use roxmltree::Node;
 
@@ -142,15 +142,15 @@ fn settable(owner: &str, name: &str) -> Option<(Kind, Base, Range)> {
     })
 }
 
-fn tag<'i>(node: Node<'_, 'i>) -> &'i str {
+pub(super) fn tag<'i>(node: Node<'_, 'i>) -> &'i str {
     node.tag_name().name()
 }
 
-fn is(node: Node, name: &str) -> bool {
+pub(super) fn is(node: Node, name: &str) -> bool {
     node.is_element() && node.tag_name().namespace().is_none() && tag(node) == name
 }
 
-fn position(node: Node) -> String {
+pub(super) fn position(node: Node) -> String {
     let pos = node.document().text_pos_at(node.range().start);
     format!("{}:{}", pos.row, pos.col)
 }
@@ -191,9 +191,19 @@ fn declares<'a, 'i>(group: Node<'a, 'i>, id: &str) -> Option<Node<'a, 'i>> {
 fn resolve<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<Node<'a, 'i>, String> {
     let id = target.attribute("morph").unwrap_or("");
     let owner = target.parent_element().expect("a target has a parent");
+    walk(owner, id, "target")
+}
+
+/// Walk out from `start` to the nearest group that declares the morph `id`. `holder` names
+/// the element whose reference is reported: a target, a drive or a combine.
+pub(super) fn walk<'a, 'i>(
+    start: Node<'a, 'i>,
+    id: &str,
+    holder: &str,
+) -> std::result::Result<Node<'a, 'i>, String> {
     let mut from: Option<Node> = None;
     let mut boundary = false;
-    for node in owner.ancestors().filter(Node::is_element) {
+    for node in start.ancestors().filter(Node::is_element) {
         if is(node, "sequence")
             && from.is_some_and(|child| matches!(tag(child), "shape" | "group" | "sequence"))
         {
@@ -206,19 +216,19 @@ fn resolve<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<Node<'a, 'i>, St
                 return Ok(morph);
             }
             return Err(format!(
-                "morph \"{id}\" is declared at {}, outside the sequence that holds this target",
+                "morph \"{id}\" is declared at {}, outside the sequence that holds this {holder}",
                 position(morph)
             ));
         }
         from = Some(node);
     }
-    let doc = target.document();
+    let doc = start.document();
     if let Some(morph) = doc
         .descendants()
         .find(|n| is(*n, "morph") && n.attribute("id") == Some(id))
     {
         return Err(format!(
-            "morph \"{id}\" is declared at {}, outside this target's enclosing groups",
+            "morph \"{id}\" is declared at {}, outside this {holder}'s enclosing groups",
             position(morph)
         ));
     }
@@ -234,13 +244,13 @@ fn resolve<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<Node<'a, 'i>, St
     ))
 }
 
-type Refusal<'a, 'i> = (Node<'a, 'i>, String);
+pub(super) type Refusal<'a, 'i> = (Node<'a, 'i>, String);
 
 fn in_plane(node: Node) -> bool {
     node.ancestors().skip(1).any(|n| is(n, "plane"))
 }
 
-fn character_data(node: Node) -> bool {
+pub(super) fn character_data(node: Node) -> bool {
     node.children().any(|c| {
         c.is_text()
             && !c
@@ -263,11 +273,15 @@ fn earlier_declaration<'a, 'i>(node: Node<'a, 'i>, id: &str) -> Option<Node<'a, 
         })
 }
 
-/// Document-level checks of one `morph`, `morph-target` or `camera` element.
+/// Document-level checks of one `morph`, `morph-target`, `drive`, `combine` or `camera` element.
 pub(crate) fn check<'a, 'i>(node: Node<'a, 'i>) -> std::result::Result<(), Refusal<'a, 'i>> {
+    if node.tag_name().namespace().is_some() {
+        return Ok(());
+    }
     match tag(node) {
         "morph" => check_morph(node),
         "morph-target" => check_target(node),
+        "drive" | "combine" => corrective::check(node),
         "camera" => {
             // Camera-to-camera duplicates keep the scene's own camera diagnostic.
             if let Some(id) = node.attribute("id")
@@ -319,8 +333,14 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
         ));
     }
     for child in morph.children().filter(Node::is_element) {
-        if !is(child, "animate") {
-            return Err((child, "a morph's only children are weight tracks".into()));
+        if !(is(child, "animate") || corrective::is_source(child)) {
+            return Err((
+                child,
+                "a morph's only children are weight tracks, a <drive> or a <combine>".into(),
+            ));
+        }
+        if corrective::is_source(child) {
+            continue;
         }
         if child
             .attribute("attributeName")
@@ -331,6 +351,21 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
     }
     if character_data(morph) {
         return fail("unexpected character data");
+    }
+    let sources = morph
+        .children()
+        .filter(|n| corrective::is_source(*n))
+        .count();
+    if sources > 0
+        && (morph.has_attribute("weight")
+            || morph
+                .children()
+                .any(|n| is(n, "animate") && n.attribute("attributeName") == Some("weight")))
+    {
+        return fail("a driven or combined morph takes no weight attribute or weight track");
+    }
+    if sources > 1 {
+        return fail("a morph has at most one <drive> or <combine>");
     }
     // A weight track follows the animation chapter. Report a bad track on its animation.
     let rate = morph
@@ -474,9 +509,11 @@ fn check_target<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<(), Refusal
     let Some(id) = target.attribute("morph") else {
         return fail("missing required attribute morph".into());
     };
-    if let Err(message) = resolve(target) {
-        return fail(message);
-    }
+    let morph = match resolve(target) {
+        Ok(morph) => morph,
+        Err(message) => return fail(message),
+    };
+    let corrected = corrective::source(morph).is_some();
     let Some(weight) = weight_at(target) else {
         return fail("at must be a number greater than 0 and at most 1".into());
     };
@@ -511,6 +548,9 @@ fn check_target<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<(), Refusal
             ));
         }
         check_value(owner, name, value_kind, range, attribute.value()).or_else(fail)?;
+        if corrected {
+            corrective::check_target(owner, name).or_else(fail)?;
+        }
         set.push(name);
     }
     if set.is_empty() {
@@ -597,7 +637,7 @@ impl Sample {
         let mut value = basis.to_vec();
         for mut curve in curves {
             curve.points.sort_by(|a, b| a.0.total_cmp(&b.0));
-            let w = self.scalar(curve.morph, "weight", Some(0.0))?;
+            let w = self.weight(curve.morph)?;
             for ((sum, b), reached) in value.iter_mut().zip(basis).zip(evaluate(&curve.points, w)) {
                 *sum += reached - b;
             }

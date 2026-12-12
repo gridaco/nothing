@@ -1,0 +1,40 @@
+# Weights resolve after the weights they read, whatever their document order. k is keyed,
+# 0 -> 1 over frames 0..4, then held at 1.5. half is driven by k: (0, 0) (1, .5), clamped.
+# both = half x k, declared before half. late is driven by both: (0, 0) (.5, 1), clamped.
+# Drives and combines read morphs of the enclosing group by the walk that targets use.
+# Top edge 60 + 80 both: shape 0/0/0. Bottom edge 60 + 80 late: shape 0/0/1.
+# frame  k     half   both     late     edges (top, bottom)
+#  0     0     0      0        0        60   60
+#  1     .25   .125   .03125   .0625    62.5 65
+#  2     .5    .25    .125     .25      70   80
+#  3     .75   .375   .28125   .5625    82.5 105
+#  4     1     .5     .5       1        100  140
+#  5     1.5   .5     .75      1        120  140    half and late clamp; the product does not
+frame 0: point 0/0/0 2 60 10
+frame 0: point 0/0/1 2 60 60
+frame 1: point 0/0/0 2 62.5 10
+frame 1: point 0/0/1 2 65 60
+frame 2: point 0/0/0 2 70 10
+frame 2: point 0/0/1 2 80 60
+frame 3: point 0/0/0 2 82.5 10
+frame 3: point 0/0/1 2 105 60
+frame 4: point 0/0/0 2 100 10
+frame 4: point 0/0/1 2 140 60
+frame 5: point 0/0/0 2 120 10
+frame 5: point 0/0/1 2 140 60
+frame 0: ink 55 25
+frame 0: clear 65 25
+frame 0: ink 55 75
+frame 0: clear 65 75
+frame 2: ink 65 25
+frame 2: clear 75 25
+frame 2: ink 75 75
+frame 2: clear 85 75
+frame 3: ink 77 25
+frame 3: clear 88 25
+frame 3: ink 100 75
+frame 3: clear 110 75
+frame 5: ink 115 25
+frame 5: clear 125 25
+frame 5: ink 135 75
+frame 5: clear 145 75

@@ -1,0 +1,44 @@
+# As written the scene is accepted with no report. It shows targets that are allowed:
+#   - a keyed morph (k) turns arm, an ancestor of both groups the drive reads;
+#   - the driven morph bend sets the opacity of upper, a group the drive reads;
+#   - bend turns cuff, a helper group;
+#   - bend sets a shape's opacity and a path's d;
+#   - kj, a combine of keyed morphs, sets a rectangle's width.
+# arm turns upper and fore alike, so bend reads fore's keyed rotate, 0 then 90: bend is 0,
+# then 1 at frame 1. The box (shape 0/2) has its right edge at 60 + 40 bend and opacity
+# 1 - .5 bend: black at frame 0 and 127.5 on white at frame 1, fill and 4-wide stroke alike.
+# kj = 1 x .5. The centred rectangle is 40 + .5 x 40 = 60 wide at (100, 75): x 70..130.
+frame 0: point 0/2 2 60 20
+frame 1: point 0/2 2 100 20
+frame 0: ink 40 30
+frame 0: clear 70 30
+frame 1: ink 80 30 #808080
+frame 1: clear 108 30
+frame 0: ink 75 75
+frame 0: clear 65 75
+
+# Every variant below is one edit of this scene with exactly one condition. Positions are
+# line:column of the reported element's "<" in the edited source.
+
+# A driven or combined morph moves no group a drive reads, nor an ancestor of one
+edit: <morph-target morph="bend" opacity="0.25"/> -> <morph-target morph="bend" opacity="0.25" rotate="10"/>
+diag 14:9 cannot set rotate on <group>: group "upper" is read by the <drive> at 4:7; a driven or combined morph moves only helper groups
+edit: <group id="fore" pivot-x="100" pivot-y="50"> -> <group id="fore" pivot-x="100" pivot-y="50"><morph-target morph="bend" pivot-x="90"/>
+diag 15:53 cannot set pivot-x on <group>: group "fore" is read by the <drive> at 4:7; a driven or combined morph moves only helper groups
+edit: <morph-target morph="k" rotate="10"/> -> <morph-target morph="k" rotate="10"/><morph-target morph="bend" translate-x="10"/>
+diag 12:44 cannot set translate-x on <group>: it encloses group "upper", which the <drive> at 4:7 reads; a driven or combined morph moves only helper groups
+# A combined morph follows the same limits, though both of its inputs are keyed.
+edit: <morph-target morph="bend" opacity="0.25"/> -> <morph-target morph="bend" opacity="0.25"/><morph-target morph="kj" rotate="10"/>
+diag 14:52 cannot set rotate on <group>: group "upper" is read by the <drive> at 4:7; a driven or combined morph moves only helper groups
+
+# Anything other than contour geometry, opacity or a helper group's transform
+edit: <morph-target morph="bend" opacity="0.5"/> -> <morph-target morph="bend" opacity="0.5" translate-x="10"/>
+diag 27:7 cannot set translate-x on <shape>: a driven or combined morph sets contour geometry, opacity or a helper group's transform
+edit: <stroke stroke-width="4"> -> <stroke stroke-width="4"><morph-target morph="bend" stroke-width="8"/>
+diag 32:32 cannot set stroke-width on <stroke>: a driven or combined morph sets contour geometry, opacity or a helper group's transform
+edit: <shape translate-x="100" translate-y="75"> -> <shape translate-x="100" translate-y="75"><morph-target morph="kj" rotate="10"/>
+diag 34:47 cannot set rotate on <shape>: a driven or combined morph sets contour geometry, opacity or a helper group's transform
+
+# A property still takes a track or targets, not both
+edit: <group id="cuff" pivot-x="100" pivot-y="50"> -> <group id="cuff" pivot-x="100" pivot-y="50"><animate attributeName="rotate" fill="freeze"><key frame="0" value="0" ease="hold"/><key frame="1" value="10"/></animate>
+diag 24:7 rotate is also keyed by <animate> at 23:49; a property takes a track or targets, not both

@@ -323,19 +323,21 @@ def check(binary, fixture):
     return count, failures
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+def main(cases=CASES, label="shape keys", description=__doc__.splitlines()[0],
+         example="01-weights"):
+    """Run one directory of cases written in this expectation format."""
+    parser = argparse.ArgumentParser(description=description)
     parser.add_argument("binary", type=Path, help="path to the built ncf-preview")
-    parser.add_argument("cases", nargs="*", help="case stems to run, such as 01-weights")
+    parser.add_argument("cases", nargs="*", help=f"case stems to run, such as {example}")
     args = parser.parse_args()
     binary = args.binary.resolve()
     total_failures = 0
     with TemporaryDirectory() as dest:
-        work = Path(dest) / CASES.name
-        shutil.copytree(CASES, work)
+        work = Path(dest) / cases.name
+        shutil.copytree(cases, work)
         fixtures = sorted(work.glob("*.nothing"))
         if not fixtures or {p.stem for p in fixtures} != {p.stem for p in work.glob("*.expect")}:
-            raise ValueError(f"expected a .nothing and .expect pair for every case in {CASES}")
+            raise ValueError(f"expected a .nothing and .expect pair for every case in {cases}")
         for fixture in fixtures:
             if args.cases and fixture.stem not in args.cases:
                 continue
@@ -346,8 +348,8 @@ def main():
             for failure in failures:
                 print(f"  {failure}")
     if total_failures:
-        raise SystemExit(f"shape keys: {total_failures} expectations failed")
-    print("shape keys: all expectations passed")
+        raise SystemExit(f"{label}: {total_failures} expectations failed")
+    print(f"{label}: all expectations passed")
 
 
 if __name__ == "__main__":

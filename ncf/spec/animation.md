@@ -101,7 +101,7 @@ diagnostic on the owning animation.
 In the example, translation is 0 just before 0.5s, 40 at 0.5s, 70 at 0.75s,
 and 100 from 1s onward.
 
-A property can instead follow morph weights. Its sample is then resolved in this order: each morph's weight is sampled from its own tracks, the targets that set the property blend from its basis by those weights, and the range rule applies to the sum. A skin then moves a blended contour's points. A property takes a track or targets, not both. [Shape keys](shape-keys.md#evaluating)
+A property can instead follow morph weights. Its sample is then resolved in this order: each morph's weight is sampled from its own tracks, or resolved from a drive or combine after the keys, the targets that set the property blend from its basis by those weights, and the range rule applies to the sum. A skin then moves a blended contour's points. A property takes a track or targets, not both. [Shape keys](shape-keys.md#evaluating) · [Correctives](correctives.md#evaluating)
 
 ## Property types and exceptions
 

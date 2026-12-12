@@ -1,0 +1,32 @@
+# blink runs 0 -> 1 over frames 0..4, then holds 1.5 and -0.5. rise follows the curve
+# (0, 0) (.5, .2) (1, 1) of blink's weight, clamped outside. Edge = 60 + 80 rise: point 2 of
+# shape 0/0.
+# frame  blink  rise  edge
+#  0      0      0     60
+#  1      .25    .1    68    linear would be .25, edge 80
+#  2      .5     .2    76
+#  3      .75    .6    108
+#  4      1      1     140
+#  5      1.5    1     140   extrapolating would give 1.8, edge 204
+#  6      -.5    0     60    extrapolating would give -.2, edge 44
+frame 0: point 0/0 2 60 20
+frame 1: point 0/0 2 68 20
+frame 2: point 0/0 2 76 20
+frame 3: point 0/0 2 108 20
+frame 4: point 0/0 2 140 20
+frame 5: point 0/0 2 140 20
+frame 6: point 0/0 2 60 20
+frame 0: ink 55 50
+frame 0: clear 65 50
+frame 1: ink 63 50
+frame 1: clear 73 50
+frame 2: ink 71 50
+frame 2: clear 81 50
+frame 3: ink 103 50
+frame 3: clear 113 50
+frame 4: ink 135 50
+frame 4: clear 145 50
+frame 5: ink 135 50
+frame 5: clear 145 50
+frame 6: ink 55 50
+frame 6: clear 65 50

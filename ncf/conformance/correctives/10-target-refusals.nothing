@@ -1,0 +1,41 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="bend">
+      <drive from="upper" to="fore" angle="0 90" weight="0 1"/>
+    </morph>
+    <morph id="k" weight="1"/>
+    <morph id="j" weight="0.5"/>
+    <morph id="kj">
+      <combine morphs="k j" by="product"/>
+    </morph>
+    <group id="arm">
+      <morph-target morph="k" rotate="10"/>
+      <group id="upper">
+        <morph-target morph="bend" opacity="0.25"/>
+        <group id="fore" pivot-x="100" pivot-y="50">
+          <animate attributeName="rotate" fill="freeze">
+            <key frame="0" value="0" ease="hold"/>
+            <key frame="1" value="90"/>
+          </animate>
+        </group>
+      </group>
+    </group>
+    <group id="cuff" pivot-x="100" pivot-y="50">
+      <morph-target morph="bend" rotate="45"/>
+    </group>
+    <shape>
+      <morph-target morph="bend" opacity="0.5"/>
+      <path d="M20 20 L60 20 L60 40 L20 40 Z">
+        <morph-target morph="bend" d="M20 20 L100 20 L100 40 L20 40 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+      <stroke stroke-width="4"><paint><solid color="#000000FF"/></paint></stroke>
+    </shape>
+    <shape translate-x="100" translate-y="75">
+      <rect width="40" height="20">
+        <morph-target morph="kj" width="80"/>
+      </rect>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

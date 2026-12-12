@@ -1,0 +1,21 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group>
+    <morph id="blink">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="4" value="1" ease="hold"/>
+        <key frame="5" value="1.5" ease="hold"/>
+        <key frame="6" value="-0.5"/>
+      </animate>
+    </morph>
+    <morph id="rise">
+      <drive morph="blink" weight-at="0 .5 1" weight="0 .2 1"/>
+    </morph>
+    <shape>
+      <path d="M20 20 L60 20 L60 80 L20 80 Z">
+        <morph-target morph="rise" d="M20 20 L140 20 L140 80 L20 80 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

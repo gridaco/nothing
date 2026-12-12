@@ -177,6 +177,27 @@ Declare a `morph` directly inside a group and key its `weight`. A `morph-target`
 
 This fragment belongs in a timed scene. At weight w each property is its authored value plus w × (target − authored value). At frame 6 the shape's origin is at x 80 and the square is 30 wide. Retime the turn by moving its keys; no target changes. Weights below 0 or above 1 extrapolate, and the offsets of several morphs add. Add an in-between with `at="0.5"` to bend a property's path from rest to the target at 1, which must set the same property. A target sets scalars, `points` and `d` of its parent, not colors, held values or copy. A path target keeps its basis's expanded commands and arc flags. Give each property a track or targets, not both. After blending, opacity, stop offsets and nonnegative sizes clamp, while `skew-x` and strictly positive sizes that reach their bound refuse that sample. A target reaches the morph on its own group or an enclosing group, never out of an inline sequence's content. IDs are unique among a document's groups, cameras and morphs. [Shape keys](spec/shape-keys.md) · [Cases](conformance/shape-keys/)
 
+## Fix a joint with a corrective
+
+Put a `drive` inside a `morph` instead of keying its weight. The drive reads the angle between two groups and maps it through a curve. Draw the corrective as a target on the art at rest.
+
+```xml
+<group>
+  <morph id="elbow">
+    <drive from="upper" to="lower" angle="0 90" weight="0 1"/>
+  </morph>
+  <shape>
+    <path d="M40 20 L100 20 L160 20 L160 40 L100 40 L40 40 Z">
+      <skin bones="upper lower" weights="1 0  .5 .5  0 1  0 1  .5 .5  1 0"/>
+      <morph-target morph="elbow" d="M40 20 L100 10 L160 20 L160 40 L100 40 L40 40 Z"/>
+    </path>
+    <fill><paint><solid color="#2B2F36FF"/></paint></fill>
+  </shape>
+</group>
+```
+
+This replaces the shape of the bones example above, with the same bones. The weight is 0 while `lower` lines up with `upper` and 1 when it has turned 90° clockwise from it. At 90° the lifted point skins to the elbow's outer corner, (110, 20). The angle is measured between the groups' x axes in the root and wraps into (−180, 180], so a key at 405° reads 45°. The curve is linear between its points and clamps beyond both ends; add points to ease it in. `<drive morph="blink" weight-at="0 .5 1" weight="0 .2 1"/>` reads another morph's weight instead. `<combine morphs="blink heavy" by="product"/>` multiplies weights, and `by="min"` takes the smallest. A morph's weight comes from its keys, one drive or one combine, never two. A driven or combined morph's targets set only contour geometry, opacity and the transform of a group that no drive reads, such as an extra bone that carries half a joint's turn. Drives cannot read each other in a cycle. [Correctives](spec/correctives.md) · [Cases](conformance/correctives/)
+
 ## Place footage, sound, or a composition
 
 ```xml

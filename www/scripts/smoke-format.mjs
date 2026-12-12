@@ -274,6 +274,7 @@ for (const required of [
   "/spec/perspective-camera-optics",
   "/spec/sequences",
   "/spec/skinning",
+  "/spec/correctives",
   "/spec/shape-keys",
   "/spec/spatial",
   "/spec/text",

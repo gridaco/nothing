@@ -30,7 +30,7 @@ Declare the morph `stretch` directly inside a group and key its `weight` from 0 
 
 Allowed parents are [`<group>`](./group.md).
 
-Takes no drawing slot. Its only children are tracks on weight. Not part of the spatial trial.
+Takes no drawing slot. Its children are tracks on weight, or one drive or combine that gives the weight instead. A driven or combined morph has no weight attribute or track. Not part of the spatial trial.
 
 ## Attributes
 
@@ -46,12 +46,13 @@ Case-sensitive name, unique among the groups, cameras and morphs of the document
 
 **Value** blend factor · **If omitted** `0` · **Keys** Scalar
 
-Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. [Blending morph targets](../../spec/shape-keys.md#evaluating)
+Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine. [Blending morph targets](../../spec/shape-keys.md#evaluating)
 
 ## Children
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
+| [`<drive>`](./drive.md), [`<combine>`](./combine.md) | Optional, at most one | `<morph>` | Gives the weight from a joint angle or other weights instead of the weight attribute and its tracks. Independent of its position among the morph's children. [One source per weight](../../spec/correctives.md#one-source) |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
@@ -59,4 +60,5 @@ Any finite number, sampled on the declaring group's clock. At 0 each property ke
 - [Morphs and weights](../../spec/shape-keys.md#the-morph-element)
 - [Morph IDs](../../spec/shape-keys.md#morph-ids)
 - [Blending morph targets](../../spec/shape-keys.md#evaluating)
+- [One source per weight](../../spec/correctives.md#one-source)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

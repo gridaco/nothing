@@ -44,6 +44,8 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `animate` | `key` |  | Assign a typed value at a frame or exact time. |
 | `group` | `morph` |  | A named weight that blends the morph targets naming it. Takes no drawing slot. |
 | `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text`, `span` | `morph-target` |  | Absolute values that the parent's continuous properties reach at a morph's weight. Static, with no children. |
+| `morph` | `drive` |  | Drives the morph's weight from the angle between two groups or from another morph's weight, through a clamped curve. At most one drive or combine per morph. Static, with no children. |
+| `morph` | `combine` |  | Gives the morph the product or minimum of other morphs' weights. At most one drive or combine per morph. Static, with no children. |
 
 ## Attributes
 
@@ -134,9 +136,16 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `key` | `ease` | `hold`, `linear`, `spline` | Interpolation of the outgoing segment. |
 | `key` | `keySplines` |  | Four cubic Bézier controls for spline easing. |
 | `morph` | `id` |  | Required case-sensitive ID, unique among the groups, cameras and morphs of the document. Static. |
-| `morph` | `weight` |  | Finite blend weight, default 0. Keyable. Not clamped. |
+| `morph` | `weight` |  | Finite blend weight, default 0. Keyable. Not clamped. Absent on a morph with a drive or combine. |
 | `morph-target` | `morph` |  | Required ID of a morph declared by the parent group or an enclosing group, within the same sequence content. |
 | `morph-target` | `at` |  | Weight at which the values apply, greater than 0 and at most 1. Default 1. Static. |
+| `drive` | `from`, `to` |  | Group IDs of the same timeline, outside every shape and with no locator. The input is the angle from from's world x axis to to's, wrapped into (-180, 180]. Static. |
+| `drive` | `angle` |  | Two or more input angles in [-180, 180], strictly increasing, paired with weight. Static. |
+| `drive` | `morph` |  | ID of a morph whose resolved weight is the input, found from the drive's morph's group outward. Static. |
+| `drive` | `weight-at` |  | Two or more finite input weights, strictly increasing, paired with weight. Static. |
+| `drive` | `weight` |  | Required output weights, one per input value. The curve is linear between them and clamps beyond both ends. Static. |
+| `combine` | `morphs` |  | Required IDs of two or more morphs whose resolved weights combine. An ID may repeat. Static. |
+| `combine` | `by` | `product`, `min` | Required. Multiply the weights or take the smallest, unclamped. Static. |
 
 ## Animation targets with no XML attribute
 

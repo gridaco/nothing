@@ -37,6 +37,14 @@ Define a named view that the scene may select. [Reference article](./camera.md)
 
 Define a circular contour in a registered local box. [Reference article](./circle.md)
 
+## `<combine>`
+
+Give a morph the product or the smallest of other morphs' weights. [Reference article](./combine.md)
+
+## `<drive>`
+
+Drive a morph's weight from the angle between two groups or from another morph's weight. [Reference article](./drive.md)
+
 ## `<drop-shadow>`
 
 Composite the input above a tinted, offset blur of its alpha. [Reference article](./drop-shadow.md)

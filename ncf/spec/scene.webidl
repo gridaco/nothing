@@ -678,12 +678,46 @@ Span includes MorphTargets;
 [Xml="morph", Title="Morph", Spec="shape-keys.md#the-morph-element", Parents="group",
  Summary="Declare a named weight that blends morph targets.",
  Meaning="The `<morph>` element names a weight on its group. Targets on the group or inside it name the morph and give absolute values that their elements' properties reach at weight 1. The weight blends every target that names it, and extrapolates below 0 and above 1.",
- Constraint="Takes no drawing slot. Its only children are tracks on weight. Not part of the spatial trial."]
+ Constraint="Takes no drawing slot. Its children are tracks on weight, or one drive or combine that gives the weight instead. A driven or combined morph has no weight attribute or track. Not part of the spatial trial."]
 interface Morph {
   [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Spec="shape-keys.md#morph-ids", Meaning="Case-sensitive name, unique among the groups, cameras and morphs of the document. Targets name the morph by it."]
   attribute DOMString id;
-  [Unit="blend factor", Default="0", Keys=Scalar, Spec="shape-keys.md#evaluating", Meaning="Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1."]
+  [Unit="blend factor", Default="0", Keys=Scalar, Spec="shape-keys.md#evaluating", Meaning="Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1.", Constraint="Absent, with no track, on a morph that holds a drive or combine."]
   attribute double weight;
+  [Order="Independent of its position among the morph's children.", Spec="correctives.md#one-source", Meaning="Gives the weight from a joint angle or other weights instead of the weight attribute and its tracks."]
+  readonly attribute (Drive or Combine)? source;
+};
+
+[Xml="drive", Title="Drive", Spec="correctives.md#the-drive-element", Parents="morph",
+ Summary="Drive a morph's weight from the angle between two groups or from another morph's weight.",
+ Meaning="The `<drive>` element maps one input through a piecewise-linear curve that clamps at both ends. The input is the wrapped angle from the world x axis of `from` to that of `to`, or the resolved weight of `morph`.",
+ Constraint="Carries from, to and angle, or morph and weight-at, with weight in both forms. No children. Static. The targets of its morph set only contour geometry, opacity and the transforms of groups that no drive reads."]
+interface Drive {
+  [Grammar="Group ID", Spec="correctives.md#groups-a-drive-reads", Meaning="The group whose world angle is subtracted. A group of the same timeline, outside every shape, with no locator on it or its ancestors."]
+  attribute DOMString from;
+  [Grammar="Group ID", Spec="correctives.md#groups-a-drive-reads", Meaning="The group whose world angle is read. A group of the same timeline, outside every shape, with no locator on it or its ancestors."]
+  attribute DOMString to;
+  [Grammar="Two or more angles in degrees within [-180, 180] separated by whitespace, strictly increasing", Spec="correctives.md#drive-by-an-angle", Meaning="The curve's input angles, paired with weight. The input wraps into (-180, 180]."]
+  attribute DOMString angle;
+  [Grammar="Morph ID", Spec="correctives.md#drive-by-a-weight", Meaning="The morph whose resolved weight is the input, found by the walk that targets use from the drive's morph's declaring group."]
+  attribute DOMString morph;
+  [Xml="weight-at", Grammar="Two or more finite numbers separated by whitespace, strictly increasing", Spec="correctives.md#drive-by-a-weight", Meaning="The curve's input weights, paired with weight."]
+  attribute DOMString weightAt;
+  [Required, Grammar="Finite numbers separated by whitespace, one for each value of angle or weight-at", Spec="correctives.md#the-drive-element", Meaning="The curve's output weights. Below the first input the weight is the first value, and above the last input the last value."]
+  attribute DOMString weight;
+};
+
+enum CombineOperation { "product", "min" };
+
+[Xml="combine", Title="Combine", Spec="correctives.md#the-combine-element", Parents="morph",
+ Summary="Give a morph the product or the smallest of other morphs' weights.",
+ Meaning="The `<combine>` element sets its morph's weight to the product or the minimum of the resolved weights it names, unclamped.",
+ Constraint="No children. Static. The targets of its morph set only contour geometry, opacity and the transforms of groups that no drive reads, even when every named morph is keyed."]
+interface Combine {
+  [Required, Grammar="Two or more morph IDs separated by whitespace. An ID may repeat.", Meaning="The morphs whose resolved weights combine, each found by the walk that targets use from the combine's morph's declaring group."]
+  attribute DOMString morphs;
+  [Xml="by", Required, Meaning="Multiply the weights, or take the smallest."]
+  attribute CombineOperation operation;
 };
 
 [Xml="morph-target", Title="Morph target", Spec="shape-keys.md#the-morph-target-element", Parents="shape group sequence rect circle ellipse line polyline polygon path stroke trim gradient stop blur drop-shadow inner-shadow box-shadow text span",

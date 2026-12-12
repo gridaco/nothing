@@ -249,6 +249,41 @@ The [`<morph>`](../docs/reference/morph.md) and
 cases 01 and 04, and the morph-targets page case 02. Their rendered media are
 not generated yet.
 
+### Correctives
+
+The [corrective cases](correctives/) pair each scene with a hand-derived
+`.expect` file for the [corrective chapter](../spec/correctives.md). The
+expectations were derived from the chapter alone, and the comments in each
+file show the arithmetic. They use the [shape-key expectation
+format](#shape-keys) unchanged: the same lines, addresses, point counting and
+probe rules. No line reads a weight directly. Each case shows a weight as a
+point that moves linearly with it, so a point within 0.01 pins the weight.
+[check_correctives.py](check_correctives.py) runs them with the shape-key
+runner. The standalone preview implements the chapter and passes every case.
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview 03-elbow
+```
+
+| Case | What it shows |
+| --- | --- |
+| [01-angle](correctives/01-angle.nothing) | A drive reads the angle between two groups. The curve clamps at both ends. Keys at 405° and −180° wrap, and the probes on each side of the ±180° seam read their own side. |
+| [02-world-angle](correctives/02-world-angle.nothing) | World angles under a parent's unequal scale and skew, a group's own skew and scale, and a negative scale. A zero scale refuses the sample. |
+| [03-elbow](correctives/03-elbow.nothing) | A corrective on a skinned two-bone bar, drawn at rest, grows with the bend and keeps the elbow's corner. A third curve point eases it in. |
+| [04-weight](correctives/04-weight.nothing) | A drive by another morph's weight gives a nonlinear curve that clamps at both ends. |
+| [05-combine](correctives/05-combine.nothing) | `product` and `min` of unclamped weights, and a combine that names one morph twice. |
+| [06-chain](correctives/06-chain.nothing) | Weights resolve after the weights they read, not in document order: a combine of a driven and a keyed morph, read by another drive. |
+| [07-helper](correctives/07-helper.nothing) | A driven morph turns a helper group that a skin reads, and fades a shape. The driven pose at Base is part of the rest. |
+| [08-drive-refusals](correctives/08-drive-refusals.nothing) | Every drive diagnostic: placement, form, curve lists, the groups a drive reads and the morphs a weight drive reads. A drive whose `from` and `to` name one group is accepted. |
+| [09-source-refusals](correctives/09-source-refusals.nothing) | One source per weight, every combine diagnostic, and cycles of one, two and three morphs. |
+| [10-target-refusals](correctives/10-target-refusals.nothing) | What a driven or combined morph may set: helper groups, opacity and contour geometry, and refusals for a read group, its ancestor and other properties. A track and a driven target on one property. |
+
+The [`<drive>`](../docs/reference/drive.md) and
+[`<combine>`](../docs/reference/combine.md) reference pages cite cases 03 and
+05. Their rendered media are not generated yet.
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

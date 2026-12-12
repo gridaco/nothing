@@ -1,0 +1,62 @@
+# a = wrap(world angle of to - world angle of from). from turns both by 30, so a is
+# wrap(to's rotate). Keys interpolate unwrapped; wrap(x) = x - 360 ceil((x - 180) / 360), and
+# a wrapped value below -180 + 1e-9 reads 180.
+# bend: (0, 0) (90, 1), clamped outside. side: (-180, 0) (0, 0) (180, 1).
+# Each box's right edge is 60 + 80 w: point 2 of the top path (shape 1/0) and of the bottom
+# path (shape 1/1).
+# frame  rotate  a      bend  side    edges (top, bottom)
+#  0      0       0     0     0       60  60
+#  1      45      45    .5    .25     100 80
+#  2      135     135   1     .75     140 120       bend clamps above 90
+#  3      -45     -45   0     0       60  60        bend clamps below 0; extrapolating gives 20
+#  4      405     45    .5    .25     100 80        wrapped
+#  5      180     180   1     1       140 140
+#  6      -180    180   1     1       140 140       -180 wraps to +180
+#  7      190     -170  0     0       60  60        just past the seam
+#  8      170     170   1     17/18   140 135.556   just before it
+# At frames 5 and 6 to's world angle is 210 or -150 and from's 30. The difference is exactly
+# -180 or 180; either rounding reads 180 under the tolerance.
+# Reading to's world angle alone would give 75 at frame 1: bend .833, top edge 126.7.
+frame 0: point 1/0 2 60 10
+frame 0: point 1/1 2 60 60
+frame 1: point 1/0 2 100 10
+frame 1: point 1/1 2 80 60
+frame 2: point 1/0 2 140 10
+frame 2: point 1/1 2 120 60
+frame 3: point 1/0 2 60 10
+frame 3: point 1/1 2 60 60
+frame 4: point 1/0 2 100 10
+frame 4: point 1/1 2 80 60
+frame 5: point 1/0 2 140 10
+frame 5: point 1/1 2 140 60
+frame 6: point 1/0 2 140 10
+frame 6: point 1/1 2 140 60
+frame 7: point 1/0 2 60 10
+frame 7: point 1/1 2 60 60
+frame 8: point 1/0 2 140 10
+frame 8: point 1/1 2 135.556 60
+frame 0: ink 55 25
+frame 0: clear 65 25
+frame 0: ink 55 75
+frame 0: clear 65 75
+frame 1: ink 95 25
+frame 1: clear 105 25
+frame 1: ink 75 75
+frame 1: clear 85 75
+frame 2: ink 135 25
+frame 2: clear 145 25
+frame 2: ink 115 75
+frame 2: clear 125 75
+frame 3: ink 55 25
+frame 3: clear 65 25
+frame 4: ink 95 25
+frame 4: ink 75 75
+frame 4: clear 85 75
+frame 5: ink 135 75
+frame 5: clear 145 75
+frame 6: ink 135 75
+frame 6: clear 145 75
+frame 7: ink 55 75
+frame 7: clear 65 75
+frame 8: ink 130 75
+frame 8: clear 140 75

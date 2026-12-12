@@ -21,6 +21,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<rect>`](./rect.md#anchor-v), [`<circle>`](./circle.md#anchor-v), [`<ellipse>`](./ellipse.md#anchor-v) · Declared by [Registration](./registration.md#anchor-v). Vertical registration. Zero selects the top edge and one the bottom edge. Values outside that interval extrapolate. Defaults to `0.5`. Independently keyable with scalar keys.
 
+## `angle`
+
+- [`<drive>`](./drive.md#angle) · The curve's input angles, paired with weight. The input wraps into (-180, 180]. `Two or more angles in degrees within [-180, 180] separated by whitespace, strictly increasing`. Static.
+
 ## `at`
 
 - [`<morph-target>`](./morph-target.md#at) · Weight at which the values apply, greater than 0 and at most 1. Below 1 the target is an in-between, and the target at 1 for the same morph sets each property it sets. Defaults to `1`. Static.
@@ -48,6 +52,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `bones`
 
 - [`<skin>`](./skin.md#bones) · The bone groups. Their order gives the weight columns. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
+
+## `by`
+
+- [`<combine>`](./combine.md#by) · Multiply the weights, or take the smallest. Required. Static. Values are `product`, `min`.
 
 ## `camera`
 
@@ -173,6 +181,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<scene>`](./scene.md#frame-rate) · Authored clock rate. Required if there is a placement or property track anywhere in the document. `Positive integer or ratio of two positive integers in frames per second, such as 24 or 30000/1001`. Static.
 
+## `from`
+
+- [`<drive>`](./drive.md#from) · The group whose world angle is subtracted. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
+
 ## `gain`
 
 - [`<sequence>`](./sequence.md#gain) · Nonnegative per-channel gain before mixing into the parent. One leaves amplitude unchanged. Defaults to `1`. Independently keyable with scalar keys.
@@ -220,6 +232,11 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `morph`
 
 - [`<morph-target>`](./morph-target.md#morph) · The morph this target follows: declared by the parent if it is a group, or by the nearest enclosing group that declares that ID. The walk stops at the content of an inline sequence. `Morph ID`. Required. Static.
+- [`<drive>`](./drive.md#morph) · The morph whose resolved weight is the input, found by the walk that targets use from the drive's morph's declaring group. `Morph ID`. Static.
+
+## `morphs`
+
+- [`<combine>`](./combine.md#morphs) · The morphs whose resolved weights combine, each found by the walk that targets use from the combine's morph's declaring group. `Two or more morph IDs separated by whitespace. An ID may repeat`. Required. Static.
 
 ## `offset`
 
@@ -375,6 +392,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<key>`](./key.md#time) · Exact address in seconds, such as 1/24s or 0.5s. `Exact integer, decimal, or integer fraction with positive denominator and s suffix`. Static.
 
+## `to`
+
+- [`<drive>`](./drive.md#to) · The group whose world angle is read. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
+
 ## `translate-x`
 
 - [`<shape>`](./shape.md#translate-x), [`<group>`](./group.md#translate-x), [`<sequence>`](./sequence.md#translate-x) · Declared by [Transform](./transform.md#translate-x). Horizontal translation. Defaults to `0`. Independently keyable with scalar keys.
@@ -413,7 +434,12 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `weight`
 
-- [`<morph>`](./morph.md#weight) · Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Defaults to `0`. Independently keyable with scalar keys.
+- [`<morph>`](./morph.md#weight) · Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine. Defaults to `0`. Independently keyable with scalar keys.
+- [`<drive>`](./drive.md#weight) · The curve's output weights. Below the first input the weight is the first value, and above the last input the last value. `Finite numbers separated by whitespace, one for each value of angle or weight-at`. Required. Static.
+
+## `weight-at`
+
+- [`<drive>`](./drive.md#weight-at) · The curve's input weights, paired with weight. `Two or more finite numbers separated by whitespace, strictly increasing`. Static.
 
 ## `weights`
 

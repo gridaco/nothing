@@ -95,7 +95,7 @@ A skin takes no track. The skinned contour's `d` or `points` takes no track. A [
 
 The rest pose is the scene at Base. Every transform attribute has its authored value or its default, and no track applies. A bone's rest includes all of its transform attributes and those of its ancestors: translate, pivot, scale, skew and rotate.
 
-At Base a morph has its authored `weight` and no track. So a morph with a nonzero authored weight that targets a bone's transform is part of that bone's rest, and the art stays where it is drawn at Base. A keyed weight is a track, so its targets move the bone away from rest.
+At Base a keyed morph has its authored `weight` and no track. So a morph with a nonzero authored weight that targets a bone's transform is part of that bone's rest, and the art stays where it is drawn at Base. A keyed weight is a track, so its targets move the bone away from rest. A driven or combined morph resolves at Base from the Base values it reads, so its targets on a bone's transform are part of the bone's rest too. [Correctives](correctives.md#rest)
 
 **Bind = rest.** The skin binds each point where it is drawn at rest. No bind matrices are stored. Keying a bone, or one of its ancestors, away from its authored values moves the points the bone carries. A bone whose map equals its rest map moves nothing.
 
@@ -149,10 +149,11 @@ At t the skinned contour replaces the authored one for everything that reads the
 
 ### Order
 
-1. Sample every property at its owner's time. Morph targets blend the properties they set, a skinned contour's `d` or `points` included.
-2. Compute each bone's map and rest map. Neither reads geometry.
-3. Move the blended points of each skinned contour.
-4. Resolve the geometry as usual: attachments, trims, masks, booleans and paint.
+1. Sample every property at its owner's time. Keyed morphs' targets blend the properties they set.
+2. Resolve driven and combined weights, and blend their targets. A skinned contour's `d` or `points` may be set by either kind of morph. [Correctives](correctives.md#evaluating)
+3. Compute each bone's map and rest map. Neither reads geometry.
+4. Move the blended points of each skinned contour.
+5. Resolve the geometry as usual: attachments, trims, masks, booleans and paint.
 
 Skins do not read each other, so their order does not matter and there is no cycle. The result is a function of t. Seeking to an instant gives the same contour as playing to it.
 

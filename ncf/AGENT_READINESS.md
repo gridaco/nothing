@@ -42,6 +42,8 @@ The standalone preview implements skinning. N4 does not read `skin` or a group's
 
 The standalone preview implements shape keys. N4 does not read `morph` or `morph-target` yet. The [shape-key cases](conformance/README.md#shape-keys) give hand-derived points, pixel probes and diagnostics. Reproduce all 22 with `python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview` after building the preview. Shape keys blend a skinned contour's points at rest, and skinning then moves them. [Shape keys](spec/shape-keys.md)
 
+The standalone preview implements correctives. N4 does not read `drive` or `combine` yet. The [corrective cases](conformance/README.md#correctives) give hand-derived points, pixel probes and diagnostics, in the shape-key format. Reproduce all ten with `python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview` after building the preview. [Correctives](spec/correctives.md)
+
 Run `python3 ncf/conformance/check_composition.py` to check both XML
 files in the [moving-card case](conformance/composition-card.md), including
 frame-addressed placements, the independent source slip and held copy edit. The script samples the

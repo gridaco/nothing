@@ -107,6 +107,8 @@ A path, polyline or polygon can bend with groups used as bones. The art is drawn
 
 A group can declare named weights, and targets inside it give values that paths, transforms, opacity and other continuous properties reach at each weight. One keyed weight then drives a whole pose. Targets can reshape a skinned contour at rest before its bones move it. The standalone preview implements the chapter and passes its hand-derived cases. N4 does not implement it yet. [Shape keys](spec/shape-keys.md) · [Cases](conformance/README.md#shape-keys)
 
+A morph's weight can follow the angle between two bones or other weights instead of keys, so a corrective drawn at rest comes in as a joint bends. The chapter has hand-derived cases. The standalone preview implements it and passes them. N4 does not read it yet. [Correctives](spec/correctives.md) · [Cases](conformance/README.md#correctives)
+
 The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.
 

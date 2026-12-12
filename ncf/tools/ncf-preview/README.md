@@ -30,6 +30,15 @@ trim or locator that leaves its contour, refuses only that sample, reported at
 the first target that sets it. `--best-effort` does not relax these
 refusals. [Shape keys](../../spec/shape-keys.md) · [Shape-key cases](../../conformance/README.md#shape-keys)
 
+A `drive` or `combine` inside a morph gives its weight instead of keys. At each
+sample the preview resolves every driven and combined weight after the weights
+it reads, from the keyed pose's world angles, then blends their targets before
+skinning. At Base the same weights resolve from Base values, so a driven pose
+is part of a bone's rest. The preview checks every drive, combine and corrective
+target, and refuses reference cycles, before it samples. A group with no world
+angle refuses only that sample, reported at the first drive that reads it.
+[Correctives](../../spec/correctives.md) · [Corrective cases](../../conformance/README.md#correctives)
+
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
 The preview resolves font families from explicit bindings, bundled PT Serif
@@ -125,6 +134,7 @@ cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
 python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
 ```
 
 For pixel probes, build the binary, then run the following with the

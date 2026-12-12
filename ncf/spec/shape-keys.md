@@ -3,7 +3,7 @@
 A group can declare a *morph*, a named weight. A `morph-target` inside an element gives absolute values that some of that element's properties reach when the weight is 1. Between and beyond, the weight blends each property from its authored value toward the target. One keyed weight can drive many properties of many elements, so a pose and its timing are each written once.
 [Property animation](animation.md) · [Cases](../conformance/shape-keys/) · [Guide entry](../llms.txt)
 
-The chapter adds two elements, `morph` and `morph-target`. Morphs share one ID space with groups and cameras.
+The chapter adds two elements, `morph` and `morph-target`. Morphs share one ID space with groups and cameras. A morph's weight can also follow a joint angle or other weights. [Correctives](correctives.md)
 
 ## A box that stretches
 
@@ -54,7 +54,7 @@ An `id` is static. It takes no track.
 | `id` | Required. |
 | `weight` | Any finite number. Defaults to 0. Keyable. |
 
-A morph's only children are tracks on `weight`. The weight is a scalar property under the ordinary [animation rules](animation.md): addresses, eases, `repeatCount`, `fill` and track priority all apply. It is sampled on the declaring group's clock. A weight has no range. Other attributes follow the [host attribute rule](README.md#source-and-names). A host can keep a display name in one.
+A morph's only children are tracks on `weight`, or one `drive` or `combine` that gives the weight instead. [Correctives](correctives.md#one-source) The weight is a scalar property under the ordinary [animation rules](animation.md): addresses, eases, `repeatCount`, `fill` and track priority all apply. It is sampled on the declaring group's clock. A weight has no range. Other attributes follow the [host attribute rule](README.md#source-and-names). A host can keep a display name in one.
 
 ## The morph-target element
 
@@ -85,7 +85,7 @@ For one morph on one owner, each `at` value occurs at most once. A property set 
 Take one property P of one owner at an instant t of the owner's timeline.
 
 1. The *basis* b is P's authored value, or its fixed default.
-2. For each morph m that has targets setting P, sample m's weight w at t. m's curve passes through (0, b), then each in-between (at, value) in order of `at`, then (1, the value at 1). Between points it is linear. Below 0 it extends its first segment, and above 1 its last. m's offset is curve(w) − b.
+2. For each morph m that has targets setting P, take m's weight w at t: sampled from its tracks, or resolved from its [drive or combine](correctives.md#evaluating). m's curve passes through (0, b), then each in-between (at, value) in order of `at`, then (1, the value at 1). Between points it is linear. Below 0 it extends its first segment, and above 1 its last. m's offset is curve(w) − b.
 3. P's value is b plus the sum of every morph's offset, then the [range rule](#range).
 
 With only a target at 1, the value is b + w × (target − b). Offsets add, so the order of morphs, targets and attributes has no effect.
@@ -108,12 +108,13 @@ The blended value is P's sampled value. Everything that reads P reads it exactly
 
 ### Order
 
-1. Sample every morph's weight at its declaring group's time.
-2. Sample every property. A property set by targets blends them. Every other property reads its tracks or its base.
-3. Move the blended points of each skinned contour by its bones. [Skinning](skinning.md#order)
-4. Resolve geometry as usual: attachments, trims, masks, booleans and paint.
+1. Sample every property that no target sets from its tracks or its base, and every keyed morph's weight at its declaring group's time. Blend the targets of keyed morphs.
+2. Resolve every driven and combined morph's weight, each after the weights it reads. A drive reads group angles after stage 1. [Correctives](correctives.md#evaluating)
+3. Blend the targets of driven and combined morphs.
+4. Move the blended points of each skinned contour by its bones. [Skinning](skinning.md#order)
+5. Resolve geometry as usual: attachments, trims, masks, booleans and paint.
 
-Weights never read geometry, and targets never read each other, so there is no cycle. The result is a function of t. Seeking to an instant gives the same value as playing to it.
+A property's value is its basis plus the offsets of every morph that sets it, whichever stage resolves the morph, then the range rule. Weights never read geometry, and targets never read each other. A drive reads group transforms, and a driven or combined morph never sets one that a drive reads, so there is no cycle. The result is a function of t. Seeking to an instant gives the same value as playing to it.
 
 ## Range
 
@@ -130,7 +131,7 @@ A target's own value still lies in its property's range. The range applies to ea
 
 A target sets properties of its owner whose type is continuous: a scalar, a point list or path data. In the [type model](type-model.md#morph-targets) these are the attributes marked `Keys=Scalar`, `Keys=PointList` or `Keys=Path`. Colors are not blended. Properties that change only at held keys, such as `font-weight`, `fill-rule`, `blend-mode` and a gradient's `type`, are not set by targets. Neither are static values, such as `href`, `begin`, `dur` and `source-start`, nor text copy.
 
-The owners are `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text` and `span`. The scene and its cameras lie outside every group, so their properties are not set by targets. A target may sit on its declaring group, so a group's own transform and opacity can follow its morph.
+The owners are `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text` and `span`. The scene and its cameras lie outside every group, so their properties are not set by targets. A target may sit on its declaring group, so a group's own transform and opacity can follow its morph. A driven or combined morph sets fewer properties: [contour geometry, opacity and helper groups' transforms](correctives.md#what-a-driven-or-combined-morph-may-set).
 
 Each set property needs a base. It has a fixed default, or the owner authors it. A property whose default derives from another value, or whose track needs an authored base, needs the authored attribute: the per-corner radii, `line-height`, `inline-size`, a span's `font-size`, the locators `u`, `v`, `along` and `vertex`, and a gradient's geometry. Required attributes are always authored. The [type model](type-model.md#morph-targets) lists every pair of owner and property with its base and range.
 
@@ -150,7 +151,7 @@ A strict reader refuses a document with any of these conditions and samples noth
 | Malformed ID | morph | `id must be nonempty and use only ASCII letters, digits, underscores or hyphens` |
 | Duplicate ID | later morph, group or camera | `duplicate id "turn" (first declared at 3:5)` |
 | Bad weight | morph | `invalid weight "half"; a weight is a finite number` |
-| Morph child | child | `a morph's only children are weight tracks` |
+| Morph child | child | `a morph's only children are weight tracks, a <drive> or a <combine>` |
 | Track on another name | animate | `a morph's only keyable property is weight` |
 | Bad weight track | as the animation chapter says | The animation chapter's key and track rules |
 | Target misplaced: its parent is not an owner | target | `a morph target cannot be placed under <fill>` |
@@ -222,10 +223,9 @@ These are open limits of Level 1. None is blocked by the rules above.
 
 1. **In-betweens outside (0, 1].** `at` lies in (0, 1]. A pose past full weight, or on the far side of rest, comes from extrapolation only. A control whose curve bends on both sides of rest needs two morphs, one for each side.
 2. **Relative in-betweens.** In-betweens store absolute values. Changing the target at 1 means redrawing each in-between.
-3. **Correctives.** A value driven by the product of two weights is reserved and not specified.
-4. **Reusing a rig.** IDs are unique per document, so a rig pasted twice into one document needs its morphs renamed. A rig placed as its own scene keeps its IDs. Scoping IDs to their group, with the walk that targets already use, would allow reuse.
-5. **A track and targets on one property.** Refused. Reading the track's value as the basis, with offsets measured from the authored value, is the alternative.
-6. **Colors and held values.** Not blended. A color that follows a pose is keyed separately.
+3. **Reusing a rig.** IDs are unique per document, so a rig pasted twice into one document needs its morphs renamed. A rig placed as its own scene keeps its IDs. Scoping IDs to their group, with the walk that targets already use, would allow reuse.
+4. **A track and targets on one property.** Refused. Reading the track's value as the basis, with offsets measured from the authored value, is the alternative.
+5. **Colors and held values.** Not blended. A color that follows a pose is keyed separately.
 
 ## Design evidence
 

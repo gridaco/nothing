@@ -28,6 +28,8 @@ export const formatSpecFiles: Record<string, string> = {
     "Attach artwork to a shape’s bounds, contour or authored vertices.",
   "skinning.md":
     "Bend a path or point list by moving its weighted points with groups as bones.",
+  "correctives.md":
+    "Drive a morph's weight from a joint angle or other weights to correct a bend.",
   "spatial.md": "Local coordinates, cameras, group isolation and compositing.",
   "fonts.md":
     "Resolve font families, weights, coverage fallback and font inputs.",

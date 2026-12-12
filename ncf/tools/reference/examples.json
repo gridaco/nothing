@@ -158,6 +158,20 @@
     "description": "Morph targets belong to elements with continuous properties, such as `<path>`, `<rect>`, `<stroke>` and `<group>`. Here `tall`, from the inner group, moves the bottom edge from y 50 to 90, and `wide`, from the outer group, moves the right edge from x 60 to 140. Their offsets add. With both weights at 0.5 the corner they share is at (100, 70).",
     "evidence": "conformance/README.md#shape-keys"
   },
+  "drive": {
+    "source": "correctives/03-elbow.nothing",
+    "firstLine": "<drive from=\"upper\" to=\"fore\" angle=\"0 90\" weight=\"0 1\"/>",
+    "title": "Keep an elbow's corner with a corrective",
+    "description": "Put this drive in the morph `elbow`. The morph follows the angle from bone `upper` to bone `fore`: weight 0 when the bar is straight and 1 at 90°, clamped beyond both. In the complete scene its target lifts the skinned bar's outer middle point from (100, 20) to (100, 10), drawn at rest. At 45° the weight is 0.5 and the point skins to (105.303, 17.197). At 90° it reaches (110, 20), the outer corner, where linear blending alone would leave it at (105, 25).",
+    "evidence": "conformance/README.md#correctives"
+  },
+  "combine": {
+    "source": "correctives/05-combine.nothing",
+    "firstLine": "<combine morphs=\"p q\" by=\"product\"/>",
+    "title": "Multiply two weights",
+    "description": "Put this combine in the morph `pq`. The morph takes the product of the weights of `p` and `q`, unclamped. In the complete scene its target moves a box's right edge from x 60 to x 140. With `p` at 1.5 and `q` at 0.5 the weight is 0.75 and the edge is at 120. With `by=\"min\"` the weight would be 0.5.",
+    "evidence": "conformance/README.md#correctives"
+  },
   "boolean": {
     "referenceExample": "editable-cutout",
     "source": "cutout.nothing",
