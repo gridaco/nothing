@@ -273,7 +273,7 @@ fn earlier_declaration<'a, 'i>(node: Node<'a, 'i>, id: &str) -> Option<Node<'a, 
         })
 }
 
-/// Document-level checks of one `morph`, `morph-target`, `drive`, `combine` or `camera` element.
+/// Document-level checks of one `morph`, `morph-target`, `drive`, `combine`, `ik` or `camera` element.
 pub(crate) fn check<'a, 'i>(node: Node<'a, 'i>) -> std::result::Result<(), Refusal<'a, 'i>> {
     if node.tag_name().namespace().is_some() {
         return Ok(());
@@ -282,6 +282,7 @@ pub(crate) fn check<'a, 'i>(node: Node<'a, 'i>) -> std::result::Result<(), Refus
         "morph" => check_morph(node),
         "morph-target" => check_target(node),
         "drive" | "combine" => corrective::check(node),
+        "ik" => super::ik::check(node),
         "camera" => {
             // Camera-to-camera duplicates keep the scene's own camera diagnostic.
             if let Some(id) = node.attribute("id")

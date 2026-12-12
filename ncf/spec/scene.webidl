@@ -123,12 +123,14 @@ Rect includes Registration;
  Meaning="The `<group>` element gives its child drawables shared local coordinates and uses its enclosing composition’s clock. Later drawable children paint over earlier ones.",
  Constraint="A backdrop filter requires an explicit mask. Use at most one locator kind. `u` and `v` form one kind, `along` a second, and `vertex` a third. A locator uses the nearest enclosing shape or the scene viewport."]
 interface Group : Drawable {
-  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Spec="skinning.md#group-ids", Meaning="Optional case-sensitive name, unique among the groups, cameras and morphs of the document. A skin names its bones by it. It has no other effect on the sample."]
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Spec="skinning.md#group-ids", Meaning="Optional case-sensitive name, unique among the groups, cameras and morphs of the document. Skins, drives and IK chains name groups by it. It has no other effect on the sample."]
   attribute DOMString id;
   [Order="Document order, bottom to top.", Meaning="Drawables that share the group's transform and clock."]
   readonly attribute FrozenArray<(Shape or Group or Sequence)> drawables;
   [Order="Independent of their position among the group's children. Declarations occupy no paint slot.", Spec="shape-keys.md#the-morph-element", Meaning="Named weights that blend the morph targets reaching them."]
   readonly attribute FrozenArray<Morph> morphs;
+  [Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
+  readonly attribute FrozenArray<Ik> chains;
 };
 
 
@@ -157,6 +159,8 @@ interface Scene {
   readonly attribute FrozenArray<Drawable> drawables;
   [Order="Declarations occupy no paint slot.", Spec="spatial.md#cameras", Meaning="Named cameras. Supply a base camera ID when any are present."]
   readonly attribute FrozenArray<Camera> cameras;
+  [Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
+  readonly attribute FrozenArray<Ik> chains;
   [Status=Trial, Order="Depth order from far to near per ray. At equal depth the later plane paints over the earlier one.", Spec="../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork", Meaning="Planes are the root drawables in a spatial trial scene.", Constraint="Use planes instead of direct Level 1 drawables with the spatial projection."]
   readonly attribute FrozenArray<Plane> planes;
 };
@@ -610,6 +614,8 @@ interface Sequence : Drawable {
   attribute double gain;
   [Order="Document paint order. Resolve these children on the mapped source clock.", Meaning="Inline source drawables, allowed only without href."]
   readonly attribute FrozenArray<Drawable> drawables;
+  [Order="Document order of every ik on the source timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is an inline child group, allowed only without href."]
+  readonly attribute FrozenArray<Ik> chains;
 };
 
 enum TrackFill { "remove", "freeze" };
@@ -729,4 +735,27 @@ interface MorphTarget {
   attribute DOMString morph;
   [Unit="weight", Default="1", Spec="shape-keys.md#in-betweens", Meaning="Weight at which the values apply, greater than 0 and at most 1. Below 1 the target is an in-between, and the target at 1 for the same morph sets each property it sets."]
   attribute double at;
+};
+
+// Inverse kinematics.
+
+enum IkBend { "cw", "ccw" };
+
+[Xml="ik", Title="IK chain", Spec="inverse-kinematics.md#the-ik-element", Parents="scene group sequence",
+ Summary="Turn two groups so the end of the second reaches a target group's pivot.",
+ Meaning="The `<ik>` element names a parent group and its child as bones, a tip in the child's coordinates and a target group. At each sample it solves the two-bone triangle in the first bone's parent space and turns both bones' `rotate` toward the target's pivot, on the `bend` side, by `mix`.",
+ Constraint="A direct child of its first bone's parent. Its only children are tracks on mix. Takes no drawing slot. Writes only the two bones' rotate. A bone is in one chain. The target lies inside no bone of its own chain, and no bone or target of a chain lies inside a bone of a later chain. The first bone scales uniformly without skew at each sample. Not part of the spatial trial."]
+interface Ik {
+  [Required, Grammar="Exactly two group IDs separated by whitespace", Spec="inverse-kinematics.md#groups-an-ik-names", Meaning="The first bone and its direct child group, the second bone. Groups of the same timeline, outside every shape, with no locator on them or their ancestors."]
+  attribute DOMString bones;
+  [Xml="tip-x", Unit="local units of the second bone", Required, Spec="inverse-kinematics.md#solving-a-chain", Meaning="Horizontal coordinate of the chain's end, in the coordinates the second bone's children are drawn in."]
+  attribute double tipX;
+  [Xml="tip-y", Unit="local units of the second bone", Required, Spec="inverse-kinematics.md#solving-a-chain", Meaning="Vertical coordinate of the chain's end, in the coordinates the second bone's children are drawn in."]
+  attribute double tipY;
+  [Required, Grammar="Group ID", Spec="inverse-kinematics.md#groups-an-ik-names", Meaning="The group whose pivot, mapped to the root and back into the first bone's parent space, is the goal. It lies inside neither bone of the chain."]
+  attribute DOMString target;
+  [Required, Spec="inverse-kinematics.md#what-follows", Meaning="The side of the line from the first bone's pivot to the goal that the joint takes, clockwise or counterclockwise on screen with y down."]
+  attribute IkBend bend;
+  [Unit="blend factor", Default="1", Keys=Scalar, Spec="inverse-kinematics.md#mix-takes-the-shorter-way", Meaning="Within [0, 1]. Each bone turns from its keyed rotate by mix times its wrapped solved turn. 0 keeps the keyed pose and 1 reaches the solved one.", Constraint="A sampled value is clamped to [0, 1]."]
+  attribute double mix;
 };

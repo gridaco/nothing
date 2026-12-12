@@ -284,6 +284,42 @@ The [`<drive>`](../docs/reference/drive.md) and
 [`<combine>`](../docs/reference/combine.md) reference pages cite cases 03 and
 05. Their rendered media are not generated yet.
 
+### IK
+
+The [IK cases](ik/) pair each scene with a hand-derived `.expect` file for the
+[inverse kinematics chapter](../spec/inverse-kinematics.md). The expectations
+were derived from the chapter alone, and the comments in each file show the
+arithmetic: positions, lengths, the solved joint and both turns. They use the
+[shape-key expectation format](#shape-keys) unchanged. No line reads a `rotate`
+directly. Each case draws a bar inside each bone, or a skinned leg, so its
+points pin the solved pose within 0.01. An `ik` is not a drawable and takes no
+place in an address. [check_ik.py](check_ik.py) runs the cases with the
+shape-key runner. The standalone preview implements the chapter and passes
+every case.
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview 01-reach
+```
+
+| Case | What it shows |
+| --- | --- |
+| [01-reach](ik/01-reach.nothing) | A leg reaches a moving foot. `cw` and `ccw` give the two knees, with the joint arithmetic written out. A mix of 0.5 turns each bone half way, and 0 keeps the keyed pose. |
+| [02-straight](ik/02-straight.nothing) | Out of reach, the chain points straight at the goal and stops short. A goal on the root folds a chain of equal bones a quarter turn off the keyed direction. Too close, a short shin folds back along the line. |
+| [03-mix](ik/03-mix.nothing) | A keyed mix at 0, 0.5 and 1 turns the shorter way. A goal straight up gives Δ = +180 exactly. Ten units to the right, a partial mix flips to the other side while the solved pose barely moves. A keyed morph's target on a bone's `rotate` is the pose the mix starts from. |
+| [04-target](ik/04-target.nothing) | The goal is a target's pivot carried by a foot that turns on its toe. The target's own scale and rotate leave its pivot in place. A lifted goal gives a knee at 60° and a shin at −120°. |
+| [05-skin](ik/05-skin.nothing) | A two-bone skin follows the solved bones. Base solves the chain, so the art drawn in the solved pose stays put at the frame that matches Base and straightens when the foot drops. |
+| [06-corrective](ik/06-corrective.nothing) | A drive reads the solved knee, not the keyed one: weights 0, 1 and 2/3 with no rotate keys at all. The knee bent the other way reads +90 and gets nothing. |
+| [07-two-chains](ik/07-two-chains.nothing) | An arm's target rides the shin of an earlier leg chain and follows it once the leg has solved. The leg's own bone may be the arm's target. |
+| [08-chain-refusals](ik/08-chain-refusals.nothing) | Every diagnostic of the `ik` element: placement, children, bones, required attributes and values, a mix key out of range, the groups an ik names, a target inside its own chain, a bone in two chains and both kinds of forward dependency. |
+| [09-read-groups](ik/09-read-groups.nothing) | A keyed morph may move a target before IK. A driven morph may turn a helper inside a bone and fade a target, but not move a chain's bone, its target or an ancestor of either. |
+| [10-sample-refusals](ik/10-sample-refusals.nothing) | A non-uniform or skewed first bone, a zero-length bone and a singular parent refuse one sample each. The same conditions on authored values refuse the document, because Base is solved. |
+| [11-plane-refusal](ik/11-plane-refusal.nothing) | An ik inside the spatial trial's plane. |
+
+The [`<ik>` reference page](../docs/reference/ik.md) cites case 01. Its rendered
+media are not generated yet.
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

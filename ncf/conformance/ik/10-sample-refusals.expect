@@ -1,0 +1,28 @@
+# Conditions of the solve, met at one sample or at Base. The leg of 01 reaches a foot held
+# at (90, 50), so where it solves the shin (shape 0/0/1/0) points right. Tracks break one
+# condition at each of frames 1 to 5 and none at frames 0 and 6. A refused sample reports
+# at the ik (3:5) and names the frame. Other frames still render.
+frame 0: point 0/0/1/0 3 90 44
+frame 0: ink 80 50
+# Frame 1: the thigh scales 1.5 x 1. Turning the shin inside it would not be a rotation.
+frame 1: diag 3:5 bone "thigh" must scale uniformly without skew; it has scale 1.5 × 1 and skew 0 at frame 1
+# Frame 2: the shin's translate puts its pivot on the thigh's: J = A, so l1 = 0.
+frame 2: diag 3:5 bone "thigh" has zero length at frame 2
+# Frame 3: the shin's scale-y of 0 puts the tip on its pivot: T = J, so l2 = 0.
+frame 3: diag 3:5 bone "shin" has zero length at frame 3
+# Frame 4: hips, the chain's parent, scales x by 0. Its map is singular.
+frame 4: diag 3:5 the parent of bone "thigh" has a singular world map at frame 4
+# Frame 5: the thigh is skewed.
+frame 5: diag 3:5 bone "thigh" must scale uniformly without skew; it has scale 1 × 1 and skew 30 at frame 5
+frame 6: point 0/0/1/0 3 90 44
+
+# Base is solved too, for the rest pose, so the same conditions on authored values refuse
+# the document. Each edit below changes one authored value; the tracks are unchanged.
+edit: scale-x="1" skew-x="0" -> scale-x="1.5" skew-x="0"
+diag 3:5 bone "thigh" must scale uniformly without skew; it has scale 1.5 × 1 and skew 0 at Base
+edit: translate-y="0" scale-y="1" -> translate-y="-30" scale-y="1"
+diag 3:5 bone "thigh" has zero length at Base
+edit: tip-y="80" -> tip-y="50"
+diag 3:5 bone "shin" has zero length at Base
+edit: <group id="hips" scale-x="1"> -> <group id="hips" scale-x="0">
+diag 3:5 the parent of bone "thigh" has a singular world map at Base

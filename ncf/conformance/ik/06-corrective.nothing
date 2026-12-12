@@ -1,0 +1,40 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="hips"><!-- the leg of 01; no bone has a rotate key -->
+    <ik bones="thigh shin" tip-x="60" tip-y="80" target="foot" bend="cw"/>
+    <group id="thigh" pivot-x="60" pivot-y="20">
+      <shape>
+        <path d="M54 20 L66 20 L66 50 L54 50 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <group id="shin" pivot-x="60" pivot-y="50">
+        <shape>
+          <path d="M54 50 L66 50 L66 80 L54 80 Z"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </group>
+  </group>
+  <group id="foot" pivot-x="60" pivot-y="80"><!-- the goal: (60, 80), (90, 50), then (60, 71.961524) -->
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="30" ease="hold"/>
+      <key frame="2" value="0"/>
+    </animate>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="-30" ease="hold"/>
+      <key frame="2" value="-8.038476"/>
+    </animate>
+  </group>
+  <group>
+    <morph id="knee">
+      <drive from="thigh" to="shin" angle="-90 0" weight="1 0"/>
+    </morph>
+    <shape><!-- a gauge: its right edge is at x 160 + 30 w -->
+      <path d="M150 70 L160 70 L160 90 L150 90 Z">
+        <morph-target morph="knee" d="M150 70 L190 70 L190 90 L150 90 Z"/>
+      </path>
+      <fill><paint><solid color="#000000FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

@@ -39,6 +39,18 @@ target, and refuses reference cycles, before it samples. A group with no world
 angle refuses only that sample, reported at the first drive that reads it.
 [Correctives](../../spec/correctives.md) · [Corrective cases](../../conformance/README.md#correctives)
 
+An `ik` turns its two bone groups so the end of the chain reaches its target
+group's pivot. At each sample the preview solves the two-bone triangle exactly
+in the first bone's parent space, from the keyed pose and the chains it reads,
+and adds `mix` times each wrapped turn to the bone's keyed `rotate`. Drives,
+skins and drawing then read the solved angles. Base solves every chain too, so
+a solved pose at Base is part of a bone's rest. The preview checks every `ik`
+before it samples and refuses the document with the chapter's located message,
+including a condition of the solve that the authored values meet at Base. A
+first bone that scales unevenly or skews, a zero-length bone or a singular
+parent refuses only that sample, reported at the `ik`. `--best-effort` does not
+relax these refusals. [Inverse kinematics](../../spec/inverse-kinematics.md) · [IK cases](../../conformance/README.md#ik)
+
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
 The preview resolves font families from explicit bindings, bundled PT Serif

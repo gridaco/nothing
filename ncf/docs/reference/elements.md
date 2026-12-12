@@ -69,6 +69,10 @@ Map an ordered color ramp into a shape's local coordinates. [Reference article](
 
 Transform an ordered set of drawables together. [Reference article](./group.md)
 
+## `<ik>`
+
+Turn two groups so the end of the second reaches a target group's pivot. [Reference article](./ik.md)
+
 ## `<image>`
 
 Paint a still raster or SVG asset through the owning operation. [Reference article](./image.md)

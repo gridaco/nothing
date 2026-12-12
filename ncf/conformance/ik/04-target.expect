@@ -1,0 +1,40 @@
+# The goal is the target's pivot, carried by every group that holds it. The ankle's pivot
+# (60, 80) is mapped by the ankle's own map, then the foot's. A group's own scale and rotate
+# turn about its pivot, so the ankle's rotate 45 and scale 2 leave the goal where it is.
+# The leg of 01: A = (60, 20), J = (60, 50), T = (60, 80). The thigh's bar is shape 0/0/0 and
+# the shin's 0/0/1/0. Neither the foot nor the ankle draws anything.
+#
+# Frame 0: the foot is level, G = (60, 80) = T. The leg is straight.
+frame 0: point 0/0/0 3 66 50
+frame 0: point 0/0/1/0 3 66 80
+frame 0: ink 60 65
+# Frame 1: the foot turns 90 on its toe. The ankle's pivot, (-30, 0) from the toe, turns to
+# (0, -30): G = (90, 50). This is 01's frame 1: the thigh keeps 0, the shin turns -90.
+frame 1: point 0/0/0 3 66 50
+frame 1: point 0/0/1/0 1 60 56
+frame 1: point 0/0/1/0 3 90 44
+frame 1: ink 80 50
+frame 1: clear 60 70
+# Frame 2: the foot is level again and the ankle's own translate lifts it: G = (60, 50).
+#   d = 30, u = (0, 1), c = 30, e = (900 + 900 - 900) / 60 = 15, k = sqrt(900 - 225) = 25.981.
+#   n = (-1, 0). cw: J* = (60 - 25.981, 20 + 15) = (34.019, 35), at angle(-25.981, 15) = 150.
+#   Delta a = wrap(150 - 90) = 60. T1 = A + R(60)(0, 60) = A + (-51.962, 30) = (8.038, 50).
+#   Delta b = wrap(angle(G - J*) - angle(T1 - J*)) = wrap(angle(25.981, 15) - angle(-25.981, 15))
+#   = wrap(30 - 150) = -120. Thigh rotate 60, shin rotate -120: the shin's net turn is -60.
+#   Thigh rotate 60 about (60, 20), cos 0.5, sin 0.866025: (x, y) offset ->
+#   (0.5 x - 0.866025 y, 0.866025 x + 0.5 y). (54, 20) -> (57, 14.804); (66, 20) -> (63, 25.196);
+#   (66, 50) -> (37.019, 40.196); (54, 50) -> (31.019, 29.804).
+#   The shin turns -60 net about J*: (x, y) offset from (60, 50) -> (0.5 x + 0.866025 y,
+#   -0.866025 x + 0.5 y), plus J*. (66, 80): (6, 30) -> (28.981, 9.804) -> (63, 44.804);
+#   (54, 80): (-6, 30) -> (22.981, 20.196) -> (57, 55.196). The shin's end meets G.
+frame 2: point 0/0/0 1 57 14.804
+frame 2: point 0/0/0 2 63 25.196
+frame 2: point 0/0/0 3 37.019 40.196
+frame 2: point 0/0/0 4 31.019 29.804
+frame 2: point 0/0/1/0 3 63 44.804
+frame 2: point 0/0/1/0 4 57 55.196
+# Bar middles: thigh (47.0, 27.5), shin (47.0, 42.5).
+frame 2: ink 47 27
+frame 2: ink 47 42
+frame 2: clear 60 35
+frame 2: clear 60 65

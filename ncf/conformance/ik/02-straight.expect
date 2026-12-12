@@ -1,0 +1,62 @@
+# Out of reach and on the root. The leg of 01: A = (60, 20), J = (60, 50), T = (60, 80),
+# l1 = l2 = 30. The thigh's bar is shape 0/0/0 and the shin's 0/0/1/0.
+#
+# Frame 1: G = (150, 50). G - A = (90, 30), d = sqrt(8100 + 900) = 94.868 > 60: out of reach.
+#   c = 60, e = (3600 + 900 - 900) / 120 = 30 = l1, k = 0. u = (0.948683, 0.316228), at
+#   atan2(30, 90) = 18.434949 degrees. J* = A + 30 u = (88.460, 29.487).
+#   Delta a = wrap(18.434949 - 90) = -71.565051. The shin stays in line: Delta b = 0.
+#   Thigh rotate -71.565051 about (60, 20), cos 0.316228, sin -0.948683: a local offset (x, y)
+#   goes to (0.316228 x + 0.948683 y, -0.948683 x + 0.316228 y).
+#   (54, 20): (-6, 0) -> (-1.897, 5.692) -> (58.103, 25.692). (66, 20) -> (61.897, 14.308).
+#   (66, 50): (6, 30) -> (30.358, 3.795) -> (90.358, 23.795). (54, 50) -> (86.563, 35.179).
+#   The shin bar continues the line: (66, 80): (6, 60) -> (58.818, 13.282) -> (118.818, 33.282),
+#   and (54, 80): (-6, 60) -> (55.024, 24.666) -> (115.024, 44.666).
+#   The tip stops at A + 60 u = (116.921, 38.974), short of the goal.
+frame 1: point 0/0/0 1 58.103 25.692
+frame 1: point 0/0/0 2 61.897 14.308
+frame 1: point 0/0/0 3 90.358 23.795
+frame 1: point 0/0/0 4 86.563 35.179
+frame 1: point 0/0/1/0 1 86.563 35.179
+frame 1: point 0/0/1/0 2 90.358 23.795
+frame 1: point 0/0/1/0 3 118.818 33.282
+frame 1: point 0/0/1/0 4 115.024 44.666
+# On the axis: A + 15 u = (74.2, 24.7) and A + 45 u = (102.7, 34.2). Past the tip, and the goal.
+frame 1: ink 74 25
+frame 1: ink 103 34
+frame 1: clear 130 44
+frame 1: clear 150 50
+frame 1: clear 60 65
+
+# Frame 2: G = (60, 20) = A, so d = 0 and u points from A toward T: u = (0, 1).
+#   c = 0 (|l1 - l2| = 0), e = 0, k = 30. n = (-1, 0). cw: J* = A + 30 n = (30, 20).
+#   Delta a = wrap(angle(-30, 0) - angle(0, 30)) = 180 - 90 = 90.
+#   T1 = A + R(90)(0, 60) = A + (-60, 0) = (0, 20).
+#   Delta b = wrap(angle(A - J*) - angle(T1 - J*)) = wrap(0 - 180) = 180, at the seam.
+#   +180 and -180 draw the same: the shin folds back onto the thigh, its tip on the hip.
+#   Thigh rotate 90 about (60, 20): (x, y) -> (60 - (y - 20), 20 + (x - 60)): x 30..60, y 14..26.
+frame 2: point 0/0/0 1 60 14
+frame 2: point 0/0/0 2 60 26
+frame 2: point 0/0/0 3 30 26
+frame 2: point 0/0/0 4 30 14
+frame 2: point 0/0/1/0 1 30 26
+frame 2: point 0/0/1/0 2 30 14
+frame 2: point 0/0/1/0 3 60 14
+frame 2: point 0/0/1/0 4 60 26
+frame 2: ink 45 20
+frame 2: clear 60 50
+frame 2: clear 60 65
+
+# Too close. With the tip at (60, 60) the shin is 10 long, so the goal must be at least
+# |30 - 10| = 20 from A. At frame 2, d = 0 and u = (0, 1) toward T. c = 20,
+# e = (400 + 900 - 100) / 40 = 30, k = 0: J* = A + 30 u = (60, 50) and Delta a = 0.
+# The tip folds back to A + c u = (60, 40): Delta b = wrap(angle(0, -10) - angle(0, 10)) = 180.
+# The shin's bar, still drawn 30 long, turns a half turn about the knee: x 54..66, y 20..50.
+edit: tip-x="60" tip-y="80" -> tip-x="60" tip-y="60"
+frame 2: point 0/0/0 1 54 20
+frame 2: point 0/0/0 3 66 50
+frame 2: point 0/0/1/0 1 66 50
+frame 2: point 0/0/1/0 2 54 50
+frame 2: point 0/0/1/0 3 54 20
+frame 2: point 0/0/1/0 4 66 20
+frame 2: ink 60 35
+frame 2: clear 60 65

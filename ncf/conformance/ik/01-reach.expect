@@ -1,0 +1,68 @@
+# A two-bone leg reaches its target. The thigh's bar is shape 0/0/0 and the shin's 0/0/1/0.
+# Every position is in the chain's parent space, hips, which is the root here.
+# A = (60, 20) is the thigh's pivot, J = (60, 50) the shin's pivot and T = (60, 80) the tip:
+# l1 = l2 = 30. The goal G is the foot's pivot (60, 80) moved by its keyed translate.
+#
+# Frame 0: G = (60, 80) = T. d = 60 = l1 + l2, so the chain is straight and both turns are 0.
+frame 0: point 0/0/0 1 54 20
+frame 0: point 0/0/0 3 66 50
+frame 0: point 0/0/1/0 2 66 50
+frame 0: point 0/0/1/0 3 66 80
+frame 0: ink 60 35
+frame 0: ink 60 65
+frame 0: clear 80 50
+# Frame 1: G = (90, 50). G - A = (30, 30), d = 30 sqrt 2 = 42.426, u = (1, 1) / sqrt 2.
+#   c = d. e = (c^2 + 900 - 900) / 2c = c / 2 = 15 sqrt 2. k = sqrt(900 - 450) = 15 sqrt 2.
+#   n = (-u_y, u_x) = (-1, 1) / sqrt 2. cw (s = 1): J* = A + (15, 15) + (-15, 15) = (60, 50).
+#   Delta a = wrap(angle(0, 30) - angle(0, 30)) = 0. T1 = T = (60, 80).
+#   Delta b = wrap(angle(G - J*) - angle(T1 - J*)) = wrap(angle(30, 0) - angle(0, 30)) = 0 - 90 = -90.
+#   The thigh keeps its rotate 0 and the shin's becomes -90 about (60, 50): a local point
+#   (x, y) goes to (60 + (y - 50), 50 - (x - 60)). The shin bar covers x 60..90, y 44..56.
+frame 1: point 0/0/0 1 54 20
+frame 1: point 0/0/0 3 66 50
+frame 1: point 0/0/1/0 1 60 56
+frame 1: point 0/0/1/0 2 60 44
+frame 1: point 0/0/1/0 3 90 44
+frame 1: point 0/0/1/0 4 90 56
+frame 1: ink 60 35
+frame 1: ink 80 50
+frame 1: clear 60 70
+
+# ccw (s = -1): J* = A + (15, 15) - (-15, 15) = (90, 20).
+#   Delta a = wrap(angle(30, 0) - angle(0, 30)) = 0 - 90 = -90. The thigh turns to point right.
+#   T1 = A + R(-90)(0, 60) = A + (60, 0) = (120, 20).
+#   Delta b = wrap(angle(G - J*) - angle(T1 - J*)) = wrap(angle(0, 30) - angle(30, 0)) = 90.
+#   Thigh rotate -90 about (60, 20): (x, y) -> (60 + (y - 20), 20 - (x - 60)): x 60..90, y 14..26.
+#   The shin's net turn is -90 + 90 = 0, carried to the knee (90, 20): x 84..96, y 20..50.
+edit: bend="cw" -> bend="ccw"
+frame 1: point 0/0/0 1 60 26
+frame 1: point 0/0/0 2 60 14
+frame 1: point 0/0/0 3 90 14
+frame 1: point 0/0/0 4 90 26
+frame 1: point 0/0/1/0 1 84 20
+frame 1: point 0/0/1/0 2 96 20
+frame 1: point 0/0/1/0 3 96 50
+frame 1: point 0/0/1/0 4 84 50
+frame 1: ink 75 20
+frame 1: ink 90 40
+frame 1: clear 60 35
+frame 1: clear 60 65
+
+# mix 0.5: each bone's rotate is its keyed value plus half its turn: thigh 0, shin -45.
+#   Shin rotate -45 about (60, 50), with c = cos 45 = 0.707107:
+#   (54, 50) -> (60 - 6c, 50 + 6c) = (55.757, 54.243); (66, 50) -> (64.243, 45.757);
+#   (66, 80) -> (60 + 6c + 30c, 50 - 6c + 30c) = (85.456, 66.971); (54, 80) -> (76.971, 75.456).
+edit: bend="cw"/> -> bend="cw" mix="0.5"/>
+frame 0: point 0/0/1/0 3 66 80
+frame 1: point 0/0/0 3 66 50
+frame 1: point 0/0/1/0 1 55.757 54.243
+frame 1: point 0/0/1/0 2 64.243 45.757
+frame 1: point 0/0/1/0 3 85.456 66.971
+frame 1: point 0/0/1/0 4 76.971 75.456
+
+# mix 0 keeps the keyed pose: the leg hangs straight at frame 1.
+edit: bend="cw"/> -> bend="cw" mix="0"/>
+frame 1: point 0/0/1/0 3 66 80
+frame 1: point 0/0/1/0 4 54 80
+frame 1: ink 60 65
+frame 1: clear 80 50

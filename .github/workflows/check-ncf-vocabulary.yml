@@ -41,6 +41,7 @@ jobs:
       - run: python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
       - run: python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
       - run: python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
+      - run: python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
 
   reference-media:
     runs-on: ubuntu-latest

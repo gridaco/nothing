@@ -96,6 +96,7 @@ def check_spellings(rows, documents, extra_host_names):
                             or (node.tag == "group" and name == "id")
                             or node.tag in {"skin", "drive", "combine"}
                             or (node.tag == "morph" and name != "weight")
+                            or (node.tag == "ik" and name != "mix")
                             or node.tag == "morph-target"):
                         raise SystemExit(f"{path}: unlisted animation target {node.tag}.{name}")
                     continue

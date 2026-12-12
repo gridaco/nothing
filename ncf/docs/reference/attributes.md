@@ -41,6 +41,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<sequence>`](./sequence.md#begin) · Start on the placement's parent clock. Resolve frame counts at the enclosing scene's authored rate. `Integer frames with f, or exact seconds with s`. Required. Static.
 
+## `bend`
+
+- [`<ik>`](./ik.md#bend) · The side of the line from the first bone's pivot to the goal that the joint takes, clockwise or counterclockwise on screen with y down. Required. Static. Values are `cw`, `ccw`.
+
 ## `blend-mode`
 
 - [Blending](./blending.md#blend-mode) · Blend the assembled drawable into its enclosing paint scope. See the owner definitions for exceptions.
@@ -52,6 +56,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `bones`
 
 - [`<skin>`](./skin.md#bones) · The bone groups. Their order gives the weight columns. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
+- [`<ik>`](./ik.md#bones) · The first bone and its direct child group, the second bone. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `Exactly two group IDs separated by whitespace`. Required. Static.
 
 ## `by`
 
@@ -206,7 +211,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `id`
 
 - [`<camera>`](./camera.md#id) · Case-sensitive name, unique among the groups, cameras and morphs of the document. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
-- [`<group>`](./group.md#id) · Optional case-sensitive name, unique among the groups, cameras and morphs of the document. A skin names its bones by it. It has no other effect on the sample. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
+- [`<group>`](./group.md#id) · Optional case-sensitive name, unique among the groups, cameras and morphs of the document. Skins, drives and IK chains name groups by it. It has no other effect on the sample. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
 - [`<morph>`](./morph.md#id) · Case-sensitive name, unique among the groups, cameras and morphs of the document. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
 
 ## `inline-size`
@@ -228,6 +233,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `meters-per-unit`
 
 - [`<scene>`](./scene.md#meters-per-unit) · Spatial trial. Positive metric scale for the spatial trial. Defaults to `0.001`. Static.
+
+## `mix`
+
+- [`<ik>`](./ik.md#mix) · Within [0, 1]. Each bone turns from its keyed rotate by mix times its wrapped solved turn. 0 keeps the keyed pose and 1 reaches the solved one. A sampled value is clamped to [0, 1]. Defaults to `1`. Independently keyable with scalar keys.
 
 ## `morph`
 
@@ -384,6 +393,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<stroke>`](./stroke.md#stroke-width) · Nonnegative width. Zero gives no coverage. Required. Independently keyable with scalar keys.
 
+## `target`
+
+- [`<ik>`](./ik.md#target) · The group whose pivot, mapped to the root and back into the first bone's parent space, is the goal. It lies inside neither bone of the chain. `Group ID`. Required. Static.
+
 ## `text-anchor`
 
 - [`<text>`](./text.md#text-anchor) · Align each line's advance at x. Start anchors the left edge in LTR and the right edge in RTL. End anchors the opposite edge. Middle anchors the midpoint. Defaults to `start`. Keyable with held keys. Values are `start`, `middle`, `end`.
@@ -391,6 +404,14 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `time`
 
 - [`<key>`](./key.md#time) · Exact address in seconds, such as 1/24s or 0.5s. `Exact integer, decimal, or integer fraction with positive denominator and s suffix`. Static.
+
+## `tip-x`
+
+- [`<ik>`](./ik.md#tip-x) · Horizontal coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
+
+## `tip-y`
+
+- [`<ik>`](./ik.md#tip-y) · Vertical coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
 
 ## `to`
 

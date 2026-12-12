@@ -172,6 +172,13 @@
     "description": "Put this combine in the morph `pq`. The morph takes the product of the weights of `p` and `q`, unclamped. In the complete scene its target moves a box's right edge from x 60 to x 140. With `p` at 1.5 and `q` at 0.5 the weight is 0.75 and the edge is at 120. With `by=\"min\"` the weight would be 0.5.",
     "evidence": "conformance/README.md#correctives"
   },
+  "ik": {
+    "source": "ik/01-reach.nothing",
+    "firstLine": "<ik bones=\"thigh shin\" tip-x=\"60\" tip-y=\"80\" target=\"foot\" bend=\"cw\"/>",
+    "title": "Reach a foot with a two-bone leg",
+    "description": "Put this chain in the group that holds the thigh. The thigh turns about the hip (60, 20) and the shin about the knee (60, 50). The leg ends at the ankle, (60, 80) in the shin's coordinates, and reaches for the pivot of the group `foot`. When the foot is keyed to (90, 50) the knee must be 30 from both, so it is at (60, 50) or (90, 20). `bend=\"cw\"` takes (60, 50): the thigh keeps its angle and the shin turns −90°. With `bend=\"ccw\"` the thigh turns −90° and the shin 90°.",
+    "evidence": "conformance/README.md#ik"
+  },
   "boolean": {
     "referenceExample": "editable-cutout",
     "source": "cutout.nothing",

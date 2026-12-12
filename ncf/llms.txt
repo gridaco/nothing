@@ -198,6 +198,21 @@ Put a `drive` inside a `morph` instead of keying its weight. The drive reads the
 
 This replaces the shape of the bones example above, with the same bones. The weight is 0 while `lower` lines up with `upper` and 1 when it has turned 90° clockwise from it. At 90° the lifted point skins to the elbow's outer corner, (110, 20). The angle is measured between the groups' x axes in the root and wraps into (−180, 180], so a key at 405° reads 45°. The curve is linear between its points and clamps beyond both ends; add points to ease it in. `<drive morph="blink" weight-at="0 .5 1" weight="0 .2 1"/>` reads another morph's weight instead. `<combine morphs="blink heavy" by="product"/>` multiplies weights, and `by="min"` takes the smallest. A morph's weight comes from its keys, one drive or one combine, never two. A driven or combined morph's targets set only contour geometry, opacity and the transform of a group that no drive reads, such as an extra bone that carries half a joint's turn. Drives cannot read each other in a cycle. [Correctives](spec/correctives.md) · [Cases](conformance/correctives/)
 
+## Reach a target with a two-bone chain
+
+Name a parent group and its child in an `ik`, written in the parent group's own parent. Give the chain's end as `tip-x` and `tip-y` in the child's coordinates, and a `target` group. Key the target, not the bones.
+
+```xml
+<group id="hips">
+  <ik bones="thigh shin" tip-x="60" tip-y="80" target="foot" bend="cw"/>
+  <group id="thigh" pivot-x="60" pivot-y="20">
+    <group id="shin" pivot-x="60" pivot-y="50"/>
+  </group>
+</group>
+```
+
+The bones turn about their pivots: hip (60, 20) and knee (60, 50). The goal is the target group's pivot, so a `foot` group keyed to (90, 50) bends the knee there. `bend="cw"` puts the joint clockwise of the line from the hip to the goal, on screen with y down: a leg reaching down bends its knee to the left, and `ccw` is the mirror. Out of reach, the chain points straight at the goal; nothing stretches. The chain writes only the two bones' `rotate`. Their own keys are the pose at `mix="0"`; key `mix` between 0 and 1 inside the `ik` to blend, and a partial mix turns each bone the shorter way. Put the target in a group that carries it, such as an ankle inside a foot that turns on its toe, never inside a bone of its own chain. A chain inside another chain's bone comes after that chain's `ik` in the document. The first bone scales uniformly and has no skew. Drives read the solved angles and skins follow the solved bones. A driven or combined morph cannot move a chain's bones, its target or their ancestors. Base solves the chain too, so draw skinned art in the pose Base shows. Keep arms that need arcs and drag on keyed `rotate`. [Inverse kinematics](spec/inverse-kinematics.md) · [Cases](conformance/ik/)
+
 ## Place footage, sound, or a composition
 
 ```xml

@@ -56,7 +56,9 @@ after an authored rate edit, require a diagnostic identifying the keys.
 ## Evaluation
 
 Under Base evaluation each property reads its authored value or the default
-defined for that property. A track still requires a valid base. If the
+defined for that property. Static rig rules still apply to those values:
+[driven weights](correctives.md#rest) resolve and [IK chains](inverse-kinematics.md#rest)
+are solved. A track still requires a valid base. If the
 property requires an explicit attribute, supply it on the owner. For a sample
 at time `t`, evaluate the owning composition directly at that instant.
 Sampling preserves the authored tree and is independent of playback history.
@@ -101,7 +103,9 @@ diagnostic on the owning animation.
 In the example, translation is 0 just before 0.5s, 40 at 0.5s, 70 at 0.75s,
 and 100 from 1s onward.
 
-A property can instead follow morph weights. Its sample is then resolved in this order: each morph's weight is sampled from its own tracks, or resolved from a drive or combine after the keys, the targets that set the property blend from its basis by those weights, and the range rule applies to the sum. A skin then moves a blended contour's points. A property takes a track or targets, not both. [Shape keys](shape-keys.md#evaluating) · [Correctives](correctives.md#evaluating)
+A property can instead follow morph weights. Its sample is then resolved in this order: each morph's weight is sampled from its own tracks, or resolved from a drive or combine after the keys and IK chains, the targets that set the property blend from its basis by those weights, and the range rule applies to the sum. A skin then moves a blended contour's points. A property takes a track or targets, not both. [Shape keys](shape-keys.md#evaluating) · [Correctives](correctives.md#evaluating)
+
+An IK chain turns the `rotate` of its two bones after the keys and keyed morphs, and before driven weights. The sampled `rotate` is then the keyed value plus the chain's turn. [Inverse kinematics](inverse-kinematics.md#evaluating)
 
 ## Property types and exceptions
 

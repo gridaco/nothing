@@ -8,6 +8,7 @@ use std::fmt::Display;
 
 mod corrective;
 mod geometry;
+pub(crate) mod ik;
 pub(crate) mod morph;
 
 pub type Time = BigRational;
@@ -410,7 +411,30 @@ impl Sample {
         }
     }
 
+    /// A scalar after its tracks or targets and, for a chain bone's `rotate`, its chain's turn.
     fn scalar_track(
+        &self,
+        owner: Node,
+        name: &str,
+        default: Option<f64>,
+        valid: impl Fn(f64) -> bool,
+        compatible: fn(&f64, &f64) -> bool,
+    ) -> Result<f64> {
+        let keyed = self.keyed_track(owner, name, default, valid, compatible)?;
+        if name == "rotate"
+            && let Some(turn) = self.ik_turn(owner)?
+        {
+            return Ok(keyed + turn);
+        }
+        Ok(keyed)
+    }
+
+    /// A scalar before IK: the keyed pose that a chain starts from.
+    fn keyed_scalar(&self, owner: Node, name: &str, default: Option<f64>) -> Result<f64> {
+        self.keyed_track(owner, name, default, |_| true, |_, _| true)
+    }
+
+    fn keyed_track(
         &self,
         owner: Node,
         name: &str,

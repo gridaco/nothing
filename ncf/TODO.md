@@ -55,8 +55,10 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 - [ ] **Skinning in N4.** N4 implements the [skinning chapter](spec/skinning.md) and passes its [cases](conformance/README.md#skinning), as the standalone preview does. The `<skin>` reference page then gains rendered media.
 - [ ] **Shape keys in N4.** N4 implements the [shape-key chapter](spec/shape-keys.md) and passes its [cases](conformance/README.md#shape-keys), as the standalone preview does. The `<morph>` and `<morph-target>` reference pages then gain rendered media.
 - [ ] **Correctives in N4.** The standalone preview implements the [corrective chapter](spec/correctives.md), passes its [cases](conformance/README.md#correctives), and the ncf workflow runs `check_correctives.py`. N4 implements it next, and the `<drive>` and `<combine>` reference pages gain rendered media.
+- [ ] **IK in N4.** N4 implements the [inverse kinematics chapter](spec/inverse-kinematics.md) and passes its [cases](conformance/README.md#ik), as the standalone preview does, and the `<ik>` reference page gains rendered media.
 - [ ] **Shape-key limits.** In-betweens outside (0, 1], relative in-betweens and reusable rigs. [Outside the chapter](spec/shape-keys.md#outside-this-chapter)
 - [ ] **Corrective limits.** Translation and speed inputs, `max`, angles since rest and wider corrective targets. [Outside the chapter](spec/correctives.md#outside-this-chapter)
+- [ ] **IK limits.** Longer chains, stretch and softness, joint limits, pole targets and springs. [Outside the chapter](spec/inverse-kinematics.md#outside-this-chapter)
 - [ ] Consider reusable animation definitions and splitting animation data into separate files. [Inline property animation](spec/animation.md)
 
 Existing renderer mechanisms and the design work still specific to this format are tracked in [Renderer precedents](docs/renderer-precedents.md).

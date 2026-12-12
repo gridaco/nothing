@@ -44,6 +44,8 @@ The standalone preview implements shape keys. N4 does not read `morph` or `morph
 
 The standalone preview implements correctives. N4 does not read `drive` or `combine` yet. The [corrective cases](conformance/README.md#correctives) give hand-derived points, pixel probes and diagnostics, in the shape-key format. Reproduce all ten with `python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview` after building the preview. [Correctives](spec/correctives.md)
 
+The standalone preview implements inverse kinematics. N4 does not read `ik` yet. The [IK cases](conformance/README.md#ik) give hand-derived points, pixel probes and diagnostics, in the shape-key format. Reproduce all eleven with `python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview` after building the preview. [Inverse kinematics](spec/inverse-kinematics.md)
+
 Run `python3 ncf/conformance/check_composition.py` to check both XML
 files in the [moving-card case](conformance/composition-card.md), including
 frame-addressed placements, the independent source slip and held copy edit. The script samples the

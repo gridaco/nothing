@@ -1,0 +1,43 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="hips"><!-- the leg of 01, the first chain -->
+    <ik bones="thigh shin" tip-x="60" tip-y="80" target="foot" bend="cw"/>
+    <group id="thigh" pivot-x="60" pivot-y="20">
+      <shape>
+        <path d="M54 20 L66 20 L66 50 L54 50 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <group id="shin" pivot-x="60" pivot-y="50">
+        <shape>
+          <path d="M54 50 L66 50 L66 80 L54 80 Z"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+        <group id="grip" pivot-x="60" pivot-y="65"/><!-- a point halfway down the shin -->
+      </group>
+    </group>
+  </group>
+  <group id="foot" pivot-x="60" pivot-y="80"><!-- the leg's goal: (60, 80), then (90, 50) -->
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="30"/>
+    </animate>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="-30"/>
+    </animate>
+  </group>
+  <group id="torso"><!-- an arm, the second chain: shoulder (105, 50), elbow (80, 50), hand (55, 50) -->
+    <ik bones="upper fore" tip-x="55" tip-y="50" target="grip" bend="cw"/>
+    <group id="upper" pivot-x="105" pivot-y="50">
+      <shape>
+        <path d="M105 47 L80 47 L80 53 L105 53 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <group id="fore" pivot-x="80" pivot-y="50">
+        <shape>
+          <path d="M80 47 L55 47 L55 53 L80 53 Z"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </group>
+  </group>
+</scene>

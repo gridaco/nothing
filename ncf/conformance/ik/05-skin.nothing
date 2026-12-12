@@ -1,0 +1,26 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="hips"><!-- hip (60, 20), knee (60, 50), ankle (60, 80) -->
+    <ik bones="thigh shin" tip-x="60" tip-y="80" target="foot" bend="cw"/>
+    <group id="thigh" pivot-x="60" pivot-y="20">
+      <group id="shin" pivot-x="60" pivot-y="50"/>
+    </group>
+  </group>
+  <group id="foot" pivot-x="60" pivot-y="80" translate-x="30" translate-y="-30"><!-- authored at (90, 50) -->
+    <animate attributeName="translate-x" fill="freeze">
+      <key frame="0" value="30" ease="hold"/>
+      <key frame="1" value="0" ease="hold"/>
+      <key frame="2" value="0"/>
+    </animate>
+    <animate attributeName="translate-y" fill="freeze">
+      <key frame="0" value="-30" ease="hold"/>
+      <key frame="1" value="0" ease="hold"/>
+      <key frame="2" value="-30"/>
+    </animate>
+  </group>
+  <shape><!-- the leg, drawn bent as Base solves it: thigh down from the hip, shin right from the knee -->
+    <path d="M54 20 L66 20 L66 44 L90 44 L90 56 L54 56 Z">
+      <skin bones="thigh shin" weights="1 0  1 0  .5 .5  0 1  0 1  .5 .5"/>
+    </path>
+    <fill><paint><solid color="#000000FF"/></paint></fill>
+  </shape>
+</scene>

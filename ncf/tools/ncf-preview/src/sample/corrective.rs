@@ -93,7 +93,7 @@ fn list(name: &str, raw: &str) -> std::result::Result<Vec<(f64, String)>, String
 }
 
 /// The group, camera or morph that declares `id`. Groups, cameras and morphs share one ID space.
-fn declaration<'a, 'i>(doc: Node<'a, 'i>, id: &str) -> Option<Node<'a, 'i>> {
+pub(super) fn declaration<'a, 'i>(doc: Node<'a, 'i>, id: &str) -> Option<Node<'a, 'i>> {
     doc.document().descendants().find(|n| {
         (is(*n, "group") || is(*n, "camera") || is(*n, "morph")) && n.attribute("id") == Some(id)
     })
@@ -101,21 +101,30 @@ fn declaration<'a, 'i>(doc: Node<'a, 'i>, id: &str) -> Option<Node<'a, 'i>> {
 
 /// The group a drive's `from` or `to` names, under the conditions of a bone.
 fn read_group<'a, 'i>(drive: Node<'a, 'i>, id: &str) -> std::result::Result<Node<'a, 'i>, String> {
-    let Some(group) = declaration(drive, id) else {
+    named_group(drive, id, "a drive")
+}
+
+/// The group that `reader`, a drive or an ik, names by `id`, under the conditions of a bone.
+pub(super) fn named_group<'a, 'i>(
+    reader: Node<'a, 'i>,
+    id: &str,
+    who: &str,
+) -> std::result::Result<Node<'a, 'i>, String> {
+    let Some(group) = declaration(reader, id) else {
         return Err(format!("no group has id \"{id}\""));
     };
     if !is(group, "group") {
         return Err(format!("\"{id}\" names a <{}>, not a <group>", tag(group)));
     }
     let declared = position(group);
-    if timeline(group) != timeline(drive) {
+    if timeline(group) != reader_timeline(reader) {
         return Err(format!(
             "group \"{id}\" is declared at {declared}, across a sequence boundary"
         ));
     }
     if group.ancestors().skip(1).any(|n| is(n, "shape")) {
         return Err(format!(
-            "group \"{id}\" is declared at {declared} inside a <shape>; a drive reads group transforms only"
+            "group \"{id}\" is declared at {declared} inside a <shape>; {who} reads group transforms only"
         ));
     }
     if let Some(carrier) = locator(group) {
@@ -125,6 +134,15 @@ fn read_group<'a, 'i>(drive: Node<'a, 'i>, id: &str) -> std::result::Result<Node
         ));
     }
     Ok(group)
+}
+
+/// The timeline of a drive or an ik. An ik directly inside an inline sequence is on the
+/// sequence's content timeline, as its bones are.
+pub(super) fn reader_timeline(reader: Node) -> Option<NodeId> {
+    match reader.parent_element() {
+        Some(parent) if is(reader, "ik") && is(parent, "sequence") => Some(parent.id()),
+        _ => timeline(reader),
+    }
 }
 
 /// The group that declares the morph holding `source`, where its walks start.
@@ -283,8 +301,24 @@ fn first_reader<'a, 'i>(group: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
     drives(group).find(|d| d.attribute("from") == Some(id) || d.attribute("to") == Some(id))
 }
 
+/// The first drive or ik in document order that reads `group`: a drive by its `from` or `to`,
+/// an ik by its `bones` or `target`.
+fn first_rig_reader<'a, 'i>(group: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
+    let id = group.attribute("id")?;
+    group.document().descendants().find(|n| {
+        (is(*n, "drive")
+            && n.parent_element().is_some_and(|p| is(p, "morph"))
+            && (n.attribute("from") == Some(id) || n.attribute("to") == Some(id)))
+            || (is(*n, "ik")
+                && (n.attribute("target") == Some(id)
+                    || n.attribute("bones")
+                        .is_some_and(|b| b.split_ascii_whitespace().any(|t| t == id))))
+    })
+}
+
 /// What a target of a driven or combined morph may set: contour geometry, opacity and the
-/// transform of a helper group, which is neither read by a drive nor encloses one it reads.
+/// transform of a helper group, which is neither read by a drive or an ik nor encloses a group
+/// one reads.
 pub(super) fn check_target(owner: Node, name: &str) -> std::result::Result<(), String> {
     let kind = tag(owner);
     let contour = CONTOUR.contains(&(kind, name))
@@ -298,21 +332,23 @@ pub(super) fn check_target(owner: Node, name: &str) -> std::result::Result<(), S
         ));
     }
     let helper = "a driven or combined morph moves only helper groups";
-    if let Some(drive) = first_reader(owner) {
+    if let Some(reader) = first_rig_reader(owner) {
         return Err(format!(
-            "cannot set {name} on <group>: group \"{}\" is read by the <drive> at {}; {helper}",
+            "cannot set {name} on <group>: group \"{}\" is read by the <{}> at {}; {helper}",
             owner.attribute("id").unwrap_or(""),
-            position(drive)
+            tag(reader),
+            position(reader)
         ));
     }
     for group in owner.descendants().filter(|n| is(*n, "group")) {
-        if let Some(drive) = first_reader(group)
+        if let Some(reader) = first_rig_reader(group)
             && on_timeline(group).any(|n| n == owner)
         {
             return Err(format!(
-                "cannot set {name} on <group>: it encloses group \"{}\", which the <drive> at {} reads; {helper}",
+                "cannot set {name} on <group>: it encloses group \"{}\", which the <{}> at {} reads; {helper}",
                 group.attribute("id").unwrap_or(""),
-                position(drive)
+                tag(reader),
+                position(reader)
             ));
         }
     }

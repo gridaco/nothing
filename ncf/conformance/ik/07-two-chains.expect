@@ -1,0 +1,44 @@
+# Chains solve in document order, each reading the poses of earlier chains. The arm's target,
+# grip, lies inside the shin, a bone of the leg's chain, which comes first in the document.
+# The arm's bars are shapes 2/0/0 (upper) and 2/0/1/0 (fore). The arm: A = (105, 50),
+# J = (80, 50), T = (55, 50), l1 = l2 = 25, pointing left at 180 degrees.
+#
+# Frame 0: the leg is straight, so grip is at (60, 65). G - A = (-45, 15), d = 47.434 < 50.
+#   u = (-0.948683, 0.316228), e = d / 2 = 23.717, k = sqrt(625 - 562.5) = 7.906,
+#   n = (-u_y, u_x) = (-0.316228, -0.948683). e u = (-22.5, 7.5), k n = (-2.5, -7.5).
+#   cw: J* = (80, 50) = J, so Delta a = 0 and T1 = T.
+#   Delta b = wrap(angle(-20, 15) - angle(-25, 0)) = 143.130102 - 180 = -36.869898.
+#   Fore rotate -36.869898 about (80, 50), cos 0.8, sin -0.6: (x, y) offset -> (0.8 x + 0.6 y,
+#   -0.6 x + 0.8 y). (55, 47): (-25, -3) -> (-21.8, 12.6) -> (58.2, 62.6); (55, 53) -> (61.8, 67.4).
+frame 0: point 2/0/0 2 80 47
+frame 0: point 2/0/1/0 2 58.2 62.6
+frame 0: point 2/0/1/0 3 61.8 67.4
+# Frame 1: the leg solves first: the shin turns -90 and carries grip from (60, 65) to (75, 50).
+#   The arm then reads it. G - A = (-30, 0), d = 30, u = (-1, 0), e = 15, k = 20, n = (0, -1).
+#   cw: J* = (105 - 15, 50 - 20) = (90, 30). Delta a = wrap(angle(-15, -20) - 180)
+#   = wrap(-126.869898 - 180) = 53.130102. T1 = A + R(53.130102)(-50, 0) = A + (-30, -40) = (75, 10).
+#   Delta b = wrap(angle(-15, 20) - angle(-15, -20)) = wrap(126.869898 + 126.869898) = -106.260205.
+#   Upper rotate 53.130102 about A, cos 0.6, sin 0.8: (80, 47): (-25, -3) -> (-12.6, -21.8)
+#   -> (92.4, 28.2). The fore's net turn is -53.130102 about J*: (55, 47): (-25, -3) from J ->
+#   (-17.4, 18.2) -> (72.6, 48.2); (55, 53): (-25, 3) -> (-12.6, 21.8) -> (77.4, 51.8).
+#   The hand's middle is at (75, 50), on the turned grip. Reading the leg before it solved
+#   would leave the arm reaching for (60, 65) as at frame 0.
+frame 1: point 0/0/1/0 3 90 44
+frame 1: point 2/0/0 2 92.4 28.2
+frame 1: point 2/0/1/0 2 72.6 48.2
+frame 1: point 2/0/1/0 3 77.4 51.8
+frame 1: clear 61 63
+
+# A bone of an earlier chain may be the target. A bone lies inside itself, but only the
+# chain's own bones and later chains' bones refuse a target. The goal is the knee (60, 50),
+# which the shin's turn leaves in place: the arm's pose is the same at both frames.
+# G - A = (-45, 0), d = 45, u = (-1, 0), e = 22.5, k = sqrt(625 - 506.25) = 10.897.
+# cw: J* = (82.5, 39.103). Delta a = wrap(angle(-22.5, -10.897) - 180) = wrap(-154.158067 - 180)
+# = 25.841933. The fore's net turn is -25.841933: its far corners (55, 47) and (55, 53) go to
+# (58.692, 47.3) and (61.308, 52.7).
+edit: target="grip" -> target="shin"
+frame 0: point 2/0/0 2 83.808 36.403
+frame 0: point 2/0/1/0 2 58.692 47.3
+frame 0: point 2/0/1/0 3 61.308 52.7
+frame 1: point 2/0/1/0 2 58.692 47.3
+frame 1: point 2/0/1/0 3 61.308 52.7

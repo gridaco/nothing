@@ -1,0 +1,31 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="hips"><!-- the leg of 01 -->
+    <ik bones="thigh shin" tip-x="60" tip-y="80" target="ankle" bend="cw"/>
+    <group id="thigh" pivot-x="60" pivot-y="20">
+      <shape>
+        <path d="M54 20 L66 20 L66 50 L54 50 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+      <group id="shin" pivot-x="60" pivot-y="50">
+        <shape>
+          <path d="M54 50 L66 50 L66 80 L54 80 Z"/>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </group>
+  </group>
+  <group id="foot" pivot-x="90" pivot-y="80"><!-- the foot turns on its toe at (90, 80) -->
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="1" value="90" ease="hold"/>
+      <key frame="2" value="0"/>
+    </animate>
+    <group id="ankle" pivot-x="60" pivot-y="80" rotate="45" scale-x="2" scale-y="2"><!-- the target: a point the foot carries -->
+      <animate attributeName="translate-y" fill="freeze">
+        <key frame="0" value="0" ease="hold"/>
+        <key frame="1" value="0" ease="hold"/>
+        <key frame="2" value="-30"/>
+      </animate>
+    </group>
+  </group>
+</scene>

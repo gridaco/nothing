@@ -275,6 +275,7 @@ for (const required of [
   "/spec/sequences",
   "/spec/skinning",
   "/spec/correctives",
+  "/spec/inverse-kinematics",
   "/spec/shape-keys",
   "/spec/spatial",
   "/spec/text",

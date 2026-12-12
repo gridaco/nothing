@@ -46,6 +46,7 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text`, `span` | `morph-target` |  | Absolute values that the parent's continuous properties reach at a morph's weight. Static, with no children. |
 | `morph` | `drive` |  | Drives the morph's weight from the angle between two groups or from another morph's weight, through a clamped curve. At most one drive or combine per morph. Static, with no children. |
 | `morph` | `combine` |  | Gives the morph the product or minimum of other morphs' weights. At most one drive or combine per morph. Static, with no children. |
+| `scene`, `group`, `sequence` | `ik` |  | Turns two groups so the end of the second reaches a target group's pivot. A direct child of the first bone's parent. Takes no drawing slot. Its only children are tracks on mix. |
 
 ## Attributes
 
@@ -57,7 +58,7 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `scene` | `camera` |  | ID of the base camera. Mandatory when the scene declares cameras. |
 | `scene` | `meters-per-unit` |  | Spatial trial. Positive static scale in meters per scene unit, default 0.001. |
 | `camera` | `id` |  | Case-sensitive ID, unique among the groups, cameras and morphs of the document. |
-| `group` | `id` |  | Optional case-sensitive ID, unique among the groups, cameras and morphs of the document. A skin names its bones by it. Static. |
+| `group` | `id` |  | Optional case-sensitive ID, unique among the groups, cameras and morphs of the document. Skins, drives and IK chains name groups by it. Static. |
 | `camera` | `projection` | `2d`, `perspective` | Spatial trial. Static type of view. Defaults to 2d. |
 | `camera` | `center-x`, `center-y` |  | Scene point framed at viewport center. Missing axes default to the corresponding viewport center coordinate. |
 | `camera` | `zoom` |  | Positive factor, default one. Larger values enlarge artwork in the viewport. |
@@ -146,6 +147,11 @@ Spatial trial rows list candidate spellings accepted by the runnable perspective
 | `drive` | `weight` |  | Required output weights, one per input value. The curve is linear between them and clamps beyond both ends. Static. |
 | `combine` | `morphs` |  | Required IDs of two or more morphs whose resolved weights combine. An ID may repeat. Static. |
 | `combine` | `by` | `product`, `min` | Required. Multiply the weights or take the smallest, unclamped. Static. |
+| `ik` | `bones` |  | Required IDs of exactly two groups: the first bone and its direct child group. Static. |
+| `ik` | `tip-x`, `tip-y` |  | Required finite end of the chain in the second bone's local coordinates. Static. |
+| `ik` | `target` |  | Required ID of a group whose pivot is the goal, outside both bones of the chain. Static. |
+| `ik` | `bend` | `cw`, `ccw` | Required side of the line from the first bone's pivot to the goal that the joint takes, on screen with y down. Static. |
+| `ik` | `mix` |  | Share of the solved turn in [0, 1], default 1, taken the shorter way from each bone's keyed rotate. Keyable. Clamped when sampled. |
 
 ## Animation targets with no XML attribute
 

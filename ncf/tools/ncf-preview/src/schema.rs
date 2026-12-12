@@ -234,7 +234,7 @@ pub(super) fn validate(doc: &Document, path: &Path) -> Result<(), String> {
             ));
         }
         if n.is_element() {
-            // Shape-key elements carry their own diagnostics, located where the chapter says.
+            // Shape-key and IK elements carry their own diagnostics, located where the chapters say.
             crate::sample::morph::check(n)
                 .map_err(|(at, e)| format!("{}: {e}", location(path, at)))?;
             if n.tag_name().namespace().is_some() || !matches!(tag(n), "morph" | "morph-target") {
@@ -242,5 +242,7 @@ pub(super) fn validate(doc: &Document, path: &Path) -> Result<(), String> {
             }
         }
     }
+    // The rest pose includes every solved chain, so Base is solved once the document is checked.
+    crate::sample::ik::check_base(doc).map_err(|(at, e)| format!("{}: {e}", location(path, at)))?;
     Ok(())
 }
