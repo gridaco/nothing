@@ -75,6 +75,35 @@ def scene(body, frames=96):
 """
 
 
+LOOK = """<morph id="look">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="16" value="1" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="40" value="1" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="64" value="-1" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="84" value="-1" ease="spline" keySplines="0.42 0 0.58 1"/>
+        <key frame="96" value="0"/>
+      </animate>
+    </morph>"""
+
+
+def eyes(clip=False, look=False):
+    """The eye whites, the irises and the lash lines. With `look` the irises shift 12 px; a
+    clip by the whites keeps them inside the eyes."""
+    x, y, w, h = PARTS["irises"]
+    cols, rows = max(2, round(w / 28)), max(2, round(h / 28))
+    shifted = " ".join(f"{fmt(w * i / cols + 12)},{fmt(h * j / rows)}"
+                       for j in range(rows + 1) for i in range(cols + 1))
+    iris_children = f'        <morph-target morph="look" points="{shifted}"/>' if look else ""
+    if clip:
+        iris_children = "\n".join(filter(None, [iris_children, '        <clip by="eye-whites"/>']))
+    return [
+        mesh("eye-whites", ' id="eye-whites" order="22"'),
+        mesh("irises", ' order="23"', iris_children),
+        mesh("lashes", ' order="24"'),
+    ]
+
+
 def draw_order():
     # Paint order is set by `order`, not by the warps: the brows ride the face but paint over
     # the bangs, and each side lock passes behind the face as its side turns away.
@@ -82,6 +111,7 @@ def draw_order():
     face = warp("face", 38, 14, "\n".join([
         mesh("face", ' order="20"'),
         mesh("mouth-smile", ' order="21"'),
+        *eyes(),
         mesh("brows", ' order="60"'),
     ]))
     front = warp("front hair: most travel", 52, 18, "\n".join([
@@ -114,6 +144,7 @@ def poses():
     group = lambda name, part: f'      <group id="{name}" order="21">\n{mesh(part, indent="        ")}\n      </group>'
     face = warp("face", 38, 14, "\n".join([
         mesh("face", ' order="20"'),
+        *eyes(),
         group("smile", "mouth-smile"),
         group("open", "mouth-open"),
         group("o", "mouth-o"),
@@ -128,8 +159,29 @@ def poses():
     return scene("\n".join(["    " + talk, back, face, front]))
 
 
+def clips():
+    # The bang shadow rides the front hair's warp, which travels further than the face's, and
+    # its silhouette is wider than the face. A clip by the face mesh keeps it on the skin, where
+    # the face is at each sample.
+    back = warp("back hair: least travel", -14, 0, mesh("back-hair", ' order="0"'))
+    face = warp("face", 38, 14, "\n".join([
+        mesh("face", ' id="face" order="20"'),
+        mesh("mouth-smile", ' order="21"'),
+        *eyes(clip=True, look=True),
+        mesh("brows", ' order="60"'),
+    ]))
+    front = warp("front hair: most travel", 52, 18, "\n".join([
+        mesh("lock-right", ' order="30"', '        <morph-target morph="turn" order="10"/>'),
+        mesh("lock-left", ' order="30"', '        <morph-target morph="turn" order="50"/>'),
+        mesh("bang-shadow", ' order="40" blend-mode="multiply"', '        <clip by="face"/>'),
+        mesh("bangs", ' order="50"'),
+    ]))
+    return scene("\n".join(["    " + LOOK, back, face, front]))
+
+
 def main():
     (HERE / "draw-order.nothing").write_text(draw_order())
+    (HERE / "clips.nothing").write_text(clips())
     (HERE / "poses.nothing").write_text(poses())
 
 

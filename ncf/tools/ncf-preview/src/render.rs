@@ -608,11 +608,18 @@ impl Context<'_> {
             } else {
                 None
             };
+            let clipped = node.children().any(|n| n.has_tag_name("clip"));
             let coverage = if let Some(mask) = mask {
                 let white = frame.coverage_plane();
                 Some(self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &white, host))?)
+            } else if clipped {
+                Some(frame.coverage_plane())
             } else {
                 None
+            };
+            let coverage = match coverage {
+                Some(plane) if clipped => Some(graphics::clip::apply(self, node, plane)?),
+                other => other,
             };
             if pass {
                 let mut initial = picture.clone();
@@ -624,7 +631,7 @@ impl Context<'_> {
                 }
                 body = backdrop::transformed(local.inverse(), &initial);
                 self.in_scope(scope, |ctx| content(ctx, &mut body))?;
-                if mask.is_none() && opacity == 1.0 {
+                if coverage.is_none() && opacity == 1.0 {
                     *picture = format!(r#"<g{inspect} transform="{transform}">{body}</g>"#);
                 } else {
                     frame.pass_through = true;
@@ -645,6 +652,7 @@ impl Context<'_> {
             } else {
                 body.clone()
             };
+            let ordinary = graphics::clip::apply(self, node, ordinary)?;
             let normal = format!(
                 r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">{ordinary}</g>"#
             );
@@ -667,6 +675,7 @@ impl Context<'_> {
         if let Some(mask) = mask {
             body = self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &body, host))?;
         }
+        body = graphics::clip::apply(self, node, body)?;
         if self.measuring_plane && sigma > 0.0 && opacity > 0.0 {
             // Include the region a backdrop can modify in the plane's raster bounds.
             let coverage = if tag(node) == "shape" {

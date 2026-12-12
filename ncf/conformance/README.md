@@ -376,6 +376,10 @@ Draft. The [sandwich case](draw-order/01-sandwich.nothing) sorts four shapes in 
 
 Draft. The [fade case](poses/01-fade.nothing) switches three parts with held keys and checks the fade's opacities by pixel colours derived from the pose rule, a cut with a fade of 0, and two refusals. Run `python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview`. [Poses](../spec/poses.md)
 
+### Clips
+
+Draft. The [across-warps case](clips/01-across-warps.nothing) clips a scaled shape in one branch by a hidden mesh that a warp carries in another. It checks the cut by pixels at three positions, inverted, and with three refusals. Run `python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview`. [Clips](../spec/clips.md)
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

@@ -8,6 +8,7 @@ use std::fmt::Write;
 pub(crate) mod attachment;
 mod boolean;
 mod box_shadow;
+pub(crate) mod clip;
 pub(crate) mod mesh;
 pub(crate) mod path;
 mod rounded_rect;

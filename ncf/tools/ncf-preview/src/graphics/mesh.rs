@@ -47,7 +47,7 @@ fn tokens(raw: &str) -> impl Iterator<Item = &str> {
         .filter(|t| !t.is_empty())
 }
 
-fn triangles(raw: &str, points: usize) -> Result<Vec<[usize; 3]>> {
+pub(super) fn triangles(raw: &str, points: usize) -> Result<Vec<[usize; 3]>> {
     let mut indices = Vec::new();
     for token in tokens(raw) {
         let index: usize = token
@@ -69,7 +69,7 @@ fn triangles(raw: &str, points: usize) -> Result<Vec<[usize; 3]>> {
     Ok(indices.chunks(3).map(|t| [t[0], t[1], t[2]]).collect())
 }
 
-fn rest_points(raw: &str) -> Result<Vec<(f64, f64)>> {
+pub(super) fn rest_points(raw: &str) -> Result<Vec<(f64, f64)>> {
     raw.split_ascii_whitespace()
         .map(|pair| {
             let (x, y) = pair.split_once(',').ok_or("expected x,y point pairs")?;
@@ -196,7 +196,7 @@ impl Lattice {
     }
 }
 
-fn local(ctx: &Context, node: Node) -> Result<Affine> {
+pub(super) fn local(ctx: &Context, node: Node) -> Result<Affine> {
     let t = ctx
         .transform(node)?
         .parse::<svgtypes::Transform>()
@@ -257,7 +257,7 @@ fn lattice(ctx: &mut Context, warp: Node) -> Result<Rc<Lattice>> {
 
 /// The mesh's points in the space where SVG transforms resume: the parent of its outermost
 /// warp, or its own parent when no warp encloses it.
-fn flat_points(ctx: &mut Context, mesh: Node) -> Result<Vec<Point>> {
+pub(super) fn flat_points(ctx: &mut Context, mesh: Node) -> Result<Vec<Point>> {
     let rest = ctx.sample.points(mesh).map_err(|e| ctx.error(mesh, &e))?;
     let skinned = super::skin::points(ctx, mesh, rest)?;
     let offset = super::skin::mesh_offset(ctx, mesh)?;
@@ -290,7 +290,7 @@ fn flat_points(ctx: &mut Context, mesh: Node) -> Result<Vec<Point>> {
 /// The map from the mesh's flat space to the output's pixels, through the planar camera. It
 /// only sets the raster's resolution and its clip to the viewport: the image is placed back by
 /// its inverse, so an approximate map costs sharpness, never position.
-fn device(ctx: &Context, mesh: Node) -> Result<Affine> {
+pub(super) fn device(ctx: &Context, mesh: Node) -> Result<Affine> {
     let start = mesh
         .ancestors()
         .filter(|n| n.has_tag_name("warp"))
@@ -308,7 +308,7 @@ fn device(ctx: &Context, mesh: Node) -> Result<Affine> {
     Ok(ctx.meshes.camera * result)
 }
 
-fn texture(ctx: &mut Context, mesh: Node) -> Result<Rc<Texture>> {
+pub(super) fn texture(ctx: &mut Context, mesh: Node) -> Result<Rc<Texture>> {
     let href = mesh.attribute("href").unwrap_or("");
     let key = ctx.resolve_local(href);
     if let Some(found) = ctx.meshes.textures.get(&key) {
@@ -453,14 +453,14 @@ impl Triangle {
 }
 
 /// A rasterized mesh: straight-alpha RGBA rows at device pixels from `origin`.
-struct Raster {
-    origin: (i64, i64),
-    width: usize,
-    height: usize,
-    rgba: Vec<u8>,
+pub(super) struct Raster {
+    pub(super) origin: (i64, i64),
+    pub(super) width: usize,
+    pub(super) height: usize,
+    pub(super) rgba: Vec<u8>,
 }
 
-fn rasterize(
+pub(super) fn rasterize(
     texture: &Texture,
     rest: &[Point],
     device: &[Point],
@@ -588,7 +588,7 @@ fn rasterize(
     })
 }
 
-fn encode(raster: &Raster) -> Result<String> {
+pub(super) fn encode(raster: &Raster) -> Result<String> {
     let mut bytes = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut bytes, raster.width as u32, raster.height as u32);

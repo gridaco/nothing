@@ -108,6 +108,7 @@ fn check_node(n: Node) -> Result<(), String> {
             Err(expectation.to_owned())
         }
     };
+    check_count(count("clip") <= 1, "expected at most one clip")?;
     match kind {
         "shape" => {
             check_count(
@@ -127,6 +128,7 @@ fn check_node(n: Node) -> Result<(), String> {
             "expected exactly one mask source shape",
         )?,
         "mesh" => crate::graphics::mesh::check(n)?,
+        "clip" => crate::graphics::clip::check(n)?,
         "warp" => crate::graphics::mesh::check_warp(n)?,
         "paint" => check_count(
             count("solid") + count("image") + count("gradient") == 1,

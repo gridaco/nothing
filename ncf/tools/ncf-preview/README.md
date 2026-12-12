@@ -84,6 +84,10 @@ Draft: a `pose` selects one of its parts by a keyed weight, rounded, and fades t
 the springs' 1/240 s steps from 0 by Live2D's pose rule. A part's opacity multiplies its groups'
 opacity. Pose states are cached per source text like spring states. [Poses](../../spec/poses.md)
 
+Draft: a `clip` names meshes. The preview rasterizes them in output pixels where they are at
+the sample, joins their alpha, and applies it as an alpha mask placed back into the clipped
+drawable's content space. [Clips](../../spec/clips.md)
+
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
 The preview resolves font families from explicit bindings, bundled PT Serif
@@ -184,6 +188,7 @@ python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview
 ```
 
 For pixel probes, build the binary, then run the following with the

@@ -19,3 +19,7 @@ element	group	pose		Draft. Parts that take turns showing, selected by a keyed we
 attribute	pose	morph		Draft. The keyed morph whose weight, rounded half up, selects the part to show.
 attribute	pose	parts		Draft. Two or more parts separated by whitespace, each one or more group IDs joined by commas.
 attribute	pose	fade		Draft. How long a part takes to fade in, as a frame count with f or seconds with s. Defaults to 0.5s. Static.
+attribute	mesh	id		Draft. Names the mesh for clips, in the ID space of groups, cameras and morphs. Static.
+element	shape group mesh	clip		Draft. Shows the drawable only where the named meshes have paint, each where it is at this sample.
+attribute	clip	by		Draft. One or more mesh IDs separated by whitespace. Static.
+attribute	clip	invert	true false	Draft. Shows the drawable only where the meshes have no paint. Defaults to false. Static.

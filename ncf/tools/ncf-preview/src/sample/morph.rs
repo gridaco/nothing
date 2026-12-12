@@ -266,14 +266,14 @@ pub(super) fn character_data(node: Node) -> bool {
     })
 }
 
-/// An earlier group, camera or morph of the document with the same ID. Groups,
-/// cameras and morphs share one ID space; the skinning check reports a later group.
+/// An earlier group, camera, morph or mesh of the document with the same ID. They share one
+/// ID space; the skinning check reports a later group.
 fn earlier_declaration<'a, 'i>(node: Node<'a, 'i>, id: &str) -> Option<Node<'a, 'i>> {
     node.document()
         .descendants()
         .take_while(|n| *n != node)
         .find(|n| {
-            (is(*n, "morph") || is(*n, "camera") || is(*n, "group"))
+            (is(*n, "morph") || is(*n, "camera") || is(*n, "group") || is(*n, "mesh"))
                 && n.attribute("id") == Some(id)
         })
 }

@@ -356,14 +356,14 @@ fn singular(m: Affine) -> bool {
 pub(crate) fn check(ctx: &mut Context, root: Node) -> Result<Skins> {
     let mut ids: HashMap<&str, Node> = HashMap::new();
     for node in root.descendants().filter(|n| {
-        matches!(tag(*n), "group" | "camera" | "morph")
+        matches!(tag(*n), "group" | "camera" | "morph" | "mesh")
             && n.is_element()
             && n.tag_name().namespace().is_none()
     }) {
         let Some(id) = node.attribute("id") else {
             continue;
         };
-        let group = node.has_tag_name("group");
+        let group = node.has_tag_name("group") || node.has_tag_name("mesh");
         if !valid_id(id) {
             // The camera reader and the shape-key checks report other malformed IDs.
             if group {

@@ -22,4 +22,8 @@ ncf-preview ncf/rfcs/rig-primitives/draw-order.nothing --frames 0..95 --png -o -
   one, and the pose fades it in over 0.2 s. A switch from the first mouth to the third never
   shows the second. [Poses](../../spec/poses.md)
 
+- [Clips](clips.nothing). The irises look about inside the eye whites, clipped by them, and
+  the bang shadow stays on the face. Each clip follows its source on the face warp while the
+  clipped part rides its own. [Clips](../../spec/clips.md)
+
 The original artwork is dedicated to the public domain under CC0-1.0.

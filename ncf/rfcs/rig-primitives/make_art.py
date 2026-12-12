@@ -109,18 +109,32 @@ def main():
     bd.ellipse(pts([(146, 238), (178, 254)]), fill=150)
     bd.ellipse(pts([(222, 238), (254, 254)]), fill=150)
     face = Image.alpha_composite(face, fill(blush.filter(ImageFilter.GaussianBlur(5 * S)), (246, 140, 150)))
-    # Eyes and a small mouth.
-    feat = canvas()
-    fd = ImageDraw.Draw(feat)
+    save("face", outline(face, 1, LINE), parts)
+
+    # Eyes in three parts: the whites, the irises that look about inside them, and the lash
+    # lines over both.
+    whites = mask()
+    wd = ImageDraw.Draw(whites)
     for cx in (166, 234):
-        fd.ellipse(pts([(cx - 15, 196), (cx + 15, 236)]), fill=(255, 255, 255, 255))
+        wd.ellipse(pts([(cx - 15, 196), (cx + 15, 236)]), fill=255)
+    eye = fill(whites, (255, 255, 255))
+    eye = shade(eye, whites, (214, 208, 230), 4, offset=(0, 7), strength=0.9)
+    save("eye-whites", eye, parts)
+    iris = canvas()
+    fd = ImageDraw.Draw(iris)
+    for cx in (166, 234):
         fd.ellipse(pts([(cx - 11, 200), (cx + 11, 234)]), fill=(98, 70, 160, 255))
-        fd.ellipse(pts([(cx - 6, 210), (cx + 6, 232)]), fill=(46, 26, 80, 255))
+        fd.ellipse(pts([(cx - 8, 214), (cx + 8, 233)]), fill=(140, 110, 200, 255))
+        fd.ellipse(pts([(cx - 6, 208), (cx + 6, 230)]), fill=(46, 26, 80, 255))
         fd.ellipse(pts([(cx - 8, 204), (cx - 1, 213)]), fill=(255, 255, 255, 255))
+        fd.ellipse(pts([(cx + 3, 222), (cx + 6, 226)]), fill=(255, 255, 255, 220))
+    save("irises", outline(iris, 1, (40, 24, 70)), parts)
+    lashes = canvas()
+    fd = ImageDraw.Draw(lashes)
+    for cx in (166, 234):
         fd.line(pts([(cx - 18, 199), (cx - 4, 192), (cx + 12, 193), (cx + 19, 200)]),
                 fill=LINE + (255,), width=4 * S, joint="curve")
-    face = Image.alpha_composite(face, feat)
-    save("face", outline(face, 1, LINE), parts)
+    save("lashes", lashes, parts)
 
     # Mouths: three parts a pose switches between.
     mouth = canvas()
@@ -164,7 +178,7 @@ def main():
     # Bang shadow: the fringe's silhouette, moved down and softened, to multiply on the skin.
     sh = m.filter(ImageFilter.GaussianBlur(4 * S))
     sh = ImageChops.offset(sh, 0, 9 * S)
-    save("bang-shadow", fill(sh.point(lambda v: int(v * 0.55)), (196, 140, 170)), parts)
+    save("bang-shadow", fill(sh.point(lambda v: int(v * 0.8)), (190, 128, 168)), parts)
 
     # Side locks, one at each cheek.
     for name, x, sway in (("lock-left", 124, -10), ("lock-right", 276, 10)):
