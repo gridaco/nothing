@@ -308,6 +308,9 @@ impl Context<'_> {
         }
         let host = Host::scene(self.viewport.0, self.viewport.1);
         if let Some(spatial::Camera::Planar(transform)) = camera {
+            // Meshes rasterize at output pixels: a camera that pulls back must not clip them to
+            // the scene's own rectangle, nor raster them finer than they show.
+            self.meshes.camera = backdrop::affine(&transform)?;
             let mut contents = String::new();
             if self.scope_to_viewport.is_some() {
                 let projection = backdrop::affine(&transform)?;

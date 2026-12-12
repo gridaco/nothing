@@ -38,6 +38,8 @@ pub(crate) struct Meshes {
     lattices: HashMap<NodeId, Rc<Lattice>>,
     /// Draw coverage instead of paint: a geometry mask whose source is a mesh.
     pub(crate) coverage: bool,
+    /// The active planar camera's map from scene to output pixels (identity without one).
+    pub(crate) camera: Affine,
 }
 
 fn tokens(raw: &str) -> impl Iterator<Item = &str> {
@@ -285,9 +287,9 @@ fn flat_points(ctx: &mut Context, mesh: Node) -> Result<Vec<Point>> {
     Ok(points)
 }
 
-/// The map from the mesh's flat space to the scene's pixels, ignoring cameras. It only sets
-/// the raster's resolution: the image is placed back by its inverse, so an approximate map
-/// costs sharpness, never position.
+/// The map from the mesh's flat space to the output's pixels, through the planar camera. It
+/// only sets the raster's resolution and its clip to the viewport: the image is placed back by
+/// its inverse, so an approximate map costs sharpness, never position.
 fn device(ctx: &Context, mesh: Node) -> Result<Affine> {
     let start = mesh
         .ancestors()
@@ -303,7 +305,7 @@ fn device(ctx: &Context, mesh: Node) -> Result<Affine> {
             result = local(ctx, node)? * result;
         }
     }
-    Ok(result)
+    Ok(ctx.meshes.camera * result)
 }
 
 fn texture(ctx: &mut Context, mesh: Node) -> Result<Rc<Texture>> {
