@@ -51,8 +51,8 @@ struct Args {
     #[arg(long)]
     png: bool,
     /// Render the integer frames FIRST..LAST (inclusive) in one run, so springs step once for
-    /// the whole sequence. The output path must contain {frame}, replaced by the frame number
-    /// zero-padded to the width of LAST.
+    /// the whole sequence. The output path must contain {frame}, replaced by the frame number,
+    /// or {frame:0N}, zero-padded to N digits.
     #[arg(long, value_name = "FIRST..LAST", conflicts_with_all = ["frame", "time"])]
     frames: Option<String>,
 }
@@ -128,18 +128,45 @@ fn frame_range(s: &str) -> Result<(i64, i64), String> {
     Ok((a, b))
 }
 
+/// Split an output pattern at its `{frame}` or `{frame:0N}` placeholder.
+fn frame_pattern(pattern: &str) -> Result<(String, String, usize), String> {
+    let start = pattern
+        .find("{frame")
+        .ok_or("--frames needs --output with {frame} in it")?;
+    let end = start
+        + pattern[start..]
+            .find('}')
+            .ok_or("unclosed {frame placeholder")?;
+    let width = match &pattern[start + 6..end] {
+        "" => 0,
+        spec => spec
+            .strip_prefix(":0")
+            .and_then(|n| n.parse::<usize>().ok())
+            .ok_or_else(|| {
+                format!(
+                    "expected {{frame}} or {{frame:0N}}, got {}",
+                    &pattern[start..=end]
+                )
+            })?,
+    };
+    Ok((
+        pattern[..start].to_owned(),
+        pattern[end + 1..].to_owned(),
+        width,
+    ))
+}
+
 fn run_frames(args: Args, range: &str) -> Result<(), String> {
     let (first, last) = frame_range(range)?;
     let pattern = args
         .output
         .as_ref()
         .map(|p| p.to_string_lossy().into_owned())
-        .filter(|p| p.contains("{frame}"))
         .ok_or("--frames needs --output with {frame} in it")?;
-    let width = last.to_string().len();
+    let (head, tail, width) = frame_pattern(&pattern)?;
     let fonts = font_environment(&args.fonts, None, args.fonts_only)?;
     for frame in first..=last {
-        let path = PathBuf::from(pattern.replace("{frame}", &format!("{frame:0width$}")));
+        let path = PathBuf::from(format!("{head}{frame:0width$}{tail}"));
         if is_scene_path(&path) {
             return Err("refusing to write SVG to a .nothing path".into());
         }

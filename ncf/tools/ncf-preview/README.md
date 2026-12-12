@@ -18,10 +18,10 @@ uses authored base values. Rendering a placement requires a sample time.
 Use `--viewport 320x200` to supply dimensions for a scene that omits them.
 Omitting `-o` writes the complete SVG to standard output. Add `--png` to
 write the same sample as a PNG raster at one pixel per scene unit instead.
-`--frames 0..239 -o 'out/f{frame}.png'` renders a run of frames in one
-process. Spring states are cached per source text for the life of the
-process, so a run steps each spring once; every frame is byte-identical to
-the same frame rendered alone.
+`--frames 0..239 -o 'out/f{frame:03}.png'` renders a run of frames in one
+process; `{frame}` alone is unpadded. Spring states are cached per source
+text for the life of the process, so a run steps each spring once; every
+frame is byte-identical to the same frame rendered alone.
 
 A `morph-target` blends its parent's continuous properties by the weight of
 the morph it reaches, sampled on the same clock as the property. Every reader
