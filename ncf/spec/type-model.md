@@ -1,6 +1,6 @@
 # Scene format type model
 
-The [WebIDL model](scene.webidl) describes the structure of all 38 Level 1
+The [WebIDL model](scene.webidl) describes the structure of all 39 Level 1
 elements and the separate perspective trial. The generated [reference](../docs/reference/index.md)
 shows legal owners, child slots, exact spellings, defaults, and keyability.
 The specification chapters define evaluation, including timing and rendering.
@@ -29,6 +29,7 @@ describes source syntax under review and discusses further projections.
 | How does one keyed weight drive many properties? | [Morph](../docs/reference/morph.md), [Morph target](../docs/reference/morph-target.md) | [Shape keys](shape-keys.md) | [Shape-key cases](../conformance/README.md#shape-keys) |
 | How does a joint angle or another weight drive a corrective? | [Drive](../docs/reference/drive.md), [Combine](../docs/reference/combine.md) | [Correctives](correctives.md) | [Corrective cases](../conformance/README.md#correctives) |
 | How does a leg reach a foot that is keyed? | [IK](../docs/reference/ik.md) | [Inverse kinematics](inverse-kinematics.md) | [IK cases](../conformance/README.md#ik) |
+| How does hair swing behind a head that is keyed? | [Spring](../docs/reference/spring.md) | [Springs](springs.md) | [Spring cases](../conformance/README.md#springs) |
 | How do groups, transform pivots and cameras affect coordinates? | [Group](../docs/reference/group.md), [Transform](../docs/reference/transform.md), [Camera](../docs/reference/camera.md) | [Spatial composition](spatial.md) | [Camera cuts](../conformance/README.md#camera-cuts), [drawable blending](../conformance/README.md#drawable-blending) |
 | Which fonts and resources do I bind to reproduce the layout? | [Text font fields](../docs/reference/text.md#font-family) | [Font matching and resources](fonts.md#reproducing-a-layout) | [Font resolution cases](../conformance/fonts/README.md) |
 | How do I replace a word and preserve its style through reflow? | [Text](../docs/reference/text.md), [Span](../docs/reference/span.md), [Text copy](../docs/reference/text-copy.md) | [Text content and ownership](text.md#content-and-ownership) | [Editable caption and moving card](../conformance/composition-card.md) |
@@ -62,7 +63,7 @@ owner. Abstract interfaces and mixins have their own reference pages.
   use the corresponding continuous interpolation rules. `[Keys=Hold]`
   permits held changes. The trial's `[Keys=Focus]` uses scalar interpolation
   between positive f-numbers and holds when crossing between zero and a
-  positive value. Attributes without a key annotation are static, such as the `id` of a group or morph, both attributes of `skin`, a morph target's `morph` and `at`, every attribute of `drive` and `combine`, and every attribute of `ik` except `mix`.
+  positive value. Attributes without a key annotation are static, such as the `id` of a group or morph, both attributes of `skin`, a morph target's `morph` and `at`, every attribute of `drive` and `combine`, every attribute of `ik` except `mix`, and every attribute of `spring`.
   `[Target]` gives an animation-only property its own heading and removes
   it from the XML attribute set. An owner with a keyable attribute or
   logical target admits `animate` children. [Property animation](animation.md)
@@ -84,7 +85,7 @@ owner. Abstract interfaces and mixins have their own reference pages.
 
 ## Morph targets
 
-A `morph-target` sets properties of its parent element that key continuously: those marked `Keys=Scalar`, `Keys=PointList` or `Keys=Path`. A morph's `weight` is itself a `Keys=Scalar` property with a default of 0 and no range. Its tracks follow the ordinary animation rules. The [shape-key chapter](shape-keys.md) defines evaluation. A morph that holds a `drive` or `combine` has no `weight` attribute or track. Its targets set only the contour geometry rows below, `opacity`, and the transform of a group that no drive or IK chain reads. [Correctives](correctives.md#what-a-driven-or-combined-morph-may-set)
+A `morph-target` sets properties of its parent element that key continuously: those marked `Keys=Scalar`, `Keys=PointList` or `Keys=Path`. A morph's `weight` is itself a `Keys=Scalar` property with a default of 0 and no range. Its tracks follow the ordinary animation rules. The [shape-key chapter](shape-keys.md) defines evaluation. A morph that holds a `drive` or `combine` has no `weight` attribute or track. Its targets set only the contour geometry rows below, `opacity`, and the transform of a group that no drive, IK chain or spring reads. [Correctives](correctives.md#what-a-driven-or-combined-morph-may-set)
 
 Each set property needs a base. *Default* means the owner may omit the attribute and the target blends from that fixed value. *Authored* means the owner must author the attribute before a target can set it, because the property is required, its default derives from another value, or its track needs an authored base. The range rule applies to the blended sum. *Clamp* takes a closed bound. *Open* refuses the sample that reaches the bound. *Contour* checks the property's own rule, which depends on the sampled contour.
 

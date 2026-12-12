@@ -177,6 +177,7 @@ Nonnegative per-channel gain before mixing into the parent. One leaves amplitude
 | --- | --- | --- | --- |
 | [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md) | Zero or more | `<sequence>` | Inline source drawables, allowed only without href. Document paint order. Resolve these children on the mapped source clock. |
 | [`<ik>`](./ik.md) | Zero or more | `<sequence>` | Two-bone chains whose first bone is an inline child group, allowed only without href. Document order of every ik on the source timeline: chains solve in that order. Declarations occupy no paint slot. [IK chains](../../spec/inverse-kinematics.md#the-ik-element) |
+| [`<spring>`](./spring.md) | Zero or more | `<sequence>` | Springs whose first bone is an inline child group, allowed only without href. Document order of their bones' groups on the source timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot. [Springs](../../spec/springs.md#the-spring-element) |
 | [`<filter>`](./filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Source-image operations on the assembled drawable. Independent of its position among siblings. |
 | [`<backdrop-filter>`](./backdrop-filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Blur the accumulated picture at this drawable's paint position. Independent of its position among siblings. [Backdrop blur](../../spec/filters.md#backdrop-blur) |
 | [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
@@ -191,6 +192,7 @@ Nonnegative per-channel gain before mixing into the parent. One leaves amplitude
 - [Compositing and coverage](../../spec/spatial.md#compositing-and-coverage)
 - [Audio sampling and mixing](../../spec/sequences.md#audio-sampling-and-mixing)
 - [IK chains](../../spec/inverse-kinematics.md#the-ik-element)
+- [Springs](../../spec/springs.md#the-spring-element)
 - [Filters and shadows](../../spec/filters.md)
 - [Backdrop blur](../../spec/filters.md#backdrop-blur)
 - [Mask sources](../../spec/graphics.md#mask-on-a-shape)

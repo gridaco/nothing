@@ -213,6 +213,21 @@ Name a parent group and its child in an `ik`, written in the parent group's own 
 
 The bones turn about their pivots: hip (60, 20) and knee (60, 50). The goal is the target group's pivot, so a `foot` group keyed to (90, 50) bends the knee there. `bend="cw"` puts the joint clockwise of the line from the hip to the goal, on screen with y down: a leg reaching down bends its knee to the left, and `ccw` is the mirror. Out of reach, the chain points straight at the goal; nothing stretches. The chain writes only the two bones' `rotate`. Their own keys are the pose at `mix="0"`; key `mix` between 0 and 1 inside the `ik` to blend, and a partial mix turns each bone the shorter way. Put the target in a group that carries it, such as an ankle inside a foot that turns on its toe, never inside a bone of its own chain. A chain inside another chain's bone comes after that chain's `ik` in the document. The first bone scales uniformly and has no skew. Drives read the solved angles and skins follow the solved bones. A driven or combined morph cannot move a chain's bones, its target or their ancestors. Base solves the chain too, so draw skinned art in the pose Base shows. Keep arms that need arcs and drag on keyed `rotate`. [Inverse kinematics](spec/inverse-kinematics.md) · [Cases](conformance/ik/)
 
+## Swing a bone behind its parent
+
+Name a group in a `spring`, written in that group's own parent. Key what carries it, not the group: the spring swings it behind the motion and lets it settle.
+
+```xml
+<group id="head">
+  <spring bones="pony-1 pony-2" frequency="2.5" damping=".45 .3" reach="60 40"/>
+  <group id="pony-1" pivot-x="200" pivot-y="40">
+    <group id="pony-2" pivot-x="200" pivot-y="100"/>
+  </group>
+</group>
+```
+
+Each bone hangs from its pivot along its local +y axis, so draw a hanging part pointing down at rest, or give it a `rotate` that points its +y along it. `frequency` is in hertz, below about 38. `damping` is a ratio: 1 settles without ringing, smaller values ring longer. `reach` is the distance from the pivot to the swinging mass in the root's units; a smaller reach swings more when the parent moves, and a turn of the parent swings the same at any reach. Give one value for every bone or one per bone. List a chain outermost first; each later bone is a direct child group of the one before. A spring writes only its bones' `rotate`, adding the swing to their keyed value. It runs on steps of 1/240 s from time 0 of its own scene or inline sequence, so a later `begin` does not restart it, two placements of one scene show the same swing, and seeking gives what playing gives. Repeats, fills and held keys do not restart it either; a held jump is one sharp impulse. Write `resets="96f 10s"` to settle it at a cut. Camera moves and a placement's own motion do not swing it; move the character with a group inside its scene. IK solves first and drives read the swing, so a tassel on a solved leg swings and a corrective follows a swinging bone. Never put a spring on an IK chain's bone. A driven or combined morph cannot move a spring's bones or their ancestors. Base shows no swing, so draw skinned art unswung. [Springs](spec/springs.md) · [Cases](conformance/springs/)
+
 ## Place footage, sound, or a composition
 
 ```xml

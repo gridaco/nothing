@@ -1,0 +1,44 @@
+# Springs act after IK.
+#
+# Left: the leg of the IK cases, shorter. Hip (40, 10), knee (40, 35), ankle (40, 60). The
+# goal, foot's pivot, rises from (40, 60) to (40, 40) at constant speed over frames 0 to 6.
+# The thigh is shape 0/0/0, the shin 0/0/1/0 and the tassel 0/0/1/1/0. The tassel is a
+# spring bone inside the shin, which is legal: only a chain's own bones refuse a spring.
+# At each step the chain is solved first, and the tassel reads the solved shin: its pivot is
+# the ankle, on the goal, and its kinematic angle is the shin's world angle.
+#   Frame 3: goal (40, 50), d = 40. e = 20, k = 15, J* = (25, 30): the thigh turns
+#   +36.8698976 and the shin's world angle is -36.8698976.
+#   Frame 6 on: goal (40, 40), d = 30. e = 15, k = 20, J* = (20, 25): +53.1301024 and
+#   -53.1301024.
+# The tassel's world angle is the shin's plus its phi, from the recurrence. The shin's own
+# angle carries no spring.
+frame 0: angle 0/0/1/1/0 0 ± 1e-6
+frame 1: angle 0/0/1/0 -21.0394698 ± 1e-6
+frame 1: angle 0/0/1/1/0 -4.2992635 ± 1e-6
+frame 2: angle 0/0/1/1/0 -14.5383117 ± 1e-6
+frame 3: angle 0/0/1/0 -36.8698976 ± 1e-6
+frame 3: angle 0/0/1/1/0 -27.6683710 ± 1e-6
+frame 3: point 0/0/1/0 3 43.2 47.6
+frame 6: angle 0/0/0 53.1301024 ± 1e-6
+frame 6: angle 0/0/1/0 -53.1301024 ± 1e-6
+frame 6: angle 0/0/1/1/0 -61.6144274 ± 1e-6
+frame 6: point 0/0/1/1/0 1 39.049 41.760
+frame 12: angle 0/0/1/1/0 -51.1928530 ± 1e-6
+frame 24: angle 0/0/1/1/0 -53.2432723 ± 1e-6
+
+# Right: the pendulum of 01 at x 120, 8 wide (shape 2/0/0), carries a group grip at
+# (120, 50). An arm (upper 3/0/0, fore 3/0/1/0) reaches for grip with bend="ccw". Its chain
+# reads the pose before springs, so the goal is where base alone carries grip: (120, 50) at
+# frame 0 and (144, 50) from frame 1. The bob's swing does not move it.
+#   Frame 1: G = (144, 50). A = (170, 5), G - A = (-26, 45), d = 51.971. The hand, the chain's
+#   end, lands on G: the fore bar's corners there are (145.231, 53.806) and (142.769, 46.194).
+#   The bob has swung 28.648 degrees, carrying grip to (124.823, 45.103), about 20 units away.
+frame 0: angle 3/0/1/0 64.0726583 ± 1e-6
+frame 0: point 3/0/1/0 3 121.749 53.597
+frame 1: angle 2/0/0 28.6478898 ± 1e-6
+frame 1: angle 3/0/1/0 72.0782619 ± 1e-6
+frame 1: point 3/0/1/0 3 145.231 53.806
+frame 1: point 3/0/1/0 4 142.769 46.194
+frame 6: angle 2/0/0 -16.3622511 ± 1e-6
+frame 6: point 3/0/1/0 3 145.231 53.806
+frame 6: point 3/0/1/0 4 142.769 46.194

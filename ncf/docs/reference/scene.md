@@ -90,6 +90,7 @@ Spatial trial. Positive metric scale for the spatial trial. [Proposed focus sett
 | [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md) | Zero or more | `<scene>` | Root drawables in a Level 1 scene. Document order from bottom to top. |
 | [`<camera>`](./camera.md) | Zero or more | `<scene>` | Named cameras. Supply a base camera ID when any are present. Declarations occupy no paint slot. [2D cameras](../../spec/spatial.md#cameras) |
 | [`<ik>`](./ik.md) | Zero or more | `<scene>` | Two-bone chains whose first bone is a child group here. Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot. [IK chains](../../spec/inverse-kinematics.md#the-ik-element) |
+| [`<spring>`](./spring.md) | Zero or more | `<scene>` | Springs whose first bone is a child group here. Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot. [Springs](../../spec/springs.md#the-spring-element) |
 | [`<plane>`](./plane.md) | Zero or more | `<scene>` | Spatial trial. Planes are the root drawables in a spatial trial scene. Depth order from far to near per ray. At equal depth the later plane paints over the earlier one. Use planes instead of direct Level 1 drawables with the spatial projection. [Proposed plane authoring and depth](../../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork) |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
@@ -102,5 +103,6 @@ Spatial trial. Positive metric scale for the spatial trial. [Proposed focus sett
 - [2D cameras](../../spec/spatial.md#cameras)
 - [Proposed focus settings](../../rfcs/spatial-camera-focus.md#proposed-authoring-inputs)
 - [IK chains](../../spec/inverse-kinematics.md#the-ik-element)
+- [Springs](../../spec/springs.md#the-spring-element)
 - [Proposed plane authoring and depth](../../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork)
 - [Evaluating animation tracks](../../spec/animation.md#evaluation)

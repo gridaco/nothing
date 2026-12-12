@@ -132,7 +132,7 @@ Blend the assembled drawable into its enclosing paint scope.
 
 **Value** `Nonempty ASCII letters, digits, underscores, or hyphens` · **Keys** Static
 
-Optional case-sensitive name, unique among the groups, cameras and morphs of the document. Skins, drives and IK chains name groups by it. It has no other effect on the sample. [Group IDs](../../spec/skinning.md#group-ids)
+Optional case-sensitive name, unique among the groups, cameras and morphs of the document. Skins, drives, IK chains and springs name groups by it. It has no other effect on the sample. [Group IDs](../../spec/skinning.md#group-ids)
 
 ## Children
 
@@ -141,6 +141,7 @@ Optional case-sensitive name, unique among the groups, cameras and morphs of the
 | [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md) | Zero or more | `<group>` | Drawables that share the group's transform and clock. Document order, bottom to top. |
 | [`<morph>`](./morph.md) | Zero or more | `<group>` | Named weights that blend the morph targets reaching them. Independent of their position among the group's children. Declarations occupy no paint slot. [Morphs and weights](../../spec/shape-keys.md#the-morph-element) |
 | [`<ik>`](./ik.md) | Zero or more | `<group>` | Two-bone chains whose first bone is a child group here. Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot. [IK chains](../../spec/inverse-kinematics.md#the-ik-element) |
+| [`<spring>`](./spring.md) | Zero or more | `<group>` | Springs whose first bone is a child group here. Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot. [Springs](../../spec/springs.md#the-spring-element) |
 | [`<filter>`](./filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Source-image operations on the assembled drawable. Independent of its position among siblings. |
 | [`<backdrop-filter>`](./backdrop-filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Blur the accumulated picture at this drawable's paint position. Independent of its position among siblings. [Backdrop blur](../../spec/filters.md#backdrop-blur) |
 | [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
@@ -156,6 +157,7 @@ Optional case-sensitive name, unique among the groups, cameras and morphs of the
 - [Group IDs](../../spec/skinning.md#group-ids)
 - [Morphs and weights](../../spec/shape-keys.md#the-morph-element)
 - [IK chains](../../spec/inverse-kinematics.md#the-ik-element)
+- [Springs](../../spec/springs.md#the-spring-element)
 - [Filters and shadows](../../spec/filters.md)
 - [Backdrop blur](../../spec/filters.md#backdrop-blur)
 - [Mask sources](../../spec/graphics.md#mask-on-a-shape)

@@ -10,6 +10,7 @@ mod corrective;
 mod geometry;
 pub(crate) mod ik;
 pub(crate) mod morph;
+pub(crate) mod spring;
 
 pub type Time = BigRational;
 type Result<T> = std::result::Result<T, String>;
@@ -18,6 +19,8 @@ type Result<T> = std::result::Result<T, String>;
 pub struct Sample {
     pub time: Option<Time>,
     pub rate: Option<Time>,
+    /// Spring states shared by the samples of one document, and whether springs apply.
+    pub(crate) springs: spring::Springs,
 }
 
 fn integer(s: &str) -> Result<BigInt> {
@@ -411,7 +414,8 @@ impl Sample {
         }
     }
 
-    /// A scalar after its tracks or targets and, for a chain bone's `rotate`, its chain's turn.
+    /// A scalar after its tracks or targets and, for a group's `rotate`, its chain's turn and
+    /// its spring's swing.
     fn scalar_track(
         &self,
         owner: Node,
@@ -421,12 +425,26 @@ impl Sample {
         compatible: fn(&f64, &f64) -> bool,
     ) -> Result<f64> {
         let keyed = self.keyed_track(owner, name, default, valid, compatible)?;
-        if name == "rotate"
-            && let Some(turn) = self.ik_turn(owner)?
-        {
-            return Ok(keyed + turn);
+        if name != "rotate" {
+            return Ok(keyed);
         }
-        Ok(keyed)
+        let kinematic = match self.ik_turn(owner)? {
+            Some(turn) => keyed + turn,
+            None => keyed,
+        };
+        Ok(match self.spring_turn(owner)? {
+            Some(swing) => kinematic + swing,
+            None => kinematic,
+        })
+    }
+
+    /// A group's `rotate` after keys and IK chains, before its own spring.
+    fn kinematic_rotate(&self, owner: Node) -> Result<f64> {
+        let keyed = self.keyed_scalar(owner, "rotate", Some(0.0))?;
+        Ok(match self.ik_turn(owner)? {
+            Some(turn) => keyed + turn,
+            None => keyed,
+        })
     }
 
     /// A scalar before IK: the keyed pose that a chain starts from.
@@ -523,6 +541,7 @@ mod tests {
         Sample {
             time: Some(seconds(t).unwrap()),
             rate: Some(rate("24").unwrap()),
+            springs: Default::default(),
         }
     }
 
@@ -591,6 +610,7 @@ mod tests {
         let base = Sample {
             time: None,
             rate: Some(rate("24").unwrap()),
+            springs: Default::default(),
         };
         let xml = r#"<shape opacity="1"><animate attributeName="opacity">
             <key time=".5s" value="0" ease="linear"/>

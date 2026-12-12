@@ -1,0 +1,16 @@
+<scene width="200" height="100" frame-rate="24" background="#FFFFFFFF">
+  <group id="base"><!-- a wag: 12 right at frame 3, back at frame 6, four times -->
+    <animate attributeName="translate-x" fill="freeze" repeatCount="4">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="3" value="12" ease="hold"/>
+      <key frame="6" value="12"/>
+    </animate>
+    <spring bones="bob" frequency="2" damping="0.2" reach="48"/>
+    <group id="bob" pivot-x="100" pivot-y="20"><!-- hangs 60 down from its pivot, 12 wide -->
+      <shape>
+        <path d="M94 20 L106 20 L106 80 L94 80 Z"/>
+        <fill><paint><solid color="#000000FF"/></paint></fill>
+      </shape>
+    </group>
+  </group>
+</scene>

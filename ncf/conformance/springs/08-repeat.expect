@@ -1,0 +1,25 @@
+# Repeats and fills do not reset a spring. One iteration is frames 0 to 6: x 0 until frame 3,
+# then 12. repeatCount 4 runs it until frame 24, and each repeat boundary (frames 6, 12, 18)
+# takes the first key again: the base steps 12 right at frames 3, 9, 15, 21 and back at 6,
+# 12, 18. fill="freeze" keeps the last value, 12, from frame 24.
+# Frame 3: the first step from rest: 12 / 48 = 0.25 rad = 14.3239449 degrees.
+frame 3: angle 0/0/0 14.3239449 ± 1e-6
+frame 5: angle 0/0/0 3.6445638 ± 1e-6
+# Frame 6 is the first repeat boundary. The spring is not reset: it keeps its swing and takes
+# the step back. A reset there would give 0, and frame 9 would then repeat frame 3's 14.32.
+frame 6: angle 0/0/0 -16.4969363 ± 1e-6
+frame 9: angle 0/0/0 8.8310008 ± 1e-6
+frame 12: angle 0/0/0 -7.9444034 ± 1e-6
+frame 21: angle 0/0/0 10.1854429 ± 1e-6
+frame 23: angle 0/0/0 8.1082266 ± 1e-6
+# The track freezes at 12, so nothing steps at frame 24.
+frame 24: angle 0/0/0 4.2371565 ± 1e-6
+frame 30: angle 0/0/0 -2.4269364 ± 1e-6
+
+# fill="remove" releases the property to its base, 0, at frame 24. That is one more held
+# step, back by 12: an impulse, not a reset. Frames before 24 are unchanged.
+edit: fill="freeze" -> fill="remove"
+frame 23: angle 0/0/0 8.1082266 ± 1e-6
+frame 24: angle 0/0/0 -10.0867883 ± 1e-6
+frame 25: angle 0/0/0 -9.6639081 ± 1e-6
+frame 30: angle 0/0/0 5.2389991 ± 1e-6

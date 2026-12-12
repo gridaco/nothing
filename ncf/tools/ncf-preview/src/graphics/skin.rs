@@ -477,6 +477,7 @@ fn rig(
         let base = crate::sample::Sample {
             time: None,
             rate: ctx.sample.rate.clone(),
+            springs: Default::default(),
         };
         base.points(geometry).ok().map(|points| points.len())
     };

@@ -25,7 +25,7 @@ test('illustrated reference pages record their gallery ID and show a checked pos
 
 test('resolves inherited transforms, owner defaults and registration', () => {
   const { elements } = resolveModel(source);
-  assert.equal(elements.size, 39);
+  assert.equal(elements.size, 40);
   const shape = elements.get('shape').attributes;
   const group = elements.get('group').attributes;
   const rect = elements.get('rect').attributes;
@@ -104,7 +104,7 @@ test('resolves typed child slots and reads attachment order from the model', () 
   assert.equal(group.children.get('mask').occurs, '0..1');
   assert.match(group.children.get('animate').order, /later track in document order/);
   assert.deepEqual(shape.trialParents, ['plane']);
-  assert.equal(compareVocabulary(elements, vocabulary), 279);
+  assert.equal(compareVocabulary(elements, vocabulary), 287);
   assert.equal(elements.get('animate').children.get('key').occurs, '2..*');
   assert.equal(elements.get('blur').parents.length, 2);
   assert.equal(elements.get('filter').children.get('blur').occurs, '0..*');
@@ -193,9 +193,9 @@ test('element and attribute indexes cover every vocabulary spelling and XML owne
     const xml = heading.slice(2, -2);
     assert.ok(elements.get(heading).includes(`(./${xml}.md)`), heading);
   }
-  assert.equal(expectedElements.size, 39);
-  assert.equal(expectedAttributes.size, 116);
-  assert.equal([...expectedAttributes.values()].reduce((total, owners) => total + owners.size, 0), 191);
+  assert.equal(expectedElements.size, 40);
+  assert.equal(expectedAttributes.size, 120);
+  assert.equal([...expectedAttributes.values()].reduce((total, owners) => total + owners.size, 0), 196);
   assert.match(elements.get('`<plane>`'), /Spatial trial/);
 });
 

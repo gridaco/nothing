@@ -179,6 +179,13 @@
     "description": "Put this chain in the group that holds the thigh. The thigh turns about the hip (60, 20) and the shin about the knee (60, 50). The leg ends at the ankle, (60, 80) in the shin's coordinates, and reaches for the pivot of the group `foot`. When the foot is keyed to (90, 50) the knee must be 30 from both, so it is at (60, 50) or (90, 20). `bend=\"cw\"` takes (60, 50): the thigh keeps its angle and the shin turns −90°. With `bend=\"ccw\"` the thigh turns −90° and the shin 90°.",
     "evidence": "conformance/README.md#ik"
   },
+  "spring": {
+    "source": "springs/01-step.nothing",
+    "firstLine": "<spring bones=\"bob\" frequency=\"2\" damping=\"0.2\" reach=\"48\"/>",
+    "title": "Let a bob lag a held step",
+    "description": "Put this spring in the group that holds `bob`. The bob hangs 60 down from its pivot, and the spring treats it as a mass 48 from the pivot that swings about twice a second. When its parent jumps 24 to the right at frame 1, the bob does not turn with the jump: one step of 1/240 s later it has turned 0.5 rad, 28.648°, clockwise, its lower end trailing left. It rings back past the vertical, −4.346° at frame 4, and is down to 2.290° at frame 24. Key the parent, not the bob.",
+    "evidence": "conformance/README.md#springs"
+  },
   "boolean": {
     "referenceExample": "editable-cutout",
     "source": "cutout.nothing",

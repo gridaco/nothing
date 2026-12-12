@@ -32,6 +32,8 @@ export const formatSpecFiles: Record<string, string> = {
     "Drive a morph's weight from a joint angle or other weights to correct a bend.",
   "inverse-kinematics.md":
     "Turn two bones so a chain reaches a keyed target, with a bend side and a mix.",
+  "springs.md":
+    "Let a chain of bones lag and settle behind the motion that carries them.",
   "spatial.md": "Local coordinates, cameras, group isolation and compositing.",
   "fonts.md":
     "Resolve font families, weights, coverage fallback and font inputs.",

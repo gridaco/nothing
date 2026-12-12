@@ -123,7 +123,7 @@ Rect includes Registration;
  Meaning="The `<group>` element gives its child drawables shared local coordinates and uses its enclosing composition’s clock. Later drawable children paint over earlier ones.",
  Constraint="A backdrop filter requires an explicit mask. Use at most one locator kind. `u` and `v` form one kind, `along` a second, and `vertex` a third. A locator uses the nearest enclosing shape or the scene viewport."]
 interface Group : Drawable {
-  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Spec="skinning.md#group-ids", Meaning="Optional case-sensitive name, unique among the groups, cameras and morphs of the document. Skins, drives and IK chains name groups by it. It has no other effect on the sample."]
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Spec="skinning.md#group-ids", Meaning="Optional case-sensitive name, unique among the groups, cameras and morphs of the document. Skins, drives, IK chains and springs name groups by it. It has no other effect on the sample."]
   attribute DOMString id;
   [Order="Document order, bottom to top.", Meaning="Drawables that share the group's transform and clock."]
   readonly attribute FrozenArray<(Shape or Group or Sequence)> drawables;
@@ -131,6 +131,8 @@ interface Group : Drawable {
   readonly attribute FrozenArray<Morph> morphs;
   [Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
   readonly attribute FrozenArray<Ik> chains;
+  [Order="Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs whose first bone is a child group here."]
+  readonly attribute FrozenArray<Spring> springs;
 };
 
 
@@ -161,6 +163,8 @@ interface Scene {
   readonly attribute FrozenArray<Camera> cameras;
   [Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
   readonly attribute FrozenArray<Ik> chains;
+  [Order="Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs whose first bone is a child group here."]
+  readonly attribute FrozenArray<Spring> springs;
   [Status=Trial, Order="Depth order from far to near per ray. At equal depth the later plane paints over the earlier one.", Spec="../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork", Meaning="Planes are the root drawables in a spatial trial scene.", Constraint="Use planes instead of direct Level 1 drawables with the spatial projection."]
   readonly attribute FrozenArray<Plane> planes;
 };
@@ -616,6 +620,8 @@ interface Sequence : Drawable {
   readonly attribute FrozenArray<Drawable> drawables;
   [Order="Document order of every ik on the source timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is an inline child group, allowed only without href."]
   readonly attribute FrozenArray<Ik> chains;
+  [Order="Document order of their bones' groups on the source timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs whose first bone is an inline child group, allowed only without href."]
+  readonly attribute FrozenArray<Spring> springs;
 };
 
 enum TrackFill { "remove", "freeze" };
@@ -758,4 +764,23 @@ interface Ik {
   attribute IkBend bend;
   [Unit="blend factor", Default="1", Keys=Scalar, Spec="inverse-kinematics.md#mix-takes-the-shorter-way", Meaning="Within [0, 1]. Each bone turns from its keyed rotate by mix times its wrapped solved turn. 0 keeps the keyed pose and 1 reaches the solved one.", Constraint="A sampled value is clamped to [0, 1]."]
   attribute double mix;
+};
+
+// Springs.
+
+[Xml="spring", Title="Spring", Spec="springs.md#the-spring-element", Parents="scene group sequence",
+ Summary="Make a chain of groups lag the motion that carries them.",
+ Meaning="The `<spring>` element names one group, or a chain of nested groups, as bones. Each bone swings as a damped mass hanging along its local +y axis: it lags when what carries it moves or turns, and settles. The swing runs on fixed steps of 1/240 s of the spring's timeline from its last start and adds to each bone's rotate after keys and IK chains.",
+ Constraint="A direct child of its first bone's parent. Has no children and takes no drawing slot. Writes only its bones' rotate. A bone is in one spring and in no IK chain. Two pi times each frequency over 240 is below 1. Not part of the spatial trial."]
+interface Spring {
+  [Required, Grammar="One or more group IDs separated by whitespace, each listed once", Spec="springs.md#groups-a-spring-names", Meaning="The chain's bones, outermost first. Each bone after the first is a direct child group of the one before. Groups of the same timeline, outside every shape, with no locator on them or their ancestors."]
+  attribute DOMString bones;
+  [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="hertz", Spec="springs.md#the-model", Meaning="The natural frequency of each bone's swing. Two pi times each value over 240 must be below 1, so each is below about 38.2."]
+  attribute DOMString frequency;
+  [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="damping ratio", Spec="springs.md#the-model", Meaning="How quickly each swing dies away. 1 settles without ringing, and smaller values ring longer."]
+  attribute DOMString damping;
+  [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="root units", Spec="springs.md#the-model", Meaning="The distance from each bone's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach."]
+  attribute DOMString reach;
+  [Grammar="One or more instants separated by whitespace, each an integer frame count with f or exact seconds with s, strictly increasing", Spec="springs.md#start", Meaning="Instants on the spring's timeline where it starts again, settled. A reset between steps takes the next step, and one at or before 0 changes nothing. Repeats, fills and held keys never reset a spring."]
+  attribute DOMString resets;
 };

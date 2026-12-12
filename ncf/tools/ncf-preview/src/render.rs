@@ -310,6 +310,7 @@ impl Context<'_> {
         let source = Sample {
             time: None,
             rate: self.sample.rate.clone(),
+            springs: Default::default(),
         };
         for node in root.children().filter(|n| n.has_tag_name("camera")) {
             let id = node.attribute("id").expect("camera id was checked");
@@ -753,7 +754,11 @@ fn render_file(
     output.sources.push(canonical);
     let mut context = Context {
         path,
-        sample: Sample { time, rate },
+        sample: Sample {
+            time,
+            rate,
+            springs: Default::default(),
+        },
         viewport: dims,
         backdrop_viewport: dims,
         scope_to_viewport: doc

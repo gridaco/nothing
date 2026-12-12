@@ -3,13 +3,14 @@
 Points are read from the SVG under --inspect-attachments: the first path in a
 shape's paint group, with the SVG transforms of its enclosing elements composed
 independently of the NCF placement rules. Pixel probes read the PNG raster that
-ncf-preview writes with --png. Refusals run without --best-effort: a strict
+ncf-preview writes with --png. An angle line reads a shape's world angle from
+the same composed SVG transforms. Refusals run without --best-effort: a strict
 reader reports one located condition and samples nothing. A refused sample
 (`frame N: diag`) is one run at frame N that reports one located condition.
 """
 
 import argparse
-from math import cos, isfinite, radians, sin, tan
+from math import atan2, cos, degrees, isfinite, radians, sin, tan
 from pathlib import Path
 import re
 import shutil
@@ -210,6 +211,8 @@ def variants(fixture):
                 probe = (kind, *diag(where, match[3]))
             elif kind == "point" and len(rest) == 4:
                 probe = (kind, rest[0], int(rest[1]), float(rest[2]), float(rest[3]))
+            elif kind == "angle" and len(rest) == 4 and rest[2] == "±":
+                probe = (kind, rest[0], float(rest[1]), float(rest[3]))
             elif kind in ("ink", "clear") and len(rest) in (2, 3):
                 color = (0, 0, 0) if kind == "ink" else WHITE
                 if len(rest) == 3:
@@ -221,6 +224,11 @@ def variants(fixture):
                 raise ValueError(f"{where}: malformed {kind} line")
             result[source]["frames"].setdefault(frame, []).append((where, probe))
     return original, result
+
+
+def wrap(angle):
+    """An angle difference in degrees, into (-180, 180]."""
+    return angle - 360 * -((180 - angle) // 360)
 
 
 def diag(where, rest):
@@ -264,6 +272,17 @@ def check_frame(binary, fixture, frame, probes):
     shapes = contours(run.stdout.decode())
     raster = None
     for where, probe in probes:
+        if probe[0] == "angle":
+            _, address, want, tolerance = probe
+            if address not in shapes:
+                failures.append(f"{where}: frame {frame}: no shape at {address}")
+                continue
+            a, b = shapes[address][1][:2]
+            got = degrees(atan2(b, a))
+            if abs(wrap(got - want)) > tolerance:
+                failures.append(f"{where}: frame {frame}: angle {address} expected "
+                                f"{want:g} ± {tolerance:g}, got {got:.9f}")
+            continue
         if probe[0] == "point":
             _, address, index, x, y = probe
             points = shapes.get(address)

@@ -57,6 +57,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<skin>`](./skin.md#bones) · The bone groups. Their order gives the weight columns. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
 - [`<ik>`](./ik.md#bones) · The first bone and its direct child group, the second bone. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `Exactly two group IDs separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#bones) · The chain's bones, outermost first. Each bone after the first is a direct child group of the one before. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
 
 ## `by`
 
@@ -118,6 +119,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `d`
 
 - [`<path>`](./path.md#d) · Absolute or relative commands, with implicit repetition admitted. `SVG 2 XML path data`. Continuous key segments require matching expanded commands and coordinate modes. For arc flags, any nonzero interpolated value is true. Required. Keys use path commands interpolation.
+
+## `damping`
+
+- [`<spring>`](./spring.md#damping) · How quickly each swing dies away. 1 settles without ringing, and smaller values ring longer. `One positive number, or one per bone, separated by whitespace`. Required. Static.
 
 ## `direction`
 
@@ -186,6 +191,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<scene>`](./scene.md#frame-rate) · Authored clock rate. Required if there is a placement or property track anywhere in the document. `Positive integer or ratio of two positive integers in frames per second, such as 24 or 30000/1001`. Static.
 
+## `frequency`
+
+- [`<spring>`](./spring.md#frequency) · The natural frequency of each bone's swing. Two pi times each value over 240 must be below 1, so each is below about 38.2. `One positive number, or one per bone, separated by whitespace`. Required. Static.
+
 ## `from`
 
 - [`<drive>`](./drive.md#from) · The group whose world angle is subtracted. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
@@ -211,7 +220,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `id`
 
 - [`<camera>`](./camera.md#id) · Case-sensitive name, unique among the groups, cameras and morphs of the document. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
-- [`<group>`](./group.md#id) · Optional case-sensitive name, unique among the groups, cameras and morphs of the document. Skins, drives and IK chains name groups by it. It has no other effect on the sample. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
+- [`<group>`](./group.md#id) · Optional case-sensitive name, unique among the groups, cameras and morphs of the document. Skins, drives, IK chains and springs name groups by it. It has no other effect on the sample. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
 - [`<morph>`](./morph.md#id) · Case-sensitive name, unique among the groups, cameras and morphs of the document. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
 
 ## `inline-size`
@@ -304,9 +313,17 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 - [`<circle>`](./circle.md#r) · Nonnegative circle radius. Zero produces no filled area. Required. Independently keyable with scalar keys.
 - [`<gradient>`](./gradient.md#r) · Positive radius, required for a radial gradient. Independently keyable with scalar keys.
 
+## `reach`
+
+- [`<spring>`](./spring.md#reach) · The distance from each bone's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach. `One positive number, or one per bone, separated by whitespace`. Required. Static.
+
 ## `repeatCount`
 
 - [`<animate>`](./animate.md#repeatcount) · Number of iterations. An interior repeat boundary uses the first key again. `Positive integer`. Defaults to `1`. Static.
+
+## `resets`
+
+- [`<spring>`](./spring.md#resets) · Instants on the spring's timeline where it starts again, settled. A reset between steps takes the next step, and one at or before 0 changes nothing. Repeats, fills and held keys never reset a spring. `One or more instants separated by whitespace, each an integer frame count with f or exact seconds with s, strictly increasing`. Static.
 
 ## `roll`
 

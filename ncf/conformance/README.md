@@ -191,6 +191,7 @@ identity view.
 | Line | Meaning |
 | --- | --- |
 | `frame N: point A K X Y` | Point K, counted from 1, of the contour of the shape at address A lies at (X, Y) within 0.01. |
+| `frame N: angle A D ± T` | The world angle of the shape at address A, the direction of its local x axis in the root scene's coordinates as atan2 in degrees, is D within T, after wrapping the difference into (−180, 180]. The [spring cases](#springs) use it. |
 | `frame N: ink X Y` | The four pixels that meet at (X, Y) are within 2 of black on each 8-bit channel. A trailing `#RRGGBB` names another color. |
 | `frame N: clear X Y` | The four pixels that meet at (X, Y) are within 2 of the white background. |
 | `edit: OLD -> NEW` | Later lines apply to the scene with the one occurrence of OLD replaced by NEW. Each edit starts again from the scene as written. |
@@ -319,6 +320,53 @@ python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview 01-reach
 
 The [`<ik>` reference page](../docs/reference/ik.md) cites case 01. Its rendered
 media are not generated yet.
+
+### Springs
+
+The [spring cases](springs/) pair each scene with an `.expect` file for the
+[springs chapter](../spec/springs.md). The expectations were derived from the
+chapter alone. The comments in each file write out the first steps of the
+recurrence by hand, and later values come from a separate stepper written from
+the chapter, cross-checked against the working-group study's values. They use
+the [shape-key expectation format](#shape-keys) with its `angle` lines: a
+shape inside a spring bone has that bone's world angle, so an angle line pins
+φ, and the swing, at the chapter's conformance tolerance of 1e-6°. Point and
+pixel lines pin the drawn pose as in the IK cases. A `spring` is not a
+drawable and takes no place in an address. [check_springs.py](check_springs.py)
+runs the cases with the shape-key runner. The standalone preview implements
+the chapter and passes every case.
+
+```sh
+cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview 01-step
+```
+
+Each frame line is a separate run of the reader, so each sample is a cold
+seek. A reader that caches states between samples must give the same values in
+any order. Case 06 runs at 25 fps, and case 07 moves its camera. The other
+scenes are 200 × 100 at 24 fps with the identity view.
+
+| Case | What it shows |
+| --- | --- |
+| [01-step](springs/01-step.nothing) | A held step. The first two steps written out: the step arrives as one impulse of 0.5 rad, and the spring then rings down. Points and pixels pin the swung bar. |
+| [02-settle](springs/02-settle.nothing) | Damping 1 against the continuous answer, within 0.02°, and the recurrence itself at 1e-6°. |
+| [03-seek](springs/03-seek.nothing) | Cold seeks to frames 240, 2, 239 and 1 equal the recurrence played from step 0, 2400 steps for frame 240. |
+| [04-reset](springs/04-reset.nothing) | A reset settles the bob at once, and a later step starts from rest. Resets at or before 0 change nothing. A reset between steps takes the next step: one just before a jump hides the jump. |
+| [05-placed](springs/05-placed.nothing) | One [placed scene](springs/placed/pendulum.nothing) shown twice. A later `begin` is not a start: both placements show one simulation on source time. The same content inline runs on the sequence's source time. |
+| [06-offstep](springs/06-offstep.nothing) | At 25 fps a frame falls between steps and interpolates linearly, already leaning before the pivot moves. |
+| [07-camera](springs/07-camera.nothing) | A camera jump and a jump of an inline sequence's placement swing nothing. |
+| [08-repeat](springs/08-repeat.nothing) | A repeating wag does not reset its spring at repeat boundaries. `fill="remove"` at the end is one more impulse. |
+| [09-chain](springs/09-chain.nothing) | Two links in one step, parent first. The child keeps its world angle at the first step. |
+| [10-reflect](springs/10-reflect.nothing) | A mirrored parent writes σφ and a mirrored bone flips the push with ρ. Steps under a mirror swing as the mirror image of 01, and a turned mirrored parent leaves its bob hanging still at first. |
+| [11-corrective](springs/11-corrective.nothing) | A drive reads the swing: weights 0.955, 0.649 and 0.243, then clamped at 0. |
+| [12-ik](springs/12-ik.nothing) | A spring tassel inside a solved leg swings with the solve. An arm's chain reaches for a grip carried by a spring bone where the keys put it, not where the swing carries it. |
+| [13-refusals](springs/13-refusals.nothing) | Every diagnostic of the `spring` element, a bone in two springs or in an IK chain, and a driven morph that moves a spring bone or its ancestor. A helper inside a spring bone, 38 Hz, per-bone lists and resets at or before 0 are accepted. |
+| [14-sample-refusals](springs/14-sample-refusals.nothing) | A singular map at a step refuses every sample that reads that step. A reset after it clears later samples. |
+| [15-plane-refusal](springs/15-plane-refusal.nothing) | A spring inside the spatial trial's plane. |
+
+The [`<spring>` reference page](../docs/reference/spring.md) cites case 01. Its
+rendered media are not generated yet.
 
 ### Camera cuts
 

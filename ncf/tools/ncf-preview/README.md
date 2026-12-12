@@ -51,6 +51,22 @@ first bone that scales unevenly or skews, a zero-length bone or a singular
 parent refuses only that sample, reported at the `ik`. `--best-effort` does not
 relax these refusals. [Inverse kinematics](../../spec/inverse-kinematics.md) · [IK cases](../../conformance/README.md#ik)
 
+A `spring` makes its bone groups lag the motion that carries them. At a sample
+the preview adds σ·φ to each spring bone's `rotate` after keys and IK chains,
+with φ from the chapter's recurrence: semi-implicit Euler in binary64 on steps
+of 1/240 s of the bone's timeline, replayed from the latest start at or before
+the step, and blended linearly between two steps. Each step reads the bone's
+pivot and world angle in the timeline's root from the keyed and solved pose at
+that step's instant, with every spring bone among its ancestors already turned,
+before the camera and before the timeline's own placement. IK chains read the
+pose before springs, and drives, skins and drawing read the swing. Every sample
+replays from the start, so seeking gives what playing gives; states are cached
+within one sample. Base shows no swing. The preview checks every `spring`
+before it samples and refuses the document with the chapter's located message.
+A singular world map at a step the sample reads, or a condition of keys or IK
+at that step, refuses only that sample, reported with the step. `--best-effort`
+does not relax these refusals. [Springs](../../spec/springs.md) · [Spring cases](../../conformance/README.md#springs)
+
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
 The preview resolves font families from explicit bindings, bundled PT Serif
@@ -147,6 +163,8 @@ python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_skinning.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
 ```
 
 For pixel probes, build the binary, then run the following with the

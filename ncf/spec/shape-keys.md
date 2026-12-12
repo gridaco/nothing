@@ -110,12 +110,13 @@ The blended value is P's sampled value. Everything that reads P reads it exactly
 
 1. Sample every property that no target sets from its tracks or its base, and every keyed morph's weight at its declaring group's time. Blend the targets of keyed morphs.
 2. Solve each IK chain in document order. A chain turns its bones' `rotate` from the values of stage 1. [Inverse kinematics](inverse-kinematics.md#evaluating)
-3. Resolve every driven and combined morph's weight, each after the weights it reads. A drive reads group angles after stage 2. [Correctives](correctives.md#evaluating)
-4. Blend the targets of driven and combined morphs.
-5. Move the blended points of each skinned contour by its bones. [Skinning](skinning.md#order)
-6. Resolve geometry as usual: attachments, trims, masks, booleans and paint.
+3. Turn each spring bone by its swing, from the pose after stage 2. [Springs](springs.md#evaluating)
+4. Resolve every driven and combined morph's weight, each after the weights it reads. A drive reads group angles after stage 3. [Correctives](correctives.md#evaluating)
+5. Blend the targets of driven and combined morphs.
+6. Move the blended points of each skinned contour by its bones. [Skinning](skinning.md#order)
+7. Resolve geometry as usual: attachments, trims, masks, booleans and paint.
 
-A property's value is its basis plus the offsets of every morph that sets it, whichever stage resolves the morph, then the range rule. Weights never read geometry, and targets never read each other. A drive and an IK chain read group transforms, and a driven or combined morph never sets one that they read, so there is no cycle. The result is a function of t. Seeking to an instant gives the same value as playing to it.
+A property's value is its basis plus the offsets of every morph that sets it, whichever stage resolves the morph, then the range rule. Weights never read geometry, and targets never read each other. A drive, an IK chain and a spring read group transforms, and a driven or combined morph never sets one that they read, so there is no cycle. Every stage but springs reads values at t alone. A spring also reads its inputs since its last start, so a keyed morph that moves a spring's bone sets it swinging. The result is still a function of t. Seeking to an instant gives the same value as playing to it.
 
 ## Range
 

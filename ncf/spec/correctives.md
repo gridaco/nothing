@@ -74,7 +74,7 @@ Keys on `rotate` interpolate as ordinary numbers, so a forearm keyed to 223° re
 The *world angle* of a group is the direction of its local x axis in the root, in degrees.
 
 - The root is the timeline's coordinate space, as in [skinning](skinning.md#evaluating). For a scene's content it is the scene's coordinates before its camera. For an inline sequence's content it is the sequence's content coordinates before its own placement.
-- M is the linear part of the group's map at t: R · K · S of its own [local map](spatial.md#local-to-parent), composed with each ancestor's out to the root. Pivots and translations do not change it. Tracks, the targets of keyed morphs and solved [IK chains](inverse-kinematics.md) apply.
+- M is the linear part of the group's map at t: R · K · S of its own [local map](spatial.md#local-to-parent), composed with each ancestor's out to the root. Pivots and translations do not change it. Tracks, the targets of keyed morphs, solved [IK chains](inverse-kinematics.md) and the swing of [springs](springs.md) apply.
 - M maps (1, 0) to (x, y). θ is atan2(y, x) in degrees. y points down, so positive is clockwise.
 
 What follows:
@@ -92,7 +92,7 @@ What follows:
 - **Outside every shape.** The group has no `shape` ancestor.
 - **No locator.** Neither the group nor any of its ancestors on the timeline carries `u`, `v`, `along` or `vertex`.
 
-A group's world angle therefore depends only on transform attributes, their tracks, keyed morphs' targets and IK chains. It never reads geometry. A group may be read by drives and also be a skin's bone.
+A group's world angle therefore depends only on transform attributes, their tracks, keyed morphs' targets, IK chains and springs. It never reads geometry. A group may be read by drives and also be a skin's bone.
 
 ### Drive by a weight
 
@@ -125,20 +125,21 @@ Take one instant t of a timeline. Each stage reads only what earlier stages wrot
 
 1. **Keys.** Sample every track and the weight of every keyed morph. Blend the targets of keyed morphs.
 2. **IK.** Solve each chain in document order. It turns its two bones' `rotate`. [Inverse kinematics](inverse-kinematics.md#evaluating)
-3. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 2, solved chains included, and other morphs' weights.
-4. **Shape keys.** Blend the targets of driven and combined morphs.
-5. **Skinning.** Move the blended points of each skinned contour by its bones. [Skinning](skinning.md#order)
-6. **Geometry.** Resolve attachments, trims, masks, booleans and paint as usual.
+3. **Springs.** Turn each spring bone by its swing. [Springs](springs.md#evaluating)
+4. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 3, solved chains and swinging springs included, and other morphs' weights.
+5. **Shape keys.** Blend the targets of driven and combined morphs.
+6. **Skinning.** Move the blended points of each skinned contour by its bones. [Skinning](skinning.md#order)
+7. **Geometry.** Resolve attachments, trims, masks, booleans and paint as usual.
 
-A combined morph resolves at stage 3 even when every morph it reads is keyed. Its targets follow the limits of a driven morph's.
+A combined morph resolves at stage 4 even when every morph it reads is keyed. Its targets follow the limits of a driven morph's.
 
-The stages order what reads what. They do not change how a property blends. A property's value is still its basis plus the offsets of every morph that sets it, keyed, driven or combined, and then the [range rule](shape-keys.md#range). Because a driven or combined morph never [moves what a drive or a chain reads](#what-a-driven-or-combined-morph-may-set), the angles a drive reads at stage 3 and the pose each chain solved are the final ones.
+The stages order what reads what. They do not change how a property blends. A property's value is still its basis plus the offsets of every morph that sets it, keyed, driven or combined, and then the [range rule](shape-keys.md#range). Because a driven or combined morph never [moves what a drive, a chain or a spring reads](#what-a-driven-or-combined-morph-may-set), the angles a drive reads at stage 4, the pose each chain solved and the inputs each spring read are the final ones.
 
-A driven or combined weight is resolved at its declaring group's time, like a keyed weight. The result is a function of t. Seeking to an instant gives the same value as playing to it.
+A driven or combined weight is resolved at its declaring group's time, like a keyed weight. A drive that reads a spring bone follows its swing, which depends on the spring's inputs since its last start. The result is still a function of t. Seeking to an instant gives the same value as playing to it.
 
 ### Rest
 
-At Base no track applies, and a keyed morph has its authored `weight`. IK chains are [solved at Base](inverse-kinematics.md#rest). A driven or combined morph resolves from the Base values it reads, solved chains included. Its targets on a bone's transform are part of that bone's [rest](skinning.md#rest). A joint authored bent therefore turns its helper bones at Base, and the art stays where it is drawn. The bones move the art only as far as the pose, helpers included, differs from Base. [Case 07](../conformance/correctives/07-helper.nothing)
+At Base no track applies, and a keyed morph has its authored `weight`. IK chains are [solved at Base](inverse-kinematics.md#rest), and [springs](springs.md#rest) do not swing. A driven or combined morph resolves from the Base values it reads, solved chains included. Its targets on a bone's transform are part of that bone's [rest](skinning.md#rest). A joint authored bent therefore turns its helper bones at Base, and the art stays where it is drawn. The bones move the art only as far as the pose, helpers included, differs from Base. [Case 07](../conformance/correctives/07-helper.nothing)
 
 ### Cycles
 
@@ -146,7 +147,7 @@ A drive names one morph and a combine names several. These references form no cy
 
 ### What a driven or combined morph may set
 
-A *read group* is a group named by a drive's `from` or `to`, a bone or the target of an [IK chain](inverse-kinematics.md), or an ancestor of one on the same timeline. Every other group is a *helper group*. A helper is typically a skin bone that carries a share of a joint's turn.
+A *read group* is a group named by a drive's `from` or `to`, a bone or the target of an [IK chain](inverse-kinematics.md), a bone of a [spring](springs.md), or an ancestor of one on the same timeline. Every other group is a *helper group*. A helper is typically a skin bone that carries a share of a joint's turn.
 
 A target of a driven or combined morph may set only:
 
@@ -154,7 +155,7 @@ A target of a driven or combined morph may set only:
 - **Opacity**, on any owner, read groups included.
 - **A helper group's transform**: its `translate-x`, `translate-y`, `pivot-x`, `pivot-y`, `scale-x`, `scale-y`, `skew-x` and `rotate`.
 
-Anything else is refused. A drive and a chain read only group transforms, so a corrective can never move what they read. Keyed morphs keep the full [shape-key list](shape-keys.md#what-a-target-may-set), and their targets may move read groups at stage 1.
+Anything else is refused. A drive, a chain and a spring read only group transforms, so a corrective can never move what they read. Keyed morphs keep the full [shape-key list](shape-keys.md#what-a-target-may-set), and their targets may move read groups at stage 1.
 
 A property still takes a track or targets, not both. [Tracks or targets](shape-keys.md#tracks-or-targets)
 
@@ -188,11 +189,11 @@ A strict reader refuses a document with any of these conditions and samples noth
 | Across a sequence | drive or combine | `morph "outer" is declared at 3:5, outside the sequence that holds this drive` |
 | A camera or group named as a morph | drive or combine | `"main" names a <camera>, not a <morph>` · `"arm" names a <group>, not a <morph>` |
 | Cycle | first drive or combine on it | `weights depend on each other in a cycle (loop-a, loop-b)` |
-| Target moves a read group | target | `cannot set rotate on <group>: group "upper" is read by the <drive> at 4:7; a driven or combined morph moves only helper groups`, with `<ik>` for a chain's bone or target |
-| Target moves an ancestor of one | target | `cannot set translate-x on <group>: it encloses group "upper", which the <drive> at 4:7 reads; a driven or combined morph moves only helper groups`, with `<ik>` for a chain |
+| Target moves a read group | target | `cannot set rotate on <group>: group "upper" is read by the <drive> at 4:7; a driven or combined morph moves only helper groups`, with `<ik>` for a chain's bone or target and `<spring>` for a spring's bone |
+| Target moves an ancestor of one | target | `cannot set translate-x on <group>: it encloses group "upper", which the <drive> at 4:7 reads; a driven or combined morph moves only helper groups`, with `<ik>` for a chain and `<spring>` for a spring |
 | Target sets something else | target | `cannot set translate-x on <shape>: a driven or combined morph sets contour geometry, opacity or a helper group's transform` |
 
-A drive or combine that is misplaced is reported with that message only. A cycle names its morphs in order, starting with the morph that holds the reported element. A target on a read group names the first drive or `ik` in document order that reads it. A target on an ancestor names the first read group it encloses, in document order, and the first drive or `ik` that reads that group. The [shape-key reports](shape-keys.md#what-is-reported) still apply, so a target that sets a property with a track is reported as a track and targets.
+A drive or combine that is misplaced is reported with that message only. A cycle names its morphs in order, starting with the morph that holds the reported element. A target on a read group names the first drive, `ik` or `spring` in document order that reads it. A target on an ancestor names the first read group it encloses, in document order, and the first drive, `ik` or `spring` that reads that group. The [shape-key reports](shape-keys.md#what-is-reported) still apply, so a target that sets a property with a track is reported as a track and targets.
 
 ### At a sample
 
@@ -240,7 +241,6 @@ These are open limits of Level 1. None is blocked by the rules above.
 2. **`max` in a combine.** A pupil clamped by the nearer of two lids needs it.
 3. **Angle since rest.** A drive reads the angle between two axes, not its change since Base. A limb drawn bent with no `rotate` reads 0. Reading the change since rest is the alternative.
 4. **Wider corrective targets.** Stroke width, gradients, trims and a shape's own transform are refused on a driven morph, though no drive reads them. Admitting appearance properties is the alternative.
-5. **Springs.** A bone that lags its own motion would turn after IK and before drives, so that drives read it. It is not in Level 1. [IK](inverse-kinematics.md) is.
 
 ## Design evidence
 

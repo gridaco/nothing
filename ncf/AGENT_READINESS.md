@@ -46,6 +46,8 @@ The standalone preview implements correctives. N4 does not read `drive` or `comb
 
 The standalone preview implements inverse kinematics. N4 does not read `ik` yet. The [IK cases](conformance/README.md#ik) give hand-derived points, pixel probes and diagnostics, in the shape-key format. Reproduce all eleven with `python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview` after building the preview. [Inverse kinematics](spec/inverse-kinematics.md)
 
+The standalone preview implements springs. N4 does not read `spring` yet. The [spring cases](conformance/README.md#springs) give derived world angles at a tolerance of 1e-6°, points, pixel probes and diagnostics, in the shape-key format with its `angle` line. Reproduce all fifteen with `python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview` after building the preview. [Springs](spec/springs.md)
+
 Run `python3 ncf/conformance/check_composition.py` to check both XML
 files in the [moving-card case](conformance/composition-card.md), including
 frame-addressed placements, the independent source slip and held copy edit. The script samples the

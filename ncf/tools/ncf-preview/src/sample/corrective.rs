@@ -136,11 +136,13 @@ pub(super) fn named_group<'a, 'i>(
     Ok(group)
 }
 
-/// The timeline of a drive or an ik. An ik directly inside an inline sequence is on the
-/// sequence's content timeline, as its bones are.
+/// The timeline of a drive, an ik or a spring. An ik or a spring directly inside an inline
+/// sequence is on the sequence's content timeline, as its bones are.
 pub(super) fn reader_timeline(reader: Node) -> Option<NodeId> {
     match reader.parent_element() {
-        Some(parent) if is(reader, "ik") && is(parent, "sequence") => Some(parent.id()),
+        Some(parent) if (is(reader, "ik") || is(reader, "spring")) && is(parent, "sequence") => {
+            Some(parent.id())
+        }
         _ => timeline(reader),
     }
 }
@@ -301,24 +303,26 @@ fn first_reader<'a, 'i>(group: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
     drives(group).find(|d| d.attribute("from") == Some(id) || d.attribute("to") == Some(id))
 }
 
-/// The first drive or ik in document order that reads `group`: a drive by its `from` or `to`,
-/// an ik by its `bones` or `target`.
+/// The first drive, ik or spring in document order that reads `group`: a drive by its `from`
+/// or `to`, an ik by its `bones` or `target`, a spring by its `bones`.
 fn first_rig_reader<'a, 'i>(group: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
     let id = group.attribute("id")?;
+    let names = |n: &Node| {
+        n.attribute("bones")
+            .is_some_and(|b| b.split_ascii_whitespace().any(|t| t == id))
+    };
     group.document().descendants().find(|n| {
         (is(*n, "drive")
             && n.parent_element().is_some_and(|p| is(p, "morph"))
             && (n.attribute("from") == Some(id) || n.attribute("to") == Some(id)))
-            || (is(*n, "ik")
-                && (n.attribute("target") == Some(id)
-                    || n.attribute("bones")
-                        .is_some_and(|b| b.split_ascii_whitespace().any(|t| t == id))))
+            || (is(*n, "ik") && (n.attribute("target") == Some(id) || names(n)))
+            || (is(*n, "spring") && names(n))
     })
 }
 
 /// What a target of a driven or combined morph may set: contour geometry, opacity and the
-/// transform of a helper group, which is neither read by a drive or an ik nor encloses a group
-/// one reads.
+/// transform of a helper group, which is neither read by a drive, an ik or a spring nor
+/// encloses a group one reads.
 pub(super) fn check_target(owner: Node, name: &str) -> std::result::Result<(), String> {
     let kind = tag(owner);
     let contour = CONTOUR.contains(&(kind, name))
@@ -485,6 +489,7 @@ mod tests {
         Sample {
             time: Some(frame_time(frame, &rate("24").unwrap()).unwrap()),
             rate: Some(rate("24").unwrap()),
+            springs: Default::default(),
         }
     }
 

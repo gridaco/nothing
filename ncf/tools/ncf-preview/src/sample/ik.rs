@@ -170,7 +170,11 @@ pub(crate) fn check_base<'a, 'i>(
         .root_element()
         .attribute("frame-rate")
         .and_then(|r| super::rate(r).ok());
-    let base = Sample { time: None, rate };
+    let base = Sample {
+        time: None,
+        rate,
+        springs: Default::default(),
+    };
     for ik in iks(doc) {
         // Other errors belong to the readers that report them while sampling.
         if let Ok(Err(message)) = base.solve(ik) {
@@ -265,13 +269,18 @@ impl Sample {
                 (ik, false)
             }
         };
-        let turns = self.solve(ik)?.map_err(|message| refusal(ik, &message))?;
+        // A chain reads the pose before springs: a target carried by a spring bone is reached
+        // where the keys put it, and a chain inside a spring bone is carried by the swing.
+        let turns = self
+            .before_springs()
+            .solve(ik)?
+            .map_err(|message| refusal(ik, &message))?;
         Ok(Some(if is_first { turns.a } else { turns.b }))
     }
 
     /// The local map of a group with the given `rotate`: translate, then about the pivot
     /// rotate, skew and scale.
-    fn local_map(&self, node: Node, rotate: f64) -> Result<Affine> {
+    pub(super) fn local_map(&self, node: Node, rotate: f64) -> Result<Affine> {
         let scalar = |name, base| self.scalar(node, name, Some(base));
         let (px, py) = (scalar("pivot-x", 0.0)?, scalar("pivot-y", 0.0)?);
         let (tx, ty) = (scalar("translate-x", 0.0)?, scalar("translate-y", 0.0)?);
@@ -283,7 +292,10 @@ impl Sample {
     }
 
     /// The composed local maps of `nodes`, innermost first, as sampled: solved chains included.
-    fn map_out<'a, 'i: 'a>(&self, nodes: impl Iterator<Item = Node<'a, 'i>>) -> Result<Affine> {
+    pub(super) fn map_out<'a, 'i: 'a>(
+        &self,
+        nodes: impl Iterator<Item = Node<'a, 'i>>,
+    ) -> Result<Affine> {
         let mut m = Affine::IDENTITY;
         for node in nodes.filter(|n| matches!(tag(*n), "shape" | "group" | "sequence")) {
             m = self.local_map(node, self.scalar(node, "rotate", Some(0.0))?)? * m;
@@ -367,6 +379,7 @@ mod tests {
         Sample {
             time: Some(frame_time(frame, &rate("24").unwrap()).unwrap()),
             rate: Some(rate("24").unwrap()),
+            springs: Default::default(),
         }
     }
 
@@ -374,6 +387,7 @@ mod tests {
         Sample {
             time: None,
             rate: Some(rate("24").unwrap()),
+            springs: Default::default(),
         }
     }
 

@@ -132,15 +132,17 @@ Take one instant t of a timeline. Each stage reads only what earlier stages wrot
 
 1. **Keys.** Sample every track and the weight of every keyed morph. Blend the targets of keyed morphs. A keyed morph may set a chain bone's `rotate` or a target's transform.
 2. **IK.** Solve each chain in document order of its `ik`. A chain reads the pose after stage 1 and after earlier chains, and writes its bones' `rotate`.
-3. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 2, so it reads the solved bones. [Correctives](correctives.md#evaluating)
-4. **Shape keys.** Blend the targets of driven and combined morphs.
-5. **Skinning.** Move the blended points of each skinned contour by its bones, solved chains included. [Skinning](skinning.md#order)
-6. **Geometry.** Resolve attachments, trims, masks, booleans and paint as usual.
+3. **Springs.** Turn each spring bone by its swing, read from the pose after stage 2. [Springs](springs.md#evaluating)
+4. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 3, so it reads the solved bones. [Correctives](correctives.md#evaluating)
+5. **Shape keys.** Blend the targets of driven and combined morphs.
+6. **Skinning.** Move the blended points of each skinned contour by its bones, solved chains included. [Skinning](skinning.md#order)
+7. **Geometry.** Resolve attachments, trims, masks, booleans and paint as usual.
 
 What follows:
 
 - **The keyed `rotate` is the forward pose.** A key, or a keyed morph's target, on a chain bone's `rotate` is the pose that the mix starts from. A property still takes a track or targets, not both. [Tracks or targets](shape-keys.md#tracks-or-targets)
-- **Driven and combined morphs cannot move a chain.** A chain's bones and target, and their ancestors on the timeline, are [read groups](correctives.md#what-a-driven-or-combined-morph-may-set). A driven or combined morph that sets their transform is refused, so nothing after stage 2 moves what a chain read.
+- **Driven and combined morphs cannot move a chain.** A chain's bones and target, and their ancestors on the timeline, are [read groups](correctives.md#what-a-driven-or-combined-morph-may-set). A driven or combined morph that sets their transform is refused, so no stage after springs moves what a chain read.
+- **Springs come after.** A spring cannot turn a chain's bone. A chain whose target lies inside a spring bone reads the target before the swing, and a chain inside a spring bone is solved and then carried by the swing. A spring bone inside a chain bone swings with the solved pose. [Springs](springs.md#evaluating)
 - **Skins follow.** A chain bone that a skin names moves the skinned points by its solved map. A shape inside a bone moves with it as usual.
 - **One pass.** Every chain is solved once per sample, in document order. Chains never read later chains, so there is no iteration. The result is a function of t. Seeking to an instant gives the same pose as playing to it.
 
@@ -222,7 +224,7 @@ These are open limits of Level 1. None is blocked by the rules above.
 1. **Longer chains.** A chain has exactly two bones. A foot or a finger with more joints needs another chain or keys.
 2. **Stretch, softness and limits.** A bone never stretches, the chain snaps straight at full reach, and a joint has no angle limits. A knee that bends toward the camera is a [corrective](correctives.md) driven by the knee angle.
 3. **Pole targets.** The joint's side is `bend`, not a group the joint aims at.
-4. **Springs.** A bone that lags its own motion would turn after IK and before drives. It is not in Level 1.
+4. **Springs on chain bones.** A [spring](springs.md) cannot turn a chain's bone, because its swing would move the tip off the goal. A spring bone may hang inside a chain's bone or carry a chain.
 5. **A non-uniform first bone.** Its sample is refused. Solving in a's own coordinates would let b turn rigidly, but a would then shear what it carries.
 
 ## Design evidence

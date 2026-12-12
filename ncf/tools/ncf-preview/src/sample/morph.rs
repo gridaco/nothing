@@ -273,7 +273,8 @@ fn earlier_declaration<'a, 'i>(node: Node<'a, 'i>, id: &str) -> Option<Node<'a, 
         })
 }
 
-/// Document-level checks of one `morph`, `morph-target`, `drive`, `combine`, `ik` or `camera` element.
+/// Document-level checks of one `morph`, `morph-target`, `drive`, `combine`, `ik`, `spring` or
+/// `camera` element.
 pub(crate) fn check<'a, 'i>(node: Node<'a, 'i>) -> std::result::Result<(), Refusal<'a, 'i>> {
     if node.tag_name().namespace().is_some() {
         return Ok(());
@@ -283,6 +284,7 @@ pub(crate) fn check<'a, 'i>(node: Node<'a, 'i>) -> std::result::Result<(), Refus
         "morph-target" => check_target(node),
         "drive" | "combine" => corrective::check(node),
         "ik" => super::ik::check(node),
+        "spring" => super::spring::check(node),
         "camera" => {
             // Camera-to-camera duplicates keep the scene's own camera diagnostic.
             if let Some(id) = node.attribute("id")
@@ -377,7 +379,11 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
     if rate.is_none() {
         return Ok(()); // The scene reports its missing or invalid clock.
     }
-    let base = Sample { time: None, rate };
+    let base = Sample {
+        time: None,
+        rate,
+        springs: Default::default(),
+    };
     if let Err(error) = base.scalar(morph, "weight", Some(0.0)) {
         let spot = error.split_once(' ').map_or("", |(spot, _)| spot);
         let track = morph
@@ -743,6 +749,7 @@ mod tests {
         Sample {
             time: Some(super::super::frame_time(frame, &rate("24").unwrap()).unwrap()),
             rate: Some(rate("24").unwrap()),
+            springs: Default::default(),
         }
     }
 

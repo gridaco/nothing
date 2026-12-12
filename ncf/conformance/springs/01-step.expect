@@ -1,0 +1,39 @@
+# A held step. The bob is shape 0/0/0. Its parent, base, steps 24 to the right at frame 1.
+# An angle line reads the bob's world angle, which here is its rotate: 0 plus phi.
+# frequency 2 Hz: w0 = 4 pi = 12.566371 rad/s, w0^2 = 157.913670. damping z = 0.2. reach 48.
+# h = 1/240 s, so frame n at 24 fps is step 10 n. theta is 0 at every step, so theta'' = 0,
+# and x(theta) = (1, 0): only the x part of P'' counts.
+#
+# Steps 0 to 9: P = (100, 20). Step 0 is the start: phi = omega = 0. Nothing moves: phi = 0.
+# Step 10 (frame 1): P = (124, 20). The key is held, so P jumps in one step.
+#   a_x = (124 - 2 x 100 + 100) / h^2 = 24 / h^2.
+#   alpha = -w0^2 x 0 - 2 z w0 x 0 - 0 + 24 / (48 h^2) = 0.5 / h^2.
+#   omega = 0 + h alpha = 0.5 / h = 120 rad/s.  phi = 0 + h omega = 0.5 rad = 28.6478898 degrees.
+#   The mass stays where it was while the pivot jumps: the bar turns clockwise, its lower end
+#   trailing left.
+# Step 11: a_x = (124 - 2 x 124 + 100) / h^2 = -24 / h^2.
+#   alpha = -w0^2 x 0.5 - 2 z w0 x 120 - 0.5 / h^2.
+#   omega = 120 + h alpha = -0.5 (h w0^2 + 2 z w0) = -0.5 (0.657974 + 5.026548) = -2.842261.
+#   phi = 0.5 + h omega = 0.488157 rad. The step's impulse is spent; the spring now rings down.
+# Later frames come from the same recurrence, step by step.
+frame 0: angle 0/0/0 0 ± 1e-6
+frame 0: point 0/0/0 3 106 80
+frame 0: ink 100 50
+frame 1: angle 0/0/0 28.6478898 ± 1e-6
+# Pivot (124, 20). The bar turns 28.648 degrees clockwise about it: local (x, y) goes to
+# (124 + c (x - 100) - s (y - 20), 20 + s (x - 100) + c (y - 20)), c = 0.877583, s = 0.479426.
+frame 1: point 0/0/0 1 118.735 17.123
+frame 1: point 0/0/0 2 129.266 22.877
+frame 1: point 0/0/0 3 100.500 75.532
+frame 1: point 0/0/0 4 89.969 69.778
+# Its axis runs through (104.8, 55.1). The bar hanging straight would cover (124, 60).
+frame 1: ink 105 55
+frame 1: clear 124 60
+frame 2: angle 0/0/0 19.4687037 ± 1e-6
+frame 2: point 0/0/0 3 109.659 78.569
+frame 3: angle 0/0/0 7.2891277 ± 1e-6
+frame 4: angle 0/0/0 -4.3459828 ± 1e-6
+frame 6: angle 0/0/0 -16.3622511 ± 1e-6
+frame 12: angle 0/0/0 8.5179541 ± 1e-6
+frame 24: angle 0/0/0 2.2901154 ± 1e-6
+frame 48: angle 0/0/0 0.1597284 ± 1e-6

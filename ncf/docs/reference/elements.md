@@ -149,6 +149,10 @@ Use one RGBA color throughout a paint's coverage. [Reference article](./solid.md
 
 Own a stable text range with optional local style and copy keys. [Reference article](./span.md)
 
+## `<spring>`
+
+Make a chain of groups lag the motion that carries them. [Reference article](./spring.md)
+
 ## `<stop>`
 
 Define one color and position on a gradient ramp. [Reference article](./stop.md)

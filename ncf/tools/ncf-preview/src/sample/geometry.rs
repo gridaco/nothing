@@ -194,6 +194,7 @@ mod tests {
         let at_half = Sample {
             time: Some(seconds("0.5s").unwrap()),
             rate: Some(rate("24").unwrap()),
+            springs: Default::default(),
         };
         let xml = r#"<polyline points="0,0"><animate attributeName="points"><key frame="0" value="0,0 20,0" ease="linear"/><key frame="24" value="2,6 30,4"/></animate></polyline>"#;
         let doc = Document::parse(xml).unwrap();
