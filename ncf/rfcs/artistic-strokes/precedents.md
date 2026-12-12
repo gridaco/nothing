@@ -380,6 +380,29 @@ What the passages say about the format:
 
 Tone, width, ends and the closing loop were then proposed on 2026-12-12, as [tonal artwork](#tonal-artwork), a [width profile](#width-along-a-piece), [protected ends](#protected-ends) and [closing a loop](#closing-a-loop). The seed is open item 12. The other needs lie outside the brush and are listed with the format's open work. [TODO](../../TODO.md)
 
+### Three passages rebuilt
+
+On 2026-12-12 three of the five passages were built again privately with the four proposals: a bar of ink that grows in steps, a sun painted round its center that closes into a disc, and a swirl of 65 brushed strokes. Each rebuild left the rest of its first mirror as it was, and each was judged by eye beside the film and the first mirror, in stills, zooms and consecutive frames. Nothing from the films is in the repository. [What stayed private](README.md#what-stayed-private)
+
+| Proposal | What it fixed | In |
+| --- | --- | --- |
+| Tonal artwork | Thin paint, dry haze, see-through teeth and bristle tracks, where the first mirrors had flat ink and hard cut-outs | All three |
+| Width profile | Crescents that swell out of thin heads and taper to points, and a hole that sits off center and turns oval | The swirl and the sun |
+| Protected ends | Heads, forks and dry ends that keep their size while a mark grows | All three |
+| Closing a loop | A tail that lies over the head, and later passes that cover a dry stretch and the head, as the film's repainting does | The sun |
+
+The sun became one brushed stroke on one ellipse, where its first mirror uncovered a picture with a brushed mask. No rule changed.
+
+What the rebuilds did not reach:
+
+- **Open items they confirm.** Color inside one stroke, from streaks of another shade to the warm edge of thin ink: item 4. Grain that keeps its scale while a mark grows or widens: item 2. A stroke that swells on one side and keeps its inner edge on a circle: item 3.
+- **An end that fits its pull.** A bar that grows in steps is painted afresh at each one, so its short pulls end in short teeth and its long ones dry out into long combs. A protected end keeps one end at every length, so a short pull takes a long pull's comb, and in motion the dark body draws back where the film's moves on. Artwork that changes at each step, item 9, would answer it with a painting a step, and today each extra painting is another copy of the stroke. An end that changes with the length of the pull would answer it with one painting, and has no item.
+- **A mark laid at its own length and uncovered.** The artwork and the profile are fitted to the piece, so a growing mark is squeezed while it is short and refitted at every step. Its grain turns to slivers, its swell is a whole thin lens at every length, and its features slide along it. In the films a growing mark shows the part painted so far: grain at its own scale, a swell where the brush laid it, and a front that leads. In the sun, holding the painted part still took a `slice` key at every step, each worked out from the length of the piece. The function is artwork and width laid along the contour at their own length from the head and uncovered by the trim, with a protected front at the growing end. All three rebuilds ran into it, and it has no item. Repeated artwork, item 2, would answer the grain, and positions by distance, under item 3, the swell. Uncovering is written as a mask today. The rebuilds kept each mark one stroke and did not try a mask with the new artwork.
+- **A swell that changes while it is painted.** Some strokes widen more than their route grows. The profile's lists take held keys, so a swell keeps one shape until it jumps to another, and a keyed `stroke-width` scales the whole swell at once. Widths along the piece that change smoothly over time would follow them, and have no item.
+- **Passes that keep their dry edges.** The film repaints the sun at each step, and its last pass is dry where it reaches inside the earlier hole. The passes of a closing loop are one mark, and where they overlap the largest tone counts, so a dry pass over an earlier solid one stays solid and the closing disc goes flat. Artwork that changes at each step, item 9, would answer it, or a pass whose inner edge moves in while its outer edge holds, which is two widths for the two sides under item 3. A picture inside the closed disc answers it today.
+
+The three functions with no item are listed with the format's open work. [TODO](../../TODO.md)
+
 ## Conclusion
 
 **The stretch brush stands on published ground.** Its box and its map are the skeletal stroke model of 1993, OGC's line graphic with its middle-row rule, SVG's stretched text on a path and the initial fit of a CSS border image. Paint standards paint areas, so a brush cannot be written as a paint. Nothing a standard defines contradicts a stretch rule. The model was tested on the references and does not come from them.
@@ -398,11 +421,11 @@ Tone, width, ends and the closing loop were then proposed on 2026-12-12, as [ton
 
 **A loop that closes has one published form.** GSAP slices a path on past its end and back over its start, where Lottie clamps a trim to the path. The proposal of 2026-12-12 reads a brushed trim as GSAP does, so a ring closes with one trim, and keeps the clamped reading for plain strokes.
 
-**In animation the brush holds as a gesture.** Five passages mirrored in motion needed no change to a stretch rule. They needed tone, width and ends in the artwork, which are now proposed, and a stepped clock, a seed, a rough edge and reuse, which lie outside the stretch rules.
+**In animation the brush holds as a gesture.** Five passages mirrored in motion needed no change to a stretch rule. They needed tone, width and ends in the artwork, which are now proposed, and a stepped clock, a seed, a rough edge and reuse, which lie outside the stretch rules. Three of them, rebuilt with the proposals, gained what each proposal is for. All three then met the refit, the third of the choices above: a short or growing mark in the films keeps its grain at its own scale, where refitted artwork is squeezed.
 
 ## Limits
 
-- **Judged in stills.** The five passages in motion were judged in stills, zooms and consecutive frames. Judging them in playback is left to the format owner.
+- **Judged in stills.** The five passages in motion and the three rebuilds were judged in stills, zooms and consecutive frames. Judging them in playback is left to the format owner.
 - **Read in part.** The 1994 skeletal stroke paper and Asente's paper were read in abstract. The first two pages of the 2010 line stylization paper were read. Every other text was read at the linked section.
 - **Named and not read.** A first pass named these, and nothing above rests on them: the brushes of WPF and Direct2D, curve widths in RenderMan, line styles in glTF, Krita's brush tips and presets, GIMP's image pipe and parametric brush formats, the behaviors and noise of Google Ink brushes, the `marker-segment` property of the SVG Markers draft, the minutes of the 2013 SVG meeting, and the SVG 1.2 vector effects draft.
 - **Tools are described from their documentation.** No mark in this study was made in the tools themselves.

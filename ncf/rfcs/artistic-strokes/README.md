@@ -365,6 +365,8 @@ Both figures were re-measured with the readers as they now stand. The studies, t
 
 On 2026-12-11 five passages from four more of the studio's films were mirrored in motion on the same terms, to ask which tool a designer would choose for each element and what the format lacked. Their findings are in the precedents. [Five passages in motion](precedents.md#five-passages-in-motion)
 
+On 2026-12-12 three of those passages were rebuilt on the same terms with the four proposals, to see what each fixes in motion and what it leaves. [Three passages rebuilt](precedents.md#three-passages-rebuilt)
+
 ### The film in motion
 
 After the first pass, four passages of the film were rebuilt as scenes and played beside it. They hold 133 of the film's 2,935 frames. Three of them run on from one another and cover its first 112 frames. The format owner set the bar: a rebuild is judged by eye beside the film, without a pixel score. Each passage was written with the brush, and again without it as outlines traced from the film and keyed a pose at a time. N4 drew every version.
@@ -390,7 +392,7 @@ What the passages say about the format:
 
 ## Open
 
-The scatter trial has four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on repeated artwork and on a picture as artwork in two passages of four, on colored artwork in two, and on a width profile and protected ends in one. The first pass said three of them needed artwork that changes over time. None was shown to.
+The scatter trial has four open questions: whether copies stay on the contour while a trim uncovers them or move with the piece, whether `spacing` is a distance or a count of tip sizes, how translucent tips build up, and how spacing, size and turn vary. The chapter lists fourteen further items [outside it](../../spec/brush-strokes.md#outside-this-chapter). Nine came from the work itself: protected ends, tiled artwork, a width profile, colored artwork, contour-anchored scatter, other artwork sources, aligned brushes, contours without an authored direction, and artwork that changes over time. Five came from [the standards](#five-more-open-items): a starting offset, whole copies fitted to the ends, a seed, a tint and a shaped tip. The [film passages](#the-film-in-motion) lean on repeated artwork and on a picture as artwork in two passages of four, on colored artwork in two, and on a width profile and protected ends in one. The first pass said three of them needed artwork that changes over time. None was shown to. Three of the passages of 2026-12-11, rebuilt with the proposals, found three needs inside the brush with no item: an end that fits its pull, a mark uncovered as it grows and a swell that changes while it is painted. [Three passages rebuilt](precedents.md#three-passages-rebuilt)
 
 ## What the readers do not do
 
