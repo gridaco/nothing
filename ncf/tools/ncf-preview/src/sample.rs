@@ -150,7 +150,7 @@ fn lerp(a: f64, b: f64, u: f64) -> f64 {
 }
 
 #[derive(Clone, Copy)]
-enum Ease {
+pub(crate) enum Ease {
     Hold,
     Linear,
     Spline([f64; 4]),
@@ -218,6 +218,9 @@ struct Key<T> {
 
 type Interpolate<T> = fn(&T, &T, f64) -> T;
 
+/// A checked track's key times, outgoing eases and key nodes, in order.
+pub(crate) type Schedule = std::rc::Rc<Vec<(Time, Ease, roxmltree::NodeId)>>;
+
 impl Sample {
     pub fn placement_time(&self, value: &str) -> Result<Time> {
         if let Some(frames) = value.strip_suffix('f') {
@@ -268,79 +271,117 @@ impl Sample {
                 "freeze" => true,
                 _ => return Err(at(track, "fill must be remove or freeze")),
             };
-            let mut children = track.children().filter(Node::is_element).peekable();
-            let mut keys: Vec<Key<T>> = Vec::new();
-            while let Some(key) = children.next() {
-                if !key.has_tag_name("key") {
-                    return Err(at(key, "expected a key inside animate"));
-                }
-                let time = self.key_time(key).map_err(|e| at(key, e))?;
-                if let Some(previous) = keys.last()
-                    && time <= previous.time
-                {
-                    return Err(at(
-                        key,
-                        format!(
-                            "key time {time}s must follow the preceding key at {}s",
-                            previous.time
-                        ),
-                    ));
-                }
-                let raw = key
-                    .attribute("value")
-                    .ok_or_else(|| at(key, "missing value"))?;
-                let value = parse(raw, key).map_err(|e| at(key, format!("{name}: {e}")))?;
-                if let Some(previous) = keys.last()
-                    && !matches!(previous.ease, Ease::Hold)
-                    && !compatible(&previous.value, &value)
-                {
-                    let reason = if name == "f-stop" {
-                        "a segment between zero and positive f-stop values requires hold"
-                    } else {
-                        "continuous keys need matching structure"
-                    };
-                    return Err(at(key, format!("{name}: {reason}")));
-                }
-                let ease = if children.peek().is_some() {
-                    Ease::parse(key, interpolate.is_some()).map_err(|e| at(key, e))?
-                } else {
-                    if key.has_attribute("ease") || key.has_attribute("keySplines") {
-                        return Err(at(key, "the last key has no outgoing segment"));
+            // A track's key times and eases are read once per document and value type, after
+            // every key has been checked; a later sample parses only the keys it blends.
+            // The key names the track by its place in the text, since one cache serves one text.
+            let cache_key = (
+                track.id(),
+                track.range().start,
+                track.document().input_text().len(),
+                std::any::type_name::<T>(),
+            );
+            let cached = self.springs.tracks.borrow().get(&cache_key).cloned();
+            let schedule = match cached {
+                Some(schedule) => schedule,
+                None => {
+                    let mut children = track.children().filter(Node::is_element).peekable();
+                    let mut keys: Vec<Key<T>> = Vec::new();
+                    while let Some(key) = children.next() {
+                        if !key.has_tag_name("key") {
+                            return Err(at(key, "expected a key inside animate"));
+                        }
+                        let time = self.key_time(key).map_err(|e| at(key, e))?;
+                        if let Some(previous) = keys.last()
+                            && time <= previous.time
+                        {
+                            return Err(at(
+                                key,
+                                format!(
+                                    "key time {time}s must follow the preceding key at {}s",
+                                    previous.time
+                                ),
+                            ));
+                        }
+                        let raw = key
+                            .attribute("value")
+                            .ok_or_else(|| at(key, "missing value"))?;
+                        let value = parse(raw, key).map_err(|e| at(key, format!("{name}: {e}")))?;
+                        if let Some(previous) = keys.last()
+                            && !matches!(previous.ease, Ease::Hold)
+                            && !compatible(&previous.value, &value)
+                        {
+                            let reason = if name == "f-stop" {
+                                "a segment between zero and positive f-stop values requires hold"
+                            } else {
+                                "continuous keys need matching structure"
+                            };
+                            return Err(at(key, format!("{name}: {reason}")));
+                        }
+                        let ease = if children.peek().is_some() {
+                            Ease::parse(key, interpolate.is_some()).map_err(|e| at(key, e))?
+                        } else {
+                            if key.has_attribute("ease") || key.has_attribute("keySplines") {
+                                return Err(at(key, "the last key has no outgoing segment"));
+                            }
+                            Ease::Hold
+                        };
+                        keys.push(Key { time, value, ease });
                     }
-                    Ease::Hold
-                };
-                keys.push(Key { time, value, ease });
-            }
-            if keys.len() < 2 {
-                return Err(at(track, "an animation needs at least two keys"));
-            }
+                    if keys.len() < 2 {
+                        return Err(at(track, "an animation needs at least two keys"));
+                    }
+                    let schedule: Schedule = std::rc::Rc::new(
+                        keys.iter()
+                            .zip(track.children().filter(Node::is_element))
+                            .map(|(key, node)| (key.time.clone(), key.ease, node.id()))
+                            .collect(),
+                    );
+                    self.springs
+                        .tracks
+                        .borrow_mut()
+                        .insert(cache_key, schedule.clone());
+                    schedule
+                }
+            };
+            let value_of = |index: usize| -> Result<T> {
+                let key = track
+                    .document()
+                    .get_node(schedule[index].2)
+                    .expect("a cached key is in its document");
+                let raw = key.attribute("value").unwrap_or("");
+                parse(raw, key).map_err(|e| at(key, format!("{name}: {e}")))
+            };
             let Some(time) = &self.time else { continue };
-            let first = &keys[0].time;
+            let first = &schedule[0].0;
             if time < first || priority.as_ref().is_some_and(|p| first < p) {
                 continue;
             }
-            let last = keys.last().unwrap();
-            let duration = &last.time - first;
+            let last = schedule.len() - 1;
+            let duration = &schedule[last].0 - first;
             let elapsed = time - first;
             let value = if elapsed >= &duration * repeats {
                 if !freeze {
                     continue;
                 }
-                last.value.clone()
+                value_of(last)?
             } else {
                 let q = first + (elapsed % &duration);
-                let right = keys.partition_point(|key| key.time <= q);
-                let left = &keys[right - 1];
-                if matches!(left.ease, Ease::Hold) || q == left.time {
-                    left.value.clone()
+                let right = schedule.partition_point(|key| key.0 <= q);
+                let (left_time, left_ease, _) = &schedule[right - 1];
+                if matches!(left_ease, Ease::Hold) || &q == left_time {
+                    value_of(right - 1)?
                 } else {
-                    let next = &keys[right];
-                    let u = ((q - &left.time) / (&next.time - &left.time))
+                    let next_time = &schedule[right].0;
+                    let u = ((&q - left_time) / (next_time - left_time))
                         .to_f64()
                         .ok_or_else(|| at(track, "interval fraction cannot be represented"))?;
                     let blend =
                         interpolate.ok_or_else(|| at(track, "missing interpolation rule"))?;
-                    blend(&left.value, &next.value, left.ease.fraction(u))
+                    blend(
+                        &value_of(right - 1)?,
+                        &value_of(right)?,
+                        left_ease.fraction(u),
+                    )
                 }
             };
             result = value;
@@ -545,6 +586,35 @@ mod tests {
             time: Some(seconds(t).unwrap()),
             rate: Some(rate("24").unwrap()),
             springs: Default::default(),
+        }
+    }
+
+    #[test]
+    fn a_cached_track_gives_what_a_fresh_parse_gives() {
+        let doc = Document::parse(
+            r#"<shape><animate attributeName="opacity" fill="freeze"><key frame="0" value="0" ease="linear"/><key frame="12" value="1" ease="hold"/><key frame="24" value="0.25"/></animate></shape>"#,
+        )
+        .unwrap();
+        let shape = doc.root_element();
+        let shared = sample("0.25s");
+        for (t, want) in [("0.25s", 0.5), ("0.75s", 1.0), ("2s", 0.25), ("0.25s", 0.5)] {
+            let mut at = sample(t);
+            at.springs = shared.springs.clone();
+            assert_eq!(at.scalar(shape, "opacity", Some(1.0)).unwrap(), want);
+            assert_eq!(sample(t).scalar(shape, "opacity", Some(1.0)).unwrap(), want);
+        }
+        assert_eq!(shared.springs.tracks.borrow().len(), 1);
+        // A track that fails its checks is not cached, and fails again.
+        let bad = Document::parse(
+            r#"<shape><animate attributeName="opacity"><key frame="6" value="0" ease="linear"/><key frame="3" value="1"/></animate></shape>"#,
+        )
+        .unwrap();
+        for _ in 0..2 {
+            assert!(
+                shared
+                    .scalar(bad.root_element(), "opacity", Some(1.0))
+                    .is_err()
+            );
         }
     }
 

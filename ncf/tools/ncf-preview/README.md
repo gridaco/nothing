@@ -97,6 +97,9 @@ and cache. Its first link is moved and turned by its `<input>` weights, each lat
 from the tip of the one before, and each link's swing times `scale` is its morph's weight.
 [Physics](../../spec/physics.md)
 
+A track's key times and eases are parsed and checked once per document; a later sample parses
+only the keys it blends. A dense track that a spring reads at every step stays cheap to seek.
+
 Sample the [animated route](../../conformance/attached-drawables/02-markers.nothing) at frames 0 and 30 to see the markers follow its vertices. Add `--inspect-attachments` to annotate the SVG for inspection. By default the preview refuses an invalid locator. `--best-effort` applies the specified attachment fallbacks and reports the source locations on stderr. [Placement and diagnostics](../../spec/attached-drawables.md#what-is-reported)
 
 The preview resolves font families from explicit bindings, bundled PT Serif

@@ -41,6 +41,8 @@ pub(crate) struct Springs {
     pub(super) poses: Rc<RefCell<HashMap<NodeId, Vec<Vec<f64>>>>>,
     /// The host's values for parameters, by morph ID.
     pub(crate) inputs: Rc<super::parameter::Inputs>,
+    /// Checked tracks' schedules, by track and value type.
+    pub(super) tracks: Rc<RefCell<HashMap<(NodeId, usize, usize, &'static str), super::Schedule>>>,
     /// Read the pose before springs, as an IK chain does.
     before: bool,
     /// The step whose inputs this sample reads, if it is one.
@@ -447,6 +449,7 @@ impl Sample {
                 cache: self.springs.cache.clone(),
                 poses: self.springs.poses.clone(),
                 inputs: self.springs.inputs.clone(),
+                tracks: self.springs.tracks.clone(),
                 before: false,
                 step: Some(k),
             },
