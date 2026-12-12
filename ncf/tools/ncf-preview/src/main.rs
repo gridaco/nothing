@@ -50,6 +50,11 @@ struct Args {
     /// Write a PNG raster of the sample, one pixel per scene unit, instead of SVG.
     #[arg(long)]
     png: bool,
+    /// Render the integer frames FIRST..LAST (inclusive) in one run, so springs step once for
+    /// the whole sequence. The output path must contain {frame}, replaced by the frame number
+    /// zero-padded to the width of LAST.
+    #[arg(long, value_name = "FIRST..LAST", conflicts_with_all = ["frame", "time"])]
+    frames: Option<String>,
 }
 
 fn positive(s: &str) -> Result<f64, String> {
@@ -109,7 +114,72 @@ fn font_environment(
     Ok(fonts)
 }
 
+fn frame_range(s: &str) -> Result<(i64, i64), String> {
+    let (a, b) = s.split_once("..").ok_or("expected --frames FIRST..LAST")?;
+    let a = a
+        .parse::<i64>()
+        .map_err(|_| format!("bad first frame {a:?}"))?;
+    let b = b
+        .parse::<i64>()
+        .map_err(|_| format!("bad last frame {b:?}"))?;
+    if b < a {
+        return Err("--frames needs FIRST <= LAST".into());
+    }
+    Ok((a, b))
+}
+
+fn run_frames(args: Args, range: &str) -> Result<(), String> {
+    let (first, last) = frame_range(range)?;
+    let pattern = args
+        .output
+        .as_ref()
+        .map(|p| p.to_string_lossy().into_owned())
+        .filter(|p| p.contains("{frame}"))
+        .ok_or("--frames needs --output with {frame} in it")?;
+    let width = last.to_string().len();
+    let fonts = font_environment(&args.fonts, None, args.fonts_only)?;
+    for frame in first..=last {
+        let path = PathBuf::from(pattern.replace("{frame}", &format!("{frame:0width$}")));
+        if is_scene_path(&path) {
+            return Err("refusing to write SVG to a .nothing path".into());
+        }
+        let destination = path.canonicalize().ok();
+        let text = frame.to_string();
+        let options = render::Options {
+            best_effort: args.best_effort,
+            inspect_attachments: args.inspect_attachments,
+        };
+        let svg = render::preview(
+            &args.input,
+            Address::Frame(&text),
+            args.viewport,
+            &fonts,
+            destination,
+            options,
+        )?;
+        let bytes = if args.png {
+            render::raster(&svg)?
+        } else {
+            format!("{svg}\n").into_bytes()
+        };
+        let dir = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut output =
+            tempfile::NamedTempFile::new_in(dir).map_err(|e| format!("{}: {e}", path.display()))?;
+        output.write_all(&bytes).map_err(|e| e.to_string())?;
+        output
+            .persist(&path)
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    Ok(())
+}
+
 fn run(args: Args) -> Result<(), String> {
+    if let Some(range) = args.frames.clone() {
+        return run_frames(args, &range);
+    }
     let destination = args.output.as_ref().and_then(|p| p.canonicalize().ok());
     if destination.is_some() && args.output.as_deref().is_some_and(is_scene_path) {
         return Err("refusing to replace an existing .nothing source with SVG".into());

@@ -15,6 +15,23 @@ use std::{
     path::{Path, PathBuf},
 };
 
+std::thread_local! {
+    /// Spring states of every source this process has sampled, by path and text. A spring's
+    /// recurrence depends only on the document, so later samples of the same text reuse the
+    /// steps earlier ones replayed: a frame sequence steps each spring once, and any sample
+    /// still reads exactly what a cold replay computes.
+    static SPRINGS: std::cell::RefCell<HashMap<(PathBuf, u64), sample::spring::Springs>> =
+        std::cell::RefCell::new(HashMap::new());
+}
+
+fn shared_springs(path: &Path, text: &str) -> sample::spring::Springs {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    let key = (path.to_path_buf(), hasher.finish());
+    SPRINGS.with(|all| all.borrow_mut().entry(key).or_default().clone())
+}
+
 pub(crate) mod attachments;
 mod backdrop;
 pub(crate) mod filters;
@@ -764,13 +781,13 @@ fn render_file(
             })?,
         )?),
     };
-    output.sources.push(canonical);
+    output.sources.push(canonical.clone());
     let mut context = Context {
         path,
         sample: Sample {
             time,
             rate,
-            springs: Default::default(),
+            springs: shared_springs(&canonical, &input),
         },
         viewport: dims,
         backdrop_viewport: dims,
