@@ -31,7 +31,7 @@ n4/target/debug/n4 render ncf/examples/brush-strokes/arrow.nothing --frames 0 --
 cargo run --manifest-path ncf/Cargo.toml -p ncf-preview -- ncf/examples/brush-strokes/arrow.nothing --frame 0 -o /tmp/arrow.svg
 ```
 
-N4 paints on the GPU by default, and `N4_SKIA_GPU=0` before the command selects its CPU painter, which drew the pictures in the record. On these scenes the two differ at the edges of the ink, and by one level in the curl's translucent ink. The GPU painter breaks streaks thinner than a pixel into dots, where the CPU painter fades them.
+N4 paints on the GPU by default, and `N4_SKIA_GPU=0` before the command selects its CPU painter, which drew the pictures in the record. On these scenes the two differ at the edges of the ink, and by one level in the curl's translucent ink and in the wash's swatch. The GPU painter breaks streaks thinner than a pixel into dots, where the CPU painter fades them.
 
 For a scene that moves, render its frames and encode them.
 

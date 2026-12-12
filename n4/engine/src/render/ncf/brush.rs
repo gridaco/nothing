@@ -11,6 +11,8 @@ use skia_safe::{
     PathVerb, Point, Rect, SamplingOptions, TileMode, canvas::SaveLayerRec, images,
     luma_color_filter, vertices,
 };
+#[cfg(feature = "skia-gpu")]
+use skia_safe::{IRect, RoundOut, surfaces};
 use std::{
     cmp::Ordering,
     f32::consts::PI,
@@ -979,10 +981,48 @@ impl ToneMark<'_> {
     /// on one place, the place takes the largest of their values, so a fold
     /// or a crossing is covered once. The anti-aliased footprint then
     /// makes the edge of the mark.
-    pub(super) fn draw(&self, canvas: &Canvas) {
+    pub(super) fn draw(&self, canvas: &Canvas) -> Result<()> {
         let Some(vertices) = &self.vertices else {
-            return;
+            return Ok(());
         };
+        #[cfg(feature = "skia-gpu")]
+        if canvas.recorder().is_some() {
+            return self.draw_on_cpu(canvas, vertices);
+        }
+        self.cover(canvas, vertices);
+        Ok(())
+    }
+
+    /// A GPU draw reads what lies under it once, so where the triangles of
+    /// one mesh overlap, the later one replaces the earlier instead of
+    /// keeping the larger value. The CPU lays them one after another. Draw
+    /// the coverage there, on the canvas's own pixels, and lay the result
+    /// down as an image.
+    #[cfg(feature = "skia-gpu")]
+    fn draw_on_cpu(&self, canvas: &Canvas, vertices: &vertices::Vertices) -> Result<()> {
+        let matrix = canvas.local_to_device_as_3x3();
+        let Some(clip) = canvas.device_clip_bounds() else {
+            return Ok(());
+        };
+        let Some(area) = IRect::intersect(&matrix.map_rect(self.bounds).0.round_out(), &clip)
+        else {
+            return Ok(());
+        };
+        let mut surface = surfaces::raster_n32_premul(area.size())
+            .context("allocate the coverage of tonal artwork")?;
+        let pixels = surface.canvas();
+        pixels.translate((-area.left as f32, -area.top as f32));
+        pixels.concat(&matrix);
+        self.cover(pixels, vertices);
+        let image = surface.image_snapshot();
+        canvas.save();
+        canvas.reset_matrix();
+        canvas.draw_image(&image, (area.left as f32, area.top as f32), None);
+        canvas.restore();
+        Ok(())
+    }
+
+    fn cover(&self, canvas: &Canvas, vertices: &vertices::Vertices) {
         let mut luma = Paint::default();
         luma.set_color_filter(luma_color_filter::new());
         let state = canvas.save_layer(&SaveLayerRec::default().bounds(&self.bounds).paint(&luma));

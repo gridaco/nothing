@@ -104,6 +104,7 @@ pub(super) fn stack(
         let mut white = Paint::default();
         white.set_color(Color::WHITE).set_anti_alias(true);
         canvas.draw_path(coverage, &white);
+        Ok(())
     })
 }
 
@@ -144,7 +145,7 @@ fn layered(
     owner: Element<'_, '_>,
     bounds: Rect,
     paint_bounds: Rect,
-    cover: impl FnOnce(&Canvas),
+    cover: impl FnOnce(&Canvas) -> Result<()>,
 ) -> Result<()> {
     let mut paints = elements(owner).filter(|p| p.has_tag_name("paint"));
     let first = paints
@@ -166,8 +167,7 @@ fn layered(
         let mut inside = Paint::default();
         inside.set_blend_mode(BlendMode::DstIn);
         canvas.save_layer(&SaveLayerRec::default().bounds(&bounds).paint(&inside));
-        cover(canvas);
-        Ok(())
+        cover(canvas)
     })();
     canvas.restore_to_count(state);
     result
