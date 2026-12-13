@@ -1,0 +1,9 @@
+# The length of each end follows stroke-width. A width profile changes only
+# the reach across. At half width the head still covers x 20 to 40, 10 to
+# a side, and the tail x 300 to 320, 6 to a side.
+frame 0: ink 30 48
+frame 0: clear 30 52
+frame 0: ink 45 40
+frame 0: clear 45 44
+frame 0: ink 310 44
+frame 0: clear 310 48

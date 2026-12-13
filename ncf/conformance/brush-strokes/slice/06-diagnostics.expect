@@ -1,0 +1,29 @@
+# The scene as written is valid.
+frame 0: ink 30 57
+
+# One or two nonnegative numbers.
+edit: slice="10 10" -> slice="-1"
+frame 0: diag slice lists one or two nonnegative numbers
+edit: slice="10 10" -> slice="10 10 10"
+frame 0: diag slice lists one or two nonnegative numbers
+edit: slice="10 10" -> slice="ten"
+frame 0: diag slice lists one or two nonnegative numbers
+edit: slice="10 10" -> slice=""
+frame 0: diag slice lists one or two nonnegative numbers
+
+# The slices leave part of the artwork to stretch.
+edit: slice="10 10" -> slice="50 50"
+frame 0: diag the slices leave no artwork between them
+edit: slice="10 10" -> slice="60 50"
+frame 0: diag the slices leave no artwork between them
+
+# Slices take held keys. From frame 12 nothing is protected, and the head
+# is a tenth of the line, 30 long.
+edit: href="./assets/ends.svg" slice="10 10"/> -> href="./assets/ends.svg"><animate attributeName="slice" fill="freeze"><key frame="0" value="10" ease="hold"/><key frame="12" value="0"/></animate></brush>
+frame 6: ink 30 57
+frame 6: clear 45 57
+frame 12: ink 45 57
+
+# A key that would interpolate them is reported.
+edit: href="./assets/ends.svg" slice="10 10"/> -> href="./assets/ends.svg"><animate attributeName="slice" fill="freeze"><key frame="0" value="10" ease="linear"/><key frame="12" value="0"/></animate></brush>
+frame 6: diag discrete slice requires hold easing

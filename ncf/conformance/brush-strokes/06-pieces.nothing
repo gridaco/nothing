@@ -1,0 +1,10 @@
+<scene width="240" height="120" frame-rate="24">
+  <shape>
+    <path d="M20 30H120M20 90H220"/>
+    <stroke stroke-width="20">
+      <trim start="0" end="1"/>
+      <brush type="stretch" href="./assets/taper.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

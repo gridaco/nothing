@@ -6,7 +6,7 @@ start with the [compact authoring guide](llms.txt) or the
 [Level 1 specification](spec/README.md).
 
 Version 0.9.0 is the ratified internal rehearsal. Level 1 names the contract
-that began as the first review draft. The changelog tracks its contract and
+that began as the first review draft, and [Level 2](spec/README.md#level-2) adds to it. The changelog tracks its contract and
 tooling changes under Unreleased. The XML has no version field. [Changelog](CHANGELOG.md)
 
 To see an authored frame, run the [Rust SVG preview CLI](tools/ncf-preview/README.md).
@@ -26,6 +26,8 @@ directly in text, and designers can reach the same properties through a
 visual editor. The [Level 1 design doctrine](DOCTRINE.md) guides Level 1.
 
 One stroke can reveal all contours of a path in drawing order. [Compound trim](spec/contour-trim.md#paths-with-several-subpaths)
+
+A stroke can draw its contour with brush artwork. The artwork is fitted to whatever the stroke's trim keeps, so one trim key writes a brush mark on, and the stroke's own paint colors it. N4 and the standalone preview implement the stretched brush, which is part of Level 1 for opaque ink artwork. N4 also draws tonal artwork, a PNG image read by its alpha, a width profile along each piece, protected ends for the artwork and a mark that runs on past its start to close a loop. These four are [Level 2](spec/README.md#level-2), and the standalone preview reports them. [Brush strokes](spec/brush-strokes.md) · [Runnable case](conformance/brush-strokes/01-refit.nothing)
 
 A compound path can use the same authored winding rule for its paint, a geometry mask, or a boolean operand. [Path data](spec/graphics.md#path-data)
 

@@ -1,5 +1,14 @@
 # Reviewed distributable files. See docs/assets.md for scope and provenance.
 ceca69aa7577caff0d8faec3025600ecb3bb344a9a6d913b5708213de1c26d3f  examples/aperture/studio/aperture.usda
+614c067b0e316658c9c32cabe64500654e804dca47af08a262c50937f4b2fb7b  examples/koi-pond/assets/koi-back.png
+dcda7abebc6faccf0d8cef37d29f6cd9fe0fa4b5aa790af36add43df94abb654  examples/koi-pond/assets/koi-spots-a.svg
+fb21055344e3f925f66753793436d1afb2d0e29a56b9b0c96d39db11f617b84d  examples/koi-pond/assets/koi-spots-b.svg
+4df28db747e952725c268b840dc1f75fc1b298455d7b2aebcb4dca6cb18bf2cc  examples/koi-pond/assets/koi.png
+8ddc11da7ab58f0a725665f42d41bfc1ffd6ae6a75b3f44f8d7c7048259b2270  examples/koi-pond/assets/lily-pad.png
+113a1512ce8519f27b4694ba97f5639ea9c8b6e18a9da28bac7cf1a132c083fa  examples/koi-pond/assets/paper.png
+19a0fe9da460f49b142651aa4fbccf0936848fc104c6b3eee35e645137ab11bb  examples/koi-pond/assets/reed.svg
+d2529b825c57b48a504006b7572aefa8883fed39becfde8d620f8c5894fcac41  examples/koi-pond/assets/ripple.svg
+fabc1a1da09f6158a4bc2dc5f1a216daeba676b3d7dc9001380d0e25122748c0  examples/koi-pond/assets/wash.png
 d97af0a9f861c4049e1b701b4101d966c2ebfd6ae9058e360c5ebfad40967e8d  wg/research/video-editor/architecture-overview.svg
 84f3dae739963d971cd560ff5461ece9cdf669f71c76d2e0e319c0ef84bd6059  fixtures/projects/creator/axes.svg
 5700c34602c3c78467da8b205e895df44b2a0cd9f3cb03815cb81fa41c680355  fixtures/projects/creator/exposure-bar.svg

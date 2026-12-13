@@ -1277,3 +1277,198 @@ fn path_morph_places_its_marker_on_the_same_sampled_endpoint() {
     assert!(!rejected.status.success());
     assert!(String::from_utf8_lossy(&rejected.stderr).contains("matching structure"));
 }
+
+#[test]
+fn tonal_brush_artwork_is_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::write(
+        &scene,
+        r##"<scene width="240" height="80">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    <stroke stroke-width="40">
+      <brush type="stretch" href="./steps.png"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##,
+    )
+    .unwrap();
+    fs::copy(
+        specimen("conformance/brush-strokes/tonal/assets/steps.png"),
+        dir.path().join("steps.png"),
+    )
+    .unwrap();
+    let result = cli(&scene).output().unwrap();
+    assert!(!result.status.success());
+    let stderr = String::from_utf8(result.stderr).unwrap();
+    assert!(
+        stderr.contains("<brush>") && stderr.contains("SVG files only"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn width_profile_is_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/box.svg"),
+        dir.path().join("box.svg"),
+    )
+    .unwrap();
+    // Keyed or written, on a brushed or a plain stroke, the profile is
+    // reported at the stroke.
+    for stroke in [
+        r#"<stroke stroke-width="40" stroke-profile-widths="0 1">"#,
+        r#"<stroke stroke-width="40"><animate attributeName="stroke-profile-positions"><key frame="0" value="0 1" ease="hold"/><key frame="12" value="0 0.5"/></animate>"#,
+    ] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="240" height="80" frame-rate="24">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    {stroke}
+      <brush type="stretch" href="./box.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##
+            ),
+        )
+        .unwrap();
+        let result = cli(&scene).output().unwrap();
+        assert!(!result.status.success());
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            stderr.contains("<stroke>") && stderr.contains("width profile"),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
+fn protected_ends_are_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/box.svg"),
+        dir.path().join("box.svg"),
+    )
+    .unwrap();
+    for brush in [
+        r#"<brush type="stretch" href="./box.svg" slice="10 10"/>"#,
+        r#"<brush type="stretch" href="./box.svg"><animate attributeName="slice"><key frame="0" value="10" ease="hold"/><key frame="12" value="20"/></animate></brush>"#,
+    ] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="240" height="80" frame-rate="24">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    <stroke stroke-width="40">
+      {brush}
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##
+            ),
+        )
+        .unwrap();
+        let result = cli(&scene).output().unwrap();
+        assert!(!result.status.success());
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            stderr.contains("<brush>") && stderr.contains("protected ends"),
+            "{stderr}"
+        );
+    }
+}
+
+/// A brushed piece that runs on past its start is Level 2.
+/// A span of exactly one lap is a Level 1 lap.
+#[test]
+fn a_brushed_span_of_more_than_one_lap_is_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/taper.svg"),
+        dir.path().join("taper.svg"),
+    )
+    .unwrap();
+    for (end, refused) in [("1", false), ("1.25", true)] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="200" height="200" frame-rate="24">
+  <shape translate-x="100" translate-y="100">
+    <circle r="50"/>
+    <stroke stroke-width="20">
+      <trim start="0" end="{end}"/>
+      <brush type="stretch" href="./taper.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##
+            ),
+        )
+        .unwrap();
+        let result = cli(&scene).output().unwrap();
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert_eq!(result.status.success(), !refused, "{stderr}");
+        if refused {
+            assert!(
+                stderr.contains("<trim>") && stderr.contains("more than one lap"),
+                "{stderr}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_brushed_stroke_too_large_for_the_preview_is_reported() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/box.svg"),
+        dir.path().join("box.svg"),
+    )
+    .unwrap();
+    // A huge width and a huge length, each refused before the points are
+    // made, and a length beyond the preview's precision.
+    for (x2, width, report) in [
+        ("220", "1e9", "too many points"),
+        ("1e15", "20", "too many points"),
+        ("1e300", "20", "exceeds preview precision"),
+    ] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="240" height="80">
+  <shape>
+    <line x1="20" y1="40" x2="{x2}" y2="40"/>
+    <stroke stroke-width="{width}">
+      <brush type="stretch" href="./box.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>
+"##
+            ),
+        )
+        .unwrap();
+        let result = cli(&scene).output().unwrap();
+        assert!(!result.status.success(), "{x2} {width}");
+        let stderr = String::from_utf8(result.stderr).unwrap();
+        assert!(
+            stderr.contains("<brush>") && stderr.contains(report),
+            "{stderr}"
+        );
+    }
+}

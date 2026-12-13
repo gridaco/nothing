@@ -1,0 +1,48 @@
+# rise.svg is 100 by 20 and rises from a point at its start to its full
+# height at its end. Under a stroke 20 wide, f of the way along a piece the
+# mark reaches 10 f to either side.
+# The circle has radius 50 about (100, 100). Its contour starts at
+# (150, 100) and runs clockwise. The trim spans 1.25 laps, so the piece runs
+# once round and on for a quarter lap, to the bottom at (100, 150), and its
+# tail lies over its head.
+
+# 45 degrees round, the first pass is a tenth of the way along the piece and
+# reaches 1. The second is nine tenths along and reaches 9.
+frame 0: ink 140 140
+frame 0: ink 132 132
+frame 0: clear 144 144
+# 135 degrees round only the first pass lies, three tenths along: 3.
+frame 0: ink 64 136
+frame 0: clear 60 140
+# The tail ends at the bottom, at its full height.
+frame 0: ink 110 157
+frame 0: clear 90 157
+
+# A span of exactly one lap is one lap. 45 degrees round it reaches 1.25,
+# and 315 degrees round 8.75.
+edit: end="1.25" -> end="1"
+frame 0: clear 140 140
+frame 0: clear 132 132
+frame 0: ink 139 61
+
+# A quarter lap later the piece begins at the bottom and runs on to the
+# left, (50, 100). 135 degrees round its tail reaches 9, and 200 degrees
+# round only its head lies, at 2.44.
+edit: start="0" end="1.25" -> start="0.25" end="1.5"
+frame 0: ink 60 140
+frame 0: clear 47 81
+
+# Two and a half laps. 45 degrees round the third pass is 0.85 of the way
+# along and reaches 8.5. At the top the piece passes twice, and the second
+# pass reaches 7.
+edit: end="1.25" -> end="2.5"
+frame 0: ink 140 140
+frame 0: ink 100 45
+frame 0: clear 100 41
+
+# A plain stroke is unchanged: a span of more than one lap paints the closed
+# band, 10 to either side.
+edit: <brush type="stretch" href="./assets/rise.svg"/> -> <!-- no brush -->
+frame 0: ink 140 140
+frame 0: ink 60 140
+frame 0: clear 144 144

@@ -1,0 +1,12 @@
+# Profile lists take held keys. Until frame 12 the mark is 20 wide. From
+# frame 12 it grows from nothing at x = 20 to 40 wide at x = 220.
+frame 6: ink 30 48
+frame 6: clear 30 52
+frame 6: clear 210 54
+frame 12: clear 30 45
+frame 12: ink 210 56
+frame 12: clear 210 61
+
+# A key that interpolates a list is reported.
+edit: <key frame="0" value="0.5" ease="hold"/> -> <key frame="0" value="0.5" ease="linear"/>
+frame 6: diag discrete stroke-profile-widths requires hold easing

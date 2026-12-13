@@ -94,6 +94,101 @@ The [SVG preview probes](check_preview.py) render temporary edits to the
 moving card, [rectangle](rectangle.nothing) and [subtraction](cutout.nothing) through
 the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
+### Brushed strokes
+
+The [brushed-stroke cases](brush-strokes/) pair each scene with a hand-derived
+`.expect` file in scene coordinates. A line reads `frame N: ink X Y`,
+`frame N: clear X Y` or `frame N: diag TEXT`. An `ink` line can add the
+`#RRGGBBAA` of the topmost paint at that point. Give a translucent color only
+where no other paint lies beneath it. An `edit: old -> new` line replaces one
+unique run of the scene as written, and the observations after it describe
+that edit.
+
+Each observation holds over the whole disc of radius 1.5 about its point. A
+reader that renders one unit per pixel can therefore check the pixel under the
+point. The text of a `diag` line is the standalone preview's wording. Another
+reader passes it by refusing the sample.
+
+```sh
+cargo build --locked --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview
+```
+
+The runner reads the filled outlines of the emitted SVG and tests twelve
+points on two rings of each disc. N4 runs the same files against rendered
+pixels on a clear canvas. [Brush strokes](../spec/brush-strokes.md)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-refit` | The artwork is refitted to the trimmed piece at each frame and after the contour is lengthened. |
+| `02-corner`, `10-reversal` | Square-cut ends, the turn of the artwork column about a corner, the clockwise half turn where a contour doubles back, and inert caps and joins. |
+| `03-fold` | Coverage through a bend tighter than half the width, laid once under a translucent paint. |
+| `04-lap`, `05-seam` | A closed contour as one open lap, the point where the lap begins on a rectangle, a circle and an ellipse, and a piece that runs through the seam. |
+| `06-pieces`, `11-closed-pieces` | One fitted copy for each piece of a compound path, for open and for closed contours. |
+| `07-artwork` | Inherited `fill`, a `fill-rule` on a group and on a path, a hole, ink beyond the box and a color that is not read. |
+| `08-diagnostics` | Reported conditions of Level 1, including eight artwork files outside the profile. |
+| `09-paint` | Two brushed strokes on one contour and a paint stack laid through the mark. |
+
+The eleven scenes carry 134 observations.
+
+The [masked taper](brush-strokes/masked/taper-matte.nothing) uncovers a
+finished mark through an alpha mask whose source carries the trim. At frame 0
+it is 11 to a side at x = 110, where the refitted taper of `01-refit` is 2.
+The standalone preview does not draw a stroked mask source, so N4 alone runs
+this case.
+
+The [tonal cases](brush-strokes/tonal/) hold tonal artwork, a Level 2 rule:
+a PNG image read by its alpha. The standalone preview reports PNG artwork, so
+N4 alone runs their 56 observations. Their `diag` lines carry N4's wording. `python3 -I ncf/conformance/brush-strokes/tonal/artwork.py`
+writes their images byte for byte. [Tonal artwork](../spec/brush-strokes.md#tonal-artwork)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-tone` | Four tones along a line, clear rows across it, a refit under a trim, and a color in the image that is not read. |
+| `02-fold`, `03-crossing` | The largest tone where the artwork folds in a tight bend, where a contour crosses itself and where two pieces cross. |
+| `04-paint` | A paint stack assembled once and laid through the tone, and a translucent paint times the tone. |
+| `05-full` | An image opaque in every pixel, and one without alpha, each drawing the plain band of `02-corner`, and the band along a gentle bend, which follows the curve and not its chords. |
+| `06-diagnostics` | A file with the PNG signature that does not decode. |
+
+The [profile cases](brush-strokes/profile/) hold the Level 2 width profile:
+`stroke-profile-widths` and `stroke-profile-positions` on a brushed stroke. The
+standalone preview reports the profile, so N4 alone runs their 53
+observations. Their `diag` lines carry N4's wording.
+[Width along a piece](../spec/brush-strokes.md#width-along-a-piece)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-taper` | Widths spaced evenly without positions, positions that move the widest place, a single width held along the piece, and a profile refitted under a trim. |
+| `02-corner` | The artwork column turning about a corner at the width there. |
+| `03-tone` | Tonal artwork whose tones keep their values while the profile changes where they land. |
+| `04-held` | A held key that changes the profile, and a key that would interpolate a list. |
+| `05-diagnostics` | A profile on a plain stroke, positions without widths, counts that differ, positions out of order or out of range, and widths that are negative or missing. |
+
+The [slice cases](brush-strokes/slice/) hold the Level 2 protected ends:
+`slice` on a stretch brush. The standalone preview reports it, so N4 alone
+runs their 66 observations. Their `diag` lines carry N4's wording. [Protected ends](../spec/brush-strokes.md#protected-ends)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-ends` | A head and a tail that keep their length at the stroke width while the rail between them stretches, the same line without slices, slices of 0, one value for both ends, and a tail left to stretch. |
+| `02-short` | Both ends shrunk by one factor on a piece shorter than the two, with their reach across unchanged, and the same ends at full scale under a narrower stroke. |
+| `03-trim` | Ends of one length at every frame of a growing trim. |
+| `04-tone` | Slices of tonal artwork, counted in its pixels. |
+| `05-profile` | Ends whose length follows `stroke-width` while a profile narrows them. |
+| `06-diagnostics` | Values that are not one or two nonnegative numbers, slices that leave no artwork between them, a held key and a key that would interpolate. |
+
+The [loop cases](brush-strokes/loop/) hold the Level 2 loop closing: a
+brushed trim that spans more than one lap of a single closed contour. The
+standalone preview reports it, so N4 alone runs their 33 observations.
+[Closing a loop](../spec/brush-strokes.md#closing-a-loop)
+
+| Cases | What they establish |
+| --- | --- |
+| `01-overlap` | A tail that runs on over the head of a circle, a span of exactly one lap that does not, a lap that begins a quarter of the way round, two and a half laps, and a plain stroke that stays unchanged. |
+| `02-seam` | A piece that runs through the seam corner of a rectangle and covers its outside, and a lap whose seam stays open. |
+| `03-tone` | Tonal artwork whose passes overlap without darkening. |
+| `04-grow` | A trim that grows past one lap, refitted at each frame as the ring closes. |
+
 ### Camera cuts
 
 In the [camera sample](cameras/index.nothing), look for the red marker at

@@ -1,0 +1,24 @@
+<scene width="1280" height="720" frame-rate="24" background="#F3EFE6FF">
+  <!-- One wash of diluted ink, shown as a picture in its 832 by 128 box and laid as a brush.
+       The brush reads only the picture's alpha, as tone, so the sepia stays in the picture
+       and the mark takes the stroke's indigo. The route is 1857 long and the stroke 140
+       wide. The wash lands wet and dark at the lower left and dries into streaks at the
+       right. Over the disc the route crosses itself and the mark keeps one tone, and at the
+       top of the loop it turns at a radius of 47, under half its width, and folds. -->
+  <shape>
+    <rect width="416" height="64" offset-x="272" offset-y="88"/>
+    <fill><paint><image href="./assets/wash.png"/></paint></fill>
+    <stroke stroke-width="1" stroke-align="inside"><paint><solid color="#14120FFF"/></paint></stroke>
+  </shape>
+  <shape>
+    <circle r="120" offset-x="593" offset-y="391"/>
+    <fill><paint><solid color="#D4432BFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M200 525C308 502 443 470 540 418C637 366 784 304 800 215C809 166 785 120 745 120C685 120 630 181 600 255C570 329 590 489 690 535C799 586 965 553 1190 505"/>
+    <stroke stroke-width="140">
+      <brush type="stretch" href="./assets/wash.png"/>
+      <paint><solid color="#1B2A66FF"/></paint>
+    </stroke>
+  </shape>
+</scene>

@@ -1,0 +1,25 @@
+# The taper is 100 x 20 and the stroke is 40 wide, so a fraction f of the way
+# along a piece the mark reaches 20 x (1 - f) to either side of the line.
+
+# Frame 0 keeps x 20 to 120. At x = 110, f = 0.9 and the mark is 2 to a side.
+frame 0: ink 30 24
+frame 0: ink 60 40
+frame 0: clear 110 34
+frame 0: clear 180 40
+
+# Frame 5 keeps x 20 to 170. At x = 110, f = 0.6 and the mark is 8 to a side.
+frame 5: ink 110 34
+
+# Frame 10 keeps x 20 to 220. At x = 110, f = 0.45 and the mark is 11 to a side.
+frame 10: ink 30 24
+frame 10: clear 30 18
+frame 10: ink 110 34
+frame 10: ink 180 40
+frame 10: clear 250 40
+
+# Lengthen the line by half. Every fraction now measures 300 units.
+edit: x2="220" -> x2="320"
+# Frame 0 keeps x 20 to 170, as frame 5 did before the edit.
+frame 0: ink 110 34
+# Frame 10 keeps x 20 to 320. At x = 250, f = 23/30 and the mark is 4.67 to a side.
+frame 10: ink 250 40

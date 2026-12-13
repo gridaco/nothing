@@ -1,0 +1,22 @@
+# The trim keeps one piece through the seam: 75 up the left edge from
+# (50, 125), then 75 along the top edge to (125, 50).
+frame 0: ink 50 100
+frame 0: ink 100 50
+frame 0: clear 50 131
+frame 0: clear 131 50
+
+# The seam is a corner inside the piece. Its outside is a disc of radius 20.
+frame 0: ink 38 38
+frame 0: clear 33 33
+
+# One taper spans the piece. It is 150 long and 40 wide, so f of the way
+# along it reaches 20 x (1 - f) to either side.
+edit: href="./assets/box.svg" -> href="./assets/taper.svg"
+# 25 along, f = 1/6 and the mark is 16.67 to a side.
+frame 0: ink 36 100
+# 125 along, f = 5/6 and the mark is 3.33 to a side.
+frame 0: ink 100 50
+frame 0: clear 100 44
+# At the corner f = 0.5. The mark turns about (50, 50), 10 away.
+frame 0: ink 45 45
+frame 0: clear 38 38

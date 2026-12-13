@@ -1,0 +1,14 @@
+# even.png has alpha 128 everywhere. The stroke reaches 50 to either side of
+# a circle of radius 20, so its inner half passes the center and lands on the
+# far side. Within 30 of the center two parts of the artwork land on each
+# point, and the point takes the larger value, so the fold is no darker.
+frame 0: ink 100 100 #14120F80
+frame 0: ink 110 100 #14120F80
+frame 0: ink 100 125 #14120F80
+frame 0: ink 70 100 #14120F80
+
+# Covered once, farther out.
+frame 0: ink 100 165 #14120F80
+frame 0: ink 130 130 #14120F80
+frame 0: clear 100 175
+frame 0: clear 175 100

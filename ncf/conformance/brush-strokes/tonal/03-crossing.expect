@@ -1,0 +1,13 @@
+# One contour crosses itself at (100, 100). Where its first and last legs
+# cross, the place takes the larger of their values once.
+frame 0: ink 100 100 #14120F80
+frame 0: ink 60 80 #14120F80
+frame 0: ink 140 80 #14120F80
+frame 0: clear 100 70
+frame 0: clear 100 130
+
+# Two pieces of one stroke cross in the same way.
+edit: M20 60L180 140L180 60L20 140 -> M20 60L180 140M180 60L20 140
+frame 0: ink 100 100 #14120F80
+frame 0: ink 60 80 #14120F80
+frame 0: clear 100 70

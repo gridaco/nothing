@@ -388,6 +388,13 @@ impl Sample<'_> {
         self.discrete(owner, name, default, |raw| Ok(raw.to_owned()))
     }
 
+    /// A held property with no default stays absent when no track contributes.
+    /// An explicitly empty value is still present and must pass its own grammar.
+    pub fn optional_string(&self, owner: Node, name: &str) -> Result<Option<String>> {
+        let base = owner.attribute(name).map(str::to_owned);
+        self.property(owner, name, base, |raw| Ok(Some(raw.to_owned())), None)
+    }
+
     pub fn discrete<T: Clone>(
         &self,
         owner: Node,

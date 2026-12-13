@@ -1,0 +1,30 @@
+# Two closed contours, each 200 round. Each is one lap from its own start
+# with its own taper, which reaches 10 x (1 - f) to either side.
+
+# 10 along each top edge, f = 0.05 and the mark is 9.5 to a side.
+frame 0: ink 30 13
+frame 0: ink 130 13
+# 190 round, 10 short of each start, the mark is 0.5 to a side.
+frame 0: clear 14 30
+frame 0: clear 114 30
+# Each lap is left open where it starts.
+frame 0: clear 14 14
+
+# A stroke with no trim keeps the same pieces.
+edit: <trim start="0" end="1"/> -> <!-- no trim -->
+frame 0: ink 30 13
+frame 0: ink 130 13
+frame 0: clear 14 30
+frame 0: clear 114 30
+frame 0: clear 14 14
+
+# The interval 100 to 300 of the total keeps the second half of the first
+# contour and the first half of the second. Each piece is 100 long.
+edit: start="0" end="1" -> start="0.25" end="0.75"
+# The first piece starts at (80, 60) and runs left. 10 along, the mark is 9
+# to a side.
+frame 0: ink 70 66
+frame 0: clear 50 20
+# The second piece starts at (120, 20) and runs right.
+frame 0: ink 130 14
+frame 0: clear 150 60

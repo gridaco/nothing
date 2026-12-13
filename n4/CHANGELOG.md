@@ -10,4 +10,8 @@
 - N4 builds from `n4/`. The CLI is at `target/debug/n4`, the example films are under `examples/`, and the Python package is under `python/`.
 - Editable scenes use the current NCF `.nothing` vocabulary. New projects, media drops, the native editor and Python share its source-preserving read and write path.
 - Named NCF 2D cameras support pan, zoom, roll and held cuts on the scene clock.
+- A trim or an `along` locator on an NCF `circle` or `ellipse` measures from the rightmost point, as the format specifies. It measured from the top before.
+- An NCF stroke can carry a `brush` that draws SVG artwork along its contour. A trim on the same stroke writes the mark on, and the stroke's paint colors it. [Brush strokes](../ncf/spec/brush-strokes.md)
+- An NCF brush reads the format's Level 2 rules: a PNG image as tonal artwork read by its alpha, a width profile along each piece, protected ends with `slice`, and a brushed trim of more than one lap that runs on past its start, up to 64 laps. [Level 2](../ncf/spec/README.md#level-2)
+- A brushed stroke no longer stops the render with an internal error at a bend far tighter than its width that lies far along its route.
 - Launch the Electron editor with `just editor` to open, create, or resume a recent project. Pass a project path to open it directly.

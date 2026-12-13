@@ -157,7 +157,7 @@ fn finite_rect(bounds: kurbo::Rect) -> bool {
     bounds.is_finite() && bounds.width().is_finite() && bounds.height().is_finite()
 }
 
-fn combine(a: &BezPath, b: &BezPath, op: BinaryOp) -> Result<BezPath> {
+pub(super) fn combine(a: &BezPath, b: &BezPath, op: BinaryOp) -> Result<BezPath> {
     match (a.is_empty(), b.is_empty(), op) {
         (true, _, BinaryOp::Difference | BinaryOp::Intersection)
         | (_, true, BinaryOp::Intersection) => return Ok(BezPath::new()),

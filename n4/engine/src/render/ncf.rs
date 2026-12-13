@@ -1,6 +1,7 @@
 //! Sample a prepared NCF scene into the native compositor's artwork texture.
 mod attach;
 mod backdrop;
+mod brush;
 mod filter;
 mod fonts;
 mod geometry;
@@ -299,6 +300,7 @@ struct SceneFile {
     placements: BTreeMap<usize, ncf::Placement>,
     references: BTreeMap<String, Arc<SceneFile>>,
     images: BTreeMap<String, paint::Picture>,
+    brushes: BTreeMap<String, brush::Artwork>,
     media: BTreeMap<String, Arc<media::Picture>>,
     reads_backdrop: bool,
     spatial: bool,
@@ -312,6 +314,7 @@ impl PartialEq for SceneFile {
             && self.picture_source == other.picture_source
             && self.references == other.references
             && self.images == other.images
+            && self.brushes == other.brushes
             && self.media == other.media
     }
 }
@@ -324,6 +327,7 @@ impl Hash for SceneFile {
         self.picture_source.hash(state);
         self.references.hash(state);
         self.images.hash(state);
+        self.brushes.hash(state);
         self.media.hash(state);
     }
 }
@@ -1061,6 +1065,7 @@ impl Preparation<'_> {
         doc.validate()?;
         let mut references = BTreeMap::new();
         let mut images = BTreeMap::new();
+        let mut brushes = BTreeMap::new();
         let mut media = BTreeMap::new();
         let mut placements = BTreeMap::new();
         let viewport;
@@ -1110,6 +1115,16 @@ impl Preparation<'_> {
                 } else {
                     None
                 };
+                if let Some(href) = brush::href(node) {
+                    let path = reference_path(&doc, node, href)?;
+                    (self.observe)(&path);
+                    if !brushes.contains_key(href) {
+                        let art = brush::Artwork::open(&path)
+                            .with_context(|| ncf::location(doc.path(), node))?;
+                        brushes.insert(href.to_owned(), art);
+                    }
+                    continue;
+                }
                 let Some(href) = node.attribute("href") else {
                     continue;
                 };
@@ -1196,6 +1211,7 @@ impl Preparation<'_> {
             placements,
             references,
             images,
+            brushes,
             media,
             reads_backdrop,
             spatial,
@@ -1808,9 +1824,26 @@ fn draw_stroke(
     stroke: Element<'_, '_>,
     geometry: &geometry::Geometry<'_, '_>,
 ) -> Result<()> {
-    let coverage = geometry::stroke(ctx, stroke, geometry)
+    // One device pixel in local units, for drawing tonal artwork.
+    let matrix = canvas.local_to_device_as_3x3();
+    let scale = (matrix.scale_x() * matrix.scale_y() - matrix.skew_x() * matrix.skew_y())
+        .abs()
+        .sqrt();
+    let pixel = if scale.is_finite() && scale > 0. {
+        1. / scale
+    } else {
+        1.
+    };
+    let mark = geometry::stroke_mark(ctx, stroke, geometry, Some(pixel))
         .with_context(|| ncf::location(ctx.file.doc.path(), stroke))?;
-    paint::stack(canvas, ctx, stroke, &coverage, geometry.paint_bounds)
+    match &mark {
+        geometry::Mark::Path(coverage) => {
+            paint::stack(canvas, ctx, stroke, coverage, geometry.paint_bounds)
+        }
+        geometry::Mark::Tone(mark) => {
+            paint::stack_toned(canvas, ctx, stroke, mark, geometry.paint_bounds)
+        }
+    }
 }
 
 fn draw_mask(canvas: &Canvas, ctx: &PictureContext<'_>, mask: Element<'_, '_>) -> Result<()> {
@@ -4119,6 +4152,361 @@ mod tests {
         assert_eq!(pixel(&raster, 140, 65), [90, 209, 166, 255]);
         assert_eq!(pixel(&raster, 490, 125), [90, 209, 166, 255]);
         assert_eq!(pixel(&raster, 300, 160), [255, 194, 61, 255]);
+        Ok(())
+    }
+
+    /// Run every observation of the brush cases in one folder of the shared
+    /// corpus and count them. Each is read from whole pixels at one unit per
+    /// pixel. An observation holds over a disc of radius 1.5, which contains
+    /// the pixel under its point.
+    fn brush_cases(folder: &str) -> Result<usize> {
+        fn copy(from: &Path, to: &Path) -> Result<()> {
+            std::fs::create_dir_all(to)?;
+            for entry in std::fs::read_dir(from)? {
+                let entry = entry?;
+                let target = to.join(entry.file_name());
+                if entry.file_type()?.is_dir() {
+                    copy(&entry.path(), &target)?;
+                } else {
+                    std::fs::copy(entry.path(), target)?;
+                }
+            }
+            Ok(())
+        }
+        let corpus =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes");
+        // An edited scene still sits beside its artwork.
+        let scratch = tempfile::tempdir()?;
+        copy(&corpus, scratch.path())?;
+        let cases = corpus.join(folder);
+        let mut names: Vec<String> = std::fs::read_dir(&cases)?
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                (path.extension()? == "expect")
+                    .then(|| path.file_stem()?.to_str().map(str::to_owned))?
+            })
+            .collect();
+        names.sort();
+        ensure!(!names.is_empty(), "no brush cases in {}", cases.display());
+
+        let mut checked = 0;
+        for name in names {
+            let original = std::fs::read_to_string(cases.join(format!("{name}.nothing")))?;
+            let expectations = std::fs::read_to_string(cases.join(format!("{name}.expect")))?;
+            // Each edit applies to the scene as written.
+            let mut variants = vec![(original.clone(), Vec::new())];
+            for line in expectations.lines().map(str::trim) {
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if let Some(edit) = line.strip_prefix("edit: ") {
+                    let (old, new) = edit.split_once(" -> ").context("edit: old -> new")?;
+                    ensure!(original.matches(old).count() == 1, "{name}: {line}");
+                    variants.push((original.replacen(old, new, 1), Vec::new()));
+                    continue;
+                }
+                let (frame, observation) = line
+                    .strip_prefix("frame ")
+                    .and_then(|rest| rest.split_once(": "))
+                    .with_context(|| format!("{name}: {line}"))?;
+                let frame: u32 = frame.parse()?;
+                variants.last_mut().unwrap().1.push((frame, observation));
+            }
+
+            for (source, observations) in variants {
+                let path = scratch.path().join(folder).join(format!("{name}.nothing"));
+                std::fs::write(&path, &source)?;
+                let xml = roxmltree::Document::parse(&source);
+                let size = xml.as_ref().ok().and_then(|xml| {
+                    let read = |key| xml.root_element().attribute(key)?.parse::<u32>().ok();
+                    Some([read("width")?, read("height")?])
+                });
+                let scene = NcfDocument::open(&path).and_then(|document| {
+                    Scene::prepare(
+                        Arc::new(document),
+                        Arc::default(),
+                        &mut |path| NcfDocument::open(path).map(Arc::new),
+                        &mut |_| {},
+                    )
+                });
+                let mut frames: Vec<u32> = observations.iter().map(|(frame, _)| *frame).collect();
+                frames.sort_unstable();
+                frames.dedup();
+                for frame in frames {
+                    let wanted: Vec<&str> = observations
+                        .iter()
+                        .filter(|(at, _)| *at == frame)
+                        .map(|(_, observation)| *observation)
+                        .collect();
+                    let picture = scene
+                        .as_ref()
+                        .map_err(|error| format!("{error:#}"))
+                        .and_then(|scene| {
+                            scene
+                                .paint_frame(
+                                    size.context("canvas size").map_err(|e| e.to_string())?,
+                                    SampleTime::at(frame, None, 0),
+                                    FrameRate(24, 1),
+                                    true,
+                                    &RefCell::default(),
+                                    None,
+                                )
+                                .map_err(|error| format!("{error:#}"))
+                        });
+                    let refused = wanted.iter().any(|want| want.starts_with("diag "));
+                    let raster = match picture {
+                        Err(error) if refused => {
+                            // A refused sample has no picture to observe.
+                            ensure!(
+                                wanted.iter().all(|want| want.starts_with("diag ")),
+                                "{name} frame {frame}"
+                            );
+                            // The shared cases word a diagnosis as the
+                            // preview does. A folder that N4 alone reads
+                            // carries N4's own wording.
+                            if !folder.is_empty() {
+                                for want in &wanted {
+                                    let words = &want["diag ".len()..];
+                                    ensure!(
+                                        error.contains(words),
+                                        "{name} frame {frame}: {want}; got {error}"
+                                    );
+                                }
+                            }
+                            checked += wanted.len();
+                            continue;
+                        }
+                        Err(error) => bail!("{name} frame {frame}: {error}"),
+                        Ok(_) if refused => {
+                            bail!("{name} frame {frame}: expected a diagnostic: {wanted:?}")
+                        }
+                        Ok(raster) => raster,
+                    };
+                    for want in wanted {
+                        let fields: Vec<&str> = want.split_whitespace().collect();
+                        let (x, y): (f64, f64) = (fields[1].parse()?, fields[2].parse()?);
+                        let [r, g, b, a] = pixel(&raster, x.floor() as usize, y.floor() as usize);
+                        let at = format!("{name} frame {frame}: {want}; got {:?}", [r, g, b, a]);
+                        match (fields[0], fields.get(3)) {
+                            ("clear", None) => ensure!(a == 0, "{at}"),
+                            // No paint in these cases is under half opaque.
+                            ("ink", None) => ensure!(a >= 126, "{at}"),
+                            ("ink", Some(color)) => {
+                                let value = u32::from_str_radix(
+                                    color.strip_prefix('#').context("color")?,
+                                    16,
+                                )?
+                                .to_be_bytes();
+                                // The topmost paint over a clear canvas, with
+                                // premultiplied alpha.
+                                let alpha = u32::from(value[3]);
+                                for (got, straight) in [r, g, b].into_iter().zip(value) {
+                                    let want = (u32::from(straight) * alpha + 127) / 255;
+                                    ensure!(u32::from(got).abs_diff(want) <= 2, "{at}");
+                                }
+                                ensure!(u32::from(a).abs_diff(alpha) <= 2, "{at}");
+                            }
+                            _ => bail!("{name}: unknown expectation: {want}"),
+                        }
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        Ok(checked)
+    }
+
+    #[test]
+    fn brushed_strokes_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("")?;
+        ensure!(checked == 134, "{checked} expectations ran, not 134");
+        Ok(())
+    }
+
+    #[test]
+    fn inactive_brush_tracks_restore_omitted_values() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/brush-strokes/tracks.nothing");
+        let doc = NcfDocument::parse(
+            path,
+            r##"<scene width="340" height="160" frame-rate="24">
+              <shape><line x1="20" y1="30" x2="320" y2="30"/>
+                <stroke stroke-width="40">
+                  <brush type="stretch" href="./slice/assets/ends.svg">
+                    <animate attributeName="slice">
+                      <key frame="3" value="10" ease="hold"/><key frame="12" value="10"/>
+                    </animate>
+                  </brush>
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+              <shape><line x1="20" y1="80" x2="320" y2="80"/>
+                <stroke stroke-width="40">
+                  <animate attributeName="stroke-profile-widths">
+                    <key frame="3" value="0.5" ease="hold"/><key frame="12" value="0.5"/>
+                  </animate>
+                  <brush type="stretch" href="./assets/box.svg"/>
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+              <shape><line x1="20" y1="130" x2="320" y2="130"/>
+                <stroke stroke-width="40" stroke-profile-widths="0 1">
+                  <animate attributeName="stroke-profile-positions">
+                    <key frame="3" value="0 0.5" ease="hold"/><key frame="12" value="0 0.5"/>
+                  </animate>
+                  <brush type="stretch" href="./assets/box.svg"/>
+                  <paint><solid color="#FFFFFFFF"/></paint>
+                </stroke>
+              </shape>
+            </scene>"##
+                .to_owned(),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(doc),
+            Arc::default(),
+            &mut |_| unreachable!(),
+            &mut |_| {},
+        )?;
+        // When active, the head shortens from 30 to 20, the second stroke
+        // halves in width and the third reaches full width at its midpoint.
+        for (frame, expected) in [(0, [255, 255, 0]), (3, [0, 0, 255]), (12, [255, 255, 0])] {
+            let raster = scene.paint_frame(
+                [340, 160],
+                SampleTime::at(frame, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            let samples = [(45, 45), (170, 95), (170, 145)].map(|(x, y)| pixel(&raster, x, y)[3]);
+            assert_eq!(samples, expected, "frame {frame}");
+        }
+        Ok(())
+    }
+
+    /// A mask whose source carries the trim uncovers a finished mark where
+    /// a trim on the brushed stroke would refit it. The standalone preview
+    /// does not draw a stroked mask source, so N4 alone runs this case.
+    #[test]
+    fn a_mask_uncovers_a_finished_brushed_mark() -> Result<()> {
+        let checked = brush_cases("masked")?;
+        ensure!(checked == 10, "{checked} expectations ran, not 10");
+        Ok(())
+    }
+
+    /// A width profile sets the width of a brushed mark along each piece.
+    /// The standalone preview reports it, so N4 alone runs these.
+    #[test]
+    fn width_profiles_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("profile")?;
+        ensure!(checked == 53, "{checked} expectations ran, not 53");
+        Ok(())
+    }
+
+    /// Protected ends keep their proportions while the middle stretches.
+    /// The standalone preview reports them, so N4 alone runs these.
+    #[test]
+    fn protected_ends_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("slice")?;
+        ensure!(checked == 66, "{checked} expectations ran, not 66");
+        Ok(())
+    }
+
+    /// A brushed span of more than one lap runs past its own start. The
+    /// standalone preview reports it, so N4 alone runs these.
+    #[test]
+    fn loops_that_run_past_their_start_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("loop")?;
+        ensure!(checked == 33, "{checked} expectations ran, not 33");
+        Ok(())
+    }
+
+    /// One brushed piece runs at most 64 laps, and a span beyond is reported.
+    #[test]
+    fn a_brushed_span_beyond_the_lap_limit_is_reported() -> Result<()> {
+        let cases =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes/loop");
+        let scratch = tempfile::tempdir()?;
+        std::fs::create_dir(scratch.path().join("assets"))?;
+        std::fs::copy(
+            cases.join("assets/rise.svg"),
+            scratch.path().join("assets/rise.svg"),
+        )?;
+        let original = std::fs::read_to_string(cases.join("01-overlap.nothing"))?;
+        let paint = |end: &str| -> Result<()> {
+            let path = scratch.path().join("laps.nothing");
+            std::fs::write(&path, original.replace(r#"end="1.25""#, end))?;
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::open(&path)?),
+                Arc::default(),
+                &mut |path| NcfDocument::open(path).map(Arc::new),
+                &mut |_| {},
+            )?;
+            scene.paint_frame(
+                [200, 200],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )?;
+            Ok(())
+        };
+        paint(r#"end="64""#)?;
+        let error = format!("{:#}", paint(r#"end="65""#).unwrap_err());
+        ensure!(error.contains("at most 64 laps"), "{error}");
+        Ok(())
+    }
+
+    /// A brushed stroke that would build more points than N4 allows is
+    /// reported at its brush, before the points are made.
+    #[test]
+    fn a_brushed_stroke_beyond_the_point_limit_is_reported() -> Result<()> {
+        let cases =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../ncf/conformance/brush-strokes/loop");
+        let scratch = tempfile::tempdir()?;
+        std::fs::create_dir(scratch.path().join("assets"))?;
+        std::fs::copy(
+            cases.join("assets/rise.svg"),
+            scratch.path().join("assets/rise.svg"),
+        )?;
+        let original = std::fs::read_to_string(cases.join("01-overlap.nothing"))?;
+        let path = scratch.path().join("wide.nothing");
+        std::fs::write(
+            &path,
+            original.replace(r#"stroke-width="20""#, r#"stroke-width="1e9""#),
+        )?;
+        let scene = Scene::prepare(
+            Arc::new(NcfDocument::open(&path)?),
+            Arc::default(),
+            &mut |path| NcfDocument::open(path).map(Arc::new),
+            &mut |_| {},
+        )?;
+        let error = scene
+            .paint_frame(
+                [200, 200],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::default(),
+                None,
+            )
+            .map(|_| ())
+            .unwrap_err();
+        let error = format!("{error:#}");
+        ensure!(
+            error.contains("<brush>") && error.contains("too many points"),
+            "{error}"
+        );
+        Ok(())
+    }
+
+    /// Tonal artwork lays the stroke's paint by the alpha of a PNG image.
+    /// The standalone preview reads SVG ink only, so N4 alone runs these.
+    #[test]
+    fn tonal_brushes_meet_the_shared_cases() -> Result<()> {
+        let checked = brush_cases("tonal")?;
+        ensure!(checked == 56, "{checked} expectations ran, not 56");
         Ok(())
     }
 }

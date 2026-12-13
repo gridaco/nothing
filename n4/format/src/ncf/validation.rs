@@ -265,6 +265,7 @@ fn validate_node(node: Node) -> Result<()> {
         "fill" | "stroke" => {
             ensure!(count("paint") > 0, "expected at least one paint");
             ensure!(count("trim") <= 1, "expected at most one trim");
+            ensure!(count("brush") <= 1, "expected at most one brush");
         }
         "paint" => ensure!(
             count("solid") + count("image") + count("gradient") == 1,
@@ -347,8 +348,15 @@ fn validate_node(node: Node) -> Result<()> {
             if !choices.is_empty()
                 || matches!(
                     target,
-                    "value" | "font-family" | "font-weight" | "preserveAspectRatio" | "camera"
+                    "value"
+                        | "font-family"
+                        | "font-weight"
+                        | "preserveAspectRatio"
+                        | "camera"
+                        | "stroke-profile-widths"
+                        | "stroke-profile-positions"
                 )
+                || (target == "slice" && target_kind == "brush")
             {
                 ensure!(
                     matches!(node.attribute("ease"), None | Some("hold")),
@@ -381,6 +389,7 @@ fn validate_node(node: Node) -> Result<()> {
         "boolean" | "mask" | "gradient" => &["type"],
         "trim" => &["start", "end"],
         "stroke" => &["stroke-width"],
+        "brush" => &["type", "href"],
         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],
         "image" => &["href"],
@@ -398,9 +407,25 @@ fn validate_node(node: Node) -> Result<()> {
     Ok(())
 }
 
+/// A whitespace-separated list of finite numbers, read at the renderer's
+/// single precision, so a value too large for it is refused here too.
+fn numbers(value: &str) -> Option<Vec<f64>> {
+    value
+        .split_ascii_whitespace()
+        .map(|number| {
+            number
+                .parse::<f32>()
+                .ok()
+                .filter(|number| number.is_finite())
+                .map(f64::from)
+        })
+        .collect()
+}
+
 fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result<()> {
     // Invalid orientation and locators have sample-local fallback rules.
-    if name != "orient" && !choices.is_empty() {
+    let locator = name == "orient" && matches!(owner, "shape" | "group" | "sequence");
+    if !locator && !choices.is_empty() {
         ensure!(
             choices
                 .split_ascii_whitespace()
@@ -419,6 +444,25 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         "points" => {
             super::sample::parse_points(value)?;
         }
+        "stroke-profile-widths" => ensure!(
+            numbers(value).is_some_and(|widths| {
+                !widths.is_empty() && widths.iter().all(|width| *width >= 0.0)
+            }),
+            "stroke-profile-widths lists nonnegative numbers"
+        ),
+        "slice" if owner == "brush" => ensure!(
+            numbers(value).is_some_and(|ends| {
+                (1..=2).contains(&ends.len()) && ends.iter().all(|end| *end >= 0.0)
+            }),
+            "slice lists one or two nonnegative numbers"
+        ),
+        "stroke-profile-positions" => ensure!(
+            numbers(value).is_some_and(|fractions| {
+                fractions.iter().all(|at| (0.0..=1.0).contains(at))
+                    && fractions.windows(2).all(|pair| pair[0] <= pair[1])
+            }),
+            "stroke-profile-positions lists fractions from 0 to 1 in order"
+        ),
         "color" | "background" | "stop-color" => {
             super::sample::parse_colour(value)?;
         }

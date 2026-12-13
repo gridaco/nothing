@@ -113,6 +113,37 @@ For a road, put a 12-unit dark stroke and an 8-unit light stroke on one polyline
 
 To reveal just the light stroke, put `<trim start="0" end="1"/>` inside that stroke and animate its `end`. Both endpoints use the contour's local arc length as one unit. For open and compound paths use [0, 1]. A single closed contour accepts unwrapped positions, including negatives. For example, `<trim start="0.875" end="1.125"/>` paints one continuous band across the seam. Key the head on `end` and the tail on `start`. A span of at least one lap paints the closed stroke once. Equal or crossed endpoints give empty coverage. On a compound path, measure all drawn subpaths in order. Moves consume zero distance. Each selected piece keeps its own caps or closing join. [Contour trim](spec/contour-trim.md)
 
+## Draw a stroke with a brush
+
+To draw a stroke with artwork, put one `brush` inside the stroke, beside its `trim` and `paint` children. Their order among each other has no meaning.
+
+```xml
+<stroke stroke-width="40">
+  <trim start="0" end="0">
+    <animate attributeName="end" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="18" value="1"/>
+    </animate>
+  </trim>
+  <brush type="stretch" href="./strip.svg"/>
+  <paint><solid color="#14120FFF"/></paint>
+</stroke>
+```
+
+`type="stretch"` fits one copy of the artwork to each piece of contour the stroke keeps. Draw the artwork along +x. Its left end lands on the start of the piece and its right end on the end. Its box height spans the `stroke-width`. Its horizontal midline follows the contour, with the top of the artwork to the left of travel. The trim selects the piece first and the whole artwork is fitted to that piece, so a mark that is written on always ends in the artwork's own tail. A strip 100 long on a line 200 long, trimmed from 0 to 0.5, puts artwork x = 40 at 40 along the line. To uncover a finished mark without refitting it, leave the brushed stroke untrimmed and put the trim on a plain stroke inside an alpha mask on the same shape.
+
+A brush reads its artwork as a box and the ink inside it, and never a color. At Level 1 the one accepted file type is an SVG file with a unitless `width` and `height`, which give the box, and filled `path` elements, optionally inside `g` groups, which give the ink. Leave out transforms, styles, strokes, opacity and every other element. The stroke's paints color the mark once, so a translucent paint does not darken where the mark overlaps itself. Caps and joins have no effect on a brushed stroke. Its ends are the ends of the artwork, and at a corner the artwork turns about the vertex. Keep `stroke-align` at its default of `center`. A brush needs a contour with a direction, so it cannot go on text or boolean geometry. Its `href` is static.
+
+Level 2 adds four rules to the brush. N4 reads them, and the standalone preview, which reads Level 1, reports each by name. A Level 2 brush also reads a PNG image as tonal artwork: its pixel grid is the box and each pixel's alpha is how much it marks, from 0 to 1. Its colors are never read, and the stroke's paint is laid at that alpha. Where parts of the mark meet, in a fold, a crossing or two pieces, the larger alpha counts once, so a wash that crosses itself does not darken. Leave a clear margin round soft edges, because the mark ends where the box ends. A PNG without alpha draws a plain band. The standalone preview reports PNG artwork. [Tonal artwork](spec/brush-strokes.md#tonal-artwork)
+
+Level 2 gives a brushed stroke a width profile. `<stroke stroke-width="40" stroke-profile-widths="0.15 1 0" stroke-profile-positions="0 0.3 1">` makes each piece 6 wide at its start, 40 wide three tenths of the way along and 0 at its end. Widths are multiples of `stroke-width`; positions are fractions of each piece from 0 to 1 in order, one for each width, and without them the widths are spaced evenly. The width is linear between positions and holds beyond the first and the last. Like the artwork, the profile is fitted to every piece, so a trim refits it and each subpath of a path takes the whole profile. Change either list with held keys. A profile needs a brush: N4 reports it on a plain stroke, and the standalone preview reports it. [Width along a piece](spec/brush-strokes.md#width-along-a-piece)
+
+Level 2 also protects the ends of the artwork. `<brush type="stretch" href="./ends.svg" slice="10 20"/>` keeps the first 10 and the last 20 units of the artwork in proportion at the stroke width while the rest stretches over what is left. One value slices both ends. On a piece too short for both ends they shrink by one factor and the middle vanishes. The slices must leave artwork between them. Change `slice` with held keys. The standalone preview reports it. [Protected ends](spec/brush-strokes.md#protected-ends)
+
+At Level 2 a brushed piece runs on past its start. On a single closed contour, `<trim start="0" end="1.25"/>` on a brushed stroke draws one piece that goes once round and a quarter lap further, so the tail of the artwork lies over its head. A span of exactly one lap stays a lap with its two ends side by side, and a plain stroke paints its closed band once. N4 allows 64 laps on one piece, and the standalone preview reports a brushed span of more than one. [Closing a loop](spec/brush-strokes.md#closing-a-loop)
+
+`stretch` is the one brush type. Copies of the artwork placed along a piece are not part of the format yet. [Brush strokes](spec/brush-strokes.md) · [Editable cases](conformance/brush-strokes/) · [Worked scenes](examples/brush-strokes/README.md)
+
 ## Position and composite the result
 
 A drawable's local origin is (0, 0). The default rectangle is centered there, so changing only its shape's `rotate` turns it in place. A group can place its origin at a hinge and carry its children around it. Editing a child's size leaves the group's pivot in place. [Placement, registration and pivot](spec/boxed-geometry.md#what-follows-an-edit)

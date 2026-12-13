@@ -1,0 +1,31 @@
+# steps.png is 100 by 20. Along the strip it has four bands of alpha, 255,
+# 192, 128 and 64, each 25 wide. Its four top and four bottom rows are clear.
+# On a line 200 long with width 40 each unit of the artwork is 2 along and
+# 2 across, so the bands span x = 20, 70, 120, 170 and 220.
+frame 0: ink 45 40 #14120FFF
+frame 0: ink 95 40 #14120FC0
+frame 0: ink 145 40 #14120F80
+frame 0: ink 195 40 #14120F40
+
+# The clear rows lie 12 to 20 from the line on each side. Between the
+# centers of the last clear row and the first inked one, 13 and 11 from the
+# line, the tone rises.
+frame 0: clear 45 23
+frame 0: clear 195 57
+frame 0: ink 45 32 #14120FFF
+frame 0: clear 15 40
+frame 0: clear 225 40
+
+# A trim refits the artwork: the bands now span 20, 45, 70, 95 and 120.
+edit: <brush type="stretch" href="./assets/steps.png"/> -> <trim start="0" end="0.5"/><brush type="stretch" href="./assets/steps.png"/>
+frame 0: ink 32 40 #14120FFF
+frame 0: ink 57 40 #14120FC0
+frame 0: ink 82 40 #14120F80
+frame 0: ink 107 40 #14120F40
+frame 0: clear 150 40
+
+# The color of the artwork is not read. colored.png is red at alpha 128.
+edit: href="./assets/steps.png" -> href="./assets/colored.png"
+frame 0: ink 45 40 #14120F80
+frame 0: ink 195 40 #14120F80
+frame 0: ink 120 23 #14120F80

@@ -67,6 +67,19 @@ pub(super) fn extract(path: &BezPath, start: f64, end: f64) -> Result<BezPath, &
     Ok(selected)
 }
 
+/// One whole lap of a single closed contour as an open run that begins and
+/// ends `seam` of the way round, with the original seam inside it.
+pub(super) fn lap(path: &BezPath, seam: f64) -> Result<BezPath, &'static str> {
+    let measured = MeasuredContour::new(path)?;
+    let cut = seam * measured.length;
+    let mut selected = BezPath::new();
+    let mut move_to_start = true;
+    for (from, to) in [(cut, measured.length), (0.0, cut)] {
+        append_range(&mut selected, &mut move_to_start, &measured, from, to)?;
+    }
+    Ok(selected)
+}
+
 fn extract_compound(path: &BezPath, start: f64, end: f64) -> Result<BezPath, &'static str> {
     // The SVG parser inserts a move before any command following Z, so each
     // slice also has its own implicit closing segment in the length measure.

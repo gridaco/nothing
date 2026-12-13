@@ -1,0 +1,5 @@
+#timeline 0.9
+composition fps 24/1 size 1920x1080
+marker turn-larger at 73f "The larger koi turns and the water rings"
+marker turn-smaller at 98f "The smaller koi turns"
+[0,144) V1 pond.nothing

@@ -182,6 +182,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<image>`](./image.md#href) · Path to the still image. `Asset reference relative to the declaring document`. Required. Static.
 - [`<sequence>`](./sequence.md#href) · Optional referenced audio, footage or scene. Omit for inline content. `Asset reference relative to the declaring document`. Static.
+- [`<brush>`](./brush.md#href) · Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. At Level 1 the one accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink. `Asset reference relative to the declaring document`. Required. Static.
 
 ## `id`
 
@@ -317,6 +318,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<shape>`](./shape.md#skew-x), [`<group>`](./group.md#skew-x), [`<sequence>`](./sequence.md#skew-x) · Declared by [Transform](./transform.md#skew-x). Horizontal shear angle, strictly between −90 and 90. Defaults to `0`. Independently keyable with scalar keys.
 
+## `slice`
+
+- [`<brush>`](./brush.md#slice) · Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. `One or two whitespace-separated nonnegative numbers`. The slices leave part of the artwork between them. Keyable with held keys.
+
 ## `source-start`
 
 - [`<sequence>`](./sequence.md#source-start) · Source instant at the placement's beginning. Seconds can be an integer, decimal, or integer fraction. `Exact seconds with s`. Required. Static.
@@ -349,6 +354,14 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<stroke>`](./stroke.md#stroke-miterlimit) · Maximum miter ratio. A miter beyond this limit becomes a bevel. Defaults to `4`. Independently keyable with scalar keys.
 
+## `stroke-profile-positions`
+
+- [`<stroke>`](./stroke.md#stroke-profile-positions) · Level 2. The fraction of each piece's length at which each profile width applies. `Whitespace-separated numbers from 0 to 1 in order`. One for each width. Without positions the widths are spaced evenly from 0 to 1. Keyable with held keys.
+
+## `stroke-profile-widths`
+
+- [`<stroke>`](./stroke.md#stroke-profile-widths) · Level 2. Widths along each piece, as multiples of the stroke width. The width is linear between positions and holds beyond the first and the last. `One or more whitespace-separated nonnegative numbers`. Only on a brushed stroke. Keyable with held keys.
+
 ## `stroke-width`
 
 - [`<stroke>`](./stroke.md#stroke-width) · Nonnegative width. Zero gives no coverage. Required. Independently keyable with scalar keys.
@@ -378,6 +391,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `type`
 
 - [`<boolean>`](./boolean.md#type) · Choose union, intersection, ordered subtraction or odd-parity exclusion. Required. Keyable with held keys. Values are `union`, `intersection`, `subtraction`, `exclusion`.
+- [`<brush>`](./brush.md#type) · Stretch fits one copy of the artwork to each piece, from its start to its end. It is the one type. Required. Keyable with held keys. Values are `stretch`.
 - [`<gradient>`](./gradient.md#type) · Choose the geometry that maps local positions onto the ramp. Required. Keyable with held keys. Values are `linear`, `radial`, `sweep`, `diamond`.
 - [`<mask>`](./mask.md#type) · Geometry uses the transformed filled region. Alpha uses rendered opacity. Luminance multiplies rendered alpha by weighted straight sRGB brightness. Required. Keyable with held keys. Values are `geometry`, `alpha`, `luminance`.
 
