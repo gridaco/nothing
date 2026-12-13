@@ -108,7 +108,7 @@ scalar keys animate camera framing on the scene clock. A perspective camera tria
 **Character and rig motion is a draft.** The standalone preview reads the
 [proposed chapters](spec/README.md). These extensions are outside Level 1 and Level 2.
 N4 does not read live rigs. The [painted head](rfcs/rig-primitives/README.md)
-shows draw order, poses, clips, parameters and physics.
+uses [painted meshes and warps](spec/painted-meshes.md) to show draw order, poses, clips, parameters and physics.
 
 A path, polyline or polygon can bend with groups used as bones. The art is drawn once at rest, and keyed bones move its weighted points. The standalone preview implements the chapter and passes its hand-derived cases. N4 does not implement it yet. [Skinning](spec/skinning.md) · [Cases](conformance/README.md#skinning)
 

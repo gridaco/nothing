@@ -369,6 +369,20 @@ scenes are 200 × 100 at 24 fps with the identity view.
 The [`<spring>` reference page](../docs/reference/spring.md) cites case 01. Its
 rendered media are not generated yet.
 
+### Painted meshes and warps
+
+Draft. The [painted mesh cases](painted-meshes/) use the shape-key runner
+and a 20 × 20 [two-opacity texture](painted-meshes/half.png). Run
+`python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview`.
+[Painted meshes and warps](../spec/painted-meshes.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-triangles](painted-meshes/01-triangles.nothing) | Rest texture coordinates through a stretch, shared edges, reversed winding, overlap order and invalid indices. |
+| [02-lattice](painted-meshes/02-lattice.nothing) | Two cells, extension past an edge and a corner, the default grid and malformed lattices. |
+| [03-nested](painted-meshes/03-nested.nothing) | Group translations before, between and after two warps whose order matters. |
+| [04-mask](painted-meshes/04-mask.nothing) | Geometry, alpha and luminance coverage with source opacity, owner placement and a second source refusal. |
+
 ### Draw order
 
 Draft. The [sandwich case](draw-order/01-sandwich.nothing) sorts four shapes in two open groups by `order`, with a target that moves a lock through the stack, and checks a unit and a refusal by pixel probes and diagnostics in the shape-key format. Run `python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview`. [Draw order](../spec/draw-order.md)

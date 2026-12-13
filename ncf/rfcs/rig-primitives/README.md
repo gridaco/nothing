@@ -4,7 +4,7 @@ Drafts of the primitives a painted VTuber rig study found missing, modelled on L
 draw order apart from the tree, part switching, clips by other drawables, and parameters with
 physics. Each has a draft chapter in the specification, cases, and a scene here.
 
-A small painted head, cut into meshes on warps, shows each drafted rig primitive. The parts are
+A small painted head, cut into [meshes on warps](../../spec/painted-meshes.md), shows each drafted rig primitive. The parts are
 painted by [make_art.py](make_art.py) and the scenes are written by
 [build_examples.py](build_examples.py). Render a scene's turn as a video from the repository
 root:
@@ -26,7 +26,7 @@ ncf-preview ncf/rfcs/rig-primitives/draw-order.nothing --frames 0..95 --png -o -
   the bang shadow stays on the face. Each clip follows its source on the face warp while the
   clipped part rides its own. [Clips](../../spec/clips.md)
 
-- [Host](host.nothing). Every drafted primitive on one head, with `turn`, `look` and `mouth`
+- [Host](host.nothing). Draw order, poses and clips on one head, with `turn`, `look` and `mouth`
   as parameters and no keys. [host.args](host.args) holds what a face tracker would send:
 
   ```sh

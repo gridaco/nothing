@@ -140,7 +140,7 @@ The property type supplies the interpolation rule.
   a key. Examples include a camera selector, a boolean operation, a font face request or
   weight, and the logical string `value` of a text or span with no child
   spans. Its base is the literal copy in that owner. [Text](text.md)
-- **Point lists.** For a linear or spline segment, endpoints must contain the same number of `x,y` pairs. Interpolate each corresponding coordinate with the segment’s eased fraction. A held key can replace the whole list and change its length.
+- **Point lists.** For a linear or spline segment, endpoints must contain the same number of `x,y` pairs. Interpolate each corresponding coordinate with the segment’s eased fraction. A held key can replace the whole list and change its length. The [painted mesh draft](painted-meshes.md) requires a fixed count for meshes and warps even at held keys.
 - **Path data.** Expand implicit repetitions, including the line segments after a move. Continuous endpoints must have the same sequence of commands and coordinate modes. Treat `Z` and `z` alike. Interpolate corresponding parameters numerically. For arc flags, interpolate 0 and 1 and treat any nonzero result as true. A hold can switch between any two valid paths. Report an incompatible continuous interval at the key. Sample the resulting geometry before resolving strokes, masks or attachments. In the skinning draft, a skinned contour takes no `d` or `points` track. Morph targets may still blend it, and its bones then move the blended points. [SVG 2 path interpolation](https://www.w3.org/TR/SVG2/paths.html#TheDProperty) · [Skinning](skinning.md#static)
 - **Other structured values.** A hold can switch between valid values. A continuous segment needs a specified interpolation rule.
 

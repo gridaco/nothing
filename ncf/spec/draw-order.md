@@ -3,7 +3,7 @@
 **Draft.** Not yet part of Level 1. The standalone preview implements it.
 
 A drawable can paint at a place in the stack other than its place in the tree. `order` is a number on a shape, mesh, sequence or group. Within one *scope*, drawables paint from the lowest order to the highest. A brow can ride the face's warp and still paint over the bangs, and a side lock can pass behind the face when the head turns, by a target on its order.
-[Shape keys](shape-keys.md) · [Spatial composition](spatial.md) · [Cases](../conformance/draw-order/)
+[Painted meshes and warps](painted-meshes.md) · [Shape keys](shape-keys.md) · [Spatial composition](spatial.md) · [Cases](../conformance/draw-order/)
 
 ## Brows over the bangs
 

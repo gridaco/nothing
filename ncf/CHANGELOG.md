@@ -7,6 +7,8 @@ tag, XML version attribute, or file migration. [Level 1 specification](spec/READ
 
 ## [Unreleased]
 
+- 2026-12-14. Documented [painted meshes and warps](spec/painted-meshes.md) as a draft. The [four cases](conformance/README.md#painted-meshes-and-warps) cover texture sampling, lattice boundaries, nested deformations and masks. All eleven character and rig chapters remain drafts. The preview checks animated point counts and refuses unstable combinations of spring frequency and damping.
+
 - 2026-12-13. N4 and the standalone preview now read deeply nested scene groups iteratively. Attributes in a host namespace remain distinct from core attributes with the same local name. [Source and names](spec/README.md#source-and-names)
 
 - 2026-12-13. Withdrew the scatter trial from brushed strokes, so the brush chapter holds only the rules the format owner ratified. `type` takes one value, `stretch`. `spacing` and `orient` on a brush, the limit on scattered copies and the trial's 45 observations are gone, and `spacing` is no longer reserved. A `type` key that is not held keeps a case, now in the diagnostics case. Copies placed along a piece are open item 5 of the chapter. The trial's rules, cases and open questions are recorded in [gridaco/nothing#184](https://github.com/gridaco/nothing/issues/184). [Outside this chapter](spec/brush-strokes.md#outside-this-chapter)

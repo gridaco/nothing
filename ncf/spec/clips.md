@@ -3,7 +3,7 @@
 **Draft.** Not yet part of Level 1. The standalone preview implements it.
 
 A `clip` shows a drawable only where other meshes have paint. Each mesh it names counts where it is at that sample, after its own morphs, skin and warps, wherever it sits in the tree. An iris that looks about stays inside its eye white while the two ride different warps, and the iris carries no copy of the eye.
-[Graphics](graphics.md) · [Draw order](draw-order.md) · [Cases](../conformance/clips/)
+[Painted meshes and warps](painted-meshes.md) · [Graphics](graphics.md) · [Draw order](draw-order.md) · [Cases](../conformance/clips/)
 
 ## An iris inside its eye
 

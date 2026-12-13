@@ -1,7 +1,7 @@
 kind	owner	name	values	meaning
 element	scene group sequence warp	mesh		Draft. A painted image bent by its points: textured triangles whose rest points are the texture coordinates.
 element	mask	mesh		Draft. A mesh as a mask source.
-element	scene group sequence warp	warp		Draft. A lattice that bends the points of everything inside it.
+element	scene group sequence warp	warp		Draft. A lattice that bends the vertices of its descendant meshes.
 element	warp	group		Draft. A group inside a warp; its transform applies before the warp.
 element	mesh warp	morph-target		Draft. Absolute points the mesh or warp reaches at a morph's weight.
 element	mesh	skin		Draft. Moves the mesh's points with weighted bones.
@@ -12,8 +12,8 @@ attribute	mesh	triangles		Draft. Point indices, three per triangle, drawn in lis
 attribute	mesh	opacity		Draft. Opacity of the mesh.
 attribute	mesh	blend-mode	normal multiply screen	Draft. Blend of the mesh into the enclosing scope.
 attribute	warp	x y width height		Draft. The lattice's rest rectangle in the parent space. Static.
-attribute	warp	columns rows		Draft. Cells across and down, each at least 1. Static.
-attribute	warp	points		Draft. (columns+1)×(rows+1) control points in the parent space, row-major, x,y pairs.
+attribute	warp	columns rows		Draft. Cells across and down, each from 1 through 64. Static.
+attribute	warp	points		Draft. (columns+1)×(rows+1) control points in the parent space, row-major, x,y pairs. Defaults to a regular grid.
 attribute	shape group sequence mesh	order		Draft. Draw order among the members of the enclosing scope; higher paints later, ties in document order. Keyable, and settable by targets.
 element	group	pose		Draft. Parts that take turns showing, selected by a keyed weight, fading over time.
 attribute	pose	morph		Draft. The keyed morph whose weight, rounded half up, selects the part to show.

@@ -312,7 +312,8 @@ the interval fraction supplied by temporal easing. [Property interpolation](anim
 
 A `mask` is an optional direct child of a `shape`, `group`, or `sequence`.
 Its parent supplies the content. Its one nested `shape` supplies coverage
-in the parent's local coordinates. The declaration occupies no drawing slot.
+in the parent's local coordinates. The [painted mesh draft](painted-meshes.md#masks-and-clips)
+also allows a mesh as that source. The declaration occupies no drawing slot.
 Moving it among the same parent's children preserves the result. Moving it
 to a different eligible parent changes which content receives its coverage.
 Apply the mask once to the assembled picture. On a shape this includes

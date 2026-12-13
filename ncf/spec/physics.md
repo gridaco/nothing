@@ -3,7 +3,7 @@
 **Draft.** Not yet part of Level 1. The standalone preview implements it.
 
 A [spring](springs.md) can write morphs instead of turning bones. Weighted inputs move and turn a chain of virtual pendulums. Each pendulum's swing, scaled, becomes a morph's weight. That morph's targets can then bend a warp, move a mesh's points, turn a group or set anything else a keyed morph sets. Hair sways when the head turns, though no bone moves.
-[Springs](springs.md) · [Parameters](parameters.md) · [Shape keys](shape-keys.md) · [Cases](../conformance/physics/)
+[Painted meshes and warps](painted-meshes.md) · [Springs](springs.md) · [Parameters](parameters.md) · [Shape keys](shape-keys.md) · [Cases](../conformance/physics/)
 
 ## Hair that trails a turn
 

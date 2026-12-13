@@ -28,7 +28,7 @@ With no keys and no host, each weight is 0. A host that sends `turn` 1 turns the
 
 ## The range
 
-A `morph` that declares `min` and `max` is a parameter.
+A keyed `morph` that declares `min` and `max` is a parameter. On a [spring output](physics.md) the same bounds clamp the result without offering a host control.
 
 | Attribute | Value |
 | --- | --- |
@@ -100,4 +100,4 @@ A strict reader refuses a document with any of these conditions. Report each at 
 | Ranges clamp keys and host values. | Clamp host values only. | One weight, one rule. Live2D clamps parameter values to their range. |
 | The host's history counts for springs and poses. | Only the current value. | Seeking then gives what playing gives, as for keys. |
 
-**What ran.** The [case](../conformance/parameters/01-host.nothing) checks keys clamped by the range, a held host value, a clamped host value, a host track and three refusals. Its samples pass `--set` with the runner's `args:` line. The [example](../rfcs/rig-primitives/host.nothing) carries every drafted primitive on one head. Its controls are parameters with no keys, set from [host.args](../rfcs/rig-primitives/host.args) as a face tracker would set them.
+**What ran.** The [case](../conformance/parameters/01-host.nothing) checks keys clamped by the range, a held host value, a clamped host value, a host track and three refusals. Its samples pass `--set` with the runner's `args:` line. The [example](../rfcs/rig-primitives/host.nothing) shows draw order, poses and clips on one head. Its controls are parameters with no keys, set from [host.args](../rfcs/rig-primitives/host.args) as a face tracker would set them.

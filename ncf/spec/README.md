@@ -36,6 +36,7 @@ The painted rig study exercises the remaining drafts. [Rig examples](../rfcs/rig
 | [Correctives](correctives.md) | Morph weights driven by a joint angle or another weight, combined weights, the stage order and what a corrective may set |
 | [Inverse kinematics](inverse-kinematics.md) | Two-bone chains that turn toward a target group, the bend side, mixing with keys, and where chains sit in the stage order |
 | [Springs](springs.md) | Bones that lag the motion carrying them, the fixed step and its start, resets, the clock under placements, and where springs sit in the stage order |
+| [Painted meshes and warps](painted-meshes.md) | A PNG cut into triangles, skinning and deformation through nested lattices, texture sampling and masks |
 | [Draw order](draw-order.md) | Paint order apart from the tree, keyable and set by targets, within scopes that composite |
 | [Poses](poses.md) | Parts that take turns showing, selected by a keyed weight and faded by time |
 | [Clips](clips.md) | Drawables shown only where named meshes have paint, each where it is at the sample |
@@ -222,7 +223,7 @@ keeps this approval.
 | Geometry modifiers         | Independent strokes, whole-path trim across authored contours and stretched brush artwork, with tone, width, protected ends and closing loops at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md), scattered brush copies and [further brush controls](brush-strokes.md#outside-this-chapter) |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
 | Character rigs (Draft) | Shape keys, skinned contours, correctives, two-bone IK and fixed-step springs | Multi-parameter shapes, [corrective targets](correctives.md#outside-this-chapter), [longer chains](inverse-kinematics.md#outside-this-chapter) and [spring limits](springs.md#outside-this-chapter) |
-| Painted rigs (Draft) | Draw order, timed poses, clips, host parameters and spring outputs | Expression presets, parameter defaults, gravity, wind and screen-fixed layers |
+| Painted rigs (Draft) | Textured meshes, nested warps, draw order, timed poses, clips, host parameters and spring outputs | Expression presets, parameter defaults, gravity, wind and screen-fixed layers |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these
 decisions. The [authoring guide](../llms.txt) teaches the current vocabulary.

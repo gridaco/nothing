@@ -77,6 +77,13 @@ A singular world map at a step the sample reads, or a condition of keys or IK
 at that step, refuses only that sample, reported with the step. `--best-effort`
 does not relax these refusals. [Springs](../../spec/springs.md) · [Spring cases](../../conformance/README.md#springs)
 
+The [painted mesh draft](../../spec/painted-meshes.md) cuts a local PNG into
+triangles. Their corners follow targets, skins, groups and warp lattices. The
+preview samples the texture in output pixels and embeds the result in the SVG.
+Mesh and clip rasters extend 64 pixels beyond the viewport. A later filter
+that draws from farther away can lose part of a shadow or blur at the edge.
+[Mesh and warp cases](../../conformance/README.md#painted-meshes-and-warps)
+
 Draft: `order` on a shape, mesh, sequence or a group that composites sorts the members of
 its scope, lowest first, ties in document order. Open groups and warps pass their drawables to
 the scope, and each member is painted with the transforms and warps above it. A scope with no
@@ -202,6 +209,7 @@ python3 ncf/conformance/check_shape_keys.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_correctives.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_ik.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_springs.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview

@@ -1,0 +1,30 @@
+# Four opaque 6 by 6 squares. The first cell stays fixed. Only the last
+# corner moves, 20 px right. In the second cell the shift is 20uv where
+# u=(x-30)/20 and v=(y-10)/20. The center (40,20) moves to (45,20).
+frame 0: ink 20 20 #FF0000
+frame 0: clear 38 20
+frame 0: ink 45 20 #FF0000
+frame 0: clear 52 20
+# Beyond the right edge at y=20, the slope in x is 1.5. The edge at 50
+# maps to 60, then 10 more units carry the center at 60 to 75.
+frame 0: clear 60 20
+frame 0: ink 75 20 #FF0000
+# Past both edges the rim point is (50,30). Its image is (70,30).
+# The two derivatives carry the extra (20,20) to (40+20,20).
+# Extending the bilinear product instead would put the center at x=150.
+frame 0: ink 130 50 #FF0000
+frame 0: clear 150 50
+# Omitting the lattice points leaves the squares at rest, even outside.
+edit: rows="1" points="10,10 30,10 50,10 10,30 30,30 70,30" -> rows="1"
+frame 0: ink 40 20 #FF0000
+frame 0: ink 60 20 #FF0000
+frame 0: ink 70 50 #FF0000
+frame 0: clear 130 50
+edit: columns="2" -> columns="0"
+diag 2:3 columns must be a whole number from 1 to 64
+edit: rows="1" -> rows="65"
+diag 2:3 rows must be a whole number from 1 to 64
+edit: width="40" -> width="0"
+diag 2:3 width must be a finite number greater than 0
+edit: 30,30 70,30 -> 30,30
+diag 2:3 a warp of 2 × 1 cells has 6 points, not 5

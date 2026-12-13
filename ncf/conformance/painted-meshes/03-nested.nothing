@@ -1,0 +1,13 @@
+<scene width="140" height="40" frame-rate="24" background="#FFFFFFFF">
+  <group translate-x="5">
+    <warp width="60" height="40" columns="1" rows="1" points="20,0 140,0 20,40 140,40">
+      <group translate-x="6">
+        <warp width="30" height="40" columns="1" rows="1" points="0,0 60,0 0,40 60,40">
+          <group translate-x="8">
+            <mesh href="half.png" x="1" y="10" points="0,0 8,0 8,20 0,20" triangles="0 1 2 0 2 3"/>
+          </group>
+        </warp>
+      </group>
+    </warp>
+  </group>
+</scene>

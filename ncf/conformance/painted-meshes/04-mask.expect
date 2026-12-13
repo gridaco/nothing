@@ -1,0 +1,23 @@
+# The owner's translation carries the mask to x=20..40. Geometry uses
+# both triangles in full, regardless of texture alpha or source opacity.
+frame 0: clear 15 20
+frame 0: ink 25 20 #0000FF
+frame 0: ink 35 20 #0000FF
+frame 0: clear 45 20
+frame 0: clear 25 5
+edit: opacity="0.5" -> opacity="0"
+frame 0: ink 25 20 #0000FF
+frame 0: ink 35 20 #0000FF
+# Alpha coverage includes the source's 0.5 opacity. The left half passes
+# half the blue and the right passes 64/255 of it over white.
+edit: type="geometry" -> type="alpha"
+frame 0: ink 25 20 #7F7FFF
+frame 0: ink 35 20 #BFBFFF
+frame 0: clear 45 20
+# Multiply each alpha by red's luminance of 0.2126, giving about
+# 27/255 and 14/255.
+edit: type="geometry" -> type="luminance"
+frame 0: ink 25 20 #E4E4FF
+frame 0: ink 35 20 #F1F1FF
+edit: </mask> -> <shape><circle r="1"/></shape></mask>
+diag 5:5 expected exactly one mask source

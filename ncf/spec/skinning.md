@@ -66,7 +66,7 @@ The skinned shape follows the same locator rule. Neither it nor any of its ances
 
 ## The skin element
 
-`<skin>` is a direct child of a `path`, `polyline` or `polygon`, at most one per element. It has no children and takes no drawing slot. The geometry that holds it is the *skinned contour*, and its shape is the *skinned shape*.
+`<skin>` is a direct child of a `path`, `polyline`, `polygon` or [`mesh`](painted-meshes.md#evaluating-the-mesh), at most one per element. It has no children and takes no drawing slot. For vector art the geometry that holds it is the *skinned contour*, and its shape is the *skinned shape*. For a mesh, the mesh itself owns the placement and supplies one weight row per image point.
 
 | Attribute | Value |
 | --- | --- |
@@ -171,7 +171,7 @@ A reader checks a skinned `d`'s commands before it counts points. Points and com
 | --- | --- |
 | Duplicate ID | `duplicate id "arm" (first declared at 3:3)` |
 | Malformed group ID | `id must be nonempty and use only ASCII letters, digits, underscores or hyphens` |
-| Skin misplaced | `a skin is a direct child of <path>, <polyline> or <polygon>` |
+| Skin misplaced | `a skin is a direct child of <path>, <polyline>, <polygon> or <mesh>` |
 | Second skin | `a second <skin> on this <path> (first at 13:7)` |
 | Children | `a skin has no children` |
 | No bones | `bones must name one or more groups` |
@@ -212,7 +212,7 @@ The positions in the messages are examples. Skinning is not part of the spatial 
 
 | Kind | Owner | Name | Values | Meaning |
 | --- | --- | --- | --- | --- |
-| element | `path`, `polyline`, `polygon` | `skin` | | Moves the contour's points with weighted bone groups. |
+| element | `path`, `polyline`, `polygon`, `mesh` | `skin` | | Moves points with weighted bone groups. |
 | attribute | `group` | `id` | | Names the group in the document. |
 | attribute | `skin` | `bones` | | The bone groups, in weight-column order. |
 | attribute | `skin` | `weights` | | One row per point and one column per bone. |
