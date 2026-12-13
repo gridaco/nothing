@@ -5,18 +5,22 @@ frame 0: clear 200 60
 # A plain stroke takes no profile: a band of changing width would need rules
 # for its caps and joins.
 edit: <brush type="stretch" href="../assets/box.svg"/> -> <!-- no brush -->
-frame 0: diag a width profile needs a brushed stroke
+frame 0: diag <stroke> needs a brushed stroke
+
+# A width profile requires a stretch brush.
+edit: type="stretch" -> type="scatter" spacing="30"
+frame 0: diag <stroke> needs a stretch brush
 
 # Positions need widths, one each, as fractions from 0 to 1 in order.
 edit: stroke-profile-widths="0 1" -> stroke-profile-positions="0 1"
-frame 0: diag stroke-profile-positions needs stroke-profile-widths
+frame 0: diag <stroke> needs stroke-profile-widths
 edit: stroke-profile-widths="0 1" -> stroke-profile-widths="0 1" stroke-profile-positions="0 0.5 1"
-frame 0: diag stroke-profile-positions gives one position for each width
+frame 0: diag <stroke> one position
 edit: stroke-profile-widths="0 1" -> stroke-profile-widths="0 1" stroke-profile-positions="0.5 0.25"
-frame 0: diag stroke-profile-positions lists fractions from 0 to 1 in order
+frame 0: diag <stroke> in order
 edit: stroke-profile-widths="0 1" -> stroke-profile-widths="0 1" stroke-profile-positions="0 1.5"
-frame 0: diag stroke-profile-positions lists fractions from 0 to 1 in order
+frame 0: diag <stroke> in order
 edit: stroke-profile-widths="0 1" -> stroke-profile-widths="0 -1"
-frame 0: diag stroke-profile-widths lists nonnegative numbers
+frame 0: diag <stroke> nonnegative
 edit: stroke-profile-widths="0 1" -> stroke-profile-widths=""
-frame 0: diag stroke-profile-widths lists nonnegative numbers
+frame 0: diag <stroke> nonnegative

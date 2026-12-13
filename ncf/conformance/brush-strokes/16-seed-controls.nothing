@@ -1,0 +1,25 @@
+<scene width="260" height="280" frame-rate="24">
+  <!-- Original CC0-1.0 scene. The two subpaths carry independent draws. -->
+  <shape>
+    <path d="M60 80H160M60 200H160"/>
+    <stroke stroke-width="40">
+      <trim start="0" end="1"/>
+      <brush type="scatter" href="./assets/tip.svg" spacing="100">
+        <animate attributeName="size-variation" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="10" value="0.75"/>
+        </animate>
+        <animate attributeName="angle-variation" fill="freeze">
+          <key frame="10" value="0" ease="linear"/>
+          <key frame="20" value="90"/>
+        </animate>
+        <animate attributeName="seed">
+          <key frame="21" value="1701" ease="hold"/>
+          <key frame="24" value="4294967295" ease="hold"/>
+          <key frame="28" value="1701"/>
+        </animate>
+      </brush>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

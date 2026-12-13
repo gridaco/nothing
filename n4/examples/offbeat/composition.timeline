@@ -1,0 +1,10 @@
+#timeline 0.9
+composition fps 24/1 size 1920x1080
+marker snap at 0f "Ink"
+marker grid at 48f "Tiles"
+marker reed at 96f "Bend"
+marker hit at 144f "Burst"
+[0,48) V1 01-snap.nothing
+[48,96) V1 02-grid.nothing
+[96,144) V1 03-reed.nothing
+[144,192) V1 04-hit.nothing

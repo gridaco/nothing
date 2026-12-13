@@ -1,0 +1,41 @@
+# With default seed 0 the second copy of the top row draws +0.962
+# for size. Its forward reach grows from 40 to 54.43 to 68.85.
+frame 0: ink 195 80
+frame 0: clear 205 80
+frame 5: ink 205 80
+frame 5: clear 220 80
+frame 10: ink 220 80
+
+# Growing the angle variation uses the same size. Copy 1 rotates
+# from 0 to 12.34 to 24.7 degrees. At offsets (60,-30) and
+# (60,-16) the perpendicular distances pass 34.43 in that order.
+frame 10: ink 220 50
+frame 15: clear 220 50
+frame 15: ink 220 64
+frame 20: clear 220 64
+frame 20: ink 218 105
+
+# Holding 1701 gives width 17.26 and angle -20.4 degrees.
+# At the next key the largest valid seed gives 68.40 and -30.5.
+# At the end of the track the omitted seed restores 0.
+frame 21: ink 170 76
+frame 21: clear 218 105
+frame 23: clear 210 50
+frame 24: ink 210 50
+frame 27: clear 218 105
+frame 28: ink 218 105
+
+# With seed 1701, k = 0 on subpath 1 reaches 57.24 at 46.6 degrees.
+# On subpath 0 it reaches just 29.84 at 86.6 degrees. A trim past
+# the first subpath must preserve the second subpath's ordinal.
+frame 21: clear 90 110
+frame 21: ink 90 230
+edit: start="0" -> start="0.5"
+frame 21: clear 60 104
+frame 21: ink 90 230
+edit: M60 80H160M60 200H160 -> M60 80H160M20 140H20M60 200H160
+frame 21: ink 90 230
+frame 21: clear 20 140
+
+edit: frame="21" value="1701" ease="hold" -> frame="21" value="1701" ease="linear"
+frame 22: diag <animate> requires hold

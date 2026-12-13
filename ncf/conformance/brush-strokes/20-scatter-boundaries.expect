@@ -1,0 +1,52 @@
+# A half lap covers nine of the sixteen centers. Number 8 is
+# at the left end of the diameter. The seam receives one copy.
+frame 0: ink 220 120 #14120F80
+frame 0: ink 120 220 #14120F80
+frame 0: ink 20 120 #14120F80
+frame 0: clear 120 20
+
+# The perimeter is 481.2. The fifth slot is exactly at the
+# excluded end, so the mark at 1.2 is the only one over the seam.
+frame 0: ink 340 40 #14120F80
+
+# Both subpaths measure 24.1. The exact lift exposes no part
+# of the second, even when float coordinates differ by a few ulps.
+frame 0: ink 50 270
+frame 0: clear 170 270
+
+# Three spacings of 32.3 reach a right-angle turn at 96.9.
+frame 0: ink 437 262
+frame 0: clear 449 250
+
+# On the lower 400-unit square the tolerance is 0.001. The interval
+# [300, 399.9994] reaches the seam center at zero from below.
+frame 0: ink 510 230 #14120F80
+frame 0: ink 510 330 #14120F80
+frame 0: clear 610 230
+
+# On the upper square, [0, 1] reaches back across the seam to
+# 399.9999. The center at 99.9999 remains hidden.
+frame 0: ink 510 50 #14120F80
+frame 0: clear 610 50
+
+# 0.0006 inside the tolerance. The next edit misses by 0.002.
+# Namespaced attributes never participate in the brush.
+frame 0: ink 150 350
+edit: end="0.499997" -> end="0.49999"
+frame 0: clear 150 350
+
+# Full lap. Even a very small length error can double the seam alpha.
+edit: <trim start="0.0" end="0.5"/> -> <trim start="0" end="1"/>
+frame 0: ink 220 120 #14120F80
+frame 0: ink 120 20 #14120F80
+
+# Move each cut just outside the tolerance. Neither center survives.
+edit: end="0.9999985" -> end="0.999995"
+frame 0: clear 510 230
+edit: start="0" end="0.0025" -> start="0.000005" end="0.0025"
+frame 0: clear 510 50
+
+# With a gap of 0.0011 across the seam both cuts reach the same
+# center. It appears once, even though the two tolerance bands meet.
+edit: start="0.75" -> start="0.00000125"
+frame 0: ink 510 230 #14120F80

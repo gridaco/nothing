@@ -1,0 +1,9 @@
+<scene width="240" height="240" frame-rate="24">
+  <shape>
+    <polyline points="40,40 160,40 160,160"/>
+    <stroke stroke-width="20">
+      <brush type="scatter" href="./assets/tip.svg" spacing="120" orient="auto"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

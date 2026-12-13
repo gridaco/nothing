@@ -12,3 +12,12 @@ edit: href="../tonal/assets/steps.png" slice="25 25" -> href="../tonal/assets/st
 frame 0: ink 90 40 #14120FFF
 frame 0: ink 200 40 #14120F80
 frame 0: ink 280 40 #14120F40
+
+# Both ends require 50 units. When they meet or shrink together the first
+# and last quarters still supply the two sides of the meeting point.
+edit: x2="320" -> x2="120"
+frame 0: ink 40 40 #14120FFF
+frame 0: ink 90 40 #14120F40
+edit: x2="320" -> x2="100"
+frame 0: ink 40 40 #14120FFF
+frame 0: ink 75 40 #14120F40

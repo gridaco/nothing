@@ -34,3 +34,17 @@ frame 0: clear 70 62
 frame 0: ink 118 48
 frame 0: clear 118 53
 frame 0: clear 125 40
+
+# An omitted list returns to its default when a track releases. Widths
+# default to full width, leaving y = 55 inked except during the half width.
+edit: stroke-profile-widths="0 1 0.5"> -> ><animate attributeName="stroke-profile-widths"><key frame="3" value="0.5" ease="hold"/><key frame="12" value="0.5"/></animate>
+frame 0: ink 120 55
+frame 3: clear 120 55
+frame 12: ink 120 55
+
+# The two widths sit at 0 and 1 by default. Only under the track does
+# the mark reach its full width at the midpoint.
+edit: stroke-profile-widths="0 1 0.5"> -> stroke-profile-widths="0 1"><animate attributeName="stroke-profile-positions"><key frame="3" value="0 0.5" ease="hold"/><key frame="12" value="0 0.5"/></animate>
+frame 0: clear 120 55
+frame 3: ink 120 55
+frame 12: clear 120 55

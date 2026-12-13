@@ -1,0 +1,3 @@
+<scene width="1920" height="1080" frame-rate="24">
+  <sequence href="01-snap.nothing" begin="0s" dur="3/4s" source-start="29/24s"/>
+</scene>

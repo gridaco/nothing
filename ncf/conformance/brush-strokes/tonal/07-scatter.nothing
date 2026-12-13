@@ -1,0 +1,11 @@
+<scene width="200" height="80" frame-rate="24">
+  <!-- Original CC0-1.0 scene for testing coverage across copies. -->
+  <shape>
+    <line x1="60" y1="40" x2="140" y2="40"/>
+    <stroke stroke-width="20">
+      <trim start="0" end="1"/>
+      <brush type="scatter" href="./assets/even.png" spacing="40"/>
+      <paint><solid color="#1B3A6BFF"/></paint><paint><solid color="#C8102EFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

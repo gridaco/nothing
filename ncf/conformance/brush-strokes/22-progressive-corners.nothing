@@ -1,0 +1,37 @@
+<scene width="280" height="180" frame-rate="24">
+  <!-- Original CC0-1.0. Draw each turn, then erase it from the start. -->
+  <shape translate-x="90" translate-y="90">
+    <path d="M-65.8 0H0V74.2"/>
+    <stroke stroke-width="48">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="200" value="1"/>
+        </animate>
+        <animate attributeName="start" fill="freeze">
+          <key frame="200" value="0" ease="linear"/>
+          <key frame="400" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch-progressive" href="./assets/box.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape translate-x="230" translate-y="90">
+    <path d="M-67.9 0H0V72.1"/>
+    <stroke stroke-width="48">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="linear"/>
+          <key frame="200" value="1"/>
+        </animate>
+        <animate attributeName="start" fill="freeze">
+          <key frame="200" value="0" ease="linear"/>
+          <key frame="400" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch-progressive" href="./tonal/assets/full.png"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

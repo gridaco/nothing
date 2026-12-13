@@ -1,0 +1,10 @@
+<scene width="340" height="160" frame-rate="24">
+  <!-- Original CC0-1.0 scene. Size and angle act before coverage combines. -->
+  <shape>
+    <line x1="90" y1="80" x2="230" y2="80"/>
+    <stroke stroke-width="20">
+      <brush type="scatter" href="./assets/even.png" spacing="70" size-variation="0.75"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

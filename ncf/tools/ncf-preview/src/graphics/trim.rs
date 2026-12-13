@@ -67,15 +67,23 @@ pub(super) fn extract(path: &BezPath, start: f64, end: f64) -> Result<BezPath, &
     Ok(selected)
 }
 
-/// One whole lap of a single closed contour as an open run that begins and
-/// ends `seam` of the way round, with the original seam inside it.
-pub(super) fn lap(path: &BezPath, seam: f64) -> Result<BezPath, &'static str> {
+/// One or more laps of a single closed contour. Leave the run open at the
+/// two trim endpoints, with every interior seam a join of the same piece.
+pub(super) fn laps(path: &BezPath, seam: f64, span: f64) -> Result<BezPath, &'static str> {
     let measured = MeasuredContour::new(path)?;
-    let cut = seam * measured.length;
     let mut selected = BezPath::new();
     let mut move_to_start = true;
-    for (from, to) in [(cut, measured.length), (0.0, cut)] {
-        append_range(&mut selected, &mut move_to_start, &measured, from, to)?;
+    let end = seam + span;
+    for pass in 0..end.ceil() as usize {
+        let from = if pass == 0 { seam } else { 0.0 };
+        let to = (end - pass as f64).min(1.0);
+        append_range(
+            &mut selected,
+            &mut move_to_start,
+            &measured,
+            from * measured.length,
+            to * measured.length,
+        )?;
     }
     Ok(selected)
 }

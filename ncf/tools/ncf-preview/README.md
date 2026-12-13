@@ -72,7 +72,15 @@ shaped outlines of editable text. The preview evaluates union, intersection,
 subtraction and exclusion and paints the resulting path. The normal font and
 text-layout limits apply to text operands.
 
-A stroke with a `brush` lays artwork along each piece of contour its trim keeps. The preview reads the artwork's filled paths, fits them, and writes the mark as one filled outline under the stroke's paint. The parts of that outline overlap and add up under the nonzero rule, so a mark that folds or crosses itself still paints once. The outline is a polygon fitted to tolerances of 0.01 local units, so a greatly enlarged preview shows straight facets. One stroke can build up to 16,777,216 points. A stroked source under an alpha or luminance mask is outside the preview, so a brushed mark can be masked but cannot yet be revealed through a trimmed stroke. The preview reads Level 1 and reports each Level 2 brush rule by name: PNG artwork, a width profile, `slice` and a brushed span of more than one lap. [Brush strokes](../../spec/brush-strokes.md) · [Cases](../../conformance/README.md#brushed-strokes)
+A `brush` lays artwork along its stroke. Both stretch types support width profiles and `slice` to protect the ends. A `type="stretch"` brush refits the artwork to each trimmed piece, including up to 64 laps of a single closed contour. The required `type` takes held keys. [Reader compatibility](../../spec/README.md#brush-compatibility)
+
+For SVG artwork the preview fits the filled paths and writes one nonzero outline under the stroke's paint. It approximates curves to 0.01 local units, so a greatly enlarged preview shows straight facets. For PNG artwork it embeds an alpha mask at the scale of the sampled scene. Stretch keeps the largest tone at each subpixel. A [`type="scatter"` brush](../../spec/brush-strokes.md#overlap-of-scattered-copies) accumulates the alpha of distinct PNG copies there by default. Set `overlap="max"` to keep the strongest one. Either way the preview applies the stroke paint once. Enlarging the resulting SVG also enlarges those mask pixels.
+
+A [`type="stretch-progressive"` brush](../../spec/brush-strokes.md#progressive-reveal) uncovers artwork fitted to the full route before combining SVG coverage or PNG tones. On a single closed contour keep the selection within the authored lap. At frame 46 of the [comparison](../../examples/brush-strokes/progressive/progressive.nothing), look for a straight edge in the middle row and a bristled edge in the bottom row. Both gaps should stay at their frame 100 positions.
+
+[Seeded variation](../../spec/brush-strokes.md#seeded-variation) works for both SVG and PNG copies. In the [three rows](../../examples/brush-strokes/scatter/seeded.nothing) compare frames 111 and 112 to see a held seed change. At frame 140 all rows match. Seeking directly to either frame gives the same draws as playing through it.
+
+One stroke can build up to 16,777,216 points. The preview also limits each decoded PNG brush image and each output mask to 16,777,216 pixels. A stroked source under an alpha or luminance mask remains outside the preview, so a brushed mark can be masked but cannot yet be revealed through a trimmed stroke. [Brush strokes](../../spec/brush-strokes.md) · [Cases](../../conformance/README.md#brushed-strokes)
 
 A rectangle can use one shared radius and individual corner radii, including when it supplies mask coverage. Its contour also clips a single local still PNG or UTF-8 SVG used as its fill. Set
 `preserveAspectRatio="xMidYMid slice"` on the image paint to center and
@@ -97,7 +105,7 @@ currently reports its sweep gradient.
 
 The preview reports a contour whose successive arc lengths exceed its numeric precision. Its host bounds can still place a drawable with `u` and `v`. An unsupported sampled operation reports its source file and XML location.
 The CLI finishes sampling before replacing an output file. The exported
-SVG contains one visual sample. The [Level 1 specification](../../spec/README.md)
+SVG contains one visual sample. The [format specification](../../spec/README.md)
 defines the editable source.
 
 ## Checks
@@ -106,14 +114,13 @@ defines the editable source.
 cargo test --manifest-path ncf/Cargo.toml -p ncf-preview
 cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
 python3 ncf/conformance/check_attached_drawables.py ncf/target/debug/ncf-preview
-python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview
 ```
 
-For pixel probes, build the binary, then run the following with the
-`resvg` CLI on PATH and Pillow available to Python:
+For brushed strokes and pixel probes, use the same binary with the
+`resvg` CLI on PATH and Pillow available to Python.
 
 ```sh
-cargo build --manifest-path ncf/Cargo.toml -p ncf-preview
+python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_preview.py ncf/target/debug/ncf-preview
 ```
 

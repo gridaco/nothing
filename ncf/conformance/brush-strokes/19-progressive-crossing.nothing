@@ -1,0 +1,24 @@
+<scene width="520" height="320" frame-rate="24">
+  <!-- Original CC0-1.0. The path visits the center twice. -->
+  <shape>
+    <path d="M40 40L280 280V40L40 280"/>
+    <stroke stroke-width="60">
+      <trim start="0" end="0.3">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.3" ease="linear"/>
+          <key frame="12" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch-progressive" href="./assets/bristles.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <path d="M360 60H460V160H360Z"/>
+    <stroke stroke-width="30">
+      <trim start="0.1" end="0.5"/>
+      <brush type="stretch-progressive" href="./assets/box.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

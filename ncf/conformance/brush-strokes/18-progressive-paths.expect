@@ -1,0 +1,35 @@
+# Of 400 units trim keeps 50..350, or x = 90..340 on the first
+# contour and x = 40..90 on the second. The base type is stretch, which refits.
+# At x = 100 the refitted first half-width is 2.4. At x = 85 the
+# refitted second half-width is 6.
+frame 0: clear 100 68
+frame 4: clear 85 190
+
+# Progressive keeps half-widths 12 and 27 respectively. It cuts off
+# the first 50 units of the first contour and the last 50 of the next.
+frame 5: ink 100 68
+frame 5: clear 100 76
+frame 5: ink 190 86
+frame 5: clear 80 60
+frame 5: ink 85 190
+frame 5: clear 100 170
+frame 11: ink 100 68
+frame 11: ink 85 190
+frame 12: clear 100 68
+frame 12: clear 85 190
+frame 18: clear 100 68
+frame 18: clear 85 190
+
+# At the pen lift the second contour contributes nothing.
+edit: end="0.875" -> end="0.75"
+frame 5: ink 100 68
+frame 5: clear 85 170
+
+# Erase the first contour entirely. The second retains its own origin.
+edit: start="0.125" -> start="0.8"
+frame 5: clear 190 60
+frame 5: clear 50 170
+frame 5: ink 85 190
+
+edit: value="stretch-progressive" ease="hold" -> value="stretch-progressive" ease="linear"
+frame 6: diag <animate> requires hold

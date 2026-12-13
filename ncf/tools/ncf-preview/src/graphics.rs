@@ -1,6 +1,6 @@
 //! Lower one sampled local geometry and its drawing operations to standalone SVG.
-use crate::Context;
 use crate::xml::UnqualifiedAttributes;
+use crate::{Context, path_data};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::BezPath;
 use roxmltree::Node;
@@ -10,6 +10,7 @@ pub(crate) mod attachment;
 mod boolean;
 mod box_shadow;
 mod brush;
+#[path = "../../../shared/curve.rs"]
 pub(crate) mod path;
 mod rounded_rect;
 mod trim;
@@ -584,37 +585,19 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
                 "preview requires center alignment for paths with several subpaths",
             ));
         }
-        // A width profile is Level 2, which N4 draws.
-        let profiled = ["stroke-profile-widths", "stroke-profile-positions"]
-            .iter()
-            .any(|name| {
-                stroke.has_unqualified_attribute(name)
-                    || stroke.children().any(|n| {
-                        n.has_tag_name("animate")
-                            && n.unqualified_attribute("attributeName") == Some(*name)
-                    })
-            });
-        if profiled {
-            return Err(ctx.error(stroke, "preview does not draw a width profile"));
-        }
         let trim = elements(stroke).find(|n| n.has_tag_name("trim"));
         if let Some(brush) = elements(stroke).find(|n| n.has_tag_name("brush")) {
             // Artwork replaces the band, its caps and its joins.
             if align != "center" {
                 return Err(ctx.error(stroke, "a brushed stroke is centered on its contour"));
             }
-            let pieces = brush::pieces(ctx, stroke, &geometry, trim)?;
             let attrs = paint(ctx, stroke, &mut defs, "fill")?;
-            let outline = brush::coverage(ctx, brush, &pieces, width)?;
-            if !outline.is_empty() {
-                write!(
-                    body,
-                    "<path d=\"{outline}\" fill-rule=\"nonzero\" {attrs}/>"
-                )
-                .unwrap();
-            }
+            body.push_str(&brush::draw(
+                ctx, stroke, brush, &geometry, trim, width, &attrs,
+            )?);
             continue;
         }
+        brush::unbrushed(ctx, stroke)?;
         let path = match trim {
             Some(n) => trim_path(ctx, &geometry, n)?,
             None => geometry.path.clone(),

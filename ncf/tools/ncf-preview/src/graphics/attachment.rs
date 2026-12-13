@@ -1,9 +1,10 @@
 //! The local, unpainted geometry against which an attached drawable is placed.
 //! The host is a snapshot: a sequence can resolve its own keys at a different
 //! time without resampling the geometry to which its children are attached.
+use super::path::heading;
 use super::{Boundary, Contour, boolean, contour, path, rounded_rect::RoundedRect, trim};
 use crate::Context;
-use kurbo::{Affine, BezPath, ParamCurve, PathEl, PathSeg, Point, Rect, Shape, Vec2};
+use kurbo::{Affine, BezPath, ParamCurve, PathEl, PathSeg, Point, Rect, Shape};
 use roxmltree::Node;
 
 pub(crate) struct Host {
@@ -347,51 +348,6 @@ impl Placement {
 fn direction(curve: PathSeg, t: f64) -> f64 {
     let vector = heading(curve, t);
     vector.y.atan2(vector.x).to_degrees()
-}
-
-/// The same rule as a vector: outgoing before the end of the curve and
-/// incoming at its end. Zero when every control coincides.
-pub(super) fn heading(curve: PathSeg, t: f64) -> Vec2 {
-    // Wherever the derivative does not vanish it is the direction of travel.
-    // It stays exact next to the end of the curve, where the part that
-    // remains is too short to measure.
-    let derivative = match curve {
-        PathSeg::Line(line) => line.p1 - line.p0,
-        PathSeg::Quad(q) => (q.p1 - q.p0) * (1.0 - t) + (q.p2 - q.p1) * t,
-        PathSeg::Cubic(c) => {
-            let s = 1.0 - t;
-            (c.p1 - c.p0) * (s * s) + (c.p2 - c.p1) * (2.0 * s * t) + (c.p3 - c.p2) * (t * t)
-        }
-    };
-    if derivative != Vec2::ZERO {
-        return derivative;
-    }
-    let incoming = t == 1.0;
-    let segment = if t > 0.0 && !incoming {
-        curve.subsegment(t..1.0)
-    } else {
-        curve
-    };
-    let origin = if incoming {
-        segment.end()
-    } else {
-        segment.start()
-    };
-    let controls = match (segment, incoming) {
-        (PathSeg::Line(line), false) => [line.p1; 3],
-        (PathSeg::Line(line), true) => [line.p0; 3],
-        (PathSeg::Quad(q), false) => [q.p1, q.p2, q.p2],
-        (PathSeg::Quad(q), true) => [q.p1, q.p0, q.p0],
-        (PathSeg::Cubic(c), false) => [c.p1, c.p2, c.p3],
-        (PathSeg::Cubic(c), true) => [c.p2, c.p1, c.p0],
-    };
-    controls
-        .into_iter()
-        .find(|p| *p != origin)
-        .map_or(
-            Vec2::ZERO,
-            |p| if incoming { origin - p } else { p - origin },
-        )
 }
 
 #[cfg(test)]

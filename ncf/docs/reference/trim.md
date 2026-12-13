@@ -41,7 +41,7 @@ At frame 12 the narrow stripe has covered half the 120-unit contour, ending at (
 
 Allowed parents are [`<stroke>`](./stroke.md).
 
-Open and compound contours use positions in [0, 1]. A single closed contour uses signed unwrapped laps. An end at or before the start produces no stroke coverage. Diagnose trim on text or boolean geometry.
+Open and compound contours use positions in [0, 1]. A single closed contour uses signed unwrapped laps. With stretch-progressive a nonempty interval must stay within the original lap. An end at or before the start produces no stroke coverage. Diagnose trim on text or boolean geometry.
 
 ## Attributes
 

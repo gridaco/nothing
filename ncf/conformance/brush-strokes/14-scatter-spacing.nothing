@@ -1,0 +1,18 @@
+<scene width="280" height="80" frame-rate="24">
+  <shape>
+    <line x1="20" y1="40" x2="220" y2="40"/>
+    <stroke stroke-width="20">
+      <animate attributeName="stroke-width" fill="freeze">
+        <key frame="0" value="20" ease="linear"/>
+        <key frame="12" value="40"/>
+      </animate>
+      <brush type="scatter" href="./assets/tip.svg" spacing="50">
+        <animate attributeName="spacing" fill="freeze">
+          <key frame="12" value="50" ease="linear"/>
+          <key frame="24" value="100"/>
+        </animate>
+      </brush>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

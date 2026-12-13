@@ -392,8 +392,8 @@ impl Context<'_> {
         }
         Ok((media_type, bytes))
     }
-    /// The text of the SVG artwork that a brush lays along its stroke.
-    pub(crate) fn read_artwork(&self, brush: Node) -> Result<String, String> {
+    /// The brush reads PNG by signature, regardless of the file extension.
+    pub(crate) fn read_artwork(&self, brush: Node) -> Result<Vec<u8>, String> {
         let href = brush.unqualified_attribute("href").unwrap(); // Required by the schema.
         let relative = Path::new(href);
         if relative.is_absolute() || href.contains(':') {
@@ -411,13 +411,7 @@ impl Context<'_> {
         if !canonical.is_file() {
             return Err(self.error(brush, &format!("brush artwork {href:?} must be a file")));
         }
-        let bytes = fs::read(canonical).map_err(io_error)?;
-        // Tonal artwork from a PNG image is Level 2, which N4 draws.
-        if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-            return Err(self.error(brush, "preview reads brush artwork from SVG files only"));
-        }
-        String::from_utf8(bytes)
-            .map_err(|e| io_error(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))
+        fs::read(canonical).map_err(io_error)
     }
     pub(crate) fn required(&self, node: Node, name: &str) -> Result<f64, String> {
         self.sample
@@ -452,6 +446,14 @@ impl Context<'_> {
     pub(crate) fn id(&mut self) -> String {
         self.output.next_id += 1;
         format!("n{}", self.output.next_id)
+    }
+    /// Use the longer transformed unit axis when sizing local raster masks.
+    pub(crate) fn mask_scale(&self) -> f64 {
+        let [a, b, c, d, _, _] = self
+            .scope_to_viewport
+            .unwrap_or(Affine::IDENTITY)
+            .as_coeffs();
+        a.hypot(b).max(c.hypot(d))
     }
     pub(crate) fn transform(&self, node: Node) -> Result<String, String> {
         let x = self.scalar(node, "translate-x", 0.)?;
@@ -1093,7 +1095,9 @@ fn render_file(
         sample: Sample { time, rate },
         viewport: dims,
         backdrop_viewport: dims,
-        scope_to_viewport: (!destination_ancestors.is_empty()).then_some(Affine::IDENTITY),
+        scope_to_viewport: (!destination_ancestors.is_empty()
+            || doc.descendants().any(|n| n.has_tag_name("brush")))
+        .then_some(Affine::IDENTITY),
         destination_ancestors,
         measuring_plane: false,
         fonts,
