@@ -309,6 +309,30 @@ fn validate_node(node: Node, rig: bool, rate: Option<&super::FrameRate>) -> Resu
             ensure!(count("trim") <= 1, "expected at most one trim");
             ensure!(count("brush") <= 1, "expected at most one brush");
         }
+        "brush" if node.unqualified_attribute("type") == Some("scatter") => {
+            ensure!(
+                node.has_unqualified_attribute("spacing"),
+                "a scatter brush needs spacing"
+            );
+            // Catch a misspelling at check time when this rule is always
+            // active. Held tracks may hide a base value at a given sample.
+            if let Some(value) = node.unqualified_attribute("overlap")
+                && !node.children().any(|child| {
+                    child.has_tag_name("animate")
+                        && matches!(
+                            child.unqualified_attribute("attributeName"),
+                            Some("type" | "overlap")
+                        )
+                })
+            {
+                ensure!(
+                    vocab.attributes[&("brush", "overlap")]
+                        .split_ascii_whitespace()
+                        .any(|choice| choice == value),
+                    "unknown brush overlap {value:?}"
+                );
+            }
+        }
         "paint" => ensure!(
             count("solid") + count("image") + count("gradient") == 1,
             "expected one paint value"
@@ -397,15 +421,8 @@ fn validate_node(node: Node, rig: bool, rate: Option<&super::FrameRate>) -> Resu
             if !choices.is_empty()
                 || matches!(
                     target,
-                    "value"
-                        | "font-family"
-                        | "font-weight"
-                        | "preserveAspectRatio"
-                        | "camera"
-                        | "stroke-profile-widths"
-                        | "stroke-profile-positions"
+                    "value" | "font-family" | "font-weight" | "preserveAspectRatio" | "camera"
                 )
-                || (target == "slice" && target_kind == "brush")
             {
                 ensure!(
                     matches!(node.unqualified_attribute("ease"), None | Some("hold")),
@@ -487,7 +504,10 @@ fn numbers(value: &str) -> Option<Vec<f64>> {
 fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result<()> {
     // Invalid orientation and locators have sample-local fallback rules.
     let locator = name == "orient" && matches!(owner, "shape" | "group" | "sequence");
-    if !locator && !choices.is_empty() {
+    // A held type key can activate a previously dormant overlap value.
+    // The brush checks the sampled choice when it renders scattered copies.
+    let overlap = owner == "brush" && name == "overlap";
+    if !locator && !overlap && !choices.is_empty() {
         ensure!(
             choices
                 .split_ascii_whitespace()
@@ -496,6 +516,10 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         );
     }
     match name {
+        "seed" if owner == "brush" => ensure!(
+            value.bytes().all(|b| b.is_ascii_digit()) && value.parse::<u32>().is_ok(),
+            "invalid seed {value:?}"
+        ),
         "id" if owner == "camera" => ensure!(
             !value.is_empty()
                 && value
@@ -585,6 +609,10 @@ fn validate_value(owner: &str, name: &str, value: &str, choices: &str) -> Result
         | "opacity"
         | "stroke-width"
         | "stroke-miterlimit"
+        | "spacing"
+        | "size-variation"
+        | "angle-variation"
+        | "phase"
         | "font-size"
         | "inline-size"
         | "line-height"

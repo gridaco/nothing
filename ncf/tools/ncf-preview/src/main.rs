@@ -1,14 +1,18 @@
 //! Render one visual sample of the NCF review profile to a standalone SVG.
 mod fonts;
 mod graphics;
+#[path = "../../../shared/progressive.rs"]
+mod progressive;
 mod render;
-use ncf_motion as sample;
+#[path = "../../../shared/scatter.rs"]
+mod scatter;
 mod schema;
 mod text;
 #[path = "../../../shared/xml.rs"]
 mod xml;
 
 use clap::Parser;
+use ncf_motion as sample;
 use render::{Address, Context, tag};
 use std::fs;
 use std::io::{self, Write};

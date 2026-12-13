@@ -11,3 +11,8 @@ edit: M20 60L180 140L180 60L20 140 -> M20 60L180 140M180 60L20 140
 frame 0: ink 100 100 #14120F80
 frame 0: ink 60 80 #14120F80
 frame 0: clear 100 70
+
+# A scatter setting on a stretch brush leaves the crossing at its
+# original tone. The sampled type determines which settings apply.
+edit: type="stretch" -> type="stretch" overlap="accumulate"
+frame 0: ink 100 100 #14120F80

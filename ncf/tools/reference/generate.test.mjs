@@ -123,7 +123,7 @@ test('resolves typed child slots and reads attachment order from the model', () 
   assert.equal(group.children.get('mask').occurs, '0..1');
   assert.match(group.children.get('animate').order, /later track in document order/);
   assert.deepEqual(shape.trialParents, ['plane']);
-  assert.equal(compareVocabulary(elements, vocabulary), 343);
+  assert.equal(compareVocabulary(elements, vocabulary), 350);
   assert.equal(elements.get('animate').children.get('key').occurs, '2..*');
   assert.equal(elements.get('blur').parents.length, 2);
   assert.equal(elements.get('filter').children.get('blur').occurs, '0..*');
@@ -213,8 +213,8 @@ test('element and attribute indexes cover every vocabulary spelling and XML owne
     assert.ok(elements.get(heading).includes(`(./${xml}.md)`), heading);
   }
   assert.equal(expectedElements.size, 46);
-  assert.equal(expectedAttributes.size, 133);
-  assert.equal([...expectedAttributes.values()].reduce((total, owners) => total + owners.size, 0), 233);
+  assert.equal(expectedAttributes.size, 139);
+  assert.equal([...expectedAttributes.values()].reduce((total, owners) => total + owners.size, 0), 240);
   assert.match(elements.get('`<plane>`'), /Spatial trial/);
 });
 

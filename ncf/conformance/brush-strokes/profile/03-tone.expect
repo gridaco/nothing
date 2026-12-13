@@ -8,3 +8,12 @@ frame 0: clear 45 49.5
 frame 0: ink 195 40 #14120F40
 frame 0: ink 195 48 #14120F40
 frame 0: clear 195 55
+
+# At x = 120 the width jumps between 40 and 10. The inked rows extend
+# 12 and 3 units, respectively. On the wide side y = 48 stays inked.
+edit: stroke-profile-widths="0.5 1" -> stroke-profile-widths="1 1 0.25 0.25" stroke-profile-positions="0 0.5 0.5 1"
+frame 0: ink 115 48 #14120FC0
+frame 0: clear 125 48
+edit: stroke-profile-widths="0.5 1" -> stroke-profile-widths="0.25 0.25 1 1" stroke-profile-positions="0 0.5 0.5 1"
+frame 0: clear 115 48
+frame 0: ink 125 48 #14120F80

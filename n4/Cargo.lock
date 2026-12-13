@@ -1012,6 +1012,7 @@ name = "n4-format"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "kurbo",
  "ncf-motion",
  "num-bigint",
  "num-rational",

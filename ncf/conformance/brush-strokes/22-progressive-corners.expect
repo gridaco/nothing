@@ -1,0 +1,37 @@
+# Each cut advances 140 / 200 = 0.7 units per frame. The first leg
+# ends at 65.8 (frame 94, 47%) or 67.9 (frame 97, 48.5%). Only the
+# swept turn reaches 10 units right and 10 above each vertex.
+
+# The end at the vertex leaves just the incoming leg. One frame later
+# the turn lies inside the interval and the outer quadrant fills.
+frame 93: clear 100 80
+frame 94: clear 100 80
+frame 94: ink 80 80
+frame 94: clear 100 100
+frame 95: ink 100 80
+frame 96: clear 240 80
+frame 97: clear 240 80
+frame 97: ink 220 80
+frame 97: clear 240 100
+frame 98: ink 240 80
+
+# The start follows 200 frames later. The quadrant disappears as
+# the start reaches the vertex, leaving just the outgoing leg.
+frame 293: ink 100 80
+frame 294: clear 100 80
+frame 294: clear 80 80
+frame 294: ink 100 100
+frame 295: clear 100 80
+frame 296: ink 240 80
+frame 297: clear 240 80
+frame 297: clear 220 80
+frame 297: ink 240 100
+frame 298: clear 240 80
+
+# Both artwork formats obey the same two decimal boundaries.
+edit: href="./assets/box.svg" -> href="./tonal/assets/full.png"
+frame 94: clear 100 80
+frame 294: clear 100 80
+edit: href="./tonal/assets/full.png" -> href="./assets/box.svg"
+frame 97: clear 240 80
+frame 297: clear 240 80

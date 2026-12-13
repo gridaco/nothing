@@ -30,7 +30,7 @@ The bottom stroke uses a fixed trim window from 0.625 to 0.875. It paints eight 
 
 ## Draw a stroke with a brush
 
-Give a `stroke` one `brush` child to draw its contour with artwork from an SVG file. `type="stretch"` fits the whole artwork to the piece of contour the stroke's `trim` keeps, from the start of that piece to its end. The stroke's width sets how far the artwork reaches across the contour and the stroke's paint colors it. Caps and joins have no effect while the brush is there.
+Give a `stroke` one `brush` child to draw its contour with artwork from an SVG file or, at Level 2, the alpha of a PNG image. `type="stretch"` fits the whole artwork to the piece of contour the stroke's `trim` keeps, from the start of that piece to its end. The stroke's width sets how far the artwork reaches across the contour and the stroke's paint colors it. Caps and joins have no effect while the brush is there.
 
 The [taper scene](../../conformance/brush-strokes/01-refit.nothing) stretches a triangle 100 long and 20 high along a line from x = 20 to x = 220, under a stroke 40 wide. Its trim end runs from 0.5 to 1 over ten frames.
 
@@ -40,9 +40,27 @@ The [taper scene](../../conformance/brush-strokes/01-refit.nothing) stretches a 
 | Frame 5 | x 20 to 170 | 8 to either side |
 | Frame 10 | x 20 to 220 | 11 to either side |
 
-The point of the taper stays on the end of the piece at every frame, so the mark grows the way a brush mark does. To uncover a finished mark, leave the brushed stroke untrimmed and put the moving trim on a plain stroke inside an alpha mask on the same shape. [Masked taper](../../conformance/brush-strokes/masked/taper-matte.nothing)
+The point of the taper stays on the end of the piece at every frame. To uncover the finished taper instead, change only the brush type to `stretch-progressive`. At frame 0 the ink at x = 110 now extends 11 units on either side, just as at frame 10. A separate reveal shape is also possible in N4. The [masked taper](../../conformance/brush-strokes/masked/taper-matte.nothing) puts the moving trim on a plain stroke inside an alpha mask.
 
-Draw the artwork as filled `path` elements in an SVG file whose root has a `width` and `height` without units. The brush reads the region the paths fill and ignores their colors. A file that uses a transform, a stroked path, a shape element or a style is reported at the brush. [Artwork profile](../../spec/brush-strokes.md#the-artwork)
+### Keep the grain still while the brush advances
+
+In the [progressive comparison](../../examples/brush-strokes/progressive/progressive.nothing), the bottom row protects 168 units at the end of the artwork.
+
+```xml
+<brush type="stretch-progressive" href="./bristles.svg" slice="0 168"/>
+```
+
+At frame 46 the advancing edge follows the tips of the bristles. Remove `slice` to get the straight edge in the middle row. In both rows the dry gap stays at its frame 100 position. Change the type to `stretch` to refit the artwork as in the top row. [Progressive reveal](../../spec/brush-strokes.md#progressive-reveal)
+
+### Place leaves along a path
+
+The [willow trail](../../examples/brush-strokes/scatter/willow.nothing) uses `type="scatter"` with `spacing="96"` and `orient="auto"`. Each leaf follows the direction of the path. From frame 48 to 96 the trim start advances and the remaining leaves stay put. From frame 96 to 144 the brush's `phase` moves them forward by one spacing. Double the stroke width to grow each leaf in place. [Scattered copies](../../spec/brush-strokes.md#scattered-copies) · [Level 2 reader compatibility](../../spec/README.md#brush-compatibility)
+
+### Prepare the artwork
+
+For opaque ink, draw the artwork as filled `path` elements in an SVG file whose root has a `width` and `height` without units. The brush reads the region the paths fill and ignores their colors. A file that uses a transform, a stroked path, a shape element or a style is reported at the brush. [Artwork profile](../../spec/brush-strokes.md#the-artwork)
+
+For soft ink, supply a PNG. The stroke paints the alpha of the image in its own colors. Compare the two rows of [overlapping tips](../../examples/brush-strokes/scatter/overlap.nothing) at frame 44. The top row uses `overlap="max"` to keep the strongest tone where copies meet. In the bottom row, overlapping copies build up by default.
 
 Send the mark along another route by editing the geometry. Swap the artwork by changing `href`. Remove the `brush` element to get the plain stroke back with its caps and joins. [Brush strokes](../../spec/brush-strokes.md) · [Brush reference](../reference/brush.md) · [Brushed stroke observations](../../conformance/README.md#brushed-strokes)
 

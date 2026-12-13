@@ -40,7 +40,6 @@ path = "../hosts/native/src/player/main.rs"
 required-features = ["device-probe"]
 
 [dependencies]
-kurbo = "0.12"
 n4-editor-hud = { path = "hud", optional = true }
 n4-format = { path = "../format" }
 nothing-spatial = { path = "spatial/scene" }
@@ -49,6 +48,7 @@ nothing-spatial-wgpu = { path = "spatial/wgpu" }
 cycles-rs = { path = "../../libs/cycles-rs", optional = true }
 nothing-spatial-cycles = { path = "../adapters/cycles", optional = true }
 anyhow = "1"
+kurbo = "0.12"
 getrandom = { version = "0.4", optional = true }
 clap = { version = "4", features = ["derive"] }
 png = "0.18"

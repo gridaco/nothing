@@ -43,8 +43,12 @@ def render(rows):
         "[Scene camera RFC](../rfcs/spatial-cameras.md) · "
         "[Focus trial](../conformance/README.md#perspective-focus-pull)",
         "",
-        "Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. "
-        "[Brush strokes](../spec/brush-strokes.md) · [Level 2](../spec/README.md#level-2)",
+        "A Level 1 brush stretches opaque artwork to fit each trimmed piece. "
+        "Level 2 adds tonal artwork, width profiles, protected ends, closing loops, "
+        "progressive reveal and scattered copies. "
+        "[Brush strokes](../spec/brush-strokes.md) · "
+        "[Progressive reveal](../spec/brush-strokes.md#progressive-reveal) · "
+        "[Scattered copies](../spec/brush-strokes.md#scattered-copies)",
     ]
     for kind, heading in [("element", "Elements"), ("attribute", "Attributes"),
                           ("property", "Animation targets with no XML attribute")]:

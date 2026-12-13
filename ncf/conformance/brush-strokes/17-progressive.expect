@@ -1,0 +1,67 @@
+# The 100 by 20 strip spans 300 by 60. Its two bristles end at 92
+# and 100, so the first always trails the second by 24. The paper
+# gap in the first bristle lies at x = 148..178 and y = 36..48.
+
+# At 12 units only the long bristle has reached the line.
+frame 0: clear 46 42
+frame 0: ink 46 78
+frame 0: clear 58 78
+# At 60 units the two fronts are at 76 and 100.
+frame 4: ink 70 42
+frame 4: clear 82 42
+frame 4: ink 94 78
+frame 4: clear 106 78
+
+# The moving end spans 160..220. It passes over the paper gap without
+# covering it. The same x is inked above the gap and on the long bristle.
+frame 14: ink 100 42
+frame 14: clear 165 42
+frame 14: ink 165 33
+frame 14: ink 165 78
+frame 14: ink 190 42
+frame 14: clear 206 42
+frame 14: ink 206 78
+frame 14: clear 226 78
+frame 24: clear 165 42
+frame 24: ink 310 42
+frame 24: clear 330 42
+frame 24: ink 330 78
+
+# Erasing from the start leaves both the gap and the moving front alone.
+edit: start="0" -> start="0.25"
+frame 4: clear 94 78
+frame 14: clear 100 42
+frame 14: ink 124 42
+frame 14: clear 165 42
+frame 14: clear 206 42
+frame 14: ink 206 78
+
+# Without a protected tail, cut both bristles at x = 220.
+edit: slice="0 20" -> slice="10 0"
+frame 14: clear 165 42
+frame 14: ink 206 42
+frame 14: clear 226 42
+
+# Shorten the line to 200. The middle occupies 140 units, so the
+# gap moves to x = 103..120.5. The bristles still end 24 units apart.
+edit: x2="340" -> x2="240"
+frame 14: clear 110 42
+frame 14: ink 130 42
+frame 14: clear 144 42
+frame 14: ink 144 78
+
+# Refit moves the gap to x = 94..109 and still protects the end.
+edit: type="stretch-progressive" -> type="stretch"
+frame 14: clear 100 42
+frame 14: ink 165 42
+frame 14: clear 206 42
+frame 24: clear 165 42
+frame 24: ink 310 42
+frame 24: clear 330 42
+frame 24: ink 330 78
+
+# Unknown host data cannot turn refit into a reveal. The type owns
+# this choice even when an old editor used the same words as metadata.
+edit: type="stretch-progressive" -> type="stretch" trim-mode="progressive"
+frame 14: clear 100 42
+frame 14: ink 165 42

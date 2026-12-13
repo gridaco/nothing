@@ -1,0 +1,17 @@
+<scene width="440" height="260" frame-rate="24">
+  <!-- Original CC0-1.0 scene. Follow one numbered copy across a phase period. -->
+  <shape>
+    <line x1="60" y1="80" x2="360" y2="80"/>
+    <stroke stroke-width="40">
+      <trim start="0" end="1"/>
+      <brush type="scatter" href="./assets/tip.svg" orient="auto" spacing="100"
+             seed="1701" size-variation="0.75" angle-variation="90">
+        <animate attributeName="phase" fill="freeze">
+          <key frame="0" value="0" ease="linear"/> <key frame="10" value="100" ease="linear"/>
+          <key frame="30" value="-100"/>
+        </animate>
+      </brush>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

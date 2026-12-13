@@ -91,7 +91,14 @@ impl<'a> Track<'a> {
             let right = &self.keys[index + 1];
             let fraction = (position - &left.time) / (&right.time - &left.time);
             // A finite nonnegative ratio below one always fits in an f64.
-            Some(left.easing.progress(fraction.to_f64().unwrap()))
+            let elapsed = fraction.to_f64().unwrap();
+            // Matching x/y controls give the identity exactly. Inverting
+            // and re-evaluating it can skip a whole entering scatter copy
+            // when a signed phase crosses zero.
+            Some(match left.easing {
+                Easing::Cubic([x1, y1, x2, y2]) if x1 == y1 && x2 == y2 => elapsed,
+                easing => easing.progress_with_steps(elapsed, 64),
+            })
         };
         Some((index, progress))
     }
@@ -139,6 +146,26 @@ pub(super) fn track_extent(node: Node, rate: &FrameRate) -> Result<ExactTime> {
 
 pub(super) fn validate_animation(node: Node, rate: &FrameRate) -> Result<()> {
     let track = Track::from_node(node, rate)?;
+    // Brush segments report a non-held transition at the owning track.
+    if let (Some(owner), Some(target)) = (
+        node.parent_element(),
+        node.unqualified_attribute("attributeName"),
+    ) && matches!(
+        (owner.tag_name().name(), target),
+        ("brush", "type" | "slice" | "orient" | "overlap" | "seed")
+            | (
+                "stroke",
+                "stroke-profile-widths" | "stroke-profile-positions"
+            )
+    ) {
+        ensure!(
+            track
+                .keys
+                .iter()
+                .all(|key| matches!(key.easing, Easing::Hold)),
+            "discrete {target} requires hold easing"
+        );
+    }
     if node.unqualified_attribute("attributeName") == Some("d") {
         let mut previous: Option<(&Key<'_>, PathData)> = None;
         for key in &track.keys {
@@ -468,9 +495,12 @@ impl Sample<'_> {
 
 pub(super) fn valid_scalar(owner: &str, name: &str, value: f64) -> bool {
     match name {
-        "opacity" | "offset" => (0.0..=1.0).contains(&value),
+        "opacity" | "offset" | "size-variation" => (0.0..=1.0).contains(&value),
+        "angle-variation" => value >= 0.0,
         "font-size" | "line-height" | "inline-size" | "zoom" | "meters-per-unit" | "clip-near"
-        | "clip-far" | "focal-length-mm" | "sensor-width-mm" | "focus-distance" => value > 0.0,
+        | "clip-far" | "focal-length-mm" | "sensor-width-mm" | "focus-distance" | "spacing" => {
+            value > 0.0
+        }
         "skew-x" => value > -90.0 && value < 90.0,
         "stroke-miterlimit" => value >= 1.0,
         "r" | "rx" | "ry" if owner == "gradient" => value > 0.0,

@@ -207,8 +207,9 @@ that owns it. Sampling the geometry supplies the contour for every stroke.
 An optional `trim` owned by a stroke selects a local arc-length interval
 for that stroke and all its paints. Its siblings retain their own coverage.
 An optional `brush` owned by a stroke replaces that stroke's band, caps and
-joins with artwork laid along the selected contour. The stroke's paints then
-color the artwork's coverage.
+joins with artwork along the contour. The brush type determines whether trim
+refits the artwork, reveals it in place or selects whole copies. The stroke's
+paints color the resulting coverage.
 [Stroke trimming](contour-trim.md) · [Brush strokes](brush-strokes.md)
 
 The fill and each stroke own one or more ordered `paint` children. The first paint

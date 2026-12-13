@@ -22,8 +22,10 @@ describes source syntax under review and discusses further projections.
 A stroke's `brush` is part of Level 1 with its stretch type, for opaque ink
 artwork. [Brush strokes](brush-strokes.md)
 
-The stroke's width profile fields, the brush's `slice` and PNG artwork are
-Level 2, and their descriptions say so. [Level 2](README.md#level-2)
+[Level 2](README.md#level-2) adds width profiles, protected ends, tonal PNG
+artwork and closure past a lap. The same required, held `brush.type`
+also accepts `stretch-progressive` and `scatter` at Level 2.
+[Progressive reveal](brush-strokes.md#progressive-reveal) · [Scattered copies](brush-strokes.md#scattered-copies)
 
 ## Find the governing rule
 

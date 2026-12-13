@@ -1,0 +1,57 @@
+<scene width="1060" height="450" frame-rate="24" background="#F9F5EBFF">
+  <!-- Original CC0-1.0. Compare frames 24, 46 and 100. -->
+  <!-- Refit. Default behavior. -->
+  <shape>
+    <line x1="80" y1="80" x2="980" y2="80"/>
+    <stroke stroke-width="110">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="6" value="0" ease="linear"/>
+          <key frame="46" value="0.6" ease="hold"/>
+          <key frame="61" value="0.6" ease="linear"/>
+          <key frame="100" value="1" ease="hold"/>
+          <key frame="117" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./bristles.svg" slice="0 168"/>
+      <paint><solid color="#185F51FF"/></paint>
+    </stroke>
+  </shape>
+  <!-- A    Clean cut. No protected end. -->
+  <shape>
+    <line x1="80" y1="225" x2="980" y2="225"/>
+    <stroke stroke-width="110">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="6" value="0" ease="linear"/>
+          <key frame="46" value="0.6" ease="hold"/>
+          <key frame="61" value="0.6" ease="linear"/>
+          <key frame="100" value="1" ease="hold"/>
+          <key frame="117" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch-progressive" href="./bristles.svg"/>
+      <paint><solid color="#185F51FF"/></paint>
+    </stroke>
+  </shape>
+  <!-- C    Bristle reveal. Protected end. -->
+  <shape>
+    <line x1="80" y1="370" x2="980" y2="370"/>
+    <stroke stroke-width="110">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="6" value="0" ease="linear"/>
+          <key frame="46" value="0.6" ease="hold"/>
+          <key frame="61" value="0.6" ease="linear"/>
+          <key frame="100" value="1" ease="hold"/>
+          <key frame="117" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch-progressive" href="./bristles.svg" slice="0 168"/>
+      <paint><solid color="#185F51FF"/></paint>
+    </stroke>
+  </shape>
+</scene>

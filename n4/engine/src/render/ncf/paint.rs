@@ -154,7 +154,14 @@ pub(super) fn stack_toned(
         return Ok(());
     }
     layered(canvas, ctx, owner, mark.bounds(), paint_bounds, |canvas| {
-        mark.draw(canvas)
+        // Device bounds and sample limits are known only while drawing.
+        // Only the mask belongs to the brush. Paint errors retain their owner.
+        mark.draw(canvas).map_err(|error| {
+            ctx.error(
+                super::child(owner, "brush").unwrap_or(owner),
+                format!("{error:#}"),
+            )
+        })
     })
 }
 

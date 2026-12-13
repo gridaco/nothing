@@ -1,0 +1,66 @@
+# Each column is three units wide. In the top half the last 18 units
+# are clear and the preceding 24 have alpha 128. In the bottom half
+# the last 36 have alpha 128 after 24 clear units. The bottom reveal
+# thus admits up to 128 for the entire 60-unit protected end.
+
+# The 12-unit pull reveals only the bottom half.
+frame 0: clear 46 45
+frame 0: ink 46 75 #14120F80
+frame 0: clear 58 75
+
+# At 60 units the top reveals full, half then zero. The hole in the
+# bottom tip does not travel with it and clear existing ink.
+frame 4: ink 50 45 #14120FFF
+frame 4: ink 70 45 #14120F80
+frame 4: clear 90 45
+frame 4: ink 50 75 #14120F80
+frame 4: ink 90 75 #14120F80
+
+# At 180 units, the end spans x = 160..220. The fixed paper gap at
+# x = 148..178 remains clear. Ink with alpha 64 at x = 178..190 keeps
+# its value under the 128 limit. A product would give 32 there.
+frame 14: ink 135 75 #14120FFF
+frame 14: clear 166 45
+frame 14: clear 166 75
+frame 14: ink 184 45 #14120F40
+frame 14: ink 184 75 #14120F40
+frame 14: ink 196 45 #14120F80
+frame 14: clear 210 45
+frame 14: ink 210 75 #14120F80
+frame 14: clear 226 75
+
+# All original tones, including the disconnected bottom patch, remain.
+frame 24: clear 166 45
+frame 24: ink 184 75 #14120F40
+frame 24: ink 196 45 #14120FFF
+frame 24: ink 290 45 #14120FFF
+frame 24: clear 290 75
+frame 24: ink 310 45 #14120F80
+frame 24: ink 310 75 #14120F80
+frame 24: clear 330 45
+frame 24: ink 330 75 #14120F80
+
+# An unprotected cut keeps the same fixed gap but ends both rows at 220.
+edit: slice="0 20" -> slice="0 0"
+frame 14: clear 166 75
+frame 14: ink 210 45 #14120FFF
+frame 14: ink 210 75 #14120FFF
+frame 14: clear 226 45
+
+# On a 200-unit line the top front still lags by 18 units. The strip
+# before the protected end occupies 140 units. Its gap spans 103..120.5.
+edit: x2="340" -> x2="240"
+frame 14: clear 110 45
+frame 14: ink 132 45 #14120F80
+frame 14: clear 149 45
+frame 14: ink 149 75 #14120F80
+
+# Of two 200-unit contours the first is complete and the second has
+# advanced 40. Neither the tip limit nor its position is shared.
+edit: <line x1="40" y1="60" x2="340" y2="60"/> -> <path d="M40 60H240 M40 170H240"/>
+frame 14: ink 132 45 #14120FFF
+frame 14: ink 214 45 #14120F80
+frame 14: ink 52 155 #14120F80
+frame 14: clear 70 155
+frame 14: ink 70 185 #14120F80
+frame 14: clear 90 185

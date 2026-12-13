@@ -620,7 +620,7 @@ fn rectangle_writes_standalone_svg() {
     }));
 }
 
-fn boxed_geometry_picture(svg: &str) -> resvg::tiny_skia::Pixmap {
+fn rasterized(svg: &str) -> resvg::tiny_skia::Pixmap {
     let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).unwrap();
     let size = tree.size().to_int_size();
     let mut picture = resvg::tiny_skia::Pixmap::new(size.width(), size.height()).unwrap();
@@ -644,7 +644,7 @@ fn rectangle_rotates_and_grows_about_its_placed_center() {
         ("4", (28..36, 18..30)),
         ("8", (28..36, 14..34)),
     ] {
-        let picture = boxed_geometry_picture(&svg_output(&input, &["--frame", frame]));
+        let picture = rasterized(&svg_output(&input, &["--frame", frame]));
         assert_eq!((picture.width(), picture.height()), (80, 56));
         let boxes = [primary, (56..66, 8..14), (56..66, 21..27), (51..61, 40..46)];
         for y in 0..picture.height() {
@@ -672,11 +672,11 @@ fn boxed_rectangle_clearance_follows_the_sampled_width() {
     let middle = svg_output(&input, &["--frame", "4"]);
     assert!(middle.contains(r#"d="M-60 0L-12 0L-12 16L-60 16Z""#));
     assert!(middle.contains(r#"d="M-56 0L-8 0L-8 16L-56 16Z""#));
-    let end = boxed_geometry_picture(&svg_output(&input, &["--frame", "8"]));
+    let end = rasterized(&svg_output(&input, &["--frame", "8"]));
     for (x, y, alpha) in [(20, 12, 255), (84, 36, 255), (20, 36, 0), (84, 12, 0)] {
         assert_eq!(end.pixel(x, y).unwrap().alpha(), alpha, "({x}, {y})");
     }
-    let start = boxed_geometry_picture(&svg_output(&input, &["--frame", "0"]));
+    let start = rasterized(&svg_output(&input, &["--frame", "0"]));
     for y in [12, 36] {
         assert_eq!(start.pixel(84, y).unwrap().alpha(), 255);
     }
@@ -702,7 +702,7 @@ fn boxed_ellipse_resolves_tracks_before_placement() {
             .find(|n| n.attribute("data-ncf-address") == Some("0/1"))
             .unwrap();
         assert_eq!(attached.attribute("data-ncf-point"), Some(local_point));
-        let picture = boxed_geometry_picture(&svg);
+        let picture = rasterized(&svg);
         let pixel = |(x, y)| picture.pixel(x, y).unwrap();
         assert_eq!(pixel((64, 24)).red(), 255, "{frame:?}");
         assert_eq!(pixel(child).blue(), 255, "{frame:?}");
@@ -1604,22 +1604,56 @@ fn shape_key_refusals_are_located_at_the_target_and_name_the_instant() {
     );
 }
 
+/// The four quarters of steps.png have alpha 255, 192, 128 and 64.
+/// Both protected ends need 50 units. The middle vanishes at and below
+/// their combined length, leaving a jump from the head to the tail.
 #[test]
-fn tonal_brush_artwork_is_refused_by_name() {
+fn tonal_brush_protected_ends_keep_both_sides_of_the_join() {
     let dir = tempfile::tempdir().unwrap();
     let scene = dir.path().join("main.nothing");
+    // PNG is identified by signature.
+    fs::copy(
+        specimen("conformance/brush-strokes/tonal/assets/steps.png"),
+        dir.path().join("steps"),
+    )
+    .unwrap();
+    for end in [100, 120, 140] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="160" height="80">
+          <shape><line x1="20" y1="40" x2="{end}" y2="40"/>
+            <stroke stroke-width="40">
+              <brush type="stretch" href="steps" slice="25"/>
+              <paint><solid color="#14120FFF"/></paint>
+            </stroke>
+          </shape>
+        </scene>"##
+            ),
+        )
+        .unwrap();
+        let image = rasterized(&svg_output(&scene, &[]));
+        let alpha = |x| image.pixel(x, 40).unwrap().alpha();
+        assert_eq!(alpha(40), 255);
+        assert_eq!(alpha(end - 30), 64);
+        if end == 140 {
+            assert_eq!(alpha(75), 192);
+            assert_eq!(alpha(85), 128);
+        }
+    }
+}
+
+#[test]
+fn the_whole_collapsed_middle_turns_at_a_corner() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    // Original CC0 test strip. Two disconnected streaks wholly within the
+    // middle, with clear space between them and either protected end.
     fs::write(
-        &scene,
-        r##"<scene width="240" height="80">
-  <shape>
-    <line x1="20" y1="40" x2="220" y2="40"/>
-    <stroke stroke-width="40">
-      <brush type="stretch" href="./steps.png"/>
-      <paint><solid color="#14120FFF"/></paint>
-    </stroke>
-  </shape>
-</scene>
-"##,
+        dir.path().join("streaks.svg"),
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="20">
+          <path d="M30 1H40V4H30Z M50 6H60V9H50Z"/>
+        </svg>"#,
     )
     .unwrap();
     fs::copy(
@@ -1627,99 +1661,352 @@ fn tonal_brush_artwork_is_refused_by_name() {
         dir.path().join("steps.png"),
     )
     .unwrap();
-    let result = cli(&scene).output().unwrap();
-    assert!(!result.status.success());
-    let stderr = String::from_utf8(result.stderr).unwrap();
-    assert!(
-        stderr.contains("<brush>") && stderr.contains("SVG files only"),
-        "{stderr}"
+    for artwork in ["steps.png", "streaks.svg"] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="100" height="100">
+          <shape><path d="M20 40H60V80"/>
+            <stroke stroke-width="40">
+              <brush type="stretch" href="{artwork}" slice="25"/>
+              <paint><solid color="#14120FFF"/></paint>
+            </stroke>
+          </shape>
+        </scene>"##
+            ),
+        )
+        .unwrap();
+        let svg = svg_output(&scene, &[]);
+        let image = rasterized(&svg);
+        let alpha = |x, y| image.pixel(x, y).unwrap().alpha();
+        if artwork == "steps.png" {
+            // At x=25 interpolation gives (255 + 192)/2, the maximum
+            // over the collapsed middle from x=25 through x=75.
+            assert_eq!(alpha(66, 34), 224);
+        } else {
+            assert!(!svg.contains("<image "));
+            assert_eq!(alpha(70, 29), 255);
+            assert_eq!(alpha(67, 33), 0);
+            assert_eq!(alpha(63, 36), 255);
+            assert_eq!(alpha(50, 25), 0);
+            assert_eq!(alpha(75, 50), 0);
+        }
+    }
+}
+
+#[test]
+fn brush_width_steps_keep_both_limits_for_svg_and_png() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    for asset in ["assets/box.svg", "tonal/assets/full.png"] {
+        fs::copy(
+            specimen(&format!("conformance/brush-strokes/{asset}")),
+            dir.path().join("ink"),
+        )
+        .unwrap();
+        for (left, right) in [(1., 0.25), (0.25, 1.)] {
+            fs::write(&scene,format!(r##"<scene width="240" height="80">
+              <shape><line x1="20" y1="40" x2="220" y2="40"/>
+                <stroke stroke-width="40" stroke-profile-widths="{left} {left} {right} {right}" stroke-profile-positions="0 0.5 0.5 1">
+                  <brush type="stretch" href="ink"/>
+                  <paint><solid color="#14120FFF"/></paint>
+                </stroke>
+              </shape>
+            </scene>"##)).unwrap();
+            let svg = svg_output(&scene, &[]);
+            assert_eq!(svg.contains("<image "), asset.ends_with("png"));
+            let image = rasterized(&svg);
+            for (x, width) in [(80, left), (119, left), (120, right), (160, right)] {
+                let alpha = image.pixel(x, 55).unwrap().alpha();
+                assert_eq!(alpha, if width == 1. { 255 } else { 0 }, "{asset}, x={x}");
+            }
+            // Put the width step at a corner. The arriving leg keeps the
+            // earlier width up to the turn. The turn takes the later one.
+            let corner = fs::read_to_string(&scene).unwrap().replace(
+                r#"<line x1="20" y1="40" x2="220" y2="40"/>"#,
+                r#"<path d="M20 40H60V80"/>"#,
+            );
+            fs::write(&scene, corner).unwrap();
+            let image = rasterized(&svg_output(&scene, &[]));
+            for (x, y, width) in [(59, 25, left), (69, 30, right), (75, 40, right)] {
+                let alpha = image.pixel(x, y).unwrap().alpha();
+                assert_eq!(
+                    alpha,
+                    if width == 1. { 255 } else { 0 },
+                    "{asset}, ({x},{y})"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn tonal_brush_edges_stop_at_their_own_box_inside_a_crossing() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    // Original CC0 test strip. A transparent center and an opaque row at
+    // either edge. The color in the palette must not reach the picture.
+    let mut png = png::Encoder::new(
+        fs::File::create(dir.path().join("strip.png")).unwrap(),
+        1,
+        4,
     );
+    png.set_color(png::ColorType::Indexed);
+    png.set_palette([255, 0, 0, 0, 255, 0].as_slice());
+    png.set_trns([0, 255].as_slice());
+    let mut writer = png.write_header().unwrap();
+    writer.write_image_data(&[1, 0, 0, 1]).unwrap();
+    writer.finish().unwrap();
+    fs::write(
+        &scene,
+        r##"<scene width="200" height="120">
+      <shape scale-x="2" scale-y="2">
+        <path d="M10 30H90 M50 5V55"/>
+        <stroke stroke-width="10">
+          <brush type="stretch" href="strip.png"/>
+          <paint><solid color="#0000FFFF"/></paint>
+        </stroke>
+      </shape>
+    </scene>"##,
+    )
+    .unwrap();
+    let image = rasterized(&svg_output(&scene, &[]));
+    let alpha = |x, y| image.pixel(x, y).unwrap().alpha();
+    // The vertical piece has no ink down its center. There is only the
+    // horizontal piece's bottom edge, ending exactly at y = 70.
+    assert_eq!(alpha(100, 60), 0);
+    assert_eq!(alpha(100, 68), 255);
+    assert_eq!(image.pixel(100, 69).unwrap().blue(), 255);
+    assert_eq!(alpha(100, 70), 0);
+    // The two y samples interpolate to 35% and 45%. At a crossing the
+    // same two levels vary over x, so the four maxima are 35,45,45,45%.
+    assert_eq!(alpha(100, 64), 102);
+    assert_eq!(alpha(104, 64), 109);
 }
 
 #[test]
-fn width_profile_is_refused_by_name() {
+fn scatter_combines_alpha_before_averaging_the_edge_subpixels() {
     let dir = tempfile::tempdir().unwrap();
     let scene = dir.path().join("main.nothing");
     fs::copy(
-        specimen("conformance/brush-strokes/assets/box.svg"),
-        dir.path().join("box.svg"),
+        specimen("conformance/brush-strokes/tonal/assets/even.png"),
+        dir.path().join("tip.png"),
     )
     .unwrap();
-    // Keyed or written, on a brushed or a plain stroke, the profile is
-    // reported at the stroke.
-    for stroke in [
-        r#"<stroke stroke-width="40" stroke-profile-widths="0 1">"#,
-        r#"<stroke stroke-width="40"><animate attributeName="stroke-profile-positions"><key frame="0" value="0 1" ease="hold"/><key frame="12" value="0 0.5"/></animate>"#,
+    // Original CC0 scene. Each pen lift starts a coincident half-tone
+    // stamp, reaching from x=0.5 through 100.5. Exactly two of the four
+    // samples in each edge pixel see both stamps. The other two see none.
+    for (rule, center, edge) in [("", 192, 96), (r#"overlap="max""#, 128, 64)] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="120" height="40">
+          <shape><path d="M50.5 20h1 M50.5 20v1"/>
+            <stroke stroke-width="20">
+              <brush type="scatter" href="tip.png" spacing="10" {rule}/>
+              <paint><solid color="#0000FFFF"/></paint>
+            </stroke>
+          </shape>
+        </scene>"##
+            ),
+        )
+        .unwrap();
+        let image = rasterized(&svg_output(&scene, &[]));
+        let alpha = |x| image.pixel(x, 20).unwrap().alpha();
+        assert_eq!(alpha(0), edge);
+        assert_eq!(alpha(1), center);
+        assert_eq!(alpha(100), edge);
+        assert_eq!(alpha(101), 0);
+    }
+}
+
+#[test]
+fn scatter_turns_a_tonal_tip_once_at_the_original_seam() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/tonal/assets/steps.png"),
+        dir.path().join("steps.png"),
+    )
+    .unwrap();
+    // Original CC0 scene. The only slot on the 240-unit loop is at its
+    // start. The first edge points down, so tones decrease with y. A
+    // repeated visit to the seam would darken the three lighter tones.
+    fs::write(
+        &scene,
+        r##"<scene width="128" height="128">
+      <shape><path d="M64 64V124H124V64Z"/>
+        <stroke stroke-width="20">
+          <trim start="0.75" end="3.5"/>
+          <brush type="scatter" href="steps.png" spacing="240" orient="auto"/>
+          <paint><solid color="#0000FFFF"/></paint>
+        </stroke>
+      </shape>
+    </scene>"##,
+    )
+    .unwrap();
+    let image = rasterized(&svg_output(&scene, &[]));
+    for (y, alpha) in [(24, 255), (48, 192), (72, 128), (96, 64)] {
+        assert_eq!(image.pixel(64, y).unwrap().alpha(), alpha);
+        assert_eq!(image.pixel(72, y).unwrap().alpha(), 0);
+    }
+}
+
+#[test]
+fn tonal_scatter_reports_copy_and_mask_limits_at_the_brush() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/tonal/assets/full.png"),
+        dir.path().join("tip.png"),
+    )
+    .unwrap();
+    for (width, spacing, message) in [
+        (10, "0.001", "too many copies"),
+        (6000, "100", "too many pixels"),
+        (100, "0.01", "too many samples"),
     ] {
         fs::write(
             &scene,
             format!(
-                r##"<scene width="240" height="80" frame-rate="24">
-  <shape>
-    <line x1="20" y1="40" x2="220" y2="40"/>
-    {stroke}
-      <brush type="stretch" href="./box.svg"/>
-      <paint><solid color="#14120FFF"/></paint>
-    </stroke>
-  </shape>
-</scene>
-"##
+                r##"<scene width="120" height="40">
+          <shape><path d="M10 20H110"/>
+            <stroke stroke-width="{width}">
+              <brush type="scatter" href="tip.png" spacing="{spacing}"/>
+              <paint><solid color="#0000FFFF"/></paint>
+            </stroke>
+          </shape>
+        </scene>"##
             ),
         )
         .unwrap();
         let result = cli(&scene).output().unwrap();
         assert!(!result.status.success());
-        let stderr = String::from_utf8(result.stderr).unwrap();
+        let stderr = String::from_utf8_lossy(&result.stderr);
         assert!(
-            stderr.contains("<stroke>") && stderr.contains("width profile"),
+            stderr.contains("<brush>") && stderr.contains(message),
             "{stderr}"
         );
     }
 }
 
 #[test]
-fn protected_ends_are_refused_by_name() {
+fn oversized_tonal_brush_is_reported_before_subdivision_or_allocation() {
     let dir = tempfile::tempdir().unwrap();
     let scene = dir.path().join("main.nothing");
     fs::copy(
-        specimen("conformance/brush-strokes/assets/box.svg"),
-        dir.path().join("box.svg"),
+        specimen("conformance/brush-strokes/tonal/assets/full.png"),
+        dir.path().join("full.png"),
     )
     .unwrap();
-    for brush in [
-        r#"<brush type="stretch" href="./box.svg" slice="10 10"/>"#,
-        r#"<brush type="stretch" href="./box.svg"><animate attributeName="slice"><key frame="0" value="10" ease="hold"/><key frame="12" value="20"/></animate></brush>"#,
+    for (end, width, limit) in [
+        ("1e12", "10", "too many points"),
+        ("200", "1e12", "too many pixels"),
+        ("6000", "6000", "too many pixels"),
     ] {
         fs::write(
             &scene,
             format!(
-                r##"<scene width="240" height="80" frame-rate="24">
-  <shape>
-    <line x1="20" y1="40" x2="220" y2="40"/>
-    <stroke stroke-width="40">
-      {brush}
-      <paint><solid color="#14120FFF"/></paint>
-    </stroke>
-  </shape>
-</scene>
-"##
+                r##"<scene width="200" height="100">
+          <shape><line x1="20" y1="40" x2="{end}" y2="40"/>
+            <stroke stroke-width="{width}">
+              <brush type="stretch" href="full.png"/>
+              <paint><solid color="#0000FFFF"/></paint>
+            </stroke>
+          </shape>
+        </scene>"##
             ),
         )
         .unwrap();
         let result = cli(&scene).output().unwrap();
+        let stderr = String::from_utf8_lossy(&result.stderr);
         assert!(!result.status.success());
-        let stderr = String::from_utf8(result.stderr).unwrap();
         assert!(
-            stderr.contains("<brush>") && stderr.contains("protected ends"),
+            stderr.contains("<brush>") && stderr.contains(limit),
             "{stderr}"
         );
     }
 }
 
-/// A brushed piece that runs on past its start is Level 2.
-/// A span of exactly one lap is a Level 1 lap.
 #[test]
-fn a_brushed_span_of_more_than_one_lap_is_refused_by_name() {
+fn inactive_brush_tracks_restore_omitted_values_but_empty_lists_are_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/slice/assets/ends.svg"),
+        dir.path().join("ends.svg"),
+    )
+    .unwrap();
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/box.svg"),
+        dir.path().join("box.svg"),
+    )
+    .unwrap();
+    let source = r##"<scene width="340" height="160" frame-rate="24">
+      <shape><line x1="20" y1="30" x2="320" y2="30"/>
+        <stroke stroke-width="40">
+          <brush type="stretch" href="ends.svg">
+            <animate attributeName="slice">
+              <key frame="3" value="10" ease="hold"/><key frame="12" value="10"/>
+            </animate>
+          </brush>
+          <paint><solid color="#FFFFFFFF"/></paint>
+        </stroke>
+      </shape>
+      <shape><line x1="20" y1="80" x2="320" y2="80"/>
+        <stroke stroke-width="40">
+          <animate attributeName="stroke-profile-widths">
+            <key frame="3" value="0.5" ease="hold"/><key frame="12" value="0.5"/>
+          </animate>
+          <brush type="stretch" href="box.svg"/>
+          <paint><solid color="#FFFFFFFF"/></paint>
+        </stroke>
+      </shape>
+      <shape><line x1="20" y1="130" x2="320" y2="130"/>
+        <stroke stroke-width="40" stroke-profile-widths="0 1">
+          <animate attributeName="stroke-profile-positions">
+            <key frame="3" value="0 0.5" ease="hold"/><key frame="12" value="0 0.5"/>
+          </animate>
+          <brush type="stretch" href="box.svg"/>
+          <paint><solid color="#FFFFFFFF"/></paint>
+        </stroke>
+      </shape>
+    </scene>"##;
+    fs::write(&scene, source).unwrap();
+    // During the tracks the head shortens, the second stroke narrows and
+    // the third reaches full width sooner. Sample out of order as well.
+    for (frame, expected) in [
+        ("12", [255, 255, 0]),
+        ("3", [0, 0, 255]),
+        ("0", [255, 255, 0]),
+    ] {
+        let image = rasterized(&svg_output(&scene, &["--frame", frame]));
+        let alpha =
+            [(45, 45), (170, 95), (170, 145)].map(|(x, y)| image.pixel(x, y).unwrap().alpha());
+        assert_eq!(alpha, expected, "frame {frame}");
+    }
+    // Empty width or slice values are malformed declarations even if
+    // dormant. A positions count mismatch exists only while sampled.
+    for (value, owner) in [("10", "<key>"), ("0.5", "<key>"), ("0 0.5", "<stroke>")] {
+        fs::write(
+            &scene,
+            source.replace(&format!(r#"value="{value}""#), r#"value="""#),
+        )
+        .unwrap();
+        for frame in ["0", "3", "12"] {
+            if owner == "<stroke>" && frame != "3" {
+                svg_output(&scene, &["--frame", frame]);
+                continue;
+            }
+            let output = cli(&scene).args(["--frame", frame]).output().unwrap();
+            assert!(!output.status.success());
+            assert!(String::from_utf8_lossy(&output.stderr).contains(owner));
+        }
+    }
+}
+
+#[test]
+fn progressive_reveal_uses_the_held_type_and_ignores_host_metadata() {
     let dir = tempfile::tempdir().unwrap();
     let scene = dir.path().join("main.nothing");
     fs::copy(
@@ -1727,7 +2014,134 @@ fn a_brushed_span_of_more_than_one_lap_is_refused_by_name() {
         dir.path().join("taper.svg"),
     )
     .unwrap();
-    for (end, refused) in [("1", false), ("1.25", true)] {
+    let source = r##"<scene width="240" height="80" frame-rate="24">
+      <shape><line x1="20" y1="40" x2="220" y2="40"/>
+        <stroke stroke-width="40">
+          <trim start="0" end="0.5"/>
+          <brush type="stretch" href="taper.svg" trim-mode="progressive">
+            <animate attributeName="type" fill="freeze">
+              <key frame="0" value="stretch" ease="hold"/>
+              <key frame="12" value="stretch-progressive"/>
+            </animate>
+          </brush>
+          <paint><solid color="#FFFFFFFF"/></paint>
+        </stroke>
+      </shape>
+    </scene>"##;
+    fs::write(&scene, source).unwrap();
+    // At x=110 the half-trimmed taper reaches 2 units from the line
+    // when refit, and 11 units when revealed from the complete stroke.
+    for (frame, expected) in [("12", 255), ("11", 0)] {
+        let image = rasterized(&svg_output(&scene, &["--frame", frame]));
+        assert_eq!(
+            image.pixel(110, 46).unwrap().alpha(),
+            expected,
+            "frame {frame}"
+        );
+    }
+}
+
+#[test]
+fn dormant_brush_values_still_require_valid_literals_and_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/box.svg"),
+        dir.path().join("box.svg"),
+    )
+    .unwrap();
+    for (attrs, track, owner, name) in [
+        (r#"type="progressive""#, "", "<brush>", "type"),
+        (
+            r#"type="stretch""#,
+            r#"<animate attributeName="type"><key frame="3" value="stretch" ease="hold"/><key frame="10" value="progressive"/></animate>"#,
+            "<key>",
+            "brush.type",
+        ),
+        (
+            r#"type="stretch""#,
+            r#"<animate attributeName="type"><key frame="3" value="stretch" ease="linear"/><key frame="10" value="stretch-progressive"/></animate>"#,
+            "<animate>",
+            "discrete type requires hold easing",
+        ),
+        (
+            r#"type="stretch""#,
+            r#"<animate attributeName="trim-mode"><key frame="3" value="refit" ease="hold"/><key frame="10" value="progressive"/></animate>"#,
+            "<animate>",
+            "invalid animation target brush.trim-mode",
+        ),
+        (r#"type="stretch" spacing="0""#, "", "<brush>", "spacing"),
+        (r#"type="stretch" phase="nan""#, "", "<brush>", "phase"),
+        (
+            r#"type="scatter" spacing="10" slice="-1""#,
+            "",
+            "<brush>",
+            "slice",
+        ),
+        (
+            r#"type="stretch""#,
+            r#"<animate attributeName="spacing"><key frame="3" value="0" ease="linear"/><key frame="10" value="1"/></animate>"#,
+            "<key>",
+            "spacing",
+        ),
+    ] {
+        fs::write(
+            &scene,
+            format!(
+                r##"<scene width="300" height="200" frame-rate="24">
+            <shape><line x1="20" x2="200" y1="70" y2="70"/>
+            <stroke stroke-width="24"><brush {attrs} href="box.svg">{track}</brush>
+            <paint><solid color="#000000FF"/></paint></stroke></shape></scene>"##
+            ),
+        )
+        .unwrap();
+        let output = cli(&scene).args(["--frame", "0"]).output().unwrap();
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success() && stderr.contains(owner) && stderr.contains(name),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
+fn tiny_lap_roundoff_does_not_fill_the_brushed_seam() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    let source = fs::read_to_string(specimen("conformance/brush-strokes/loop/02-seam.nothing"))
+        .unwrap()
+        .replace("./assets/rise.svg", "rise.svg");
+    fs::copy(
+        specimen("conformance/brush-strokes/loop/assets/rise.svg"),
+        dir.path().join("rise.svg"),
+    )
+    .unwrap();
+    for (end, expected) in [
+        ("1", 0),
+        ("1.00000000005", 0),
+        ("1.0000002", 255),
+        ("1.1", 255),
+    ] {
+        fs::write(
+            &scene,
+            source.replace(r#"end="1.1""#, &format!(r#"end="{end}""#)),
+        )
+        .unwrap();
+        let image = rasterized(&svg_output(&scene, &["--frame", "0"]));
+        assert_eq!(image.pixel(46, 46).unwrap().alpha(), expected, "end={end}");
+    }
+}
+
+#[test]
+fn brushed_spans_allow_64_laps_and_report_larger_spans_at_the_trim() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("main.nothing");
+    fs::copy(
+        specimen("conformance/brush-strokes/assets/taper.svg"),
+        dir.path().join("taper.svg"),
+    )
+    .unwrap();
+    for (end, refused) in [("1", false), ("1.25", false), ("64", false), ("64.1", true)] {
         fs::write(
             &scene,
             format!(
@@ -1750,7 +2164,7 @@ fn a_brushed_span_of_more_than_one_lap_is_refused_by_name() {
         assert_eq!(result.status.success(), !refused, "{stderr}");
         if refused {
             assert!(
-                stderr.contains("<trim>") && stderr.contains("more than one lap"),
+                stderr.contains("<trim>") && stderr.contains("at most 64 laps"),
                 "{stderr}"
             );
         }

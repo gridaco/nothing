@@ -12,7 +12,7 @@ One scene for each point that the [review of 2026-12-11](../../rfcs/artistic-str
 
 ## Level 2
 
-These scenes show the four rules of [Level 2](../../spec/README.md#level-2). The format owner approved them by looking at these renders, on 2026-12-12. N4 draws them, and the standalone preview, which reads Level 1, reports each by name.
+These scenes show the first four rules of [Level 2](../../spec/README.md#level-2). The format owner approved them by looking at these renders, on 2026-12-12. N4 and the standalone preview draw all four. For the two brush types approved on 2026-12-14, see [scattered copies](#scattered-copies) and [progressive reveal](#progressive-reveal).
 
 | Scene | The rule | Where to look |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ These scenes show the four rules of [Level 2](../../spec/README.md#level-2). The
 
 ## Render one
 
-Run these from the repository root. N4 writes PNG frames, and the standalone preview writes one frame as SVG.
+Run these from the repository root. N4 writes PNG frames, and the standalone preview writes one frame as SVG. To compare the Level 2 scenes, use frame 0 of `wash` and `bamboo`, frame 71 of `bars` and frame 83 of `circled`.
 
 ```sh
 (cd n4 && just host-native)
@@ -56,3 +56,40 @@ python3 -I ncf/rfcs/artistic-strokes/tools/artwork/flat_brush.py | cmp - ncf/exa
 python3 -I ncf/rfcs/artistic-strokes/tools/artwork/marker_ring.py | cmp - ncf/examples/brush-strokes/assets/marker-ring.svg
 grep -c -F "$(python3 -I ncf/rfcs/artistic-strokes/tools/artwork/curl_route.py)" ncf/examples/brush-strokes/curl.nothing
 ```
+
+## Scattered copies
+
+[Willow](scatter/willow.nothing) uses one original CC0 [leaf](scatter/leaf.svg).
+The end grows until frame 48. The start then advances to frame 96. Pick a leaf
+near the right edge and watch it stay put until phase moves the whole row.
+Change the last phase from 96 to −96 to reverse the motion. The brush uses
+[`type="scatter"`](../../spec/brush-strokes.md#scattered-copies).
+
+[Overlap](scatter/overlap.nothing) uses an original CC0-1.0 [textured tip](scatter/dab.png).
+Its alpha is 128 at the center and fades to zero at the rim. Its red and blue
+checks are ignored. Both rows use a single stroke with six fixed centers.
+Between frames 8 and 44 width grows from 48 to 200. Compare one, two and
+three copies from left to right. At frame 44 the top row keeps the largest
+tone. The bottom row uses the default buildup. Change the first brush to
+`overlap="accumulate"` to match the second. At frame 78 the group fades to
+half opacity without changing how the marks overlap. [Rule](../../spec/brush-strokes.md#overlap-of-scattered-copies)
+
+[Seeded variation](scatter/seeded.nothing) is an original CC0-1.0 study
+using the same [willow leaf](scatter/leaf.svg) in three rows. Follow the
+leftmost leaf in the top row as phase moves it 216 units, more than two
+steps. It keeps its size and angle even as spacing grows from 96 to 120.
+In the middle row, trimming hides leaves and brings them back unchanged.
+At frame 112 the seed switches from 1701 to 1702, changing the pattern in
+place. Frame 136 restores it. The bottom row adds size variation first,
+then angle variation. At frame 140 all three rows match.
+
+## Progressive reveal
+
+[Progressive](progressive/progressive.nothing) uses the same original
+CC0-1.0 [bristles](progressive/bristles.svg) on three lines. Only the
+trim end moves. Pause at frame 46. The top row refits by default.
+The other two use `type="stretch-progressive"`.
+The middle row has a straight cut. The bottom row protects the last
+168 units of artwork. Each bristle uncovers the part of the painting
+it reaches. Compare the large dry gap with frame 100, where all three
+lines match. [How the front advances](../../spec/brush-strokes.md#progressive-reveal)

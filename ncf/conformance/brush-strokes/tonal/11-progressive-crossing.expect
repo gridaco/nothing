@@ -1,0 +1,21 @@
+# Both diagonals cross the center, at 18.5% (alpha 255) and 81.5%
+# (alpha 64). The greater tone wins only while both passes remain.
+frame 0: ink 160 160 #14120FFF
+frame 3: ink 160 160 #14120FFF
+frame 4: ink 160 160 #14120F40
+frame 10: ink 160 160 #14120F40
+
+# Halfway through the route the start lies halfway up the vertical
+# leg. Its surviving part and the start of the last diagonal still
+# use the third quarter of the artwork. The lower half has disappeared.
+frame 10: clear 80 80
+frame 10: clear 280 220
+frame 10: ink 280 110 #14120F80
+frame 10: ink 250 70 #14120F80
+frame 10: ink 80 240 #14120F40
+
+# Changing the start to 30% leaves an additional length at the first
+# bend. The far side of the crossing still has its original tone.
+edit: value="0.5" -> value="0.3"
+frame 10: ink 280 220 #14120FC0
+frame 10: ink 160 160 #14120F40

@@ -14,6 +14,22 @@ round-trip checks establish behavior for their specific samples and edits.
 | Check example spellings             | Run `python3 ncf/tools/vocabulary.py --check` from the repository root. It checks example vocabulary and table freshness. Run `npm --prefix ncf/tools/reference run check` after installing the reference tool’s pinned dependencies to check the generated reference and model coverage.                                                                                         |
 | Check expected meaning              | Start with the [element and attribute reference](docs/reference/index.md) and the owning contract. The [graphics and timing cases](conformance/README.md) and [SVG exchange pair](conformance/rectangle.md) supply acceptance criteria.                                                                                    |
 
+## Level 2 brushes
+
+Read the [compatibility notes](spec/README.md#brush-compatibility)
+before exchanging scenes. The required brush `type` takes `stretch`,
+`stretch-progressive` and `scatter`. Older strict readers reject the two new values.
+
+Both readers place copies on the original contour and animate phase. The
+[willow example](examples/brush-strokes/scatter/willow.nothing) separates
+draw, erase and slide. The [overlap example](examples/brush-strokes/scatter/overlap.nothing)
+compares the default buildup with `overlap="max"` before a group fade.
+The [seeded example](examples/brush-strokes/scatter/seeded.nothing) follows
+each moving leaf through a change in spacing, a trim and a deliberate seed change.
+The [progressive example](examples/brush-strokes/progressive/progressive.nothing)
+compares refitting with a straight cut and a protected bristle reveal.
+The [shared cases](conformance/README.md#brushed-strokes) cover 828 expectations in 53 scenes, including selections within tolerance across the seam and metadata that must leave the brush type unchanged.
+
 ## What the hosts exercise
 
 | Operation | Standalone preview | N4 |
@@ -21,7 +37,7 @@ round-trip checks establish behavior for their specific samples and edits.
 | Recognize or diagnose source | The CLI reports XML source locations for unsupported sampled operations. Best-effort attachment checks exercise documented degradations. [Preview profile](tools/ncf-preview/README.md#preview-coverage) | The native validator accepted the complete canonical specimen. The validator and Metal sample are distinct checks. [Review set](examples/README.md) |
 | Sample pictures and animation | The CLI samples 2D scenes and nested local picture placements. Its coverage includes the checked examples below. Decoded audio and video, bidirectional text, sweep gradients, and diamond gradients are outside its current preview profile. [Preview profile](tools/ncf-preview/README.md#preview-coverage) | The native CLI rendered checked font, mask and nested-clock cases on Apple M2 Pro Metal. The complete specimen's diamond gradient produced a diagnostic at frame 0. [Moving card](conformance/composition-card.md) |
 | Edit and reopen source | Edit the XML and resample. The CLI writes one picture as SVG. [Preview CLI](tools/ncf-preview/README.md) | Native tests exercise single-key edits and save/reopen, including a missing font and the perspective focus trial. [Editor checks](../n4/engine/tests/ncf_properties.rs) · [Font tests](conformance/fonts/README.md) |
-| Brush a stroke | The CLI writes each brushed mark as one filled outline and passes the 178 shared observations. A stroked alpha mask source is outside its profile. It reads Level 1 and reports the Level 2 tonal artwork, width profile, protected ends and loop closing by name. [Brushed-stroke cases](conformance/README.md#brushed-strokes) | Native tests read the same 178 observations and a masked reveal from rendered pixels. They draw with its CPU painter, which runs the same brush code as its GPU painter. Native tests also read the Level 2 cases: 57 observations of tonal artwork, 54 of the width profile, 67 of protected ends and 33 of loop closing. [Brush strokes](spec/brush-strokes.md) |
+| Brush a stroke | The CLI writes opaque ink as an SVG outline and tonal artwork as an embedded alpha mask. It checks all 828 shared expectations across Levels 1 and 2. [Brushed-stroke cases](conformance/README.md#brushed-strokes) | N4 checks the same 828 expectations on CPU and, with a Metal device, by GPU readback. N4 also draws a masked reveal whose stroked mask source is outside the preview's profile. [Brush strokes](spec/brush-strokes.md) |
 | Trial perspective optics | The perspective-only trial is sampled into a raster picture embedded in SVG. [Focus trial](conformance/README.md#perspective-focus-pull) | Native tests measure defocus and exercise selection, picking and focus-key edits. [Optical measurements](../n4/format/tests/perspective_optics.rs) |
 
 The [perspective optics](spec/perspective-camera-optics.md) are ratified.
@@ -56,7 +72,9 @@ The [painted mesh and warp chapter](spec/painted-meshes.md) has [seven cases](co
 
 The remaining 15 cases exercise draw order, poses, clips, parameters and physics. Their cases use the shape-key format, with an `args:` line for host values. Reproduce them with `check_draw_order.py`, `check_poses.py`, `check_clips.py`, `check_parameters.py` and `check_physics.py` in `ncf/conformance/`. The physics cases reproduce the spring cases' angles to 1e-6° through written weights. [Draw order](spec/draw-order.md) · [Poses](spec/poses.md) · [Clips](spec/clips.md) · [Parameters](spec/parameters.md) · [Physics](spec/physics.md)
 
-The [brushed-stroke cases](conformance/brush-strokes/) give 134 hand-derived observations on 11 scenes. They cover artwork refitted to a growing trim, corners and reversals, a fold through a tight bend, laps and compound pieces, the artwork profile and each diagnostic. Reproduce them with `python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview` after building the preview. N4 reads the same files in its engine tests, and both readers pass them on an Apple M4 Pro. N4's tests draw with its CPU painter, which runs the same brush code as its GPU painter. Both readers also compare full-box artwork to a brute-force sweep on six contours. The [tonal cases](conformance/brush-strokes/tonal/) add 56 observations on six scenes for tonal artwork, the [profile cases](conformance/brush-strokes/profile/) 53 on five scenes for the width profile, the [slice cases](conformance/brush-strokes/slice/) 66 on six scenes for protected ends, and the [loop cases](conformance/brush-strokes/loop/) 33 on four scenes for loop closing. The four sets hold Level 2, and N4 alone reads them. Six authors each wrote two scenes from a one-page guide to one of three candidate spellings. N4 accepted all twelve at the first attempt, and all 24 of their answers to reading questions were correct. On 2026-12-12 the format owner approved the stretch rules for Level 1, for opaque ink artwork, from five rendered examples, and the four Level 2 rules from four more. [Brush strokes](spec/brush-strokes.md) · [Decision record and author trials](rfcs/artistic-strokes/README.md)
+The [brushed-stroke cases](conformance/brush-strokes/) give 485 hand-derived observations in 26 top-level scenes, 167 for [tonal artwork](conformance/brush-strokes/tonal/), 64 for [width profiles](conformance/brush-strokes/profile/), 79 for [protected ends](conformance/brush-strokes/slice/) and 33 for [loop closing](conformance/brush-strokes/loop/). N4 alone checks 10 further observations with a stroked [mask source](conformance/brush-strokes/masked/taper-matte.nothing). Both runners check the source element for each diagnostic. Both readers also compare full-box artwork to a brute-force sweep on six contours. [Reproduce the checks](conformance/README.md#brushed-strokes)
+
+**Author trials.** Six authors each wrote two scenes from a one-page guide to one of three candidate spellings. N4 accepted all twelve at the first attempt, and all 24 of their answers to reading questions were correct. On 2026-12-12 the format owner approved the stretch rules for Level 1, for opaque ink artwork, from five rendered examples, and the first four Level 2 rules from four more. On 2026-12-14 the owner approved scatter and progressive reveal. [Brush strokes](spec/brush-strokes.md) · [Decision record and author trials](rfcs/artistic-strokes/README.md)
 
 Run `python3 ncf/conformance/check_composition.py` to check both XML
 files in the [moving-card case](conformance/composition-card.md), including

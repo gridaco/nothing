@@ -1,0 +1,45 @@
+<scene width="320" height="220" frame-rate="24">
+  <!-- Original CC0-1.0. Reuse the asymmetric tip. -->
+  <shape translate-x="20">
+    <line x1="0" y1="20" x2="100.8" y2="20"/>
+    <stroke stroke-width="10">
+      <brush type="scatter" href="./assets/tip.svg" spacing="16.8"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape translate-x="-2980.1">
+    <line x1="3000.1" y1="50" x2="3100.9" y2="50"/>
+    <stroke stroke-width="10">
+      <brush type="scatter" href="./assets/tip.svg" spacing="16.8"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape translate-x="-2980.1">
+    <path d="M0 80H50 M3000.1 80H3100.9"/>
+    <stroke stroke-width="10">
+      <brush type="scatter" href="./assets/tip.svg" spacing="16.8"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape translate-x="-1020">
+    <rect anchor-u="0" anchor-v="0" offset-x="1200" offset-y="20" width="96.9" height="60"/>
+    <stroke stroke-width="20">
+      <brush type="scatter" href="./assets/tip.svg" spacing="32.3" orient="auto"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape translate-x="20">
+    <polyline points="0,130 96.9,130 96.9,190"/>
+    <stroke stroke-width="20">
+      <brush type="scatter" href="./assets/tip.svg" spacing="32.3" orient="auto"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+  <shape translate-x="-1020">
+    <polyline points="1200,130 1296.9,130 1296.9,190"/>
+    <stroke stroke-width="20">
+      <brush type="scatter" href="./assets/tip.svg" spacing="32.3" orient="auto"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

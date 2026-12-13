@@ -1,0 +1,26 @@
+# First change only width. At frame 0 the artwork inks 20 ahead
+# of each center and ten to either side. The second center is x = 70.
+frame 0: ink 75 40
+frame 0: clear 75 55
+frame 0: clear 100 40
+frame 0: ink 175 40
+
+# Twice as wide, copies ink 40 ahead and 20 to each side. The same five
+# centers remain at x = 20, 70, 120, 170 and 220.
+frame 12: ink 75 55
+frame 12: ink 100 40
+frame 12: clear 115 40
+frame 12: ink 175 55
+frame 12: ink 250 40
+
+# Now change only spacing. Halfway to 100, the centers are 20, 95 and 170.
+frame 18: clear 75 40
+frame 18: ink 100 40
+frame 18: ink 175 55
+frame 18: clear 230 40
+
+# At spacing 100 there are three centers at 20, 120 and 220.
+frame 24: clear 100 40
+frame 24: ink 125 40
+frame 24: clear 175 40
+frame 24: ink 250 40
