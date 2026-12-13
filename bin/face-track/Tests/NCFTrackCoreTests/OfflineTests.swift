@@ -29,6 +29,13 @@ let frameTimes = (0..<90).map { Double($0) / fps }
     #expect(holdGaps([nil, nil], times: [0, 1], easeIn: 0, rest: 7) == [7, 7])
 }
 
+@Test func anotherGapHoldsThePartiallyRecoveredPose() {
+    let out = holdGaps([0, nil, 1, nil, 1], times: [0, 0.1, 0.3, 0.31, 0.41], easeIn: 0.25, rest: 0)
+    #expect(abs(out[2] - 0.896) < 1e-9)
+    #expect(out[3] == out[2])
+    #expect(out[4] > out[3] && out[4] < 1)
+}
+
 @Test func voiceGateAndEnvelope() {
     let rate = 48000.0
     let samples: [Float] = (0..<Int(rate * 3)).map { i in

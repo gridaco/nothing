@@ -20,23 +20,26 @@ final class FaceReader {
     }()
 
     /// `orientation` turns the stored frame upright (rotated phone video).
-    func read(_ pixels: CVPixelBuffer, orientation: CGImagePropertyOrientation = .up) -> Reading? {
+    func read(_ pixels: CVPixelBuffer, orientation: CGImagePropertyOrientation = .up) throws -> Reading? {
         let w = CVPixelBufferGetWidth(pixels), h = CVPixelBufferGetHeight(pixels)
         let sideways: Set<CGImagePropertyOrientation> = [.left, .right, .leftMirrored, .rightMirrored]
         let size = sideways.contains(orientation) ? CGSize(width: h, height: w) : CGSize(width: w, height: h)
-        return read(VNImageRequestHandler(cvPixelBuffer: pixels, orientation: orientation), size: size)
+        let handler = VNImageRequestHandler(cvPixelBuffer: pixels, orientation: orientation)
+        return try read(size: size, perform: handler.perform)
     }
 
-    func read(_ image: CGImage) -> Reading? {
-        read(VNImageRequestHandler(cgImage: image, orientation: .up), size: CGSize(width: image.width, height: image.height))
+    func read(_ image: CGImage) throws -> Reading? {
+        let handler = VNImageRequestHandler(cgImage: image, orientation: .up)
+        return try read(size: CGSize(width: image.width, height: image.height), perform: handler.perform)
     }
 
-    private func read(_ handler: VNImageRequestHandler, size: CGSize) -> Reading? {
+    /// No usable face is a tracking gap. A failed Vision request is a processing error.
+    func read(size: CGSize, perform: ([VNRequest]) throws -> Void) throws -> Reading? {
         func area(_ f: VNFaceObservation) -> CGFloat { f.boundingBox.width * f.boundingBox.height }
-        do { try handler.perform([rectangles]) } catch { return nil }
+        try perform([rectangles])
         guard let detected = rectangles.results?.max(by: { area($0) < area($1) }) else { return nil }
         request.inputFaceObservations = [detected]
-        do { try handler.perform([request]) } catch { return nil }
+        try perform([request])
         guard let face = request.results?.first, let lm = face.landmarks else { return nil }
         // Upright image pixels, origin bottom-left.
         func points(_ region: VNFaceLandmarkRegion2D?) -> [Point] {

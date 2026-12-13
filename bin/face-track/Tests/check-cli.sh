@@ -20,6 +20,8 @@ expect_usage_error --calib-start 2 --calib-end 1
 expect_usage_error --calib-start nan
 expect_usage_error --calib-end inf
 expect_usage_error --voice-gate nan
+expect_usage_error --out take.jsonl
+expect_usage_error --video take.mov
 for rate in 0 -1 nan inf 1e-200 1e300; do
     expect_usage_error --rate "$rate"
 done

@@ -2,7 +2,7 @@ import AVFoundation
 import ImageIO
 import NCFTrackCore
 
-let usage = """
+var usage: String { """
 usage: ncf-track --video PATH [--out params.jsonl] [options]
        ncf-track --image PATH
        ncf-track [live options]
@@ -16,7 +16,7 @@ of the calibration window, each channel is smoothed forward and backward
 object per frame: {"frame":n,"time":seconds,...}.
 
   --video PATH      track a video file
-  --out PATH        write the JSON lines here instead of stdout
+  --out PATH        write JSON lines to a different file (requires --video)
   --calib-start S   calibration window start, seconds (default 0)
   --calib-end S     calibration window end, seconds (default 1)
   --image PATH      run one still image through Vision, print its parameters
@@ -39,7 +39,19 @@ Live (camera + microphone, one JSON object per UDP datagram):
 
 While tracking live: press c to recalibrate (look at the camera, eyes open,
 mouth closed, for 2 s), q to quit.
-"""
+""" }
+
+struct UsageError: Error, CustomStringConvertible {
+    let description: String
+    init(_ description: String) { self.description = description }
+}
+
+// stat follows links and recognizes hard links and case aliases on the input volume.
+private func sameFile(_ a: String, _ b: String) -> Bool {
+    var first = stat(), second = stat()
+    return a == b || (stat(a, &first) == 0 && stat(b, &second) == 0
+                      && first.st_dev == second.st_dev && first.st_ino == second.st_ino)
+}
 
 struct Options {
     var host = "127.0.0.1", port: UInt16 = 39540, rate = 60.0
@@ -50,53 +62,74 @@ struct Options {
     var image: String?, video: String?, out: String?
     var calibStart = 0.0, calibEnd = 1.0
 
-    init(_ args: [String]) {
+    init(_ args: [String]) throws {
         var it = args.makeIterator()
-        func value(_ flag: String) -> String {
-            guard let v = it.next() else { fail("ncf-track: \(flag) needs a value\n\n\(usage)", code: 64) }
+        var supplied = Set<String>()
+        func value(_ flag: String) throws -> String {
+            guard let v = it.next(), !v.isEmpty, !v.hasPrefix("--"), v != "-h" else {
+                throw UsageError("\(flag) needs a value\n\n\(usage)")
+            }
             return v
         }
-        func number<T: LosslessStringConvertible>(_ flag: String) -> T {
-            let v = value(flag)
-            guard let n = T(v) else { fail("ncf-track: bad value for \(flag): \(v)", code: 64) }
+        func number<T: LosslessStringConvertible>(_ flag: String) throws -> T {
+            let v = try value(flag)
+            guard let n = T(v) else { throw UsageError("bad value for \(flag): \(v)") }
             return n
         }
-        func finiteNumber(_ flag: String) -> Double {
-            let n: Double = number(flag)
-            guard n.isFinite else { fail("ncf-track: \(flag) needs a finite number", code: 64) }
+        func finiteNumber(_ flag: String) throws -> Double {
+            let n: Double = try number(flag)
+            guard n.isFinite else { throw UsageError("\(flag) needs a finite number") }
             return n
         }
         while let a = it.next() {
+            if !supplied.insert(a).inserted, ["--video", "--image", "--out"].contains(a) {
+                throw UsageError("specify \(a) only once")
+            }
             switch a {
-            case "--host": host = value(a)
-            case "--port": port = number(a)
-            case "--rate": rate = finiteNumber(a)
+            case "--host": host = try value(a)
+            case "--port": port = try number(a)
+            case "--rate": rate = try finiteNumber(a)
             case "--print": print = true
-            case "--camera": camera = number(a)
+            case "--camera": camera = try number(a)
             case "--list-cameras": listCameras = true
             case "--voice-only": voiceOnly = true
             case "--no-voice": noVoice = true
-            case "--voice-gate": voiceGate = finiteNumber(a)
+            case "--voice-gate": voiceGate = try finiteNumber(a)
             case "--no-mirror": mirror = false
-            case "--image": image = value(a)
-            case "--video": video = value(a)
-            case "--out": out = value(a)
-            case "--calib-start": calibStart = finiteNumber(a)
-            case "--calib-end": calibEnd = finiteNumber(a)
+            case "--image": image = try value(a)
+            case "--video": video = try value(a)
+            case "--out": out = try value(a)
+            case "--calib-start": calibStart = try finiteNumber(a)
+            case "--calib-end": calibEnd = try finiteNumber(a)
             case "--debug": debug = true
             case "-h", "--help": Swift.print(usage); exit(0)
-            default: fail("ncf-track: unknown option \(a)\n\n\(usage)", code: 64)
+            default: throw UsageError("unknown option \(a)\n\n\(usage)")
             }
         }
-        if voiceOnly && noVoice { fail("ncf-track: --voice-only and --no-voice exclude each other", code: 64) }
+        if voiceOnly && noVoice { throw UsageError("--voice-only and --no-voice exclude each other") }
         guard calibStart <= calibEnd else {
-            fail("ncf-track: --calib-start must be at or before --calib-end", code: 64)
+            throw UsageError("--calib-start must be at or before --calib-end")
         }
         // Check the actual timer interval before requesting device access.
         guard rate > 0, let ns = Int(exactly: (1e9 / rate).rounded(.down)), ns > 0 else {
-            fail("ncf-track: --rate must give a positive interval that fits in nanoseconds", code: 64)
+            throw UsageError("--rate must give a positive interval that fits in nanoseconds")
         }
         sendInterval = .nanoseconds(ns)
+        if listCameras && supplied.count > 1 { throw UsageError("use --list-cameras alone") }
+        if image != nil && video != nil { throw UsageError("--image and --video exclude each other") }
+        if video == nil, let flag = ["--out", "--calib-start", "--calib-end"].first(where: supplied.contains) {
+            throw UsageError("\(flag) requires --video")
+        }
+        if image != nil || video != nil {
+            if let flag = ["--host", "--port", "--rate", "--print", "--camera"].first(where: supplied.contains) {
+                throw UsageError("\(flag) is for live capture only")
+            }
+        } else if debug {
+            throw UsageError("--debug requires --image or --video")
+        }
+        if let video, let out, sameFile(video, out) {
+            throw UsageError("--out must be a different file from --video")
+        }
     }
 }
 
@@ -113,7 +146,10 @@ func debugLine(_ r: Reading) -> String {
 func runImage(_ path: String, _ o: Options) {
     guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
           let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { fail("ncf-track: cannot read image \(path)") }
-    guard let r = FaceReader().read(image) else { fail("ncf-track: no face found in \(path)") }
+    let found: Reading?
+    do { found = try FaceReader().read(image) }
+    catch { fail("ncf-track: Vision failed for \(path): \(error.localizedDescription)") }
+    guard let r = found else { fail("ncf-track: no face found in \(path)") }
     if o.debug { note(debugLine(r)) }
     let (face, pose) = (r.face, r.pose)
     // A still has no calibration: measure against a typical face.
@@ -171,7 +207,9 @@ func runVideo(_ path: String, _ o: Options) {
     while let sample = output.copyNextSampleBuffer() {
         guard let pixels = CMSampleBufferGetImageBuffer(sample) else { continue }
         let t = CMSampleBufferGetPresentationTimeStamp(sample).seconds
-        let found = faces.read(pixels, orientation: upright)
+        let found: Reading?
+        do { found = try faces.read(pixels, orientation: upright) }
+        catch { fail("ncf-track: Vision failed for \(path) at frame \(frames.count): \(error.localizedDescription)") }
         if o.debug, let found { note(String(format: "%.3f ", t) + debugLine(found)) }
         frames.append(TrackedFrame(time: t, face: found?.face, pose: found?.pose ?? .zero, confidence: found?.confidence ?? 0))
         if frames.count % 300 == 0 { note("ncf-track: \(frames.count) frames") }
@@ -255,7 +293,7 @@ func runLive(_ o: Options) {
 
     let state = LiveState()
     let faces = FaceReader(), tracker = FaceTracker(mirror: o.mirror)
-    var wasCalibrated = false, sawFace = false
+    var wasCalibrated = false, sawFace = false, visionFailed = false
     let camera: Camera
     do {
         camera = try Camera(device: devices[o.camera]) { pixels, t in
@@ -264,7 +302,16 @@ func runLive(_ o: Options) {
                 wasCalibrated = false
                 note("ncf-track: recalibrating: look at the camera, eyes open, mouth closed")
             }
-            guard let reading = faces.read(pixels) else {
+            let found: Reading?
+            do {
+                found = try faces.read(pixels)
+                visionFailed = false
+            } catch {
+                if !visionFailed { note("ncf-track: Vision failed: \(error.localizedDescription). Holding the last pose.") }
+                visionFailed = true
+                return
+            }
+            guard let reading = found else {
                 if sawFace { sawFace = false; note("ncf-track: face lost; holding the last pose") }
                 return
             }
@@ -325,7 +372,9 @@ func runLive(_ o: Options) {
 
 // MARK: main
 
-let options = Options(Array(CommandLine.arguments.dropFirst()))
+let options: Options
+do { options = try Options(Array(CommandLine.arguments.dropFirst())) }
+catch { fail("ncf-track: \(error)", code: 64) }
 if options.listCameras {
     for (i, d) in cameras().enumerated() { print("\(i)  \(d.localizedName)") }
 } else if let path = options.image {

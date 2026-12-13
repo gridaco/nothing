@@ -20,5 +20,6 @@ let package = Package(
             ]
         ),
         .testTarget(name: "NCFTrackCoreTests", dependencies: ["NCFTrackCore"]),
+        .testTarget(name: "NCFTrackCLITests", dependencies: ["ncf-track"]),
     ]
 )

@@ -117,11 +117,11 @@ public func trackOffline(_ frames: [TrackedFrame], voice: [Double]? = nil,
 public func holdGaps(_ values: [Double?], times: [Double], easeIn: Double, rest: Double) -> [Double] {
     guard let first = values.firstIndex(where: { $0 != nil }) else { return values.map { _ in rest } }
     var out: [Double] = []
-    var held = values[first]!
     var gapEnd: (time: Double, value: Double)?
     for (v, t) in zip(values, times) {
         guard let v else {
-            if gapEnd == nil, !out.isEmpty { held = out.last! }
+            // A second loss can interrupt recovery from the previous one.
+            let held = out.last ?? values[first]!
             gapEnd = (t, held)
             out.append(held)
             continue

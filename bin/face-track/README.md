@@ -27,9 +27,11 @@ bash Tests/check-cli.sh
 The [core tests](Tests/NCFTrackCoreTests/) passed on Apple silicon with
 Swift 6.2.3 and macOS 26.6. They use synthetic landmarks and audio to
 check mapping, calibration, smoothing, gaps, voice levels and JSON output.
-The [CLI checks](Tests/check-cli.sh) exercise help and invalid options in
-file mode. Neither suite tests Vision, decoding, device access or UDP delivery.
-Live capture remains unverified on hardware.
+The [command tests](Tests/NCFTrackCLITests/) check mode selection, output
+paths and simulated Vision failures without starting capture. The
+[CLI checks](Tests/check-cli.sh) exercise help and invalid options in file
+mode. The suites do not run face detection, video decoding, hardware
+capture or UDP delivery. Live capture remains unverified on hardware.
 
 ## Track a file
 
@@ -44,9 +46,15 @@ A still uses a built-in neutral face and prints one JSON object to stdout.
 Use an upright image. The command fails if it cannot find a face.
 
 Video mode reads the first video track and writes one JSON object per
-decoded frame. Omit `--out` for stdout. The tool processes the whole take
-before writing, so longer takes need more memory. Progress and the summary
-go to stderr. `--debug` adds face measurements to stderr.
+decoded frame. Omit `--out` for stdout. An existing output file is replaced.
+The tracker rejects an output path that refers to the input video, including
+through a link. The tool processes the whole take before writing, so longer
+takes need more memory. Progress and the summary go to stderr. `--debug`
+adds face measurements to stderr.
+
+Choose one file mode, `--image` or `--video`. Only `--video` accepts
+`--out`, `--calib-start` and `--calib-end`. The tracker checks these options
+before requesting device access.
 
 Pick a relaxed pose with open eyes for the calibration window. The default
 is the first second. Set the start at or before the end in seconds.
@@ -73,8 +81,11 @@ Video adds `frame` (zero-based index), `time` (presentation timestamp in
 seconds) and `tracked` (boolean). Check `tracked` before treating a value
 as an observation. A missing face, low confidence or a sudden pose spike
 sets it to `false`. The tracker fills gaps before smoothing in both
-directions. A video with no usable face still produces rows with resting
-values. Audio can still move the mouth.
+directions. If the face disappears again during recovery, the tracker
+holds the pose reached so far. A video with no usable face still produces
+rows with resting values. Audio can still move the mouth. If Vision fails
+to process a frame, file mode reports the error and exits without writing
+the output.
 
 For video and live capture, the larger of the visual and audio estimates
 drives mouth opening. Audio uses sound level, so background noise can open
@@ -99,5 +110,7 @@ leaves UDP active.
 Look into the camera with your eyes open and mouth closed for two seconds.
 In an interactive terminal, press `c` to recalibrate or `q` to quit.
 The sender repeats the latest values at the requested rate, by default
-60 Hz. If the face disappears, it holds the last pose. Live packets have
-no timestamp or tracking flag. UDP delivery and order are not guaranteed.
+60 Hz. If the face disappears, it holds the last pose. If Vision fails,
+the tracker reports the error once per interruption and retries on the
+next frame. Live packets have no timestamp or tracking flag. UDP delivery
+and order are not guaranteed.
