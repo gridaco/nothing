@@ -15,7 +15,6 @@ use n4_format::{
 };
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-#[cfg(feature = "rig-drafts")]
 impl Project {
     /// Bind a recorded host performance to a standalone NCF scene. Existing
     /// snapshots keep their own inputs, even when this project is rebound.

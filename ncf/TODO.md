@@ -67,8 +67,8 @@ Open topics for the canonical draft. [Current vocabulary](spec/graphics.md)
 
 ## Animation
 
-- [x] **Native rig review.** The [opt-in N4 reader](../n4/docs/tests.md#character-and-rig-drafts) samples the eleven draft chapters and runs their conformance cases.
-- [ ] **Rig ratification.** Review one chapter at a time, starting with [shape keys](spec/shape-keys.md). Add rendered examples to the reference pages and resolve activation of unqualified `order` before enabling the drafts by default.
+- [x] **Character and rig motion.** All eleven chapters are part of Level 1. The standalone preview and [N4](../n4/docs/tests.md#character-and-rig-motion) read them by default. A static `order` alone stays [host metadata](spec/README.md#rig-syntax-and-host-attributes). [Turn and blink](docs/reference/morph.md)
+- [ ] **Rig editing in N4.** Exercise picking and interactive authoring for posed artwork. [Native coverage](../n4/docs/tests.md#character-and-rig-motion)
 - [ ] **Shape-key limits.** In-betweens outside (0, 1], relative in-betweens and reusable rigs. [Outside the chapter](spec/shape-keys.md#outside-this-chapter)
 - [ ] **Corrective limits.** Translation and speed inputs, `max`, angles since rest and wider corrective targets. [Outside the chapter](spec/correctives.md#outside-this-chapter)
 - [ ] **IK limits.** Longer chains, stretch and softness, joint limits and pole targets. [Outside the chapter](spec/inverse-kinematics.md#outside-this-chapter)

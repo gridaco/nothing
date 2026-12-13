@@ -5,12 +5,10 @@ mod author;
 mod path_data;
 #[path = "../../../ncf/shared/perspective.rs"]
 pub mod perspective;
-#[cfg(feature = "rig-drafts")]
 pub mod rig;
 mod sample;
 mod time;
 mod validation;
-#[cfg(feature = "rig-drafts")]
 pub use ncf_motion as motion;
 pub use validation::is_core_attribute;
 
@@ -82,13 +80,13 @@ impl NcfDocument {
 
     /// Validate canonical vocabulary and ownership before requesting a sample.
     pub fn validate(&self) -> Result<()> {
-        validation::validate(&self.xml(), self.path(), None)
+        rig::validate(self).map(|_| ())
     }
 
     /// Validate the core around an explicitly recognized host extension.
     /// The host validates the direct child and its subtree before evaluating it.
     pub fn validate_with_root_extension(&self, namespace: &str, name: &str) -> Result<()> {
-        validation::validate(&self.xml(), self.path(), Some((namespace, name)))
+        validation::validate(&self.xml(), self.path(), Some((namespace, name))).map(|_| ())
     }
 
     pub fn viewport(&self) -> Result<Option<[f64; 2]>> {

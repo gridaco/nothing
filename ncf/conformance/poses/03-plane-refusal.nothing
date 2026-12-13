@@ -1,0 +1,10 @@
+<scene width="200" height="100" camera="shot" meters-per-unit="0.001" background="#FFFFFFFF">
+  <camera id="shot" projection="perspective"
+          position-x="100" position-y="50" position-z="1000"
+          focal-length-mm="50" sensor-width-mm="36" f-stop="0" focus-distance="1000"/>
+  <plane>
+    <group>
+      <pose morph="pick" parts="a b"/>
+    </group>
+  </plane>
+</scene>

@@ -1,4 +1,4 @@
-//! Draft: parameters, the morphs a host may set.
+//! Parameters, the morphs a host may set.
 //!
 //! A keyed morph that declares `min` and `max` is a parameter. Its weight is clamped to that
 //! range. A host may supply its value over time, which replaces the keyed weight at every

@@ -95,6 +95,22 @@ pub fn check(mesh: Node) -> Result<()> {
     {
         return Err("a skinned mesh's points take no track".into());
     }
+    let href = mesh
+        .unqualified_attribute("href")
+        .ok_or("missing required attribute href")?;
+    let path = std::path::Path::new(href);
+    if !path.is_relative() || href.contains(':') {
+        return Err("a mesh requires a local relative reference".into());
+    }
+    if !path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("png"))
+    {
+        return Err("a mesh paints a PNG".into());
+    }
+    if mesh.ancestors().any(|n| n.has_tag_name("plane")) {
+        return Err("a mesh cannot be inside a plane".into());
+    }
     Ok(())
 }
 

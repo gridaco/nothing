@@ -11,13 +11,11 @@ use std::{
     path::Path as FilePath,
 };
 
-#[cfg(feature = "rig-drafts")]
 mod mesh_png;
 
 pub(super) struct Picture {
     pixels: Pixels,
     // Only projects holding this texture keep its source available for reuse.
-    #[cfg(feature = "rig-drafts")]
     _source: Option<std::sync::Arc<mesh_png::Source>>,
 }
 
@@ -53,7 +51,6 @@ impl Pixels {
 }
 
 impl Picture {
-    #[cfg(feature = "rig-drafts")]
     pub(super) fn open_mesh(path: &FilePath) -> Result<Self> {
         mesh_png::open(path).with_context(|| format!("read mesh PNG {}", path.display()))
     }
@@ -70,7 +67,6 @@ impl Picture {
         };
         Ok(Self {
             pixels: Pixels::new(raster.size, raster.rgba)?,
-            #[cfg(feature = "rig-drafts")]
             _source: None,
         })
     }

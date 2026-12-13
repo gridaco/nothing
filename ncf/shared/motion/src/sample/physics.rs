@@ -1,4 +1,4 @@
-//! Draft: physics as parameters.
+//! Physics as parameters.
 //!
 //! A `spring` with `morphs` instead of `bones` swings a chain of virtual pendulums and writes
 //! each one's swing into a morph's weight. Its `input` children carry the chain: the first

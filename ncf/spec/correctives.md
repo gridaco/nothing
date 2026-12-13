@@ -1,6 +1,6 @@
 # Correctives
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 A morph's weight can follow the rig instead of its own keys. A `drive` inside a morph reads the angle between two groups, or another morph's weight, and maps it through a curve. A `combine` multiplies several weights or takes the smallest. The weight then blends the morph's targets as any weight does. A corrective is drawn once, on the art at rest, and follows the joint with no keys of its own.
 [Shape keys](shape-keys.md) · [Skinning](skinning.md) · [Cases](../conformance/correctives/) · [Guide entry](../llms.txt)
@@ -126,17 +126,17 @@ A morph holds at most one `drive` or `combine`. A driven or combined morph has n
 
 Take one instant t of a timeline. Each stage reads only what earlier stages wrote.
 
-1. **Keys.** Sample every track and the weight of every keyed morph. Blend the targets of keyed morphs.
+1. **Keys.** Sample the tracks and keyed weights with any [host inputs](parameters.md). Resolve [spring outputs](physics.md#evaluating) from these weights. Blend the targets of both sets of weights.
 2. **IK.** Solve each chain in document order. It turns its two bones' `rotate`. [Inverse kinematics](inverse-kinematics.md#evaluating)
 3. **Springs.** Turn each spring bone by its swing. [Springs](springs.md#evaluating)
 4. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 3, solved chains and swinging springs included, and other morphs' weights.
 5. **Shape keys.** Blend the targets of driven and combined morphs.
 6. **Skinning.** Move the blended points of each skinned contour or mesh by its bones. [Skinning](skinning.md#order)
-7. **Geometry.** Resolve attachments, trims, masks, booleans and paint as usual.
+7. **Geometry.** Resolve the moved geometry and paint in [scope order](draw-order.md#painting-a-scope) as in the [shape key stages](shape-keys.md#order).
 
 A combined morph resolves at stage 4 even when every morph it reads is keyed. Its targets follow the limits of a driven morph's.
 
-The stages order what reads what. They do not change how a property blends. A property's value is still its basis plus the offsets of every morph that sets it, keyed, driven or combined, and then the [range rule](shape-keys.md#range). Because a driven or combined morph never [moves what a drive, a chain or a spring reads](#what-a-driven-or-combined-morph-may-set), the angles a drive reads at stage 4, the pose each chain solved and the inputs each spring read are the final ones.
+The stages order what reads what. They do not change how a property blends. A property's value is still its basis plus the offsets of every morph that sets it, including spring outputs, and then the [range rule](shape-keys.md#range). Because a driven or combined morph never [moves what a drive, a chain or a spring reads](#what-a-driven-or-combined-morph-may-set), the angles a drive reads at stage 4, the pose each chain solved and the inputs each spring read are the final ones.
 
 A driven or combined weight is resolved at its declaring group's time, like a keyed weight. A drive that reads a spring bone follows its swing, which depends on the spring's inputs since its last start. The result is still a function of t. Seeking to an instant gives the same value as playing to it.
 
@@ -240,8 +240,6 @@ SVG has neither drives nor morphs. An exporter writes each blended property as k
 
 ## Outside this chapter
 
-This draft leaves the following questions open.
-
 1. **Other inputs.** A drive reads an angle or a weight. A translation, a distance or a speed is not an input.
 2. **`max` in a combine.** A pupil clamped by the nearer of two lids needs it.
 3. **Angle since rest.** A drive reads the angle between two axes, not its change since Base. A limb drawn bent with no `rotate` reads 0. Reading the change since rest is the alternative.
@@ -249,7 +247,7 @@ This draft leaves the following questions open.
 
 ## Design evidence
 
-**Precedents.** 3D character tools call these corrective shapes, driven keys or pose-space deformation. A joint's angle sets a shape's weight through a curve, and combination shapes multiply the weights of two poses.
+**Precedents.** [Blender’s corrective elbow](https://docs.blender.org/manual/en/4.5/animation/drivers/workflow_examples.html) drives a shape key from joint rotation through a curve. In NCF a `drive` supplies that curve. A `combine` can weight a corrective by the product of two poses.
 
 **Decisions.**
 

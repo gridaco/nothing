@@ -45,7 +45,7 @@ Path to the artwork file. A brush reads it as a box and the ink inside the box, 
 
 ### `slice`
 
-**Value** artwork units · **Keys** Held
+**Value** `One or two whitespace-separated nonnegative numbers` · **Units** artwork units · **Keys** Held
 
 Level 2. Lengths of artwork measured in from its start and its end that keep their proportions while the middle stretches. One value slices both ends. The slices leave part of the artwork between them. [Protected ends of brush artwork](../../spec/brush-strokes.md#protected-ends)
 

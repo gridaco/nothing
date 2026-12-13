@@ -1,4 +1,4 @@
-// Structural reference for Level 1, the rig drafts and the spatial trial.
+// Structural reference for Levels 1 and 2 and the spatial trial.
 // Annotation conventions are documented in type-model.md.
 
 enum Facing { "none", "auto" };
@@ -52,7 +52,7 @@ interface mixin DrawableEffects {
   readonly attribute Filter? sourceFilter;
   [Order="Independent of its position among siblings.", Spec="filters.md#backdrop-blur", Meaning="Blur the accumulated picture at this drawable's paint position."]
   readonly attribute BackdropFilter? backdropFilter;
-  [Order="Independent of its position among siblings.", Spec="graphics.md#mask-on-a-shape", Meaning="Coverage from one source shape."]
+  [Order="Independent of its position among siblings.", Spec="graphics.md#mask-on-a-shape", Meaning="Coverage from one source shape or mesh."]
   readonly attribute Mask? mask;
 };
 
@@ -69,7 +69,10 @@ interface mixin Registration {
 };
 
 [Abstract, Title="Drawable", Summary="Shared structure for elements that contribute to a composition.", Spec="spatial.md#local-to-parent", Meaning="A drawable participates in its parent’s paint order and carries its own transform and appearance controls."]
-interface Drawable {};
+interface Drawable {
+  [Default="0", Keys=Scalar, Spec="draw-order.md#the-order-attribute", Meaning="Higher values paint later in the enclosing scope. Equal values keep document order.", Constraint="Only a group that composites can have its own order. A bare order stays host metadata unless the document has a rig element, group ID or track on order."]
+  attribute double order;
+};
 
 Drawable includes Transform;
 Drawable includes Locator;
@@ -84,6 +87,8 @@ interface Geometry {};
  Meaning="The `<shape>` element owns exactly one geometry child and carries its paint, transform and attachments. Set rotation on the shape and dimensions and registration on its geometry.",
  Constraint="Use at most one locator kind. `u` and `v` form one kind, `along` a second, and `vertex` a third. A locator uses the nearest enclosing shape or the scene viewport."]
 interface Shape : Drawable {
+  [Order="Independent of its position among siblings.", Spec="clips.md#the-clip-element", Meaning="Limit the result using the sampled coverage of named meshes."]
+  readonly attribute Clip? clip;
   [Order="Its position divides attached drawables into those painted below and above the host.", Meaning="Select the host contour."]
   readonly attribute Geometry geometry;
   [Order="Document order, below or above the host according to each child's position relative to geometry.", Spec="attached-drawables.md#order-and-compositing", Meaning="Drawables attached to this shape."]
@@ -118,20 +123,24 @@ interface Rect : Geometry {
 
 Rect includes Registration;
 
-[Xml="group", Title="Group", Spec="spatial.md#groups", Parents="scene group sequence shape", TrialParents="plane", DefaultOverride="blendMode=pass-through",
+[Xml="group", Title="Group", Spec="spatial.md#groups", Parents="scene group sequence shape warp", TrialParents="plane", DefaultOverride="blendMode=pass-through",
  Summary="Transform an ordered set of drawables together.",
- Meaning="The `<group>` element gives its child drawables shared local coordinates and uses its enclosing composition’s clock. Later drawable children paint over earlier ones.",
+ Meaning="The `<group>` element gives its child drawables shared local coordinates and uses its enclosing composition’s clock. Children paint in document order unless their scope sorts them by `order`.",
  Constraint="A backdrop filter requires an explicit mask. Use at most one locator kind. `u` and `v` form one kind, `along` a second, and `vertex` a third. A locator uses the nearest enclosing shape or the scene viewport."]
 interface Group : Drawable {
-  [Status=Draft, Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Spec="skinning.md#group-ids", Meaning="Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains and springs name groups by it. It has no other effect on the sample."]
+  [Order="Independent of its position among siblings.", Spec="clips.md#the-clip-element", Meaning="Limit the result using the sampled coverage of named meshes."]
+  readonly attribute Clip? clip;
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Spec="skinning.md#group-ids", Meaning="Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs and poses name groups by it. A group ID activates the rig vocabulary."]
   attribute DOMString id;
-  [Order="Document order, bottom to top.", Meaning="Drawables that share the group's transform and clock."]
-  readonly attribute FrozenArray<(Shape or Group or Sequence)> drawables;
-  [Status=Draft, Order="Independent of their position among the group's children. Declarations occupy no paint slot.", Spec="shape-keys.md#the-morph-element", Meaning="Named weights that blend the morph targets reaching them."]
+  [Order="Increasing order within each scope, then document order.", Meaning="Drawables that share the group's transform and clock.", Constraint="A group in a warp admits meshes, warps and groups as its drawable children."]
+  readonly attribute FrozenArray<(Drawable or Mesh or Warp)> drawables;
+  [Order="Independent of their position among the group's children. Declarations occupy no paint slot.", Spec="shape-keys.md#the-morph-element", Meaning="Named weights that blend the morph targets reaching them."]
   readonly attribute FrozenArray<Morph> morphs;
-  [Status=Draft, Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
+  [Order="Takes no drawing slot.", Spec="poses.md#the-pose-element", Meaning="Select groups to show and fade by a keyed weight."]
+  readonly attribute FrozenArray<Pose> poses;
+  [Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
   readonly attribute FrozenArray<Ik> chains;
-  [Status=Draft, Order="Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs whose first bone is a child group here."]
+  [Order="Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs that write morph weights or have a first bone directly in this group."]
   readonly attribute FrozenArray<Spring> springs;
 };
 
@@ -142,8 +151,8 @@ enum Projection { "2d", "perspective" };
 
 [Xml="scene", Title="Scene", Spec="README.md#a-complete-document", Parents="document",
  Summary="Declare the canvas, clock, views and root drawing order of a complete document.",
- Meaning="Use one unnamespaced `<scene>` root in a UTF-8 XML 1.0 file. Drawables paint over the scene background in source order.",
- Constraint="Unknown elements, declarations of a DTD, and processing instructions require a diagnostic. Opaque extension attributes survive unrelated edits. A standalone sample needs a resolved viewport. Supply a frame rate when any placement or track is present."]
+ Meaning="Use one unnamespaced `<scene>` root in a UTF-8 XML 1.0 file. Drawables paint over the scene background in document order unless the scope sorts them by `order`.",
+ Constraint="Unknown elements, declarations of a DTD, and processing instructions require a diagnostic. Opaque extension attributes survive unrelated edits. A rig element, a group ID or an order track activates the rig vocabulary for this document. Otherwise new names such as `order` and `weight` remain [host metadata](../../spec/README.md#source-and-names). A standalone sample needs a resolved viewport. Supply a frame rate when any placement or track is present."]
 interface Scene {
   [Unit="scene units", Spec="README.md#canvas-and-clock", Meaning="Positive finite canvas width.", Constraint="Canvas dimensions are supplied together. With both omitted, use the caller's viewport."]
   attribute double width;
@@ -157,13 +166,13 @@ interface Scene {
   attribute DOMString camera;
   [Xml="meters-per-unit", Unit="meters per scene unit", Default="0.001", Status=Trial, Spec="../rfcs/spatial-camera-focus.md#proposed-authoring-inputs", Meaning="Positive metric scale for the spatial trial."]
   attribute double metersPerUnit;
-  [Order="Document order from bottom to top.", Meaning="Root drawables in a Level 1 scene."]
-  readonly attribute FrozenArray<Drawable> drawables;
+  [Order="Increasing order within the root scope, then document order.", Meaning="Root drawables in a Level 1 scene."]
+  readonly attribute FrozenArray<(Drawable or Mesh or Warp)> drawables;
   [Order="Declarations occupy no paint slot.", Spec="spatial.md#cameras", Meaning="Named cameras. Supply a base camera ID when any are present."]
   readonly attribute FrozenArray<Camera> cameras;
-  [Status=Draft, Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
+  [Order="Document order of every ik on the timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is a child group here."]
   readonly attribute FrozenArray<Ik> chains;
-  [Status=Draft, Order="Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs whose first bone is a child group here."]
+  [Order="Document order of their bones' groups on the timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs whose first bone is a child group here."]
   readonly attribute FrozenArray<Spring> springs;
   [Status=Trial, Order="Depth order from far to near per ray. At equal depth the later plane paints over the earlier one.", Spec="../rfcs/spatial-cameras.md#scene-integration--editable-2d-artwork", Meaning="Planes are the root drawables in a spatial trial scene.", Constraint="Use planes instead of direct Level 1 drawables with the spatial projection."]
   readonly attribute FrozenArray<Plane> planes;
@@ -174,7 +183,7 @@ interface Scene {
  Meaning="A Level 1 camera frames the composition in its viewport. Name it with an ID and select it on the scene. Center, zoom, and roll can be animated independently of the artwork.",
  Constraint="The perspective trial proposes additional authoring fields separately from Level 1. Its focus behavior has been ratified under the [perspective optics contract](../../spec/perspective-camera-optics.md). A trial scene may not mix 2D and spatial cameras. The linked RFC also discusses orthographic projection, which is outside this trial."]
 interface Camera {
-  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Meaning="Case-sensitive name, unique among cameras. The rig drafts share this ID space with groups, morphs and meshes."]
+  [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Meaning="Case-sensitive name, unique among cameras, groups, morphs and meshes."]
   attribute DOMString id;
   [Xml="center-x", Unit="scene units", Default="viewport center x", Keys=Scalar, Meaning="Scene x coordinate framed at viewport center by a 2D camera."]
   attribute double centerX;
@@ -279,7 +288,7 @@ interface mixin Points {
  Summary="Follow successive local vertices with straight segments.",
  Meaning="A polyline connects its points in source order and leaves the contour open."]
 interface Polyline : Geometry {
-  [Status=Draft, Order="Independent of its position among the geometry's children.", Spec="skinning.md#the-skin-element", Meaning="Move the points with weighted bone groups."]
+  [Order="Independent of its position among the geometry's children.", Spec="skinning.md#the-skin-element", Meaning="Move the points with weighted bone groups."]
   readonly attribute Skin? skin;
 };
 
@@ -289,7 +298,7 @@ Polyline includes Points;
  Summary="Connect local vertices into a closed contour.",
  Meaning="A polygon follows its points in order and closes from the last point back to the first."]
 interface Polygon : Geometry {
-  [Status=Draft, Order="Independent of its position among the geometry's children.", Spec="skinning.md#the-skin-element", Meaning="Move the points with weighted bone groups."]
+  [Order="Independent of its position among the geometry's children.", Spec="skinning.md#the-skin-element", Meaning="Move the points with weighted bone groups."]
   readonly attribute Skin? skin;
 };
 
@@ -305,18 +314,18 @@ interface Path : Geometry {
   attribute DOMString d;
   [Xml="fill-rule", Default="nonzero", Keys=Hold, Meaning="Winding rule for the path interior. The rule also applies when this path supplies a filled mask or boolean region."]
   attribute FillRule fillRule;
-  [Status=Draft, Order="Independent of its position among the geometry's children.", Spec="skinning.md#the-skin-element", Meaning="Move the points with weighted bone groups.", Constraint="A skinned d uses absolute M, L, C, Q and Z commands only."]
+  [Order="Independent of its position among the geometry's children.", Spec="skinning.md#the-skin-element", Meaning="Move the points with weighted bone groups.", Constraint="A skinned d uses absolute M, L, C, Q and Z commands only."]
   readonly attribute Skin? skin;
 };
 
-[Status=Draft, Xml="skin", Title="Skin", Spec="skinning.md#the-skin-element", Parents="path polyline polygon",
- Summary="Bend a contour by moving its points with weighted bone groups.",
- Meaning="The `<skin>` element names groups as bones and gives each point of its parent geometry a weight for each bone. At each instant a point moves by the weighted motion of its bones since their authored rest pose. The art is drawn once, at rest, and the bones bend it.",
- Constraint="At most one skin per geometry. It has no children and takes no track. The skinned `d` or `points` takes no track. Morph targets may set it, and the skin moves the blended points. A skinned `d` uses absolute `M`, `L`, `C`, `Q` and `Z` commands only. A bone is a group on the same timeline, outside every shape, and neither it nor its ancestors carry a locator."]
+[Xml="skin", Title="Skin", Spec="skinning.md#the-skin-element", Parents="path polyline polygon mesh",
+ Summary="Bend a contour or mesh by moving its points with weighted bone groups.",
+ Meaning="The `<skin>` element names groups as bones and gives each contour point or mesh vertex a weight for each bone. At each instant a point moves by the weighted motion of its bones since their authored rest pose. The art is drawn once, at rest, and the bones bend it.",
+ Constraint="At most one skin per contour or mesh. It has no children and takes no track. The skinned `d` or `points` takes no track. Morph targets may set it, and the skin moves the blended points. A skinned `d` uses absolute `M`, `L`, `C`, `Q` and `Z` commands only. A bone is a group on the same timeline, outside every shape, and neither it nor its ancestors carry a locator."]
 interface Skin {
   [Required, Grammar="One or more group IDs separated by whitespace, each listed once", Meaning="The bone groups. Their order gives the weight columns."]
   attribute DOMString bones;
-  [Grammar="Finite nonnegative numbers separated by whitespace or commas", Default="1 for every point when bones names one group", Spec="skinning.md#weights", Meaning="Dense weight rows: one row per point of the contour in order, control points included, and one column per bone.", Constraint="Required with two or more bones. Each row sums to 1 within 0.001 and is then divided by its sum."]
+  [Grammar="Finite nonnegative numbers separated by whitespace or commas", Default="1 for every point when bones names one group", Spec="skinning.md#weights", Meaning="One row per contour point (including controls) or mesh vertex, in source order, and one column per bone.", Constraint="Required with two or more bones. Each row sums to 1 within 0.001 and is then divided by its sum."]
   attribute DOMString weights;
 };
 
@@ -475,13 +484,13 @@ interface Stop {
 };
 
 [Xml="mask", Title="Mask", Spec="graphics.md#mask-on-a-shape", Parents="shape group sequence",
- Summary="Limit a drawable's assembled picture with one local source shape.",
- Meaning="The nested shape supplies geometry, alpha or luminance coverage. The mask applies once in the owning drawable's coordinates. It occupies no paint slot."]
+ Summary="Limit a drawable's assembled picture with one local source shape or mesh.",
+ Meaning="The nested shape or mesh supplies geometry, alpha or luminance coverage. The mask applies once in the owning drawable's coordinates. It occupies no paint slot."]
 interface Mask {
   [Xml="type", Required, Keys=Hold, Meaning="Geometry uses the transformed filled region. Alpha uses rendered opacity. Luminance multiplies rendered alpha by weighted straight sRGB brightness."]
   attribute MaskKind maskKind;
-  [Order="The source participates only through the selected coverage rule.", Meaning="A source shape with its own properties and tracks."]
-  readonly attribute Shape source;
+  [Order="The source participates only through the selected coverage rule.", Spec="painted-meshes.md#masks-and-clips", Meaning="One local source. A geometry mask reads the union of mesh triangles. Alpha and luminance masks read the painted source including opacity."]
+  readonly attribute (Shape or Mesh) source;
 };
 
 // Source effects, backdrop effects, and shadows.
@@ -636,11 +645,11 @@ interface Sequence : Drawable {
   attribute DOMString href;
   [Unit="linear amplitude factor", Default="1", Keys=Scalar, Spec="sequences.md#audio-sampling-and-mixing", Meaning="Nonnegative per-channel gain before mixing into the parent. One leaves amplitude unchanged."]
   attribute double gain;
-  [Order="Document paint order. Resolve these children on the mapped source clock.", Meaning="Inline source drawables, allowed only without href."]
-  readonly attribute FrozenArray<Drawable> drawables;
-  [Status=Draft, Order="Document order of every ik on the source timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is an inline child group, allowed only without href."]
+  [Order="Increasing order within the inline scope, then document order. Resolve these children on the mapped source clock.", Meaning="Inline source drawables, allowed only without href."]
+  readonly attribute FrozenArray<(Drawable or Mesh or Warp)> drawables;
+  [Order="Document order of every ik on the source timeline: chains solve in that order. Declarations occupy no paint slot.", Spec="inverse-kinematics.md#the-ik-element", Meaning="Two-bone chains whose first bone is an inline child group, allowed only without href."]
   readonly attribute FrozenArray<Ik> chains;
-  [Status=Draft, Order="Document order of their bones' groups on the source timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs whose first bone is an inline child group, allowed only without href."]
+  [Order="Document order of their bones' groups on the source timeline: within each step, spring bones update in that order, parents first. Declarations occupy no paint slot.", Spec="springs.md#the-spring-element", Meaning="Springs whose first bone is an inline child group, allowed only without href."]
   readonly attribute FrozenArray<Spring> springs;
 };
 
@@ -681,7 +690,7 @@ interface Key {
 
 // Shape keys.
 
-[Status=Draft, Title="Morph targets", Summary="Blend continuous properties toward absolute values with named weights.", Spec="shape-keys.md#the-morph-target-element",
+[Title="Morph targets", Summary="Blend continuous properties toward absolute values with named weights.", Spec="shape-keys.md#the-morph-target-element",
  Meaning="An element with a property that a target may set admits `morph-target` children. Each target gives values that the element's properties reach at a morph's weight."]
 interface mixin MorphTargets {
   [Order="Independent of source order. Targets occupy no paint slot and add no copy.", Meaning="Absolute values for continuous properties of this element, one set per morph and weight."]
@@ -689,6 +698,8 @@ interface mixin MorphTargets {
 };
 
 Drawable includes MorphTargets;
+Mesh includes MorphTargets;
+Warp includes MorphTargets;
 Rect includes MorphTargets;
 Circle includes MorphTargets;
 Ellipse includes MorphTargets;
@@ -707,23 +718,27 @@ BoxShadow includes MorphTargets;
 TextGeometry includes MorphTargets;
 Span includes MorphTargets;
 
-[Status=Draft, Xml="morph", Title="Morph", Spec="shape-keys.md#the-morph-element", Parents="group",
+[Xml="morph", Title="Morph", Spec="shape-keys.md#the-morph-element", Parents="group",
  Summary="Declare a named weight that blends morph targets.",
  Meaning="The `<morph>` element names a weight on its group. Targets on the group or inside it name the morph and give absolute values that their elements' properties reach at weight 1. The weight blends every target that names it, and extrapolates below 0 and above 1.",
- Constraint="Takes no drawing slot. Its children are tracks on weight, or one drive or combine that gives the weight instead. A driven or combined morph has no weight attribute or track. The physics draft also allows a spring to supply the weight as its sole source. Not part of the spatial trial."]
+ Constraint="Takes no drawing slot. Its children are tracks on weight, or one drive or combine that gives the weight instead. A driven or combined morph has no weight attribute or track. A spring can also supply the weight as its sole source. Not part of the spatial trial."]
 interface Morph {
   [Grammar="Nonempty ASCII letters, digits, underscores, or hyphens", Required, Spec="shape-keys.md#morph-ids", Meaning="Case-sensitive name, unique among groups, cameras, morphs and meshes in the document. Targets name the morph by it."]
   attribute DOMString id;
   [Unit="blend factor", Default="0", Keys=Scalar, Spec="shape-keys.md#evaluating", Meaning="Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1.", Constraint="Absent, with no track, on a morph that holds a drive or combine or receives a spring output. A parameter clamps sampled weights to its declared range."]
   attribute double weight;
+  [Spec="parameters.md#the-range", Meaning="Lower bound for a parameter or spring output.", Constraint="Supply both min and max together. An authored weight must lie in range. A driven or combined morph takes no bounds."]
+  attribute double min;
+  [Spec="parameters.md#the-range", Meaning="Upper bound, strictly greater than min.", Constraint="Only a keyed morph with both bounds accepts host values. A spring output clamps to the bounds without accepting host values."]
+  attribute double max;
   [Order="Independent of its position among the morph's children.", Spec="correctives.md#one-source", Meaning="Gives the weight from a joint angle or other weights instead of the weight attribute and its tracks."]
   readonly attribute (Drive or Combine)? source;
 };
 
-[Status=Draft, Xml="drive", Title="Drive", Spec="correctives.md#the-drive-element", Parents="morph",
+[Xml="drive", Title="Drive", Spec="correctives.md#the-drive-element", Parents="morph",
  Summary="Drive a morph's weight from the angle between two groups or from another morph's weight.",
  Meaning="The `<drive>` element maps one input through a piecewise-linear curve that clamps at both ends. The input is the wrapped angle from the world x axis of `from` to that of `to`, or the resolved weight of `morph`.",
- Constraint="Carries from, to and angle, or morph and weight-at, with weight in both forms. No children. Static. Targets may set contour geometry, opacity and helper group transforms. The painted rig drafts also allow mesh and warp points and draw order."]
+ Constraint="Carries from, to and angle, or morph and weight-at, with weight in both forms. No children. Static. Targets may set contour geometry, opacity and helper group transforms. They may also set mesh and warp points and draw order."]
 interface Drive {
   [Grammar="Group ID", Spec="correctives.md#groups-a-drive-reads", Meaning="The group whose world angle is subtracted. A group of the same timeline, outside every shape, with no locator on it or its ancestors."]
   attribute DOMString from;
@@ -741,10 +756,10 @@ interface Drive {
 
 enum CombineOperation { "product", "min" };
 
-[Status=Draft, Xml="combine", Title="Combine", Spec="correctives.md#the-combine-element", Parents="morph",
+[Xml="combine", Title="Combine", Spec="correctives.md#the-combine-element", Parents="morph",
  Summary="Give a morph the product or the smallest of other morphs' weights.",
  Meaning="The `<combine>` element sets its morph's weight to the product or the minimum of the resolved weights it names, unclamped.",
- Constraint="No children. Static. Targets may set contour geometry, opacity and helper group transforms. These limits apply even when every named morph is keyed. The painted rig drafts also allow mesh and warp points and draw order."]
+ Constraint="No children. Static. Targets may set contour geometry, opacity and helper group transforms. These limits apply even when every named morph is keyed. They may also set mesh and warp points and draw order."]
 interface Combine {
   [Required, Grammar="Two or more morph IDs separated by whitespace. An ID may repeat.", Meaning="The morphs whose resolved weights combine, each found by the walk that targets use from the combine's morph's declaring group."]
   attribute DOMString morphs;
@@ -752,7 +767,7 @@ interface Combine {
   attribute CombineOperation operation;
 };
 
-[Status=Draft, Xml="morph-target", Title="Morph target", Spec="shape-keys.md#the-morph-target-element", Parents="shape group sequence rect circle ellipse line polyline polygon path stroke trim gradient stop blur drop-shadow inner-shadow box-shadow text span",
+[Xml="morph-target", Title="Morph target", Spec="shape-keys.md#the-morph-target-element", Parents="shape group sequence rect circle ellipse line polyline polygon path stroke trim gradient stop blur drop-shadow inner-shadow box-shadow text span mesh warp",
  Summary="Give values that the parent's properties reach at a morph's weight.",
  Meaning="The `<morph-target>` element names a morph and sets some of its parent's continuous properties to absolute values. At weight w each property moves from its basis toward its value by w, and the offsets of several morphs add. Every unqualified attribute other than `morph` and `at` names a property of the parent.",
  Constraint="Each set property is a scalar, point list or path of the parent, has a fixed default or an authored base, and takes no track on the parent. A path target keeps its basis's expanded commands and arc flags, and a point-list target its number of pairs. No children. Static. Not part of the spatial trial."]
@@ -767,7 +782,7 @@ interface MorphTarget {
 
 enum IkBend { "cw", "ccw" };
 
-[Status=Draft, Xml="ik", Title="IK chain", Spec="inverse-kinematics.md#the-ik-element", Parents="scene group sequence",
+[Xml="ik", Title="IK chain", Spec="inverse-kinematics.md#the-ik-element", Parents="scene group sequence",
  Summary="Turn two groups so the end of the second reaches a target group's pivot.",
  Meaning="The `<ik>` element names a parent group and its child as bones, a tip in the child's coordinates and a target group. At each sample it solves the two-bone triangle in the first bone's parent space and turns both bones' `rotate` toward the target's pivot, on the `bend` side, by `mix`.",
  Constraint="A direct child of its first bone's parent. Its only children are tracks on mix. Takes no drawing slot. Writes only the two bones' rotate. A bone is in one chain. The target lies inside no bone of its own chain, and no bone or target of a chain lies inside a bone of a later chain. The first bone scales uniformly without skew at each sample. Not part of the spatial trial."]
@@ -788,19 +803,120 @@ interface Ik {
 
 // Springs.
 
-[Status=Draft, Xml="spring", Title="Spring", Spec="springs.md#the-spring-element", Parents="scene group sequence",
- Summary="Make a chain of groups lag the motion that carries them.",
- Meaning="The `<spring>` element names one group, or a chain of nested groups, as bones. Each bone swings as a damped mass hanging along its local +y axis: it lags when what carries it moves or turns, and settles. The swing runs on fixed steps of 1/240 s of the spring's timeline from its last start and adds to each bone's rotate after keys and IK chains.",
- Constraint="A direct child of its first bone's parent. Has no children and takes no drawing slot. Writes only its bones' rotate. A bone is in one spring and in no IK chain. For q = 2π × frequency / 240, each link requires q < 1 and q² + 4 × damping × q < 4. Not part of the spatial trial."]
+[Xml="spring", Title="Spring", Spec="springs.md#the-spring-element", Parents="scene group sequence",
+ Summary="Turn bones or write morph weights with a damped chain.",
+ Meaning="A `<spring>` advances in steps of 1/240 s on its timeline. Each link lags the motion of its pivot. Bone springs add the scaled swing to the keyed or solved pose. A spring with morph outputs takes keyed inputs and writes a weight for each link.",
+ Constraint="Supply either bones or morphs. A bone spring sits under its first bone's parent, has no children and shares no bone with another spring or an IK chain. A spring writing morphs sits under a group and takes at least one input. For q = 2π × frequency / 240, each link requires q < 1 and q² + 4 × damping × q < 4. Springs take no drawing slot and lie outside the spatial trial."]
 interface Spring {
-  [Required, Grammar="One or more group IDs separated by whitespace, each listed once", Spec="springs.md#groups-a-spring-names", Meaning="The chain's bones, outermost first. Each bone after the first is a direct child group of the one before. Groups of the same timeline, outside every shape, with no locator on them or their ancestors."]
+  [Grammar="One or more group IDs separated by whitespace, each listed once", Spec="springs.md#groups-a-spring-names", Meaning="The chain's bones, outermost first. Each later bone is a direct child group of the previous one. The groups share one timeline, lie outside every shape and have no locator on them or their ancestors."]
   attribute DOMString bones;
-  [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="hertz", Spec="springs.md#the-model", Meaning="The natural frequency of each bone's swing. Two pi times each value over 240 must be below 1, so each is below about 38.2."]
+  [Grammar="One or more distinct morph IDs separated by whitespace", Spec="physics.md#the-spring-that-writes-morphs", Meaning="One reachable output per link, outermost first. Each output gets its weight only from this spring."]
+  attribute DOMString morphs;
+  [Grammar="One finite number or one per link, separated by whitespace", Default="1", Spec="physics.md#the-spring-that-writes-morphs", Meaning="Multiplier on each link's swing in degrees before adding it to a bone rotation or assigning a morph weight."]
+  attribute DOMString scale;
+  [Order="The contributions add at each step.", Spec="physics.md#the-spring-that-writes-morphs", Meaning="Keyed weights that move or turn the first pivot.", Constraint="Required with morphs and forbidden with bones."]
+  readonly attribute FrozenArray<Input> inputs;
+  [Required, Grammar="One positive number, or one per link, separated by whitespace", Unit="hertz", Spec="springs.md#the-model", Meaning="The natural frequency of each link's swing. Two pi times each value over 240 must be below 1, so each is below about 38.2."]
   attribute DOMString frequency;
-  [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="damping ratio", Spec="springs.md#the-model", Meaning="Damping ratio of the continuous model. The stability limit depends on the frequency of the same link."]
+  [Required, Grammar="One positive number, or one per link, separated by whitespace", Unit="damping ratio", Spec="springs.md#the-model", Meaning="Damping ratio of the continuous model. The stability limit depends on the frequency of the same link."]
   attribute DOMString damping;
-  [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="root units", Spec="springs.md#the-model", Meaning="The distance from each bone's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach."]
+  [Required, Grammar="One positive number, or one per link, separated by whitespace", Unit="root units", Spec="springs.md#the-model", Meaning="The distance from each link's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach."]
   attribute DOMString reach;
   [Grammar="One or more instants separated by whitespace, each an integer frame count with f or exact seconds with s, strictly increasing", Spec="springs.md#start", Meaning="Instants on the spring's timeline where it starts again, settled. A reset between steps takes the next step, and one at or before 0 changes nothing. Repeats, fills and held keys never reset a spring."]
   attribute DOMString resets;
+};
+
+[Xml="input", Title="Spring input", Spec="physics.md#the-spring-that-writes-morphs", Parents="spring",
+ Summary="Move or turn the first pivot of a spring with a keyed weight.",
+ Meaning="Each `<input>` multiplies its x, y and angle by the named weight at each simulation step. A spring sums these contributions to place and orient its first link.",
+ Constraint="Only a spring writing morphs takes inputs. No children or tracks."]
+interface Input {
+  [Required, Grammar="Morph ID", Meaning="A keyed weight reachable from the spring's group. This may be a parameter. Driven, combined and spring-written weights cannot supply inputs."]
+  attribute DOMString morph;
+  [Default="0", Unit="timeline root units", Meaning="Horizontal translation per unit of weight."]
+  attribute double x;
+  [Default="0", Unit="timeline root units", Meaning="Vertical translation per unit of weight."]
+  attribute double y;
+  [Default="0", Unit="degrees", Meaning="Turn per unit of weight."]
+  attribute double angle;
+};
+
+// Painted rigs and part visibility.
+
+[Xml="mesh", Title="Mesh", Spec="painted-meshes.md#the-mesh-element", Parents="scene group sequence warp mask",
+ Summary="Deform a PNG by moving the vertices of textured triangles.",
+ Meaning="A `<mesh>` cuts triangles out of a painting. The authored points stay fixed as texture coordinates. Sampling the points moves the corners and stretches the picture between them.",
+ Constraint="Every key and target keeps the same number and order of points. Morph targets blend points before skinning. A mesh serving as a mask source has no separate drawing slot."]
+interface Mesh {
+  [Required, Grammar="Local PNG reference relative to this document", Meaning="Painting sampled through the triangles."]
+  attribute DOMString href;
+  [Required, Grammar="At least three whitespace-separated x,y pairs", Unit="image pixels", Keys=PointList, Meaning="Vertex positions relative to the image origin.", Constraint="A skin rules out tracks on points. A target can still set them."]
+  attribute DOMString points;
+  [Required, Grammar="Triples of zero-based vertex indices separated by whitespace or commas", Meaning="One or more triangles in drawing order. Each index names a point. Either winding is valid."]
+  attribute DOMString triangles;
+  [Grammar="Nonempty ASCII letters, digits, underscores or hyphens", Spec="clips.md#the-clip-element", Meaning="Optional case-sensitive name for clips, unique among groups, cameras, morphs and meshes in the document."]
+  attribute DOMString id;
+  [Default="0", Unit="parent units", Keys=Scalar, Meaning="Horizontal position of the image origin."]
+  attribute double x;
+  [Default="0", Unit="parent units", Keys=Scalar, Meaning="Vertical position of the image origin."]
+  attribute double y;
+  [Default="1", Unit="fraction", Keys=Scalar, Meaning="Opacity from 0 to 1 applied once to the assembled mesh."]
+  attribute double opacity;
+  [Xml="blend-mode", Default="normal", Keys=Hold, Meaning="Blend the mesh into its enclosing paint scope."]
+  attribute PaintBlend blendMode;
+  [Default="0", Keys=Scalar, Spec="draw-order.md#the-order-attribute", Meaning="Higher values paint later in the scope. Equal values keep document order."]
+  attribute double order;
+  [Order="After point blending.", Spec="skinning.md#the-skin-element", Meaning="Move the mesh vertices using bone groups."]
+  readonly attribute Skin? skin;
+  [Order="Independent of its position among siblings.", Spec="clips.md#the-clip-element", Meaning="Limit the result using coverage from other meshes."]
+  readonly attribute Clip? clip;
+};
+
+[Xml="warp", Title="Warp", Spec="painted-meshes.md#the-warp-element", Parents="scene group sequence warp",
+ Summary="Bend several meshes together with a rectangular lattice.",
+ Meaning="A `<warp>` maps the vertices of its descendant meshes through a grid of control points. Moving a corner deforms each cell that meets it. Nested warps act from the inside out.",
+ Constraint="A warp stays open in the enclosing paint scope. It cannot contain shapes or sequences, even through a group."]
+interface Warp {
+  [Default="0", Unit="parent units", Meaning="Left edge of the rest rectangle."]
+  attribute double x;
+  [Default="0", Unit="parent units", Meaning="Top edge of the rest rectangle."]
+  attribute double y;
+  [Required, Unit="parent units", Meaning="Positive width of the rest rectangle."]
+  attribute double width;
+  [Required, Unit="parent units", Meaning="Positive height of the rest rectangle."]
+  attribute double height;
+  [Required, Grammar="Integer from 1 through 64", Meaning="Number of cells across the lattice."]
+  attribute DOMString columns;
+  [Required, Grammar="Integer from 1 through 64", Meaning="Number of cells down the lattice."]
+  attribute DOMString rows;
+  [Grammar="Whitespace-separated x,y pairs", Unit="parent units", Default="regular grid over the rest rectangle", Keys=PointList, Meaning="Control points from left to right, starting with the top row.", Constraint="Supply (columns + 1) × (rows + 1) points. Tracks and targets require an authored list and preserve its count."]
+  attribute DOMString points;
+  [Order="Sort in the enclosing paint scope.", Meaning="Meshes and the groups and warps that place them."]
+  readonly attribute FrozenArray<(Mesh or Group or Warp)> content;
+};
+
+[Xml="pose", Title="Pose", Spec="poses.md#the-pose-element", Parents="group",
+ Summary="Select and fade sets of groups with one keyed weight.",
+ Meaning="A `<pose>` selects one part by rounding its weight half up and limiting the result to the available indices. The selected part fades in as the others fade out.",
+ Constraint="Each named group shares the pose's timeline and occurs only once across all poses. A pose takes no drawing slot, children or tracks."]
+interface Pose {
+  [Required, Grammar="Morph ID", Meaning="A keyed weight reachable from the pose's group, including a host parameter."]
+  attribute DOMString morph;
+  [Required, Grammar="Two or more whitespace-separated parts, each a group ID or several group IDs joined by commas", Meaning="Sets of groups in selection order, counted from zero."]
+  attribute DOMString parts;
+  [Grammar="Nonnegative integer frame count with f or exact seconds with s", Default="0.5s", Meaning="Duration of a fade in. Zero cuts at the selection step."]
+  attribute DOMString fade;
+};
+
+enum ClipInversion { "true", "false" };
+
+[Xml="clip", Title="Clip", Spec="clips.md#the-clip-element", Parents="shape group mesh",
+ Summary="Limit a drawable to the alpha coverage of other meshes.",
+ Meaning="A `<clip>` reads texture alpha at the sampled positions of its source meshes. Even a source with zero opacity contributes. The clip multiplies its owner's coverage before opacity and blend.",
+ Constraint="At most one clip per owner. Neither the clip nor a source can occur inside a mask. No children or tracks."]
+interface Clip {
+  [Required, Grammar="One or more mesh IDs separated by whitespace", Meaning="Meshes on the same timeline in this document. A mesh cannot name itself. Overlapping sources combine as alpha over alpha."]
+  attribute DOMString by;
+  [Default="false", Meaning="When true, use one minus the combined source coverage."]
+  attribute ClipInversion invert;
 };

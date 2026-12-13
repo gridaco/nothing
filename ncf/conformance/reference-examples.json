@@ -325,5 +325,58 @@
         ]
       }
     ]
+  },
+  {
+    "id": "turn-and-blink",
+    "description": "One weight reshapes Noon's head and moves the features across the face. A second weight closes the eyes while the head holds its pose.",
+    "source": "ncf/conformance/shape-keys/24-turn-and-blink.nothing",
+    "renderer": "ncf-preview",
+    "viewport": {"width": 360, "height": 240},
+    "resources": [],
+    "fonts": [],
+    "excerpt": "morph",
+    "frames": [
+      {
+        "frame": 0,
+        "label": "Frame 0 · Looking left",
+        "description": "The cat's nose starts at x = 156, to the left of the bell.",
+        "pixels": [
+          {"at": [156, 137], "rgba": [255, 161, 150, 255]},
+          {"at": [120, 121], "rgba": [23, 21, 46, 255]},
+          {"at": [180, 199], "rgba": [255, 191, 73, 255]}
+        ]
+      },
+      {
+        "frame": 6,
+        "label": "Frame 6 · Halfway",
+        "description": "The ears turn and the nose lines up with the bell at x = 180.",
+        "pixels": [
+          {"at": [180, 137], "rgba": [255, 161, 150, 255]},
+          {"at": [148, 121], "rgba": [23, 21, 46, 255]},
+          {"at": [212, 121], "rgba": [23, 21, 46, 255]}
+        ]
+      },
+      {
+        "frame": 12,
+        "label": "Frame 12 · Looking right",
+        "description": "The cat faces right with both eyes open. The nose reaches x = 204.",
+        "pixels": [
+          {"at": [204, 137], "rgba": [255, 161, 150, 255]},
+          {"at": [176, 121], "rgba": [23, 21, 46, 255]},
+          {"at": [240, 121], "rgba": [23, 21, 46, 255]}
+        ]
+      },
+      {
+        "frame": 18,
+        "label": "Frame 18 · Eyes closed",
+        "description": "Two gold arcs replace the eyes. The nose stays at x = 204 and the bell stays centered.",
+        "pixels": [
+          {"at": [172, 116], "rgba": [255, 205, 89, 255]},
+          {"at": [176, 126], "rgba": [48, 43, 80, 255]},
+          {"at": [204, 137], "rgba": [255, 161, 150, 255]},
+          {"at": [180, 199], "rgba": [255, 191, 73, 255]}
+        ]
+      }
+    ]
   }
 ]

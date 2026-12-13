@@ -1,6 +1,6 @@
 # Draw order
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 A drawable can paint at a place in the stack other than its place in the tree. `order` is a number on a shape, mesh, sequence or group. Within one *scope*, drawables paint from the lowest order to the highest. A brow can ride the face's warp and still paint over the bangs, and a side lock can pass behind the face when the head turns, by a target on its order.
 [Painted meshes and warps](painted-meshes.md) · [Shape keys](shape-keys.md) · [Spatial composition](spatial.md) · [Cases](../conformance/draw-order/)
@@ -54,10 +54,10 @@ The *members* of a scope are its drawable children, and the drawable children of
 
 `order` is a scalar. Keys interpolate as usual, and a morph target may set it, a driven or combined morph's included. [What a driven or combined morph may set](correctives.md#what-a-driven-or-combined-morph-may-set)
 
-A reader of Level 1 and Level 2 alone treats `order` as [host metadata](README.md#source-and-names).
-The standalone preview applies this draft even when the scene contains only
-ordinary shapes. A qualified attribute such as `host:order` remains metadata
-in both readings. Preserve its spelling and value on unrelated edits.
+A static `order` takes effect only in a document with
+[rig syntax](README.md#rig-syntax-and-host-attributes). For example, give
+an enclosing group `id="layers"` or animate `order`. A qualified attribute
+such as `host:order` stays metadata. Preserve it on unrelated edits.
 
 ## Painting a scope
 
@@ -65,7 +65,7 @@ in both readings. Preserve its spelling and value on unrelated edits.
 2. Sort the members by order, lowest first. Equal orders keep document order.
 3. Paint each member in turn, as it would paint in its place in the tree. It takes the transforms and warps of the open groups above it. Those groups composite nothing else, so nothing else of theirs applies.
 
-A scope in which no member authors `order` paints in document order, as Level 1 does. A document without `order` paints exactly as before.
+A scope in which no member authors `order` paints in document order. A document without `order` paints exactly as before.
 
 Draw order never changes what a member's blend mode reads: the scope's picture so far. It changes no transform, no deformation and no clock.
 
@@ -113,4 +113,4 @@ A strict reader refuses a document with any of these conditions. Report each at 
 | Ties keep document order. | Ties refused, or by element type. | Without `order`, the document paints as before. |
 | `order` on an open group is refused. | Inherited by its drawables. | An order that changes nothing would hide a mistake. |
 
-**What ran.** The [case](../conformance/draw-order/01-sandwich.nothing) checks the sandwich by pixels at four weights and both refusals. The [example](../rfcs/rig-primitives/draw-order.nothing) paints a head from meshes in three warps. Its brows ride the face warp and paint over the bangs, and each side lock passes behind the face as its side turns away.
+**What ran.** The [case](../conformance/draw-order/01-sandwich.nothing) checks the sandwich by pixels at four weights and both refusals. [Scopes](../conformance/draw-order/02-scopes.nothing) tests isolation and ties. [Host fields](../conformance/draw-order/03-host-fields.expect) checks when sorting takes effect. The [example](../rfcs/rig-primitives/draw-order.nothing) paints a head from meshes in three warps. Its brows ride the face warp and paint over the bangs, and each side lock passes behind the face as its side turns away.

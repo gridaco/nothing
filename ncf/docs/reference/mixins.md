@@ -73,8 +73,8 @@ Directly included by [`<text>`](./text.md), [`<span>`](./span.md) in the model.
 
 ## Morph targets
 
-[Morph targets](./morph-targets.md). Rig draft. Blend continuous properties toward absolute values with named weights.
+[Morph targets](./morph-targets.md). Blend continuous properties toward absolute values with named weights.
 
-Directly included by [Drawable](./drawable.md), [`<rect>`](./rect.md), [`<circle>`](./circle.md), [`<ellipse>`](./ellipse.md), [`<line>`](./line.md), [`<polyline>`](./polyline.md), [`<polygon>`](./polygon.md), [`<path>`](./path.md), [`<stroke>`](./stroke.md), [`<trim>`](./trim.md), [`<gradient>`](./gradient.md), [`<stop>`](./stop.md), [`<blur>`](./blur.md), [`<drop-shadow>`](./drop-shadow.md), [`<inner-shadow>`](./inner-shadow.md), [`<box-shadow>`](./box-shadow.md), [`<text>`](./text.md), [`<span>`](./span.md) in the model.
+Directly included by [Drawable](./drawable.md), [`<rect>`](./rect.md), [`<circle>`](./circle.md), [`<ellipse>`](./ellipse.md), [`<line>`](./line.md), [`<polyline>`](./polyline.md), [`<polygon>`](./polygon.md), [`<path>`](./path.md), [`<stroke>`](./stroke.md), [`<trim>`](./trim.md), [`<gradient>`](./gradient.md), [`<stop>`](./stop.md), [`<blur>`](./blur.md), [`<drop-shadow>`](./drop-shadow.md), [`<inner-shadow>`](./inner-shadow.md), [`<box-shadow>`](./box-shadow.md), [`<text>`](./text.md), [`<span>`](./span.md), [`<mesh>`](./mesh.md), [`<warp>`](./warp.md) in the model.
 
 Inherited by [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md) in the model.

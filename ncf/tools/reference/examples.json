@@ -138,10 +138,11 @@
     "evidence": "conformance/README.md#skinning"
   },
   "morph": {
-    "source": "shape-keys/01-weights.nothing",
-    "firstLine": "<morph id=\"stretch\">",
-    "title": "Stretch a box with one keyed weight",
-    "description": "Declare the morph `stretch` directly inside a group and key its `weight` from 0 at frame 0 to 1 at frame 10. In the complete scene a target inside the group's path names it and moves the right edge from x 60 to x 140. At frame 5 the weight is 0.5 and the edge is at 100. From frame 10 it stays at 140.",
+    "referenceExample": "turn-and-blink",
+    "source": "shape-keys/24-turn-and-blink.nothing",
+    "firstLine": "<morph id=\"turn\">",
+    "title": "Slow the turn and keep the blink on time",
+    "description": "In the preview, the `turn` weight changes the head contour and moves the cat's nose from x = 156 to x = 204 by frame 12. Move its last key to frame 24. At frame 12 the weight now reaches only 0.5, placing the nose over the bell at x = 180. The separate `blink` weight still closes the eyes at frame 18.",
     "evidence": "conformance/README.md#shape-keys"
   },
   "morph-target": {
@@ -185,6 +186,41 @@
     "title": "Let a bob lag a held step",
     "description": "Put this spring in the group that holds `bob`. The bob hangs 60 down from its pivot, and the spring treats it as a mass 48 from the pivot that swings about twice a second. When its parent jumps 24 to the right at frame 1, the bob does not turn with the jump: one step of 1/240 s later it has turned 0.5 rad, 28.648°, clockwise, its lower end trailing left. It rings back past the vertical, −4.346° at frame 4, and is down to 2.290° at frame 24. Key the parent, not the bob.",
     "evidence": "conformance/README.md#springs"
+  },
+  "input": {
+    "source": "physics/01-step.nothing",
+    "firstLine": "<input morph=\"head\" x=\"24\"/>",
+    "title": "Reverse the swing after a step",
+    "description": "A held key moves `head` from 0 to 1 at frame 1. With `x=\"24\"` the pivot jumps 24 units right and the output `swing` turns the bar about 28.65° clockwise. Change x to −24 to reverse the turn.",
+    "evidence": "conformance/README.md#physics"
+  },
+  "mesh": {
+    "source": "painted-meshes/01-triangles.nothing",
+    "firstLine": "<mesh href=\"half.png\" x=\"10\" y=\"10\" points=\"0,0 20,0 20,20 0,20\" triangles=\"0 1 2 0 2 3\">",
+    "title": "Stretch a painting and keep its crop",
+    "description": "Keep [half.png](../../conformance/painted-meshes/half.png) beside the scene. At frame 10 the target moves the right edge from x = 30 to x = 50. Reduce both target x coordinates of 40 to 30. The right edge now reaches x = 40 and the two halves meet at x = 25. The authored points still sample the entire image.",
+    "evidence": "conformance/README.md#painted-meshes-and-warps"
+  },
+  "warp": {
+    "source": "painted-meshes/02-lattice.nothing",
+    "firstLine": "<warp x=\"10\" y=\"10\" width=\"40\" height=\"20\" columns=\"2\" rows=\"1\" points=\"10,10 30,10 50,10 10,30 30,30 70,30\">",
+    "title": "Straighten the right cell of a lattice",
+    "description": "Keep [half.png](../../conformance/painted-meshes/half.png) beside the scene. At frame 0 the last corner pulls the second square to the right, covering (45, 20). Change the final pair from `70,30` to `50,30`. Both cells are now regular and the square returns to (40, 20).",
+    "evidence": "conformance/README.md#painted-meshes-and-warps"
+  },
+  "pose": {
+    "source": "poses/01-fade.nothing",
+    "firstLine": "<pose morph=\"arm\" parts=\"a b,b-tip c\" fade=\"0.5s\"/>",
+    "title": "Switch two pieces as one part",
+    "description": "The middle selection shows both `b` and `b-tip`. At frame 30 the blue pieces are fading in over the red part. Set `fade=\"0s\"` to switch both blue pieces fully on at frame 24.",
+    "evidence": "conformance/README.md#poses"
+  },
+  "clip": {
+    "source": "clips/01-across-warps.nothing",
+    "firstLine": "<clip by=\"skin\"/>",
+    "title": "Reveal the area outside a moving mesh",
+    "description": "Keep [half.png](../../conformance/clips/half.png) beside the scene. At frame 0 the hidden mesh covers (15, 30) and the clipped shape paints it blue. Add `invert=\"true\"` to the clip. That point now shows the white background, while (35, 30) turns blue.",
+    "evidence": "conformance/README.md#clips"
   },
   "boolean": {
     "referenceExample": "editable-cutout",

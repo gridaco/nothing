@@ -1,0 +1,21 @@
+# Without rig syntax, order is opaque. Red spans x=8..48 and blue spans
+# x=32..72. At x=40, blue paints last in document order.
+frame 0: ink 12 24 #FF0000
+frame 0: ink 40 24 #0000FF
+frame 0: ink 68 24 #0000FF
+edit: order="1" -> order="not a number" weight="bold" morph="round" at="home" min="low" max="high" fade="later" parts="list" columns="none" bend="curve"
+frame 0: ink 40 24 #0000FF
+# Any one signal enables draw order. The namespaced h:order never sorts.
+edit: <group> -> <group id="layers">
+frame 0: ink 40 24 #FF0000
+edit: <group> -> <group><morph id="turn"/>
+frame 0: ink 40 24 #FF0000
+edit: <shape h:order="90"> -> <shape h:order="90"><animate attributeName="order" fill="freeze"><key frame="0" value="0" ease="linear"/><key frame="2" value="2"/></animate>
+frame 0: ink 40 24 #FF0000
+frame 1: ink 40 24 #0000FF
+frame 2: ink 40 24 #0000FF
+# Once active, owner checks apply to unqualified fields.
+edit: <group> -> <group id="layers" weight="bold">
+diag 2:3 attribute "weight" does not belong on <group>
+edit: <group> -> <group id="layers" h:weight="bold" h:morph="round" h:at="home">
+frame 0: ink 40 24 #FF0000

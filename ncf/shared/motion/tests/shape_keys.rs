@@ -1,4 +1,4 @@
-//! Exercise the 100 owner/property pairs in spec/type-model.md through the
+//! Exercise the first 100 owner/property pairs in spec/type-model.md through the
 //! public evaluator. These fragments isolate a single property. The reader
 //! suites check full scenes, including placement and paint.
 use ncf_motion::{Sample, diagnostic, seconds, validate};

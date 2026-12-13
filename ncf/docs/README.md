@@ -8,9 +8,11 @@ rationale and migration notes. [Online manual](https://nothing.graphics/docs/for
 
 - [Guides](guides/index.md) are authored walkthroughs that explain how to make specific edits and predict what moves.
 
+- [Turn and blink](reference/morph.md) shows how to retime a head turn while keeping the blink on its own keys. The [compact guide](../llms.txt) covers the eleven Level 1 rig chapters, including host controls and painted meshes.
+
 - [Implementation support](../AGENT_READINESS.md) records which hosts validate, render and edit specific operations.
 
-- [Keyword table](vocabulary.md) lists spellings by owner from the [shared inventory](../spec/vocabulary.tsv), [general rig drafts](../spec/rig-draft-vocabulary.tsv) and [painted rig drafts](../tools/ncf-preview/src/draft-vocabulary.tsv).
+- [Keyword table](vocabulary.md) lists spellings by owner from the [shared inventory](../spec/vocabulary.tsv).
 
 - [Documentation media](media/) contains the checked output manifests, lossless images, and source downloads. Edit the original scene and the sample definitions, then regenerate the bundle. CI renders scenes with their pinned fonts and checks independent pixel observations. The website stages the checked bundle for development and builds. [Published reference examples](../conformance/README.md#published-reference-examples)
 

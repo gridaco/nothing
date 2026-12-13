@@ -299,6 +299,20 @@ for (const required of [
   "/reference/rect",
   "/reference/scene",
   "/reference/plane",
+  ...[
+    "morph",
+    "morph-target",
+    "skin",
+    "drive",
+    "combine",
+    "ik",
+    "spring",
+    "input",
+    "mesh",
+    "warp",
+    "pose",
+    "clip",
+  ].map((element) => `/reference/${element}`),
 ]) {
   assert.ok(
     pages.has(format + required),
@@ -396,6 +410,10 @@ assert.ok(
 assert.ok(
   markdownByPath.get(`${format}/spec`).includes("Source and names"),
   "Source and diagnostics rule appears in the export"
+);
+assert.ok(
+  pageByPath.get(`${reference}/morph`).includes('id="turn-and-blink-example"'),
+  "The morph article shows the independent turn and blink"
 );
 const firstScene = `${format}/guides/first-scene`;
 const firstSceneMarkdown = markdownByPath.get(firstScene);

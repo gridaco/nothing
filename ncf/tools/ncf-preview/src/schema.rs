@@ -21,13 +21,7 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
         attribute_names: HashSet::new(),
         properties: Names::new(),
     };
-    // The preview implements both sets of rig drafts alongside the shared vocabulary.
-    let shared = include_str!("../../../spec/vocabulary.tsv").lines().skip(1);
-    let rig = include_str!("../../../spec/rig-draft-vocabulary.tsv")
-        .lines()
-        .skip(1);
-    let painted = include_str!("draft-vocabulary.tsv").lines().skip(1);
-    for line in shared.chain(rig).chain(painted) {
+    for line in include_str!("../../../spec/vocabulary.tsv").lines().skip(1) {
         let mut row = line.split('\t');
         let (kind, owners, names, values) = (
             row.next().unwrap(),
@@ -57,7 +51,7 @@ pub(crate) const GEOMETRIES: &[&str] = &[
     "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "boolean",
 ];
 
-pub(super) fn check_node(n: Node) -> Result<(), String> {
+pub(super) fn check_node(n: Node, rig: bool) -> Result<(), String> {
     let kind = tag(n);
     let owner = n.parent_element().map(tag).unwrap_or("document");
     // Inside a warp, group transforms are applied to mesh points. Other
@@ -70,9 +64,12 @@ pub(super) fn check_node(n: Node) -> Result<(), String> {
     {
         return Err(format!("unexpected element under <{owner}>"));
     }
+    if rig && matches!(kind, "shape" | "group" | "sequence" | "mesh" | "warp") {
+        crate::render::order::check(n)?;
+    }
     for a in n.attributes() {
         let name = a.name();
-        if a.namespace().is_some() {
+        if a.namespace().is_some() || (!rig && ncf_motion::rig_attribute(name)) {
             continue;
         }
         let Some(choices) = VOCAB.attributes.get(&(kind, name)) else {
@@ -192,9 +189,6 @@ pub(super) fn check_node(n: Node) -> Result<(), String> {
             }
         }
         _ => {}
-    }
-    if matches!(kind, "shape" | "group" | "sequence" | "mesh" | "warp") {
-        crate::render::order::check(n)?;
     }
     if matches!(kind, "shape" | "group" | "sequence") {
         check_count(count("filter") <= 1, "expected at most one filter")?;

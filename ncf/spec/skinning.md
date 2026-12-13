@@ -1,6 +1,6 @@
 # Skinning
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 A path, polyline or polygon can move its points with groups. A `skin` inside the geometry names the groups, called its bones, and gives every point a weight for each. At each instant a point moves by the weighted motion of its bones since their rest pose. The rest pose is the scene at Base. The art is drawn once, at rest, and the bones bend it.
 [Spatial composition](spatial.md) · [Cases](../conformance/skinning/) · [Guide entry](../llms.txt)
@@ -48,10 +48,9 @@ Groups, cameras, [morphs](shape-keys.md#morph-ids) and [meshes](clips.md#the-cli
 
 An `id` is static. It takes no track.
 
-Level 1 already reserves unqualified `id` for [cameras](spatial.md#cameras).
-It reports `id` on a group as an invalid owner. This draft adds the group
-as an owner. A qualified attribute such as `host:id` remains [host metadata](README.md#source-and-names).
-It never names a bone. Preserve its spelling and value on unrelated edits.
+An unqualified `id` on a group activates [rig syntax](README.md#rig-syntax-and-host-attributes).
+A qualified attribute such as `host:id` remains host metadata and never names
+a bone. Preserve its spelling and value on unrelated edits.
 
 ## Bones
 
@@ -220,8 +219,6 @@ The positions in the messages are examples. Skinning is not part of the spatial 
 | attribute | `skin` | `bones` | | The bone groups, in weight-column order. |
 | attribute | `skin` | `weights` | | One row per point and one column per bone. |
 
-This draft gives meaning to an unqualified `id` on a group and to `bones` and `weights` on a skin.
-
 ## SVG interchange
 
 SVG has no skinning. An exporter writes the skinned contour at each sample as `d` or `points` keys in the shape's local coordinates, and reports that the bones are lost.
@@ -240,7 +237,7 @@ These were considered and left out. None is blocked by the rules above.
 
 ## Design evidence
 
-**Precedents.** Skinning here is linear blend skinning, the common model of 2D and 3D rigging tools. The bind pose is not stored apart from the scene. It is the authored scene at Base.
+**Precedents.** [Spine weights](https://esotericsoftware.com/spine-weights) assign the influence of several bones at each vertex. NCF uses linear blend skinning with the authored scene at Base as its bind pose.
 
 **Decisions.**
 

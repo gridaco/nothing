@@ -6,22 +6,74 @@ import { compareVocabulary, renderPages, resolveModel, vocabulary } from './gene
 const source = readFileSync(new URL('../../spec/scene.webidl', import.meta.url), 'utf8');
 const model = resolveModel(source);
 
-test('the shared reader inventory matches WebIDL with every rig draft removed', () => {
-  // Compare owners as well as elements. A group stays in the shared model,
-  // but its id and its rig child slots belong to the drafts.
+test('the shared reader inventory matches every WebIDL owner, including painted rigs', () => {
   const shared = readFileSync(new URL('../../spec/vocabulary.tsv', import.meta.url), 'utf8');
-  const outsideDrafts = (members) => new Map([...members].filter(([, item]) => item.status !== 'Draft'));
-  const elements = outsideDrafts(model.elements);
-  for (const [xml, element] of elements) {
-    elements.set(xml, {
-      ...element,
-      children: outsideDrafts(element.children),
-      attributes: outsideDrafts(element.attributes),
-      targets: outsideDrafts(element.targets),
-    });
+  assert.equal(vocabulary, shared);
+  assert.equal(compareVocabulary(model.elements, shared), 343);
+});
+
+test('rig slots preserve the distinct mask, clip, warp and spring contracts', () => {
+  const owner = (name) => model.elements.get(name);
+  const field = (name, attr) => owner(name).attributes.get(attr);
+  const slot = (name, child) => owner(name).children.get(child);
+  assert.equal(slot('mask', 'mesh'), slot('mask', 'shape'));
+  assert.equal(slot('mask', 'mesh').occurs, '1');
+  for (const name of ['mesh', 'shape', 'group']) assert.equal(slot(name, 'clip').occurs, '0..1');
+  assert.equal(slot('sequence', 'clip'), undefined);
+  assert.equal(slot('warp', 'shape'), undefined);
+  assert.equal(slot('warp', 'sequence'), undefined);
+  assert.equal(slot('plane', 'mesh'), undefined);
+  assert.equal(slot('plane', 'warp'), undefined);
+  assert.equal(slot('mesh', 'skin').occurs, '0..1');
+  assert.equal(slot('group', 'pose').occurs, '0..*');
+  assert.equal(field('pose', 'fade').defaultValue, '0.5s');
+  assert.equal(field('clip', 'invert').defaultValue, 'false');
+  assert.equal(field('mesh', 'points').required, true);
+  assert.equal(field('warp', 'points').required, false);
+  assert.equal(field('mesh', 'triangles').keys, undefined);
+  assert.deepEqual(field('mesh', 'blend-mode').values, ['normal', 'multiply', 'screen']);
+  for (const name of ['mesh', 'warp']) {
+    assert.equal(field(name, 'points').keys, 'PointList');
+    assert.equal(slot(name, 'morph-target').occurs, '0..*');
   }
-  assert.equal(compareVocabulary(elements, shared), 235);
-  assert.equal(compareVocabulary(model.elements, vocabulary), 293);
+  for (const name of ['shape', 'mesh', 'group', 'sequence']) {
+    assert.equal(field(name, 'order').keys, 'Scalar');
+    assert.equal(field(name, 'order').defaultValue, '0');
+  }
+  assert.equal(field('warp', 'order'), undefined);
+  for (const name of ['min', 'max']) assert.equal(field('morph', name).keys, undefined);
+  assert.equal(field('spring', 'bones').required, false);
+  assert.equal(field('spring', 'morphs').required, false);
+  assert.equal(field('spring', 'scale').defaultValue, '1');
+  assert.match(slot('spring', 'input').constraint, /Required with morphs and forbidden with bones/);
+  assert.deepEqual(owner('input').parents, ['spring']);
+  assert.equal(field('input', 'morph').required, true);
+  assert.equal(slot('input', 'animate'), undefined);
+});
+
+test('continuous targets match the 100 table pairs plus painted geometry and draw order', () => {
+  const chapter = readFileSync(new URL('../../spec/type-model.md', import.meta.url), 'utf8');
+  const table = chapter.split('## Morph targets')[1].split('### Painted geometry and draw order')[0];
+  const expected = new Set();
+  const spellings = (cell) => [...cell.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+  for (const row of table.split('\n').filter((line) => line.startsWith('| `'))) {
+    const [, owners, names] = row.split('|');
+    for (const owner of spellings(owners)) {
+      for (const name of spellings(names)) expected.add(`${owner}.${name}`);
+    }
+  }
+  assert.equal(expected.size, 100);
+  for (const extra of ['mesh.points', 'mesh.x', 'mesh.y', 'mesh.opacity', 'warp.points',
+    'shape.order', 'mesh.order', 'group.order', 'sequence.order']) expected.add(extra);
+  assert.equal(expected.size, 109);
+  const actual = new Set();
+  for (const [name, owner] of model.elements) {
+    if (!owner.children.has('morph-target')) continue;
+    for (const [field, { keys }] of owner.attributes) {
+      if (['Scalar', 'PointList', 'Path'].includes(keys)) actual.add(`${name}.${field}`);
+    }
+  }
+  assert.deepEqual(actual, expected);
 });
 
 test('owner contexts resolve different meanings, grammar, and keyability', () => {

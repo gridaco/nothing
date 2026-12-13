@@ -25,8 +25,86 @@ pub use sample::{Sample, Time, frame_time, morph::first_target, pose::posed, rat
 pub use skin::timeline;
 pub use xml::UnqualifiedAttributes;
 
+const VOCABULARY: &str = include_str!("../../../spec/vocabulary.tsv");
+
 fn tag<'i>(node: Node<'_, 'i>) -> &'i str {
     node.tag_name().name()
+}
+
+fn rig_element(name: &str) -> bool {
+    matches!(
+        name,
+        "morph"
+            | "morph-target"
+            | "skin"
+            | "drive"
+            | "combine"
+            | "ik"
+            | "spring"
+            | "mesh"
+            | "warp"
+            | "pose"
+            | "clip"
+            | "input"
+    )
+}
+
+/// Only syntax that could not have been host metadata in an older scene
+/// activates rig semantics. In particular a static `order` alone is opaque.
+/// Readers with custom host subtrees should call this on scene nodes only.
+pub fn rig_syntax(node: Node) -> bool {
+    node.is_element()
+        && node.tag_name().namespace().is_none()
+        && match tag(node) {
+            "group" => node.has_unqualified_attribute("id"),
+            "animate" => node.unqualified_attribute("attributeName") == Some("order"),
+            name => rig_element(name),
+        }
+}
+
+/// Inline sequences share their document's vocabulary. Each placed source
+/// makes this choice independently.
+pub fn uses_rig(doc: &Document) -> bool {
+    doc.descendants().any(rig_syntax)
+}
+
+/// Attribute names newly reserved by the rig chapters. Readers accept these
+/// as opaque host fields if the document has no rig syntax. Existing names
+/// such as `id`, `points` and `opacity` still require their ordinary owners.
+pub fn rig_attribute(name: &str) -> bool {
+    matches!(
+        name,
+        "angle"
+            | "at"
+            | "bend"
+            | "bones"
+            | "by"
+            | "columns"
+            | "damping"
+            | "fade"
+            | "frequency"
+            | "from"
+            | "invert"
+            | "max"
+            | "min"
+            | "mix"
+            | "morph"
+            | "morphs"
+            | "order"
+            | "parts"
+            | "reach"
+            | "resets"
+            | "rows"
+            | "scale"
+            | "target"
+            | "tip-x"
+            | "tip-y"
+            | "to"
+            | "triangles"
+            | "weight"
+            | "weight-at"
+            | "weights"
+    )
 }
 
 /// A drawable starts a sequence's own timeline. A mask on the placement does not.
@@ -36,14 +114,7 @@ pub fn drawable(node: Node) -> bool {
 
 /// Consult the source inventory only when diagnosing a refused morph target.
 fn has_property(owner: &str, name: &str) -> bool {
-    [
-        include_str!("../../../spec/vocabulary.tsv"),
-        include_str!("../../../spec/rig-draft-vocabulary.tsv"),
-        include_str!("../../../tools/ncf-preview/src/draft-vocabulary.tsv"),
-    ]
-    .into_iter()
-    .flat_map(|table| table.lines().skip(1))
-    .any(|row| {
+    VOCABULARY.lines().skip(1).any(|row| {
         let mut fields = row.split('\t');
         matches!(fields.next(), Some("attribute" | "property"))
             && fields
@@ -160,5 +231,49 @@ impl Sample {
         // Rest maps above use authored values. Only share results after binding the inputs.
         base.springs.memo = Some(Rc::new(memo));
         Ok(base)
+    }
+}
+
+#[cfg(test)]
+mod profile_tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn only_new_attribute_names_are_opaque_in_legacy_documents() {
+        let mut ordinary = BTreeSet::new();
+        let mut all = BTreeSet::new();
+        for row in VOCABULARY.lines().skip(1) {
+            let mut fields = row.split('\t');
+            if fields.next() != Some("attribute") {
+                continue;
+            }
+            let owners = fields.next().unwrap();
+            for name in fields.next().unwrap().split_ascii_whitespace() {
+                all.insert(name);
+                if name != "order" && !owners.split_ascii_whitespace().all(rig_element) {
+                    ordinary.insert(name);
+                }
+            }
+        }
+        for name in all {
+            assert_eq!(rig_attribute(name), !ordinary.contains(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn only_unqualified_rig_syntax_activates_the_document() {
+        for (content, expected) in [
+            ("<shape order='12'/>", false),
+            ("<group h:id='a'><h:morph/></group>", false),
+            ("<animate h:attributeName='order'/>", false),
+            ("<group id='layers'/>", true),
+            ("<animate attributeName='order'/>", true),
+            ("<sequence><group><morph id='a'/></group></sequence>", true),
+        ] {
+            let src = format!("<scene xmlns:h='urn:host'>{content}</scene>");
+            let doc = Document::parse(&src).unwrap();
+            assert_eq!(uses_rig(&doc), expected, "{content}");
+        }
     }
 }

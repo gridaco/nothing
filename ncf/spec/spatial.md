@@ -10,7 +10,7 @@ leave the children's coordinates editable.
 A `scene` can declare one or more named `camera` children. Cameras consume no
 paint slot. Each `id` is nonempty, case-sensitive, and uses only ASCII
 letters, digits, underscores or hyphens. IDs are unique within the scene.
-The rig drafts extend this ID space to [groups](skinning.md#group-ids),
+Cameras share this ID space with [groups](skinning.md#group-ids),
 [morphs](shape-keys.md#morph-ids) and [meshes](clips.md#the-clip-element).
 With cameras present, the scene supplies a `camera` attribute naming its base
 view. A scene without cameras uses the identity view. Diagnose a missing
@@ -49,13 +49,18 @@ in the scene camera RFC and the separately ratified optical behavior. [Scene cam
 
 ## Groups
 
-A `group` is a drawable with zero or more ordered `shape`, `group`, or
-`sequence` children. It can occur directly under a scene, another group,
-a host shape, or an inline sequence. Later drawable children paint over earlier ones.
-A group also admits its own property animations, at most one source filter, one backdrop filter and one mask. A backdrop filter on a group requires that mask.
-Those children describe the group and occupy no drawing slots.
+A `group` can hold shapes, groups, sequences, meshes and warps. It can occur
+under a scene, another group, a host shape, an inline sequence or a warp.
+Inside a [warp](painted-meshes.md#the-warp-element), its drawable children
+are limited to meshes, groups and warps. [Draw order](draw-order.md)
+determines how its children paint with the rest of the scene.
 
-**Rig drafts.** A group may carry an `id`. A skin names groups by it and moves contour points with them. [Skinning](skinning.md)
+A group also admits property animations, rig declarations and at most one
+each of a source filter, backdrop filter, mask and [clip](clips.md).
+A backdrop filter on a group requires a mask. These declarations occupy
+no drawing slots.
+
+**Group IDs.** A group may carry an `id`. A skin names groups by it and moves contour points with them. [Skinning](skinning.md)
 A group may also declare morphs, named weights that targets inside it follow. A morph occupies no drawing slot. [Shape keys](shape-keys.md)
 
 Grouping introduces local coordinates. By default, wrapping adjacent siblings in a group preserves their composite.
@@ -115,13 +120,14 @@ cannot be expressed on one drawable with a finite shear.
 
 ## Compositing and coverage
 
-The `blend-mode` of a drawable selects how it paints into its parent at its position in document order. Sample a mode change as a held enumerated property on the owner's clock.
+The `blend-mode` of a drawable selects how it paints into its parent at its position in the [paint scope](draw-order.md#painting-a-scope). Sample a mode change as a held enumerated property on the owner's clock.
 
 | Owner | Default | Accepted modes |
 | --- | --- | --- |
 | Shape | `normal` | normal, multiply, screen, pass-through |
 | Group | `pass-through` | normal, multiply, screen, pass-through |
 | Sequence | `normal` | normal, multiply, screen |
+| Mesh | `normal` | normal, multiply, screen |
 | Paint | `normal` | normal, multiply, screen |
 
 Let **D** be the premultiplied encoded-sRGB destination before the drawable. Its own backdrop filter, when present, produces **A** by the [backdrop blur rule](filters.md#backdrop-blur). Otherwise **A = D**. Apply the owner's transform to locate all samples. Resolve the parent's earlier pixels only as far as the nearest enclosing paint scope.

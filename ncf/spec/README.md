@@ -25,9 +25,12 @@ contents evaluate. A rule marked open identifies a limit of Level 1.
 | [Contour trim](contour-trim.md)   | Select a distance interval for one stroke while retaining its source geometry                                     |
 | [Brush strokes](brush-strokes.md) | Lay artwork along the pieces of contour a stroke keeps, colored by the stroke's paint                             |
 
-**Drafts.** The following character and rig chapters are outside Level 1 and Level 2.
-The standalone preview and [N4’s opt-in reader](../../n4/docs/tests.md#character-and-rig-drafts) read them. The first five cover general rigs.
-The painted rig study exercises the remaining drafts. [Rig examples](../rfcs/rig-primitives/README.md)
+## Character and rig motion
+
+These eleven chapters entered Level 1 together on 2026-12-14. The standalone
+[preview](../tools/ncf-preview/README.md) and [N4](../../n4/docs/tests.md#character-and-rig-motion)
+read the same source. Start with [Turn and blink](../docs/reference/morph.md)
+for a shape key or the [painted head](../rfcs/rig-primitives/README.md) for a rig.
 
 | Chapter | What it defines |
 | --- | --- |
@@ -43,16 +46,15 @@ The painted rig study exercises the remaining drafts. [Rig examples](../rfcs/rig
 | [Parameters](parameters.md) | Keyed morphs with a range that a host may set over time |
 | [Physics](physics.md) | Springs that write morphs from weighted inputs, and a scale on every spring |
 
+### Related chapters
+
 Level 1 defines the 2D camera. A separate perspective trial exercises the ratified optical behavior with proposed spatial authoring syntax. [Perspective optics](perspective-camera-optics.md) · [Scene camera RFC](../rfcs/spatial-cameras.md)
 
 The stretch rules of the brush chapter are part of Level 1 for opaque ink artwork. Tonal artwork from a PNG image, a width profile along each piece, protected ends and a brushed span that closes a loop are [Level 2](#level-2). [Status](brush-strokes.md)
 
-The [scene format type model](type-model.md) defines the structural reference
-for 33 Level 1 elements, seven draft rig elements and the spatial trial.
-The [shared inventory](vocabulary.tsv) covers Level 1, Level 2 and the spatial
-trial. The [general rig drafts](rig-draft-vocabulary.tsv) and
-[painted rig drafts](../tools/ncf-preview/src/draft-vocabulary.tsv) keep their
-spellings separate so readers can check the vocabulary they support.
+The [scene format type model](type-model.md) describes the 45 Level 1
+elements and the spatial trial. The [shared inventory](vocabulary.tsv)
+lists their spellings, including the Level 2 extensions.
 
 ## A complete document
 
@@ -103,6 +105,29 @@ grammars. Resolve names on their owning element. For example, `fill` on
 `animate` is an end-of-animation policy. Its spelling as a child of
 `shape` introduces a paint operation. [Keyword table](../docs/vocabulary.md)
 
+### Rig syntax and host attributes
+
+Earlier scenes could use names such as `order` or `weight` for opaque
+host data. Apply the new rig vocabulary to a document if it contains
+any of the following unqualified syntax.
+
+- A `morph`, `morph-target`, `skin`, `drive`, `combine`, `ik`, `spring`,
+  `mesh`, `warp`, `pose`, `clip` or `input` element.
+- An `id` on a `group`.
+- An `animate` with `attributeName="order"`.
+
+These constructs were unavailable to older scenes. Any one activates
+the new names throughout the document, including inline sequences.
+Each scene placed by `href` makes this choice independently. Previously
+reserved attributes keep their owner and value rules in every document.
+
+Without such syntax, the newly introduced attribute names remain opaque.
+A static `order` alone leaves paint order unchanged. Give a containing group
+an `id` to use static [draw order](draw-order.md) by itself. When adding
+a rig, qualify any conflicting host labels first. For example, `host:order`
+with a declared namespace remains metadata in either case.
+[Compatibility case](../conformance/draw-order/03-host-fields.expect)
+
 ### Canvas and clock
 
 - Supply `width` and `height` together as positive finite numbers to give
@@ -135,15 +160,17 @@ grammars. Resolve names on their owning element. For example, `fill` on
 
 ### From source to a sample
 
-A scene owns zero or more shapes, groups, and sequence placements in drawing order.
+A scene can hold shapes, groups, meshes, warps and sequence placements.
+The [paint scope](draw-order.md) determines their drawing order.
 An optional named 2D camera frames their combined scene coordinates in the
 viewport. A camera declaration consumes no paint slot. [Cameras](spatial.md#cameras)
 Start with the sampled scene background and silence. Resolve at Base to inspect
 authored properties, or at an explicit instant to obtain animated values.
 A nested drawable can take its position from its host’s sampled geometry. Each group passes the enclosing time to its children. For each active
 placement, map parent time to source time before resolving its contents.
+Resolve [rig motion](shape-keys.md#order) before reading the moved geometry.
 Resolve text and its font inputs before using glyph geometry. Each stroke
-can select part of the shared contour and can draw it with brush artwork. Apply each drawable's local mask
+can select part of the shared contour and can draw it with brush artwork. Apply each drawable's mask, [clip](clips.md)
 and opacity to its assembled picture, then place that result in the parent.
 Spatial operations preserve the audio mix. A composition
 contributes its composited picture and audio mix to its parent. The same
@@ -216,7 +243,7 @@ keeps this approval.
 
 ## Scope under review
 
-| Area                       | In this draft                                                                         | Decision still needed                                                                    |
+| Area                       | Defined here                                                                          | Decision still needed                                                                    |
 | -------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | Content and geometry       | Basic shapes, per-corner rectangle radii, paths and editable boolean geometry                                     | Standalone images, further path and shape coverage                                       |
 | Text and layout            | Horizontal text layout, literal mixed content, stable styled spans and held copy      | Selection by laid-out unit, path baselines, inline objects and container layout          |
@@ -224,8 +251,8 @@ keeps this approval.
 | Appearance and compositing | Local masks, isolated opacity, ordered paints, drawable blend modes, pass-through scopes, source filters, backdrop blur and shadows     | Additional blend modes, general filters and host-defined shaders                              |
 | Geometry modifiers         | Independent strokes, whole-path trim across authored contours and stretched brush artwork, with tone, width, protected ends and closing loops at Level 2 | [Shape-wide modifiers and derived geometry branches](../rfcs/geometry-modifiers.md), scattered brush copies and [further brush controls](brush-strokes.md#outside-this-chapter) |
 | Time and exchange          | Local property tracks, unit-speed nested sequences, fixed-viewport rectangle exchange | Reusable animation, retiming and the remaining [SVG crosswalk](../docs/svg-crosswalk.md) |
-| Character rigs (Draft) | Shape keys, skinned contours, correctives, two-bone IK and fixed-step springs | Multi-parameter shapes, [corrective targets](correctives.md#outside-this-chapter), [longer chains](inverse-kinematics.md#outside-this-chapter) and [spring limits](springs.md#outside-this-chapter) |
-| Painted rigs (Draft) | Textured meshes, nested warps, draw order, timed poses, clips, host parameters and spring outputs | Expression presets, parameter defaults, gravity, wind and screen-fixed layers |
+| Character rigs | Shape keys, skinned contours, correctives, two-bone IK and fixed-step springs | Multi-parameter grids, [corrective targets](correctives.md#outside-this-chapter), [longer chains](inverse-kinematics.md#outside-this-chapter) and [spring limits](springs.md#outside-this-chapter) |
+| Painted rigs | Textured meshes, nested warps, draw order, timed poses, clips, host parameters and spring outputs | Expression presets, parameter defaults, gravity, wind and screen-fixed layers |
 
 The [design doctrine](../DOCTRINE.md) gives the criteria for reviewing these
 decisions. The [authoring guide](../llms.txt) teaches the current vocabulary.

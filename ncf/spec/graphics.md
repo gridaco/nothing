@@ -75,7 +75,7 @@ An SVG importer resolves omitted geometry values or relative lengths using
 their SVG meanings. Author point lists as ordered `x,y` pairs separated
 by whitespace. An empty list has no bounds or contour. The single-contour examples use straight segments between
 successive points. [SVG shapes](https://www.w3.org/TR/SVG2/shapes.html)
-In the skinning draft, a `skin` inside a `path`, `polyline` or `polygon` moves its points with groups used as bones. [Skinning](skinning.md)
+A `skin` inside a `path`, `polyline` or `polygon` moves its points with groups used as bones. [Skinning](skinning.md)
 
 ### Path data
 
@@ -311,9 +311,9 @@ the interval fraction supplied by temporal easing. [Property interpolation](anim
 ## Mask on a shape
 
 A `mask` is an optional direct child of a `shape`, `group`, or `sequence`.
-Its parent supplies the content. Its one nested `shape` supplies coverage
-in the parent's local coordinates. The [painted mesh draft](painted-meshes.md#masks-and-clips)
-also allows a mesh as that source. The declaration occupies no drawing slot.
+Its parent supplies the content. One nested `shape` or
+[mesh](painted-meshes.md#masks-and-clips) supplies coverage
+in the parent's local coordinates. The declaration occupies no drawing slot.
 Moving it among the same parent's children preserves the result. Moving it
 to a different eligible parent changes which content receives its coverage.
 Apply the mask once to the assembled picture. On a shape this includes
@@ -345,7 +345,7 @@ remain open. [Spatial composition](spatial.md) · [Renderer precedents and remai
 1. Sample the shape, its geometry, paint, and mask properties at the owning
    composition's time. Base evaluation uses their authored values.
 2. Resolve the host geometry once. Paint attached drawables that precede its geometry element. Draw the host’s outer box shadows, fill, inset shadows and strokes, then the remaining attachments. Run its [source filter](filters.md) on the assembled image. [Attachment order](attached-drawables.md#order-and-compositing)
-3. Apply the sampled mask coverage and the shape's `opacity` to the completed
+3. Apply the sampled mask coverage, [clip](clips.md) and the shape's `opacity` to the completed
    appearance. Opacity ranges from 0 to 1 and defaults to 1. Where opaque
    fill and stroke overlap on a transparent destination, a shape opacity
    of 0.5 produces alpha 0.5 even in the overlap.

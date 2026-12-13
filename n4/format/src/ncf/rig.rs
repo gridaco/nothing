@@ -1,38 +1,14 @@
-//! Opt-in validation for live rig readers. The ordinary NCF validator always
-//! uses the shared vocabulary, including when Cargo unifies feature flags.
+//! Validation for NCF motion and the N4 painting profile.
 use super::{NcfDocument, UnqualifiedAttributes, validation};
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Result, bail, ensure};
 use ncf_motion::painted::{self, clip, order};
 use roxmltree::Node;
-use std::path::Path;
 
-/// Picture-affecting attributes of a document admitted as a rig.
-pub fn is_attribute(owner: &str, name: &str) -> bool {
-    validation::is_rig_attribute(owner, name)
-}
+pub use super::is_core_attribute as is_attribute;
 
-fn uses_motion(node: Node) -> bool {
-    match node.tag_name().name() {
-        "morph" | "morph-target" | "drive" | "combine" | "ik" | "skin" | "spring" | "pose"
-        | "clip" | "input" | "mesh" | "warp" => true,
-        "group" if node.has_unqualified_attribute("id") => true,
-        "shape" | "sequence" | "group" => node.has_unqualified_attribute("order"),
-        "animate" => node.unqualified_attribute("attributeName") == Some("order"),
-        _ => false,
-    }
-}
-
-/// Check a document for the native rig painter. Return whether it needs rig
-/// sampling. An ordinary scene retains its existing attribute ownership.
+/// Validate the document and return whether its picture requires motion sampling.
 pub fn validate(doc: &NcfDocument) -> Result<bool> {
-    let xml = doc.xml();
-    let rig = xml.descendants().filter(Node::is_element).any(uses_motion);
-    if rig {
-        validation::validate_rig(&xml, doc.path())?;
-    } else {
-        validation::validate(&xml, doc.path(), None)?;
-    }
-    Ok(rig)
+    validation::validate(&doc.xml(), doc.path(), None)
 }
 
 fn uses_blend(node: Node, mode: &str) -> bool {
@@ -93,26 +69,7 @@ pub(super) fn validate_node(node: Node) -> Result<()> {
             clip::check(node).map_err(anyhow::Error::msg)?;
             check_clip(node.parent_element().unwrap())?;
         }
-        "mesh" => {
-            painted::check(node).map_err(anyhow::Error::msg)?;
-            let href = node
-                .unqualified_attribute("href")
-                .context("missing required attribute href")?;
-            let path = Path::new(href);
-            ensure!(
-                path.is_relative() && !href.contains(':'),
-                "a mesh requires a local relative reference"
-            );
-            ensure!(
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("png")),
-                "a mesh paints a PNG"
-            );
-            ensure!(
-                !node.ancestors().any(|n| n.has_tag_name("plane")),
-                "a mesh cannot be inside a plane"
-            );
-        }
+        "mesh" => painted::check(node).map_err(anyhow::Error::msg)?,
         "warp" => painted::check_warp(node).map_err(anyhow::Error::msg)?,
         "animate" => {
             let parent = node.parent_element().unwrap();
@@ -171,10 +128,10 @@ mod tests {
     }
 
     #[test]
-    fn one_mesh_can_supply_mask_coverage_only_in_the_draft_reader() {
+    fn one_mesh_can_supply_mask_coverage() {
         let body = format!("<group><mask type='geometry'>{MESH}</mask></group>");
         let mask = scene(&body);
-        assert!(mask.validate().is_err());
+        mask.validate().unwrap();
         assert!(validate(&mask).unwrap());
         let two = scene(&body.replace("</mask>", "<shape><circle r='1'/></shape></mask>"));
         let error = validate(&two).unwrap_err().to_string();

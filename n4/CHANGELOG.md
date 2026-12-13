@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- N4 now validates and renders [Level 1 character rigs](../ncf/spec/README.md), including shape keys, bones, painted meshes, warps and springs, in every build. Older scenes keep their host metadata and document paint order. [Compatibility and rendering limits](docs/tests.md#character-and-rig-motion)
 - Deeply nested groups in a `.nothing` scene can be opened, checked and rendered without overflowing the XML parser or the group traversal. Inspection shows up to 256 layers per branch and flags omitted descendants in the last visible layer's `info`.
 - The project preflight command is now `n4 check`, renamed from `n4 validate`.
 - The native npm runtimes bundle an H.264/AAC MP4 export helper for macOS arm64, Linux x64 GNU, and Windows x64.

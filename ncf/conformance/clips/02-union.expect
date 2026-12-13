@@ -1,0 +1,42 @@
+# Source one spans x = 8..28 and two spans 4..24 at y = 10..30.
+# One's pose and its own inverted clip are ignored. Two's opacity is ignored.
+# The group's geometry mask intersects their union with x = 10..30, y = 6..26.
+frame 0: clear 7 20
+frame 0: clear 12 8
+frame 0: clear 12 28
+frame 0: ink 12 20 #0000FF
+# At x=16 only one's left half can make the coverage full.
+frame 0: ink 16 20 #0000FF
+# Both right halves give alpha = 1 - (127/255)^2, leaving 63 red and green.
+frame 0: ink 21 20 #3F3FFF
+frame 0: ink 26 20 #7F7FFF
+frame 0: clear 29 20
+edit: by="one two" -> by="one two" invert="true"
+frame 0: ink 12 8 #0000FF
+frame 0: clear 16 20
+frame 0: ink 21 20 #C0C0FF
+frame 0: ink 26 20 #8080FF
+frame 0: ink 29 20 #0000FF
+frame 0: clear 32 20
+# Reordering the sources leaves the coverage unchanged.
+edit: by="one two" -> by="two one"
+frame 0: ink 21 20 #3F3FFF
+# The clip on the group names only meshes in this timeline, outside masks.
+edit: <clip by="one two"/> -> <clip/>
+diag 13:7 missing required attribute by
+edit: by="one two" -> by=" "
+diag 13:7 a clip names at least one mesh
+edit: by="one two" -> by="one one"
+diag 13:7 mesh "one" is named twice
+edit: by="one two" -> by="hidden"
+diag 13:7 "hidden" names a <group>, not a <mesh>
+edit: by="one two" -> by="other"
+diag 13:7 mesh "other" is declared at 24:5, across a sequence boundary
+edit: by="one two" -> by="rim"
+diag 13:7 mesh "rim" is declared at 15:9 inside a <mask>
+edit: by="one two" -> by="one two" invert="yes"
+diag 13:7 invalid invert="yes"
+edit: by="two" invert="true" -> by="one"
+diag 8:9 mesh "one" cannot clip itself
+edit: <mesh id="rim" href="half.png" x="10" y="6" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/> -> <shape><rect width="20" height="20"/><clip by="one"/></shape>
+diag 15:46 a clip cannot be inside a <mask>

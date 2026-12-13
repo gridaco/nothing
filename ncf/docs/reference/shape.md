@@ -36,6 +36,12 @@ Use at most one locator kind. `u` and `v` form one kind, `along` a second, and `
 
 [Property animation](../../spec/animation.md#property-types-and-exceptions)
 
+### `order`
+
+**Value** Scalar · **If omitted** `0` · **Keys** Scalar · **Declared by** [Drawable](./drawable.md#order)
+
+Higher values paint later in the enclosing scope. Equal values keep document order. Only a group that composites can have its own order. A bare order stays host metadata unless the document has a rig element, group ID or track on order. [Order in a paint scope](../../spec/draw-order.md#the-order-attribute)
+
 ### `translate-x`
 
 **Value** parent units · **If omitted** `0` · **Keys** Scalar · **Declared by** [Transform](./transform.md#translate-x)
@@ -130,6 +136,7 @@ Blend the assembled drawable into its enclosing paint scope.
 
 | Elements | Cardinality | Declared by | Role and source order |
 | --- | --- | --- | --- |
+| [`<clip>`](./clip.md) | Optional, at most one | `<shape>` | Limit the result using the sampled coverage of named meshes. Independent of its position among siblings. [Clipping with other meshes](../../spec/clips.md#the-clip-element) |
 | [`<rect>`](./rect.md), [`<circle>`](./circle.md), [`<ellipse>`](./ellipse.md), [`<line>`](./line.md), [`<polyline>`](./polyline.md), [`<polygon>`](./polygon.md), [`<path>`](./path.md), [`<boolean>`](./boolean.md), [`<text>`](./text.md) | Exactly one | `<shape>` | Select the host contour. Its position divides attached drawables into those painted below and above the host. |
 | [`<shape>`](./shape.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md) | Zero or more | `<shape>` | Drawables attached to this shape. Document order, below or above the host according to each child's position relative to geometry. [Attachment order and compositing](../../spec/attached-drawables.md#order-and-compositing) |
 | [`<fill>`](./fill.md) | Optional, at most one | `<shape>` | Paint the interior. Before all strokes. [Paint](../../spec/graphics.md#paint) |
@@ -137,16 +144,18 @@ Blend the assembled drawable into its enclosing paint scope.
 | [`<box-shadow>`](./box-shadow.md) | Zero or more | `<shape>` | Shadow from the underlying rectangle. Document order within outer or inset shadows. Outers precede fill and insets follow fill. Requires rectangle geometry. [Outer box shadows](../../spec/filters.md#outer-box-shadows) |
 | [`<filter>`](./filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Source-image operations on the assembled drawable. Independent of its position among siblings. |
 | [`<backdrop-filter>`](./backdrop-filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Blur the accumulated picture at this drawable's paint position. Independent of its position among siblings. [Backdrop blur](../../spec/filters.md#backdrop-blur) |
-| [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
-| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Rig draft. Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
+| [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape or mesh. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 | [`<animate>`](./animate.md) | Zero or more | Animation | A track targets one keyable property on this owner. For equal first-key times, the later track in document order wins. [Evaluating animation tracks](../../spec/animation.md#evaluation) |
 
 ## Specifications
 
 - [Shapes and geometry](../../spec/graphics.md#shapes)
+- [Order in a paint scope](../../spec/draw-order.md#the-order-attribute)
 - [Local-to-parent transforms](../../spec/spatial.md#local-to-parent)
 - [Locators](../../spec/attached-drawables.md#locators)
 - [Compositing and coverage](../../spec/spatial.md#compositing-and-coverage)
+- [Clipping with other meshes](../../spec/clips.md#the-clip-element)
 - [Attachment order and compositing](../../spec/attached-drawables.md#order-and-compositing)
 - [Paint](../../spec/graphics.md#paint)
 - [Outer box shadows](../../spec/filters.md#outer-box-shadows)

@@ -1,6 +1,6 @@
 # Inverse kinematics
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 Two groups, a parent and its child, can turn so that a point on the child reaches another group. An `ik` names the two groups, called its bones, the point at the end of the chain, a target group and the side the joint bends to. At each instant it turns both bones toward the target's pivot. An animator keys the target, such as an ankle carried by a foot, and the knee follows.
 [Skinning](skinning.md) · [Correctives](correctives.md) · [Cases](../conformance/ik/) · [Guide entry](../llms.txt)
@@ -132,13 +132,13 @@ The solve's directions use the same convention as a group's world angle. A drive
 
 Take one instant t of a timeline. Each stage reads only what earlier stages wrote.
 
-1. **Keys.** Sample every track and the weight of every keyed morph. Blend the targets of keyed morphs. A keyed morph may set a chain bone's `rotate` or a target's transform.
+1. **Keys.** Sample the tracks and keyed weights with any [host inputs](parameters.md). Resolve [spring outputs](physics.md#evaluating) from these weights. Blend the targets of both sets of weights. A keyed morph may set a chain bone's `rotate` or a target's transform.
 2. **IK.** Solve each chain in document order of its `ik`. A chain reads the pose after stage 1 and after earlier chains, and writes its bones' `rotate`.
 3. **Springs.** Turn each spring bone by its swing, read from the pose after stage 2. [Springs](springs.md#evaluating)
 4. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 3, so it reads the solved bones. [Correctives](correctives.md#evaluating)
 5. **Shape keys.** Blend the targets of driven and combined morphs.
 6. **Skinning.** Move the blended points of each skinned contour by its bones, solved chains included. [Skinning](skinning.md#order)
-7. **Geometry.** Resolve attachments, trims, masks, booleans and paint as usual.
+7. **Geometry.** Resolve the moved geometry and paint in [scope order](draw-order.md#painting-a-scope) as in the [shape key stages](shape-keys.md#order).
 
 What follows:
 
@@ -221,8 +221,6 @@ SVG has no inverse kinematics. An exporter writes each chain bone's solved `rota
 
 ## Outside this chapter
 
-This draft leaves the following questions open.
-
 1. **Longer chains.** A chain has exactly two bones. A foot or a finger with more joints needs another chain or keys.
 2. **Stretch, softness and limits.** A bone never stretches, the chain snaps straight at full reach, and a joint has no angle limits. A knee that bends toward the camera is a [corrective](correctives.md) driven by the knee angle.
 3. **Pole targets.** The joint's side is `bend`, not a group the joint aims at.
@@ -231,7 +229,7 @@ This draft leaves the following questions open.
 
 ## Design evidence
 
-**Precedents.** Two-bone IK with a bend direction and an FK/IK mix is the common limb solver of 2D and 3D rigging tools. It is solved exactly, with no iteration.
+**Precedents.** [Spine IK constraints](https://esotericsoftware.com/spine-ik-constraints) support one or two bones, with a bend direction for two bones and a mix with the keyed pose. Level 1 specifies the two-bone case and solves it directly.
 
 **Decisions.**
 

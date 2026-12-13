@@ -1,4 +1,4 @@
-#![cfg(feature = "rig-drafts")]
+#![cfg(target_os = "macos")]
 
 //! Keep old captures alive while changing one input at a time on one renderer.
 //! The only artwork is a solid 8 × 8 PNG made in the test's temporary directory.

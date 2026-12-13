@@ -15,26 +15,15 @@ struct Vocabulary {
     properties: Names,
 }
 
-const CORE: &str = include_str!("../../../../ncf/spec/vocabulary.tsv");
-static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| inventory(&[CORE]));
-
-#[cfg(feature = "rig-drafts")]
-static RIG_VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
-    inventory(&[
-        CORE,
-        include_str!("../../../../ncf/spec/rig-draft-vocabulary.tsv"),
-        include_str!("../../../../ncf/tools/ncf-preview/src/draft-vocabulary.tsv"),
-    ])
-});
-
-fn inventory(tables: &[&'static str]) -> Vocabulary {
+static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
+    let table = include_str!("../../../../ncf/spec/vocabulary.tsv");
     let mut vocabulary = Vocabulary {
         elements: Names::new(),
         attributes: Names::new(),
         attribute_names: HashSet::new(),
         properties: Names::new(),
     };
-    for line in tables.iter().flat_map(|table| table.lines().skip(1)) {
+    for line in table.lines().skip(1) {
         let mut columns = line.split('\t');
         let kind = columns.next().unwrap();
         let owners = columns.next().unwrap();
@@ -56,7 +45,7 @@ fn inventory(tables: &[&'static str]) -> Vocabulary {
         .attribute_names
         .extend(vocabulary.attributes.keys().map(|&(_, name)| name));
     vocabulary
-}
+});
 
 const GEOMETRY: &[&str] = &[
     "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "boolean",
@@ -67,16 +56,28 @@ pub fn is_core_attribute(owner: &str, name: &str) -> bool {
     VOCABULARY.attributes.contains_key(&(owner, name))
 }
 
-#[cfg(feature = "rig-drafts")]
-pub(super) fn is_rig_attribute(owner: &str, name: &str) -> bool {
-    RIG_VOCABULARY.attributes.contains_key(&(owner, name))
-}
-
-#[cfg(feature = "rig-drafts")]
-pub(super) fn validate_rig(document: &Document, path: &Path) -> Result<()> {
+pub(super) fn validate(
+    document: &Document,
+    path: &Path,
+    root_extension: Option<(&str, &str)>,
+) -> Result<bool> {
     let scene = document.root_element();
     viewport(scene).with_context(|| location(path, scene))?;
     let rate = scene_rate(scene).with_context(|| location(path, scene))?;
+    // A studio extension owns its entire subtree. Motion-like names in that
+    // subtree must never activate motion on the surrounding document.
+    let extension = root_extension.filter(|&tag| scene.children().any(|n| n.has_tag_name(tag)));
+    let rig = extension.is_none() && ncf_motion::uses_rig(document);
+    if rig {
+        validate_rig(document, path, rate.as_ref())?;
+    } else {
+        validate_artwork(document, path, rate.as_ref(), extension)?;
+    }
+    validate_cameras(scene, path)?;
+    Ok(rig)
+}
+
+fn validate_rig(document: &Document, path: &Path, rate: Option<&super::FrameRate>) -> Result<()> {
     // Check owners in the evaluator's source-order walk. A malformed mesh
     // must be reported before any target that depends on its point count.
     ncf_motion::Sample::prepare(
@@ -85,23 +86,22 @@ pub(super) fn validate_rig(document: &Document, path: &Path) -> Result<()> {
         true,
         |node| {
             super::rig::validate_node(node)
-                .and_then(|_| validate_node(node, &RIG_VOCABULARY, rate.as_ref()))
+                .and_then(|_| validate_node(node, true, rate))
                 .map_err(|error| format!("{error:#}"))
         },
         Err,
     )
     .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-    validate_cameras(scene, path)
+    Ok(())
 }
 
-pub(super) fn validate(
+fn validate_artwork(
     document: &Document,
     path: &Path,
+    rate: Option<&super::FrameRate>,
     root_extension: Option<(&str, &str)>,
 ) -> Result<()> {
     let scene = document.root_element();
-    viewport(scene).with_context(|| location(path, scene))?;
-    let rate = scene_rate(scene).with_context(|| location(path, scene))?;
     // Descendants are in source order. Skip each host subtree once, without
     // revisiting the ancestors of every element in a deeply nested scene.
     let mut extension_end = 0;
@@ -126,10 +126,15 @@ pub(super) fn validate(
                 extension_end = node.range().end;
                 continue;
             }
+            ensure!(
+                !ncf_motion::rig_syntax(node),
+                "{}: motion outside a host extension is unsupported in that profile",
+                location(path, node)
+            );
         }
-        validate_node(node, &VOCABULARY, rate.as_ref()).with_context(|| location(path, node))?;
+        validate_node(node, false, rate).with_context(|| location(path, node))?;
     }
-    validate_cameras(scene, path)
+    Ok(())
 }
 
 fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
@@ -236,7 +241,8 @@ fn validate_camera_fields(camera: Node, perspective: bool) -> Result<()> {
     Ok(())
 }
 
-fn validate_node(node: Node, vocab: &Vocabulary, rate: Option<&super::FrameRate>) -> Result<()> {
+fn validate_node(node: Node, rig: bool, rate: Option<&super::FrameRate>) -> Result<()> {
+    let vocab = &*VOCABULARY;
     let kind = node.tag_name().name();
     let parent = node.parent_element();
     let owner = parent
@@ -252,6 +258,9 @@ fn validate_node(node: Node, vocab: &Vocabulary, rate: Option<&super::FrameRate>
         .filter(|attribute| attribute.namespace().is_none())
     {
         let name = attribute.name();
+        if !rig && ncf_motion::rig_attribute(name) {
+            continue;
+        }
         if let Some(choices) = vocab.attributes.get(&(kind, name)) {
             validate_value(kind, name, attribute.value(), choices)?;
         } else {
@@ -291,11 +300,10 @@ fn validate_node(node: Node, vocab: &Vocabulary, rate: Option<&super::FrameRate>
         }
         "boolean" => ensure!(count("shape") >= 2, "expected at least two operands"),
         "span" => ensure!(count("fill") <= 1, "expected at most one span fill"),
-        "mask" if vocab.elements.contains_key(&("mask", "mesh")) => ensure!(
+        "mask" => ensure!(
             count("shape") + count("mesh") == 1,
             "expected exactly one mask source shape or mesh"
         ),
-        "mask" => ensure!(count("shape") == 1, "expected one mask source shape"),
         "fill" | "stroke" => {
             ensure!(count("paint") > 0, "expected at least one paint");
             ensure!(count("trim") <= 1, "expected at most one trim");

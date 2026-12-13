@@ -1,10 +1,10 @@
 # Rig primitives
 
-Drafts of the primitives a painted VTuber rig study found missing, modelled on Live2D Cubism:
-draw order apart from the tree, part switching, clips by other drawables, and parameters with
-physics. Each has a draft chapter in the specification, cases, and a scene here.
+A study of painted VTuber rigs drew on Live2D Cubism to explore draw order,
+part switching, clips, host parameters and physics. These rules joined
+[Level 1](../../spec/README.md#character-and-rig-motion) on 2026-12-14.
 
-A small painted head, cut into [meshes on warps](../../spec/painted-meshes.md), shows each drafted rig primitive. The parts are
+A small painted head, cut into [meshes on warps](../../spec/painted-meshes.md), shows each primitive. The parts are
 painted by [make_art.py](make_art.py) and the scenes are written by
 [build_examples.py](build_examples.py). Render a scene's turn as a video from the repository
 root:

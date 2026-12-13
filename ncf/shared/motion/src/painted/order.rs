@@ -1,4 +1,4 @@
-//! Draft: draw order apart from the tree.
+//! Draw order apart from the tree.
 //!
 //! A scope (the scene, an inline sequence's content, or a group that composites) paints its
 //! members in increasing `order`, ties in document order. Its members are its drawable
@@ -92,6 +92,26 @@ pub fn check(node: Node) -> Result<(), String> {
             "a <{}> that composites nothing has no order; its drawables sort by their own",
             tag(node)
         ));
+    }
+    if let Some(raw) = node.unqualified_attribute("order")
+        && !raw.parse::<f64>().is_ok_and(f64::is_finite)
+    {
+        return Err(format!(
+            "invalid order {raw:?}; order must be a finite number"
+        ));
+    }
+    // Check the entire track even for a hidden member. If a target and a
+    // track compete, the target validator reports that conflict on the target.
+    if keyed(node, "order") && !targeted(node, "order") {
+        let rate = node
+            .document()
+            .root_element()
+            .unqualified_attribute("frame-rate")
+            .map(crate::rate)
+            .transpose()?;
+        crate::Sample::base(rate)
+            .scalar(node, "order", Some(0.0))
+            .map_err(|error| format!("invalid order track: {error}"))?;
     }
     Ok(())
 }

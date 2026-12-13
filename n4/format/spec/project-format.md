@@ -138,6 +138,15 @@ has one output frame. `n4 render` and `n4 export` accept `--fps` for a standalon
 master. Changing that rate only changes the sample instants. The standalone
 master's `<sequence>` elements own its cuts. [Canonical sequence timing](../../../ncf/spec/sequences.md)
 
+The native renderer samples [Level 1 character rigs](../../../ncf/spec/README.md)
+in standalone and placed scenes. Keep painted meshes' PNG files beside their
+sources or reference them by relative path. A rig element, an unqualified
+group `id` or an animation of `order` enables rig semantics across a document,
+including inline sequences. With none of these, a bare `order` retains its
+old meaning as opaque metadata. Namespace host fields before adding motion
+to a scene. A referenced `.nothing` file is a separate document.
+[Native checks and limits](../../docs/tests.md#character-and-rig-motion)
+
 A timed sequence can reference another NCF scene or picture-only footage,
 including animated GIF and WebP. Picture samples use the source's presentation
 times. The native audio profile accepts audio-only stereo 48 kHz PCM WAV with

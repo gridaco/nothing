@@ -1,4 +1,4 @@
-//! Draft: clips by other drawables.
+//! Clips by other drawables.
 //!
 //! A `clip` shows its drawable only where one of the meshes it names has paint. Each source
 //! counts where it is at this sample, after its own morphs, skin and warps, wherever it sits in

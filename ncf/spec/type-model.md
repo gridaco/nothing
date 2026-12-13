@@ -1,16 +1,16 @@
 # Scene format type model
 
-The [WebIDL model](scene.webidl) describes the structure of 33 Level 1
-elements, seven draft rig elements and the separate perspective trial.
-`Status=Draft` marks the proposed elements, traits, slots and attributes of
-shape keys, skinning, correctives, IK and springs. The generated [reference](../docs/reference/index.md)
+The [WebIDL model](scene.webidl) describes the structure of 45 Level 1
+elements, their Level 2 additions and the separate perspective trial.
+The generated [reference](../docs/reference/index.md)
 shows legal owners, child slots, exact spellings, defaults, and keyability.
 The specification chapters define evaluation, including timing and rendering.
 
-The [shared inventory](vocabulary.tsv) covers Level 1, Level 2 and the spatial
-trial. The reference generator also reads the [general rig drafts](rig-draft-vocabulary.tsv).
-The standalone preview and [keyword table](../docs/vocabulary.md) include
-both inventories and the [painted rig drafts](../tools/ncf-preview/src/draft-vocabulary.tsv).
+The standalone preview, N4, [keyword table](../docs/vocabulary.md) and
+reference generator use the same [inventory](vocabulary.tsv). A rig element,
+an `id` on a group or a track on `order` activates the rig vocabulary in
+that document. Otherwise the new attribute names, including a bare
+`order`, remain [host metadata](README.md#rig-syntax-and-host-attributes).
 
 The standalone preview and N4 exercise the proposed perspective syntax
 alongside Level 1's 2D cameras. The trial includes the `plane` element, the
@@ -41,6 +41,12 @@ Level 2, and their descriptions say so. [Level 2](README.md#level-2)
 | How does a joint angle or another weight drive a corrective? | [Drive](../docs/reference/drive.md), [Combine](../docs/reference/combine.md) | [Correctives](correctives.md) | [Corrective cases](../conformance/README.md#correctives) |
 | How does a leg reach a foot that is keyed? | [IK](../docs/reference/ik.md) | [Inverse kinematics](inverse-kinematics.md) | [IK cases](../conformance/README.md#ik) |
 | How does hair swing behind a head that is keyed? | [Spring](../docs/reference/spring.md) | [Springs](springs.md) | [Spring cases](../conformance/README.md#springs) |
+| How do several paintings bend together? | [Mesh](../docs/reference/mesh.md), [Warp](../docs/reference/warp.md) | [Painted meshes and warps](painted-meshes.md) | [Mesh cases](../conformance/README.md#painted-meshes-and-warps) |
+| How can the same part move in front of another part or behind it? | [Order](../docs/reference/drawable.md#order) | [Draw order](draw-order.md) | [Paint scopes](../conformance/README.md#draw-order) |
+| How can one weight switch the visible set of parts? | [Pose](../docs/reference/pose.md) | [Poses](poses.md) | [Pose fades](../conformance/README.md#poses) |
+| How does an iris stay inside a moving eye? | [Clip](../docs/reference/clip.md) | [Clips](clips.md) | [Clip cases](../conformance/README.md#clips) |
+| Which weights can a host set? | [Morph range](../docs/reference/morph.md#min) | [Parameters](parameters.md) | [Host values](../conformance/README.md#parameters) |
+| How can one weight make a second one swing? | [Input](../docs/reference/input.md), [Spring outputs](../docs/reference/spring.md#morphs) | [Physics](physics.md) | [Physics cases](../conformance/README.md#physics) |
 | How do groups, transform pivots and cameras affect coordinates? | [Group](../docs/reference/group.md), [Transform](../docs/reference/transform.md), [Camera](../docs/reference/camera.md) | [Spatial composition](spatial.md) | [Camera cuts](../conformance/README.md#camera-cuts), [drawable blending](../conformance/README.md#drawable-blending) |
 | Which fonts and resources do I bind to reproduce the layout? | [Text font fields](../docs/reference/text.md#font-family) | [Font matching and resources](fonts.md#reproducing-a-layout) | [Font resolution cases](../conformance/fonts/README.md) |
 | How do I replace a word and preserve its style through reflow? | [Text](../docs/reference/text.md), [Span](../docs/reference/span.md), [Text copy](../docs/reference/text-copy.md) | [Text content and ownership](text.md#content-and-ownership) | [Editable caption and moving card](../conformance/composition-card.md) |
@@ -88,7 +94,7 @@ owner. Abstract interfaces and mixins have their own reference pages.
   `property` for an animation. An animation's actual parents follow from
   the keyable properties. `[TrialParents="…"]` records additional parents
   in the spatial trial. `[Status=Trial]` marks trial elements, members and
-  child slots. `[Status=Draft]` marks the rig proposals. Members inherit the
+  child slots. Members inherit the
   status of their declaring element or mixin unless marked separately.
 - `[Title="…"]` names an entry. Concrete reference headings use the XML
   tag. `[Summary="…"]` supplies a short page description.
@@ -98,9 +104,9 @@ owner. Abstract interfaces and mixins have their own reference pages.
 
 ## Morph targets
 
-**Draft.** A `morph-target` sets continuously keyed properties of its parent. The model marks them `Keys=Scalar`, `Keys=PointList` or `Keys=Path`. A morph's `weight` is a scalar, unbounded by default, with a default value of 0. Its tracks follow the ordinary animation rules. The [shape-key chapter](shape-keys.md) defines evaluation. A morph that holds a `drive` or `combine` has no `weight` attribute or track. In the table below it can set contour geometry, opacity and [helper group transforms](correctives.md#what-a-driven-or-combined-morph-may-set).
+A `morph-target` sets continuous properties of its parent. The model marks them `Keys=Scalar`, `Keys=PointList` or `Keys=Path` on owners that admit `morph-target` children. A morph's `weight` is an unbounded scalar by default, with an omitted value of 0. Its tracks follow the ordinary animation rules. The [shape-key chapter](shape-keys.md) defines evaluation. A morph that holds a `drive` or `combine` has no `weight` attribute or track. In the table below it can set contour geometry, opacity and [helper group transforms](correctives.md#what-a-driven-or-combined-morph-may-set).
 
-The painted rig drafts extend this table. [Meshes and warps](painted-meshes.md) add point lists, mesh position and opacity. [Draw order](draw-order.md) adds `order`. A corrective can set points, opacity and order on these owners. [Parameters](parameters.md) add bounds and host input. A [physics output](physics.md) supplies a weight in place of keys and excludes host input.
+[Parameters](parameters.md) add bounds and host input. A [physics output](physics.md) supplies a weight in place of keys and excludes host input. Its targets follow the same property rules as keyed weights.
 
 Each set property needs a base. *Default* means the owner may omit the attribute and the target blends from that fixed value. *Authored* means the owner must author the attribute before a target can set it, because the property is required, its default derives from another value, or its track needs an authored base. The range rule applies to the blended sum. *Clamp* takes a closed bound. *Open* refuses the sample that reaches the bound. *Contour* checks the property's own rule, which depends on the sampled contour.
 
@@ -136,7 +142,21 @@ Each set property needs a base. *Default* means the owner may omit the attribute
 | `text`, `span` | `font-size` | Authored | Open, greater than 0 |
 | `text` | `inline-size`, `line-height` | Authored | Open, greater than 0 |
 
-The table holds 100 pairs of owner and property from the WebIDL model. Within that model the remaining attributes of these owners are colors, hold at keys or are static. A target that sets one is refused.
+### Painted geometry and draw order
+
+The table covers 100 owner and property pairs. Nine further pairs bring
+the total to 109. All are part of Level 1.
+
+- A [mesh or warp](painted-meshes.md) takes a `points` target with the same
+  count as its authored list. Even a warp needs an explicit list here.
+- A mesh also accepts `x` and `y` with a default of 0 and no bound, and
+  `opacity` with a default of 1 and a clamp to [0, 1].
+- A shape, mesh, sequence or compositing group takes an
+  [`order`](draw-order.md#the-order-attribute) target with a default of
+  0 and no bound.
+
+Among these nine pairs a corrective can set points, opacity and order.
+Colors, held values and static fields cannot be targets.
 
 ## Keeping the reference current
 
@@ -147,8 +167,7 @@ type or mixin name for a shared definition.
 From [the format reference tool](../tools/reference/), run `npm ci`,
 `npm run generate`, `npm run check`, and `npm test`. Parity compares every
 expanded element context, attribute owner and enum value set, and
-animation-only target with the vocabulary. A separate test excludes
-`Status=Draft` entries from the model and checks the shared inventory alone.
+animation-only target with the shared vocabulary.
 Parity requires matching incoming and outgoing child slots. The freshness check reports missing,
 stale, and orphan pages. Cardinality, conditional rules, and interpolation
 live in the type model and the linked chapters.

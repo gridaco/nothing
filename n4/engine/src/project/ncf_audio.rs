@@ -26,7 +26,6 @@ pub(crate) fn is_audio_reference(path: &Path) -> bool {
 /// The mixer and the movie mute check both require one static gain.
 pub(crate) fn gain_animation<'a, 'i>(sequence: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
     sequence.children().find(|child| {
-        #[cfg(feature = "rig-drafts")]
         if child.has_tag_name("morph-target") && child.has_unqualified_attribute("gain") {
             return true;
         }
@@ -428,9 +427,8 @@ mod tests {
         Ok(())
     }
 
-    #[cfg(feature = "rig-drafts")]
     #[test]
-    fn rig_draft_gain_targets_cannot_fall_back_to_a_static_audio_mix() -> Result<()> {
+    fn rig_gain_targets_cannot_fall_back_to_a_static_audio_mix() -> Result<()> {
         let directory = tempfile::tempdir()?;
         let root = directory.path();
         wav(&root.join("silent.wav"), 4000)?;

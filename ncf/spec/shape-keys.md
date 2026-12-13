@@ -1,11 +1,11 @@
 # Shape keys
 
-**Draft.** Outside Level 1 and Level 2. The standalone preview and [N4's opt-in reader](../../n4/docs/tests.md#character-and-rig-drafts) implement this proposal.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 A group can declare a *morph*, a named weight. A `morph-target` inside an element gives absolute values that some of that element's properties reach when the weight is 1. Between and beyond, the weight blends each property from its authored value toward the target. One keyed weight can drive many properties of many elements, so a pose and its timing are each written once.
 [Property animation](animation.md) · [Cases](../conformance/shape-keys/) · [Guide entry](../llms.txt)
 
-The chapter adds two elements, `morph` and `morph-target`. The only control needed here is a fixed or keyed weight. Other drafts extend the ID space, supply weights and add owners and properties.
+The chapter adds two elements, `morph` and `morph-target`. The only control needed here is a fixed or keyed weight. Other chapters extend the ID space, supply weights and add owners and properties.
 
 ## A box that stretches
 
@@ -49,7 +49,7 @@ Move the last key of `turn` from frame 12 to 24. At frame 12 the face is now hal
 
 A morph's `id` is nonempty and case-sensitive. It uses only ASCII letters, digits, underscores or hyphens, like a camera ID. Targets name a morph by its ID. An ID has no other effect on the sample.
 
-Morphs and cameras share one ID space per document. The [skinning draft](skinning.md#group-ids) adds groups to this space and the [clips draft](clips.md#the-clip-element) adds meshes. A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its targets reach only its own morphs.
+Morphs and cameras share one ID space per document. The [skinning chapter](skinning.md#group-ids) adds groups to this space and the [clips chapter](clips.md#the-clip-element) adds meshes. A document includes the content of its inline sequences. A scene placed by `sequence href` is another document. It may reuse an ID, and its targets reach only its own morphs.
 
 An `id` is static. It takes no track.
 
@@ -93,7 +93,7 @@ For one morph on one owner, each `at` value occurs at most once. A property set 
 Take one property P of one owner at an instant t of the owner's timeline.
 
 1. The *basis* b is P's authored value, or its fixed default.
-2. For each morph m that has targets setting P, take m's weight w at t: sampled from its tracks, or resolved from its [drive or combine](correctives.md#evaluating). m's curve passes through (0, b), then each in-between (at, value) in order of `at`, then (1, the value at 1). Between points it is linear. Below 0 it extends its first segment, and above 1 its last. m's offset is curve(w) − b.
+2. For each morph m that has targets setting P, take m's [resolved weight](correctives.md#one-source) w at t. m's curve passes through (0, b), then each in-between (at, value) in order of `at`, then (1, the value at 1). Between points it is linear. Below 0 it extends its first segment, and above 1 its last. m's offset is curve(w) − b.
 3. P's value is b plus the sum of every morph's offset, then the [range rule](#range).
 
 With only a target at 1, the value is b + w × (target − b). Offsets add, so the order of morphs, targets and attributes has no effect.
@@ -116,17 +116,17 @@ The blended value is P's sampled value. Everything that reads P reads it exactly
 
 ### Order
 
-With shape keys alone, apply steps 1 and 7. Steps 2 through 6 describe the order when the corresponding drafts are in use.
+Use the stages that apply to the scene. With shape keys alone, use steps 1 and 7.
 
-1. Sample every property that no target sets from its tracks or its base, and every keyed morph's weight at its declaring group's time. Blend the targets of keyed morphs.
+1. Sample tracks and base values at the local time. Resolve keyed weights, including [host overrides and ranges](parameters.md), then the [weights written by springs](physics.md#evaluating) from those inputs. Blend the targets of these weights.
 2. Solve each IK chain in document order. A chain turns its bones' `rotate` from the values of stage 1. [Inverse kinematics](inverse-kinematics.md#evaluating)
 3. Turn each spring bone by its swing, from the pose after stage 2. [Springs](springs.md#evaluating)
 4. Resolve every driven and combined morph's weight, each after the weights it reads. A drive reads group angles after stage 3. [Correctives](correctives.md#evaluating)
 5. Blend the targets of driven and combined morphs.
-6. Move the blended points of each skinned contour by its bones. [Skinning](skinning.md#order)
-7. Resolve geometry as usual: attachments, trims, masks, booleans and paint.
+6. Move the blended points of each skinned contour or mesh by its bones. [Skinning](skinning.md#order)
+7. Resolve geometry, including [warps](painted-meshes.md), attachments, trims and booleans. Paint in [scope order](draw-order.md) with masks, [clips](clips.md) and [pose fades](poses.md).
 
-A property's value is its basis plus the offsets of every morph that sets it, whichever stage resolves the morph, then the range rule. Weights never read geometry, and targets never read each other. A drive, an IK chain and a spring read group transforms, and a driven or combined morph never sets one that they read, so there is no cycle. Every stage but springs reads values at t alone. A spring also reads its inputs since its last start, so a keyed morph that moves a spring's bone sets it swinging. The result is still a function of t. Seeking to an instant gives the same value as playing to it.
+A property's value is its basis plus the offsets of every morph that sets it, whichever stage resolves the morph, then the range rule. Weights never read geometry, and targets never read each other. A drive, an IK chain and a spring read group transforms, and a driven or combined morph never sets one that they read, so there is no cycle. Springs and pose fades also read earlier inputs at fixed steps. A keyed morph that moves a spring's bone sets it swinging. The result is still a function of t. Seeking to an instant gives the same value as playing to it.
 
 ## Range
 
@@ -145,7 +145,7 @@ For example, a `stroke-miterlimit` target must be at least 1. Its blended value 
 
 A target sets properties of its owner whose type is continuous: a scalar, a point list or path data. In the [type model](type-model.md#morph-targets) these are the attributes marked `Keys=Scalar`, `Keys=PointList` or `Keys=Path`. Colors are not blended. Properties that change only at held keys, such as `font-weight`, `fill-rule`, `blend-mode` and a gradient's `type`, are not set by targets. Neither are static values, such as `href`, `begin`, `dur` and `source-start`, nor text copy.
 
-The owners are `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text` and `span`. The scene and its cameras lie outside every group, so their properties are not set by targets. A target may sit on its declaring group, so a group's own transform and opacity can follow its morph. The [painted mesh draft](painted-meshes.md) adds `mesh` and `warp` as owners. The [draw order draft](draw-order.md) adds `order` on members of a paint scope. [Driven and combined morphs](correctives.md#what-a-driven-or-combined-morph-may-set) set a subset of these properties.
+The owners are `shape`, `group`, `sequence`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `stroke`, `trim`, `gradient`, `stop`, `blur`, `drop-shadow`, `inner-shadow`, `box-shadow`, `text` and `span`. The scene and its cameras lie outside every group, so their properties are not set by targets. A target may sit on its declaring group, so a group's own transform and opacity can follow its morph. A [mesh or warp](painted-meshes.md) accepts `points`. A mesh also accepts `x`, `y` and `opacity`. Members of a paint scope can take [`order`](draw-order.md). [Driven and combined morphs](correctives.md#what-a-driven-or-combined-morph-may-set) set a subset of these properties.
 
 Each set property needs a base. It has a fixed default, or the owner authors it. A property whose default derives from another value, or whose track needs an authored base, needs the authored attribute: the per-corner radii, `line-height`, `inline-size`, a span's `font-size`, the locators `u`, `v`, `along` and `vertex`, and a gradient's geometry. Required attributes are always authored. The [type model](type-model.md#morph-targets) lists the bases and ranges for the properties it covers. Use the authored points for a mesh or warp and 0 for an omitted `order`.
 
@@ -174,7 +174,7 @@ A strict reader refuses a document with any of these conditions and samples noth
 | Out of reach | target | `morph "turn" is declared at 3:5, outside this target's enclosing groups` |
 | Across a sequence | target | `morph "outer" is declared at 3:5, outside the sequence that holds this target` |
 | A camera named | target | `"main" names a <camera>, not a <morph>` |
-| A group named under the skinning draft | target | `"arm" names a <group>, not a <morph>` |
+| A group named by ID | target | `"arm" names a <group>, not a <morph>` |
 | Unknown ID | target | `no enclosing group declares a morph with id "lift"` |
 | Bad `at` | target | `at must be a number greater than 0 and at most 1` |
 | Repeated `at` | later target | `a second target for morph "m" at 1 on this <path> (first at 7:9)` |
@@ -233,8 +233,6 @@ SVG has no morph. An exporter writes each blended property as keys on its owner,
 
 ## Outside this chapter
 
-This draft leaves the following questions open.
-
 1. **In-betweens outside (0, 1].** `at` lies in (0, 1]. A pose past full weight, or on the far side of rest, comes from extrapolation only. A control whose curve bends on both sides of rest needs two morphs, one for each side.
 2. **Relative in-betweens.** In-betweens store absolute values. Changing the target at 1 means redrawing each in-between.
 3. **Reusing a rig.** IDs are unique per document, so a rig pasted twice into one document needs its morphs renamed. A rig placed as its own scene keeps its IDs. Scoping IDs to their group, with the walk that targets already use, would allow reuse.
@@ -257,6 +255,6 @@ This draft leaves the following questions open.
 | A property takes a track or targets. | Add offsets to a track's value. | The value's motion has one owner. The additive reading stays [open](#outside-this-chapter). |
 | Targets blend a skinned contour before its bones move it. | Add the targets' offsets to the skinned points. | The pose is drawn at rest like the art, so its offset turns with the bones that carry it. |
 | A target never reaches across a sequence. | Resolve across clocks. | A weight and what it drives share one timeline, so a sample needs no time mapping. |
-| Groups, cameras and morphs share IDs. | Separate spaces. | An ID names one thing, and a target that names a camera or a group gets a clear report. |
+| Groups, cameras, meshes and morphs share IDs. | Separate spaces. | An ID names one thing, and a target that names a camera or a group gets a clear report. |
 
-**What ran.** Before this chapter, a working-group study wrote a character bust and the face of a full-body shot as morphs under these rules. It measured five edits against a rig script that baked keys. Three authors new to the rules wrote five scenes each from a one-page guide, all valid at the first attempt. The [evaluator tests](../shared/motion/tests/shape_keys.rs) check the 100 owner and property pairs in the type model. The [conformance scenes](../conformance/README.md#shape-keys) check hand-derived points, pixels and diagnostics in two readers that share the evaluator.
+**What ran.** Before this chapter, a working-group study wrote a character bust and the face of a full-body shot as morphs under these rules. It measured five edits against a rig script that baked keys. Three authors new to the rules wrote five scenes each from a one-page guide, all valid at the first attempt. The [evaluator tests](../shared/motion/tests/shape_keys.rs) exercise the first 100 owner and property pairs. The [inventory test](../shared/motion/src/sample/morph.rs) checks all 109 pairs including [painted geometry and draw order](type-model.md#painted-geometry-and-draw-order). The [conformance scenes](../conformance/README.md#shape-keys) check hand-derived points, pixels and diagnostics in two readers that share the evaluator.

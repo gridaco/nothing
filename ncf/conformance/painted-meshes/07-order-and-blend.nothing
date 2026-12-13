@@ -1,0 +1,26 @@
+<scene width="64" height="40" frame-rate="24" background="#FFFFFFFF">
+  <shape>
+    <rect width="64" height="40" anchor-u="0" anchor-v="0"/>
+    <fill><paint><solid color="#0040FFFF"/></paint></fill>
+  </shape>
+  <group>
+    <morph id="level" min="0" max="1">
+      <animate attributeName="weight" fill="freeze">
+        <key frame="0" value="0" ease="linear"/>
+        <key frame="4" value="1"/>
+      </animate>
+    </morph>
+    <morph id="front"><drive morph="level" weight-at="0 1" weight="0 1"/></morph>
+    <warp width="64" height="40" columns="1" rows="1">
+      <group translate-x="20">
+        <mesh href="half.png" x="2" y="10" order="-1" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3">
+          <morph-target morph="front" order="1"/>
+          <animate attributeName="blend-mode" fill="freeze">
+            <key frame="0" value="multiply" ease="hold"/>
+            <key frame="5" value="screen"/>
+          </animate>
+        </mesh>
+      </group>
+    </warp>
+  </group>
+</scene>

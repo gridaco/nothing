@@ -8,9 +8,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SHARED = ROOT / "spec/vocabulary.tsv"
-RIG_DRAFT = ROOT / "spec/rig-draft-vocabulary.tsv"
-PAINTED_DRAFT = ROOT / "tools/ncf-preview/src/draft-vocabulary.tsv"
 OUTPUT = ROOT / "docs/vocabulary.md"
+RIG_ELEMENTS = {
+    "morph", "morph-target", "drive", "combine", "ik", "skin",
+    "spring", "pose", "clip", "input", "warp", "mesh",
+}
 
 
 def read_inventory(path):
@@ -24,21 +26,18 @@ def code_list(words):
 
 def render(rows):
     lines = [
-        "# .nothing draft vocabulary",
+        "# .nothing vocabulary",
         "",
-        "Generated from the [shared inventory](../spec/vocabulary.tsv), "
-        "[general rig drafts](../spec/rig-draft-vocabulary.tsv) and "
-        "[painted rig drafts](../tools/ncf-preview/src/draft-vocabulary.tsv). "
+        "Generated from the [shared inventory](../spec/vocabulary.tsv). "
         "Each row gives the owning element and its local spellings. "
         "For a value such as a color, number, path, or resource reference, "
         "the Meaning column describes the value grammar. "
         "The [specifications](../spec/README.md) define cardinality, defaults, and evaluation.",
         "",
-        "Rows marked Draft describe [character and rig proposals](../spec/README.md) outside "
-        "Level 1 and Level 2. The standalone preview reads both sets of drafts. "
-        "The general [spring](../spec/springs.md) rows describe bone chains. "
-        "[Physics](../spec/physics.md) also allows a spring with morph outputs "
-        "and input children.",
+        "A rig element, a group ID or a track on `order` activates the rig vocabulary "
+        "in that document. Without one, names added by the rig chapters, including "
+        "a bare `order`, remain [host metadata](../spec/README.md#source-and-names). "
+        "Namespaced attributes always remain metadata.",
         "",
         "Spatial trial rows list candidate spellings accepted by the runnable perspective subset. "
         "[Scene camera RFC](../rfcs/spatial-cameras.md) · "
@@ -69,17 +68,19 @@ def examples():
         yield path, path.read_bytes(), set()
 
 
-def snippets(*, draft):
-    """The spec marks whole chapters as Draft. The compact guide marks sections."""
+def snippets():
     guide = ROOT / "llms.txt"
     for path in [guide, *sorted((ROOT / "spec").glob("*.md"))]:
         text = path.read_text()
-        sections = re.split(r"(?=^## )", text, flags=re.M) if path == guide else [text]
-        for section in sections:
-            if section.partition("\n\n")[2].startswith("**Draft.**") != draft:
-                continue
-            for block in re.findall(r"^```xml\n(.*?)^```", section, re.M | re.S):
-                yield path, block, set()
+        for block in re.findall(r"^```xml\n(.*?)^```", text, re.M | re.S):
+            yield path, block, set()
+
+
+def uses_rig(root):
+    return any(node.tag in RIG_ELEMENTS
+               or (node.tag == "group" and "id" in node.attrib)
+               or (node.tag == "animate" and node.get("attributeName") == "order")
+               for node in root.iter())
 
 
 def host_spellings(path):
@@ -102,16 +103,21 @@ def check_spellings(rows, documents, extra_host_names):
         for owner in row["owner"].split() for name in row["name"].split()
     }
     core_names = {name for _, name in attributes}
+    # All new spellings except order belong only to new elements. Shared
+    # names such as id, x, y and opacity keep their existing ownership.
+    rig_names = core_names - {name for owner, name in attributes
+                              if owner not in RIG_ELEMENTS and name != "order"}
     for path, xml, host_names in documents:
         host_names = host_names | extra_host_names
         root = ET.fromstring(xml)
         if path.suffix == ".nothing" and root.tag != "scene":
             raise SystemExit(f"{path}: expected a scene root")
+        opaque = set() if uses_rig(root) else rig_names
         for node in root.iter():
             if node.tag not in parents:
                 raise SystemExit(f"{path}: unlisted element {node.tag}")
             for name, value in node.attrib.items():
-                if name in host_names and name not in core_names:
+                if name in opaque or (name in host_names and name not in core_names):
                     continue
                 if node.tag == "morph-target" and name not in {"morph", "at"}:
                     continue  # a property of the parent, checked with the parent below
@@ -151,15 +157,13 @@ def main():
     parser.add_argument("scenes", type=Path, nargs="*", help="lint these scenes without writing")
     args = parser.parse_args()
     shared = read_inventory(SHARED)
-    preview = shared + read_inventory(RIG_DRAFT) + read_inventory(PAINTED_DRAFT)
     host_names = host_spellings(args.host_attributes) if args.host_attributes else set()
     if args.scenes:
-        check_spellings(preview, ((p, p.read_bytes(), set()) for p in args.scenes), host_names)
+        check_spellings(shared, ((p, p.read_bytes(), set()) for p in args.scenes), host_names)
         return
     check_spellings(shared, examples(), host_names)
-    check_spellings(shared, snippets(draft=False), host_names)
-    check_spellings(preview, snippets(draft=True), host_names)
-    table = render(preview)
+    check_spellings(shared, snippets(), host_names)
+    table = render(shared)
     if args.check:
         if not OUTPUT.exists() or OUTPUT.read_text() != table:
             raise SystemExit("Stale vocabulary. Run python3 ncf/tools/vocabulary.py")

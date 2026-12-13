@@ -51,7 +51,7 @@ The perspective trial proposes additional authoring fields separately from Level
 
 **Value** `Nonempty ASCII letters, digits, underscores, or hyphens` · **Required** · **Keys** Static
 
-Case-sensitive name, unique among cameras. The rig drafts share this ID space with groups, morphs and meshes.
+Case-sensitive name, unique among cameras, groups, morphs and meshes.
 
 ### `center-x`
 

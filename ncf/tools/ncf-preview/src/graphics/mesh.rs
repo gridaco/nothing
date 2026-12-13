@@ -1,4 +1,4 @@
-//! Draft: painted meshes and warp lattices.
+//! Painted meshes and warp lattices.
 //!
 //! A `mesh` is a painted image cut into triangles. Its rest `points` are in the image's own
 //! pixels and are also the texture coordinates. Its sampled points (morph targets in rest

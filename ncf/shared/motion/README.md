@@ -1,10 +1,26 @@
 # NCF motion evaluator
 
 `ncf-motion` is an internal Rust library for the [standalone preview](../../tools/ncf-preview/README.md)
-and [N4's opt-in rig reader](../../../n4/format/src/ncf/rig.rs). Both readers
-use the same rig checks and sampling math. The [character and rig chapters](../../spec/README.md)
-remain drafts. Each reader decides which vocabulary it accepts and how it
-paints the result.
+and [N4's reader](../../../n4/format/src/ncf/rig.rs). Both implement the
+Level 1 character and rig chapters by default. They share validation and
+sampling math. Each reader paints the result separately.
+
+## Detecting rig syntax
+
+Call [`uses_rig(&doc)`](src/lib.rs) once per document. A rig element
+(including `morph-target`), a `group` with an `id` or an `animate` with
+`attributeName="order"` activates rig syntax. These names must be
+unqualified. If the reader allows custom host subtrees, apply
+`rig_syntax(node)` only to scene elements. Inline sequences share the
+document's result. Each file placed by `sequence href` gets its own check.
+
+When the check is false, preserve the names identified by
+`rig_attribute(name)` as opaque host attributes. For example, a static
+`order` alone leaves paint order unchanged. Existing names such as `id`,
+`points` and `opacity` still require their usual owners. Namespaced host
+attributes stay opaque in either case.
+[Rig syntax and host attributes](../../spec/README.md#rig-syntax-and-host-attributes)
+· [Compatibility case](../../conformance/draw-order/03-host-fields.nothing)
 
 ## Sampling a document
 

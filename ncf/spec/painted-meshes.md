@@ -1,6 +1,6 @@
 # Painted meshes and warps
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 A `mesh` cuts triangles out of a PNG. The painting follows the triangle corners
 as they move. A `warp` bends the points of several meshes together. For example,
@@ -176,15 +176,26 @@ Changing the number of cells requires a corresponding lattice in each list.
 
 Separate texture coordinates, glued edges between meshes, sparse point
 edits, per-mesh tint colors and interpolation on a grid of several
-parameters remain open. The warp maps vertices only. Add vertices where
+parameters remain open. A turn and a blink can add their offsets
+independently. To adjust just their overlap, give a corrective the
+[product of both weights](correctives.md#the-combine-element). This
+describes one interaction without requiring a form at every pair of
+control values. The warp maps vertices only. Add vertices where
 a long triangle edge must follow a bend.
 
 ## Design evidence
 
+A [Cubism warp deformer](https://docs.live2d.com/en/cubism-editor-manual/making-and-placement-of-warp-deformer/)
+can carry several children together. Level 1 defines its own bilinear map,
+including how a point beyond an edge moves.
+
 The [painted head](../rfcs/rig-primitives/README.md) uses separate pieces
 of one painting. Sharing a lattice lets features follow one turn while
 keeping their own targets and paint order. Using the rest points for the
-image coordinates keeps one list per mesh. The [four cases](../conformance/painted-meshes/)
+image coordinates keeps one list per mesh. The [first four cases](../conformance/painted-meshes/)
 distinguish that choice from stretching the crop, extending the bilinear
 product around a corner, reversing nested maps or using paint for a
-geometry mask.
+geometry mask. [Skinned points](../conformance/painted-meshes/05-skinned.nothing),
+[tracks](../conformance/painted-meshes/06-tracks.nothing) and
+[blending](../conformance/painted-meshes/07-order-and-blend.nothing)
+check how those rules interact with the rest of the rig.

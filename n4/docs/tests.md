@@ -14,26 +14,25 @@ post-publish jobs install from npm
 and check package integrity and the exported streams on each platform.
 [FFmpeg pin](../tools/ffmpeg.json) · [Release workflow](../../.github/workflows/release.yml) · [Runtime redistribution](runtime-redistribution.md)
 
-## Character and rig drafts
+## Character and rig motion
 
-Enable `rig-drafts` to render the eleven [NCF drafts](../../ncf/spec/README.md).
-The normal build keeps the stable vocabulary. Even in a draft build,
-`NcfDocument::validate()` checks the stable language. The opt-in renderer
-uses [rig validation](../format/src/ncf/rig.rs) and treats unqualified
-`order` as draw order, including on simple shapes. Namespace unrelated
-host attributes. The feature covers rendering and recorded input tracks.
-Editor picking and interactive rig authoring are outside this trial.
+The [Level 1 rig chapters](../../ncf/spec/README.md) are available in
+every build. `NcfDocument::validate()`, project loading and rendering share
+[one reader](../format/src/ncf/rig.rs). A rig element, a group ID or a
+track on `order` activates motion for that document. Test that an older
+file with just an unqualified `order` still paints in document order. A
+placed file makes its own choice. [Reader tests](../format/tests/rig_readers.rs)
 
-The [native checks](../tools/check-rigs.py) use the same 87 cases as the
+The [native checks](../tools/check-rigs.py) use the same cases as the
 standalone preview. The two readers share [pose calculations](../../ncf/shared/motion/README.md).
 Hand-derived points, angles and refusals check those calculations. Pixel
 probes check the separate native painter. Run the CPU painter without a
 graphics device from `n4/`.
 
 ```sh
-cargo test --locked -p n4-format --features rig-drafts
-cargo test --locked -p n4-engine --no-default-features --features rig-drafts --lib -- render::ncf::mesh::tests rig_draft_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
-cargo build --locked -p n4-engine --no-default-features --features rig-drafts --example rig_cases
+cargo test --locked -p n4-format
+cargo test --locked -p n4-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
+cargo build --locked -p n4-engine --no-default-features --example rig_cases
 python3 tools/check-rigs.py --headless
 ```
 
@@ -47,16 +46,18 @@ On a Mac with Metal, check the complete compositor with each artwork
 painter and exercise edits, retained snapshots, host tracks and placements.
 
 ```sh
-cargo build --locked -p n4-engine --no-default-features --features skia-gpu,rig-drafts --example rig_cases
+cargo build --locked -p n4-engine --no-default-features --features skia-gpu --example rig_cases
 python3 tools/check-rigs.py
 N4_SKIA_GPU=0 python3 tools/check-rigs.py
-cargo test --locked -p n4-engine --no-default-features --features skia-gpu,rig-drafts --test rig_drafts
+cargo test --locked -p n4-engine --no-default-features --features skia-gpu --test rig_drafts
 ```
 
 A mesh samples its texture at each covered pixel center. Thin silhouettes
 can differ from the preview's 4 × 4 coverage. A clip isolates its owner,
 so the reader refuses a backdrop filter on that owner or an operation
-inside a pass-through group that needs the outside backdrop. See
+inside a pass-through group that needs the outside backdrop. These tests
+cover rendering and recorded input tracks. Rig-aware picking and interactive
+rig authoring remain open. See
 [measuring a turn](performance.md#measure-a-rig) for the release build
 and frame capture.
 

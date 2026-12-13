@@ -1,6 +1,6 @@
 # Clips
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 A `clip` shows a drawable only where other meshes have paint. Each mesh it names counts where it is at that sample, after its own morphs, skin and warps, wherever it sits in the tree. An iris that looks about stays inside its eye white while the two ride different warps, and the iris carries no copy of the eye.
 [Painted meshes and warps](painted-meshes.md) · [Graphics](graphics.md) · [Draw order](draw-order.md) · [Cases](../conformance/clips/)
@@ -99,4 +99,4 @@ A strict reader refuses a document with any of these conditions. Report each at 
 | Meshes only. | Any drawable. | It matches Live2D and keeps one coverage rule: the texture's alpha. |
 | Clip on a shape, group or mesh. | Mesh only, as Live2D. | An eye's iris and highlight can be clipped as one group. |
 
-**What ran.** The [case](../conformance/clips/01-across-warps.nothing) clips a shape in one branch by a hidden mesh that a warp carries in another, and checks it by pixels at three positions, inverted, and with three refusals. The [example](../rfcs/rig-primitives/clips.nothing) keeps the irises inside the eye whites as they look about on the turning head, and the bang shadow on the face.
+**What ran.** The [case](../conformance/clips/01-across-warps.nothing) clips a shape in one branch by a hidden mesh that a warp carries in another, and checks it by pixels at three positions, inverted, and with three refusals. [Union](../conformance/clips/02-union.nothing) checks how multiple sources contribute to one clip. The [example](../rfcs/rig-primitives/clips.nothing) keeps the irises inside the eye whites as they look about on the turning head, and the bang shadow on the face.

@@ -105,20 +105,19 @@ Paths use the same `d` command strings as SVG 2, including compact syntax, relat
 Scenes can declare named 2D cameras. Hold keys switch between views, and
 scalar keys animate camera framing on the scene clock. A perspective camera trial uses transformed planes carrying editable 2D artwork and supports animated lens focus. The optical behavior is ratified. Spatial authoring syntax, units and defaults remain under review. [2D camera contract](spec/spatial.md#cameras) · [Perspective optics](spec/perspective-camera-optics.md) · [Run the focus trial](conformance/README.md#perspective-focus-pull)
 
-**Character and rig motion is a draft.** The standalone preview reads the
-[proposed chapters](spec/README.md). These extensions are outside Level 1 and Level 2.
-N4 can render live rigs with the [opt-in draft reader](../n4/docs/tests.md#character-and-rig-drafts). The [painted head](rfcs/rig-primitives/README.md)
-uses [painted meshes and warps](spec/painted-meshes.md) to show draw order, poses, clips, parameters and physics.
+**Character and rig motion.** The standalone preview and [N4](../n4/docs/tests.md#character-and-rig-motion)
+read all eleven Level 1 rig chapters by default. Start with [Turn and blink](docs/reference/morph.md).
+Move the last `turn` key from frame 12 to frame 24 in the [cat scene](conformance/shape-keys/24-turn-and-blink.nothing).
+At frame 12 the nose now sits above the bell. The eyes still close at frame 18.
 
-A path, polyline or polygon can bend with groups used as bones. The art is drawn once at rest, and keyed bones move its weighted points. [Skinning](spec/skinning.md) · [Cases](conformance/README.md#skinning)
+- [Shape keys](spec/shape-keys.md) let one weight change several properties at once. [Skinning](spec/skinning.md) moves weighted points with groups acting as bones. [Correctives](spec/correctives.md) reshape the art as a joint bends.
+- [Inverse kinematics](spec/inverse-kinematics.md) turns two bones to reach a target. [Springs](spec/springs.md) let hair or clothing trail the movement and settle.
+- [Painted meshes and warps](spec/painted-meshes.md) bend PNG artwork. [Draw order](spec/draw-order.md) lets a lock of hair cross in front of the face. [Poses](spec/poses.md) fade between parts. [Clips](spec/clips.md) keep an iris inside the eye.
+- [Parameters](spec/parameters.md) let a host control a weight. [Physics](spec/physics.md) uses weights as spring inputs and writes the swing back to other weights. See the [painted head study](rfcs/rig-primitives/README.md).
 
-A group can declare named weights, and targets inside it give values that paths, transforms, opacity and other continuous properties reach at each weight. One keyed weight then drives a whole pose. Targets can reshape a skinned contour at rest before its bones move it. [Shape keys](spec/shape-keys.md) · [Cases](conformance/README.md#shape-keys)
-
-A morph's weight can follow the angle between two bones or other weights instead of keys, so a corrective drawn at rest comes in as a joint bends. [Correctives](spec/correctives.md) · [Cases](conformance/README.md#correctives)
-
-A group, or a chain of nested groups, can swing behind the motion that carries it and settle, such as hair behind a turning head, on a fixed step that makes seeking equal playing. [Springs](spec/springs.md) · [Cases](conformance/README.md#springs)
-
-Two groups can turn so that the end of the second reaches a keyed target, such as a leg reaching a foot, with a chosen bend side and a mix with the keyed pose. [Inverse kinematics](spec/inverse-kinematics.md) · [Cases](conformance/README.md#ik)
+A rig element, an `id` on a group or a track on `order` activates the rig
+vocabulary for that document. A static `order` alone remains host metadata.
+[Rig syntax and host attributes](spec/README.md#rig-syntax-and-host-attributes)
 
 The [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md) maps each SVG 2 element
 to the draft and tracks property-level gaps and round-trip losses.
@@ -148,7 +147,7 @@ is deferred. The earlier `.n0.xml` dialect has its own tools and fixtures.
 
 | Location | What contributors maintain there |
 | --- | --- |
-| [Format specification](spec/README.md) | Normative Level 1 behavior lives in the chapters. The [structural model](spec/scene.webidl) describes XML ownership, types, defaults, and keyability. The [shared inventory](spec/vocabulary.tsv) records spellings by owner. [General rig drafts](spec/rig-draft-vocabulary.tsv) and [painted rig drafts](tools/ncf-preview/src/draft-vocabulary.tsv) extend it for readers that implement them. |
+| [Format specification](spec/README.md) | Normative Level 1 behavior lives in the chapters. The [structural model](spec/scene.webidl) describes XML ownership, types, defaults, and keyability. The [shared inventory](spec/vocabulary.tsv) records spellings by owner. |
 | [Format documentation](docs/README.md) | Author guides, supporting rationale, and migration notes are authored. The XML reference and keyword table are generated from format-owned inputs. |
 | [Format RFCs](rfcs/README.md) and [repository working groups](../docs/wg/index.md) | Format proposals and their decision history live in `ncf/rfcs/`. Repository-wide research and working-group records live in `docs/wg/`. Accepted format behavior belongs in the specification. |
 | [Conformance](conformance/README.md) and [format fixtures](fixtures/README.md) | Case-specific scenes and independently prescribed observations stay with their cases. Reusable format test inputs stay in `ncf/fixtures/`. Shared fonts come from the pinned [repository fixtures](../fixtures/), with the synthetic arithmetic font beside its conformance case. |

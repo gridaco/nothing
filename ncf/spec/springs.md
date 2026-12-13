@@ -1,6 +1,6 @@
 # Springs
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 A group can lag its own motion. A `spring` names one group, or a chain of nested groups, called its bones. When what carries a bone moves or turns, the bone swings behind it and settles. A head that turns sets its hair swinging, and an earring keeps ringing after the head stops. An animator keys the head, not the hair.
 [Inverse kinematics](inverse-kinematics.md) · [Correctives](correctives.md) · [Cases](../conformance/springs/) · [Guide entry](../llms.txt)
@@ -75,7 +75,7 @@ Then:
 
 ## The model
 
-Take one spring bone at one instant of its timeline. Its *kinematic pose* is the pose after keys, keyed morphs and [IK chains](inverse-kinematics.md#evaluating), with its own `rotate` at that value and every spring bone among its ancestors already turned. In that pose:
+Take one spring bone at one instant of its timeline. Its *kinematic pose* is the pose after keys, keyed morphs, [spring outputs](physics.md) and [IK chains](inverse-kinematics.md#evaluating), with its own `rotate` at that value and every spring bone among its ancestors already turned. In that pose:
 
 - **P** is the bone's pivot in the [root](skinning.md#evaluating): its translate plus its pivot, mapped by its parent's map to the root.
 - **θ** is the bone's [world angle](correctives.md#world-angle), in radians.
@@ -174,13 +174,13 @@ Both roots must have magnitude below 1 for the swing to decay. With positive q a
 
 Take one instant t of a timeline. Each stage reads only what earlier stages wrote.
 
-1. **Keys.** Sample every track and the weight of every keyed morph. Blend the targets of keyed morphs.
+1. **Keys.** Sample the tracks and keyed weights with any [host inputs](parameters.md). Resolve [spring outputs](physics.md#evaluating) from these weights. Blend the targets of both sets of weights.
 2. **IK.** Solve each chain in document order. [Inverse kinematics](inverse-kinematics.md#evaluating)
 3. **Springs.** Turn each spring bone by its offset. The offset reads the kinematic pose of stages 1 and 2 at every step it reads, and ancestor springs.
 4. **Driven and combined weights.** Resolve each after the weights it reads. A drive reads world angles after stage 3, so it reads the swing. [Correctives](correctives.md#evaluating)
 5. **Shape keys.** Blend the targets of driven and combined morphs.
 6. **Skinning.** Move the blended points of each skinned contour by its bones, swinging bones included. [Skinning](skinning.md#order)
-7. **Geometry.** Resolve attachments, trims, masks, booleans and paint as usual.
+7. **Geometry.** Resolve the moved geometry and paint in [scope order](draw-order.md#painting-a-scope) as in the [shape key stages](shape-keys.md#order).
 
 What follows:
 
@@ -276,10 +276,8 @@ SVG has no springs. An exporter writes each spring bone's `rotate` as keys at ea
 
 ## Outside this chapter
 
-This draft leaves the following questions open.
-
-1. **Rest angle, hang and stops.** A bone swings about its kinematic angle. A share of the parent's turn kept at rest, a *hang*, and a stop that keeps a lock off an eye are outside this draft. Their meaning is not settled: does a hang scale the turn since rest or the parent's world angle, and is a stop a clamp on φ, on ψ, or a stiff one-sided spring? A spring that answers only to turns needs a very large `reach` today.
-2. **The hang direction.** The mass hangs along the bone's local +y axis. A link drawn pointing sideways needs a `rotate` at rest that points its +y along it, or a per-bone direction outside this draft.
+1. **Rest angle, hang and stops.** A bone swings about its kinematic angle. A share of the parent's turn kept at rest, a *hang*, and a stop that keeps a lock off an eye are outside Level 1. Their meaning is not settled: does a hang scale the turn since rest or the parent's world angle, and is a stop a clamp on φ, on ψ, or a stiff one-sided spring? A spring that answers only to turns needs a very large `reach` today.
+2. **The hang direction.** The mass hangs along the bone's local +y axis. A link drawn pointing sideways needs a `rotate` at rest that points its +y along it, or a per-bone direction outside Level 1.
 3. **Small angles.** x̂ is taken at θ, not at ψ. The full pendulum, at ψ, whips more at large swings, and a large step input can then grow. The linear model was judged by eye on the study's characters.
 4. **Moving placements do not swing.** A spring inside a placed scene does not feel the placement's motion, so a character carried across the frame by its placement does not swing its hair. Measuring P in the outermost root would make φ depend on the placement and break the one simulation that placements share. Carry the character with a group inside its own scene.
 5. **Off-step resets.** A reset between two steps takes the next step. A diagnostic would be stricter.
@@ -287,7 +285,7 @@ This draft leaves the following questions open.
 
 ## Design evidence
 
-**Precedents.** Secondary motion on hair, cloth tails and jewellery is common in 2D and 3D rigging tools, as spring or jiggle bones. Most step a damped oscillator on a fixed time step and expose a stiffness, a damping and sometimes a mass length. A fixed step, replayed from a known start, is the usual way to make a simulation reproducible under seeking.
+**Precedents.** [Spine physics constraints](https://esotericsoftware.com/spine-physics-constraints#FPS) let the author choose an update rate. NCF fixes the step at 1/240 s and replays from a known start so independent readers can reproduce the swing at any seek time.
 
 **Decisions.**
 

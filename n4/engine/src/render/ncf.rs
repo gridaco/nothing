@@ -6,12 +6,9 @@ mod filter;
 mod fonts;
 mod geometry;
 mod media;
-#[cfg(any(test, feature = "rig-drafts"))]
 mod mesh;
 mod paint;
-#[cfg(feature = "rig-drafts")]
 mod rig;
-#[cfg(feature = "rig-drafts")]
 mod rig_cpu;
 mod spatial;
 #[cfg(feature = "skia-gpu")]
@@ -51,20 +48,8 @@ use std::{
     sync::Arc,
 };
 
-fn validate_document(doc: &NcfDocument) -> Result<bool> {
-    #[cfg(feature = "rig-drafts")]
-    {
-        ncf::rig::validate(doc)
-    }
-    #[cfg(not(feature = "rig-drafts"))]
-    {
-        doc.validate().map(|()| false)
-    }
-}
-
 #[derive(Clone)]
 pub struct Scene {
-    #[cfg(feature = "rig-drafts")]
     inputs: Arc<[String]>,
     file: Arc<SceneFile>,
     fonts: Arc<fonts::FontEnvironment>,
@@ -104,7 +89,7 @@ impl AuthoredFonts {
             return Ok(());
         }
         enter_reference(stack, &key, document.path())?;
-        validate_document(document)?;
+        ncf::rig::validate(document)?;
         let xml = document.xml();
         let root = xml.root_element();
         let rate = ncf::scene_rate(root)?;
@@ -299,7 +284,6 @@ impl fmt::Debug for Scene {
 
 impl PartialEq for Scene {
     fn eq(&self, other: &Self) -> bool {
-        #[cfg(feature = "rig-drafts")]
         if self.inputs != other.inputs {
             return false;
         }
@@ -313,13 +297,11 @@ impl Hash for Scene {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.file.hash(state);
         self.fonts.hash(state);
-        #[cfg(feature = "rig-drafts")]
         self.inputs.hash(state);
     }
 }
 
 struct SceneFile {
-    #[cfg(feature = "rig-drafts")]
     rig: Option<rig::Rig>,
     doc: Arc<NcfDocument>,
     picture_source: Vec<PictureToken>,
@@ -402,7 +384,6 @@ impl Scene {
             file,
             fonts: Arc::new(fonts::FontEnvironment::new(fonts)?),
             media: preparation.media,
-            #[cfg(feature = "rig-drafts")]
             inputs: Arc::default(),
         })
     }
@@ -442,7 +423,6 @@ impl Scene {
             file: Arc::clone(self.find_file(path)?),
             fonts: Arc::clone(&self.fonts),
             media: self.media.clone(),
-            #[cfg(feature = "rig-drafts")]
             inputs: Arc::default(),
         }))
     }
@@ -499,10 +479,7 @@ impl Scene {
             ) else {
                 return false;
             };
-            #[cfg(feature = "rig-drafts")]
             let rig = self.file.rig.is_some() || next.file.rig.is_some();
-            #[cfg(not(feature = "rig-drafts"))]
-            let rig = false;
             let authored = picture_tokens(old, rig);
             let unique = |parent| {
                 elements(parent)
@@ -574,9 +551,7 @@ impl Scene {
             viewport,
             host: &host,
             reader: None,
-            #[cfg(feature = "rig-drafts")]
             rig: None,
-            #[cfg(feature = "rig-drafts")]
             inputs: &[],
             pose: None,
         };
@@ -639,11 +614,7 @@ impl Scene {
     /// too. A patched referenced scene may be reached from an earlier sibling.
     /// The ordinary static prefix already stops before any such sequence.
     pub(super) fn held_prefix(&self, patch: &ArtworkPatch) -> usize {
-        #[cfg(feature = "rig-drafts")]
-        if self.file.rig.is_some() {
-            return 0;
-        }
-        if self.file.spatial {
+        if self.file.rig.is_some() || self.file.spatial {
             return 0;
         }
         if self
@@ -806,7 +777,6 @@ impl Scene {
                 authored,
                 reader,
                 drawables,
-                #[cfg(feature = "rig-drafts")]
                 &self.inputs,
                 pose,
             );
@@ -1006,9 +976,7 @@ impl Scene {
             viewport,
             host: &host,
             reader: None,
-            #[cfg(feature = "rig-drafts")]
             rig: None,
-            #[cfg(feature = "rig-drafts")]
             inputs: &[],
             pose: patch,
         };
@@ -1112,7 +1080,7 @@ impl Preparation<'_> {
             return Ok(Arc::clone(file));
         }
         enter_reference(&mut self.stack, &key, doc.path())?;
-        let has_rig = validate_document(&doc)?;
+        let has_rig = ncf::rig::validate(&doc)?;
         let mut references = BTreeMap::new();
         let mut images = BTreeMap::new();
         let mut brushes = BTreeMap::new();
@@ -1157,7 +1125,6 @@ impl Preparation<'_> {
                     .take_while(|&node| !time_dependent(node))
                     .count()
             };
-            #[cfg(feature = "rig-drafts")]
             if has_rig {
                 images = rig::textures(&doc, &xml, self.observe)?;
             }
@@ -1259,7 +1226,6 @@ impl Preparation<'_> {
         }
         self.stack.remove(&key);
         let file = Arc::new(SceneFile {
-            #[cfg(feature = "rig-drafts")]
             rig: has_rig.then(|| rig::Rig::prepare(&doc.xml())).transpose()?,
             doc,
             picture_source,
@@ -1289,7 +1255,7 @@ enum PictureToken {
 
 /// Describe picture inputs independently of the revision's editable source bytes.
 /// Ordering and literal copy are observable. XML trivia and host metadata are not.
-fn picture_tokens(root: Element<'_, '_>, _rig: bool) -> Vec<PictureToken> {
+fn picture_tokens(root: Element<'_, '_>, rig: bool) -> Vec<PictureToken> {
     let mut result = Vec::new();
     let mut pending = vec![Some(root)];
     while let Some(next) = pending.pop() {
@@ -1305,15 +1271,15 @@ fn picture_tokens(root: Element<'_, '_>, _rig: bool) -> Vec<PictureToken> {
                     if attr.namespace().is_some() {
                         return false;
                     }
-                    #[cfg(feature = "rig-drafts")]
-                    if _rig {
-                        return ncf::rig::is_attribute(name, attr.name())
-                            || name == "morph-target"
-                                && node.parent_element().is_some_and(|owner| {
-                                    ncf::rig::is_attribute(owner.tag_name().name(), attr.name())
-                                });
+                    if !rig && ncf::motion::rig_attribute(attr.name()) {
+                        // Old documents may use these spellings as opaque metadata.
+                        return false;
                     }
                     ncf::is_core_attribute(name, attr.name())
+                        || name == "morph-target"
+                            && node.parent_element().is_some_and(|owner| {
+                                ncf::is_core_attribute(owner.tag_name().name(), attr.name())
+                            })
                 })
                 .map(|attr| (attr.name().into(), attr.value().into()))
                 .collect();
@@ -1375,9 +1341,7 @@ fn explicitly_muted(node: Element<'_, '_>) -> bool {
 type Element<'a, 'input> = Node<'a, 'input>;
 
 struct PictureContext<'a> {
-    #[cfg(feature = "rig-drafts")]
     rig: Option<&'a rig::Frame>,
-    #[cfg(feature = "rig-drafts")]
     inputs: &'a [String],
     file: &'a SceneFile,
     fonts: &'a fonts::FontEnvironment,
@@ -1418,7 +1382,6 @@ impl PictureContext<'_> {
     }
 
     fn points(&self, node: Element<'_, '_>) -> Result<Vec<[f64; 2]>> {
-        #[cfg(feature = "rig-drafts")]
         if let Some(sample) = self.motion() {
             return Ok(sample
                 .points(node)
@@ -1431,7 +1394,6 @@ impl PictureContext<'_> {
     }
 
     fn path_data(&self, node: Element<'_, '_>) -> Result<String> {
-        #[cfg(feature = "rig-drafts")]
         if let Some(sample) = self.motion() {
             return sample
                 .path_data(node)
@@ -1441,7 +1403,6 @@ impl PictureContext<'_> {
     }
 
     fn number(&self, node: Element<'_, '_>, name: &str, default: Option<f64>) -> Result<f64> {
-        #[cfg(feature = "rig-drafts")]
         if let Some(sample) = self.motion() {
             return sample
                 .scalar(node, name, default)
@@ -1538,9 +1499,7 @@ impl PictureContext<'_> {
             viewport: self.viewport,
             host: self.host,
             reader: self.reader,
-            #[cfg(feature = "rig-drafts")]
             rig: self.rig,
-            #[cfg(feature = "rig-drafts")]
             inputs: self.inputs,
             pose: self.pose,
         }
@@ -1581,11 +1540,10 @@ fn draw_scene(
     viewport: [f64; 2],
     reader: &RefCell<VideoReader>,
     drawables: Range<usize>,
-    #[cfg(feature = "rig-drafts")] inputs: &[String],
+    inputs: &[String],
     pose: Option<&ArtworkPatch>,
 ) -> Result<()> {
     let xml = file.doc.xml();
-    #[cfg(feature = "rig-drafts")]
     let frame = file
         .rig
         .as_ref()
@@ -1604,9 +1562,7 @@ fn draw_scene(
         viewport,
         host: &host,
         reader: Some(reader),
-        #[cfg(feature = "rig-drafts")]
         rig: frame.as_ref(),
-        #[cfg(feature = "rig-drafts")]
         inputs,
         pose,
     };
@@ -1629,7 +1585,6 @@ fn draw_scene(
             }
         }
         canvas.concat(&ctx.camera_view(root)?);
-        #[cfg(feature = "rig-drafts")]
         if ctx.rig.is_some() {
             ensure!(
                 drawables == (0..usize::MAX),
@@ -1667,7 +1622,6 @@ fn draw_reference(
             viewport,
             reader,
             0..usize::MAX,
-            #[cfg(feature = "rig-drafts")]
             ctx.inputs,
             ctx.pose,
         )
@@ -1738,7 +1692,6 @@ fn time_dependent(node: Element<'_, '_>) -> bool {
 }
 
 fn draw_children(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
-    #[cfg(feature = "rig-drafts")]
     if ctx.rig.is_some() {
         let mut pending = Vec::new();
         rig::schedule(ctx, node, &DrawableScope::default(), &mut pending)?;
@@ -1768,20 +1721,14 @@ fn pose_values(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64; 
 }
 
 fn transform(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<Matrix>> {
-    #[cfg(feature = "rig-drafts")]
     if ctx.rig.is_some() && ncf::motion::painted::in_warp(node) {
         // Groups below a warp are baked into the mesh before the lattice bends it.
         return Ok(Some(Matrix::new_identity()));
     }
     let [tx, ty, px, py, rotate, skew, sx, sy] = pose_values(ctx, node)?.map(|v| v as f32);
-    if sx == 0. || sy == 0. {
-        // A collapsed group can contain a chain that refuses this sample.
-        // Let Skia collapse the geometry after evaluating those descendants.
-        #[cfg(feature = "rig-drafts")]
-        if ctx.rig.is_none() {
-            return Ok(None);
-        }
-        #[cfg(not(feature = "rig-drafts"))]
+    // Collapsed rig groups can contain a chain that refuses this sample.
+    // Let Skia collapse their geometry after evaluating those descendants.
+    if (sx == 0. || sy == 0.) && ctx.rig.is_none() {
         return Ok(None);
     }
     ensure!(
@@ -1823,7 +1770,6 @@ struct SampledOwner<'a, 'input> {
 }
 
 enum Draw<'a, 'input> {
-    #[cfg(feature = "rig-drafts")]
     Member(Element<'a, 'input>, Element<'a, 'input>),
     Resume(SampledOwner<'a, 'input>),
     Owner(Element<'a, 'input>),
@@ -1836,7 +1782,6 @@ enum Draw<'a, 'input> {
     Finish {
         state: usize,
         filter: Option<usize>,
-        #[cfg(feature = "rig-drafts")]
         clip: Option<Element<'a, 'input>>,
         mask: Option<Element<'a, 'input>>,
     },
@@ -1870,7 +1815,6 @@ fn draw_steps<'a, 'input>(
             .last_mut()
             .map_or(destination, backdrop::MaskSurface::canvas);
         let result = match step {
-            #[cfg(feature = "rig-drafts")]
             Draw::Member(member, parent) => {
                 rig::enter(canvas, ctx, member, parent, &scope, &mut pending)
             }
@@ -1893,14 +1837,12 @@ fn draw_steps<'a, 'input>(
             Draw::Finish {
                 state,
                 filter,
-                #[cfg(feature = "rig-drafts")]
                 clip,
                 mask,
             } => {
                 if let Some(filter) = filter {
                     canvas.restore_to_count(filter);
                 }
-                #[cfg(feature = "rig-drafts")]
                 if let Some(clip) = clip
                     && let Err(error) = rig::apply_clip(canvas, ctx, clip)
                 {
@@ -1941,7 +1883,6 @@ fn begin_owner<'a, 'input>(
     pending: &mut Vec<(Draw<'a, 'input>, DrawableScope)>,
 ) -> Result<Option<backdrop::MaskSurface>> {
     let name = node.tag_name().name();
-    #[cfg(feature = "rig-drafts")]
     if name == "mesh" {
         rig::paint_mesh(canvas, ctx, node, false)?;
         return Ok(None);
@@ -1966,7 +1907,6 @@ fn begin_owner<'a, 'input>(
     if opacity == 0. {
         return Ok(None);
     }
-    #[cfg(feature = "rig-drafts")]
     let opacity = if name == "group"
         && let Some(sample) = ctx.motion()
     {
@@ -2016,7 +1956,6 @@ fn begin_owner<'a, 'input>(
             ctx.error(node, format!("unsupported drawable blend mode {mode}"))
         ),
     };
-    #[cfg(feature = "rig-drafts")]
     let pass_through = pass_through && child(node, "clip").is_none();
     let backdrop_filter = child(node, "backdrop-filter");
     if blend == BlendMode::SrcOver
@@ -2136,7 +2075,6 @@ fn paint_owner<'a, 'input>(
         Draw::Finish {
             state,
             filter,
-            #[cfg(feature = "rig-drafts")]
             clip: child(node, "clip"),
             mask: mask.filter(|_| !has_backdrop && !pass_through),
         },
@@ -2178,7 +2116,6 @@ fn paint_owner<'a, 'input>(
         }
         inner.time = Some(Rc::new(source));
     }
-    #[cfg(feature = "rig-drafts")]
     if ctx.rig.is_some() {
         return rig::schedule(ctx, node, &inner, pending);
     }
@@ -2269,7 +2206,6 @@ fn begin_mask_layer<'a, 'input>(
     }
     canvas.save_layer(&SaveLayerRec::default().paint(&brush));
     match kind.as_str() {
-        #[cfg(feature = "rig-drafts")]
         "geometry" if source.has_tag_name("mesh") => {
             rig::paint_mesh(canvas, ctx, source, true)?;
             Ok(None)
@@ -2390,9 +2326,7 @@ impl Picker {
             viewport,
             host: &host,
             reader: None,
-            #[cfg(feature = "rig-drafts")]
             rig: None,
-            #[cfg(feature = "rig-drafts")]
             inputs: &[],
             pose: None,
             sample: Sample {
@@ -2829,6 +2763,133 @@ mod tests {
             &mut |_| unreachable!(),
             &mut |_| {},
         )
+    }
+
+    const LAYERS: &str = r##"<scene width="8" height="8" frame-rate="24" xmlns:h="urn:host">
+        <group>
+          <shape order="1">
+            <rect width="8" height="8" anchor-u="0" anchor-v="0"/>
+            <fill><paint><solid color="#FF0000FF"/></paint></fill>
+          </shape>
+          <shape>
+            <rect width="8" height="8" anchor-u="0" anchor-v="0"/>
+            <fill><paint><solid color="#0000FFFF"/></paint></fill>
+          </shape>
+        </group>
+    </scene>"##;
+    const RED: [u8; 4] = [255, 0, 0, 255];
+    const BLUE: [u8; 4] = [0, 0, 255, 255];
+
+    fn center_pixel(scene: &Scene, frame: u32) -> Result<[u8; 4]> {
+        let ([width, _], bytes) = scene.paint_rig_cpu(frame, FrameRate(24, 1))?;
+        let index = (4 * (4 * width + 4)) as usize;
+        Ok(bytes[index..index + 4].try_into().unwrap())
+    }
+
+    #[test]
+    fn rig_order_is_a_picture_input_only_in_documents_using_motion() -> Result<()> {
+        let legacy = source(LAYERS)?;
+        let metadata = source(
+            &LAYERS
+                .replace("order=", "h:id='tag' weight='heavy' order=")
+                .replace("order=\"1\"", "order='first'"),
+        )?;
+        assert_eq!(legacy, metadata);
+        assert_eq!(center_pixel(&legacy, 0)?, BLUE);
+        assert_eq!(center_pixel(&metadata, 0)?, BLUE);
+
+        let named = LAYERS.replace("<group>", "<group id='body'>");
+        let front = source(&named)?;
+        let back = source(&named.replace("order=\"1\"", "order='-1'"))?;
+        assert_ne!(front, back);
+        assert_eq!(center_pixel(&front, 0)?, RED);
+        assert_eq!(center_pixel(&back, 0)?, BLUE);
+        let namespaced = source(&named.replace("order=", "h:order="))?;
+        assert_eq!(center_pixel(&namespaced, 0)?, BLUE);
+
+        let keyed = source(&LAYERS.replace(
+            "<shape order=\"1\">",
+            r#"<shape><animate attributeName="order" fill="freeze">
+                 <key frame="0" value="-1" ease="linear"/>
+                 <key frame="2" value="1"/>
+               </animate>"#,
+        ))?;
+        assert_eq!(center_pixel(&keyed, 0)?, BLUE);
+        assert_eq!(center_pixel(&keyed, 1)?, BLUE);
+        assert_eq!(center_pixel(&keyed, 2)?, RED);
+        Ok(())
+    }
+
+    #[test]
+    fn rig_detection_is_local_to_each_referenced_document() -> Result<()> {
+        let placement = r#"<scene width="8" height="8" frame-rate="24">
+            <group><sequence href="child.nothing" begin="0f" dur="1s" source-start="0s"/></group>
+        </scene>"#;
+        let named = |src: &str| src.replace("<group>", "<group id='body'>");
+        for (outer, child, expected) in [
+            (placement.to_owned(), named(LAYERS), RED),
+            (named(placement), LAYERS.to_owned(), BLUE),
+        ] {
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse("outer.nothing", outer)?),
+                Arc::default(),
+                &mut |path| NcfDocument::parse(path, child.clone()).map(Arc::new),
+                &mut |_| {},
+            )?;
+            assert_eq!(center_pixel(&scene, 0)?, expected);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn rig_clips_follow_locators_and_collapse_with_their_owners() -> Result<()> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../ncf/conformance/clips/located.nothing");
+        let mesh = r#"<mesh id="skin" href="half.png" opacity="0"
+                points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>"#;
+        let owner = r##"<shape u="0.5">
+              <rect width="20" height="20" anchor-u="0" anchor-v="0"/>
+              <fill><paint><solid color="#0000FFFF"/></paint></fill>
+              <clip by="skin"/>
+            </shape>"##;
+        // All three branches place the hidden mesh at x=20. The last one
+        // measures the containing shape, whose width differs from the scene.
+        let fixed = owner.replace("u=\"0.5\"", "translate-x=\"20\"");
+        let direct = format!(r#"<group translate-x="20">{mesh}</group>{owner}"#);
+        let hidden = format!(r#"<group u="0.5" opacity="0">{mesh}</group>{fixed}"#);
+        let attached = format!(
+            r#"<shape>
+            <rect width="20" height="20" anchor-u="0" anchor-v="0"/>
+            <sequence begin="0f" dur="2f" source-start="0s">
+              <warp x="0" y="0" width="40" height="20" columns="1" rows="1">
+                <group u="1">{mesh}</group>
+              </warp>
+              {fixed}
+            </sequence>
+        </shape>"#
+        );
+        let collapsed = format!(r#"<group scale-x="0">{direct}</group>"#);
+        for (body, expected) in [
+            (direct, BLUE),
+            (hidden, BLUE),
+            (attached, BLUE),
+            (collapsed, [255; 4]),
+        ] {
+            let xml = format!(
+                r##"<scene width="40" height="20" frame-rate="24"
+                background="#FFFFFFFF">{body}</scene>"##
+            );
+            let scene = Scene::prepare(
+                Arc::new(NcfDocument::parse(&path, xml)?),
+                Arc::default(),
+                &mut |_| unreachable!(),
+                &mut |_| {},
+            )?;
+            let (_, bytes) = scene.paint_rig_cpu(0, FrameRate(24, 1))?;
+            let index = 4 * (5 * 40 + 25);
+            assert_eq!(&bytes[index..index + 4], &expected, "{body}");
+        }
+        Ok(())
     }
 
     #[test]
@@ -4562,7 +4623,6 @@ mod tests {
         for second in [
             r#"<sequence href="clip.mp4" begin="1f" dur="1f" source-start="0s"/>"#,
             r#"<sequence href="clip.mp4" begin="1f" dur="1f" source-start="0s" gain="0"><animate attributeName="gain"><key frame="0" value="0" ease="linear"/><key frame="1" value="1"/></animate></sequence>"#,
-            #[cfg(feature = "rig-drafts")]
             r#"<group><morph id="unmute" weight="1"/><sequence href="clip.mp4" begin="1f" dur="1f" source-start="0s" gain="0"><morph-target morph="unmute" gain="1"/></sequence></group>"#,
         ] {
             let error = format!("{:#}", prepare(second).unwrap_err());

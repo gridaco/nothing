@@ -34,6 +34,7 @@ The fonts stay in their fixture locations.
 | Caption | The [font case](fonts/README.md) gives independent font advances and baseline locations. Probe the opaque square letters, the gap between baselines and the fallback glyph ink. |
 | Camera cuts | The [camera positions](#camera-cuts) come from applying the selected camera map to the marker center. The viewport background stays fixed. |
 | Moving card | The [card observations](composition-card.md) derive the two source clocks, the sampled background colors, and the stripe positions from the authored keys and placement transforms. |
+| Turn and blink | As [Noon turns](shape-keys/24-turn-and-blink.nothing), the weight w reaches 0, 0.5 and 1 at frames 0, 6 and 12. The nose moves to x = 156 + 48w and the pupils to x = 120 + 56w and 184 + 56w. At frame 18 the eyes close while the nose and bell stay in place. |
 
 Use resvg 0.44.0 and Pillow 10.4.0. Regeneration also uses cwebp 1.6.0 from
 the [WebP CLI release](https://developers.google.com/speed/webp/docs/precompiled).
@@ -59,7 +60,7 @@ bundle during development and build and serves it at `/format/`.
 
 ## Running the wider conformance cases
 
-These cases give expected observations for implementers of the review draft.
+These cases give expected observations for Level 1 readers.
 They cover document structure, sampled values, rendering, and source patches.
 Use a transparent destination for shape samples unless a case supplies a
 backdrop. Sample interiors away from antialiased edges. A diagnostic should
@@ -94,9 +95,20 @@ The [SVG preview probes](check_preview.py) render temporary edits to the
 moving card, [rectangle](rectangle.nothing) and [subtraction](cutout.nothing) through
 the Rust CLI. [Run the checks](../tools/ncf-preview/README.md#checks)
 
+### Character and rig motion
+
+The eleven Level 1 motion chapters share 97 scenes and 1,747 expectations.
+The [standalone preview](../tools/ncf-preview/README.md#checks) and
+[N4](../../n4/docs/tests.md#character-and-rig-motion) read these scenes by
+default. Both use the [motion evaluator](../shared/motion/README.md).
+Hand-derived points, angles and diagnostics check the common rules. Pixel
+probes check each painter. The [host fields case](draw-order/03-host-fields.nothing)
+checks when [rig syntax](../spec/README.md#rig-syntax-and-host-attributes)
+gives meaning to attributes that older files could use as metadata.
+
 ### Skinning
 
-Draft. The [skinning cases](skinning/) pair each scene with a hand-derived `.expect`
+The [skinning cases](skinning/) pair each scene with a hand-derived `.expect`
 file for the [skinning chapter](../spec/skinning.md). The expectations were
 derived from the chapter alone, and the comments in each file show the
 arithmetic. The standalone preview implements the chapter. Build it, then run
@@ -168,7 +180,7 @@ rendered media are not generated yet.
 
 ### Shape keys
 
-Draft. The [shape-key cases](shape-keys/) pair each scene with a hand-derived
+The [shape-key cases](shape-keys/) pair each scene with a hand-derived
 `.expect` file for the [shape-key chapter](../spec/shape-keys.md). The
 expectations were derived from the chapter alone, and the comments in each
 file show the arithmetic. The standalone preview implements the chapter. Build
@@ -184,10 +196,9 @@ The [runner](check_shape_keys.py) reads points from the SVG under
 `--inspect-attachments` and pixel probes from the PNG that `--png` writes. It
 needs only the Python standard library.
 
-Every case scene is 200 × 100 on a white background at 24 fps. Unless a probe
-names a color, the art is black. Probes and points are in the root scene's
-coordinates at one pixel per unit. The cameras in these scenes are the
-identity view.
+Use the dimensions and background in each scene. Probes and points are in
+the root scene's coordinates at one pixel per unit. An `ink` probe defaults
+to black and a `clear` probe expects white.
 
 | Line | Meaning |
 | --- | --- |
@@ -195,7 +206,8 @@ identity view.
 | `frame N: angle A D ± T` | The world angle of the shape at address A, the direction of its local x axis in the root scene's coordinates as atan2 in degrees, is D within T, after wrapping the difference into (−180, 180]. The [spring cases](#springs) use it. |
 | `frame N: ink X Y` | The four pixels that meet at (X, Y) are within 2 of black on each 8-bit channel. A trailing `#RRGGBB` names another color. |
 | `frame N: clear X Y` | The four pixels that meet at (X, Y) are within 2 of the white background. |
-| `edit: OLD -> NEW` | Later lines apply to the scene with the one occurrence of OLD replaced by NEW. Each edit starts again from the scene as written. |
+| `edit: OLD -> NEW` | Later lines apply to the scene with the one occurrence of OLD replaced by NEW. Each edit starts again from the scene as written. `edit: none` restores the original. |
+| `args: ARGS` | Set the preview arguments for subsequent samples, for example `--set look=1`. A new `args:` replaces them and an `edit:` clears them. |
 | `diag L:C TEXT` | The variant is refused. A report located at `L:C`, such as `file:L:C: …`, contains TEXT. `…` in TEXT matches any text. |
 | `frame N: diag L:C TEXT` | The variant is accepted, but the sample at frame N is refused with such a report. Samples at other frames render. |
 
@@ -251,16 +263,22 @@ wraps each shape's own paint in `<g data-ncf-paint="A">`, by composing the
 | [26-filters](shape-keys/26-filters.nothing) | Blur from a default of zero, shadow offsets, box spread and inner shadow coverage. |
 | [27-stroke](shape-keys/27-stroke.nothing) | Polyline points, stroke width, extrapolated miter limit, line ends and ellipse anchors. |
 
-The [shared evaluator tests](../shared/motion/tests/shape_keys.rs) check bases, interpolation and range rules for all 100 owner and property pairs. The scenes above check selected results through each reader.
+The [shared evaluator tests](../shared/motion/tests/shape_keys.rs) check
+bases, interpolation and range rules for the original 100 owner and property
+pairs. [Painted geometry and draw order](../spec/type-model.md#painted-geometry-and-draw-order)
+add nine more for a Level 1 total of 109. These are `points` on meshes and
+warps, `x`, `y` and `opacity` on meshes, and `order` on shapes, meshes,
+sequences and compositing groups. The [painted mesh](#painted-meshes-and-warps)
+and [draw order](#draw-order) cases exercise selected extensions in both readers.
 
-The [`<morph>`](../docs/reference/morph.md) and
-[`<morph-target>`](../docs/reference/morph-target.md) reference pages cite
-cases 01 and 04, and the morph-targets page case 02. Their rendered media are
-not generated yet.
+The [`<morph>` reference](../docs/reference/morph.md) uses case 24, with
+four frames in the [published examples](#published-reference-examples).
+The [`<morph-target>` reference](../docs/reference/morph-target.md) uses
+the in-between from case 04.
 
 ### Correctives
 
-Draft. The [corrective cases](correctives/) pair each scene with a hand-derived
+The [corrective cases](correctives/) pair each scene with a hand-derived
 `.expect` file for the [corrective chapter](../spec/correctives.md). The
 expectations were derived from the chapter alone, and the comments in each
 file show the arithmetic. They use the [shape-key expectation
@@ -295,7 +313,7 @@ The [`<drive>`](../docs/reference/drive.md) and
 
 ### IK
 
-Draft. The [IK cases](ik/) pair each scene with a hand-derived `.expect` file for the
+The [IK cases](ik/) pair each scene with a hand-derived `.expect` file for the
 [inverse kinematics chapter](../spec/inverse-kinematics.md). The expectations
 were derived from the chapter alone, and the comments in each file show the
 arithmetic: positions, lengths, the solved joint and both turns. They use the
@@ -331,7 +349,7 @@ media are not generated yet.
 
 ### Springs
 
-Draft. The [spring cases](springs/) pair each scene with an `.expect` file for the
+The [spring cases](springs/) pair each scene with an `.expect` file for the
 [springs chapter](../spec/springs.md). The expectations were derived from the
 chapter alone. The comments in each file write out the first steps of the
 recurrence by hand, and later values come from a separate stepper written from
@@ -378,7 +396,7 @@ rendered media are not generated yet.
 
 ### Painted meshes and warps
 
-Draft. The [painted mesh cases](painted-meshes/) use the shape-key runner
+The [painted mesh cases](painted-meshes/) use the shape-key runner
 and a 20 × 20 [two-opacity texture](painted-meshes/half.png). Run
 `python3 ncf/conformance/check_painted_meshes.py ncf/target/debug/ncf-preview`.
 [Painted meshes and warps](../spec/painted-meshes.md)
@@ -389,26 +407,63 @@ and a 20 × 20 [two-opacity texture](painted-meshes/half.png). Run
 | [02-lattice](painted-meshes/02-lattice.nothing) | Two cells, extension past an edge and a corner, the default grid and malformed lattices. |
 | [03-nested](painted-meshes/03-nested.nothing) | Group translations before, between and after two warps whose order matters. |
 | [04-mask](painted-meshes/04-mask.nothing) | Geometry, alpha and luminance coverage with source opacity, owner placement and a second source refusal. |
+| [05-skinned](painted-meshes/05-skinned.nothing) | A target stretches the mesh, a skin moves the edge and a warp doubles the result. Check the texture boundary, invalid PNG references and forbidden children of a warp. |
+| [06-tracks](painted-meshes/06-tracks.nothing) | Animated mesh and lattice points preserve the original texture coordinates. Test opacity, collapsed triangles and invalid point counts. |
+| [07-order-and-blend](painted-meshes/07-order-and-blend.nothing) | A driven order moves the mesh across a blue plate. Multiply and screen reveal which groups pass the plate through and which isolate the mesh. |
 
 ### Draw order
 
-Draft. The [sandwich case](draw-order/01-sandwich.nothing) sorts four shapes in two open groups by `order`, with a target that moves a lock through the stack, and checks a unit and a refusal by pixel probes and diagnostics in the shape-key format. Run `python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview`. [Draw order](../spec/draw-order.md)
+Run `python3 ncf/conformance/check_draw_order.py ncf/target/debug/ncf-preview`.
+[Draw order](../spec/draw-order.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-sandwich](draw-order/01-sandwich.nothing) | A target moves a lock through four shapes in two open groups. Compare a group that sorts as one unit and a refused order. |
+| [02-scopes](draw-order/02-scopes.nothing) | A sequence ties with a sibling at parent frame 4. Its children tie one frame later on the source clock. Invalid static and animated orders report their locations. |
+| [03-host-fields](draw-order/03-host-fields.nothing) | A static `order` stays opaque until a group ID, morph or order track activates the rig. A namespaced order stays opaque throughout. |
 
 ### Poses
 
-Draft. The [fade case](poses/01-fade.nothing) switches three parts with held keys and checks the fade's opacities by pixel colours derived from the pose rule, a cut with a fade of 0, and two refusals. Run `python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview`. [Poses](../spec/poses.md)
+Run `python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview`.
+[Poses](../spec/poses.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-fade](poses/01-fade.nothing) | Held keys switch three parts. Check opacities during a fade and a cut with zero fade time. Reject a driven selector and a group in two parts. |
+| [02-interrupted](poses/02-interrupted.nothing) | A third part interrupts a fade. Check rounding, opacity caps, host input history, interpolation between steps and refusal of a spring output as a selector. |
+| [03-plane-refusal](poses/03-plane-refusal.nothing) | The spatial trial refuses a pose or an animated draw order inside a plane. |
 
 ### Clips
 
-Draft. The [across-warps case](clips/01-across-warps.nothing) clips a scaled shape in one branch by a hidden mesh that a warp carries in another. It checks the cut by pixels at three positions, inverted, and with three refusals. Run `python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview`. [Clips](../spec/clips.md)
+Run `python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview`.
+[Clips](../spec/clips.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-across-warps](clips/01-across-warps.nothing) | A hidden mesh in a warp clips a scaled shape in another branch. Check the cut at three positions, inversion, invalid references and duplicate clips. |
+| [02-union](clips/02-union.nothing) | Two overlapping sources give coverage a + b − ab. Invert the union before intersecting it with the owner's mask. Reject a mesh clipping itself, a source across timelines or one inside a mask. |
 
 ### Parameters
 
-Draft. The [host case](parameters/01-host.nothing) checks a parameter's range on keys and on host values passed with `--set`, a host track, and three refusals. Run `python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview`. [Parameters](../spec/parameters.md)
+Run `python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview`.
+[Parameters](../spec/parameters.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-host](parameters/01-host.nothing) | Apply a parameter's range to authored keys, a constant host value passed with `--set` and a host track. Check three refusals. |
+| [02-rest-and-drive](parameters/02-rest-and-drive.nothing) | Interpolate host values before clamping. Check the skin against its original rest pose and a driven opacity against the same parameter. |
 
 ### Physics
 
-Draft. The [step](physics/01-step.nothing) and [chain](physics/02-chain.nothing) cases write the swing of springs cases 01 and 09 into morphs and check the same angles, with a scale and a held host value. The [turn case](physics/03-turn.nothing) matches an angle input against a bone under a turning parent, and a fourth case holds the refusals. Run `python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview`. [Physics](../spec/physics.md)
+Run `python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview`.
+[Physics](../spec/physics.md)
+
+| Case | What it checks |
+| --- | --- |
+| [01-step](physics/01-step.nothing) and [02-chain](physics/02-chain.nothing) | Write the swing of spring cases 01 and 09 into morphs and check the same angles, with a scale and a held host value. |
+| [03-turn](physics/03-turn.nothing) | Match an angle input against a bone under a turning parent. |
+| [04-refusals](physics/04-refusals.nothing) | Reject duplicate outputs, invalid inputs and references across timelines. |
+| [05-coupled](physics/05-coupled.nothing) | Two inputs move a pivot together. The output clamps at 10° and a drive reads the resulting turn. Check a reset and constant host inputs. |
 
 ### Brushed strokes
 

@@ -1232,9 +1232,8 @@ fn union(a: &Path, b: &Path) -> Result<Path> {
         .context("could not combine positioned glyphs")
 }
 
-#[cfg(feature = "rig-drafts")]
 #[test]
-fn rig_draft_text_and_span_targets_move_and_wrap_the_same_copy() -> Result<()> {
+fn rig_text_and_span_targets_move_and_wrap_the_same_copy() -> Result<()> {
     use super::{FontBindings, FrameRate, Scene};
 
     let dir = tempfile::tempdir()?;

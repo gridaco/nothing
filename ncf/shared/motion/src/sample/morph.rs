@@ -97,7 +97,7 @@ const HELD: &[&str] = &[
     "value",
 ];
 
-/// The type model's 100 pairs of owner and property that a target may set.
+/// The type model's 109 pairs of owner and property that a target may set.
 fn settable(owner: &str, name: &str) -> Option<(Kind, Base, Range)> {
     use {Base::*, Kind::*, Range::*};
     const AT_LEAST_0: Range = Clamp(0.0, f64::INFINITY);
@@ -781,7 +781,7 @@ mod tests {
     }
 
     #[test]
-    fn the_type_model_lists_one_hundred_pairs() {
+    fn the_type_model_covers_the_109_target_pairs() {
         let names = [
             "translate-x",
             "translate-y",
@@ -834,17 +834,20 @@ mod tests {
             "inline-size",
             "line-height",
         ];
-        let pairs = |draft: bool| {
-            OWNERS
-                .iter()
-                .filter(|owner| matches!(**owner, "mesh" | "warp") == draft)
-                .flat_map(|owner| names.iter().map(move |name| (*owner, *name)))
-                .filter(|(owner, name)| settable(owner, name).is_some())
-                .count()
-        };
-        assert_eq!(pairs(false), 100);
-        // Draft owners: a mesh's points, opacity, x and y, and a warp's points.
-        assert_eq!(pairs(true), 5);
+        // The 100 ordinary pairs, five mesh and warp pairs and four order owners.
+        let pairs = OWNERS
+            .iter()
+            .flat_map(|owner| {
+                names
+                    .iter()
+                    .copied()
+                    .chain(["order"])
+                    .map(move |name| (*owner, name))
+            })
+            .filter(|(owner, name)| settable(owner, name).is_some())
+            .inspect(|(owner, name)| assert!(has_property(owner, name), "{owner} {name}"))
+            .count();
+        assert_eq!(pairs, 109);
         for (owner, name) in [("path", "d"), ("trim", "end"), ("stop", "offset")] {
             assert!(has_property(owner, name), "{owner} {name}");
         }

@@ -9,6 +9,8 @@ description: "Find XML attribute spellings by element owner and look up animatio
 
 Attribute names are case-sensitive. Each entry names the elements on which the spelling is valid. [Animation-only targets](#animation-only-targets) are listed separately.
 
+A rig element, a group ID or a track on `order` activates the rig vocabulary for its document. Without one, new spellings such as `weight`, `at` and `order` remain [host metadata](../../spec/README.md#source-and-names).
+
 ## `along`
 
 - [`<shape>`](./shape.md#along), [`<group>`](./group.md#along), [`<sequence>`](./sequence.md#along) · Declared by [Locator](./locator.md#along). Share of the directed contour length. Open contours use [0, 1]. Closed contours wrap across laps. A track requires an authored base. Independently keyable with scalar keys.
@@ -23,11 +25,12 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `angle`
 
-- [`<drive>`](./drive.md#angle) · Rig draft. The curve's input angles, paired with weight. The input wraps into (-180, 180]. `Two or more angles in degrees within [-180, 180] separated by whitespace, strictly increasing`. Static.
+- [`<drive>`](./drive.md#angle) · The curve's input angles, paired with weight. The input wraps into (-180, 180]. `Two or more angles in degrees within [-180, 180] separated by whitespace, strictly increasing`. Static.
+- [`<input>`](./input.md#angle) · Turn per unit of weight. Defaults to `0`. Static.
 
 ## `at`
 
-- [`<morph-target>`](./morph-target.md#at) · Rig draft. Weight at which the values apply, greater than 0 and at most 1. Below 1 the target is an in-between, and the target at 1 for the same morph sets each property it sets. Defaults to `1`. Static.
+- [`<morph-target>`](./morph-target.md#at) · Weight at which the values apply, greater than 0 and at most 1. Below 1 the target is an in-between, and the target at 1 for the same morph sets each property it sets. Defaults to `1`. Static.
 
 ## `attributeName`
 
@@ -43,7 +46,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `bend`
 
-- [`<ik>`](./ik.md#bend) · Rig draft. The side of the line from the first bone's pivot to the goal that the joint takes, clockwise or counterclockwise on screen with y down. Required. Static. Values are `cw`, `ccw`.
+- [`<ik>`](./ik.md#bend) · The side of the line from the first bone's pivot to the goal that the joint takes, clockwise or counterclockwise on screen with y down. Required. Static. Values are `cw`, `ccw`.
 
 ## `blend-mode`
 
@@ -52,16 +55,18 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
   - [`<group>`](./group.md#blend-mode). Defaults to `pass-through`. Keyable with held keys. Values are `normal`, `multiply`, `screen`, `pass-through`.
   - [`<sequence>`](./sequence.md#blend-mode). Defaults to `normal`. Keyable with held keys. Values are `normal`, `multiply`, `screen`.
 - [`<paint>`](./paint.md#blend-mode) · Blend this layer into the paint below. The bottom paint's mode composites the assembled stack into its destination. Defaults to `normal`. Keyable with held keys. Values are `normal`, `multiply`, `screen`.
+- [`<mesh>`](./mesh.md#blend-mode) · Blend the mesh into its enclosing paint scope. Defaults to `normal`. Keyable with held keys. Values are `normal`, `multiply`, `screen`.
 
 ## `bones`
 
-- [`<skin>`](./skin.md#bones) · Rig draft. The bone groups. Their order gives the weight columns. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
-- [`<ik>`](./ik.md#bones) · Rig draft. The first bone and its direct child group, the second bone. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `Exactly two group IDs separated by whitespace`. Required. Static.
-- [`<spring>`](./spring.md#bones) · Rig draft. The chain's bones, outermost first. Each bone after the first is a direct child group of the one before. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
+- [`<skin>`](./skin.md#bones) · The bone groups. Their order gives the weight columns. `One or more group IDs separated by whitespace, each listed once`. Required. Static.
+- [`<ik>`](./ik.md#bones) · The first bone and its direct child group, the second bone. Groups of the same timeline, outside every shape, with no locator on them or their ancestors. `Exactly two group IDs separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#bones) · The chain's bones, outermost first. Each later bone is a direct child group of the previous one. The groups share one timeline, lie outside every shape and have no locator on them or their ancestors. `One or more group IDs separated by whitespace, each listed once`. Static.
 
 ## `by`
 
-- [`<combine>`](./combine.md#by) · Rig draft. Multiply the weights, or take the smallest. Required. Static. Values are `product`, `min`.
+- [`<combine>`](./combine.md#by) · Multiply the weights, or take the smallest. Required. Static. Values are `product`, `min`.
+- [`<clip>`](./clip.md#by) · Meshes on the same timeline in this document. A mesh cannot name itself. Overlapping sources combine as alpha over alpha. `One or more mesh IDs separated by whitespace`. Required. Static.
 
 ## `camera`
 
@@ -87,6 +92,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<solid>`](./solid.md#color) · Eight hexadecimal digits giving encoded sRGB followed by linear alpha. `#RRGGBBAA`. Required. Keys use color channels interpolation.
 - [`<drop-shadow>`](./drop-shadow.md#color), [`<inner-shadow>`](./inner-shadow.md#color), [`<box-shadow>`](./box-shadow.md#color) · Declared by [Shadow style](./shadow-style.md#color). Required shadow tint in encoded sRGB with linear alpha. The filter converts the sampled color to its working space. `#RRGGBBAA`. Required. Keys use color channels interpolation.
+
+## `columns`
+
+- [`<warp>`](./warp.md#columns) · Number of cells across the lattice. `Integer from 1 through 64`. Required. Static.
 
 ## `corner-bottom-left-radius`
 
@@ -122,7 +131,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `damping`
 
-- [`<spring>`](./spring.md#damping) · Rig draft. Damping ratio of the continuous model. The stability limit depends on the frequency of the same link. `One positive number, or one per bone, separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#damping) · Damping ratio of the continuous model. The stability limit depends on the frequency of the same link. `One positive number, or one per link, separated by whitespace`. Required. Static.
 
 ## `direction`
 
@@ -151,6 +160,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `f-stop`
 
 - [`<camera>`](./camera.md#f-stop) · Spatial trial. Positive lens f-number or zero for pinhole rendering. A segment between zero and a positive value requires hold. Defaults to `0`. Keys use scalar with held transitions at zero interpolation.
+
+## `fade`
+
+- [`<pose>`](./pose.md#fade) · Duration of a fade in. Zero cuts at the selection step. `Nonnegative integer frame count with f or exact seconds with s`. Defaults to `0.5s`. Static.
 
 ## `fill`
 
@@ -193,11 +206,11 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `frequency`
 
-- [`<spring>`](./spring.md#frequency) · Rig draft. The natural frequency of each bone's swing. Two pi times each value over 240 must be below 1, so each is below about 38.2. `One positive number, or one per bone, separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#frequency) · The natural frequency of each link's swing. Two pi times each value over 240 must be below 1, so each is below about 38.2. `One positive number, or one per link, separated by whitespace`. Required. Static.
 
 ## `from`
 
-- [`<drive>`](./drive.md#from) · Rig draft. The group whose world angle is subtracted. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
+- [`<drive>`](./drive.md#from) · The group whose world angle is subtracted. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
 
 ## `gain`
 
@@ -211,18 +224,21 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<scene>`](./scene.md#height) · Positive finite canvas height. Canvas dimensions are supplied together. With both omitted, use the caller's viewport. Static.
 - [`<rect>`](./rect.md#height) · Nonnegative rectangle height. Required. Independently keyable with scalar keys.
+- [`<warp>`](./warp.md#height) · Positive height of the rest rectangle. Required. Static.
 
 ## `href`
 
 - [`<image>`](./image.md#href) · Path to the still image. `Asset reference relative to the declaring document`. Required. Static.
 - [`<sequence>`](./sequence.md#href) · Optional referenced audio, footage or scene. Omit for inline content. `Asset reference relative to the declaring document`. Static.
 - [`<brush>`](./brush.md#href) · Path to the artwork file. A brush reads it as a box and the ink inside the box, and never its colors. At Level 1 the one accepted file type is an SVG file of filled paths with an explicit width and height. Level 2 also accepts a PNG image read by its alpha as tonal ink. `Asset reference relative to the declaring document`. Required. Static.
+- [`<mesh>`](./mesh.md#href) · Painting sampled through the triangles. `Local PNG reference relative to this document`. Required. Static.
 
 ## `id`
 
-- [`<camera>`](./camera.md#id) · Case-sensitive name, unique among cameras. The rig drafts share this ID space with groups, morphs and meshes. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
-- [`<group>`](./group.md#id) · Rig draft. Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains and springs name groups by it. It has no other effect on the sample. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
-- [`<morph>`](./morph.md#id) · Rig draft. Case-sensitive name, unique among groups, cameras, morphs and meshes in the document. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<camera>`](./camera.md#id) · Case-sensitive name, unique among cameras, groups, morphs and meshes. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<group>`](./group.md#id) · Optional case-sensitive name, unique among the groups, cameras, morphs and meshes of the document. Skins, drives, IK chains, springs and poses name groups by it. A group ID activates the rig vocabulary. `Nonempty ASCII letters, digits, underscores, or hyphens`. Static.
+- [`<morph>`](./morph.md#id) · Case-sensitive name, unique among groups, cameras, morphs and meshes in the document. Targets name the morph by it. `Nonempty ASCII letters, digits, underscores, or hyphens`. Required. Static.
+- [`<mesh>`](./mesh.md#id) · Optional case-sensitive name for clips, unique among groups, cameras, morphs and meshes in the document. `Nonempty ASCII letters, digits, underscores or hyphens`. Static.
 
 ## `inline-size`
 
@@ -232,6 +248,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<box-shadow>`](./box-shadow.md#inset) · True shades inside the rectangle. False casts outside the rectangle. Defaults to `false`. Keyable with held keys. Values are `false`, `true`.
 
+## `invert`
+
+- [`<clip>`](./clip.md#invert) · When true, use one minus the combined source coverage. Defaults to `false`. Static. Values are `true`, `false`.
+
 ## `keySplines`
 
 - [`<key>`](./key.md#keysplines) · Required with spline ease and used only for that outgoing segment. `Four space-separated Bézier coordinates x1 y1 x2 y2, each in [0, 1]`. Static.
@@ -240,22 +260,33 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<text>`](./text.md#line-height) · Positive distance between successive baselines. Defaults to `1.2 times the sampled text font size`. Independently keyable with scalar keys.
 
+## `max`
+
+- [`<morph>`](./morph.md#max) · Upper bound, strictly greater than min. Only a keyed morph with both bounds accepts host values. A spring output clamps to the bounds without accepting host values. Static.
+
 ## `meters-per-unit`
 
 - [`<scene>`](./scene.md#meters-per-unit) · Spatial trial. Positive metric scale for the spatial trial. Defaults to `0.001`. Static.
 
+## `min`
+
+- [`<morph>`](./morph.md#min) · Lower bound for a parameter or spring output. Supply both min and max together. An authored weight must lie in range. A driven or combined morph takes no bounds. Static.
+
 ## `mix`
 
-- [`<ik>`](./ik.md#mix) · Rig draft. Within [0, 1]. Each bone turns from its keyed rotate by mix times its wrapped solved turn. 0 keeps the keyed pose and 1 reaches the solved one. A sampled value is clamped to [0, 1]. Defaults to `1`. Independently keyable with scalar keys.
+- [`<ik>`](./ik.md#mix) · Within [0, 1]. Each bone turns from its keyed rotate by mix times its wrapped solved turn. 0 keeps the keyed pose and 1 reaches the solved one. A sampled value is clamped to [0, 1]. Defaults to `1`. Independently keyable with scalar keys.
 
 ## `morph`
 
-- [`<morph-target>`](./morph-target.md#morph) · Rig draft. The morph this target follows: declared by the parent if it is a group, or by the nearest enclosing group that declares that ID. The walk stops at the content of an inline sequence. `Morph ID`. Required. Static.
-- [`<drive>`](./drive.md#morph) · Rig draft. The morph whose resolved weight is the input, found by the walk that targets use from the drive's morph's declaring group. `Morph ID`. Static.
+- [`<morph-target>`](./morph-target.md#morph) · The morph this target follows: declared by the parent if it is a group, or by the nearest enclosing group that declares that ID. The walk stops at the content of an inline sequence. `Morph ID`. Required. Static.
+- [`<drive>`](./drive.md#morph) · The morph whose resolved weight is the input, found by the walk that targets use from the drive's morph's declaring group. `Morph ID`. Static.
+- [`<pose>`](./pose.md#morph) · A keyed weight reachable from the pose's group, including a host parameter. `Morph ID`. Required. Static.
+- [`<input>`](./input.md#morph) · A keyed weight reachable from the spring's group. This may be a parameter. Driven, combined and spring-written weights cannot supply inputs. `Morph ID`. Required. Static.
 
 ## `morphs`
 
-- [`<combine>`](./combine.md#morphs) · Rig draft. The morphs whose resolved weights combine, each found by the walk that targets use from the combine's morph's declaring group. `Two or more morph IDs separated by whitespace. An ID may repeat`. Required. Static.
+- [`<combine>`](./combine.md#morphs) · The morphs whose resolved weights combine, each found by the walk that targets use from the combine's morph's declaring group. `Two or more morph IDs separated by whitespace. An ID may repeat`. Required. Static.
+- [`<spring>`](./spring.md#morphs) · One reachable output per link, outermost first. Each output gets its weight only from this spring. `One or more distinct morph IDs separated by whitespace`. Static.
 
 ## `offset`
 
@@ -272,10 +303,20 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `opacity`
 
 - [`<shape>`](./shape.md#opacity), [`<group>`](./group.md#opacity), [`<sequence>`](./sequence.md#opacity) · Declared by [Blending](./blending.md#opacity). Opacity from 0 to 1, applied once to the completed visual result. Defaults to `1`. Independently keyable with scalar keys.
+- [`<mesh>`](./mesh.md#opacity) · Opacity from 0 to 1 applied once to the assembled mesh. Defaults to `1`. Independently keyable with scalar keys.
+
+## `order`
+
+- [`<shape>`](./shape.md#order), [`<group>`](./group.md#order), [`<sequence>`](./sequence.md#order) · Declared by [Drawable](./drawable.md#order). Higher values paint later in the enclosing scope. Equal values keep document order. Only a group that composites can have its own order. A bare order stays host metadata unless the document has a rig element, group ID or track on order. Defaults to `0`. Independently keyable with scalar keys.
+- [`<mesh>`](./mesh.md#order) · Higher values paint later in the scope. Equal values keep document order. Defaults to `0`. Independently keyable with scalar keys.
 
 ## `orient`
 
 - [`<shape>`](./shape.md#orient), [`<group>`](./group.md#orient), [`<sequence>`](./sequence.md#orient) · Declared by [Locator](./locator.md#orient). Facing relative to the host contour. Auto facing requires along or vertex. Defaults to `none`. Keyable with held keys. Values are `none`, `auto`.
+
+## `parts`
+
+- [`<pose>`](./pose.md#parts) · Sets of groups in selection order, counted from zero. `Two or more whitespace-separated parts, each a group ID or several group IDs joined by commas`. Required. Static.
 
 ## `pivot-x`
 
@@ -288,6 +329,8 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `points`
 
 - [`<polyline>`](./polyline.md#points), [`<polygon>`](./polygon.md#points) · Declared by [Points](./points.md#points). Authored vertices. An empty list gives no bounds or contour. `Whitespace-separated x,y pairs of finite local coordinates`. Continuous segments require the same number of pairs. A held key may change the number of vertices. Required. Keys use point list interpolation.
+- [`<mesh>`](./mesh.md#points) · Vertex positions relative to the image origin. `At least three whitespace-separated x,y pairs`. A skin rules out tracks on points. A target can still set them. Required. Keys use point list interpolation.
+- [`<warp>`](./warp.md#points) · Control points from left to right, starting with the top row. `Whitespace-separated x,y pairs`. Supply (columns + 1) × (rows + 1) points. Tracks and targets require an authored list and preserve its count. Defaults to `regular grid over the rest rectangle`. Keys use point list interpolation.
 
 ## `position-x`
 
@@ -316,7 +359,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `reach`
 
-- [`<spring>`](./spring.md#reach) · Rig draft. The distance from each bone's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach. `One positive number, or one per bone, separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#reach) · The distance from each link's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach. `One positive number, or one per link, separated by whitespace`. Required. Static.
 
 ## `repeatCount`
 
@@ -324,7 +367,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `resets`
 
-- [`<spring>`](./spring.md#resets) · Rig draft. Instants on the spring's timeline where it starts again, settled. A reset between steps takes the next step, and one at or before 0 changes nothing. Repeats, fills and held keys never reset a spring. `One or more instants separated by whitespace, each an integer frame count with f or exact seconds with s, strictly increasing`. Static.
+- [`<spring>`](./spring.md#resets) · Instants on the spring's timeline where it starts again, settled. A reset between steps takes the next step, and one at or before 0 changes nothing. Repeats, fills and held keys never reset a spring. `One or more instants separated by whitespace, each an integer frame count with f or exact seconds with s, strictly increasing`. Static.
 
 ## `roll`
 
@@ -345,6 +388,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 - [`<camera>`](./camera.md#rotate-y) · Spatial trial. Perspective camera orientation about the y axis. Defaults to `0`. Independently keyable with scalar keys.
 - [`<plane>`](./plane.md#rotate-y) · Spatial trial. Signed angle about the y axis. Defaults to `0`. Independently keyable with scalar keys.
 
+## `rows`
+
+- [`<warp>`](./warp.md#rows) · Number of cells down the lattice. `Integer from 1 through 64`. Required. Static.
+
 ## `rx`
 
 - [`<ellipse>`](./ellipse.md#rx) · Nonnegative horizontal radius. Zero produces no filled area. Required. Independently keyable with scalar keys.
@@ -354,6 +401,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 - [`<ellipse>`](./ellipse.md#ry) · Nonnegative vertical radius. Zero produces no filled area. Required. Independently keyable with scalar keys.
 - [`<gradient>`](./gradient.md#ry) · Positive vertical radius, required for a diamond gradient. Independently keyable with scalar keys.
+
+## `scale`
+
+- [`<spring>`](./spring.md#scale) · Multiplier on each link's swing in degrees before adding it to a bone rotation or assigning a morph weight. `One finite number or one per link, separated by whitespace`. Defaults to `1`. Static.
 
 ## `scale-x`
 
@@ -425,7 +476,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `target`
 
-- [`<ik>`](./ik.md#target) · Rig draft. The group whose pivot, mapped to the root and back into the first bone's parent space, is the goal. It lies inside neither bone of the chain. `Group ID`. Required. Static.
+- [`<ik>`](./ik.md#target) · The group whose pivot, mapped to the root and back into the first bone's parent space, is the goal. It lies inside neither bone of the chain. `Group ID`. Required. Static.
 
 ## `text-anchor`
 
@@ -437,15 +488,15 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `tip-x`
 
-- [`<ik>`](./ik.md#tip-x) · Rig draft. Horizontal coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
+- [`<ik>`](./ik.md#tip-x) · Horizontal coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
 
 ## `tip-y`
 
-- [`<ik>`](./ik.md#tip-y) · Rig draft. Vertical coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
+- [`<ik>`](./ik.md#tip-y) · Vertical coordinate of the chain's end, in the coordinates the second bone's children are drawn in. Required. Static.
 
 ## `to`
 
-- [`<drive>`](./drive.md#to) · Rig draft. The group whose world angle is read. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
+- [`<drive>`](./drive.md#to) · The group whose world angle is read. A group of the same timeline, outside every shape, with no locator on it or its ancestors. `Group ID`. Static.
 
 ## `translate-x`
 
@@ -460,6 +511,10 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `translate-z`
 
 - [`<plane>`](./plane.md#translate-z) · Spatial trial. Depth translation of the plane origin. Defaults to `0`. Independently keyable with scalar keys.
+
+## `triangles`
+
+- [`<mesh>`](./mesh.md#triangles) · One or more triangles in drawing order. Each index names a point. Either winding is valid. `Triples of zero-based vertex indices separated by whitespace or commas`. Required. Static.
 
 ## `type`
 
@@ -486,25 +541,29 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `weight`
 
-- [`<morph>`](./morph.md#weight) · Rig draft. Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine or receives a spring output. A parameter clamps sampled weights to its declared range. Defaults to `0`. Independently keyable with scalar keys.
-- [`<drive>`](./drive.md#weight) · Rig draft. The curve's output weights. Below the first input the weight is the first value, and above the last input the last value. `Finite numbers separated by whitespace, one for each value of angle or weight-at`. Required. Static.
+- [`<morph>`](./morph.md#weight) · Any finite number, sampled on the declaring group's clock. At 0 each property keeps its basis and at 1 it reaches the target at 1. Absent, with no track, on a morph that holds a drive or combine or receives a spring output. A parameter clamps sampled weights to its declared range. Defaults to `0`. Independently keyable with scalar keys.
+- [`<drive>`](./drive.md#weight) · The curve's output weights. Below the first input the weight is the first value, and above the last input the last value. `Finite numbers separated by whitespace, one for each value of angle or weight-at`. Required. Static.
 
 ## `weight-at`
 
-- [`<drive>`](./drive.md#weight-at) · Rig draft. The curve's input weights, paired with weight. `Two or more finite numbers separated by whitespace, strictly increasing`. Static.
+- [`<drive>`](./drive.md#weight-at) · The curve's input weights, paired with weight. `Two or more finite numbers separated by whitespace, strictly increasing`. Static.
 
 ## `weights`
 
-- [`<skin>`](./skin.md#weights) · Rig draft. Dense weight rows: one row per point of the contour in order, control points included, and one column per bone. `Finite nonnegative numbers separated by whitespace or commas`. Required with two or more bones. Each row sums to 1 within 0.001 and is then divided by its sum. Defaults to `1 for every point when bones names one group`. Static.
+- [`<skin>`](./skin.md#weights) · One row per contour point (including controls) or mesh vertex, in source order, and one column per bone. `Finite nonnegative numbers separated by whitespace or commas`. Required with two or more bones. Each row sums to 1 within 0.001 and is then divided by its sum. Defaults to `1 for every point when bones names one group`. Static.
 
 ## `width`
 
 - [`<scene>`](./scene.md#width) · Positive finite canvas width. Canvas dimensions are supplied together. With both omitted, use the caller's viewport. Static.
 - [`<rect>`](./rect.md#width) · Nonnegative rectangle width. Required. Independently keyable with scalar keys.
+- [`<warp>`](./warp.md#width) · Positive width of the rest rectangle. Required. Static.
 
 ## `x`
 
 - [`<text>`](./text.md#x) · Horizontal anchor for each line. Defaults to `0`. Independently keyable with scalar keys.
+- [`<mesh>`](./mesh.md#x) · Horizontal position of the image origin. Defaults to `0`. Independently keyable with scalar keys.
+- [`<warp>`](./warp.md#x) · Left edge of the rest rectangle. Defaults to `0`. Static.
+- [`<input>`](./input.md#x) · Horizontal translation per unit of weight. Defaults to `0`. Static.
 
 ## `x1`
 
@@ -519,6 +578,9 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 ## `y`
 
 - [`<text>`](./text.md#y) · Vertical position of the first alphabetic baseline. Defaults to `0`. Independently keyable with scalar keys.
+- [`<mesh>`](./mesh.md#y) · Vertical position of the image origin. Defaults to `0`. Independently keyable with scalar keys.
+- [`<warp>`](./warp.md#y) · Top edge of the rest rectangle. Defaults to `0`. Static.
+- [`<input>`](./input.md#y) · Vertical translation per unit of weight. Defaults to `0`. Static.
 
 ## `y1`
 

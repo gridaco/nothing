@@ -1,6 +1,6 @@
 # Physics
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 A [spring](springs.md) can write morphs instead of turning bones. Weighted inputs move and turn a chain of virtual pendulums. Each pendulum's swing, scaled, becomes a morph's weight. That morph's targets can then bend a warp, move a mesh's points, turn a group or set anything else a keyed morph sets. Hair sways when the head turns, though no bone moves.
 [Painted meshes and warps](painted-meshes.md) · [Springs](springs.md) · [Parameters](parameters.md) · [Shape keys](shape-keys.md) · [Cases](../conformance/physics/)
@@ -80,7 +80,7 @@ A strict reader refuses a document with any of these conditions. Report each at 
 | Written twice | `morph "lockL1" is already written by the spring at 6:5` |
 | No input | `a spring that writes morphs has at least one <input>` |
 | Input not keyed | `morph "lean" is driven, combined or written by a spring; an input reads a keyed weight` |
-| Input across a sequence | `morph "turn" is declared at 3:5, across a sequence boundary` |
+| Input across a sequence | `morph "head" is declared at 3:5, outside the sequence that holds this input` |
 | Bad input value | `invalid x "far"; a finite number` |
 
 ## Editing
@@ -106,7 +106,7 @@ A strict reader refuses a document with any of these conditions. Report each at 
 ## Outside this chapter
 
 1. **Normalised inputs and outputs.** Live2D maps each input parameter's range onto a normalised range and back. Here the inputs carry units per unit of weight, and `scale` maps degrees to weight. A range on a written morph clamps it.
-2. **Weight-only drives that move rig groups.** A drive from keyed weights alone could resolve as early as a written weight. Correctives limit every driven morph to helper groups, and the [draft refusal case](../conformance/correctives/10-target-refusals.expect) checks that limit even for keyed inputs. Relaxing it is left for review. Meanwhile a written morph or a parameter moves any group.
+2. **Weight-only drives that move rig groups.** A drive from keyed weights alone could resolve as early as a written weight. Correctives limit every driven morph to helper groups, and the [refusal case](../conformance/correctives/10-target-refusals.expect) checks that limit even for keyed inputs. This keeps a single evaluation order for all drives. A written morph or a parameter can move any group.
 3. **Wind and gravity.** No constant force acts on a link.
 
 ## Design evidence
@@ -123,4 +123,4 @@ A strict reader refuses a document with any of these conditions. Report each at 
 | `scale` signed. | A separate reflect flag. | One number mirrors and scales. |
 | Later links hang from the tip. | Each link from its own input. | It is the bone chain's geometry, so the second link flicks after the first. |
 
-**What ran.** The [step case](../conformance/physics/01-step.nothing) and the [chain case](../conformance/physics/02-chain.nothing) reproduce the angles of the springs cases 01 and 09 to 1e-6 through written weights. The [turn case](../conformance/physics/03-turn.nothing) matches an angle input against a bone under a turning parent. Another case holds the refusals. The [example](../rfcs/rig-primitives/physics.nothing) bends each side lock's lattice from two written weights as a host turns the head.
+**What ran.** The [step case](../conformance/physics/01-step.nothing) and the [chain case](../conformance/physics/02-chain.nothing) reproduce the angles of the springs cases 01 and 09 to 1e-6 through written weights. The [turn case](../conformance/physics/03-turn.nothing) matches an angle input against a bone under a turning parent. Another case holds the refusals. [Coupled motion](../conformance/physics/05-coupled.nothing) follows a spring output through a rig. The [example](../rfcs/rig-primitives/physics.nothing) bends each side lock's lattice from two written weights as a host turns the head.

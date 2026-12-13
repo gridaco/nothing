@@ -400,7 +400,6 @@ pub(super) fn stroke_mark<'a>(
     let limit = ctx.scalar(node, "stroke-miterlimit", 4.)?;
     // Authored values and keys require at least one. A target can extrapolate
     // below one, where every corner bevels because a miter ratio is at least one.
-    #[cfg(feature = "rig-drafts")]
     let limit = if limit < 1.
         && n4_format::ncf::motion::first_target(node, "stroke-miterlimit").is_some()
     {
@@ -505,7 +504,6 @@ fn trim_path(
         );
     let read = |name| {
         let valid = |value| closed || (0. ..=1.).contains(&value);
-        #[cfg(feature = "rig-drafts")]
         if let Some(sample) = ctx.motion() {
             return sample
                 .scalar_checked(node, name, None, valid)

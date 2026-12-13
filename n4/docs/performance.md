@@ -62,12 +62,12 @@ Record the project revision, build profile, OS, device, render size, source code
 
 ### Measure a rig
 
-Build the opt-in reader on a Mac with Metal. These commands run from `n4/`.
+Build the native renderer on a Mac with Metal. These commands run from `n4/`.
 The [small head](../../ncf/rfcs/rig-primitives/README.md) uses original
 CC0 pieces. The host and physics scenes take recorded inputs.
 
 ```sh
-cargo build --release --locked -p n4-engine --no-default-features --features skia-gpu,rig-drafts --bin n4 --example rig_frame
+cargo build --release --locked -p n4-engine --no-default-features --features skia-gpu --bin n4 --example rig_frame
 rig=../ncf/rfcs/rig-primitives
 target/release/examples/rig_frame "$rig/draw-order.nothing" --frames 0,24,60 --png |
   ffmpeg -f image2pipe -vcodec png -i - -vf tile=3x1 -frames:v 1 /tmp/turn.png
@@ -87,7 +87,7 @@ RGBA. `submit_and_readback_us` is part of `compose_us`. The warm distribution
 excludes the first request and picture cache hits. Measure contiguous frames
 separately from seeks and revisits. `--png` writes the pictures to stdout
 and reports encoding plus output separately. Use `--gpu-memory` on a separate
-run for sampled Metal allocations. [Conformance checks](tests.md#character-and-rig-drafts)
+run for sampled Metal allocations. [Conformance checks](tests.md#character-and-rig-motion)
 
 ### Measure a transform
 

@@ -26,9 +26,16 @@ after another, so an encoder can read them without a frame folder:
 `ncf-preview scene.nothing --frames 0..239 --png -o - | ffmpeg -f image2pipe
 -framerate 30 -c:v png -i - out.mp4`.
 
-**Rig drafts.** The preview reads the proposed character and rig chapters
-outside Level 1. It shares the [motion evaluator](../../shared/motion/README.md)
-with N4's opt-in rig reader. Each reader has its own painter.
+**Character and rig motion.** The preview and [N4](../../../n4/docs/tests.md#character-and-rig-motion)
+read the Level 1 rig chapters by default. They share the
+[motion evaluator](../../shared/motion/README.md) and have separate painters.
+
+A rig element such as `morph-target`, a group with an `id` or an animation
+of `order` activates rig syntax for the whole document, including inline
+sequences. Each referenced file is checked independently. Without any of
+these constructs, new names such as `weight` and `order` remain host metadata.
+Namespaced host attributes remain opaque in every document.
+[Rig syntax and host attributes](../../spec/README.md#rig-syntax-and-host-attributes)
 
 A `morph-target` blends its parent's continuous properties by the weight of
 the morph it reaches, sampled on the same clock as the property. Every reader
@@ -78,23 +85,23 @@ A singular world map at a step the sample reads, or a condition of keys or IK
 at that step, refuses only that sample, reported with the step. `--best-effort`
 does not relax these refusals. [Springs](../../spec/springs.md) · [Spring cases](../../conformance/README.md#springs)
 
-The [painted mesh draft](../../spec/painted-meshes.md) cuts a local PNG into
+A [painted mesh](../../spec/painted-meshes.md) cuts a local PNG into
 triangles. Their corners follow targets, skins, groups and warp lattices. The
 preview samples the texture in output pixels and embeds the result in the SVG.
 Mesh and clip rasters extend 64 pixels beyond the viewport. A later filter
 that draws from farther away can lose part of a shadow or blur at the edge.
 [Mesh and warp cases](../../conformance/README.md#painted-meshes-and-warps)
 
-Draft: `order` on a shape, mesh, sequence or a group that composites sorts the members of
+In a rig, `order` on a shape, mesh, sequence or a group that composites sorts the members of
 its scope, lowest first, ties in document order. Open groups and warps pass their drawables to
 the scope, and each member is painted with the transforms and warps above it. A scope with no
 `order` paints in document order. [Draw order](../../spec/draw-order.md)
 
-Draft: a `pose` selects one of its parts by a keyed weight, rounded, and fades the change on
+A `pose` selects one of its parts by a keyed weight, rounded, and fades the change on
 the springs' 1/240 s steps from 0 by Live2D's pose rule. A part's opacity multiplies its groups'
 opacity. Pose states are cached per source text like spring states. [Poses](../../spec/poses.md)
 
-Draft: a `clip` names meshes. The preview rasterizes them in output pixels where they are at
+A `clip` names meshes. The preview rasterizes them in output pixels where they are at
 the sample, joins their alpha, and applies it as an alpha mask placed back into the clipped
 drawable's content space. [Clips](../../spec/clips.md)
 
@@ -104,7 +111,7 @@ and `max`. The input replaces its keys at every instant, including earlier
 spring and pose steps. The range clamps the result. The authored rest pose
 stays fixed when the input moves a bone. [Parameters](../../spec/parameters.md)
 
-Draft: a `spring` with `morphs` steps a chain of virtual pendulums on the bone springs' steps
+A `spring` with `morphs` steps a chain of virtual pendulums on the bone springs' steps
 and cache. Its first link is moved and turned by its `<input>` weights, each later link hangs
 from the tip of the one before, and each link's swing times `scale` is its morph's weight.
 [Physics](../../spec/physics.md)
@@ -189,7 +196,7 @@ and parity interiors differ are outside the
 current preview. For example, the [canonical specimen](../../examples/canonical-draft.nothing)
 currently reports its sweep gradient.
 
-In the skinning draft, a `skin` moves the points of a path, polyline, polygon or mesh with its bone groups
+A `skin` moves the points of a path, polyline, polygon or mesh with its bone groups
 before anything reads the contour: fill, stroke, trim, attached drawables,
 masks and booleans. The preview checks group IDs and every skin before it
 samples and refuses the document with the chapter's located message. With

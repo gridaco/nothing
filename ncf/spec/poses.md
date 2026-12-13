@@ -1,6 +1,6 @@
 # Poses
 
-**Draft.** Not yet part of Level 1. The standalone preview implements it.
+**Level 1.** Ratified on 2026-12-14 with [character and rig motion](README.md#character-and-rig-motion).
 
 A `pose` makes parts take turns showing. Each part is one or more groups. A keyed weight selects the part to show. When the selection changes, the new part fades in over a set time while the old one fades out under it. One arm set replaces another without passing through a third, whatever their numbers.
 [Draw order](draw-order.md) · [Shape keys](shape-keys.md) · [Springs](springs.md) · [Cases](../conformance/poses/)
@@ -70,6 +70,7 @@ A strict reader refuses a document with any of these conditions. Report each at 
 | Children | `a pose has no children`, at the child |
 | No morph or parts | `missing required attribute morph` · `missing required attribute parts` |
 | Morph not reached | As for a target: `no enclosing group declares a morph with id "arm"` |
+| Spring output | `morph "out" is written by a spring; a pose reads a keyed weight` |
 | Driven or combined morph | `morph "arm" is driven or combined; a pose reads a keyed weight` |
 | One part | `a pose names at least two parts` |
 | Empty name | `a part is one or more group IDs joined by commas` |
@@ -118,4 +119,4 @@ A strict reader refuses a document with any of these conditions. Report each at 
 | A part's groups composite. | Multiply the opacity into each drawable, as Live2D does. | Group opacity composites once in Level 1, so parts of one arm do not show double where they overlap. A sleeve kept elsewhere in the stack is its own group of the part. |
 | A part is one or more groups. | A wrapper group per part. | A part's groups can sit in different branches and at different orders. |
 
-**What ran.** The [case](../conformance/poses/01-fade.nothing) checks three parts by pixels across two switches, a cut and two refusals, with colours derived from the rule. The [example](../rfcs/rig-primitives/poses.nothing) switches three mouths on the turning head.
+**What ran.** The [case](../conformance/poses/01-fade.nothing) checks three parts by pixels across two switches, a cut and two refusals, with colours derived from the rule. [Interrupted fades](../conformance/poses/02-interrupted.nothing) covers switching mid-fade. The [plane case](../conformance/poses/03-plane-refusal.expect) checks the spatial trial boundary. The [example](../rfcs/rig-primitives/poses.nothing) switches three mouths on the turning head.

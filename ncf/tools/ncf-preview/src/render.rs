@@ -22,6 +22,7 @@ struct CachedSample {
     sets: Vec<String>,
     root: bool,
     best_effort: bool,
+    rig: bool,
     sample: Sample,
 }
 
@@ -37,7 +38,7 @@ fn shared_sample(
     canonical: &Path,
     doc: &Document,
     output: &mut Output,
-) -> Result<Sample, String> {
+) -> Result<(Sample, bool), String> {
     let root = output.sources.is_empty();
     let best_effort = output.options.best_effort;
     if let Some(sample) = SAMPLES.with(|all| {
@@ -47,15 +48,16 @@ fn shared_sample(
             && cached.best_effort == best_effort
             && cached.sets == output.options.sets
             && cached.source == doc.input_text())
-        .then(|| cached.sample.clone())
+        .then(|| (cached.sample.clone(), cached.rig))
     }) {
         return Ok(sample);
     }
+    let rig = ncf_motion::uses_rig(doc);
     let sample = Sample::prepare(
         doc,
         &output.options.sets,
         root,
-        schema::check_node,
+        |node| schema::check_node(node, rig),
         |message| {
             if !best_effort {
                 return Err(message);
@@ -73,10 +75,11 @@ fn shared_sample(
         sets: output.options.sets.clone(),
         root,
         best_effort,
+        rig,
         sample: sample.clone(),
     };
     SAMPLES.with(|all| all.borrow_mut().insert(canonical.to_owned(), cached));
-    Ok(sample)
+    Ok((sample, rig))
 }
 
 pub(crate) mod attachments;
@@ -351,6 +354,7 @@ impl<'a, 'i> Composite<'a, 'i> {
 
 pub(crate) struct Context<'a> {
     path: &'a Path,
+    rig: bool,
     pub(super) sample: Sample,
     viewport: (f64, f64),
     backdrop_viewport: (f64, f64),
@@ -771,7 +775,10 @@ impl Context<'_> {
         &mut self,
         node: Node<'a, 'i>,
     ) -> Result<Option<Vec<Node<'a, 'i>>>, String> {
-        if !matches!(tag(node), "scene" | "group" | "sequence" | "plane") || order::open(node) {
+        if !self.rig
+            || !matches!(tag(node), "scene" | "group" | "sequence" | "plane")
+            || order::open(node)
+        {
             return Ok(None);
         }
         if !order::members(node).any(order::has_order) {
@@ -1373,7 +1380,7 @@ fn render_file(
     }
     let input = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let doc = Document::parse(&input).map_err(|e| format!("{}: {e}", path.display()))?;
-    let sample = shared_sample(path, &canonical, &doc, output)?;
+    let (sample, rig) = shared_sample(path, &canonical, &doc, output)?;
     let root = doc.root_element();
     let dims = match (
         root.unqualified_attribute("width"),
@@ -1421,6 +1428,7 @@ fn render_file(
     }
     output.sources.push(canonical);
     let mut context = Context {
+        rig,
         path,
         sample: sample.at(time),
         viewport: dims,
@@ -1541,7 +1549,7 @@ mod tests {
         let frame = frame_zero(
             r##"<shape><rect width="20" height="20"/>
                  <fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
-               <group><shape order="-0"><rect width="20" height="20"/>
+               <group id="back"><shape order="-0"><rect width="20" height="20"/>
                  <fill><paint><solid color="#0000FFFF"/></paint></fill></shape></group>"##,
         );
         assert_eq!(frame.pixel(5, 5).unwrap().blue(), 255);
@@ -1553,7 +1561,7 @@ mod tests {
         let frame = frame_zero(
             r##"<shape><rect width="20" height="20"/>
                  <fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
-               <group scale-x="0"><shape order="1" blend-mode="multiply">
+               <group id="collapsed" scale-x="0"><shape order="1" blend-mode="multiply">
                  <rect width="20" height="20"/>
                  <fill><paint><solid color="#0000FFFF"/></paint></fill></shape></group>"##,
         );

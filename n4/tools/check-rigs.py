@@ -1,17 +1,16 @@
-r"""Check N4 against the NCF character and rig draft cases.
+r"""Check N4 against the NCF character and rig motion cases.
 
 From n4/ with the native build dependencies, run the CPU painter without a
 graphics adapter (including on Linux CI)
 
-    cargo build --locked -p n4-engine --example rig_cases --no-default-features \
-        --features rig-drafts
+    cargo build --locked -p n4-engine --example rig_cases --no-default-features
     python3 tools/check-rigs.py --headless
 
 On a Mac with Metal, test the full compositor
 
     export LIBRARY_PATH="$(sdl2-config --prefix)/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
     cargo build --locked -p n4-engine --example rig_cases --no-default-features \
-        --features skia-gpu,rig-drafts,host-audio,native-decode
+        --features skia-gpu,host-audio,native-decode
     python3 tools/check-rigs.py
     N4_SKIA_GPU=0 python3 tools/check-rigs.py painted-meshes draw-order/01-sandwich
 

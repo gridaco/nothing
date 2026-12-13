@@ -24,7 +24,7 @@ test('illustrated reference pages record their gallery ID and show a checked pos
 
 test('resolves inherited transforms, owner defaults and registration', () => {
   const { elements } = resolveModel(source);
-  assert.equal(elements.size, 41);
+  assert.equal(elements.size, 46);
   const shape = elements.get('shape').attributes;
   const group = elements.get('group').attributes;
   const rect = elements.get('rect').attributes;
@@ -47,21 +47,24 @@ test('resolves inherited transforms, owner defaults and registration', () => {
   assert.match(pages.get('circle.md'), /Includes \[Registration\]/);
 });
 
-test('keeps rig drafts separate from Level 1 and the spatial trial', () => {
+test('publishes the complete Level 1 rig vocabulary alongside the separate spatial trial', () => {
   const model = resolveModel(source);
   const pages = renderPages(model);
   const { elements } = model;
-  assert.equal([...elements.values()].filter((item) => !item.status).length, 33);
-  for (const name of ['morph', 'morph-target', 'skin', 'drive', 'combine', 'ik', 'spring']) {
-    assert.equal(elements.get(name).status, 'Draft');
-    assert.match(pages.get(`${name}.md`), /^\*\*Draft\.\*\*/m);
+  assert.equal([...elements.values()].filter((item) => !item.status).length, 45);
+  for (const name of ['morph', 'morph-target', 'skin', 'drive', 'combine', 'ik', 'spring',
+    'mesh', 'warp', 'clip', 'pose', 'input']) {
+    assert.equal(elements.get(name).status, undefined);
+    assert.doesNotMatch(pages.get(`${name}.md`), /^\*\*Draft\.\*\*/m);
   }
-  assert.equal(elements.get('group').attributes.get('id').status, 'Draft');
-  assert.equal(elements.get('path').children.get('skin').status, 'Draft');
-  assert.equal(elements.get('shape').children.get('morph-target').status, 'Draft');
-  const animate = pages.get('animate.md');
-  assert.doesNotMatch(animate, /Level 1 owners are .*<(morph|ik)>/);
-  assert.match(animate, /The rig drafts add .*<morph>.*<ik>/);
+  assert.equal(elements.get('group').attributes.get('id').status, undefined);
+  assert.equal(elements.get('path').children.get('skin').status, undefined);
+  assert.equal(elements.get('shape').children.get('morph-target').status, undefined);
+  for (const name of ['morph', 'ik', 'mesh', 'warp']) {
+    assert.ok(pages.get('animate.md').split('Level 1 owners are ')[1].split('\n')[0].includes(`<${name}>`));
+  }
+  assert.match(pages.get('morph.md'), /^referenceExample: turn-and-blink$/m);
+  assert.match(pages.get('morph.md'), /\.\.\/media\/turn-and-blink\/12\.webp/);
 });
 
 test('each attribute gets a dedicated heading with its XML spelling', () => {
@@ -120,7 +123,7 @@ test('resolves typed child slots and reads attachment order from the model', () 
   assert.equal(group.children.get('mask').occurs, '0..1');
   assert.match(group.children.get('animate').order, /later track in document order/);
   assert.deepEqual(shape.trialParents, ['plane']);
-  assert.equal(compareVocabulary(elements, vocabulary), 293);
+  assert.equal(compareVocabulary(elements, vocabulary), 343);
   assert.equal(elements.get('animate').children.get('key').occurs, '2..*');
   assert.equal(elements.get('blur').parents.length, 2);
   assert.equal(elements.get('filter').children.get('blur').occurs, '0..*');
@@ -209,9 +212,9 @@ test('element and attribute indexes cover every vocabulary spelling and XML owne
     const xml = heading.slice(2, -2);
     assert.ok(elements.get(heading).includes(`(./${xml}.md)`), heading);
   }
-  assert.equal(expectedElements.size, 41);
-  assert.equal(expectedAttributes.size, 123);
-  assert.equal([...expectedAttributes.values()].reduce((total, owners) => total + owners.size, 0), 201);
+  assert.equal(expectedElements.size, 46);
+  assert.equal(expectedAttributes.size, 133);
+  assert.equal([...expectedAttributes.values()].reduce((total, owners) => total + owners.size, 0), 233);
   assert.match(elements.get('`<plane>`'), /Spatial trial/);
 });
 

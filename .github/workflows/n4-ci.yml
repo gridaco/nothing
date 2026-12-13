@@ -26,8 +26,6 @@ on:
       - "ncf/spec/vocabulary.tsv"
       - "ncf/Cargo.toml"
       - "ncf/shared/motion/**"
-      - "ncf/spec/rig-draft-vocabulary.tsv"
-      - "ncf/tools/ncf-preview/src/draft-vocabulary.tsv"
       - "ncf/conformance/check_shape_keys.py"
       - "ncf/conformance/shape-keys/**"
       - "ncf/conformance/skinning/**"
@@ -69,8 +67,6 @@ on:
       - "ncf/spec/vocabulary.tsv"
       - "ncf/Cargo.toml"
       - "ncf/shared/motion/**"
-      - "ncf/spec/rig-draft-vocabulary.tsv"
-      - "ncf/tools/ncf-preview/src/draft-vocabulary.tsv"
       - "ncf/conformance/check_shape_keys.py"
       - "ncf/conformance/shape-keys/**"
       - "ncf/conformance/skinning/**"
@@ -270,11 +266,10 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
-      - name: Check the opt-in NCF rig reader and CPU painter
+      - name: Check Level 1 rig motion with the CPU painter
         run: |
-          cargo test --locked -p n4-format --features rig-drafts
-          cargo test --locked -p n4-engine --no-default-features --features rig-drafts --lib -- render::ncf::mesh::tests rig_draft_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
-          cargo build --locked -p n4-engine --no-default-features --features rig-drafts --example rig_cases
+          cargo test --locked -p n4-engine --no-default-features --lib -- render::ncf::mesh::tests rig_ a_movies_soundtrack_requires_an_explicit_unanimated_mute
+          cargo build --locked -p n4-engine --no-default-features --example rig_cases
           python3 tools/check-rigs.py --headless
       - name: Test engine project, image, and media behavior
         run: |

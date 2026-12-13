@@ -22,3 +22,25 @@ diag 6:5 a spring turns bones or writes morphs, not both
 # A spring writing a weight uses the same damped recurrence as a bone.
 edit: frequency="2" damping="0.3" -> frequency="35" damping="1"
 diag 6:5 unstable frequency and damping at link 1
+# A spring that writes morphs needs a declaring group and a distinct output.
+edit: </scene> -> <spring morphs="swing" frequency="2" damping="0.3" reach="30"><input morph="head"/></spring></scene>
+diag 13:1 a spring that writes morphs is a direct child of a <group>
+edit: morphs="swing" -> morphs=" "
+diag 6:5 morphs must name one or more morphs
+edit: <group id="bar"> -> <spring morphs="swing" frequency="2" damping="0.3" reach="30"><input morph="head"/></spring><group id="bar">
+diag 9:5 morph "swing" is already written by the spring at 6:5
+# Each input names a keyed control on this timeline.
+edit: <input morph="head" x="10"/> -> <input x="10"/>
+diag 7:7 missing required attribute morph
+edit: <input morph="head" x="10"/> -> <input morph="missing"/>
+diag 7:7 no enclosing group declares a morph with id "missing"
+edit: <input morph="head" x="10"/> -> <input morph="head">10</input>
+diag 7:7 an input has no content
+edit: x="10" -> x="far"
+diag 7:7 invalid x "far"; a finite number
+edit: x="10" -> y="NaN"
+diag 7:7 invalid y "NaN"; a finite number
+edit: x="10" -> angle="many"
+diag 7:7 invalid angle "many"; a finite number
+edit: <group id="bar"> -> <sequence begin="0s" dur="1s" source-start="0s"><group><morph id="other"/><spring morphs="other" frequency="2" damping="0.3" reach="30"><input morph="head"/></spring></group></sequence><group id="bar">
+diag 9:141 morph "head" is declared at 3:5, outside the sequence that holds this input

@@ -37,6 +37,12 @@ Includes [Transform](./transform.md), [Locator](./locator.md), [Blending](./blen
 
 [Property animation](../../spec/animation.md#property-types-and-exceptions)
 
+### `order`
+
+**Value** Scalar · **If omitted** `0` · **Keys** Scalar
+
+Higher values paint later in the enclosing scope. Equal values keep document order. Only a group that composites can have its own order. A bare order stays host metadata unless the document has a rig element, group ID or track on order. [Order in a paint scope](../../spec/draw-order.md#the-order-attribute)
+
 ### `translate-x`
 
 **Value** parent units · **If omitted** `0` · **Keys** Scalar · **Declared by** [Transform](./transform.md#translate-x)
@@ -133,12 +139,13 @@ Blend the assembled drawable into its enclosing paint scope. See the allowed val
 | --- | --- | --- | --- |
 | [`<filter>`](./filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Source-image operations on the assembled drawable. Independent of its position among siblings. |
 | [`<backdrop-filter>`](./backdrop-filter.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Blur the accumulated picture at this drawable's paint position. Independent of its position among siblings. [Backdrop blur](../../spec/filters.md#backdrop-blur) |
-| [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
-| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Rig draft. Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
+| [`<mask>`](./mask.md) | Optional, at most one | [Drawable effects](./drawable-effects.md) | Coverage from one source shape or mesh. Independent of its position among siblings. [Mask sources](../../spec/graphics.md#mask-on-a-shape) |
+| [`<morph-target>`](./morph-target.md) | Zero or more | [Morph targets](./morph-targets.md) | Absolute values for continuous properties of this element, one set per morph and weight. Independent of source order. Targets occupy no paint slot and add no copy. |
 
 ## Specifications
 
 - [Local-to-parent transforms](../../spec/spatial.md#local-to-parent)
+- [Order in a paint scope](../../spec/draw-order.md#the-order-attribute)
 - [Locators](../../spec/attached-drawables.md#locators)
 - [Compositing and coverage](../../spec/spatial.md#compositing-and-coverage)
 - [Filters and shadows](../../spec/filters.md)

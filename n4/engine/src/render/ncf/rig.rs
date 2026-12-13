@@ -1,8 +1,10 @@
-//! Native painting of draft rigs. Sample the authored geometry before issuing
+//! Native painting of Level 1 rigs. Sample the authored geometry before issuing
 //! Skia commands. The scene keeps immutable topology and decoded images. Only
 //! the rendering thread holds the evaluator's mutable simulation checkpoints.
 use super::mesh::Surface;
-use super::{Draw, DrawableScope, PictureContext, Scene, child, mesh, transform};
+use super::{
+    Draw, DrawableScope, PictureContext, Scene, attach, child, geometry, mesh, transform, view_rect,
+};
 use anyhow::{Context, Result, bail, ensure};
 use kurbo::{Affine, Point};
 use n4_format::ncf::{
@@ -18,6 +20,7 @@ use std::{
     cell::RefCell,
     collections::{BTreeMap, HashMap, HashSet},
     path::Path,
+    rc::Rc,
     sync::{Arc, Weak},
 };
 
@@ -94,6 +97,7 @@ pub(super) struct Frame {
     base: Sample,
     lattices: RefCell<HashMap<NodeId, painted::Lattice>>,
     groups: RefCell<HashMap<NodeId, Option<skia_safe::Matrix>>>,
+    sequence_hosts: RefCell<HashMap<NodeId, Rc<attach::Host>>>,
 }
 
 impl Rig {
@@ -154,6 +158,7 @@ impl Rig {
             base,
             lattices: RefCell::default(),
             groups: RefCell::default(),
+            sequence_hosts: RefCell::default(),
         })
     }
 }
@@ -201,6 +206,17 @@ pub(super) fn schedule<'a, 'i>(
     scope: &DrawableScope,
     pending: &mut Vec<(Draw<'a, 'i>, DrawableScope)>,
 ) -> Result<()> {
+    if parent.has_tag_name("sequence")
+        && let Some(host) = &scope.host
+    {
+        // Descendants use source time, but a host outside this sequence
+        // supplies its contour at the enclosing timeline’s sample.
+        ctx.rig
+            .context("missing order scope")?
+            .sequence_hosts
+            .borrow_mut()
+            .insert(parent.id(), Rc::clone(host));
+    }
     let local = scope.context(ctx);
     let mut members = Vec::new();
     for member in order::members(parent) {
@@ -259,6 +275,55 @@ pub(super) fn enter<'a, 'i>(
     Ok(())
 }
 
+/// A clip can read a hidden branch that paint traversal never visits. Resolve
+/// the locator against that branch's host, not the clipped drawable's host.
+fn placement(ctx: &PictureContext, sample: &Sample, node: Node) -> Result<Affine> {
+    let local = sample
+        .transform(node)
+        .map_err(|e| ctx.motion_error(node, e))?;
+    if !["u", "v", "along", "vertex"]
+        .iter()
+        .any(|name| node.has_unqualified_attribute(name))
+    {
+        return Ok(local);
+    }
+    let ancestor = node
+        .ancestors()
+        .skip(1)
+        .find(|n| n.has_tag_name("shape") || n.has_tag_name("sequence"));
+    let host = match ancestor {
+        Some(shape) if shape.has_tag_name("shape") => {
+            let geometry = geometry::resolve(ctx, geometry::element(shape)?, true)?;
+            Rc::new(attach::Host::shape(&geometry))
+        }
+        _ => {
+            let frame = ctx.rig.context("missing mesh frame")?;
+            let inherited =
+                ancestor.and_then(|seq| frame.sequence_hosts.borrow().get(&seq.id()).cloned());
+            match inherited {
+                Some(host) => host,
+                None => Rc::new(attach::Host::scene(view_rect(ctx.viewport)?)),
+            }
+        }
+    };
+    let origin = attach::transform(
+        &ctx.with_host(&host),
+        node,
+        skia_safe::Matrix::new_identity(),
+    )?;
+    Ok(Affine::new(
+        [
+            origin.scale_x(),
+            origin.skew_y(),
+            origin.skew_x(),
+            origin.scale_y(),
+            origin.translate_x(),
+            origin.translate_y(),
+        ]
+        .map(f64::from),
+    ) * local)
+}
+
 /// Skin in rest space, offset, then alternate group transforms and lattices
 /// up to the outermost warp. The canvas supplies the remaining transforms.
 fn vertices(ctx: &PictureContext, node: Node) -> Result<Vec<[f64; 2]>> {
@@ -277,9 +342,7 @@ fn vertices(ctx: &PictureContext, node: Node) -> Result<Vec<[f64; 2]>> {
         let mut lattices = frame.lattices.borrow_mut();
         for ancestor in node.ancestors().skip(1) {
             if ancestor.has_tag_name("group") {
-                let map = sample
-                    .transform(ancestor)
-                    .map_err(|e| ctx.motion_error(ancestor, e))?;
+                let map = placement(ctx, &sample, ancestor)?;
                 positions.iter_mut().for_each(|p| *p = map * *p);
             } else if ancestor.has_tag_name("warp") {
                 let lattice = match lattices.entry(ancestor.id()) {
@@ -392,7 +455,7 @@ fn to_timeline(ctx: &PictureContext, node: Node) -> Result<Affine> {
         .take_while(|n| !n.has_tag_name("sequence"))
     {
         if n.has_tag_name("group") || n.has_tag_name("shape") {
-            map = sample.transform(n).map_err(|e| ctx.motion_error(n, e))? * map;
+            map = placement(ctx, &sample, n)? * map;
         }
     }
     Ok(map)
@@ -402,7 +465,14 @@ fn to_timeline(ctx: &PictureContext, node: Node) -> Result<Affine> {
 /// drawable opacity and their own clips. This also makes cycles harmless.
 pub(super) fn apply_clip(canvas: &Canvas, ctx: &PictureContext, clip: Node) -> Result<()> {
     let owner = clip.parent_element().context("missing clip owner")?;
-    let inverse = to_timeline(ctx, owner)?.inverse();
+    let map = to_timeline(ctx, owner)?;
+    if map.determinant() == 0. {
+        // A collapsed owner contributes no pixels. Its isolated layer has
+        // already been evaluated, so sample diagnostics are preserved.
+        canvas.clear(skia_safe::Color::TRANSPARENT);
+        return Ok(());
+    }
+    let inverse = map.inverse();
     let mut brush = Paint::default();
     brush.set_blend_mode(if clip.unqualified_attribute("invert") == Some("true") {
         BlendMode::DstOut

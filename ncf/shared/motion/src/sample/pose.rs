@@ -1,4 +1,4 @@
-//! Draft: poses, parts that take turns showing.
+//! Poses, parts that take turns showing.
 //!
 //! A `pose` names two or more parts, each one or more groups, and a keyed morph whose weight,
 //! rounded, selects the part to show. When the selection changes, the shown part fades in over
@@ -99,6 +99,11 @@ pub(super) fn check<'a, 'i>(pose: Node<'a, 'i>) -> std::result::Result<(), Refus
     if source(morph).is_some() {
         return fail(format!(
             "morph \"{id}\" is driven or combined; a pose reads a keyed weight"
+        ));
+    }
+    if super::physics::writer(morph).is_some() {
+        return fail(format!(
+            "morph \"{id}\" is written by a spring; a pose reads a keyed weight"
         ));
     }
     if !pose.has_unqualified_attribute("parts") {

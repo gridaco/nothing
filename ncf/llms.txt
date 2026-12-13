@@ -4,13 +4,13 @@
 
 [Make a complete scene](docs/guides/first-scene.md) · [Look up an element](docs/reference/elements.md) · [Look up an attribute](docs/reference/attributes.md) · [Download the full manual](https://nothing.graphics/docs/format/llms-full.txt)
 
-The character and rig sections marked **Draft** are outside Level 1 and Level 2. Use the standalone preview or [N4 with `rig-drafts`](../n4/docs/tests.md#character-and-rig-drafts) to render them. Standard N4 builds keep the stable vocabulary.
+The standalone preview and [N4](../n4/docs/tests.md#character-and-rig-motion) read all eleven [Level 1 rig chapters](spec/README.md#character-and-rig-motion) by default. Try [Turn and blink](docs/reference/morph.md) to change one motion while keeping another on time.
 
 ## Start with the owner
 
 Write UTF-8 XML 1.0 with one unnamespaced `scene` root and case-sensitive ASCII vocabulary. Whitespace between elements is for formatting except inside `text` and `span`, where it contributes literal copy. A strict reader reports malformed XML, unknown elements, unsupported operations, invalid owners or values, and unavailable resources at their source location and refuses the requested result. Extra attributes carry opaque host metadata. They survive unrelated edits and have no rendering effect. A host spelling list can recognize them during linting. A best-effort reader identifies each degradation. [Source and diagnostics](spec/README.md)
 
-For a fixed canvas, give it a positive finite `width` and `height` together. Its origin is (0, 0). With both dimensions omitted the caller supplies the viewport. Set `background="#142838FF"` on the scene for a solid canvas, transparent by default. It follows the resolved viewport on resize. Animate `background` directly on the scene to change the color on its clock. Scene children draw over the background in source order.
+For a fixed canvas, give it a positive finite `width` and `height` together. Its origin is (0, 0). With both dimensions omitted the caller supplies the viewport. Set `background="#142838FF"` on the scene for a solid canvas, transparent by default. It follows the resolved viewport on resize. Animate `background` directly on the scene to change the color on its clock. Scene children draw over the background in source order by default.
 
 Declare a 2D view with `<camera id="close" center-x="120" center-y="64" zoom="2"/>` directly under a scene, then name it with `camera="close"` on the scene. Camera center maps to viewport center. Key the camera's numeric properties to move the view, or key `scene.camera` with `ease="hold"` to cut between named views. The view moves artwork inside the fixed viewport background. [Cameras](spec/spatial.md#cameras)
 
@@ -54,7 +54,9 @@ Give each keyed locator an authored base. Use `orient="auto"` on a contour or ve
 
 ## Bend a contour with bones
 
-**Draft.** Give a group an `id` and name it in a `skin` inside a `path`, `polyline` or `polygon`. The named groups are bones. Draw the art straight, at rest, and key the bones.
+A rig element, a group `id` or an `animate` with `attributeName="order"` activates [rig syntax](spec/README.md#rig-syntax-and-host-attributes) for that document. Otherwise the new attribute names, including static `order`, remain host metadata. Each referenced scene decides independently. IDs are unique across groups, cameras, morphs and meshes in one document.
+
+Give a group an `id` and name it in a `skin` inside a `path`, `polyline` or `polygon`. The named groups are bones. Draw the art straight, at rest, and key the bones.
 
 ```xml
 <scene width="200" height="100" frame-rate="24">
@@ -74,7 +76,7 @@ Give each keyed locator an authored base. Use `orient="auto"` on a contour or ve
 </scene>
 ```
 
-`weights` has one row per point and one column per bone. Count control points: `C` has three points and `Q` two. Each row sums to 1 within 0.001. A one-bone skin may omit `weights`; it rides that bone rigidly but keeps its own paint order. At frame 24 the right end hangs down from the joint and the middle points sit halfway. The rest pose is the authored transforms, so a bone moves points only as far as its keys differ from its own attributes. Tracks on the shape or on ancestors that are not bones move no skinned point; their opacity and masks still apply. Use absolute `M L C Q Z` only, and no `d` or `points` track on a skinned contour. A `morph-target` may still reshape it: the target blends the points at rest, then the bones move them. A bone is a group of the same document and timeline, outside every shape, with no locator on it or its ancestors. IDs are unique among a document's groups, cameras and morphs. [Skinning](spec/skinning.md) · [Cases](conformance/skinning/)
+`weights` has one row per point and one column per bone. Count control points: `C` has three points and `Q` two. Each row sums to 1 within 0.001. A one-bone skin may omit `weights`; it rides that bone rigidly but keeps its own paint order. At frame 24 the right end hangs down from the joint and the middle points sit halfway. The rest pose is the authored transforms, so a bone moves points only as far as its keys differ from its own attributes. Tracks on the shape or on ancestors that are not bones move no skinned point; their opacity and masks still apply. Use absolute `M L C Q Z` only, and no `d` or `points` track on a skinned contour. A `morph-target` may still reshape it: the target blends the points at rest, then the bones move them. A bone is a group of the same document and timeline, outside every shape, with no locator on it or its ancestors. [Skinning](spec/skinning.md) · [Cases](conformance/skinning/)
 
 ## Animate one owned value
 
@@ -174,9 +176,9 @@ At Level 2 a brushed piece runs on past its start. On a single closed contour, `
 
 A drawable's local origin is (0, 0). The default rectangle is centered there, so changing only its shape's `rotate` turns it in place. A group can place its origin at a hinge and carry its children around it. Editing a child's size leaves the group's pivot in place. [Placement, registration and pivot](spec/boxed-geometry.md#what-follows-an-edit)
 
-A `group` holds ordered shapes, groups, and placements. Its children share the enclosing clock. A shape, group, or sequence can scale on local axes (`scale-x`, `scale-y`, default 1), then shear horizontally (`skew-x` in degrees, strictly between −90 and 90), then rotate clockwise in degrees (`rotate`), about an explicit local pivot (`pivot-x`, `pivot-y`), then translate along parent axes (`translate-x`, `translate-y`). Pivot, skew, rotation and translation default to zero. Key the group's `opacity` (0 to 1, default 1) to fade overlapping children together.
+A `group` can hold shapes, groups, placements, meshes and warps. Its children share the enclosing clock. A shape, group, or sequence can scale on local axes (`scale-x`, `scale-y`, default 1), then shear horizontally (`skew-x` in degrees, strictly between −90 and 90), then rotate clockwise in degrees (`rotate`), about an explicit local pivot (`pivot-x`, `pivot-y`), then translate along parent axes (`translate-x`, `translate-y`). Pivot, skew, rotation and translation default to zero. Key the group's `opacity` (0 to 1, default 1) to fade overlapping children together.
 
-A shape, group or sequence may own one `mask`. The mask's parent supplies the content. The shape directly inside the mask supplies coverage in the owner's local coordinates. Put the mask anywhere among the owner's children. Its `type` selects the source's filled interior (`geometry`), rendered alpha (`alpha`), or luminance times alpha (`luminance`). Apply mask and opacity once to the assembled picture, then map it into the parent. Put the mask on a parent group and pan its child for a stationary window. Put the mask on the moving placement to carry it along. [Spatial composition](spec/spatial.md)
+A shape, group or sequence may own one `mask`. The mask's parent supplies the content. The shape or [mesh](spec/painted-meshes.md#masks-and-clips) directly inside the mask supplies coverage in the owner's local coordinates. Put the mask anywhere among the owner's children. Its `type` selects the source's filled interior (`geometry`), rendered alpha (`alpha`), or luminance times alpha (`luminance`). Apply mask and opacity once to the assembled picture, then map it into the parent. Put the mask on a parent group and pan its child for a stationary window. Put the mask on the moving placement to carry it along. [Spatial composition](spec/spatial.md)
 
 ## Key a property
 
@@ -188,9 +190,9 @@ Base evaluation uses the authored value or its specified default. Supply any req
 
 ## Blend a pose with one weight
 
-**Draft.** Declare a `morph` directly inside a group and key its `weight`. A `morph-target` on an [eligible owner](spec/shape-keys.md#what-a-target-may-set) in that group, including the group itself, names the morph and gives absolute values that the owner's properties reach at weight 1.
+Declare a `morph` directly inside a group and key its `weight`. A `morph-target` on an [eligible owner](spec/shape-keys.md#what-a-target-may-set) in that group, including the group itself, names the morph and gives absolute values that the owner's properties reach at weight 1.
 
-In [Turn and blink](conformance/shape-keys/24-turn-and-blink.nothing), move the last `turn` key from frame 12 to 24. At frame 12 the nose is now above the bell. The independent `blink` key still closes the eyes at 18. Run this scene with the preview or [N4 with rig drafts enabled](../n4/docs/tests.md#character-and-rig-drafts).
+In [Turn and blink](conformance/shape-keys/24-turn-and-blink.nothing), move the last `turn` key from frame 12 to 24. At frame 12 the nose is now above the bell at x = 180. The independent `blink` key still closes the eyes at frame 18.
 
 ```xml
 <group>
@@ -210,11 +212,11 @@ In [Turn and blink](conformance/shape-keys/24-turn-and-blink.nothing), move the 
 </group>
 ```
 
-This fragment belongs in a timed scene. At weight w each property is its authored value plus w × (target − authored value). At frame 6 the shape's origin is at x 80 and the square is 30 wide. Retime the turn by moving its keys; no target changes. Weights below 0 or above 1 extrapolate, and the offsets of several morphs add. Add an in-between with `at="0.5"` to bend a property's path from rest to the target at 1, which must set the same property. A target sets scalars, `points` and `d` of its parent, not colors, held values or copy. A path target keeps its basis's expanded commands and arc flags. Give each property a track or targets, not both. After blending, opacity, stop offsets and nonnegative sizes clamp, while `skew-x` and strictly positive sizes that reach their bound refuse that sample. A target reaches the morph on its own group or an enclosing group, never out of an inline sequence's content. IDs are unique among a document's groups, cameras and morphs. [Shape keys](spec/shape-keys.md) · [Cases](conformance/shape-keys/)
+This fragment belongs in a timed scene. At weight w each property is its authored value plus w × (target − authored value). At frame 6 the shape's origin is at x 80 and the square is 30 wide. Retime the turn by moving its keys; no target changes. Weights below 0 or above 1 extrapolate, and the offsets of several morphs add. Add an in-between with `at="0.5"` to bend a property's path from rest to the target at 1, which must set the same property. A target sets scalars, `points` and `d` of its parent, not colors, held values or copy. A path target keeps its basis's expanded commands and arc flags. Give each property a track or targets, not both. After blending, opacity, stop offsets and nonnegative sizes clamp, while `skew-x` and strictly positive sizes that reach their bound refuse that sample. A target reaches the morph on its own group or an enclosing group, never out of an inline sequence's content. [Shape keys](spec/shape-keys.md) · [Cases](conformance/shape-keys/)
 
 ## Fix a joint with a corrective
 
-**Draft.** Put a `drive` inside a `morph` instead of keying its weight. The drive reads the angle between two groups and maps it through a curve. Draw the corrective as a target on the art at rest.
+Put a `drive` inside a `morph` instead of keying its weight. The drive reads the angle between two groups and maps it through a curve. Draw the corrective as a target on the art at rest.
 
 ```xml
 <group>
@@ -231,11 +233,11 @@ This fragment belongs in a timed scene. At weight w each property is its authore
 </group>
 ```
 
-This replaces the shape of the bones example above, with the same bones. The weight is 0 while `lower` lines up with `upper` and 1 when it has turned 90° clockwise from it. At 90° the lifted point skins to the elbow's outer corner, (110, 20). The angle is measured between the groups' x axes in the root and wraps into (−180, 180], so a key at 405° reads 45°. The curve is linear between its points and clamps beyond both ends; add points to ease it in. `<drive morph="blink" weight-at="0 .5 1" weight="0 .2 1"/>` reads another morph's weight instead. `<combine morphs="blink heavy" by="product"/>` multiplies weights, and `by="min"` takes the smallest. A morph's weight comes from its keys, one drive or one combine, never two. A driven or combined morph's targets set only contour geometry, opacity and the transform of a group that no drive reads, such as an extra bone that carries half a joint's turn. Drives cannot read each other in a cycle. [Correctives](spec/correctives.md) · [Cases](conformance/correctives/)
+This replaces the shape of the bones example above, with the same bones. The weight is 0 while `lower` lines up with `upper` and 1 when it has turned 90° clockwise from it. At 90° the lifted point skins to the elbow's outer corner, (110, 20). The angle is measured between the groups' x axes in the root and wraps into (−180, 180], so a key at 405° reads 45°. The curve is linear between its points and clamps beyond both ends; add points to ease it in. `<drive morph="blink" weight-at="0 .5 1" weight="0 .2 1"/>` reads another morph's weight instead. `<combine morphs="blink heavy" by="product"/>` multiplies weights, and `by="min"` takes the smallest. Give each morph one weight source. Choose keys, a drive, a combine or a spring. A corrective can set contour geometry, mesh or warp points, opacity, draw order and the transform of a helper group that no drive, IK chain or bone spring reads. Drives cannot read each other in a cycle. [Correctives](spec/correctives.md) · [Cases](conformance/correctives/)
 
 ## Reach a target with a two-bone chain
 
-**Draft.** Name a parent group and its child in an `ik`, written in the parent group's own parent. Give the chain's end as `tip-x` and `tip-y` in the child's coordinates, and a `target` group. Key the target, not the bones.
+Name a parent group and its child in an `ik`, written in the parent group's own parent. Give the chain's end as `tip-x` and `tip-y` in the child's coordinates, and a `target` group. Key the target, not the bones.
 
 ```xml
 <group id="hips">
@@ -250,7 +252,7 @@ The bones turn about their pivots: hip (60, 20) and knee (60, 50). The goal is t
 
 ## Swing a bone behind its parent
 
-**Draft.** Name a group in a `spring`, written in that group's own parent. Key what carries it, not the group: the spring swings it behind the motion and lets it settle.
+Name a group in a `spring`, written in that group's own parent. Key what carries it, not the group: the spring swings it behind the motion and lets it settle.
 
 ```xml
 <group id="head">
@@ -262,6 +264,19 @@ The bones turn about their pivots: hip (60, 20) and knee (60, 50). The goal is t
 ```
 
 Each bone hangs from its pivot along its local +y axis, so draw a hanging part pointing down at rest, or give it a `rotate` that points its +y along it. `frequency` is in hertz and `damping` is a ratio. Each pair must meet the [stability limits](spec/springs.md#limits). At damping 1, use at most 31 Hz for whole-number frequencies. `reach` is the distance from the pivot to the swinging mass in the root's units; a smaller reach swings more when the parent moves, and a turn of the parent swings the same at any reach. Give one value for every bone or one per bone. List a chain outermost first; each later bone is a direct child group of the one before. A spring writes only its bones' `rotate`, adding the swing to their keyed value. It runs on steps of 1/240 s from time 0 of its own scene or inline sequence, so a later `begin` does not restart it, two placements of one scene show the same swing, and seeking gives what playing gives. Repeats, fills and held keys do not restart it either; a held jump is one sharp impulse. Write `resets="96f 10s"` to settle it at a cut. Camera moves and a placement's own motion do not swing it; move the character with a group inside its scene. IK solves first and drives read the swing, so a tassel on a solved leg swings and a corrective follows a swinging bone. Never put a spring on an IK chain's bone. A driven or combined morph cannot move a spring's bones or their ancestors. Base shows no swing, so draw skinned art unswung. [Springs](spec/springs.md) · [Cases](conformance/springs/)
+
+## Bend a painting and switch parts
+
+- [Painted meshes and warps](spec/painted-meshes.md). Give a `mesh` a local PNG `href`, pixel `points` and zero-based index triples in `triangles`. The authored points fix the crop. Move the vertices with keys or targets, keeping the point count. To bend several meshes together, put them in a `warp`. Write its rest rectangle, `columns`, `rows` and explicit corner `points` in row order before animating the grid.
+- [Draw order](spec/draw-order.md). In a rig, set or key `order` on a shape, mesh, sequence or compositing group. Lower values paint first within each scope. The default is 0 and ties follow document order. Give a group an `id` to activate a purely static ordering.
+- [Poses](spec/poses.md). Inside a group, `<pose morph="arm" parts="down up,hand" fade="12f"/>` fades from group `down` to both `up` and `hand` when the keyed weight switches from 0 to 1. Use `fade="0s"` to cut.
+- [Clips](spec/clips.md). Put `<clip by="whites"/>` inside the iris shape, mesh or group. It follows the sampled alpha of mesh `whites` on the same timeline even at zero mesh opacity. Add `invert="true"` to keep the outside.
+
+## Drive a rig from a host
+
+Declare `min` and `max` on a keyed morph to expose a [parameter](spec/parameters.md). Host values replace the keys and clamp to that range. Preview the [bar](conformance/parameters/01-host.nothing) at frame 5. With `--set slide=-0.5` its left edge is at x = 30. With `--set slide=0@0f,1@10f` the linear host track puts it at x = 70.
+
+For [physics](spec/physics.md), use `morphs` on a spring in place of `bones`. In the [swing case](conformance/physics/01-step.nothing), `<input morph="head" x="24"/>` moves the pivot 24 units per unit of weight. The spring writes each link’s swing in degrees times `scale` to one output morph. Leave its own weight and keys absent.
 
 ## Place footage, sound, or a composition
 
@@ -296,7 +311,7 @@ The specification defines authoring behavior. Implementation support records whi
 - [SVG ↔ .nothing crosswalk](docs/svg-crosswalk.md)
 - [Inline property animation](spec/animation.md)
 - [RFCs and open proposals](rfcs/README.md)
-- Further rig drafts for the standalone preview include [painted meshes and warps](spec/painted-meshes.md), [draw order](spec/draw-order.md), [poses](spec/poses.md), [clips](spec/clips.md), [parameters](spec/parameters.md) and [physics](spec/physics.md), modelled on Live2D Cubism. [Rig primitives](rfcs/rig-primitives/README.md)
+- [Painted rig study](rfcs/rig-primitives/README.md)
 - [Supporting documentation](docs/README.md)
 - [Conformance](conformance/README.md)
 - [Examples](examples/README.md)

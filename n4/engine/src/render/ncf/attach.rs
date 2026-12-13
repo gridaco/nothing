@@ -108,7 +108,6 @@ pub(super) fn transform(
         );
         // Wrap or check the blended locator before narrowing to Skia's
         // precision. A large weight can otherwise lose a fractional lap.
-        #[cfg(feature = "rig-drafts")]
         if matches!(name, "along" | "vertex")
             && ctx.rig.is_some()
             && let Some(path) = &ctx.host.path
