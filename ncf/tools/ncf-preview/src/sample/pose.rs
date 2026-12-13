@@ -12,6 +12,7 @@ use super::morph::{Refusal, character_data, is, position, tag, walk};
 use super::spring::STEPS;
 use super::{Result, Sample, Time, at};
 use crate::graphics::skin::timeline;
+use crate::xml::UnqualifiedAttributes;
 use num_bigint::BigInt;
 use num_traits::{Signed, ToPrimitive};
 use roxmltree::Node;
@@ -22,7 +23,7 @@ const BACK_OPACITY: f64 = 0.15;
 
 /// The parts of a pose: group IDs, a part's groups joined by commas.
 fn parts<'a>(pose: Node<'a, '_>) -> Vec<Vec<&'a str>> {
-    pose.attribute("parts")
+    pose.unqualified_attribute("parts")
         .unwrap_or("")
         .split_ascii_whitespace()
         .map(|part| part.split(',').collect())
@@ -33,7 +34,7 @@ fn clock(pose: Node, token: &str) -> std::result::Result<Time, String> {
     let rate = pose
         .document()
         .root_element()
-        .attribute("frame-rate")
+        .unqualified_attribute("frame-rate")
         .and_then(|r| super::rate(r).ok());
     let sample = Sample {
         time: None,
@@ -53,7 +54,7 @@ fn clock(pose: Node, token: &str) -> std::result::Result<Time, String> {
 
 /// The fade in seconds.
 fn fade(pose: Node) -> std::result::Result<f64, String> {
-    match pose.attribute("fade") {
+    match pose.unqualified_attribute("fade") {
         None => Ok(0.5),
         Some(token) => clock(pose, token)?
             .to_f64()
@@ -63,7 +64,7 @@ fn fade(pose: Node) -> std::result::Result<f64, String> {
 
 /// The pose that names `group`, with the index of the part it belongs to.
 fn pose_of<'a, 'i>(group: Node<'a, 'i>) -> Option<(Node<'a, 'i>, usize)> {
-    let id = group.attribute("id")?;
+    let id = group.unqualified_attribute("id")?;
     group.document().descendants().find_map(|n| {
         if !is(n, "pose") {
             return None;
@@ -95,7 +96,7 @@ pub(super) fn check<'a, 'i>(pose: Node<'a, 'i>) -> std::result::Result<(), Refus
     if character_data(pose) {
         return fail("unexpected character data".into());
     }
-    let Some(id) = pose.attribute("morph") else {
+    let Some(id) = pose.unqualified_attribute("morph") else {
         return fail("missing required attribute morph".into());
     };
     let morph = walk(pose.parent_element().unwrap(), id, "pose").map_err(|m| (pose, m))?;
@@ -104,7 +105,7 @@ pub(super) fn check<'a, 'i>(pose: Node<'a, 'i>) -> std::result::Result<(), Refus
             "morph \"{id}\" is driven or combined; a pose reads a keyed weight"
         ));
     }
-    if !pose.has_attribute("parts") {
+    if !pose.has_unqualified_attribute("parts") {
         return fail("missing required attribute parts".into());
     }
     let parts = parts(pose);
@@ -182,7 +183,7 @@ fn settled(shown: usize, parts: usize) -> Vec<f64> {
 impl Sample {
     /// The selected part at this sample.
     fn selected(&self, pose: Node, parts: usize) -> Result<usize> {
-        let id = pose.attribute("morph").unwrap_or("");
+        let id = pose.unqualified_attribute("morph").unwrap_or("");
         let morph = walk(pose.parent_element().unwrap(), id, "pose").map_err(|e| at(pose, e))?;
         Ok(select(self.weight(morph)?, parts))
     }

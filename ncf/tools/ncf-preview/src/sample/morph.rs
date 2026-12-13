@@ -5,6 +5,7 @@
 use super::{Result, Sample, at, corrective, finite, geometry::points};
 use crate::path_data::{Command, PathData};
 use crate::schema;
+use crate::xml::UnqualifiedAttributes;
 use roxmltree::Node;
 
 /// Starts a sample refusal that is already located at a target, as `L:C: <morph-target>: …`.
@@ -169,18 +170,18 @@ pub(crate) fn refusal(node: Node, message: &str) -> String {
 fn targets<'a, 'i>(owner: Node<'a, 'i>, name: &'a str) -> impl Iterator<Item = Node<'a, 'i>> {
     owner
         .children()
-        .filter(move |n| is(*n, "morph-target") && n.has_attribute(name))
+        .filter(move |n| is(*n, "morph-target") && n.has_unqualified_attribute(name))
 }
 
 /// The first target in document order that sets `name` on `owner`.
 pub(crate) fn first_target<'a, 'i>(owner: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
     owner
         .children()
-        .find(|n| is(*n, "morph-target") && n.has_attribute(name))
+        .find(|n| is(*n, "morph-target") && n.has_unqualified_attribute(name))
 }
 
 fn weight_at(target: Node) -> Option<f64> {
-    match target.attribute("at") {
+    match target.unqualified_attribute("at") {
         None => Some(1.0),
         Some(raw) => finite(raw).ok().filter(|v| *v > 0.0 && *v <= 1.0),
     }
@@ -189,13 +190,13 @@ fn weight_at(target: Node) -> Option<f64> {
 fn declares<'a, 'i>(group: Node<'a, 'i>, id: &str) -> Option<Node<'a, 'i>> {
     group
         .children()
-        .find(|n| is(*n, "morph") && n.attribute("id") == Some(id))
+        .find(|n| is(*n, "morph") && n.unqualified_attribute("id") == Some(id))
 }
 
 /// Walk out from a target's owner to the morph it names. The walk stops where the content
 /// of an inline sequence begins; a sequence's own targets, mask and filters walk past it.
 fn resolve<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<Node<'a, 'i>, String> {
-    let id = target.attribute("morph").unwrap_or("");
+    let id = target.unqualified_attribute("morph").unwrap_or("");
     let owner = target.parent_element().expect("a target has a parent");
     walk(owner, id, "target")
 }
@@ -231,7 +232,7 @@ pub(super) fn walk<'a, 'i>(
     let doc = start.document();
     if let Some(morph) = doc
         .descendants()
-        .find(|n| is(*n, "morph") && n.attribute("id") == Some(id))
+        .find(|n| is(*n, "morph") && n.unqualified_attribute("id") == Some(id))
     {
         return Err(format!(
             "morph \"{id}\" is declared at {}, outside this {holder}'s enclosing groups",
@@ -239,10 +240,9 @@ pub(super) fn walk<'a, 'i>(
         ));
     }
     // Groups, cameras and morphs share one ID space.
-    if let Some(other) = doc
-        .descendants()
-        .find(|n| (is(*n, "camera") || is(*n, "group")) && n.attribute("id") == Some(id))
-    {
+    if let Some(other) = doc.descendants().find(|n| {
+        (is(*n, "camera") || is(*n, "group")) && n.unqualified_attribute("id") == Some(id)
+    }) {
         return Err(format!("\"{id}\" names a <{}>, not a <morph>", tag(other)));
     }
     Err(format!(
@@ -275,7 +275,7 @@ fn earlier_declaration<'a, 'i>(node: Node<'a, 'i>, id: &str) -> Option<Node<'a, 
         .take_while(|n| *n != node)
         .find(|n| {
             (is(*n, "morph") || is(*n, "camera") || is(*n, "group") || is(*n, "mesh"))
-                && n.attribute("id") == Some(id)
+                && n.unqualified_attribute("id") == Some(id)
         })
 }
 
@@ -295,7 +295,7 @@ pub(crate) fn check<'a, 'i>(node: Node<'a, 'i>) -> std::result::Result<(), Refus
         "pose" => super::pose::check(node),
         "camera" => {
             // Camera-to-camera duplicates keep the scene's own camera diagnostic.
-            if let Some(id) = node.attribute("id")
+            if let Some(id) = node.unqualified_attribute("id")
                 && let Some(first) = earlier_declaration(node, id).filter(|n| is(*n, "morph"))
             {
                 return Err((node, duplicate(id, first)));
@@ -321,7 +321,7 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
     if !morph.parent_element().is_some_and(|p| is(p, "group")) {
         return fail("a morph is a direct child of a <group>");
     }
-    let Some(id) = morph.attribute("id") else {
+    let Some(id) = morph.unqualified_attribute("id") else {
         return fail("missing required attribute id");
     };
     if id.is_empty()
@@ -336,7 +336,7 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
     if let Some(first) = earlier_declaration(morph, id) {
         return fail(&duplicate(id, first));
     }
-    if let Some(raw) = morph.attribute("weight")
+    if let Some(raw) = morph.unqualified_attribute("weight")
         && finite(raw).is_err()
     {
         return fail(&format!(
@@ -354,7 +354,7 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
             continue;
         }
         if child
-            .attribute("attributeName")
+            .unqualified_attribute("attributeName")
             .is_some_and(|name| name != "weight")
         {
             return Err((child, "a morph's only keyable property is weight".into()));
@@ -368,10 +368,10 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
         .filter(|n| corrective::is_source(*n))
         .count();
     if sources > 0
-        && (morph.has_attribute("weight")
-            || morph
-                .children()
-                .any(|n| is(n, "animate") && n.attribute("attributeName") == Some("weight")))
+        && (morph.has_unqualified_attribute("weight")
+            || morph.children().any(|n| {
+                is(n, "animate") && n.unqualified_attribute("attributeName") == Some("weight")
+            }))
     {
         return fail("a driven or combined morph takes no weight attribute or weight track");
     }
@@ -383,7 +383,7 @@ fn check_morph<'a, 'i>(morph: Node<'a, 'i>) -> std::result::Result<(), Refusal<'
     let rate = morph
         .document()
         .root_element()
-        .attribute("frame-rate")
+        .unqualified_attribute("frame-rate")
         .and_then(|r| super::rate(r).ok());
     if rate.is_none() {
         return Ok(()); // The scene reports its missing or invalid clock.
@@ -486,7 +486,7 @@ fn check_value(
         }
         Kind::Points => {
             let target = points(raw).map_err(|e| format!("invalid {name}: {e}"))?;
-            if let Ok(basis) = points(owner.attribute(name).unwrap_or(""))
+            if let Ok(basis) = points(owner.unqualified_attribute(name).unwrap_or(""))
                 && basis.len() != target.len()
             {
                 return Err(format!(
@@ -498,7 +498,7 @@ fn check_value(
         }
         Kind::Path => {
             let target = PathData::parse(raw).map_err(|e| format!("invalid {name}: {e}"))?;
-            if let Ok(basis) = PathData::parse(owner.attribute(name).unwrap_or("")) {
+            if let Ok(basis) = PathData::parse(owner.unqualified_attribute(name).unwrap_or("")) {
                 path_structure(&basis, &target)?;
             }
         }
@@ -522,7 +522,7 @@ fn check_target<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<(), Refusal
     if character_data(target) {
         return fail("unexpected character data".into());
     }
-    let Some(id) = target.attribute("morph") else {
+    let Some(id) = target.unqualified_attribute("morph") else {
         return fail("missing required attribute morph".into());
     };
     let morph = match resolve(target) {
@@ -551,12 +551,12 @@ fn check_target<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<(), Refusal
                 cannot(format!("{name} is not animatable"))
             };
         };
-        if base == Base::Authored && !owner.has_attribute(name) {
+        if base == Base::Authored && !owner.has_unqualified_attribute(name) {
             return fail(format!("{name} needs an authored base on <{kind}>"));
         }
         if let Some(track) = owner
             .children()
-            .find(|n| is(*n, "animate") && n.attribute("attributeName") == Some(name))
+            .find(|n| is(*n, "animate") && n.unqualified_attribute("attributeName") == Some(name))
         {
             return fail(format!(
                 "{name} is also keyed by <animate> at {}; a property takes a track or targets, not both",
@@ -572,7 +572,8 @@ fn check_target<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<(), Refusal
     if set.is_empty() {
         return fail("sets no property".into());
     }
-    let same_morph = |n: &Node| is(*n, "morph-target") && n.attribute("morph") == Some(id);
+    let same_morph =
+        |n: &Node| is(*n, "morph-target") && n.unqualified_attribute("morph") == Some(id);
     if let Some(first) = target
         .prev_siblings()
         .skip(1)
@@ -590,7 +591,7 @@ fn check_target<'a, 'i>(target: Node<'a, 'i>) -> std::result::Result<(), Refusal
             if !owner
                 .children()
                 .filter(same_morph)
-                .any(|n| weight_at(n) == Some(1.0) && n.has_attribute(name))
+                .any(|n| weight_at(n) == Some(1.0) && n.has_unqualified_attribute(name))
             {
                 return fail(format!(
                     "sets {name} at {weight}, but no target for morph \"{id}\" at 1 sets it"
@@ -634,7 +635,7 @@ impl Sample {
             let invalid = |e: String| at(target, e);
             let morph = resolve(target).map_err(invalid)?;
             let weight = weight_at(target).ok_or_else(|| invalid("invalid at".into()))?;
-            let numbers = number_list(kind, target.attribute(name).unwrap_or(""))
+            let numbers = number_list(kind, target.unqualified_attribute(name).unwrap_or(""))
                 .map_err(|e| invalid(format!("invalid {name}: {e}")))?;
             if numbers.len() != basis.len() {
                 return Err(invalid(format!("{name} structure differs from its basis")));
@@ -963,7 +964,7 @@ mod tests {
         let targets: Vec<_> = doc
             .descendants()
             .filter(|n| n.has_tag_name("morph-target"))
-            .map(|t| resolve(t).map(|m| m.attribute("id").unwrap().to_owned()))
+            .map(|t| resolve(t).map(|m| m.unqualified_attribute("id").unwrap().to_owned()))
             .collect();
         assert_eq!(targets[0].as_deref(), Ok("outer"));
         assert_eq!(targets[1].as_deref(), Ok("inner"));

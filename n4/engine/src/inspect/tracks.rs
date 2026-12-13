@@ -7,6 +7,7 @@ use crate::graphics::{
     SourceEffect, Stroke, Timing,
 };
 use crate::render::channels::sample_scalar;
+use n4_format::ncf::UnqualifiedAttributes;
 use serde::Serialize;
 use std::path::Path;
 use unicode_segmentation::UnicodeSegmentation;
@@ -174,38 +175,68 @@ impl Layer {
     }
 }
 
-pub(super) fn ncf_layers(parent: roxmltree::Node<'_, '_>, path: &mut Vec<usize>) -> Vec<Layer> {
-    parent
-        .children()
-        .filter(roxmltree::Node::is_element)
-        .enumerate()
-        .filter_map(|(index, node)| {
-            let kind = node.tag_name().name();
-            let perspective_camera =
-                kind == "camera" && node.attribute("projection") == Some("perspective");
-            if !perspective_camera && !matches!(kind, "shape" | "group" | "sequence" | "plane") {
-                return None;
-            }
-            path.push(index);
-            let label = if perspective_camera {
-                node.attribute("id").unwrap_or(kind)
-            } else {
-                kind
+// The inspection protocol owns a recursive JSON tree with a complete path
+// per layer. Bound that projection before serialization or drop can exhaust
+// the call stack. Editor startup needs this projection even when the client
+// never requests inspection, so truncate only the affected branch.
+const MAX_INSPECTION_DEPTH: usize = 256;
+
+pub(super) fn ncf_layers<'a, 'input>(root: roxmltree::Node<'a, 'input>) -> Vec<Layer> {
+    let children = |node: roxmltree::Node<'a, 'input>| {
+        node.children()
+            .filter(roxmltree::Node::is_element)
+            .enumerate()
+            .filter(|(_, child)| match child.tag_name().name() {
+                "shape" | "group" | "sequence" | "plane" => true,
+                "camera" => child.unqualified_attribute("projection") == Some("perspective"),
+                _ => false,
+            })
+    };
+    let mut stack = vec![(children(root), Vec::<Layer>::new())];
+    let mut path = Vec::new();
+    loop {
+        let (siblings, layers) = stack.last_mut().unwrap();
+        let Some((index, node)) = siblings.next() else {
+            let (_, complete) = stack.pop().unwrap();
+            let Some((_, parent)) = stack.last_mut() else {
+                return complete;
             };
-            let mut layer = Layer::new(label, kind, 0, None);
-            layer.authored_path = Some(path.clone());
-            layer.children = ncf_layers(node, path);
-            if kind == "sequence" {
-                layer.info.extend(
-                    ["begin", "dur", "source-start", "href"]
-                        .into_iter()
-                        .filter_map(|attr| Some(format!("{attr} {}", node.attribute(attr)?))),
-                );
+            parent.last_mut().unwrap().children = complete;
+            path.pop();
+            continue;
+        };
+        let kind = node.tag_name().name();
+        path.push(index);
+        let label = if kind == "camera" {
+            node.unqualified_attribute("id").unwrap_or(kind)
+        } else {
+            kind
+        };
+        let mut layer = Layer::new(label, kind, 0, None);
+        layer.authored_path = Some(path.clone());
+        if kind == "sequence" {
+            layer.info.extend(
+                ["begin", "dur", "source-start", "href"]
+                    .into_iter()
+                    .filter_map(|attr| {
+                        Some(format!("{attr} {}", node.unqualified_attribute(attr)?))
+                    }),
+            );
+        }
+        let mut nested = children(node);
+        if path.len() == MAX_INSPECTION_DEPTH {
+            if nested.next().is_some() {
+                layer.info.push(format!(
+                    "Deeper layers omitted from inspection at depth {MAX_INSPECTION_DEPTH}"
+                ));
             }
             path.pop();
-            Some(layer)
-        })
-        .collect()
+            layers.push(layer);
+        } else {
+            layers.push(layer);
+            stack.push((nested, Vec::new()));
+        }
+    }
 }
 
 fn component_track<T: Copy>(
@@ -592,6 +623,29 @@ mod tests {
     use super::*;
     use anyhow::Result;
     use serde_json::json;
+
+    #[test]
+    fn layer_projection_reports_only_omitted_children_and_preserves_siblings() -> Result<()> {
+        for depth in [MAX_INSPECTION_DEPTH, MAX_INSPECTION_DEPTH + 1] {
+            let source = format!(
+                "<scene>{}{}<shape/></scene>",
+                "<group>".repeat(depth),
+                "</group>".repeat(depth)
+            );
+            let xml = roxmltree::Document::parse(&source)?;
+            let projection = ncf_layers(xml.root_element());
+            serde_json::to_writer(std::io::sink(), &projection)?;
+            assert_eq!(projection[1].authored_path.as_deref(), Some([1].as_slice()));
+            let mut layer = &projection[0];
+            for _ in 1..MAX_INSPECTION_DEPTH {
+                assert!(layer.info.is_empty());
+                layer = &layer.children[0];
+            }
+            assert!(layer.children.is_empty());
+            assert_eq!(layer.info.is_empty(), depth == MAX_INSPECTION_DEPTH);
+        }
+        Ok(())
+    }
 
     #[test]
     fn group_offsets_accumulate_once_and_scalar_samples_follow_the_renderer() -> Result<()> {

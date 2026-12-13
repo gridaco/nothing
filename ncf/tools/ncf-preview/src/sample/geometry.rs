@@ -1,6 +1,7 @@
 //! Geometry keys interpolate authored coordinates before bounds or contours are measured.
 use super::{Result, Sample, at, finite, lerp};
 use crate::path_data::PathData;
+use crate::xml::UnqualifiedAttributes;
 use roxmltree::Node;
 
 type Points = Vec<(f64, f64)>;
@@ -16,7 +17,8 @@ pub(super) fn points(data: &str) -> Result<Points> {
 
 impl Sample {
     pub(crate) fn points(&self, owner: Node) -> Result<Points> {
-        let base = points(owner.attribute("points").unwrap_or("")).map_err(|e| at(owner, e))?;
+        let base = points(owner.unqualified_attribute("points").unwrap_or(""))
+            .map_err(|e| at(owner, e))?;
         if let Some(blended) = self.morphed_points(owner, &base)? {
             return Ok(blended);
         }
@@ -36,7 +38,8 @@ impl Sample {
     }
 
     pub(crate) fn path_data(&self, owner: Node) -> Result<String> {
-        let base = PathData::parse(owner.attribute("d").unwrap_or("")).map_err(|e| at(owner, e))?;
+        let base = PathData::parse(owner.unqualified_attribute("d").unwrap_or(""))
+            .map_err(|e| at(owner, e))?;
         if let Some(blended) = self.morphed_path(owner, &base)? {
             return Ok(blended);
         }

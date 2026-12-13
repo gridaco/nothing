@@ -16,6 +16,7 @@ use super::corrective::{declaration, named_group};
 use super::morph::{INSTANT, Refusal, character_data, is, position, refusal, tag};
 use super::{Result, Sample, Time, at};
 use crate::graphics::skin::{number, on_timeline};
+use crate::xml::UnqualifiedAttributes;
 use kurbo::{Point, Vec2};
 use num_bigint::BigInt;
 use num_traits::{Signed, ToPrimitive};
@@ -161,7 +162,7 @@ pub(super) fn start(starts: &[i64], k: i64) -> i64 {
 /// The IDs a spring's `bones` names, in order.
 fn bones<'a>(spring: Node<'a, '_>) -> Vec<&'a str> {
     spring
-        .attribute("bones")
+        .unqualified_attribute("bones")
         .unwrap_or("")
         .split_ascii_whitespace()
         .collect()
@@ -169,7 +170,7 @@ fn bones<'a>(spring: Node<'a, '_>) -> Vec<&'a str> {
 
 /// The links of a spring: its bones, or the morphs it writes.
 fn links(spring: Node) -> usize {
-    if spring.has_attribute("morphs") {
+    if spring.has_unqualified_attribute("morphs") {
         super::physics::outputs(spring).len()
     } else {
         bones(spring).len()
@@ -193,7 +194,7 @@ pub(super) fn plural(n: usize, word: &str) -> String {
 pub(super) fn scene_rate(node: Node) -> Option<Time> {
     node.document()
         .root_element()
-        .attribute("frame-rate")
+        .unqualified_attribute("frame-rate")
         .and_then(|r| super::rate(r).ok())
 }
 
@@ -217,8 +218,8 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
     if in_plane(spring) {
         return fail("a spring cannot be inside a <plane>".into());
     }
-    if spring.has_attribute("morphs") {
-        if spring.has_attribute("bones") {
+    if spring.has_unqualified_attribute("morphs") {
+        if spring.has_unqualified_attribute("bones") {
             return fail("a spring turns bones or writes morphs, not both".into());
         }
         return super::physics::check(spring);
@@ -237,7 +238,7 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
     if character_data(spring) {
         return fail("unexpected character data".into());
     }
-    if !spring.has_attribute("bones") {
+    if !spring.has_unqualified_attribute("bones") {
         return fail("missing required attribute bones".into());
     }
     if names.is_empty() {
@@ -290,7 +291,7 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
     for name in &names {
         if let Some(ik) = doc.descendants().find(|n| {
             is(*n, "ik")
-                && n.attribute("bones")
+                && n.unqualified_attribute("bones")
                     .is_some_and(|b| b.split_ascii_whitespace().any(|t| t == *name))
         }) {
             return fail(format!(
@@ -306,7 +307,7 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
 pub(super) fn values(spring: Node, n: usize) -> std::result::Result<(), String> {
     const PARAMETERS: [&str; 4] = ["frequency", "damping", "reach", "scale"];
     for name in &PARAMETERS[..3] {
-        if !spring.has_attribute(*name) {
+        if !spring.has_unqualified_attribute(name) {
             return Err(format!("missing required attribute {name}"));
         }
     }
@@ -314,7 +315,7 @@ pub(super) fn values(spring: Node, n: usize) -> std::result::Result<(), String> 
     for name in PARAMETERS {
         let mut list = Vec::new();
         for token in spring
-            .attribute(name)
+            .unqualified_attribute(name)
             .unwrap_or("1")
             .split_ascii_whitespace()
         {
@@ -353,7 +354,7 @@ pub(super) fn values(spring: Node, n: usize) -> std::result::Result<(), String> 
             ));
         }
     }
-    if let Some(raw) = spring.attribute("resets") {
+    if let Some(raw) = spring.unqualified_attribute("resets") {
         let rate = scene_rate(spring);
         let mut instants = Vec::new();
         for token in raw.split_ascii_whitespace() {
@@ -374,14 +375,14 @@ fn params(spring: Node, rate: Option<Time>) -> Result<Params> {
     let bones = links(spring);
     let list = |name| -> Result<Vec<f64>> {
         spring
-            .attribute(name)
+            .unqualified_attribute(name)
             .unwrap_or("")
             .split_ascii_whitespace()
             .map(|t| number(t).ok_or_else(|| at(spring, format!("invalid {name}"))))
             .collect()
     };
     let (frequency, damping, reach) = (list("frequency")?, list("damping")?, list("reach")?);
-    let scale = if spring.has_attribute("scale") {
+    let scale = if spring.has_unqualified_attribute("scale") {
         list("scale")?
     } else {
         vec![1.0]
@@ -397,7 +398,7 @@ fn params(spring: Node, rate: Option<Time>) -> Result<Params> {
         .collect();
     let mut starts = vec![0];
     for token in spring
-        .attribute("resets")
+        .unqualified_attribute("resets")
         .unwrap_or("")
         .split_ascii_whitespace()
     {
@@ -417,7 +418,7 @@ fn spring_of<'a, 'i>(group: Node<'a, 'i>) -> Option<(Node<'a, 'i>, usize)> {
     if !is(group, "group") {
         return None;
     }
-    let id = group.attribute("id")?;
+    let id = group.unqualified_attribute("id")?;
     for (index, holder) in group.ancestors().skip(1).enumerate() {
         if let Some(spring) = holder
             .children()
@@ -572,7 +573,7 @@ impl Sample {
                 spring,
                 &format!(
                     "bone \"{}\" has a singular world map at step {k}, read by the sample at {READER}",
-                    bone.attribute("id").unwrap_or("")
+                    bone.unqualified_attribute("id").unwrap_or("")
                 ),
             ));
         }
@@ -625,7 +626,7 @@ mod tests {
     fn rotate(sample: &Sample, doc: &Document, id: &str) -> f64 {
         let group = doc
             .descendants()
-            .find(|n| is(*n, "group") && n.attribute("id") == Some(id))
+            .find(|n| is(*n, "group") && n.unqualified_attribute("id") == Some(id))
             .unwrap();
         sample.scalar(group, "rotate", Some(0.0)).unwrap()
     }

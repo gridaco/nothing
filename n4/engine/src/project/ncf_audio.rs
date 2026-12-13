@@ -2,7 +2,7 @@
 use super::FrameRate;
 use crate::export::{AudioClip, SAMPLE_RATE, sample_boundary};
 use anyhow::{Context, Result, ensure};
-use n4_format::ncf::{self, ExactTime, NcfDocument};
+use n4_format::ncf::{self, ExactTime, NcfDocument, UnqualifiedAttributes};
 use roxmltree::Node;
 use std::{
     collections::{BTreeSet, HashMap},
@@ -92,18 +92,35 @@ impl Planner<'_> {
         clock: &Clock,
         rate: Option<&ExactTime>,
     ) -> Result<()> {
-        for node in parent.children().filter(Node::is_element) {
-            let located = || ncf::location(document.path(), node);
+        // Only inline cuts introduce clocks. A group or plane shares the
+        // enclosing clock regardless of the number of artwork levels.
+        let mut stack = vec![(parent.children(), false)];
+        let mut cuts = Vec::new();
+        while let Some((children, is_cut)) = stack.last_mut() {
+            let Some(node) = children.find(Node::is_element) else {
+                if *is_cut {
+                    cuts.pop();
+                }
+                stack.pop();
+                continue;
+            };
             match node.tag_name().name() {
-                "group" | "shape" | "plane" => self.children(document, node, clock, rate)?,
-                "sequence" => self
-                    .sequence(
-                        document,
-                        node,
-                        clock,
-                        rate.context("NCF audio requires a scene frame-rate")?,
-                    )
-                    .with_context(located)?,
+                "group" | "shape" | "plane" => stack.push((node.children(), false)),
+                "sequence" => {
+                    let current = cuts.last().unwrap_or(clock);
+                    let inline = self
+                        .sequence(
+                            document,
+                            node,
+                            current,
+                            rate.context("NCF audio requires a scene frame-rate")?,
+                        )
+                        .with_context(|| ncf::location(document.path(), node))?;
+                    if let Some(inner) = inline {
+                        cuts.push(inner);
+                        stack.push((node.children(), true));
+                    }
+                }
                 _ => (),
             }
         }
@@ -116,16 +133,17 @@ impl Planner<'_> {
         node: Node,
         parent: &Clock,
         rate: &ExactTime,
-    ) -> Result<()> {
+    ) -> Result<Option<Clock>> {
         let cut = ncf::placement(node, rate)?;
         let begin = &cut.begin - &parent.offset;
         let stop = (&begin + &cut.duration).min(parent.stop.clone());
         let start = begin.max(parent.start.clone());
         if start >= stop {
-            return Ok(());
+            return Ok(None);
         }
         let track = node.children().find(|child| {
-            child.has_tag_name("animate") && child.attribute("attributeName") == Some("gain")
+            child.has_tag_name("animate")
+                && child.unqualified_attribute("attributeName") == Some("gain")
         });
         let clock = Clock {
             offset: &parent.offset + &cut.source_start - &cut.begin,
@@ -133,7 +151,7 @@ impl Planner<'_> {
             stop,
             gain: parent.gain
                 * node
-                    .attribute("gain")
+                    .unqualified_attribute("gain")
                     .map(ncf::finite)
                     .transpose()?
                     .unwrap_or(1.),
@@ -142,8 +160,8 @@ impl Planner<'_> {
                 .clone()
                 .or_else(|| track.map(|track| ncf::location(document.path(), track))),
         };
-        let Some(href) = node.attribute("href") else {
-            return self.children(document, node, &clock, Some(rate));
+        let Some(href) = node.unqualified_attribute("href") else {
+            return Ok(Some(clock));
         };
         let path = document.resolve_reference(href)?;
         if path
@@ -157,7 +175,7 @@ impl Planner<'_> {
         } else if crate::media::probe::is_sound_reference(&path) {
             anyhow::bail!("only audio-only PCM WAV sources are supported in NCF sequences");
         }
-        Ok(())
+        Ok(None)
     }
 
     fn wav(&mut self, path: PathBuf, cut: &ncf::Placement, clock: &Clock) -> Result<()> {
@@ -293,6 +311,30 @@ mod tests {
                 enabled: false,
             }]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn deep_groups_restore_the_parent_audio_clock_after_an_inline_cut() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        wav(&directory.path().join("tone.wav"), 4000)?;
+        let document = NcfDocument::parse(
+            directory.path().join("master.nothing"),
+            format!(
+                r#"<scene frame-rate="24">
+                  <sequence begin="0f" dur="1f" source-start="0s" gain="0.5">
+                    {}<sequence href="tone.wav" begin="0f" dur="1f" source-start="0s"/>{}
+                  </sequence>
+                  <sequence href="tone.wav" begin="1f" dur="1f" source-start="0s"/>
+                </scene>"#,
+                "<group>".repeat(8192),
+                "</group>".repeat(8192),
+            ),
+        )?;
+        let plan = clips(&document, window(), &mut |_| unreachable!())?;
+        assert_eq!(plan.len(), 2);
+        assert_eq!((plan[0].start_sample, plan[0].gain), (4000, 0.5));
+        assert_eq!((plan[1].start_sample, plan[1].gain), (6000, 1.0));
         Ok(())
     }
 

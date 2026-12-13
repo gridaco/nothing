@@ -6,6 +6,7 @@
 //! values from `--set`.
 use super::morph::is;
 use super::{Result, Sample, Time};
+use crate::xml::UnqualifiedAttributes;
 use num_traits::ToPrimitive;
 use roxmltree::{Document, Node};
 use std::collections::HashMap;
@@ -24,14 +25,17 @@ fn finite(raw: &str) -> Option<f64> {
 /// A parameter's range, if the morph declares one.
 pub(super) fn range(morph: Node) -> Option<(f64, f64)> {
     Some((
-        finite(morph.attribute("min")?)?,
-        finite(morph.attribute("max")?)?,
+        finite(morph.unqualified_attribute("min")?)?,
+        finite(morph.unqualified_attribute("max")?)?,
     ))
 }
 
 /// Document checks of a morph's range, after its other checks.
 pub(super) fn check(morph: Node) -> std::result::Result<(), String> {
-    let (min, max) = (morph.attribute("min"), morph.attribute("max"));
+    let (min, max) = (
+        morph.unqualified_attribute("min"),
+        morph.unqualified_attribute("max"),
+    );
     if min.is_none() && max.is_none() {
         return Ok(());
     }
@@ -48,7 +52,7 @@ pub(super) fn check(morph: Node) -> std::result::Result<(), String> {
     if super::corrective::source(morph).is_some() {
         return Err("a driven or combined morph is not a parameter".into());
     }
-    if let Some(raw) = morph.attribute("weight")
+    if let Some(raw) = morph.unqualified_attribute("weight")
         && let Some(w) = finite(raw)
         && !(low..=high).contains(&w)
     {
@@ -75,9 +79,9 @@ pub(crate) fn host_values(
         let (id, values) = set
             .split_once('=')
             .ok_or_else(|| format!("--set {set:?}: expected ID=VALUE"))?;
-        let parameter = doc
-            .descendants()
-            .find(|n| is(*n, "morph") && n.attribute("id") == Some(id) && range(*n).is_some());
+        let parameter = doc.descendants().find(|n| {
+            is(*n, "morph") && n.unqualified_attribute("id") == Some(id) && range(*n).is_some()
+        });
         if let Some(morph) = parameter
             && super::physics::writer(morph).is_some()
         {
@@ -144,7 +148,7 @@ impl Sample {
     /// host sets, otherwise its keyed weight, clamped to a parameter's range.
     pub(super) fn keyed_weight(&self, morph: Node) -> Result<f64> {
         // A morph a spring writes has no keys and no weight of its own.
-        if !morph.has_attribute("weight")
+        if !morph.has_unqualified_attribute("weight")
             && !morph.children().any(|n| is(n, "animate"))
             && let Some((spring, index)) = super::physics::writer(morph)
         {
@@ -155,7 +159,7 @@ impl Sample {
             });
         }
         let host = morph
-            .attribute("id")
+            .unqualified_attribute("id")
             .and_then(|id| self.springs.inputs.get(id));
         let weight = match host {
             Some(track) => {

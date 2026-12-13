@@ -9,6 +9,7 @@
 use super::morph::{INSTANT, Refusal, character_data, is, position, refusal, tag, walk};
 use super::{Result, Sample, at};
 use crate::graphics::skin::{locator, number, on_timeline, timeline};
+use crate::xml::UnqualifiedAttributes;
 use kurbo::Affine;
 use roxmltree::{Node, NodeId};
 use std::collections::{HashMap, HashSet};
@@ -97,7 +98,8 @@ fn list(name: &str, raw: &str) -> std::result::Result<Vec<(f64, String)>, String
 /// The group, camera or morph that declares `id`. Groups, cameras and morphs share one ID space.
 pub(super) fn declaration<'a, 'i>(doc: Node<'a, 'i>, id: &str) -> Option<Node<'a, 'i>> {
     doc.document().descendants().find(|n| {
-        (is(*n, "group") || is(*n, "camera") || is(*n, "morph")) && n.attribute("id") == Some(id)
+        (is(*n, "group") || is(*n, "camera") || is(*n, "morph"))
+            && n.unqualified_attribute("id") == Some(id)
     })
 }
 
@@ -161,10 +163,10 @@ fn declaring_group<'a, 'i>(source: Node<'a, 'i>) -> Node<'a, 'i> {
 /// are left out; their own checks report them.
 fn reads<'a, 'i>(source: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
     let ids: Vec<&str> = if is(source, "drive") {
-        source.attribute("morph").into_iter().collect()
+        source.unqualified_attribute("morph").into_iter().collect()
     } else {
         source
-            .attribute("morphs")
+            .unqualified_attribute("morphs")
             .unwrap_or("")
             .split_ascii_whitespace()
             .collect()
@@ -196,7 +198,7 @@ pub(super) fn check<'a, 'i>(node: Node<'a, 'i>) -> std::result::Result<(), Refus
     if let Some(cycle) = cycle(node.parent_element().unwrap()) {
         let names: Vec<&str> = cycle
             .iter()
-            .map(|m| m.attribute("id").unwrap_or(""))
+            .map(|m| m.unqualified_attribute("id").unwrap_or(""))
             .collect();
         return fail(format!(
             "weights depend on each other in a cycle ({})",
@@ -207,17 +209,17 @@ pub(super) fn check<'a, 'i>(node: Node<'a, 'i>) -> std::result::Result<(), Refus
 }
 
 fn check_drive(drive: Node) -> std::result::Result<(), String> {
-    let has = |name| drive.has_attribute(name);
+    let has = |name| drive.has_unqualified_attribute(name);
     let by_angle = has("from") && has("to") && has("angle") && !has("morph") && !has("weight-at");
     let by_weight = has("morph") && has("weight-at") && !has("from") && !has("to") && !has("angle");
     if !(by_angle || by_weight) {
         return Err("a drive reads from and to with angle, or morph with weight-at".into());
     }
-    let Some(weight) = drive.attribute("weight") else {
+    let Some(weight) = drive.unqualified_attribute("weight") else {
         return Err("missing required attribute weight".into());
     };
     let input = if by_angle { "angle" } else { "weight-at" };
-    let inputs = list(input, drive.attribute(input).unwrap())?;
+    let inputs = list(input, drive.unqualified_attribute(input).unwrap())?;
     let outputs = list("weight", weight)?;
     if inputs.len() != outputs.len() || inputs.len() < 2 {
         return Err(format!(
@@ -234,12 +236,12 @@ fn check_drive(drive: Node) -> std::result::Result<(), String> {
             return Err(format!("angle {token} is outside [-180, 180]"));
         }
         for name in ["from", "to"] {
-            read_group(drive, drive.attribute(name).unwrap())?;
+            read_group(drive, drive.unqualified_attribute(name).unwrap())?;
         }
     } else {
         walk(
             declaring_group(drive),
-            drive.attribute("morph").unwrap(),
+            drive.unqualified_attribute("morph").unwrap(),
             "drive",
         )?;
     }
@@ -247,14 +249,14 @@ fn check_drive(drive: Node) -> std::result::Result<(), String> {
 }
 
 fn check_combine(combine: Node) -> std::result::Result<(), String> {
-    let Some(morphs) = combine.attribute("morphs") else {
+    let Some(morphs) = combine.unqualified_attribute("morphs") else {
         return Err("missing required attribute morphs".into());
     };
     let ids: Vec<&str> = morphs.split_ascii_whitespace().collect();
     if ids.len() < 2 {
         return Err("a combine names at least two morphs".into());
     }
-    if !matches!(combine.attribute("by"), Some("product" | "min")) {
+    if !matches!(combine.unqualified_attribute("by"), Some("product" | "min")) {
         return Err("by must be product or min".into());
     }
     for id in ids {
@@ -301,23 +303,26 @@ fn drives<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
 
 /// The first drive in document order whose `from` or `to` names `group`.
 fn first_reader<'a, 'i>(group: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
-    let id = group.attribute("id")?;
-    drives(group).find(|d| d.attribute("from") == Some(id) || d.attribute("to") == Some(id))
+    let id = group.unqualified_attribute("id")?;
+    drives(group).find(|d| {
+        d.unqualified_attribute("from") == Some(id) || d.unqualified_attribute("to") == Some(id)
+    })
 }
 
 /// The first drive, ik or spring in document order that reads `group`: a drive by its `from`
 /// or `to`, an ik by its `bones` or `target`, a spring by its `bones`.
 fn first_rig_reader<'a, 'i>(group: Node<'a, 'i>) -> Option<Node<'a, 'i>> {
-    let id = group.attribute("id")?;
+    let id = group.unqualified_attribute("id")?;
     let names = |n: &Node| {
-        n.attribute("bones")
+        n.unqualified_attribute("bones")
             .is_some_and(|b| b.split_ascii_whitespace().any(|t| t == id))
     };
     group.document().descendants().find(|n| {
         (is(*n, "drive")
             && n.parent_element().is_some_and(|p| is(p, "morph"))
-            && (n.attribute("from") == Some(id) || n.attribute("to") == Some(id)))
-            || (is(*n, "ik") && (n.attribute("target") == Some(id) || names(n)))
+            && (n.unqualified_attribute("from") == Some(id)
+                || n.unqualified_attribute("to") == Some(id)))
+            || (is(*n, "ik") && (n.unqualified_attribute("target") == Some(id) || names(n)))
             || (is(*n, "spring") && names(n))
     })
 }
@@ -342,7 +347,7 @@ pub(super) fn check_target(owner: Node, name: &str) -> std::result::Result<(), S
     if let Some(reader) = first_rig_reader(owner) {
         return Err(format!(
             "cannot set {name} on <group>: group \"{}\" is read by the <{}> at {}; {helper}",
-            owner.attribute("id").unwrap_or(""),
+            owner.unqualified_attribute("id").unwrap_or(""),
             tag(reader),
             position(reader)
         ));
@@ -353,7 +358,7 @@ pub(super) fn check_target(owner: Node, name: &str) -> std::result::Result<(), S
         {
             return Err(format!(
                 "cannot set {name} on <group>: it encloses group \"{}\", which the <{}> at {} reads; {helper}",
-                group.attribute("id").unwrap_or(""),
+                group.unqualified_attribute("id").unwrap_or(""),
                 tag(reader),
                 position(reader)
             ));
@@ -386,13 +391,13 @@ fn dependency_order<'a, 'i>(morph: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
 
 /// The curve of a checked drive.
 fn drive_curve(drive: Node) -> Result<(Vec<f64>, Vec<f64>)> {
-    let input = if drive.has_attribute("angle") {
+    let input = if drive.has_unqualified_attribute("angle") {
         "angle"
     } else {
         "weight-at"
     };
     let numbers = |name| -> Result<Vec<f64>> {
-        Ok(list(name, drive.attribute(name).unwrap_or(""))
+        Ok(list(name, drive.unqualified_attribute(name).unwrap_or(""))
             .map_err(|e| at(drive, e))?
             .into_iter()
             .map(|(v, _)| v)
@@ -434,7 +439,7 @@ impl Sample {
             weights.push(self.read(m, resolved)?);
         }
         if is(source, "combine") {
-            return Ok(if source.attribute("by") == Some("min") {
+            return Ok(if source.unqualified_attribute("by") == Some("min") {
                 weights.into_iter().fold(f64::INFINITY, f64::min)
             } else {
                 weights.into_iter().product()
@@ -456,7 +461,7 @@ impl Sample {
     /// names, in its timeline's root: atan2 of M · (1, 0), with M the linear parts R · K · S of
     /// the group's local map and each ancestor's out to the root.
     fn world_angle(&self, drive: Node, name: &str) -> Result<f64> {
-        let id = drive.attribute(name).unwrap_or("");
+        let id = drive.unqualified_attribute(name).unwrap_or("");
         let group = read_group(drive, id).map_err(|e| at(drive, e))?;
         let mut m = Affine::IDENTITY;
         for node in on_timeline(group).filter(|n| matches!(tag(*n), "shape" | "group" | "sequence"))
@@ -498,7 +503,7 @@ mod tests {
 
     fn morph<'a, 'i>(doc: &'a Document<'i>, id: &str) -> Node<'a, 'i> {
         doc.descendants()
-            .find(|n| n.has_tag_name("morph") && n.attribute("id") == Some(id))
+            .find(|n| n.has_tag_name("morph") && n.unqualified_attribute("id") == Some(id))
             .unwrap()
     }
 
@@ -550,7 +555,7 @@ mod tests {
         .unwrap();
         let order: Vec<_> = dependency_order(morph(&doc, "late"))
             .iter()
-            .map(|m| m.attribute("id").unwrap())
+            .map(|m| m.unqualified_attribute("id").unwrap())
             .collect();
         assert_eq!(order, ["half", "both", "late"]);
         let sample = at_frame("0");
@@ -580,7 +585,7 @@ mod tests {
         let ids = |id| {
             cycle(morph(&doc, id)).map(|c| {
                 c.iter()
-                    .map(|m| m.attribute("id").unwrap().to_owned())
+                    .map(|m| m.unqualified_attribute("id").unwrap().to_owned())
                     .collect::<Vec<_>>()
             })
         };

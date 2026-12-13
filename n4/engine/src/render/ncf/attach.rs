@@ -1,5 +1,6 @@
 use super::{Element, PictureContext, geometry};
 use anyhow::{Result, ensure};
+use n4_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
     ContourMeasure, ContourMeasureIter, Matrix, Path, PathBuilder, PathVerb, Point, Rect,
 };
@@ -72,9 +73,10 @@ pub(super) fn transform(
     local: Matrix,
 ) -> Result<Matrix> {
     let has = |name: &str| {
-        node.attribute(name).is_some()
-            || super::elements(node)
-                .any(|n| n.has_tag_name("animate") && n.attribute("attributeName") == Some(name))
+        node.unqualified_attribute(name).is_some()
+            || super::elements(node).any(|n| {
+                n.has_tag_name("animate") && n.unqualified_attribute("attributeName") == Some(name)
+            })
     };
     let [u, v, along, vertex] = ["u", "v", "along", "vertex"].map(has);
     let kinds = u8::from(u || v) + u8::from(along) + u8::from(vertex);
@@ -100,7 +102,7 @@ pub(super) fn transform(
     }
     let located = |name: &str| {
         ensure!(
-            node.attribute(name).is_some(),
+            node.unqualified_attribute(name).is_some(),
             "{}",
             ctx.error(node, format!("animated {name} needs an authored base"))
         );

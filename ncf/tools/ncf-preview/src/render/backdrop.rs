@@ -2,7 +2,7 @@
 use super::filters;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use kurbo::{Affine, Point, Rect, Vec2};
-use resvg::{tiny_skia, usvg};
+use resvg::tiny_skia;
 use roxmltree::Node;
 
 type Pixel = [f32; 4];
@@ -174,8 +174,7 @@ impl Frame {
         let svg = format!(
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="{wp}" height="{hp}" viewBox="0 0 {w} {h}" preserveAspectRatio="none">{body}</svg>"#
         );
-        let tree = usvg::Tree::from_str(&svg, &usvg::Options::default())
-            .map_err(|error| format!("backdrop raster: {error}"))?;
+        let tree = super::raster_tree(&svg).map_err(|error| format!("backdrop raster: {error}"))?;
         let mut image = tiny_skia::Pixmap::new(wp, hp).ok_or("invalid backdrop viewport")?;
         resvg::render(&tree, tiny_skia::Transform::identity(), &mut image.as_mut());
         Ok(image)

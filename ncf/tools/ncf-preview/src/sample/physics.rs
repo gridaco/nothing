@@ -15,6 +15,7 @@ use super::morph::{Refusal, character_data, is, position, tag, walk};
 use super::spring::{Input, READER, State, advance, instant, start, values};
 use super::{Result, Sample, Time, at};
 use crate::graphics::skin::{number, timeline};
+use crate::xml::UnqualifiedAttributes;
 use kurbo::Vec2;
 use num_traits::Signed;
 use roxmltree::Node;
@@ -22,7 +23,7 @@ use roxmltree::Node;
 /// The morph IDs a spring writes, in order.
 pub(super) fn outputs<'a>(spring: Node<'a, '_>) -> Vec<&'a str> {
     spring
-        .attribute("morphs")
+        .unqualified_attribute("morphs")
         .unwrap_or("")
         .split_ascii_whitespace()
         .collect()
@@ -35,9 +36,9 @@ fn holder<'a, 'i>(spring: Node<'a, 'i>) -> Node<'a, 'i> {
 
 /// The spring that writes `morph`, and the morph's link index.
 pub(super) fn writer<'a, 'i>(morph: Node<'a, 'i>) -> Option<(Node<'a, 'i>, usize)> {
-    let id = morph.attribute("id")?;
+    let id = morph.unqualified_attribute("id")?;
     morph.document().descendants().find_map(|n| {
-        if !is(n, "spring") || !n.has_attribute("morphs") || !is(holder(n), "group") {
+        if !is(n, "spring") || !n.has_unqualified_attribute("morphs") || !is(holder(n), "group") {
             return None;
         }
         let index = outputs(n).iter().position(|o| *o == id)?;
@@ -64,7 +65,7 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
         }
         let morph = walk(holder(spring), name, "spring").map_err(|m| (spring, m))?;
         if source(morph).is_some()
-            || morph.has_attribute("weight")
+            || morph.has_unqualified_attribute("weight")
             || morph.children().any(|n| is(n, "animate"))
         {
             return fail(format!(
@@ -100,7 +101,7 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
         if input.children().any(|n| n.is_element()) || character_data(input) {
             return bad("an input has no content".into());
         }
-        let Some(id) = input.attribute("morph") else {
+        let Some(id) = input.unqualified_attribute("morph") else {
             return bad("missing required attribute morph".into());
         };
         let morph = walk(holder(spring), id, "input").map_err(|m| (input, m))?;
@@ -116,7 +117,7 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
             ));
         }
         for name in ["x", "y", "angle"] {
-            if let Some(raw) = input.attribute(name)
+            if let Some(raw) = input.unqualified_attribute(name)
                 && number(raw).is_none()
             {
                 return bad(format!("invalid {name} \"{raw}\"; a finite number"));
@@ -194,10 +195,15 @@ impl Sample {
         let mut pivot = Vec2::ZERO;
         let mut theta = 0.0;
         for input in spring.children().filter(|n| is(*n, "input")) {
-            let id = input.attribute("morph").unwrap_or("");
+            let id = input.unqualified_attribute("morph").unwrap_or("");
             let morph = walk(holder(spring), id, "input").map_err(|e| at(input, e))?;
             let w = step.keyed_weight(morph)?;
-            let value = |name| input.attribute(name).and_then(number).unwrap_or(0.0);
+            let value = |name| {
+                input
+                    .unqualified_attribute(name)
+                    .and_then(number)
+                    .unwrap_or(0.0)
+            };
             pivot += Vec2::new(value("x"), value("y")) * w;
             theta += value("angle").to_radians() * w;
         }

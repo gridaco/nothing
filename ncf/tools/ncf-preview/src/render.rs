@@ -5,9 +5,11 @@ use crate::{
     is_scene_path, positive,
     sample::{self, Sample, Time},
     schema,
+    xml::UnqualifiedAttributes,
 };
 use kurbo::Affine;
 use num_traits::Zero;
+use resvg::usvg;
 use roxmltree::{Document, Node};
 use std::{
     collections::{HashMap, HashSet},
@@ -37,6 +39,49 @@ mod backdrop;
 pub(crate) mod filters;
 pub(crate) mod order;
 mod spatial;
+
+// usvg limits SVG nesting. For rasterization only, omit identity wrappers
+// around a single already-isolated group. Its isolation still protects the
+// same children from the backdrop. Keep the original SVG for inspection.
+fn raster_tree(svg: &str) -> Result<usvg::Tree, usvg::Error> {
+    let doc = Document::parse(svg).map_err(usvg::Error::ParsingFailed)?;
+    let mut omit = Vec::new();
+    for group in doc.descendants().filter(|n| n.has_tag_name("g")) {
+        let Some(child) = group.first_element_child() else {
+            continue;
+        };
+        if child.next_sibling_element().is_some()
+            || !child.has_tag_name("g")
+            || child.unqualified_attribute("style") != Some("isolation:isolate")
+            || !group.attributes().all(|attr| {
+                attr.namespace().is_none()
+                    && match attr.name() {
+                        "transform" => backdrop::affine(attr.value()) == Ok(Affine::IDENTITY),
+                        "opacity" => attr.value() == "1",
+                        "style" => attr.value() == "isolation:isolate",
+                        name => name.starts_with("data-ncf-"),
+                    }
+            })
+        {
+            continue;
+        }
+        omit.push((group.range().start, child.range().start));
+        omit.push((child.range().end, group.range().end));
+    }
+    let options = usvg::Options::default();
+    if omit.is_empty() {
+        return usvg::Tree::from_xmltree(&doc, &options);
+    }
+    omit.sort_unstable();
+    let mut flat = String::with_capacity(svg.len());
+    let mut cursor = 0;
+    for (start, end) in omit {
+        flat.push_str(&svg[cursor..start]);
+        cursor = end;
+    }
+    flat.push_str(&svg[cursor..]);
+    usvg::Tree::from_str(&flat, &options)
+}
 
 #[derive(Default)]
 pub(crate) struct Options {
@@ -76,6 +121,192 @@ struct Output {
     instant: String,
 }
 
+// One entry per active drawable. Ordinary SVG groups stream straight into
+// the output. Effects that need a complete subtree save the parent picture.
+struct Layer<'a, 'i> {
+    node: Node<'a, 'i>,
+    children: roxmltree::Children<'a, 'i>,
+    // Members by `order`, read once the scope's clock is set. None paints the tree.
+    sorted: Option<std::vec::IntoIter<Member<'a, 'i>>>,
+    ordered: bool,
+    geometry: Option<Node<'a, 'i>>,
+    parent_scope: Option<Affine>,
+    phase: Phase,
+    sequence_time: Option<Time>,
+    composite: Option<Box<Composite<'a, 'i>>>,
+    // A sorted member's open groups: they place it and composite nothing.
+    wrap: Option<Wrap<'a, 'i>>,
+}
+
+/// A member of a scope that sorts by `order`, with the open groups between them.
+type Member<'a, 'i> = (Node<'a, 'i>, Vec<Node<'a, 'i>>);
+
+struct Wrap<'a, 'i> {
+    member: Option<Node<'a, 'i>>,
+    local: Affine,
+    parent_scope: Option<Affine>,
+    // The scope's picture, set aside while the member paints alone. None when the member reads
+    // the scope's picture, which then holds it in the member's coordinates.
+    saved: Option<String>,
+}
+
+// A mask may suspend the owner at three points. Its source uses the
+// owner's clock even when the content is a time-shifted inline sequence.
+enum Phase {
+    Coverage,
+    Content,
+    Children,
+    Measurement,
+    Finish,
+}
+
+enum MaskTarget {
+    Coverage(String),
+    Content,
+    Measurement,
+}
+
+struct PendingMask<'a, 'i> {
+    target: MaskTarget,
+    source: Node<'a, 'i>,
+    kind: String,
+    body: String,
+    // How meshes painted before a mesh source switched them to coverage.
+    mesh_coverage: Option<bool>,
+}
+
+struct Composite<'a, 'i> {
+    pending: Option<PendingMask<'a, 'i>>,
+    ordinary: Option<String>,
+    picture: String,
+    opening: String,
+    mask: Option<Node<'a, 'i>>,
+    filter: Option<Node<'a, 'i>>,
+    destination: Option<Destination>,
+    measure: bool,
+    clipped: bool,
+}
+
+struct Destination {
+    frame: backdrop::Frame,
+    geometry: Option<String>,
+    coverage: Option<String>,
+}
+
+impl MaskTarget {
+    fn content<'a>(&'a self, body: &'a str) -> Option<&'a str> {
+        match self {
+            Self::Coverage(white) => Some(white),
+            Self::Content => Some(body),
+            Self::Measurement => None,
+        }
+    }
+}
+
+impl<'a, 'i> Composite<'a, 'i> {
+    fn prepare_backdrop(
+        &mut self,
+        ctx: &mut Context,
+        node: Node,
+        picture: &mut String,
+    ) -> Result<(), String> {
+        let Some(dest) = &mut self.destination else {
+            return Ok(());
+        };
+        if !dest.frame.pass_through {
+            return Ok(());
+        }
+        // Opaque pass-through replaces the parent, so it can take its picture.
+        let frame = &mut dest.frame;
+        let mut initial = if self.mask.is_none() && !self.clipped && frame.opacity == 1.0 {
+            std::mem::take(&mut self.picture)
+        } else {
+            self.picture.clone()
+        };
+        if frame.sigma > 0.0 {
+            let opacity = frame.opacity;
+            frame.opacity = 1.0;
+            frame.pass_through = false;
+            frame
+                .replace(
+                    &mut initial,
+                    "",
+                    dest.geometry.as_deref(),
+                    None,
+                    "",
+                    &ctx.id(),
+                )
+                .map_err(|message| ctx.error(node, &message))?;
+            frame.pass_through = true;
+            frame.opacity = opacity;
+            frame.sigma = 0.0;
+        }
+        *picture = backdrop::transformed(frame.local.inverse(), &initial);
+        Ok(())
+    }
+
+    fn apply_mask(&mut self, target: MaskTarget, result: String, picture: &mut String) {
+        match target {
+            MaskTarget::Coverage(_) => self.destination.as_mut().unwrap().coverage = Some(result),
+            MaskTarget::Content if self.destination.is_some() => self.ordinary = Some(result),
+            MaskTarget::Content => *picture = result,
+            MaskTarget::Measurement => picture.push_str(&result),
+        }
+    }
+
+    fn start_mask(
+        &mut self,
+        ctx: &mut Context,
+        target: MaskTarget,
+        host: &Host,
+        picture: &mut String,
+    ) -> Result<Option<Node<'a, 'i>>, String> {
+        let content = target.content(picture);
+        match graphics::mask(ctx, self.mask.unwrap(), content, host)? {
+            graphics::Mask::Ready(result) => {
+                self.apply_mask(target, result, picture);
+                Ok(None)
+            }
+            graphics::Mask::Paint {
+                source,
+                kind,
+                coverage,
+            } => {
+                let mesh_coverage =
+                    coverage.map(|coverage| std::mem::replace(&mut ctx.meshes.coverage, coverage));
+                self.pending = Some(PendingMask {
+                    target,
+                    source,
+                    kind,
+                    body: std::mem::take(picture),
+                    mesh_coverage,
+                });
+                Ok(Some(source))
+            }
+        }
+    }
+
+    fn finish_mask(&mut self, ctx: &mut Context, picture: &mut String) -> Result<(), String> {
+        if let Some(PendingMask {
+            target,
+            source,
+            kind,
+            body,
+            mesh_coverage,
+        }) = self.pending.take()
+        {
+            if let Some(previous) = mesh_coverage {
+                ctx.meshes.coverage = previous;
+            }
+            let content = target.content(&body);
+            let result = graphics::painted_mask(ctx, &kind, source, content, picture)?;
+            *picture = body;
+            self.apply_mask(target, result, picture);
+        }
+        Ok(())
+    }
+}
+
 pub(crate) struct Context<'a> {
     path: &'a Path,
     pub(super) sample: Sample,
@@ -83,6 +314,7 @@ pub(crate) struct Context<'a> {
     backdrop_viewport: (f64, f64),
     scope_to_viewport: Option<Affine>,
     measuring_plane: bool,
+    destination_ancestors: HashSet<roxmltree::NodeId>,
     pub(crate) fonts: &'a Fonts,
     output: &'a mut Output,
     pub(crate) skins: graphics::skin::Skins,
@@ -178,7 +410,7 @@ impl Context<'_> {
         self.viewport
     }
     pub(crate) fn read_image(&self, image: Node) -> Result<(&'static str, Vec<u8>), String> {
-        let href = image.attribute("href").unwrap(); // Required by the schema.
+        let href = image.unqualified_attribute("href").unwrap(); // Required by the schema.
         let relative = Path::new(href);
         if relative.is_absolute() || href.contains(':') {
             return Err(self.error(
@@ -242,7 +474,7 @@ impl Context<'_> {
     }
     /// The text of the SVG artwork that a brush lays along its stroke.
     pub(crate) fn read_artwork(&self, brush: Node) -> Result<String, String> {
-        let href = brush.attribute("href").unwrap(); // Required by the schema.
+        let href = brush.unqualified_attribute("href").unwrap(); // Required by the schema.
         let relative = Path::new(href);
         if relative.is_absolute() || href.contains(':') {
             return Err(self.error(brush, "brush artwork requires a local relative reference"));
@@ -324,7 +556,7 @@ impl Context<'_> {
         if let Some(plane) = root.children().find(|n| n.has_tag_name("plane")) {
             return Err(self.error(plane, "a plane requires a spatial camera"));
         }
-        if root.has_attribute("meters-per-unit") {
+        if root.has_unqualified_attribute("meters-per-unit") {
             return Err(self.error(root, "meters-per-unit requires a spatial scene"));
         }
         let mut picture = String::new();
@@ -345,10 +577,7 @@ impl Context<'_> {
             if self.scope_to_viewport.is_some() {
                 let projection = backdrop::affine(&transform)?;
                 self.scope_to_viewport = Some(projection);
-                if root
-                    .children()
-                    .any(|child| child.descendants().any(needs_destination))
-                {
+                if self.destination_ancestors.contains(&root.id()) {
                     contents =
                         backdrop::transformed(projection.inverse(), &std::mem::take(&mut picture));
                 }
@@ -375,7 +604,9 @@ impl Context<'_> {
             springs: Default::default(),
         };
         for node in root.children().filter(|n| n.has_tag_name("camera")) {
-            let id = node.attribute("id").expect("camera id was checked");
+            let id = node
+                .unqualified_attribute("id")
+                .expect("camera id was checked");
             if id.is_empty()
                 || !id
                     .bytes()
@@ -386,7 +617,7 @@ impl Context<'_> {
             if cameras.contains_key(id) {
                 return Err(self.error(node, &format!("duplicate camera id {id:?}")));
             }
-            let projection = node.attribute("projection").unwrap_or("2d");
+            let projection = node.unqualified_attribute("projection").unwrap_or("2d");
             let spatial = projection != "2d";
             if spatial_scene.is_some_and(|previous| previous != spatial) {
                 return Err(self.error(node, "a scene cannot mix 2d and spatial cameras"));
@@ -412,9 +643,10 @@ impl Context<'_> {
             cameras.insert(id, camera);
         }
         let selector_is_keyed = root.children().any(|child| {
-            child.has_tag_name("animate") && child.attribute("attributeName") == Some("camera")
+            child.has_tag_name("animate")
+                && child.unqualified_attribute("attributeName") == Some("camera")
         });
-        let Some(base) = root.attribute("camera") else {
+        let Some(base) = root.unqualified_attribute("camera") else {
             if cameras.is_empty() && !selector_is_keyed {
                 return Ok(None);
             }
@@ -443,13 +675,18 @@ impl Context<'_> {
         host: &Host,
         picture: &mut String,
     ) -> Result<(), String> {
-        // An open group's drawables belong to the enclosing scope. A scope whose members carry
-        // no order paints in document order, which is the order of the tree.
-        if !order::open(node) && !node.has_tag_name("shape") {
-            let members = order::members(node);
-            if members.iter().any(|(member, _)| order::has_order(*member)) {
-                return self.paint_sorted(members, host, picture);
+        if let Some(members) = self.sorted_members(node)? {
+            for (member, chain) in members {
+                if chain.is_empty() {
+                    self.paint_into(member, host, picture)?;
+                    continue;
+                }
+                let mut wrap = self.begin_wrap(member, &chain, host, picture)?;
+                let result = self.paint_into(member, host, picture);
+                self.end_wrap(&mut wrap, picture);
+                result?;
             }
+            return Ok(());
         }
         for child in node.children().filter(|&n| attachments::drawable(n)) {
             self.paint_into(child, host, picture)?;
@@ -457,49 +694,74 @@ impl Context<'_> {
         Ok(())
     }
 
-    /// Paint a scope's members by increasing `order`, ties in document order. Each member is
-    /// placed by the transforms of the open groups above it, which composite nothing else.
-    fn paint_sorted(
+    /// A scope's members by increasing `order`, ties in document order, or None when none of
+    /// them carries an order and the scope paints in tree order. An open group's drawables
+    /// belong to the enclosing scope.
+    fn sorted_members<'a, 'i>(
         &mut self,
-        members: Vec<(Node, Vec<Node>)>,
-        host: &Host,
-        picture: &mut String,
-    ) -> Result<(), String> {
+        node: Node<'a, 'i>,
+    ) -> Result<Option<Vec<Member<'a, 'i>>>, String> {
+        if !matches!(tag(node), "scene" | "group" | "sequence" | "plane") || order::open(node) {
+            return Ok(None);
+        }
+        let members = order::members(node);
+        if !members.iter().any(|(member, _)| order::has_order(*member)) {
+            return Ok(None);
+        }
         let mut keyed = Vec::with_capacity(members.len());
-        for (index, (member, chain)) in members.into_iter().enumerate() {
-            let order = self.scalar(member, "order", 0.)?;
-            keyed.push((order, index, member, chain));
+        for (index, member) in members.into_iter().enumerate() {
+            let order = self.scalar(member.0, "order", 0.)?;
+            keyed.push((order, index, member));
         }
         keyed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        for (_, _, member, chain) in keyed {
-            if chain.is_empty() {
-                self.paint_into(member, host, picture)?;
-                continue;
-            }
-            let mut local = Affine::IDENTITY;
-            for group in &chain {
-                let (transform, _) = self.placed_transform(*group, host)?;
-                local *= backdrop::affine(&transform).map_err(|e| self.error(*group, &e))?;
-            }
-            let scope = self.scope_to_viewport.map(|parent| parent * local);
-            if scope.is_some() && member.descendants().any(needs_destination) {
-                // The member reads what the scope painted so far, in its own coordinates.
-                let mut body = backdrop::transformed(local.inverse(), picture);
-                self.in_scope(scope, |ctx| ctx.paint_into(member, host, &mut body))?;
-                *picture = backdrop::transformed(local, &body);
-            } else {
-                let mut body = String::new();
-                self.in_scope(scope, |ctx| ctx.paint_into(member, host, &mut body))?;
-                picture.push_str(&backdrop::transformed(local, &body));
-            }
-        }
-        Ok(())
+        Ok(Some(
+            keyed.into_iter().map(|(_, _, member)| member).collect(),
+        ))
     }
 
-    pub(crate) fn drawable(&mut self, node: Node, parent_host: &Host) -> Result<String, String> {
-        let mut picture = String::new();
-        self.paint_into(node, parent_host, &mut picture)?;
-        Ok(picture)
+    /// Place a sorted member by the transforms of the open groups above it.
+    fn begin_wrap<'a, 'i>(
+        &mut self,
+        member: Node<'a, 'i>,
+        chain: &[Node],
+        host: &Host,
+        picture: &mut String,
+    ) -> Result<Wrap<'a, 'i>, String> {
+        let mut local = Affine::IDENTITY;
+        for group in chain {
+            let (transform, _) = self.placed_transform(*group, host)?;
+            local *= backdrop::affine(&transform).map_err(|e| self.error(*group, &e))?;
+        }
+        let parent_scope = self.scope_to_viewport;
+        let scope = parent_scope.map(|parent| parent * local);
+        let reads = scope.is_some()
+            && (needs_destination(member) || self.destination_ancestors.contains(&member.id()));
+        let saved = if reads {
+            // The member reads what the scope painted so far, in its own coordinates.
+            *picture = backdrop::transformed(local.inverse(), picture);
+            None
+        } else {
+            Some(std::mem::take(picture))
+        };
+        self.scope_to_viewport = scope;
+        Ok(Wrap {
+            member: Some(member),
+            local,
+            parent_scope,
+            saved,
+        })
+    }
+
+    fn end_wrap(&mut self, wrap: &mut Wrap, picture: &mut String) {
+        self.scope_to_viewport = wrap.parent_scope;
+        let body = backdrop::transformed(wrap.local, picture);
+        match wrap.saved.take() {
+            Some(parent) => {
+                *picture = parent;
+                picture.push_str(&body);
+            }
+            None => *picture = body,
+        }
     }
 
     fn paint_into(
@@ -508,6 +770,219 @@ impl Context<'_> {
         parent_host: &Host,
         picture: &mut String,
     ) -> Result<(), String> {
+        let scope = self.scope_to_viewport;
+        let time = self.sample.time.clone();
+        let result = self.paint_tree(node, parent_host, picture);
+        // A failed descendant can leave several scopes and sequence clocks open.
+        self.scope_to_viewport = scope;
+        self.sample.time = time;
+        result
+    }
+
+    fn paint_tree(
+        &mut self,
+        root: Node,
+        parent_host: &Host,
+        picture: &mut String,
+    ) -> Result<(), String> {
+        // Only shapes establish hosts. Groups and inline sequences inherit the
+        // nearest shape's geometry, sampled before switching sequence clocks.
+        let mut hosts = Vec::new();
+        let mut layers = Vec::new();
+        let mut next = Some(root);
+        loop {
+            if let Some(node) = next.take() {
+                let parent = hosts.last().unwrap_or(parent_host);
+                let own = if node.has_tag_name("shape") {
+                    Some(self.shape_host(node)?)
+                } else {
+                    None
+                };
+                if let Some(layer) = self.begin_layer(node, parent, picture)? {
+                    if let Some(host) = own {
+                        hosts.push(host);
+                    }
+                    layers.push(layer);
+                }
+            }
+            let Some(layer) = layers.last_mut() else {
+                break;
+            };
+            let host = hosts.last().unwrap_or(parent_host);
+            if let Some(wrap) = &mut layer.wrap {
+                if let Some(member) = wrap.member.take() {
+                    next = Some(member);
+                } else {
+                    self.end_wrap(wrap, picture);
+                    layers.pop();
+                }
+                continue;
+            }
+            if let Some(c) = layer.composite.as_deref_mut() {
+                c.finish_mask(self, picture)?;
+            }
+            let mut composite = layer.composite.as_deref_mut();
+            match layer.phase {
+                Phase::Coverage => {
+                    layer.phase = Phase::Content;
+                    if let Some(c) = composite
+                        && let Some(dest) = &c.destination
+                        && c.mask.is_some()
+                    {
+                        let white = dest.frame.coverage_plane();
+                        next = c.start_mask(self, MaskTarget::Coverage(white), host, picture)?;
+                    }
+                }
+                Phase::Content => {
+                    layer.phase = Phase::Children;
+                    if let Some(c) = composite {
+                        if c.clipped
+                            && let Some(dest) = &mut c.destination
+                        {
+                            let plane = match dest.coverage.take() {
+                                Some(coverage) => coverage,
+                                None => dest.frame.coverage_plane(),
+                            };
+                            dest.coverage = Some(graphics::clip::apply(self, layer.node, plane)?);
+                        }
+                        c.prepare_backdrop(self, layer.node, picture)?;
+                    }
+                    if layer.node.has_tag_name("mesh") {
+                        graphics::mesh::paint(self, layer.node, picture)?;
+                    }
+                    if let Some(time) = layer.sequence_time.take() {
+                        if let Some(href) = layer.node.unqualified_attribute("href") {
+                            picture.push_str(&self.referenced_sequence(layer.node, href, time)?);
+                        } else {
+                            layer.sequence_time = self.sample.time.replace(time);
+                        }
+                    }
+                }
+                Phase::Children => {
+                    if !layer.ordered {
+                        layer.ordered = true;
+                        if layer.geometry.is_none() {
+                            layer.sorted = self.sorted_members(layer.node)?.map(Vec::into_iter);
+                        }
+                    }
+                    if let Some((member, chain)) = layer.sorted.as_mut().and_then(Iterator::next) {
+                        if chain.is_empty() {
+                            next = Some(member);
+                        } else {
+                            let wrap = self.begin_wrap(member, &chain, host, picture)?;
+                            layers.push(Layer {
+                                node: member,
+                                children: member.children(),
+                                sorted: None,
+                                ordered: true,
+                                geometry: None,
+                                parent_scope: None,
+                                phase: Phase::Finish,
+                                sequence_time: None,
+                                composite: None,
+                                wrap: Some(wrap),
+                            });
+                        }
+                        continue;
+                    }
+                    if layer.sorted.is_none()
+                        && let Some(child) = layer
+                            .children
+                            .find(|&n| Some(n) == layer.geometry || attachments::drawable(n))
+                    {
+                        if Some(child) == layer.geometry {
+                            self.paint_geometry(layer.node, picture)?;
+                        } else {
+                            next = Some(child);
+                        }
+                        continue;
+                    }
+                    if let Some(time) = layer.sequence_time.take() {
+                        self.sample.time = Some(time);
+                    }
+                    layer.phase = Phase::Measurement;
+                    if let Some(c) = composite {
+                        if let Some(filter) = c.filter {
+                            *picture = filters::render(self, filter, std::mem::take(picture))?;
+                        }
+                        if c.mask.is_some()
+                            && !c.destination.as_ref().is_some_and(|d| d.frame.pass_through)
+                        {
+                            next = c.start_mask(self, MaskTarget::Content, host, picture)?;
+                        }
+                    }
+                }
+                Phase::Measurement => {
+                    self.scope_to_viewport = layer.parent_scope;
+                    layer.phase = Phase::Finish;
+                    if let Some(c) = composite.as_deref_mut()
+                        && c.clipped
+                    {
+                        // A clip cuts the content after its mask. Pass-through clips by coverage.
+                        match &c.destination {
+                            Some(dest) if dest.frame.pass_through => {}
+                            Some(_) => {
+                                let ordinary = c.ordinary.take().unwrap_or_else(|| picture.clone());
+                                c.ordinary =
+                                    Some(graphics::clip::apply(self, layer.node, ordinary)?);
+                            }
+                            None => {
+                                let body = std::mem::take(picture);
+                                *picture = graphics::clip::apply(self, layer.node, body)?;
+                            }
+                        }
+                    }
+                    if let Some(c) = composite
+                        && c.measure
+                        && c.destination.is_none()
+                    {
+                        if layer.geometry.is_some() {
+                            picture.push_str(&graphics::geometry_coverage(self, layer.node)?);
+                        } else if c.mask.is_some() {
+                            next = c.start_mask(self, MaskTarget::Measurement, host, picture)?;
+                        }
+                    }
+                }
+                Phase::Finish => {
+                    let layer = layers.pop().unwrap();
+                    if let Some(c) = layer.composite {
+                        self.composite(layer.node, picture, *c)?;
+                    } else {
+                        picture.push_str("</g>");
+                    }
+                    if layer.geometry.is_some() {
+                        hosts.pop();
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn shape_host(&mut self, node: Node) -> Result<Host, String> {
+        let source = graphics::geometry(node);
+        let host = if !attachments::needs_host(node) {
+            Host::empty()
+        } else if source.has_tag_name("text") {
+            Host::bounds_only(Some(crate::text::attachment_bounds(self, source)?))
+        } else {
+            match Host::geometry(self, source) {
+                Ok(host) => host,
+                Err(e) => {
+                    self.report_invalid_geometry(source, e)?;
+                    Host::empty()
+                }
+            }
+        };
+        Ok(host)
+    }
+
+    fn begin_layer<'a, 'i>(
+        &mut self,
+        node: Node<'a, 'i>,
+        parent_host: &Host,
+        picture: &mut String,
+    ) -> Result<Option<Layer<'a, 'i>>, String> {
         let source_time = if node.has_tag_name("sequence") {
             let Some(time) = self.sequence_time(node)? else {
                 if self.output.options.inspect_attachments {
@@ -516,33 +991,11 @@ impl Context<'_> {
                         self.inspection(node, kurbo::Point::ORIGIN, false)
                     ));
                 }
-                return Ok(());
+                return Ok(None);
             };
             Some(time)
         } else {
             None
-        };
-        // A host is sampled in its own clock. Its measured geometry is immutable
-        // while a nested sequence temporarily advances or slips the child clock.
-        let own_host;
-        let host = if node.has_tag_name("shape") {
-            let source = graphics::geometry(node);
-            own_host = if !attachments::needs_host(node) {
-                Host::empty()
-            } else if source.has_tag_name("text") {
-                Host::bounds_only(Some(crate::text::attachment_bounds(self, source)?))
-            } else {
-                match Host::geometry(self, source) {
-                    Ok(host) => host,
-                    Err(e) => {
-                        self.report_invalid_geometry(source, e)?;
-                        Host::empty()
-                    }
-                }
-            };
-            &own_host
-        } else {
-            parent_host
         };
         let (transform, inspect) = self.placed_transform(node, parent_host)?;
         let parent = self.scope_to_viewport;
@@ -591,6 +1044,7 @@ impl Context<'_> {
             opacity
         };
         let mask = node.children().find(|n| n.has_tag_name("mask"));
+        let clipped = node.children().any(|n| n.has_tag_name("clip"));
         let sigma = backdrop::operation(node)
             .map(|blur| {
                 self.sample
@@ -599,38 +1053,27 @@ impl Context<'_> {
             })
             .transpose()?
             .unwrap_or_default();
-        let content = |ctx: &mut Self, picture: &mut String| match tag(node) {
-            "group" | "warp" => ctx.paint_children(node, host, picture),
-            "shape" => ctx.paint_shape(node, host, picture),
-            "mesh" => graphics::mesh::paint(ctx, node, picture),
-            "sequence" => {
-                picture.push_str(&ctx.sequence(
-                    node,
-                    host,
-                    source_time.expect("active sequence time"),
-                )?);
-                Ok(())
-            }
-            _ => Err(ctx.error(node, "expected drawable")),
-        };
-        let pass_reads = pass && node.descendants().skip(1).any(needs_destination);
+        let reads = self.destination_ancestors.contains(&node.id());
         let uses_destination =
-            pass_reads || sigma > 0.0 || !matches!(blend, backdrop::Blend::Normal);
-        let mut body = String::new();
+            (pass && reads) || sigma > 0.0 || !matches!(blend, backdrop::Blend::Normal);
+        let mut destination = None;
+        let mut opening = format!(
+            r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">"#
+        );
         if let (Some(parent), Some(owner)) = (parent, scope)
             && uses_destination
             && opacity > 0.0
             && !picture.is_empty()
             && owner.determinant() != 0.0
         {
-            let mut frame = backdrop::Frame {
+            let frame = backdrop::Frame {
                 viewport: self.backdrop_viewport,
                 parent,
                 local,
                 sigma,
                 opacity,
                 blend,
-                pass_through: false,
+                pass_through: pass,
                 keep_outside: self.output.sources.len() > 1
                     || node
                         .ancestors()
@@ -641,54 +1084,87 @@ impl Context<'_> {
             } else {
                 None
             };
-            let clipped = node.children().any(|n| n.has_tag_name("clip"));
-            let coverage = if let Some(mask) = mask {
-                let white = frame.coverage_plane();
-                Some(self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &white, host))?)
-            } else if clipped {
-                Some(frame.coverage_plane())
-            } else {
-                None
-            };
-            let coverage = match coverage {
-                Some(plane) if clipped => Some(graphics::clip::apply(self, node, plane)?),
-                other => other,
-            };
             if pass {
-                let mut initial = picture.clone();
-                if sigma > 0.0 {
-                    frame.opacity = 1.0;
-                    frame
-                        .replace(&mut initial, "", geometry.as_deref(), None, "", &self.id())
-                        .map_err(|message| self.error(node, &message))?;
-                }
-                body = backdrop::transformed(local.inverse(), &initial);
-                self.in_scope(scope, |ctx| content(ctx, &mut body))?;
-                if coverage.is_none() && opacity == 1.0 {
-                    *picture = format!(r#"<g{inspect} transform="{transform}">{body}</g>"#);
+                opening = format!(r#"<g{inspect} transform="{transform}">"#);
+            }
+            destination = Some(Destination {
+                frame,
+                geometry,
+                coverage: None,
+            });
+        }
+        let measure = self.measuring_plane && sigma > 0.0 && opacity > 0.0;
+        let composite = if reads
+            || destination.is_some()
+            || filter.is_some()
+            || mask.is_some()
+            || clipped
+            || measure
+        {
+            Some(Box::new(Composite {
+                picture: std::mem::take(picture),
+                ordinary: None,
+                pending: None,
+                opening,
+                mask,
+                filter,
+                destination,
+                measure,
+                clipped,
+            }))
+        } else {
+            picture.push_str(&opening);
+            None
+        };
+        self.scope_to_viewport = scope;
+        Ok(Some(Layer {
+            node,
+            children: node.children(),
+            sorted: None,
+            ordered: false,
+            geometry: node.has_tag_name("shape").then(|| graphics::geometry(node)),
+            parent_scope: parent,
+            phase: Phase::Coverage,
+            sequence_time: source_time,
+            composite,
+            wrap: None,
+        }))
+    }
+
+    fn composite(
+        &mut self,
+        node: Node,
+        picture: &mut String,
+        composite: Composite,
+    ) -> Result<(), String> {
+        let Composite {
+            picture: parent,
+            opening,
+            mask,
+            destination,
+            ordinary,
+            clipped,
+            ..
+        } = composite;
+        let body = std::mem::replace(picture, parent);
+        if let Some(Destination {
+            frame,
+            geometry,
+            coverage,
+        }) = destination
+        {
+            if frame.pass_through {
+                if mask.is_none() && !clipped && frame.opacity == 1.0 {
+                    *picture = format!("{opening}{body}</g>");
                 } else {
-                    frame.pass_through = true;
-                    frame.opacity = opacity;
-                    frame.sigma = 0.0;
                     frame
                         .replace(picture, &body, None, coverage.as_deref(), "", &self.id())
                         .map_err(|message| self.error(node, &message))?;
                 }
                 return Ok(());
             }
-            self.in_scope(scope, |ctx| content(ctx, &mut body))?;
-            if let Some(filter) = filter {
-                body = filters::render(self, filter, body)?;
-            }
-            let ordinary = if let Some(mask) = mask {
-                self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &body, host))?
-            } else {
-                body.clone()
-            };
-            let ordinary = graphics::clip::apply(self, node, ordinary)?;
-            let normal = format!(
-                r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">{ordinary}</g>"#
-            );
+            let ordinary = ordinary.as_deref().unwrap_or(&body);
+            let normal = format!("{opening}{ordinary}</g>");
             return frame
                 .replace(
                     picture,
@@ -699,30 +1175,10 @@ impl Context<'_> {
                     &self.id(),
                 )
                 .map_err(|message| self.error(node, &message));
-        } else {
-            self.in_scope(scope, |ctx| content(ctx, &mut body))?;
-            if let Some(filter) = filter {
-                body = filters::render(self, filter, body)?;
-            }
         }
-        if let Some(mask) = mask {
-            body = self.in_scope(scope, |ctx| graphics::mask(ctx, mask, &body, host))?;
-        }
-        body = graphics::clip::apply(self, node, body)?;
-        if self.measuring_plane && sigma > 0.0 && opacity > 0.0 {
-            // Include the region a backdrop can modify in the plane's raster bounds.
-            let coverage = if tag(node) == "shape" {
-                graphics::geometry_coverage(self, node)?
-            } else if let Some(mask) = mask {
-                graphics::mask_measurement(self, mask, host)?
-            } else {
-                String::new()
-            };
-            body.push_str(&coverage);
-        }
-        picture.push_str(&format!(
-            r#"<g{inspect} transform="{transform}" opacity="{opacity}" style="isolation:isolate">{body}</g>"#
-        ));
+        picture.push_str(&opening);
+        picture.push_str(&body);
+        picture.push_str("</g>");
         Ok(())
     }
 
@@ -737,23 +1193,16 @@ impl Context<'_> {
         result
     }
 
-    fn paint_shape(&mut self, node: Node, host: &Host, picture: &mut String) -> Result<(), String> {
-        let geometry = graphics::geometry(node);
-        for child in node.children().filter(Node::is_element) {
-            if child == geometry {
-                let own = graphics::shape(self, node)?;
-                if self.output.options.inspect_attachments {
-                    picture.push_str(&format!(
-                        r#"<g data-ncf-paint="{}{}">{own}</g>"#,
-                        self.output.inspection_prefix,
-                        attachments::address(node)
-                    ));
-                } else {
-                    picture.push_str(&own);
-                }
-            } else if attachments::drawable(child) {
-                self.paint_into(child, host, picture)?;
-            }
+    fn paint_geometry(&mut self, node: Node, picture: &mut String) -> Result<(), String> {
+        let own = graphics::shape(self, node)?;
+        if self.output.options.inspect_attachments {
+            picture.push_str(&format!(
+                r#"<g data-ncf-paint="{}{}">{own}</g>"#,
+                self.output.inspection_prefix,
+                attachments::address(node)
+            ));
+        } else {
+            picture.push_str(&own);
         }
         Ok(())
     }
@@ -761,12 +1210,12 @@ impl Context<'_> {
     fn sequence_time(&self, node: Node) -> Result<Option<Time>, String> {
         let clock = |name| {
             self.sample
-                .placement_time(node.attribute(name).unwrap_or(""))
+                .placement_time(node.unqualified_attribute(name).unwrap_or(""))
                 .map_err(|e| self.error(node, &format!("{name}: {e}")))
         };
         let begin = clock("begin")?;
         let dur = clock("dur")?;
-        let start = sample::seconds(node.attribute("source-start").unwrap_or(""))
+        let start = sample::seconds(node.unqualified_attribute("source-start").unwrap_or(""))
             .map_err(|e| self.error(node, &format!("source-start: {e}")))?;
         if dur <= Time::zero() {
             return Err(self.error(node, "dur must be positive"));
@@ -785,37 +1234,36 @@ impl Context<'_> {
         Ok(Some(start + (t - begin)))
     }
 
-    fn sequence(&mut self, node: Node, host: &Host, source_time: Time) -> Result<String, String> {
-        if let Some(href) = node.attribute("href") {
-            let relative = Path::new(href);
-            if relative.is_absolute() || href.contains(':') || !is_scene_path(relative) {
-                return Err(self.error(
-                    node,
-                    "preview accepts local relative .nothing references only",
-                ));
-            }
-            let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
-            let prefix_len = self.output.inspection_prefix.len();
-            if self.output.options.inspect_attachments {
-                self.output
-                    .inspection_prefix
-                    .push_str(&attachments::address(node));
-                self.output.inspection_prefix.push_str("/source/");
-            }
-            let inner = render_file(
-                &path,
-                Address::Time(source_time),
-                Some(self.viewport),
-                self.fonts,
-                self.output,
-            );
-            self.output.inspection_prefix.truncate(prefix_len);
-            return inner.map_err(|e| self.error(node, &format!("source {href:?}: {e}")));
+    fn referenced_sequence(
+        &mut self,
+        node: Node,
+        href: &str,
+        source_time: Time,
+    ) -> Result<String, String> {
+        let relative = Path::new(href);
+        if relative.is_absolute() || href.contains(':') || !is_scene_path(relative) {
+            return Err(self.error(
+                node,
+                "preview accepts local relative .nothing references only",
+            ));
         }
-        let parent_time = self.sample.time.replace(source_time);
-        let body = self.children(node, host);
-        self.sample.time = parent_time;
-        body
+        let path = self.path.parent().unwrap_or(Path::new(".")).join(relative);
+        let prefix_len = self.output.inspection_prefix.len();
+        if self.output.options.inspect_attachments {
+            self.output
+                .inspection_prefix
+                .push_str(&attachments::address(node));
+            self.output.inspection_prefix.push_str("/source/");
+        }
+        let inner = render_file(
+            &path,
+            Address::Time(source_time),
+            Some(self.viewport),
+            self.fonts,
+            self.output,
+        );
+        self.output.inspection_prefix.truncate(prefix_len);
+        inner.map_err(|e| self.error(node, &format!("source {href:?}: {e}")))
     }
 }
 
@@ -848,7 +1296,10 @@ fn render_file(
     let doc = Document::parse(&input).map_err(|e| format!("{}: {e}", path.display()))?;
     schema::validate(&doc, path)?;
     let root = doc.root_element();
-    let dims = match (root.attribute("width"), root.attribute("height")) {
+    let dims = match (
+        root.unqualified_attribute("width"),
+        root.unqualified_attribute("height"),
+    ) {
         (Some(w), Some(h)) => positive(w).and_then(|w| Ok((w, positive(h)?))),
         (None, None) => {
             viewport.ok_or("scene needs a caller viewport (--viewport WIDTHxHEIGHT)".to_string())
@@ -857,7 +1308,7 @@ fn render_file(
     }
     .map_err(|e| format!("{}: {e}", location(path, root)))?;
     let rate = root
-        .attribute("frame-rate")
+        .unqualified_attribute("frame-rate")
         .map(sample::rate)
         .transpose()
         .map_err(|e| format!("{}: {e}", location(path, root)))?;
@@ -884,6 +1335,15 @@ fn render_file(
             })?,
         )?),
     };
+    // Mark each parent at most once instead of scanning every group's subtree.
+    let mut destination_ancestors = HashSet::new();
+    for node in doc.descendants().filter(|&n| needs_destination(n)) {
+        for parent in node.ancestors().skip(1) {
+            if !destination_ancestors.insert(parent.id()) {
+                break;
+            }
+        }
+    }
     let root_document = output.sources.is_empty();
     let inputs =
         sample::parameter::host_values(&doc, &output.options.sets, rate.clone(), root_document)
@@ -903,10 +1363,8 @@ fn render_file(
         },
         viewport: dims,
         backdrop_viewport: dims,
-        scope_to_viewport: doc
-            .descendants()
-            .any(needs_destination)
-            .then_some(Affine::IDENTITY),
+        scope_to_viewport: (!destination_ancestors.is_empty()).then_some(Affine::IDENTITY),
+        destination_ancestors,
         measuring_plane: false,
         fonts,
         output,
@@ -949,7 +1407,7 @@ pub(crate) fn preview(
 
 /// Rasterize a standalone sample at one pixel per scene unit.
 pub(crate) fn raster(svg: &str) -> Result<Vec<u8>, String> {
-    use resvg::{tiny_skia, usvg};
+    use resvg::tiny_skia;
     let tree = usvg::Tree::from_str(svg, &usvg::Options::default())
         .map_err(|error| format!("raster: {error}"))?;
     let size = tree.size().to_int_size();
@@ -964,7 +1422,8 @@ pub(crate) fn raster(svg: &str) -> Result<Vec<u8>, String> {
 fn needs_destination(node: Node) -> bool {
     node.has_tag_name("backdrop-filter")
         || node
-            .attribute("blend-mode")
+            .unqualified_attribute("blend-mode")
             .is_some_and(|mode| mode != "normal")
-        || (node.has_tag_name("animate") && node.attribute("attributeName") == Some("blend-mode"))
+        || (node.has_tag_name("animate")
+            && node.unqualified_attribute("attributeName") == Some("blend-mode"))
 }

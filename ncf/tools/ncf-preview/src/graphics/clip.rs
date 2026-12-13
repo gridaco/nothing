@@ -8,6 +8,7 @@
 //! that space's map to pixels.
 use super::mesh::{self, Raster};
 use crate::graphics::skin::timeline;
+use crate::xml::UnqualifiedAttributes;
 use crate::{Context, tag};
 use kurbo::{Affine, Point};
 use roxmltree::Node;
@@ -19,7 +20,9 @@ const MARGIN: i64 = 64;
 
 /// The meshes a clip names.
 fn names<'a>(clip: Node<'a, '_>) -> impl Iterator<Item = &'a str> {
-    clip.attribute("by").unwrap_or("").split_ascii_whitespace()
+    clip.unqualified_attribute("by")
+        .unwrap_or("")
+        .split_ascii_whitespace()
 }
 
 fn position(node: Node) -> String {
@@ -33,7 +36,7 @@ fn source<'a, 'i>(clip: Node<'a, 'i>, id: &str) -> Result<Node<'a, 'i>> {
         n.is_element()
             && n.tag_name().namespace().is_none()
             && matches!(tag(*n), "group" | "camera" | "morph" | "mesh")
-            && n.attribute("id") == Some(id)
+            && n.unqualified_attribute("id") == Some(id)
     }) else {
         return Err(format!("no mesh has id \"{id}\""));
     };
@@ -49,7 +52,7 @@ pub(crate) fn check(clip: Node) -> Result<()> {
     if clip.ancestors().any(|n| n.has_tag_name("mask")) {
         return Err("a clip cannot be inside a <mask>".into());
     }
-    if !clip.has_attribute("by") {
+    if !clip.has_unqualified_attribute("by") {
         return Err("missing required attribute by".into());
     }
     if names(clip).next().is_none() {
@@ -78,7 +81,7 @@ pub(crate) fn check(clip: Node) -> Result<()> {
             ));
         }
     }
-    if let Some(value) = clip.attribute("invert")
+    if let Some(value) = clip.unqualified_attribute("invert")
         && !matches!(value, "true" | "false")
     {
         return Err(format!("invalid invert={value:?}"));
@@ -98,13 +101,16 @@ fn content_to_pixels(ctx: &Context, node: Node) -> Result<Affine> {
 
 /// A source mesh's paint in output pixels, at this sample.
 fn raster(ctx: &mut Context, mesh: Node) -> Result<Option<Raster>> {
-    let rest: Vec<Point> = mesh::rest_points(mesh.attribute("points").unwrap_or(""))
+    let rest: Vec<Point> = mesh::rest_points(mesh.unqualified_attribute("points").unwrap_or(""))
         .map_err(|e| ctx.error(mesh, &e))?
         .into_iter()
         .map(|(x, y)| Point::new(x, y))
         .collect();
-    let tris = mesh::triangles(mesh.attribute("triangles").unwrap_or(""), rest.len())
-        .map_err(|e| ctx.error(mesh, &e))?;
+    let tris = mesh::triangles(
+        mesh.unqualified_attribute("triangles").unwrap_or(""),
+        rest.len(),
+    )
+    .map_err(|e| ctx.error(mesh, &e))?;
     let texture = mesh::texture(ctx, mesh)?;
     let flat = mesh::flat_points(ctx, mesh)?;
     let device = mesh::device(ctx, mesh)?;
@@ -157,7 +163,7 @@ pub(crate) fn apply(ctx: &mut Context, node: Node, content: String) -> Result<St
             join(&mut alpha, width, height, &raster);
         }
     }
-    let invert = clip.attribute("invert") == Some("true");
+    let invert = clip.unqualified_attribute("invert") == Some("true");
     let mut rgba = Vec::with_capacity(alpha.len() * 4);
     for a in alpha {
         let a = if invert { 1.0 - a } else { a };

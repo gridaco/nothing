@@ -9,6 +9,7 @@
 //! Inside a warp no SVG transform is written: the preview bakes the transforms of groups inside
 //! warps into the mesh's points. The mesh rasterizes itself here, in device pixels, and is
 //! written into the SVG as an image placed back by the inverse of the device map.
+use crate::xml::UnqualifiedAttributes;
 use crate::{Context, tag};
 use base64::Engine;
 use kurbo::{Affine, Point};
@@ -87,7 +88,7 @@ pub(super) fn rest_points(raw: &str) -> Result<Vec<(f64, f64)>> {
 /// Document checks of one `mesh`.
 pub(crate) fn check(mesh: Node) -> Result<()> {
     let points = rest_points(
-        mesh.attribute("points")
+        mesh.unqualified_attribute("points")
             .ok_or("missing required attribute points")?,
     )
     .map_err(|e| format!("invalid points: {e}"))?;
@@ -95,14 +96,13 @@ pub(crate) fn check(mesh: Node) -> Result<()> {
         return Err("a mesh needs at least three points".into());
     }
     triangles(
-        mesh.attribute("triangles")
+        mesh.unqualified_attribute("triangles")
             .ok_or("missing required attribute triangles")?,
         points.len(),
     )?;
-    if mesh
-        .children()
-        .any(|c| c.has_tag_name("animate") && c.attribute("attributeName") == Some("points"))
-        && mesh.children().any(|c| c.has_tag_name("skin"))
+    if mesh.children().any(|c| {
+        c.has_tag_name("animate") && c.unqualified_attribute("attributeName") == Some("points")
+    }) && mesh.children().any(|c| c.has_tag_name("skin"))
     {
         return Err("a skinned mesh's points take no track".into());
     }
@@ -111,7 +111,7 @@ pub(crate) fn check(mesh: Node) -> Result<()> {
 
 fn cells(warp: Node, name: &str) -> Result<usize> {
     let raw = warp
-        .attribute(name)
+        .unqualified_attribute(name)
         .ok_or_else(|| format!("missing required attribute {name}"))?;
     raw.parse::<usize>()
         .ok()
@@ -120,7 +120,7 @@ fn cells(warp: Node, name: &str) -> Result<usize> {
 }
 
 fn extent(warp: Node, name: &str, positive: bool) -> Result<f64> {
-    let raw = warp.attribute(name);
+    let raw = warp.unqualified_attribute(name);
     let value = match raw {
         Some(raw) => raw.parse::<f64>().ok().filter(|v| v.is_finite()),
         None if !positive => Some(0.0),
@@ -146,7 +146,7 @@ pub(crate) fn check_warp(warp: Node) -> Result<()> {
     ] {
         extent(warp, name, positive)?;
     }
-    if let Some(raw) = warp.attribute("points") {
+    if let Some(raw) = warp.unqualified_attribute("points") {
         let points = rest_points(raw).map_err(|e| format!("invalid points: {e}"))?;
         let expected = (columns + 1) * (rows + 1);
         if points.len() != expected {
@@ -225,7 +225,7 @@ fn lattice(ctx: &mut Context, warp: Node) -> Result<Rc<Lattice>> {
     let y = extent(warp, "y", false).map_err(|e| error(ctx, e))?;
     let width = extent(warp, "width", true).map_err(|e| error(ctx, e))?;
     let height = extent(warp, "height", true).map_err(|e| error(ctx, e))?;
-    let points: Vec<Point> = if warp.has_attribute("points") {
+    let points: Vec<Point> = if warp.has_unqualified_attribute("points") {
         ctx.sample
             .points(warp)
             .map_err(|e| ctx.error(warp, &e))?
@@ -309,7 +309,7 @@ pub(super) fn device(ctx: &Context, mesh: Node) -> Result<Affine> {
 }
 
 pub(super) fn texture(ctx: &mut Context, mesh: Node) -> Result<Rc<Texture>> {
-    let href = mesh.attribute("href").unwrap_or("");
+    let href = mesh.unqualified_attribute("href").unwrap_or("");
     let key = ctx.resolve_local(href);
     if let Some(found) = ctx.meshes.textures.get(&key) {
         return Ok(found.clone());
@@ -663,14 +663,17 @@ pub(super) fn encode(raster: &Raster) -> Result<String> {
 
 /// Paint one mesh into the picture of its parent space.
 pub(crate) fn paint(ctx: &mut Context, mesh: Node, picture: &mut String) -> Result<()> {
-    let raw = mesh.attribute("points").unwrap_or("");
+    let raw = mesh.unqualified_attribute("points").unwrap_or("");
     let rest: Vec<Point> = rest_points(raw)
         .map_err(|e| ctx.error(mesh, &e))?
         .into_iter()
         .map(|(x, y)| Point::new(x, y))
         .collect();
-    let tris = triangles(mesh.attribute("triangles").unwrap_or(""), rest.len())
-        .map_err(|e| ctx.error(mesh, &e))?;
+    let tris = triangles(
+        mesh.unqualified_attribute("triangles").unwrap_or(""),
+        rest.len(),
+    )
+    .map_err(|e| ctx.error(mesh, &e))?;
     let texture = texture(ctx, mesh)?;
     let flat = flat_points(ctx, mesh)?;
     let device_map = device(ctx, mesh)?;

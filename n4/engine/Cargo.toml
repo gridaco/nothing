@@ -56,10 +56,7 @@ tempfile = "3"
 pollster = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-roxmltree = "0.20"
-# Brush artwork needs iterative XML parsing. Keep the scene reader's
-# namespace-sensitive attribute lookup until it can migrate separately.
-brush-xml = { package = "roxmltree", version = "0.21.3" }
+roxmltree = "0.21.3"
 icu_segmenter = { version = "=2.0.1", default-features = false, features = ["compiled_data"] }
 rustybuzz = "0.20"
 unicode-segmentation = "1.13"

@@ -1,5 +1,6 @@
 use super::{Element, PictureContext, elements};
 use anyhow::{Context, Result, bail, ensure};
+use n4_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
     AlphaType, BlendMode, Canvas, Color, ColorSpace, ColorType, Data, FilterMode, Image, ImageInfo,
     Matrix, Paint, Path, Rect, SamplingOptions, Shader, TileMode, canvas::SaveLayerRec, gradient,
@@ -192,7 +193,7 @@ fn brush(ctx: &PictureContext<'_>, paint: Element<'_, '_>, bounds: Rect) -> Resu
         }
         "image" => {
             let href = node
-                .attribute("href")
+                .unqualified_attribute("href")
                 .with_context(|| ctx.error(node, "image needs href"))?;
             let picture = ctx
                 .file

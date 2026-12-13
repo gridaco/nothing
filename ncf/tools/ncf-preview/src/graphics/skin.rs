@@ -8,6 +8,7 @@
 //! the blended points. Everything
 //! that reads the contour (fill, stroke, trim, attachments, masks and booleans)
 //! receives the skinned points.
+use crate::xml::UnqualifiedAttributes;
 use crate::{Context, tag};
 use kurbo::{Affine, Point};
 use roxmltree::{Node, NodeId};
@@ -47,10 +48,10 @@ fn valid_id(id: &str) -> bool {
 }
 
 fn authored(node: Node, name: &str) -> bool {
-    node.has_attribute(name)
-        || node
-            .children()
-            .any(|c| c.has_tag_name("animate") && c.attribute("attributeName") == Some(name))
+    node.has_unqualified_attribute(name)
+        || node.children().any(|c| {
+            c.has_tag_name("animate") && c.unqualified_attribute("attributeName") == Some(name)
+        })
 }
 
 /// The node and its ancestors on its timeline, out to the root: the scene, or
@@ -360,7 +361,7 @@ pub(crate) fn check(ctx: &mut Context, root: Node) -> Result<Skins> {
             && n.is_element()
             && n.tag_name().namespace().is_none()
     }) {
-        let Some(id) = node.attribute("id") else {
+        let Some(id) = node.unqualified_attribute("id") else {
             continue;
         };
         let group = node.has_tag_name("group") || node.has_tag_name("mesh");
@@ -430,7 +431,7 @@ fn rig(
     let geometry = skin.parent_element().unwrap();
     let shape = skinned_drawable(geometry);
     let names: Vec<&str> = skin
-        .attribute("bones")
+        .unqualified_attribute("bones")
         .unwrap_or("")
         .split_ascii_whitespace()
         .collect();
@@ -483,10 +484,9 @@ fn rig(
     } else {
         "points"
     };
-    if let Some(track) = geometry
-        .children()
-        .find(|c| c.has_tag_name("animate") && c.attribute("attributeName") == Some(contour))
-    {
+    if let Some(track) = geometry.children().find(|c| {
+        c.has_tag_name("animate") && c.unqualified_attribute("attributeName") == Some(contour)
+    }) {
         return Err(format!(
             "{contour} is keyed by <animate> at {}; a skinned contour takes no track",
             position(track)
@@ -494,7 +494,7 @@ fn rig(
         .into());
     }
     let points = if geometry.has_tag_name("path") {
-        path_points(geometry.attribute("d").unwrap_or(""))?
+        path_points(geometry.unqualified_attribute("d").unwrap_or(""))?
     } else {
         let base = crate::sample::Sample {
             time: None,
@@ -505,7 +505,7 @@ fn rig(
     };
     // Malformed point data is reported by the geometry reader.
     let points = points.unwrap_or(0);
-    let weights = weights(skin.attribute("weights"), points, bones.len())?;
+    let weights = weights(skin.unqualified_attribute("weights"), points, bones.len())?;
     for (bone, name) in bones.iter().zip(&names) {
         if singular(rest_map(ctx, *bone).map_err(Refusal::Error)?) {
             return Err(format!("the rest map of group \"{name}\" is singular").into());

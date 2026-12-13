@@ -6,6 +6,7 @@
 //! An open group composites nothing of its own (no opacity, blend, mask, clip, filter or pose),
 //! so a member carries only the transforms of the open groups above it.
 use super::{attachments::drawable, tag};
+use crate::xml::UnqualifiedAttributes;
 use roxmltree::Node;
 
 fn is(node: Node, name: &str) -> bool {
@@ -14,12 +15,12 @@ fn is(node: Node, name: &str) -> bool {
 
 fn keyed(node: Node, name: &str) -> bool {
     node.children()
-        .any(|c| is(c, "animate") && c.attribute("attributeName") == Some(name))
+        .any(|c| is(c, "animate") && c.unqualified_attribute("attributeName") == Some(name))
 }
 
 fn targeted(node: Node, name: &str) -> bool {
     node.children()
-        .any(|c| is(c, "morph-target") && c.has_attribute(name))
+        .any(|c| is(c, "morph-target") && c.has_unqualified_attribute(name))
 }
 
 /// Whether the group or warp is a unit of its scope: it composites, so its drawables sort only
@@ -29,11 +30,11 @@ pub(crate) fn composites(node: Node) -> bool {
     match tag(node) {
         "warp" => false,
         "group" => {
-            node.has_attribute("opacity")
+            node.has_unqualified_attribute("opacity")
                 || keyed(node, "opacity")
                 || targeted(node, "opacity")
                 || node
-                    .attribute("blend-mode")
+                    .unqualified_attribute("blend-mode")
                     .is_some_and(|mode| mode != "pass-through")
                 || keyed(node, "blend-mode")
                 || node.children().any(|c| {
@@ -54,7 +55,7 @@ pub(crate) fn open(node: Node) -> bool {
 
 /// Whether `order` is authored on the node, as an attribute, a track or a target.
 pub(crate) fn has_order(node: Node) -> bool {
-    node.has_attribute("order") || keyed(node, "order") || targeted(node, "order")
+    node.has_unqualified_attribute("order") || keyed(node, "order") || targeted(node, "order")
 }
 
 /// The members of a scope in document order, each with the open groups and warps between the

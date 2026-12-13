@@ -15,6 +15,7 @@ use coverage::{
     intersect_polygon, point_coverage, sample_clip, uncertain_paint,
 };
 pub(super) use coverage::{GeometryAssets, NativeCoverageCache};
+use n4_format::ncf::UnqualifiedAttributes;
 pub use outline::{Mark, Outline};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
@@ -168,7 +169,7 @@ pub fn layer_exists(project: &Project, inspection: &Inspection, layer: &LayerRef
                     node.tag_name().name(),
                     "shape" | "group" | "sequence" | "plane"
                 ) || (node.has_tag_name("camera")
-                    && node.attribute("projection") == Some("perspective"))
+                    && node.unqualified_attribute("projection") == Some("perspective"))
             });
     }
     layer_source(project, inspection, layer).is_some()

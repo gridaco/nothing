@@ -1,6 +1,7 @@
 //! Resolve a drawable's local attachment frame against its already-sampled host.
 use super::{Context, tag};
 use crate::graphics::attachment::Host;
+use crate::xml::UnqualifiedAttributes;
 use kurbo::Point;
 use roxmltree::Node;
 
@@ -9,12 +10,13 @@ pub(super) fn drawable(node: Node) -> bool {
 }
 
 fn keys(node: Node, name: &str) -> bool {
-    node.children()
-        .any(|c| c.has_tag_name("animate") && c.attribute("attributeName") == Some(name))
+    node.children().any(|c| {
+        c.has_tag_name("animate") && c.unqualified_attribute("attributeName") == Some(name)
+    })
 }
 
 fn authored(node: Node, name: &str) -> bool {
-    node.has_attribute(name) || keys(node, name)
+    node.has_unqualified_attribute(name) || keys(node, name)
 }
 
 pub(crate) fn takes_locator(node: Node) -> bool {
@@ -25,10 +27,18 @@ pub(crate) fn takes_locator(node: Node) -> bool {
 
 /// A shape owns its children's host. Groups, inline sequences and masks pass it through.
 pub(super) fn needs_host(node: Node) -> bool {
-    node.children().filter(Node::is_element).any(|child| {
-        (drawable(child) && takes_locator(child))
-            || (matches!(tag(child), "group" | "sequence" | "mask") && needs_host(child))
-    })
+    let mut pending = vec![node];
+    while let Some(parent) = pending.pop() {
+        for child in parent.children().filter(Node::is_element) {
+            if drawable(child) && takes_locator(child) {
+                return true;
+            }
+            if matches!(tag(child), "group" | "sequence" | "mask") {
+                pending.push(child);
+            }
+        }
+    }
+    false
 }
 
 /// Positional addresses count only direct drawables. Geometry and paint edits preserve them.
@@ -79,7 +89,7 @@ impl Frame {
 
 impl Context<'_> {
     fn locator_number(&mut self, node: Node, name: &str) -> Result<Option<f64>, String> {
-        let Some(raw) = node.attribute(name) else {
+        let Some(raw) = node.unqualified_attribute(name) else {
             if keys(node, name) {
                 self.report(node, &format!("{name} is keyed and has no base"))?;
             }

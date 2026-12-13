@@ -12,12 +12,13 @@ use super::corrective::{declaration, named_group, reader_timeline, wrap};
 use super::morph::{INSTANT, Refusal, character_data, is, position, refusal, tag};
 use super::{Result, Sample};
 use crate::graphics::skin::{number, on_timeline};
+use crate::xml::UnqualifiedAttributes;
 use kurbo::{Affine, Point, Vec2};
 use roxmltree::{Document, Node};
 
 /// The IDs an ik's `bones` names, in order.
 fn bones<'a>(ik: Node<'a, '_>) -> Vec<&'a str> {
-    ik.attribute("bones")
+    ik.unqualified_attribute("bones")
         .unwrap_or("")
         .split_ascii_whitespace()
         .collect()
@@ -62,14 +63,15 @@ pub(super) fn check<'a, 'i>(ik: Node<'a, 'i>) -> std::result::Result<(), Refusal
         return fail("an ik is a direct child of its first bone's parent".into());
     }
     if let Some(child) = ik.children().find(|n| {
-        n.is_element() && !(is(*n, "animate") && n.attribute("attributeName") == Some("mix"))
+        n.is_element()
+            && !(is(*n, "animate") && n.unqualified_attribute("attributeName") == Some("mix"))
     }) {
         return Err((child, "an ik holds only tracks on mix".into()));
     }
     if character_data(ik) {
         return fail("unexpected character data".into());
     }
-    if !ik.has_attribute("bones") {
+    if !ik.has_unqualified_attribute("bones") {
         return fail("missing required attribute bones".into());
     }
     if names.len() != 2 {
@@ -82,22 +84,22 @@ pub(super) fn check<'a, 'i>(ik: Node<'a, 'i>) -> std::result::Result<(), Refusal
         return fail(format!("\"{b}\" is not a direct child group of \"{a}\""));
     }
     for name in ["tip-x", "tip-y", "target", "bend"] {
-        if !ik.has_attribute(name) {
+        if !ik.has_unqualified_attribute(name) {
             return fail(format!("missing required attribute {name}"));
         }
     }
     for name in ["tip-x", "tip-y"] {
-        let raw = ik.attribute(name).unwrap();
+        let raw = ik.unqualified_attribute(name).unwrap();
         if number(raw).is_none() {
             return fail(format!(
                 "invalid {name} \"{raw}\"; a tip coordinate is a finite number"
             ));
         }
     }
-    if !matches!(ik.attribute("bend"), Some("cw" | "ccw")) {
+    if !matches!(ik.unqualified_attribute("bend"), Some("cw" | "ccw")) {
         return fail("bend must be cw or ccw".into());
     }
-    if let Some(raw) = ik.attribute("mix") {
+    if let Some(raw) = ik.unqualified_attribute("mix") {
         mix_value(raw).map_err(|message| (ik, message))?;
     }
     for key in ik
@@ -105,11 +107,11 @@ pub(super) fn check<'a, 'i>(ik: Node<'a, 'i>) -> std::result::Result<(), Refusal
         .flat_map(|track| track.children())
         .filter(|n| is(*n, "key"))
     {
-        if let Some(raw) = key.attribute("value") {
+        if let Some(raw) = key.unqualified_attribute("value") {
             mix_value(raw).map_err(|message| (key, message))?;
         }
     }
-    let target = ik.attribute("target").unwrap();
+    let target = ik.unqualified_attribute("target").unwrap();
     let mut groups = Vec::with_capacity(3);
     for id in [a, b, target] {
         groups.push(named_group(ik, id, "an ik").map_err(|message| (ik, message))?);
@@ -168,7 +170,7 @@ pub(crate) fn check_base<'a, 'i>(
 ) -> std::result::Result<(), Refusal<'a, 'i>> {
     let rate = doc
         .root_element()
-        .attribute("frame-rate")
+        .unqualified_attribute("frame-rate")
         .and_then(|r| super::rate(r).ok());
     let base = Sample {
         time: None,
@@ -244,7 +246,7 @@ impl Sample {
         if !is(group, "group") {
             return Ok(None);
         }
-        let Some(id) = group.attribute("id") else {
+        let Some(id) = group.unqualified_attribute("id") else {
             return Ok(None);
         };
         let Some(parent) = group.parent_element() else {
@@ -256,7 +258,8 @@ impl Sample {
         let (ik, is_first) = match first {
             Some(ik) => (ik, true),
             None => {
-                let (Some(grand), Some(pid)) = (parent.parent_element(), parent.attribute("id"))
+                let (Some(grand), Some(pid)) =
+                    (parent.parent_element(), parent.unqualified_attribute("id"))
                 else {
                     return Ok(None);
                 };
@@ -310,7 +313,7 @@ impl Sample {
         let names = bones(ik);
         let found = |id: &str| group(ik, id).ok_or_else(|| super::at(ik, "unresolved group"));
         let (a, b) = (found(names[0])?, found(names[1])?);
-        let target = found(ik.attribute("target").unwrap_or(""))?;
+        let target = found(ik.unqualified_attribute("target").unwrap_or(""))?;
         let keyed = |node| self.keyed_scalar(node, "rotate", Some(0.0));
         let scalar = |node, name, base| self.scalar(node, name, Some(base));
         let (sx, sy, skew) = (
@@ -334,8 +337,8 @@ impl Sample {
         };
         let (pa, pb) = (pivot(a)?, pivot(b)?);
         let tip = Point::new(
-            number(ik.attribute("tip-x").unwrap_or("")).unwrap_or(0.0),
-            number(ik.attribute("tip-y").unwrap_or("")).unwrap_or(0.0),
+            number(ik.unqualified_attribute("tip-x").unwrap_or("")).unwrap_or(0.0),
+            number(ik.unqualified_attribute("tip-y").unwrap_or("")).unwrap_or(0.0),
         );
         // J − A and T − J through the linear parts, so a zero length is exactly zero.
         let knee = lb * pb;
@@ -356,7 +359,7 @@ impl Sample {
         }
         let goal = parent.inverse() * (self.map_out(on_timeline(target))? * pivot(target)?);
         let hip = la * pa;
-        let bend = if ik.attribute("bend") == Some("ccw") {
+        let bend = if ik.unqualified_attribute("bend") == Some("ccw") {
             -1.0
         } else {
             1.0
@@ -398,7 +401,7 @@ mod tests {
     fn rotate(sample: &Sample, doc: &Document, id: &str) -> f64 {
         let group = doc
             .descendants()
-            .find(|n| is(*n, "group") && n.attribute("id") == Some(id))
+            .find(|n| is(*n, "group") && n.unqualified_attribute("id") == Some(id))
             .unwrap();
         sample.scalar(group, "rotate", Some(0.0)).unwrap()
     }

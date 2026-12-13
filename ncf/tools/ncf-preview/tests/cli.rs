@@ -760,6 +760,15 @@ fn card_frame_matches_exact_time_and_resolves_source_files() {
 fn host_attributes_do_not_supply_core_values_or_animation_targets() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("owner.nothing");
+    let scene = r##"<scene width="16" height="8"><shape><rect width="4" height="4"/><fill><paint><solid color="#FFFFFFFF"/></paint></fill></shape></scene>"##;
+    fs::write(&input, scene).unwrap();
+    let expected = svg_output(&input, &[]);
+    let with_host = scene
+        .replace("<scene ", r#"<scene xmlns:h="urn:host" h:width="32" "#)
+        .replace("<shape>", r#"<shape h:opacity="0">"#)
+        .replace("<rect ", r#"<rect h:width="2" "#);
+    fs::write(&input, with_host).unwrap();
+    assert_eq!(svg_output(&input, &[]), expected);
     for (node, message) in [
         (
             r#"<rect offset-x="0" offset-y="0" h:width="16" height="16"/>"#,

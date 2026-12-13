@@ -1,3 +1,4 @@
+use super::UnqualifiedAttributes;
 use super::path_data::PathData;
 use super::time::{integer, key_time};
 use super::{ExactTime, FrameRate, finite};
@@ -37,9 +38,9 @@ struct Track<'a> {
 
 impl<'a> Track<'a> {
     fn from_node(node: Node<'a, 'a>, rate: &FrameRate) -> Result<Self> {
-        let repeat = integer(node.attribute("repeatCount").unwrap_or("1"))?;
+        let repeat = integer(node.unqualified_attribute("repeatCount").unwrap_or("1"))?;
         ensure!(repeat.is_positive(), "repeatCount must be positive");
-        let freeze = node.attribute("fill") == Some("freeze");
+        let freeze = node.unqualified_attribute("fill") == Some("freeze");
         let mut keys: Vec<Key<'_>> = Vec::new();
         let mut children = node.children().filter(Node::is_element).peekable();
         while let Some(key) = children.next() {
@@ -53,7 +54,10 @@ impl<'a> Track<'a> {
                     );
                 }
                 let easing = parse_easing(key, children.peek().is_none())?;
-                ensure!(key.has_attribute("value"), "a key needs a value");
+                ensure!(
+                    key.has_unqualified_attribute("value"),
+                    "a key needs a value"
+                );
                 Ok(Key {
                     node: key,
                     time,
@@ -94,8 +98,8 @@ impl<'a> Track<'a> {
 }
 
 pub(super) fn parse_easing(key: Node, last: bool) -> Result<Easing> {
-    let ease = key.attribute("ease");
-    let controls = key.attribute("keySplines");
+    let ease = key.unqualified_attribute("ease");
+    let controls = key.unqualified_attribute("keySplines");
     if last {
         ensure!(
             ease.is_none() && controls.is_none(),
@@ -135,11 +139,11 @@ pub(super) fn track_extent(node: Node, rate: &FrameRate) -> Result<ExactTime> {
 
 pub(super) fn validate_animation(node: Node, rate: &FrameRate) -> Result<()> {
     let track = Track::from_node(node, rate)?;
-    if node.attribute("attributeName") == Some("d") {
+    if node.unqualified_attribute("attributeName") == Some("d") {
         let mut previous: Option<(&Key<'_>, PathData)> = None;
         for key in &track.keys {
             let data = located(key.node, || {
-                parse_path(key.node.attribute("value").unwrap())
+                parse_path(key.node.unqualified_attribute("value").unwrap())
             })?;
             if let Some((left, left_data)) = previous
                 && !matches!(left.easing, Easing::Hold)
@@ -195,15 +199,15 @@ impl Sample<'_> {
     /// Resolve camera selection in the scene clock, with defaults from the resolved viewport.
     fn selected_camera<'n, 'd>(&self, scene: Node<'n, 'd>) -> Result<Option<Node<'n, 'd>>> {
         let cameras = || scene.children().filter(|node| node.has_tag_name("camera"));
-        if cameras().next().is_none() && !scene.has_attribute("camera") {
+        if cameras().next().is_none() && !scene.has_unqualified_attribute("camera") {
             return Ok(None);
         }
         let base = scene
-            .attribute("camera")
+            .unqualified_attribute("camera")
             .context("missing scene camera selector")?;
         let selected = self.discrete(scene, "camera", base, |id| {
             cameras()
-                .find(|node| node.attribute("id") == Some(id))
+                .find(|node| node.unqualified_attribute("id") == Some(id))
                 .with_context(|| format!("unknown camera {id:?}"))
         })?;
         Ok(Some(selected))
@@ -217,7 +221,7 @@ impl Sample<'_> {
         let Some(c) = self.selected_camera(scene)? else {
             return Ok(None);
         };
-        if c.attribute("projection") != Some("perspective") {
+        if c.unqualified_attribute("projection") != Some("perspective") {
             return Ok(None);
         }
         let val = |name, base| self.scalar(c, name, Some(base));
@@ -256,7 +260,7 @@ impl Sample<'_> {
         let Some(selected) = self.selected_camera(scene)? else {
             return Ok(None);
         };
-        if selected.attribute("projection") == Some("perspective") {
+        if selected.unqualified_attribute("projection") == Some("perspective") {
             return Ok(None);
         }
         Ok(Some(CameraView {
@@ -283,7 +287,8 @@ impl Sample<'_> {
             return Ok(None);
         };
         let mut tracks = owner.children().filter(|node| {
-            node.has_tag_name("animate") && node.attribute("attributeName") == Some(name)
+            node.has_tag_name("animate")
+                && node.unqualified_attribute("attributeName") == Some(name)
         });
         let Some(node) = tracks.next() else {
             return Ok(None);
@@ -312,7 +317,7 @@ impl Sample<'_> {
             Ok(value)
         };
         let parse = |raw: &str| check(finite(raw)?);
-        let base = located(owner, || match owner.attribute(name) {
+        let base = located(owner, || match owner.unqualified_attribute(name) {
             Some(raw) => parse(raw),
             None => check(default.with_context(|| format!("missing {name}"))?),
         })?;
@@ -326,7 +331,7 @@ impl Sample<'_> {
     }
 
     pub fn colour(&self, owner: Node, name: &str) -> Result<[f64; 4]> {
-        let base = located(owner, || match owner.attribute(name) {
+        let base = located(owner, || match owner.unqualified_attribute(name) {
             Some(raw) => parse_colour(raw),
             None if owner.has_tag_name("scene") && name == "background" => Ok([0.0; 4]),
             None => bail!("missing {name}"),
@@ -343,7 +348,11 @@ impl Sample<'_> {
     /// Sample geometry before measuring its contour or placing any attached children.
     pub fn points(&self, owner: Node) -> Result<Vec<[f64; 2]>> {
         let base = located(owner, || {
-            parse_points(owner.attribute("points").context("missing points")?)
+            parse_points(
+                owner
+                    .unqualified_attribute("points")
+                    .context("missing points")?,
+            )
         })?;
         self.property(
             owner,
@@ -366,7 +375,7 @@ impl Sample<'_> {
     /// Read a path in a validated scene, preserving the source spelling at a base,
     /// exact, or held value. Parse only the endpoints of the sampled morph.
     pub fn path_data(&self, owner: Node) -> Result<String> {
-        let base = owner.attribute("d").context("missing d")?;
+        let base = owner.unqualified_attribute("d").context("missing d")?;
         self.property(
             owner,
             "d",
@@ -391,7 +400,7 @@ impl Sample<'_> {
     /// A held property with no default stays absent when no track contributes.
     /// An explicitly empty value is still present and must pass its own grammar.
     pub fn optional_string(&self, owner: Node, name: &str) -> Result<Option<String>> {
-        let base = owner.attribute(name).map(str::to_owned);
+        let base = owner.unqualified_attribute(name).map(str::to_owned);
         self.property(owner, name, base, |raw| Ok(Some(raw.to_owned())), None)
     }
 
@@ -402,7 +411,9 @@ impl Sample<'_> {
         default: &str,
         parse: impl Fn(&str) -> Result<T>,
     ) -> Result<T> {
-        let base = located(owner, || parse(owner.attribute(name).unwrap_or(default)))?;
+        let base = located(owner, || {
+            parse(owner.unqualified_attribute(name).unwrap_or(default))
+        })?;
         self.property(owner, name, base, parse, None)
     }
 
@@ -417,7 +428,8 @@ impl Sample<'_> {
         let mut result = base;
         let mut priority = None;
         for node in owner.children().filter(|node| {
-            node.has_tag_name("animate") && node.attribute("attributeName") == Some(name)
+            node.has_tag_name("animate")
+                && node.unqualified_attribute("attributeName") == Some(name)
         }) {
             let track = located(node, || {
                 Track::from_node(node, self.rate.context("a timed scene needs a frame-rate")?)
@@ -431,7 +443,7 @@ impl Sample<'_> {
                             interpolate.is_some() || matches!(key.easing, Easing::Hold),
                             "discrete {name} requires hold easing"
                         );
-                        parse(key.node.attribute("value").unwrap())
+                        parse(key.node.unqualified_attribute("value").unwrap())
                     })
                 })
                 .collect::<Result<Vec<_>>>()?;
