@@ -296,7 +296,7 @@ pub(super) fn top_drawable_index(root: Node<'_, '_>, element_index: usize) -> us
 fn locator_properties(owner: Node<'_, '_>) -> impl Iterator<Item = NumberProperty> {
     ["u", "v", "along", "vertex"]
         .into_iter()
-        .filter(move |name| owner.has_unqualified_attribute(*name))
+        .filter(move |name| owner.has_unqualified_attribute(name))
         .map(|name| NumberProperty {
             name,
             default: None,

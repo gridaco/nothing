@@ -419,7 +419,7 @@ fn validate_node(node: Node) -> Result<()> {
     };
     for name in required {
         ensure!(
-            node.has_unqualified_attribute(*name),
+            node.has_unqualified_attribute(name),
             "missing required attribute {name}"
         );
     }

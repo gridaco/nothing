@@ -1664,7 +1664,19 @@ fn transform(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<M
     attach::transform(ctx, node, matrix).map(Some)
 }
 
+struct SampledOwner<'a, 'input> {
+    node: Element<'a, 'input>,
+    state: usize,
+    sample: Option<ExactTime>,
+    geometry: Option<(Element<'a, 'input>, geometry::Geometry<'a, 'input>)>,
+    blend: BlendMode,
+    pass_through: bool,
+    opacity: f32,
+    sigma: Option<f32>,
+}
+
 enum Draw<'a, 'input> {
+    Resume(SampledOwner<'a, 'input>),
     Owner(Element<'a, 'input>),
     Shape(
         Element<'a, 'input>,
@@ -1681,13 +1693,29 @@ enum Draw<'a, 'input> {
 
 fn draw_owner(canvas: &Canvas, root: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
     // Finish each owner's filter and mask only after its children have painted.
-    let initial = canvas.save_count();
+    let destination = canvas;
+    let initial = destination.save_count();
     let mut pending = vec![(Draw::Owner(node), DrawableScope::default())];
+    let mut masks = Vec::<backdrop::MaskSurface>::new();
     while let Some((step, scope)) = pending.pop() {
         let ctx = &scope.context(root);
+        let painted = if matches!(step, Draw::Resume(_)) {
+            Some(masks.pop().expect("pending backdrop mask"))
+        } else {
+            None
+        };
+        let canvas = masks
+            .last_mut()
+            .map_or(destination, backdrop::MaskSurface::canvas);
         let result = match step {
             Draw::Owner(owner) => begin_owner(canvas, ctx, owner, &scope, &mut pending)
+                .map(|surface| masks.extend(surface))
                 .with_context(|| ncf::location(root.file.doc.path(), owner)),
+            Draw::Resume(owner) => {
+                let node = owner.node;
+                paint_owner(canvas, ctx, owner, scope.clone(), painted, &mut pending)
+                    .with_context(|| ncf::location(root.file.doc.path(), node))
+            }
             Draw::Shape(shape, element, geometry) => {
                 draw_shape(canvas, ctx, shape, element, &geometry)
                     .with_context(|| ncf::location(root.file.doc.path(), shape))
@@ -1723,7 +1751,7 @@ fn draw_owner(canvas: &Canvas, root: &PictureContext<'_>, node: Element<'_, '_>)
             }
         };
         if let Err(error) = result {
-            canvas.restore_to_count(initial);
+            destination.restore_to_count(initial);
             return Err(error);
         }
     }
@@ -1736,18 +1764,18 @@ fn begin_owner<'a, 'input>(
     node: Element<'a, 'input>,
     scope: &DrawableScope,
     pending: &mut Vec<(Draw<'a, 'input>, DrawableScope)>,
-) -> Result<()> {
+) -> Result<Option<backdrop::MaskSurface>> {
     let name = node.tag_name().name();
     let sample = if name == "sequence" {
         let Some(source) = ctx.placement_time(node)? else {
-            return Ok(());
+            return Ok(None);
         };
         Some(source)
     } else {
         None
     };
     let Some(matrix) = transform(ctx, node)? else {
-        return Ok(());
+        return Ok(None);
     };
     let opacity = ctx.scalar(node, "opacity", 1.)?;
     ensure!(
@@ -1756,7 +1784,7 @@ fn begin_owner<'a, 'input>(
         ctx.error(node, "opacity must be in [0, 1]")
     );
     if opacity == 0. {
-        return Ok(());
+        return Ok(None);
     }
     let state = canvas.save();
     canvas.concat(&matrix);
@@ -1819,26 +1847,83 @@ fn begin_owner<'a, 'input>(
                 paint::stack(canvas, ctx, stack, &geometry.path, geometry.paint_bounds)
             }?;
             canvas.restore_to_count(state);
-            return Ok(());
+            return Ok(None);
         }
     }
-    let has_backdrop = if let Some(adjustment) = backdrop_filter {
+    let sigma = backdrop_filter
+        .map(|filter| {
+            backdrop::active_sigma(canvas, ctx, filter, geometry.as_ref().map(|(_, g)| &g.path))
+        })
+        .transpose()?
+        .flatten();
+    let mut inner = scope.clone();
+    if let Some(host) = &host {
+        inner.host = Some(Rc::clone(host));
+    }
+    let owner = SampledOwner {
+        node,
+        state,
+        sample,
+        geometry,
+        blend,
+        pass_through,
+        opacity,
+        sigma,
+    };
+    if (sigma.is_some() || pass_through)
+        && let Some(mask) = mask
+        && ctx.string(mask, "type", "")? != "geometry"
+    {
+        // A backdrop needs the painted coverage before drawing its source.
+        // Resume on the enclosing canvas once the mask's own layers finish.
+        let mut surface = backdrop::MaskSurface::new(canvas, None)?;
+        let source = begin_mask_layer(surface.canvas(), ctx, mask, BlendMode::Src, None)?
+            .context("expected a painted mask")?;
+        pending.push((Draw::Resume(owner), inner.clone()));
+        pending.push((Draw::Owner(source), inner));
+        return Ok(Some(surface));
+    }
+    paint_owner(canvas, ctx, owner, inner, None, pending)?;
+    Ok(None)
+}
+
+fn paint_owner<'a, 'input>(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    owner: SampledOwner<'a, 'input>,
+    mut inner: DrawableScope,
+    painted: Option<backdrop::MaskSurface>,
+    pending: &mut Vec<(Draw<'a, 'input>, DrawableScope)>,
+) -> Result<()> {
+    let SampledOwner {
+        node,
+        state,
+        sample,
+        geometry,
+        blend,
+        pass_through,
+        opacity,
+        sigma,
+    } = owner;
+    let mask = child(node, "mask");
+    let source_filter = child(node, "filter");
+    let has_backdrop = sigma.is_some();
+    if let Some(sigma) = sigma {
         backdrop::begin(
             canvas,
             ctx,
-            adjustment,
+            sigma,
             geometry.as_ref().map(|(_, g)| &g.path),
             mask,
             opacity,
-        )?
-    } else {
-        false
-    };
-    if pass_through {
-        if !has_backdrop {
-            backdrop::begin_group_replacement(canvas, ctx, node, mask, opacity)?;
-        }
-    } else {
+            painted,
+        )?;
+    } else if let Some(painted) = painted {
+        painted.apply(canvas, opacity)?;
+    } else if pass_through {
+        backdrop::begin_group_replacement(canvas, ctx, node, mask, opacity)?;
+    }
+    if !pass_through {
         let source_opacity = if has_backdrop { 1. } else { opacity };
         if blend == BlendMode::SrcOver {
             canvas.save_layer_alpha_f(None, source_opacity);
@@ -1852,10 +1937,6 @@ fn begin_owner<'a, 'input>(
         .map(|filter| filter::begin(canvas, ctx, filter))
         .transpose()?
         .flatten();
-    let mut inner = scope.clone();
-    if let Some(host) = &host {
-        inner.host = Some(Rc::clone(host));
-    }
     pending.push((
         Draw::Finish {
             state,
@@ -1960,18 +2041,8 @@ fn draw_stroke(
 
 #[cfg(feature = "host-audio")]
 fn draw_mask(canvas: &Canvas, ctx: &PictureContext<'_>, mask: Element<'_, '_>) -> Result<()> {
-    draw_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
-}
-
-fn draw_mask_layer(
-    canvas: &Canvas,
-    ctx: &PictureContext<'_>,
-    mask: Element<'_, '_>,
-    blend: BlendMode,
-    geometry: Option<&SkPath>,
-) -> Result<()> {
     let state = canvas.save_count();
-    let result = begin_mask_layer(canvas, ctx, mask, blend, geometry)
+    let result = begin_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
         .and_then(|source| source.map_or(Ok(()), |source| draw_owner(canvas, ctx, source)));
     canvas.restore_to_count(state);
     result
@@ -2598,26 +2669,38 @@ mod tests {
     #[test]
     fn painted_masks_can_own_deeply_nested_masks() -> Result<()> {
         const DEPTH: usize = 512;
-        let shape = r##"<shape><rect width="8" height="8"/>
-            <fill><paint><solid color="#FFFFFFFF"/></paint></fill>"##;
-        let scene = source(&format!(
-            r##"<scene width="4" height="4">{}<shape>
+        for (blend, filter) in [
+            ("normal", ""),
+            ("pass-through", ""),
+            (
+                "normal",
+                r#"<backdrop-filter><blur sigma="1"/></backdrop-filter>"#,
+            ),
+        ] {
+            let shape = format!(
+                r##"<shape blend-mode="{blend}"><rect width="8" height="8"/>
+                <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
+                {filter}<mask type="alpha">"##
+            );
+            let scene = source(&format!(
+                r##"<scene width="4" height="4">{}<shape>
                 <rect width="4" height="4"/>
                 <fill><paint><solid color="#FFFFFFFF"/></paint></fill>
             </shape>{}</scene>"##,
-            format!(r#"{shape}<mask type="alpha">"#).repeat(DEPTH),
-            "</mask></shape>".repeat(DEPTH),
-        ))?;
-        let raster = scene.paint_frame(
-            [4, 4],
-            SampleTime::at(0, None, 0),
-            FrameRate(24, 1),
-            true,
-            &RefCell::new(VideoReader::default()),
-            None,
-        )?;
-        assert_eq!(pixel(&raster, 1, 1), [255; 4]);
-        assert_eq!(pixel(&raster, 3, 3), [0; 4]);
+                shape.repeat(DEPTH),
+                "</mask></shape>".repeat(DEPTH),
+            ))?;
+            let raster = scene.paint_frame(
+                [4, 4],
+                SampleTime::at(0, None, 0),
+                FrameRate(24, 1),
+                true,
+                &RefCell::new(VideoReader::default()),
+                None,
+            )?;
+            assert_eq!(pixel(&raster, 1, 1), [255; 4]);
+            assert_eq!(pixel(&raster, 3, 3), [0; 4]);
+        }
         Ok(())
     }
 

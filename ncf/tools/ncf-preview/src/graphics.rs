@@ -588,7 +588,7 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
         let profiled = ["stroke-profile-widths", "stroke-profile-positions"]
             .iter()
             .any(|name| {
-                stroke.has_unqualified_attribute(*name)
+                stroke.has_unqualified_attribute(name)
                     || stroke.children().any(|n| {
                         n.has_tag_name("animate")
                             && n.unqualified_attribute("attributeName") == Some(*name)

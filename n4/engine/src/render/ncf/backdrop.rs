@@ -1,10 +1,10 @@
 //! Backdrop blur replaces pixels already painted in the current destination.
-use super::{Element, PictureContext, child, draw_mask_layer};
-use anyhow::{Context, Result};
+use super::{Element, PictureContext, begin_mask_layer, child};
+use anyhow::{Context, Result, ensure};
 use n4_format::ncf::UnqualifiedAttributes;
 use skia_safe::{
     AlphaType, BlendMode, Canvas, ClipOp, Color, Color4f, ColorSpace, ColorType, FilterMode, IRect,
-    ImageInfo, Matrix, Paint, Path, Rect, RoundOut, Shader, TileMode,
+    ImageInfo, Matrix, Paint, Path, Rect, RoundOut, Shader, Surface, TileMode,
     canvas::{SaveLayerFlags, SaveLayerRec},
     color_filters, image_filters, shaders,
 };
@@ -17,22 +17,31 @@ struct MaskCoverage {
     bounds: IRect,
 }
 
-/// Keep the replacement layers open while the owner draws its ordinary source.
-pub(super) fn begin(
+pub(super) fn active_sigma(
     canvas: &Canvas,
     ctx: &PictureContext<'_>,
     adjustment: Element<'_, '_>,
     geometry: Option<&Path>,
+) -> Result<Option<f32>> {
+    let sigma = sigma(ctx, adjustment)?;
+    Ok(
+        (sigma != 0. && !geometry.is_some_and(Path::is_empty) && !canvas.is_clip_empty())
+            .then_some(sigma),
+    )
+}
+
+/// Keep the replacement layers open while the owner draws its ordinary source.
+pub(super) fn begin(
+    canvas: &Canvas,
+    ctx: &PictureContext<'_>,
+    sigma: f32,
+    geometry: Option<&Path>,
     mask: Option<Element<'_, '_>>,
     opacity: f32,
-) -> Result<bool> {
-    let sigma = sigma(ctx, adjustment)?;
-    if sigma == 0. || geometry.is_some_and(Path::is_empty) || canvas.is_clip_empty() {
-        return Ok(false);
-    }
+    painted: Option<MaskSurface>,
+) -> Result<()> {
     let mut replace = Paint::default();
     replace.set_blend_mode(BlendMode::Src);
-
     let mask_geometry = if let Some(mask) = mask.filter(|_| geometry.is_none())
         && ctx.string(mask, "type", "")? == "geometry"
     {
@@ -41,7 +50,11 @@ pub(super) fn begin(
     } else {
         None
     };
-    begin_replacement(canvas, ctx, mask, opacity, None)?;
+    if let Some(painted) = painted {
+        painted.apply(canvas, opacity)?;
+    } else {
+        begin_replacement(canvas, ctx, mask, opacity, None)?;
+    }
 
     blur_geometry(
         canvas,
@@ -49,8 +62,7 @@ pub(super) fn begin(
         geometry.or(mask_geometry.as_ref()),
         sigma,
         &replace,
-    )?;
-    Ok(true)
+    )
 }
 
 pub(super) fn begin_group_replacement(
@@ -132,13 +144,30 @@ fn begin_replacement(
     coverage: Option<&MaskCoverage>,
 ) -> Result<()> {
     if let Some(mask) = mask {
-        canvas.clip_shader(mask_shader(canvas, ctx, mask, opacity, coverage)?, None);
+        let mut surface = MaskSurface::new(canvas, coverage.map(|c| c.bounds))?;
+        let source = begin_mask_layer(
+            surface.canvas(),
+            ctx,
+            mask,
+            BlendMode::Src,
+            coverage.map(|c| &c.path),
+        )?;
+        ensure!(
+            source.is_none(),
+            "painted masks are scheduled by draw_owner"
+        );
+        return surface.apply(canvas, opacity);
     } else if opacity < 1. {
         canvas.clip_shader(with_opacity(shaders::color(Color::WHITE), opacity)?, None);
     } else {
         return Ok(());
     }
 
+    save_replacement(canvas);
+    Ok(())
+}
+
+fn save_replacement(canvas: &Canvas) {
     // The clip gates the restore exactly once. Keep the content layer extent
     // so Graphite still samples fractional image transforms on the same grid.
     let mut replace = Paint::default();
@@ -148,7 +177,6 @@ fn begin_replacement(
             .paint(&replace)
             .flags(SaveLayerFlags::INIT_WITH_PREVIOUS),
     );
-    Ok(())
 }
 
 pub(super) fn sigma(ctx: &PictureContext<'_>, adjustment: Element<'_, '_>) -> Result<f32> {
@@ -230,52 +258,63 @@ fn with_opacity(coverage: Shader, opacity: f32) -> Result<Shader> {
     Ok(coverage.with_color_filter(scale))
 }
 
-fn mask_shader(
-    canvas: &Canvas,
-    ctx: &PictureContext<'_>,
-    mask: Element<'_, '_>,
-    opacity: f32,
-    coverage: Option<&MaskCoverage>,
-) -> Result<Shader> {
-    let bounds = coverage
-        .map(|coverage| coverage.bounds)
-        .or_else(|| canvas.device_clip_bounds())
-        .context("backdrop mask has no viewport")?;
-    let local = canvas.local_to_device_as_3x3();
-    let to_local = local
-        .invert()
-        .context("backdrop mask transform is singular")?;
-    let origin = (bounds.left as f32, bounds.top as f32);
-    let coverage_to_local = Matrix::concat(&to_local, &Matrix::translate(origin));
-    let info = ImageInfo::new(
-        (bounds.width(), bounds.height()),
-        ColorType::RGBA8888,
-        AlphaType::Premul,
-        ColorSpace::new_srgb(),
-    );
-    let mut surface = canvas
-        .new_surface(&info, None)
-        .context("allocate backdrop mask")?;
-    let mask_canvas = surface.canvas();
-    mask_canvas.clear(Color::TRANSPARENT);
-    mask_canvas.translate((-origin.0, -origin.1));
-    mask_canvas.concat(&local);
-    draw_mask_layer(
-        mask_canvas,
-        ctx,
-        mask,
-        BlendMode::Src,
-        coverage.map(|coverage| &coverage.path),
-    )?;
-    let coverage = surface
-        .image_snapshot()
-        .to_shader(
-            Some((TileMode::Decal, TileMode::Decal)),
-            FilterMode::Nearest,
-            &coverage_to_local,
-        )
-        .context("sample backdrop mask coverage")?;
-    with_opacity(coverage, opacity)
+pub(super) struct MaskSurface {
+    surface: Surface,
+    coverage_to_local: Matrix,
+    state: usize,
+}
+
+impl MaskSurface {
+    pub(super) fn new(canvas: &Canvas, bounds: Option<IRect>) -> Result<Self> {
+        let bounds = bounds
+            .or_else(|| canvas.device_clip_bounds())
+            .context("backdrop mask has no viewport")?;
+        let local = canvas.local_to_device_as_3x3();
+        let to_local = local
+            .invert()
+            .context("backdrop mask transform is singular")?;
+        let origin = (bounds.left as f32, bounds.top as f32);
+        let coverage_to_local = Matrix::concat(&to_local, &Matrix::translate(origin));
+        let info = ImageInfo::new(
+            (bounds.width(), bounds.height()),
+            ColorType::RGBA8888,
+            AlphaType::Premul,
+            ColorSpace::new_srgb(),
+        );
+        let mut surface = canvas
+            .new_surface(&info, None)
+            .context("allocate backdrop mask")?;
+        let mask_canvas = surface.canvas();
+        mask_canvas.clear(Color::TRANSPARENT);
+        mask_canvas.translate((-origin.0, -origin.1));
+        mask_canvas.concat(&local);
+        let state = mask_canvas.save_count();
+        Ok(Self {
+            surface,
+            coverage_to_local,
+            state,
+        })
+    }
+
+    pub(super) fn canvas(&mut self) -> &Canvas {
+        self.surface.canvas()
+    }
+
+    pub(super) fn apply(mut self, canvas: &Canvas, opacity: f32) -> Result<()> {
+        self.surface.canvas().restore_to_count(self.state);
+        let coverage = self
+            .surface
+            .image_snapshot()
+            .to_shader(
+                Some((TileMode::Decal, TileMode::Decal)),
+                FilterMode::Nearest,
+                &self.coverage_to_local,
+            )
+            .context("sample backdrop mask coverage")?;
+        canvas.clip_shader(with_opacity(coverage, opacity)?, None);
+        save_replacement(canvas);
+        Ok(())
+    }
 }
 
 #[cfg(test)]

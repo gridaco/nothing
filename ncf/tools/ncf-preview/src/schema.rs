@@ -208,7 +208,7 @@ fn check_node(n: Node) -> Result<(), String> {
         _ => &[],
     };
     for a in required {
-        if !n.has_unqualified_attribute(*a) {
+        if !n.has_unqualified_attribute(a) {
             return Err(format!("missing required attribute {a}"));
         }
     }
