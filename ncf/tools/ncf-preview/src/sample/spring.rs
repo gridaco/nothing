@@ -9,9 +9,9 @@
 //! spring bone among its ancestors already turned in that step. A sample between steps blends
 //! the two steps around it.
 //!
-//! The recurrence depends only on the document, so the states of each run are cached on the
-//! document's samples and shared between them. A cold sample replays every step from the start;
-//! a cached one reads the same states, so seeking gives what playing gives.
+//! Samples of one document with the same host inputs share each run's cached states.
+//! A cold sample replays every step from the start. A cached sample reads the same states,
+//! so seeking gives what playing gives.
 use super::corrective::{declaration, named_group};
 use super::morph::{INSTANT, Refusal, character_data, is, position, refusal, tag};
 use super::{Result, Sample, Time, at};
@@ -34,6 +34,9 @@ pub(super) const H: f64 = 1.0 / STEPS as f64;
 /// started the replay replaces it with [`INSTANT`], so nested steps keep their own step names.
 pub(super) const READER: &str = "\u{3}";
 
+/// Track node, source offset, document length and sampled value type.
+type TrackKey = (NodeId, usize, usize, &'static str);
+
 /// Spring states shared by every sample of one document, and how a sample reads springs.
 #[derive(Clone, Default)]
 pub(crate) struct Springs {
@@ -43,7 +46,7 @@ pub(crate) struct Springs {
     /// The host's values for parameters, by morph ID.
     pub(crate) inputs: Rc<super::parameter::Inputs>,
     /// Checked tracks' schedules, by track and value type.
-    pub(super) tracks: Rc<RefCell<HashMap<(NodeId, usize, usize, &'static str), super::Schedule>>>,
+    pub(super) tracks: Rc<RefCell<HashMap<TrackKey, super::Schedule>>>,
     /// Read the pose before springs, as an IK chain does.
     before: bool,
     /// The step whose inputs this sample reads, if it is one.
