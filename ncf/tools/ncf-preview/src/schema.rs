@@ -1,4 +1,5 @@
 //! Check source ownership before lowering so a misspelled or misplaced child cannot disappear.
+use crate::xml::UnqualifiedAttributes;
 use crate::{location, tag};
 use roxmltree::{Document, Node};
 use std::collections::{HashMap, HashSet};
@@ -128,13 +129,13 @@ fn check_node(n: Node) -> Result<(), String> {
         "sequence" => {
             let has_content = count("shape") + count("group") + count("sequence") > 0;
             check_count(
-                !(n.has_attribute("href") && has_content),
+                !(n.has_unqualified_attribute("href") && has_content),
                 "choose a reference or inline content",
             )?;
         }
         "animate" => {
             let target = n
-                .attribute("attributeName")
+                .unqualified_attribute("attributeName")
                 .ok_or("missing attributeName")?;
             if (owner == "scene" && !matches!(target, "background" | "camera"))
                 || (owner == "camera" && matches!(target, "id" | "projection"))
@@ -157,14 +158,14 @@ fn check_node(n: Node) -> Result<(), String> {
         }
         "key" => {
             let track = n.parent_element().unwrap();
-            let target = track.attribute("attributeName").unwrap_or("");
+            let target = track.unqualified_attribute("attributeName").unwrap_or("");
             let owner = track.parent_element().map(tag).unwrap_or("");
             if let Some(choices) = VOCAB.attributes.get(&(owner, target))
                 && target != "orient"
                 && !choices.is_empty()
                 && !choices
                     .split_whitespace()
-                    .any(|v| Some(v) == n.attribute("value"))
+                    .any(|v| Some(v) == n.unqualified_attribute("value"))
             {
                 return Err(format!("expected one of {choices} for {owner}.{target}"));
             }
@@ -207,7 +208,7 @@ fn check_node(n: Node) -> Result<(), String> {
         _ => &[],
     };
     for a in required {
-        if !n.has_attribute(*a) {
+        if !n.has_unqualified_attribute(a) {
             return Err(format!("missing required attribute {a}"));
         }
     }

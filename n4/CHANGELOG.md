@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Deeply nested groups in a `.nothing` scene can be opened, checked and rendered without overflowing the XML parser or the group traversal. Inspection shows up to 256 layers per branch and flags omitted descendants in the last visible layer's `info`.
 - The project preflight command is now `n4 check`, renamed from `n4 validate`.
 - The native npm runtimes bundle an H.264/AAC MP4 export helper for macOS arm64, Linux x64 GNU, and Windows x64.
 - The `@nothing-sdk/n4` preview selects a native Windows x64 editor runtime alongside macOS arm64 and Linux x64 GNU.

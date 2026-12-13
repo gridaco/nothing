@@ -6,6 +6,7 @@
 //! coordinates. Its parts overlap freely and add up under the nonzero rule.
 use super::{Contour, Result, attachment, boolean, path, trim, value};
 use crate::Context;
+use crate::xml::UnqualifiedAttributes;
 use kurbo::{BezPath, ParamCurve, ParamCurveArclen, PathEl, PathSeg, Point, Shape, Vec2};
 use linesweeper::{BinaryOp, FillRule, binary_op, topology::Topology};
 use roxmltree::Node;
@@ -77,14 +78,6 @@ impl Budget {
     }
 }
 
-/// Only unqualified SVG attributes control ink. roxmltree 0.21's short
-/// name lookup also matches attributes belonging to other namespaces.
-fn svg_attribute<'a>(node: brush_xml::Node<'a, '_>, name: &str) -> Option<&'a str> {
-    node.attributes()
-        .find(|attr| attr.namespace().is_none() && attr.name() == name)
-        .map(|attr| attr.value())
-}
-
 /// SVG presentation that a path takes from itself or its groups.
 #[derive(Clone, Copy)]
 struct Presentation {
@@ -96,7 +89,7 @@ struct Presentation {
 impl Art {
     /// Read the filled paths of an SVG document with an explicit size.
     pub(super) fn parse(source: &str) -> Reading<Self> {
-        let doc = brush_xml::Document::parse(source).map_err(|error| {
+        let doc = roxmltree::Document::parse(source).map_err(|error| {
             format!("brush artwork must be well-formed XML without a document type: {error}")
         })?;
         if doc.descendants().any(|node| node.is_pi()) {
@@ -107,7 +100,7 @@ impl Art {
             return Err("brush artwork is an SVG document".into());
         }
         let dimension = |name: &str| -> Reading<f64> {
-            svg_attribute(root, name)
+            root.unqualified_attribute(name)
                 .ok_or_else(|| format!("brush artwork needs an explicit {name}"))?
                 .trim()
                 .parse::<f64>()
@@ -116,7 +109,7 @@ impl Art {
                 .ok_or_else(|| format!("brush artwork {name} must be a positive number"))
         };
         let (width, height) = (dimension("width")?, dimension("height")?);
-        if let Some(view) = svg_attribute(root, "viewBox") {
+        if let Some(view) = root.unqualified_attribute("viewBox") {
             let numbers = view
                 .split(|c: char| c == ',' || c.is_ascii_whitespace())
                 .filter(|part| !part.is_empty())
@@ -203,16 +196,12 @@ impl Art {
 ///
 /// A brush reads where the artwork is filled. Anything that would move,
 /// hide or shade that ink is reported.
-fn read_ink(
-    root: brush_xml::Node<'_, '_>,
-    defaults: Presentation,
-    ink: &mut BezPath,
-) -> Reading<()> {
+fn read_ink(root: Node<'_, '_>, defaults: Presentation, ink: &mut BezPath) -> Reading<()> {
     // Keep one child iterator and inherited style per open element. SVG
     // groups may nest to any depth, independent of the thread's stack.
     let mut stack = vec![(root, root.children(), read_presentation(root, defaults)?)];
     while let Some((node, children, style)) = stack.last_mut() {
-        let Some(child) = children.find(brush_xml::Node::is_element) else {
+        let Some(child) = children.find(Node::is_element) else {
             if node.has_tag_name("path") {
                 read_path(*node, *style, ink)?;
             }
@@ -233,10 +222,7 @@ fn read_ink(
     Ok(())
 }
 
-fn read_presentation(
-    node: brush_xml::Node<'_, '_>,
-    mut presentation: Presentation,
-) -> Reading<Presentation> {
+fn read_presentation(node: Node<'_, '_>, mut presentation: Presentation) -> Reading<Presentation> {
     let tag = node.tag_name().name();
     for name in [
         "transform",
@@ -247,12 +233,12 @@ fn read_presentation(
         "display",
         "visibility",
     ] {
-        if svg_attribute(node, name).is_some() {
+        if node.unqualified_attribute(name).is_some() {
             return Err(format!("brush artwork cannot use {name} on <{tag}>"));
         }
     }
     for name in ["opacity", "fill-opacity"] {
-        if let Some(value) = svg_attribute(node, name)
+        if let Some(value) = node.unqualified_attribute(name)
             && !value.trim().parse::<f64>().is_ok_and(|value| value >= 1.0)
         {
             return Err(format!(
@@ -260,16 +246,16 @@ fn read_presentation(
             ));
         }
     }
-    if let Some(fill) = svg_attribute(node, "fill").map(str::trim) {
+    if let Some(fill) = node.unqualified_attribute("fill").map(str::trim) {
         if fill.starts_with("url(") {
             return Err("brush artwork cannot fill with a paint server".into());
         }
         presentation.filled = fill != "none";
     }
-    if let Some(stroke) = svg_attribute(node, "stroke").map(str::trim) {
+    if let Some(stroke) = node.unqualified_attribute("stroke").map(str::trim) {
         presentation.stroked = stroke != "none";
     }
-    match svg_attribute(node, "fill-rule").map(str::trim) {
+    match node.unqualified_attribute("fill-rule").map(str::trim) {
         None => {}
         Some("nonzero") => presentation.evenodd = false,
         Some("evenodd") => presentation.evenodd = true,
@@ -278,18 +264,16 @@ fn read_presentation(
     Ok(presentation)
 }
 
-fn read_path(
-    node: brush_xml::Node<'_, '_>,
-    presentation: Presentation,
-    ink: &mut BezPath,
-) -> Reading<()> {
+fn read_path(node: Node<'_, '_>, presentation: Presentation, ink: &mut BezPath) -> Reading<()> {
     if presentation.stroked {
         return Err("brush artwork is read from fills, found a stroked path".into());
     }
     if !presentation.filled {
         return Ok(());
     }
-    let data = svg_attribute(node, "d").ok_or("brush artwork path needs d")?;
+    let data = node
+        .unqualified_attribute("d")
+        .ok_or("brush artwork path needs d")?;
     let outline = path::curve(data).map_err(|error| format!("brush artwork path: {error}"))?;
     let region = interior(&outline, presentation.evenodd)?;
     *ink = boolean::combine(ink, &region, BinaryOp::Union)
@@ -430,10 +414,10 @@ pub(super) fn coverage(
     width: f64,
 ) -> Result<String> {
     // Protected ends are Level 2, which N4 draws.
-    let sliced = brush.has_attribute("slice")
-        || brush
-            .children()
-            .any(|n| n.has_tag_name("animate") && n.attribute("attributeName") == Some("slice"));
+    let sliced = brush.has_unqualified_attribute("slice")
+        || brush.children().any(|n| {
+            n.has_tag_name("animate") && n.unqualified_attribute("attributeName") == Some("slice")
+        });
     if sliced {
         return Err(ctx.error(brush, "preview does not draw protected ends"));
     }

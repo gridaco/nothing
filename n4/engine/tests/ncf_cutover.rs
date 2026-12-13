@@ -65,6 +65,32 @@ fn hover_layer(index: usize) -> Value {
     json!({"occurrence":"V1:overlap.nothing@0","layers":[index]})
 }
 
+#[test]
+fn deep_scenes_open_even_when_the_inspector_omits_descendants() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("nested.nothing");
+    fs::write(
+        &path,
+        format!(
+            "<scene width='64' height='64'>{}{}</scene>",
+            "<group>".repeat(8192),
+            "</group>".repeat(8192)
+        ),
+    )?;
+    let mut session = EditorSession::open(&path)?;
+    let inspection = session.dispatch(EditorCommand::Inspect)?;
+    let definitions = inspection["definitions"]
+        .as_object()
+        .context("definitions")?;
+    let mut layer = &definitions.values().next().context("scene")?["layers"][0];
+    while let Some(child) = layer["children"].get(0) {
+        layer = child;
+    }
+    assert_eq!(layer["authoredPath"].as_array().unwrap().len(), 256);
+    assert!(layer["info"][0].as_str().unwrap().contains("omitted"));
+    Ok(())
+}
+
 fn hud_pixel(image: &HudImage, [x, y]: [u32; 2]) -> [u8; 4] {
     let x = x - image.origin[0];
     let y = y - image.origin[1];

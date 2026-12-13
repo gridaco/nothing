@@ -1,4 +1,5 @@
 //! Byte-local XML changes that leave the surrounding source intact.
+use super::UnqualifiedAttributes;
 #[cfg(test)]
 use anyhow::{Context, ensure};
 use anyhow::{Result, bail};
@@ -135,7 +136,7 @@ pub(crate) fn attributes(
     let mut edits: Vec<Splice> = Vec::new();
     let mut added = String::new();
     for &(name, value) in values {
-        let written = node.attribute_node(name);
+        let written = node.unqualified_attribute_node(name);
         match (written, value) {
             (Some(attribute), Some(value)) => {
                 edits.push((attribute.range_value(), escaped(value, true)))

@@ -9,7 +9,7 @@ use crate::editor::{
 };
 use crate::render::ncf::{ArtworkPatch, EditorPose, POSE_ATTRIBUTES};
 use n4_editor_hud::TransformBox;
-use n4_format::ncf::{ExactTime, node_at};
+use n4_format::ncf::{ExactTime, UnqualifiedAttributes, node_at};
 use roxmltree::Node;
 use skia_safe::Matrix;
 use std::path::PathBuf;
@@ -151,7 +151,8 @@ impl EditorSession {
         }
         let animated = fields.into_iter().chain(depends_on).any(|name| {
             target.children().any(|child| {
-                child.has_tag_name("animate") && child.attribute("attributeName") == Some(name)
+                child.has_tag_name("animate")
+                    && child.unqualified_attribute("attributeName") == Some(name)
             })
         });
         let time = if animated {

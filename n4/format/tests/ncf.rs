@@ -348,6 +348,35 @@ fn the_canonical_rectangle_keeps_every_unedited_byte() -> anyhow::Result<()> {
 }
 
 #[test]
+fn deep_scene_uses_only_unqualified_attributes_for_sampling_and_edits() -> anyhow::Result<()> {
+    let source = format!(
+        "<scene xmlns:h='urn:host' h:width='12' width='64' height='32'>{}\
+         <shape><rect h:width='7' width='9' height='5'/></shape>{}</scene>",
+        "<group>".repeat(8192),
+        "</group>".repeat(8192),
+    );
+    let doc = NcfDocument::parse("deep.nothing", source.clone())?;
+    doc.validate()?;
+    doc.validate_with_root_extension("urn:host", "studio")?;
+    assert_eq!(doc.viewport()?, Some([64., 32.]));
+    let xml = doc.xml();
+    let rect = xml
+        .descendants()
+        .find(|node| node.has_tag_name("rect"))
+        .unwrap();
+    let sample = Sample {
+        time: None,
+        rate: None,
+    };
+    assert_eq!(sample.scalar(rect, "width", None)?, 9.);
+    let edited = doc.replace_attribute(rect.range().start, "width", "10")?;
+    assert_eq!(edited.source(), source.replace("width='9'", "width='10'"));
+    let missing = NcfDocument::parse("missing.nothing", source.replace(" width='9'", ""))?;
+    assert!(missing.validate().is_err());
+    Ok(())
+}
+
+#[test]
 fn edits_keep_opaque_namespaced_attributes_comments_and_line_endings() -> anyhow::Result<()> {
     let source = concat!(
         "<scene xmlns:host='urn:host' width='64' height='64'>\r\n",

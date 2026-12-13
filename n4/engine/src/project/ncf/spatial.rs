@@ -7,7 +7,7 @@ use crate::graphics::{
 use anyhow::{Context, Result, bail, ensure};
 use n4_format::{
     model::Easing,
-    ncf::{self, FrameRate, NcfDocument, Sample},
+    ncf::{self, FrameRate, NcfDocument, Sample, UnqualifiedAttributes},
 };
 use roxmltree::Node;
 use std::path::PathBuf;
@@ -40,7 +40,7 @@ pub(super) fn studio(
             "an N4 studio trial needs exactly one camera and one studio"
         );
         ensure!(
-            !root.has_attribute("background"),
+            !root.has_unqualified_attribute("background"),
             "an N4 studio trial uses a black canvas"
         );
         for track in camera_node.children().filter(Node::is_element) {
@@ -50,15 +50,15 @@ pub(super) fn studio(
                 "an N4 studio trial can animate camera pose, got {property:?}"
             );
             ensure!(
-                track.attribute("fill") == Some("freeze")
-                    && track.attribute("repeatCount").is_none(),
+                track.unqualified_attribute("fill") == Some("freeze")
+                    && track.unqualified_attribute("repeatCount").is_none(),
                 "studio camera tracks require fill=\"freeze\" and a single play"
             );
         }
         ensure!(
             !["clip-near", "clip-far", "focus-distance"]
                 .iter()
-                .any(|&name| camera_node.has_attribute(name)),
+                .any(|&name| camera_node.has_unqualified_attribute(name)),
             "an N4 studio trial uses the native clip range and a pinhole camera"
         );
         check_node(rig, &["samples"])?;
@@ -259,7 +259,7 @@ fn check_node(node: Node, attributes: &[&str]) -> Result<()> {
 }
 
 fn required<'a>(node: Node<'a, '_>, name: &str) -> Result<&'a str> {
-    node.attribute(name)
+    node.unqualified_attribute(name)
         .with_context(|| format!("missing {name}"))
 }
 

@@ -13,10 +13,13 @@ pub use validation::is_core_attribute;
 use self::source::{attributes, escaped, spliced};
 
 mod source;
+#[path = "../../../ncf/shared/xml.rs"]
+mod xml;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use roxmltree::{Document, Node};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+pub use xml::UnqualifiedAttributes;
 
 pub use animation::{ScalarAnimationEdit, ScalarKeyframe, scalar_keyframes};
 pub use author::{checkerboard, image_scene, image_scene_at_center, movie_scene};
@@ -211,14 +214,14 @@ impl NcfDocument {
             ensure!(seen.insert(name), "duplicate edit to {name:?}");
             if owner.has_tag_name("sequence")
                 && matches!(name, "begin" | "dur" | "source-start")
-                && let Some(previous) = owner.attribute(name)
+                && let Some(previous) = owner.unqualified_attribute(name)
             {
                 ensure!(
                     previous.as_bytes().last() == value.as_bytes().last(),
                     "keep the sequence attribute's authored time unit"
                 );
             }
-            if owner.attribute(name) != Some(value) {
+            if owner.unqualified_attribute(name) != Some(value) {
                 changes.push((name, Some(value)));
             }
         }
@@ -321,7 +324,7 @@ impl NcfDocument {
         );
         let rate = scene_rate(xml.root_element())?.context("cut needs a frame-rate")?;
         let old = owner
-            .attribute(name)
+            .unqualified_attribute(name)
             .with_context(|| format!("missing {name}"))?;
         if time::placement_time(old, &rate)? == *value {
             return Ok(self.clone());
@@ -420,7 +423,10 @@ pub fn location(path: &Path, node: Node) -> String {
 }
 
 pub fn viewport(scene: Node) -> Result<Option<[f64; 2]>> {
-    let dimensions = match (scene.attribute("width"), scene.attribute("height")) {
+    let dimensions = match (
+        scene.unqualified_attribute("width"),
+        scene.unqualified_attribute("height"),
+    ) {
         (None, None) => return Ok(None),
         (Some(width), Some(height)) => [width, height],
         _ => bail!("scene width and height must be supplied together"),

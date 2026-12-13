@@ -7,6 +7,8 @@ mod render;
 mod sample;
 mod schema;
 mod text;
+#[path = "../../../shared/xml.rs"]
+mod xml;
 
 use clap::Parser;
 use render::{Address, Context, location, tag};

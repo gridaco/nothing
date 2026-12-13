@@ -5,8 +5,8 @@ use crate::{
     model::Easing,
 };
 use n4_format::ncf::{
-    ExactTime, FrameRate, Sample, ScalarAnimationEdit, frame_time, node_at, placement,
-    scalar_keyframes, scene_rate,
+    ExactTime, FrameRate, Sample, ScalarAnimationEdit, UnqualifiedAttributes, frame_time, node_at,
+    placement, scalar_keyframes, scene_rate,
 };
 use roxmltree::Node;
 use serde_json::{Value, json};
@@ -15,7 +15,8 @@ pub(super) fn track_count(owner: Node, name: &str) -> usize {
     owner
         .children()
         .filter(|node| {
-            node.has_tag_name("animate") && node.attribute("attributeName") == Some(name)
+            node.has_tag_name("animate")
+                && node.unqualified_attribute("attributeName") == Some(name)
         })
         .count()
 }
