@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { inflateSync } from 'node:zlib';
 import { execNpm } from './npm.mjs';
+import { verifyOffbeat } from './verify-offbeat.mjs';
 import { executableName, hostTarget, sdk, selector, selectorDependencies, tarballName, targets } from './targets.mjs';
 
 const { values: { version, artifacts, registry } } = parseArgs({
@@ -255,7 +256,13 @@ async function verifyRuntime(runtime) {
   ]);
   const index = join(project, 'composition.timeline');
   writeFileSync(index, `composition fps ${fps}/1 size ${width}x${height}\n[0,${frames}) V1 colors.mov\n[0,${frames}) A1 tone.wav\n`);
-  verifyCli(run, join(directory, executableName('n4')), ffprobe, project);
+  const cli = join(directory, executableName('n4'));
+  verifyCli(run, cli, ffprobe, project);
+
+  const offbeat = join(scratch, 'Offbeat');
+  cpSync(join(import.meta.dirname, '../../examples/offbeat'), offbeat, { recursive: true });
+  run(cli, ['check', offbeat], scratch);
+  await verifyOffbeat(NativeSession, host, offbeat);
 
   const open = () => NativeSession.open(host, project, AbortSignal.timeout(60_000),
     { editor: true, renderPolicy: 'strict' });
