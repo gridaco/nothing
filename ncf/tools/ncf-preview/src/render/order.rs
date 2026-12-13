@@ -58,27 +58,24 @@ pub(crate) fn has_order(node: Node) -> bool {
     node.has_unqualified_attribute("order") || keyed(node, "order") || targeted(node, "order")
 }
 
-/// The members of a scope in document order, each with the open groups and warps between the
-/// scope and it, outermost first.
-pub(crate) fn members<'a, 'i>(scope: Node<'a, 'i>) -> Vec<(Node<'a, 'i>, Vec<Node<'a, 'i>>)> {
-    fn visit<'a, 'i>(
-        node: Node<'a, 'i>,
-        chain: &mut Vec<Node<'a, 'i>>,
-        out: &mut Vec<(Node<'a, 'i>, Vec<Node<'a, 'i>>)>,
-    ) {
-        for child in node.children().filter(|&n| drawable(n)) {
-            if open(child) {
-                chain.push(child);
-                visit(child, chain, out);
-                chain.pop();
+/// Walk open groups iteratively, as the painter does. Only the current path is
+/// needed to find members. Each member still has its ancestors in the XML tree.
+pub(super) fn members<'a, 'i>(scope: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
+    let mut stack = vec![scope.children()];
+    std::iter::from_fn(move || {
+        while let Some(children) = stack.last_mut() {
+            if let Some(child) = children.find(|&n| drawable(n)) {
+                if open(child) {
+                    stack.push(child.children());
+                } else {
+                    return Some(child);
+                }
             } else {
-                out.push((child, chain.clone()));
+                stack.pop();
             }
         }
-    }
-    let mut out = Vec::new();
-    visit(scope, &mut Vec::new(), &mut out);
-    out
+        None
+    })
 }
 
 /// Document checks: `order` belongs to units only, and not to the spatial trial.
@@ -110,15 +107,32 @@ mod tests {
               <group opacity="0.5"><shape/></group><shape id="s2"/></scene>"#,
         )
         .unwrap();
-        let members = members(doc.root_element());
-        let kinds: Vec<_> = members
-            .iter()
-            .map(|(m, chain)| (tag(*m), chain.len()))
+        let kinds: Vec<_> = members(doc.root_element())
+            .map(|m| {
+                (
+                    tag(m),
+                    m.ancestors().skip(1).take_while(|&n| open(n)).count(),
+                )
+            })
             .collect();
         assert_eq!(
             kinds,
             [("shape", 1), ("mesh", 2), ("group", 0), ("shape", 0)]
         );
+    }
+
+    #[test]
+    fn deep_open_groups_do_not_use_the_call_stack() {
+        let scene = format!(
+            r#"<scene>{}<mesh order="1"/>{}<shape/></scene>"#,
+            "<group>".repeat(16_384),
+            "</group>".repeat(16_384),
+        );
+        let doc = Document::parse(&scene).unwrap();
+        let mut members = members(doc.root_element());
+        assert_eq!(tag(members.next().unwrap()), "mesh");
+        assert_eq!(tag(members.next().unwrap()), "shape");
+        assert!(members.next().is_none());
     }
 
     #[test]

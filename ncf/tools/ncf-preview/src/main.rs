@@ -79,6 +79,19 @@ fn parse_viewport(s: &str) -> Result<(f64, f64), String> {
     Ok((positive(w)?, positive(h)?))
 }
 
+fn font_binding<'a>(
+    arg: &'a str,
+    destination: Option<&Path>,
+) -> Result<(&'a str, &'a str), String> {
+    let (face, path) = arg
+        .split_once('=')
+        .ok_or("expected --font 'Family@400=path.ttf'")?;
+    if destination.is_some_and(|d| Path::new(path).canonicalize().is_ok_and(|p| p == d)) {
+        return Err(format!("output would overwrite font {path}"));
+    }
+    Ok((face, path))
+}
+
 fn font_environment(
     args: &[String],
     destination: Option<&Path>,
@@ -86,18 +99,13 @@ fn font_environment(
 ) -> Result<Fonts, String> {
     let mut fonts = Fonts::default();
     for arg in args {
-        let (face, path) = arg
-            .split_once('=')
-            .ok_or("expected --font 'Family@400=path.ttf'")?;
+        let (face, path) = font_binding(arg, destination)?;
         let (family, weight) = face
             .rsplit_once('@')
             .ok_or("expected @WEIGHT in font binding")?;
         let weight = weight
             .parse::<u16>()
             .map_err(|_| "expected font weight from 1 to 1000")?;
-        if destination.is_some_and(|d| Path::new(path).canonicalize().is_ok_and(|p| p == d)) {
-            return Err(format!("output would overwrite font {path}"));
-        }
         fonts.insert(
             family.to_owned(),
             weight,
@@ -214,6 +222,12 @@ fn run_frames(args: Args, range: &str) -> Result<(), String> {
             return Err("refusing to write SVG to a .nothing path".into());
         }
         let destination = path.canonicalize().ok();
+        // Fonts are loaded once for the run, before any frame path is known.
+        if destination.is_some() {
+            for font in &args.fonts {
+                font_binding(font, destination.as_deref())?;
+            }
+        }
         let text = frame.to_string();
         let options = render::Options {
             best_effort: args.best_effort,

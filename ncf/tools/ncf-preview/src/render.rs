@@ -127,7 +127,7 @@ struct Layer<'a, 'i> {
     node: Node<'a, 'i>,
     children: roxmltree::Children<'a, 'i>,
     // Members by `order`, read once the scope's clock is set. None paints the tree.
-    sorted: Option<std::vec::IntoIter<Member<'a, 'i>>>,
+    sorted: Option<std::vec::IntoIter<Node<'a, 'i>>>,
     ordered: bool,
     geometry: Option<Node<'a, 'i>>,
     parent_scope: Option<Affine>,
@@ -137,9 +137,6 @@ struct Layer<'a, 'i> {
     // A sorted member's open groups: they place it and composite nothing.
     wrap: Option<Wrap<'a, 'i>>,
 }
-
-/// A member of a scope that sorts by `order`, with the open groups between them.
-type Member<'a, 'i> = (Node<'a, 'i>, Vec<Node<'a, 'i>>);
 
 struct Wrap<'a, 'i> {
     member: Option<Node<'a, 'i>>,
@@ -319,6 +316,8 @@ pub(crate) struct Context<'a> {
     output: &'a mut Output,
     pub(crate) skins: graphics::skin::Skins,
     pub(crate) meshes: graphics::mesh::Meshes,
+    // A sequence placement and any host above it keep their enclosing clock.
+    enclosing_times: HashMap<Option<roxmltree::NodeId>, Time>,
 }
 
 impl Context<'_> {
@@ -402,6 +401,47 @@ impl Context<'_> {
         let transform = frame.apply(self.transform(node)?);
         Ok((transform, self.inspection(node, frame.point, true)))
     }
+
+    /// A clip can name a mesh in a branch that has not painted yet. Resolve
+    /// its ancestors just as the painter would, including attachment frames
+    /// and transforms inside a warp that are baked into points.
+    pub(crate) fn mesh_transform(&mut self, node: Node) -> Result<Affine, String> {
+        let host = if attachments::takes_locator(node) {
+            Some(
+                match node.ancestors().skip(1).find(|n| n.has_tag_name("shape")) {
+                    Some(shape) => self.on_owner_clock(shape, |ctx| ctx.shape_host(shape))?,
+                    None => Host::scene(self.viewport.0, self.viewport.1),
+                },
+            )
+        } else {
+            None
+        };
+        self.on_owner_clock(node, |ctx| {
+            let mut transform = ctx.transform(node)?;
+            if let Some(host) = host {
+                transform = ctx.locate(node, &host)?.apply(transform);
+            }
+            backdrop::affine(&transform).map_err(|e| ctx.error(node, &e))
+        })
+    }
+
+    fn on_owner_clock<T>(
+        &mut self,
+        node: Node,
+        f: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        if self.enclosing_times.is_empty() {
+            return f(self);
+        }
+        let Some(time) = self.enclosing_times.get(&graphics::skin::timeline(node)) else {
+            return f(self);
+        };
+        let current = self.sample.time.replace(time.clone());
+        let result = f(self);
+        self.sample.time = current;
+        result
+    }
+
     /// A local reference resolved against the source file, as a cache key.
     pub(crate) fn resolve_local(&self, href: &str) -> PathBuf {
         self.path.parent().unwrap_or(Path::new(".")).join(href)
@@ -676,12 +716,12 @@ impl Context<'_> {
         picture: &mut String,
     ) -> Result<(), String> {
         if let Some(members) = self.sorted_members(node)? {
-            for (member, chain) in members {
-                if chain.is_empty() {
+            for member in members {
+                if member.parent_element() == Some(node) {
                     self.paint_into(member, host, picture)?;
                     continue;
                 }
-                let mut wrap = self.begin_wrap(member, &chain, host, picture)?;
+                let mut wrap = self.begin_wrap(member, node, host, picture)?;
                 let result = self.paint_into(member, host, picture);
                 self.end_wrap(&mut wrap, picture);
                 result?;
@@ -700,41 +740,42 @@ impl Context<'_> {
     fn sorted_members<'a, 'i>(
         &mut self,
         node: Node<'a, 'i>,
-    ) -> Result<Option<Vec<Member<'a, 'i>>>, String> {
+    ) -> Result<Option<Vec<Node<'a, 'i>>>, String> {
         if !matches!(tag(node), "scene" | "group" | "sequence" | "plane") || order::open(node) {
             return Ok(None);
         }
-        let members = order::members(node);
-        if !members.iter().any(|(member, _)| order::has_order(*member)) {
+        if !order::members(node).any(order::has_order) {
             return Ok(None);
         }
-        let mut keyed = Vec::with_capacity(members.len());
-        for (index, member) in members.into_iter().enumerate() {
-            let order = self.scalar(member.0, "order", 0.)?;
-            keyed.push((order, index, member));
+        let mut keyed = Vec::new();
+        for member in order::members(node) {
+            let order = self.scalar(member, "order", 0.)?;
+            if !order.is_finite() {
+                return Err(self.error(member, "non-finite sampled order"));
+            }
+            keyed.push((order, member));
         }
-        keyed.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
-        Ok(Some(
-            keyed.into_iter().map(|(_, _, member)| member).collect(),
-        ))
+        // Stable numeric order preserves document order for ties, including -0 and +0.
+        keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        Ok(Some(keyed.into_iter().map(|(_, member)| member).collect()))
     }
 
     /// Place a sorted member by the transforms of the open groups above it.
     fn begin_wrap<'a, 'i>(
         &mut self,
         member: Node<'a, 'i>,
-        chain: &[Node],
+        scope_node: Node<'a, 'i>,
         host: &Host,
         picture: &mut String,
     ) -> Result<Wrap<'a, 'i>, String> {
         let mut local = Affine::IDENTITY;
-        for group in chain {
-            let (transform, _) = self.placed_transform(*group, host)?;
-            local *= backdrop::affine(&transform).map_err(|e| self.error(*group, &e))?;
+        for group in member.ancestors().skip(1).take_while(|&n| n != scope_node) {
+            let (transform, _) = self.placed_transform(group, host)?;
+            local = backdrop::affine(&transform).map_err(|e| self.error(group, &e))? * local;
         }
         let parent_scope = self.scope_to_viewport;
         let scope = parent_scope.map(|parent| parent * local);
-        let reads = scope.is_some()
+        let reads = scope.is_some_and(|s| s.determinant() != 0.0)
             && (needs_destination(member) || self.destination_ancestors.contains(&member.id()));
         let saved = if reads {
             // The member reads what the scope painted so far, in its own coordinates.
@@ -855,6 +896,11 @@ impl Context<'_> {
                             picture.push_str(&self.referenced_sequence(layer.node, href, time)?);
                         } else {
                             layer.sequence_time = self.sample.time.replace(time);
+                            if let Some(parent_time) = &layer.sequence_time {
+                                self.enclosing_times
+                                    .entry(graphics::skin::timeline(layer.node))
+                                    .or_insert_with(|| parent_time.clone());
+                            }
                         }
                     }
                 }
@@ -865,11 +911,11 @@ impl Context<'_> {
                             layer.sorted = self.sorted_members(layer.node)?.map(Vec::into_iter);
                         }
                     }
-                    if let Some((member, chain)) = layer.sorted.as_mut().and_then(Iterator::next) {
-                        if chain.is_empty() {
+                    if let Some(member) = layer.sorted.as_mut().and_then(Iterator::next) {
+                        if member.parent_element() == Some(layer.node) {
                             next = Some(member);
                         } else {
-                            let wrap = self.begin_wrap(member, &chain, host, picture)?;
+                            let wrap = self.begin_wrap(member, layer.node, host, picture)?;
                             layers.push(Layer {
                                 node: member,
                                 children: member.children(),
@@ -1033,8 +1079,11 @@ impl Context<'_> {
         if !(0.0..=1.0).contains(&opacity) {
             return Err(self.error(node, "opacity outside [0,1]"));
         }
-        // A part of a pose shows at the pose's opacity for it.
-        let opacity = if node.has_tag_name("group") {
+        // A geometry mask reads only triangle coverage. A part of a pose
+        // shows at the pose's opacity for it.
+        let opacity = if self.meshes.coverage && node.has_tag_name("mesh") {
+            1.0
+        } else if node.has_tag_name("group") {
             opacity
                 * self
                     .sample
@@ -1370,6 +1419,7 @@ fn render_file(
         output,
         skins: graphics::skin::Skins::default(),
         meshes: graphics::mesh::Meshes::default(),
+        enclosing_times: HashMap::new(),
     };
     let body = graphics::skin::check(&mut context, root).and_then(|skins| {
         context.skins = skins;
@@ -1426,4 +1476,97 @@ fn needs_destination(node: Node) -> bool {
             .is_some_and(|mode| mode != "normal")
         || (node.has_tag_name("animate")
             && node.unqualified_attribute("attributeName") == Some("blend-mode"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use resvg::tiny_skia::Pixmap;
+
+    fn frame_zero(contents: &str) -> Pixmap {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("scene.nothing");
+        fs::write(
+            dir.path().join("half.png"),
+            include_bytes!("../../../conformance/clips/half.png"),
+        )
+        .unwrap();
+        let scene = format!(
+            r##"<scene width="120" height="20" background="#FFFFFFFF" frame-rate="1">{contents}</scene>"##
+        );
+        fs::write(&path, scene).unwrap();
+        let svg = preview(
+            &path,
+            Address::Frame("0"),
+            None,
+            &Fonts::default(),
+            None,
+            Options::default(),
+        )
+        .unwrap();
+        Pixmap::decode_png(&raster(&svg).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn equal_orders_keep_document_order_even_at_negative_zero() {
+        let frame = frame_zero(
+            r##"<shape><rect width="20" height="20"/>
+                 <fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+               <group><shape order="-0"><rect width="20" height="20"/>
+                 <fill><paint><solid color="#0000FFFF"/></paint></fill></shape></group>"##,
+        );
+        assert_eq!(frame.pixel(5, 5).unwrap().blue(), 255);
+        assert_eq!(frame.pixel(5, 5).unwrap().red(), 0);
+    }
+
+    #[test]
+    fn a_collapsed_open_group_preserves_the_backdrop() {
+        let frame = frame_zero(
+            r##"<shape><rect width="20" height="20"/>
+                 <fill><paint><solid color="#FF0000FF"/></paint></fill></shape>
+               <group scale-x="0"><shape order="1" blend-mode="multiply">
+                 <rect width="20" height="20"/>
+                 <fill><paint><solid color="#0000FFFF"/></paint></fill></shape></group>"##,
+        );
+        assert_eq!(&frame.data()[..4], &[255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn clips_include_locators_on_both_branches_even_before_the_source_paints() {
+        let frame = frame_zero(
+            r##"<shape u="0.25"><rect width="90" height="20" anchor-u="0" anchor-v="0"/>
+                 <fill><paint><solid color="#0000FFFF"/></paint></fill><clip by="m"/></shape>
+               <group u="0.5"><mesh id="m" opacity="0" href="half.png"
+                 points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/></group>"##,
+        );
+        let red = |x| frame.pixel(x, 10).unwrap().red();
+        assert_eq!([red(35), red(65), red(75), red(95)], [255, 0, 127, 255]);
+    }
+
+    #[test]
+    fn a_shifted_mesh_uses_the_placement_and_host_at_parent_time() {
+        // At frame 0 the host is 80 wide and the sequence sits at 0. The
+        // mesh's group is at 40, plus 20 from the group's own frame 1.
+        let frame = frame_zero(
+            r#"<shape><rect width="80" height="20" anchor-u="0" anchor-v="0">
+                 <animate attributeName="width">
+                   <key frame="0" value="80" ease="linear"/><key frame="2" value="960"/>
+                 </animate></rect>
+               <sequence begin="0s" dur="3s" source-start="1s">
+                 <animate attributeName="translate-x">
+                   <key frame="0" value="0" ease="linear"/><key frame="2" value="440"/>
+                 </animate>
+                 <warp width="120" height="20" columns="1" rows="1">
+                   <group u="0.5">
+                     <animate attributeName="translate-x">
+                       <key frame="0" value="0" ease="linear"/><key frame="2" value="40"/>
+                     </animate>
+                     <mesh href="half.png" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3"/>
+                   </group>
+                 </warp>
+               </sequence></shape>"#,
+        );
+        let green = |x| frame.pixel(x, 10).unwrap().green();
+        assert_eq!([green(45), green(65), green(75)], [255, 0, 127]);
+    }
 }

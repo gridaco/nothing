@@ -60,8 +60,7 @@ fn authored(node: Node, name: &str) -> bool {
 pub(crate) fn on_timeline<'a, 'i>(node: Node<'a, 'i>) -> impl Iterator<Item = Node<'a, 'i>> {
     let mut previous: Option<Node> = None;
     node.ancestors().take_while(move |n| {
-        let content = previous
-            .is_some_and(|p| matches!(tag(p), "shape" | "group" | "sequence" | "mesh" | "warp"));
+        let content = previous.is_some_and(crate::render::attachments::drawable);
         previous = Some(*n);
         !(matches!(tag(*n), "scene" | "plane") || (n.has_tag_name("sequence") && content))
     })
@@ -337,11 +336,13 @@ fn map(ctx: &Context, node: Node) -> Result<Affine> {
     Ok(result)
 }
 
-/// The same map at Base: authored values and defaults, no track.
+/// The same map at Base. Host input moves the sampled pose, never its rest pose.
 fn rest_map(ctx: &mut Context, node: Node) -> Result<Affine> {
     let time = ctx.sample.time.take();
+    let inputs = std::mem::take(&mut ctx.sample.springs.inputs);
     let result = map(ctx, node);
     ctx.sample.time = time;
+    ctx.sample.springs.inputs = inputs;
     result
 }
 
@@ -350,8 +351,8 @@ fn singular(m: Affine) -> bool {
     det == 0.0 || !det.is_finite()
 }
 
-/// Check every group ID and every skin of one document. Groups, cameras and
-/// morphs share one ID space. A strict reader stops at the first refusal. A
+/// Check every group ID and every skin of one document. Groups, cameras,
+/// meshes and morphs share one ID space. A strict reader stops at the first refusal. A
 /// best-effort reader reports each, ignores the refused ID or skin, and draws
 /// that contour as authored.
 pub(crate) fn check(ctx: &mut Context, root: Node) -> Result<Skins> {
@@ -376,7 +377,8 @@ pub(crate) fn check(ctx: &mut Context, root: Node) -> Result<Skins> {
             // The camera reader reports two cameras with one ID. The shape-key
             // checks report a morph, or a camera after a morph, that repeats an ID.
             Some(_) if node.has_tag_name("morph") => {}
-            Some(first) if node.has_tag_name("camera") && !first.has_tag_name("group") => {}
+            Some(first)
+                if node.has_tag_name("camera") && matches!(tag(*first), "camera" | "morph") => {}
             Some(first) => {
                 let message = format!(
                     "duplicate id \"{id}\" (first declared at {})",

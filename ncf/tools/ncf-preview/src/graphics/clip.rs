@@ -6,17 +6,23 @@
 //! The preview rasterizes the sources in output pixels, joins their alpha, and writes the result
 //! as an alpha mask placed back into the clipped drawable's content space by the inverse of
 //! that space's map to pixels.
-use super::mesh::{self, Raster};
+use super::mesh::{self, MARGIN, Raster};
 use crate::graphics::skin::timeline;
 use crate::xml::UnqualifiedAttributes;
 use crate::{Context, tag};
-use kurbo::{Affine, Point};
+use kurbo::Point;
 use roxmltree::Node;
 
 type Result<T> = std::result::Result<T, String>;
 
-/// The margin around the viewport that the joined coverage keeps, as meshes do.
-const MARGIN: i64 = 64;
+/// Check the full clip image, including the margin, before converting to PNG dimensions.
+fn padded_extent(size: f64) -> Result<u32> {
+    let pixels = size.ceil();
+    if !(1.0..=f64::from(u32::MAX) - (2 * MARGIN) as f64).contains(&pixels) {
+        return Err("clip viewport exceeds preview precision".into());
+    }
+    Ok(pixels as u32 + (2 * MARGIN) as u32)
+}
 
 /// The meshes a clip names.
 fn names<'a>(clip: Node<'a, '_>) -> impl Iterator<Item = &'a str> {
@@ -89,16 +95,6 @@ pub(crate) fn check(clip: Node) -> Result<()> {
     Ok(())
 }
 
-/// The map from a drawable's content space, where its children and mask are written, to output
-/// pixels.
-fn content_to_pixels(ctx: &Context, node: Node) -> Result<Affine> {
-    let parent = mesh::device(ctx, node)?;
-    if matches!(tag(node), "shape" | "group" | "sequence") && !mesh::flattened(node) {
-        return Ok(parent * mesh::local(ctx, node)?);
-    }
-    Ok(parent)
-}
-
 /// A source mesh's paint in output pixels, at this sample.
 fn raster(ctx: &mut Context, mesh: Node) -> Result<Option<Raster>> {
     let rest: Vec<Point> = mesh::rest_points(mesh.unqualified_attribute("points").unwrap_or(""))
@@ -115,30 +111,24 @@ fn raster(ctx: &mut Context, mesh: Node) -> Result<Option<Raster>> {
     let flat = mesh::flat_points(ctx, mesh)?;
     let device = mesh::device(ctx, mesh)?;
     let points: Vec<Point> = flat.iter().map(|p| device * *p).collect();
-    Ok(mesh::rasterize(
-        &texture,
-        &rest,
-        &points,
-        &tris,
-        ctx.viewport_size(),
-        false,
-    ))
+    mesh::rasterize(&texture, &rest, &points, &tris, ctx.viewport_size(), false)
+        .map_err(|e| ctx.error(mesh, &e))
 }
 
 /// Join coverages as paint over paint: a + b - ab.
-fn join(into: &mut [f32], width: i64, height: i64, raster: &Raster) {
-    for row in 0..raster.height {
+fn join(into: &mut [f32], width: usize, height: usize, raster: &Raster) {
+    for row in 0..raster.height as usize {
         let y = raster.origin.1 + row as i64 + MARGIN;
-        if !(0..height).contains(&y) {
+        if !(0..height as i64).contains(&y) {
             continue;
         }
-        for col in 0..raster.width {
+        for col in 0..raster.width as usize {
             let x = raster.origin.0 + col as i64 + MARGIN;
-            if !(0..width).contains(&x) {
+            if !(0..width as i64).contains(&x) {
                 continue;
             }
-            let a = f32::from(raster.rgba[(row * raster.width + col) * 4 + 3]) / 255.0;
-            let slot = &mut into[(y * width + x) as usize];
+            let a = f32::from(raster.rgba[(row * raster.width as usize + col) * 4 + 3]) / 255.0;
+            let slot = &mut into[y as usize * width + x as usize];
             *slot += a - *slot * a;
         }
     }
@@ -149,38 +139,46 @@ pub(crate) fn apply(ctx: &mut Context, node: Node, content: String) -> Result<St
     let Some(clip) = node.children().find(|n| n.has_tag_name("clip")) else {
         return Ok(content);
     };
-    let to_pixels = content_to_pixels(ctx, node)?;
+    let to_pixels = mesh::device(ctx, node)?;
     if to_pixels.determinant() == 0.0 || !to_pixels.determinant().is_finite() {
         return Ok(String::new());
     }
     let (w, h) = ctx.viewport_size();
-    let width = w.ceil() as i64 + 2 * MARGIN;
-    let height = h.ceil() as i64 + 2 * MARGIN;
-    let mut alpha = vec![0f32; (width * height) as usize];
+    let width = padded_extent(w).map_err(|e| ctx.error(clip, &e))?;
+    let height = padded_extent(h).map_err(|e| ctx.error(clip, &e))?;
+    let too_large = || ctx.error(clip, "clip viewport exceeds preview precision");
+    let pixels = (width as usize)
+        .checked_mul(height as usize)
+        .ok_or_else(too_large)?;
+    let bytes = pixels.checked_mul(4).ok_or_else(too_large)?;
+    let mut alpha = mesh::buffer(pixels).map_err(|e| ctx.error(clip, &e))?;
+    alpha.resize(pixels, 0f32);
     for id in names(clip) {
         let mesh = source(clip, id).map_err(|e| ctx.error(clip, &e))?;
         if let Some(raster) = raster(ctx, mesh)? {
-            join(&mut alpha, width, height, &raster);
+            join(&mut alpha, width as usize, height as usize, &raster);
         }
     }
     let invert = clip.unqualified_attribute("invert") == Some("true");
-    let mut rgba = Vec::with_capacity(alpha.len() * 4);
+    let mut rgba = mesh::buffer(bytes).map_err(|e| ctx.error(clip, &e))?;
     for a in alpha {
         let a = if invert { 1.0 - a } else { a };
         rgba.extend([255, 255, 255, (a.clamp(0.0, 1.0) * 255.0).round() as u8]);
     }
     let image = mesh::encode(&Raster {
         origin: (-MARGIN, -MARGIN),
-        width: width as usize,
-        height: height as usize,
+        width,
+        height,
         rgba,
-    })?;
+    })
+    .map_err(|e| ctx.error(clip, &e))?;
     let back = to_pixels.inverse();
+    let (right, bottom) = (i64::from(width) - MARGIN, i64::from(height) - MARGIN);
     let corners = [
         (-MARGIN, -MARGIN),
-        (width - MARGIN, -MARGIN),
-        (-MARGIN, height - MARGIN),
-        (width - MARGIN, height - MARGIN),
+        (right, -MARGIN),
+        (-MARGIN, bottom),
+        (right, bottom),
     ]
     .map(|(x, y)| back * Point::new(x as f64, y as f64));
     let x0 = corners.iter().map(|p| p.x).fold(f64::MAX, f64::min);
@@ -201,6 +199,12 @@ pub(crate) fn apply(ctx: &mut Context, node: Node, content: String) -> Result<St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clip_margin_must_fit_the_png_extent() {
+        assert!(padded_extent(f64::MAX).is_err());
+        assert!(padded_extent(f64::from(u32::MAX) - (2 * MARGIN) as f64 + 0.5).is_err());
+    }
 
     #[test]
     fn coverages_join_as_paint_over_paint() {

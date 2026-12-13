@@ -5,7 +5,7 @@ use crate::xml::UnqualifiedAttributes;
 use kurbo::Point;
 use roxmltree::Node;
 
-pub(super) fn drawable(node: Node) -> bool {
+pub(crate) fn drawable(node: Node) -> bool {
     node.is_element() && matches!(tag(node), "shape" | "group" | "sequence" | "mesh" | "warp")
 }
 
@@ -33,7 +33,7 @@ pub(super) fn needs_host(node: Node) -> bool {
             if drawable(child) && takes_locator(child) {
                 return true;
             }
-            if matches!(tag(child), "group" | "sequence" | "mask") {
+            if matches!(tag(child), "group" | "sequence" | "mask" | "warp") {
                 pending.push(child);
             }
         }

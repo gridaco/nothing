@@ -1,4 +1,5 @@
 //! Check source ownership before lowering so a misspelled or misplaced child cannot disappear.
+use crate::render::attachments::drawable;
 use crate::xml::UnqualifiedAttributes;
 use crate::{location, tag};
 use roxmltree::{Document, Node};
@@ -21,7 +22,7 @@ static VOCAB: LazyLock<Vocabulary> = LazyLock::new(|| {
         attribute_names: HashSet::new(),
         properties: Names::new(),
     };
-    // Draft rows for elements that the specification has not yet ratified (mesh and warp).
+    // Include the preview's draft extensions to the specification inventory.
     let spec = include_str!("../../../spec/vocabulary.tsv").lines().skip(1);
     let draft = include_str!("draft-vocabulary.tsv").lines().skip(1);
     for line in spec.chain(draft) {
@@ -65,6 +66,11 @@ fn check_node(n: Node) -> Result<(), String> {
         crate::graphics::skin::check_placement(n)?;
     }
     let owner = n.parent_element().map(tag).unwrap_or("document");
+    // Inside a warp, group transforms are applied to mesh points. Other
+    // drawables have no such representation, even through a child group.
+    if matches!(kind, "shape" | "sequence") && crate::graphics::mesh::in_warp(n) {
+        return Err(format!("a <{kind}> cannot be inside a <warp>"));
+    }
     if n.tag_name().namespace().is_some()
         || (kind != "animate" && !VOCAB.elements.contains_key(&(owner, kind)))
     {
@@ -127,7 +133,7 @@ fn check_node(n: Node) -> Result<(), String> {
         "boolean" => check_count(count("shape") >= 2, "expected at least two operand shapes")?,
         "mask" => check_count(
             count("shape") + count("mesh") == 1,
-            "expected exactly one mask source shape",
+            "expected exactly one mask source shape or mesh",
         )?,
         "mesh" => crate::graphics::mesh::check(n)?,
         "clip" => crate::graphics::clip::check(n)?,
@@ -142,7 +148,7 @@ fn check_node(n: Node) -> Result<(), String> {
             check_count(count("brush") <= 1, "expected at most one brush")?;
         }
         "sequence" => {
-            let has_content = count("shape") + count("group") + count("sequence") > 0;
+            let has_content = n.children().any(drawable);
             check_count(
                 !(n.has_unqualified_attribute("href") && has_content),
                 "choose a reference or inline content",
@@ -154,13 +160,18 @@ fn check_node(n: Node) -> Result<(), String> {
                 .ok_or("missing attributeName")?;
             if (owner == "scene" && !matches!(target, "background" | "camera"))
                 || (owner == "camera" && matches!(target, "id" | "projection"))
-                || (owner == "group" && target == "id")
-                || matches!(owner, "animate" | "key")
+                || (matches!(owner, "group" | "mesh") && target == "id")
+                || (owner == "mesh" && target == "triangles")
+                || (owner == "warp" && target != "points")
+                || matches!(owner, "animate" | "key" | "clip")
                 || matches!(target, "href" | "begin" | "dur" | "source-start")
                 || !(VOCAB.attributes.contains_key(&(owner, target))
                     || VOCAB.properties.contains_key(&(owner, target)))
             {
                 return Err(format!("invalid animation target {owner}.{target}"));
+            }
+            if target == "points" && matches!(owner, "mesh" | "warp") {
+                crate::graphics::mesh::check_point_track(n)?;
             }
             if target == "value"
                 && n.parent_element()
@@ -251,7 +262,8 @@ pub(super) fn validate(doc: &Document, path: &Path) -> Result<(), String> {
             // Shape-key and IK elements carry their own diagnostics, located where the chapters say.
             crate::sample::morph::check(n)
                 .map_err(|(at, e)| format!("{}: {e}", location(path, at)))?;
-            if n.tag_name().namespace().is_some() || !matches!(tag(n), "morph" | "morph-target") {
+            // Only targets take their parent's properties as attributes.
+            if n.tag_name().namespace().is_some() || tag(n) != "morph-target" {
                 check_node(n).map_err(|e| format!("{}: {e}", location(path, n)))?;
             }
         }

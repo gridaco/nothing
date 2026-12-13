@@ -24,6 +24,17 @@ type Result<T> = std::result::Result<T, String>;
 const SUB: usize = 4;
 /// Pixel rows per coverage band.
 const BAND: usize = 16;
+/// Extra device pixels kept around the viewport for meshes and their clips.
+pub(super) const MARGIN: i64 = 64;
+
+const TOO_LARGE: &str = "mesh raster exceeds preview precision";
+
+/// Reserve before filling so an unrepresentable buffer gives a diagnostic.
+pub(super) fn buffer<T>(length: usize) -> Result<Vec<T>> {
+    let mut data = Vec::new();
+    data.try_reserve_exact(length).map_err(|e| e.to_string())?;
+    Ok(data)
+}
 
 /// A decoded texture, premultiplied, 8 bits per channel.
 pub(crate) struct Texture {
@@ -83,6 +94,28 @@ pub(super) fn rest_points(raw: &str) -> Result<Vec<(f64, f64)>> {
             Ok((parse(x)?, parse(y)?))
         })
         .collect()
+}
+
+/// Triangle indices and lattice corners always index the authored list.
+/// Even a held key must keep that list's length.
+pub(crate) fn check_point_track(track: Node) -> Result<()> {
+    let owner = track.parent_element().expect("a track has an owner");
+    let kind = tag(owner);
+    let basis = owner
+        .unqualified_attribute("points")
+        .ok_or_else(|| format!("points needs an authored base on <{kind}>"))?;
+    let expected = basis.split_ascii_whitespace().count();
+    for key in track.children().filter(|c| c.has_tag_name("key")) {
+        if let Some(raw) = key.unqualified_attribute("value") {
+            let actual = rest_points(raw)?.len();
+            if actual != expected {
+                return Err(format!(
+                    "a <{kind}> points key has {actual} pairs, expected {expected}"
+                ));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Document checks of one `mesh`.
@@ -196,14 +229,6 @@ impl Lattice {
     }
 }
 
-pub(super) fn local(ctx: &Context, node: Node) -> Result<Affine> {
-    let t = ctx
-        .transform(node)?
-        .parse::<svgtypes::Transform>()
-        .map_err(|error| ctx.error(node, &error.to_string()))?;
-    Ok(Affine::new([t.a, t.b, t.c, t.d, t.e, t.f]))
-}
-
 /// Whether the node lies inside a warp, so its own transform is baked into mesh points.
 pub(crate) fn in_warp(node: Node) -> bool {
     node.ancestors().skip(1).any(|n| n.has_tag_name("warp"))
@@ -271,7 +296,7 @@ pub(super) fn flat_points(ctx: &mut Context, mesh: Node) -> Result<Vec<Point>> {
     for node in mesh.ancestors().skip(1) {
         match tag(node) {
             "group" => {
-                let m = local(ctx, node)?;
+                let m = ctx.mesh_transform(node)?;
                 points.iter_mut().for_each(|p| *p = m * *p);
             }
             "warp" => {
@@ -287,22 +312,18 @@ pub(super) fn flat_points(ctx: &mut Context, mesh: Node) -> Result<Vec<Point>> {
     Ok(points)
 }
 
-/// The map from the mesh's flat space to the output's pixels, through the planar camera. It
-/// only sets the raster's resolution and its clip to the viewport: the image is placed back by
-/// its inverse, so an approximate map costs sharpness, never position.
-pub(super) fn device(ctx: &Context, mesh: Node) -> Result<Affine> {
+/// Map flat mesh points or a clipped drawable's content to output pixels.
+/// The outermost warp already includes all transforms below it.
+pub(super) fn device(ctx: &mut Context, mesh: Node) -> Result<Affine> {
     let start = mesh
         .ancestors()
         .filter(|n| n.has_tag_name("warp"))
         .last()
         .unwrap_or(mesh);
     let mut result = Affine::IDENTITY;
-    for node in start.ancestors().skip(1) {
-        if node.has_tag_name("mask") {
-            continue;
-        }
-        if matches!(tag(node), "shape" | "group" | "sequence") && !flattened(node) {
-            result = local(ctx, node)? * result;
+    for node in start.ancestors() {
+        if matches!(tag(node), "shape" | "group" | "sequence") {
+            result = ctx.mesh_transform(node)? * result;
         }
     }
     Ok(ctx.meshes.camera * result)
@@ -325,13 +346,17 @@ pub(super) fn texture(ctx: &mut Context, mesh: Node) -> Result<Rc<Texture>> {
     let size = reader
         .output_buffer_size()
         .ok_or_else(|| ctx.error(mesh, "PNG is too large"))?;
-    let mut buffer = vec![0; size];
-    let info = reader.next_frame(&mut buffer).map_err(invalid)?;
+    let mut decoded = buffer(size).map_err(|e| ctx.error(mesh, &e))?;
+    decoded.resize(size, 0);
+    let info = reader.next_frame(&mut decoded).map_err(invalid)?;
     let (width, height) = (info.width as usize, info.height as usize);
     let channels = info.color_type.samples();
-    let mut rgba = Vec::with_capacity(width * height);
+    let pixels = width
+        .checked_mul(height)
+        .ok_or_else(|| ctx.error(mesh, "PNG is too large"))?;
+    let mut rgba = buffer(pixels).map_err(|e| ctx.error(mesh, &e))?;
     for y in 0..height {
-        let row = &buffer[y * info.line_size..];
+        let row = &decoded[y * info.line_size..];
         for x in 0..width {
             let s = &row[x * channels..x * channels + channels];
             let (r, g, b, a) = match channels {
@@ -505,9 +530,15 @@ impl Triangle {
 /// A rasterized mesh: straight-alpha RGBA rows at device pixels from `origin`.
 pub(super) struct Raster {
     pub(super) origin: (i64, i64),
-    pub(super) width: usize,
-    pub(super) height: usize,
+    pub(super) width: u32,
+    pub(super) height: u32,
     pub(super) rgba: Vec<u8>,
+}
+
+/// PNG dimensions must fit in u32 even when the device coordinates are wider.
+fn raster_extent(min: i64, max: i64) -> Result<u32> {
+    let length = max.checked_sub(min).ok_or(TOO_LARGE)?;
+    u32::try_from(length).map_err(|_| TOO_LARGE.into())
 }
 
 pub(super) fn rasterize(
@@ -517,13 +548,13 @@ pub(super) fn rasterize(
     triangles: &[[usize; 3]],
     clip: (f64, f64),
     coverage_only: bool,
-) -> Option<Raster> {
+) -> Result<Option<Raster>> {
     let tris: Vec<Triangle> = triangles
         .iter()
         .filter_map(|t| triangle(t.map(|i| device[i]), t.map(|i| rest[i])))
         .collect();
     if tris.is_empty() {
-        return None;
+        return Ok(None);
     }
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for t in &tris {
@@ -534,18 +565,26 @@ pub(super) fn rasterize(
     }
     // Keep a generous margin around the viewport so a parent's later transform can still
     // reveal a little more; beyond that nothing is visible without a camera.
-    let margin = 64.0;
+    let margin = MARGIN as f64;
     let x0 = x0.max(-margin).floor() as i64;
     let y0 = y0.max(-margin).floor() as i64;
     let x1 = x1.min(clip.0 + margin).ceil() as i64;
     let y1 = y1.min(clip.1 + margin).ceil() as i64;
     if x1 <= x0 || y1 <= y0 {
-        return None;
+        return Ok(None);
     }
-    let (width, height) = ((x1 - x0) as usize, (y1 - y0) as usize);
-    let mut rgba = vec![0u8; width * height * 4];
-    let sw = width * SUB;
-    let mut owner = vec![u32::MAX; sw * BAND * SUB];
+    let (w, h) = (raster_extent(x0, x1)?, raster_extent(y0, y1)?);
+    let (width, height) = (w as usize, h as usize);
+    let bytes = width
+        .checked_mul(height)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or(TOO_LARGE)?;
+    let sw = width.checked_mul(SUB).ok_or(TOO_LARGE)?;
+    let samples = sw.checked_mul(BAND * SUB).ok_or(TOO_LARGE)?;
+    let mut rgba = buffer(bytes)?;
+    let mut owner = buffer(samples)?;
+    rgba.resize(bytes, 0u8);
+    owner.resize(samples, u32::MAX);
     let step = 1.0 / SUB as f64;
     let mut band_start = 0;
     while band_start < height {
@@ -638,18 +677,18 @@ pub(super) fn rasterize(
         }
         band_start += band_rows;
     }
-    Some(Raster {
+    Ok(Some(Raster {
         origin: (x0, y0),
-        width,
-        height,
+        width: w,
+        height: h,
         rgba,
-    })
+    }))
 }
 
 pub(super) fn encode(raster: &Raster) -> Result<String> {
     let mut bytes = Vec::new();
     {
-        let mut encoder = png::Encoder::new(&mut bytes, raster.width as u32, raster.height as u32);
+        let mut encoder = png::Encoder::new(&mut bytes, raster.width, raster.height);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         encoder.set_compression(png::Compression::Fastest);
@@ -688,7 +727,9 @@ pub(crate) fn paint(ctx: &mut Context, mesh: Node, picture: &mut String) -> Resu
         &tris,
         ctx.viewport_size(),
         ctx.meshes.coverage,
-    ) else {
+    )
+    .map_err(|e| ctx.error(mesh, &e))?
+    else {
         return Ok(());
     };
     let back = device_map.inverse().as_coeffs();
@@ -704,7 +745,7 @@ pub(crate) fn paint(ctx: &mut Context, mesh: Node, picture: &mut String) -> Resu
         back[3],
         back[4],
         back[5],
-        encode(&raster)?
+        encode(&raster).map_err(|e| ctx.error(mesh, &e))?
     ));
     Ok(())
 }
@@ -792,9 +833,27 @@ mod tests {
                     .filter(|&sx| t.covers(Point::new(-4.0 + (sx as f64 + 0.5) * step, y)))
                     .collect();
                 let (from, to) = t.span(y, -4.0, step, 0, 160);
-                assert_eq!((from..to).collect::<Vec<_>>(), expected, "case {case} row {sy}");
+                assert_eq!(
+                    (from..to).collect::<Vec<_>>(),
+                    expected,
+                    "case {case} row {sy}"
+                );
             }
         }
+    }
+
+    #[test]
+    fn unrepresentable_rasters_are_refused_before_allocation() {
+        assert!(raster_extent(-MARGIN, i64::MAX).is_err());
+        assert!(raster_extent(0, i64::from(u32::MAX) + 1).is_err());
+        let texture = Texture {
+            width: 1,
+            height: 1,
+            rgba: vec![[1.0; 4]],
+        };
+        let n = f64::from(u32::MAX);
+        let points = [Point::ORIGIN, Point::new(n, 0.0), Point::new(0.0, n)];
+        assert!(rasterize(&texture, &points, &points, &[[0, 1, 2]], (n, n), false).is_err());
     }
 
     #[test]
@@ -815,11 +874,12 @@ mod tests {
             (100.0, 100.0),
             false,
         )
+        .unwrap()
         .unwrap();
         // The diagonal is shared: every pixel inside is exactly opaque white, no seam.
         for y in 0..10 {
             for x in 0..10 {
-                let at = (y * raster.width + x) * 4;
+                let at = (y * raster.width as usize + x) * 4;
                 assert_eq!(
                     &raster.rgba[at..at + 4],
                     &[255, 255, 255, 255],

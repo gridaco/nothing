@@ -211,9 +211,7 @@ pub(super) fn walk<'a, 'i>(
     let mut from: Option<Node> = None;
     let mut boundary = false;
     for node in start.ancestors().filter(Node::is_element) {
-        if is(node, "sequence")
-            && from.is_some_and(|child| matches!(tag(child), "shape" | "group" | "sequence"))
-        {
+        if is(node, "sequence") && from.is_some_and(crate::render::attachments::drawable) {
             boundary = true;
         }
         if is(node, "group")
@@ -239,9 +237,10 @@ pub(super) fn walk<'a, 'i>(
             position(morph)
         ));
     }
-    // Groups, cameras and morphs share one ID space.
+    // Groups, cameras, meshes and morphs share one ID space.
     if let Some(other) = doc.descendants().find(|n| {
-        (is(*n, "camera") || is(*n, "group")) && n.unqualified_attribute("id") == Some(id)
+        (is(*n, "camera") || is(*n, "group") || is(*n, "mesh"))
+            && n.unqualified_attribute("id") == Some(id)
     }) {
         return Err(format!("\"{id}\" names a <{}>, not a <morph>", tag(other)));
     }

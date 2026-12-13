@@ -70,6 +70,150 @@ fn preview_requires_nothing_sources_and_protects_existing_scene_files() {
 }
 
 #[test]
+fn a_frame_output_cannot_replace_a_bound_font() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("scene.nothing");
+    fs::write(&scene, r#"<scene width="20" height="20" frame-rate="24"/>"#).unwrap();
+    let bytes = fs::read(specimen("../fixtures/fonts/PT_Serif/PTSerif-Regular.ttf")).unwrap();
+    let font = dir.path().join("font01.ttf");
+    fs::write(&font, &bytes).unwrap();
+    let output = cli(&scene)
+        .args(["--fonts-only", "--font"])
+        .arg(format!("PT Serif@400={}", font.display()))
+        .args(["--frames", "1..1", "-o"])
+        .arg(dir.path().join("font{frame:02}.ttf"))
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("output would overwrite font"));
+    assert_eq!(fs::read(font).unwrap(), bytes);
+}
+
+#[test]
+fn host_inputs_move_the_bone_without_rebinding_the_skin() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("bone.nothing");
+    fs::write(
+        &scene,
+        r##"<scene width="20" height="20" frame-rate="24">
+      <group>
+        <morph id="move" min="0" max="1"/>
+        <group id="bone"><morph-target morph="move" translate-x="8"/></group>
+        <shape>
+          <path d="M1 1 L5 1 L5 5 Z"><skin bones="bone"/></path>
+          <fill><paint><solid color="#000000FF"/></paint></fill>
+        </shape>
+      </group>
+    </scene>"##,
+    )
+    .unwrap();
+    let sample = |input| svg_output(&scene, &["--fonts-only", "--set", input, "--frame", "2"]);
+    let held = sample("move=1");
+    assert!(held.contains("M 9 1L 13 1L 13 5Z"), "{held}");
+    assert_eq!(held, sample("move=0@0f,1@2f"));
+}
+
+#[test]
+fn painted_meshes_and_warps_keep_their_point_counts_and_timeline() {
+    let dir = tempfile::tempdir().unwrap();
+    let scene = dir.path().join("paint.nothing");
+    fs::copy(
+        specimen("conformance/clips/half.png"),
+        dir.path().join("half.png"),
+    )
+    .unwrap();
+    let mesh =
+        r#"<mesh id="face" href="half.png" points="0,0 20,0 20,20 0,20" triangles="0 1 2 0 2 3">"#;
+    let warp = r#"<warp width="20" height="20" columns="1" rows="1" points="0,0 20,0 0,20 20,20">"#;
+    let track = r#"<animate attributeName="points">
+        <key frame="0" value="0,0 20,0 0,20 20,20" ease="hold"/>
+        <key frame="1" value="0,0 10,0 0,10 10,10"/>
+      </animate>"#;
+    let write = |body: &str| {
+        fs::write(
+            &scene,
+            format!(r#"<scene width="20" height="20" frame-rate="24">{body}</scene>"#),
+        )
+        .unwrap();
+    };
+    let args = ["--fonts-only", "--frame", "0"];
+    let refuse = |body: String, message: &str| {
+        write(&body);
+        let output = cli(&scene).args(args).output().unwrap();
+        let report = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1), "{body}: {report}");
+        assert!(report.contains(message), "{body}: {report}");
+    };
+    write(&format!("{warp}{track}{mesh}{track}</mesh></warp>"));
+    assert!(svg_output(&scene, &args).contains("<image"));
+    // Check even the second key when the first, held key is being sampled.
+    let short = track.replace(" 10,10", "");
+    refuse(
+        format!("{mesh}{short}</mesh>"),
+        "a <mesh> points key has 3 pairs, expected 4",
+    );
+    refuse(
+        format!("{warp}{short}{mesh}</mesh></warp>"),
+        "a <warp> points key has 3 pairs, expected 4",
+    );
+    let implicit = r#"<warp width="20" height="20" columns="1" rows="1">"#;
+    refuse(
+        format!("{implicit}{track}</warp>"),
+        "points needs an authored base on <warp>",
+    );
+    refuse(
+        format!(
+            r#"<group><morph id="m"/>{implicit}<morph-target morph="m" points="0,0 20,0 0,20 20,20"/></warp></group>"#
+        ),
+        "points needs an authored base on <warp>",
+    );
+    for (owner, start, name) in [
+        ("mesh", mesh, "triangles"),
+        ("mesh", mesh, "id"),
+        ("warp", warp, "width"),
+    ] {
+        let invalid = track.replace("points", name);
+        refuse(
+            format!("{start}{invalid}</{owner}>"),
+            &format!("invalid animation target {owner}.{name}"),
+        );
+    }
+    let clip_track = track.replace("points", "by");
+    refuse(
+        format!(r#"{mesh}</mesh><group><clip by="face">{clip_track}</clip></group>"#),
+        "invalid animation target clip.by",
+    );
+    let sequence = r#"<sequence begin="0s" dur="1s" source-start="0s">"#;
+    for content in [
+        r#"<shape><rect width="2" height="2"/></shape>"#.to_owned(),
+        format!("{sequence}</sequence>"),
+    ] {
+        refuse(
+            format!("{warp}<group>{content}</group></warp>"),
+            "cannot be inside a <warp>",
+        );
+    }
+    let inner = format!(r#"{mesh}<morph-target morph="m" opacity="0"/></mesh>"#);
+    for content in [inner.clone(), format!("{warp}{inner}</warp>")] {
+        let body = format!(r#"<group><morph id="m"/>{sequence}{content}</sequence></group>"#);
+        refuse(body.clone(), "outside the sequence that holds this target");
+        refuse(
+            body.replace("<sequence ", r#"<sequence href="other.nothing" "#),
+            "choose a reference or inline content",
+        );
+    }
+    let camera = r#"<camera id="face"/>"#;
+    refuse(
+        format!("{mesh}</mesh>{camera}"),
+        r#"<camera>: duplicate id "face""#,
+    );
+    refuse(
+        format!("{camera}{mesh}</mesh>"),
+        r#"<mesh>: duplicate id "face""#,
+    );
+}
+
+#[test]
 fn spatial_preview_diagnoses_camera_owners_and_interpolation() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("spatial.nothing");
@@ -769,6 +913,15 @@ fn host_attributes_do_not_supply_core_values_or_animation_targets() {
         .replace("<rect ", r#"<rect h:width="2" "#);
     fs::write(&input, with_host).unwrap();
     assert_eq!(svg_output(&input, &[]), expected);
+    let morph = r#"<scene xmlns:h="urn:host" width="16" height="8">
+      <group><morph id="turn" name="Turn" h:rotate="12"/></group>
+    </scene>"#;
+    fs::write(&input, morph).unwrap();
+    assert!(svg_output(&input, &[]).contains("<svg"));
+    fs::write(&input, morph.replace("h:rotate", "rotate")).unwrap();
+    let result = cli(&input).output().unwrap();
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("does not belong on <morph>"));
     for (node, message) in [
         (
             r#"<rect offset-x="0" offset-y="0" h:width="16" height="16"/>"#,
