@@ -663,12 +663,32 @@ impl Sample {
         basis: f64,
         valid: &dyn Fn(f64) -> bool,
     ) -> Result<Option<f64>> {
-        let Some(first) = self.tracks(owner, name, true).next() else {
+        let mut targets = self.tracks(owner, name, true);
+        let Some(first) = targets.next() else {
             return Ok(None);
         };
-        let value = self
-            .morphed(owner, name, Kind::Scalar, &[basis])?
-            .expect("a target sets the property")[0];
+        // Without in-betweens, validation guarantees one full target per
+        // morph on this property. A spring reads these curves at every step.
+        // Keep the same arithmetic and order as evaluate(), without building
+        // and sorting a vector of points for each two-point scalar curve.
+        let value = if self.springs.memo.is_some()
+            && !first.has_unqualified_attribute("at")
+            && targets.all(|target| !target.has_unqualified_attribute("at"))
+        {
+            let mut sum = basis;
+            for target in self.tracks(owner, name, true) {
+                let id = target.unqualified_attribute("morph").unwrap();
+                let morph = self.bound_morph(target, id).expect("checked morph");
+                let end = finite(target.unqualified_attribute(name).unwrap())
+                    .map_err(|e| at(target, format!("invalid {name}: {e}")))?;
+                let reached = basis + (end - basis) * self.weight(morph)?;
+                sum += reached - basis;
+            }
+            sum
+        } else {
+            self.morphed(owner, name, Kind::Scalar, &[basis])?
+                .expect("a target sets the property")[0]
+        };
         let reach = |rule: &str| {
             Err(refusal(
                 first,
@@ -857,6 +877,27 @@ mod tests {
                 "{frame}"
             );
             assert_eq!(sample.scalar(rect, "offset-x", Some(0.0)).unwrap(), offset);
+        }
+    }
+
+    #[test]
+    fn scalar_targets_match_the_general_curve_with_and_without_in_betweens() {
+        let doc = Document::parse(
+            r#"<scene><group translate-x="123.456">
+              <morph id="a" weight="1.4"/><morph id="b" weight="-0.2"/>
+              <morph-target morph="a" translate-x="456.789" opacity="0.5"/>
+              <morph-target morph="b" translate-x="0.125" opacity="0.2"/>
+              <morph-target morph="a" at="0.5" opacity="0.4"/>
+            </group></scene>"#,
+        )
+        .unwrap();
+        let group = first(&doc, "group");
+        let prepared = Sample::new(&doc, None, &[]).unwrap();
+        let mut general = prepared.clone();
+        general.springs.memo = None;
+        for (name, base) in [("translate-x", 0.0), ("opacity", 1.0)] {
+            let value = |sample: &Sample| sample.scalar(group, name, Some(base)).unwrap();
+            assert_eq!(value(&prepared).to_bits(), value(&general).to_bits());
         }
     }
 

@@ -153,6 +153,26 @@ fn lerp(a: f64, b: f64, u: f64) -> f64 {
     }
 }
 
+/// (t − a) / (b − a). Spring replay evaluates the same segment on many
+/// adjacent steps. The two subtractions have a common denominator, so the
+/// usual small addresses need no heap-allocated intermediates or reduction.
+/// Only divide directly when both integers convert exactly to binary64.
+fn interval_fraction(t: &Time, a: &Time, b: &Time) -> Option<f64> {
+    fn small(t: &Time) -> Option<(i128, i128)> {
+        Some((t.numer().to_i64()?.into(), t.denom().to_i64()?.into()))
+    }
+    if let (Some((n, d)), Some((x, y)), Some((p, q))) = (small(t), small(a), small(b))
+        && let Some(num) = (n * y - x * d).checked_mul(q)
+        && let Some(den) = (p * y - x * q).checked_mul(d)
+        && den <= 1 << f64::MANTISSA_DIGITS
+    {
+        // The selected segment guarantees 0 <= num < den. Differences
+        // of products of i64 numerators and positive i64 denominators fit i128.
+        return Some(num as f64 / den as f64);
+    }
+    ((t - a) / (b - a)).to_f64()
+}
+
 #[derive(Clone, Copy)]
 pub(crate) enum Ease {
     Hold,
@@ -389,8 +409,7 @@ impl Sample {
                 value_of(right - 1)?
             } else {
                 let next_time = &schedule[right].0;
-                let u = ((q - left_time) / (next_time - left_time))
-                    .to_f64()
+                let u = interval_fraction(q, left_time, next_time)
                     .ok_or_else(|| at(track, "interval fraction cannot be represented"))?;
                 let blend = interpolate.ok_or_else(|| at(track, "missing interpolation rule"))?;
                 blend(
@@ -598,6 +617,29 @@ mod tests {
             time: Some(seconds(t).unwrap()),
             rate: Some(rate("24").unwrap()),
             ..Sample::base(None)
+        }
+    }
+
+    #[test]
+    fn small_and_extreme_intervals_match_exact_rational_interpolation() {
+        for [a, t, b] in [
+            ["-9/7s", "-1/12s", "11/3s"],
+            ["0s", "1/240s", "7/30s"],
+            ["97.333333s", "23361/240s", "97.760416s"],
+            ["1/3s", "1/3s", "2s"],
+            ["0s", "9007199254740991s", "9007199254740992s"],
+            ["0s", "9007199254740992s", "9007199254740993s"],
+            ["-9223372036854775808s", "1/9223372036854775807s", "9/11s"],
+            [
+                "1/9000000000000000001s",
+                "7/9000000000000000007s",
+                "11/9000000000000000011s",
+            ],
+            ["0s", "1s", "99999999999999999999999999s"],
+        ] {
+            let [a, t, b] = [a, t, b].map(|s| seconds(s).unwrap());
+            let expected = ((&t - &a) / (&b - &a)).to_f64();
+            assert_eq!(interval_fraction(&t, &a, &b), expected);
         }
     }
 

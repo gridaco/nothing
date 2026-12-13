@@ -17,7 +17,7 @@ use super::morph::{INSTANT, Refusal, character_data, is, position, refusal, tag}
 use super::{Result, Sample, Time, at};
 use crate::skin::{number, on_timeline};
 use crate::xml::UnqualifiedAttributes;
-use kurbo::{Point, Vec2};
+use kurbo::{Affine, Point, Vec2};
 use num_bigint::BigInt;
 use num_traits::{Signed, ToPrimitive};
 use roxmltree::{Node, NodeId};
@@ -86,6 +86,7 @@ pub(super) struct Constants {
 pub(super) struct Params {
     pub(super) constants: Vec<Constants>,
     pub(super) starts: Vec<i64>,
+    pub(super) inputs: Vec<super::physics::Binding>,
 }
 
 /// The inputs at one step: P, θ in radians, and ρ.
@@ -102,6 +103,16 @@ pub(super) struct State {
     pub(super) phi: f64,
     omega: f64,
     pub(super) input: Input,
+}
+
+/// Quantities that are constant while advancing one bone. An ancestor's
+/// *full* transform includes its own swing, but the current bone's input is
+/// its kinematic pose before its own swing.
+struct InputPath<'a, 'i> {
+    bone: Node<'a, 'i>,
+    determinant: Option<f64>,
+    parents: Vec<(Node<'a, 'i>, Option<Affine>)>,
+    local: Option<(Affine, Point)>,
 }
 
 impl State {
@@ -144,7 +155,12 @@ pub(super) fn instant(t: &Time) -> Option<(i64, f64)> {
     let steps = t * Time::from_integer(BigInt::from(STEPS));
     let k = steps.floor();
     let f = (&steps - &k).to_f64()?;
-    Some((k.to_integer().to_i64()?, f))
+    let k = k.to_integer().to_i64()?;
+    // Fractional instants also read the following step.
+    if f > 0.0 {
+        k.checked_add(1)?;
+    }
+    Some((k, f))
 }
 
 /// The step a reset at `r` starts: ⌈r / h⌉, or none at or before 0.
@@ -419,7 +435,11 @@ fn params(spring: Node, rate: Option<Time>) -> Result<Params> {
             starts.push(step);
         }
     }
-    Ok(Params { constants, starts })
+    Ok(Params {
+        constants,
+        starts,
+        inputs: super::physics::bindings(spring)?,
+    })
 }
 
 impl Sample {
@@ -513,6 +533,7 @@ impl Sample {
         let s = start(&params.starts, k);
         let constants = params.constants[index];
         let key = (bone.id(), index, s);
+        let mut path = None;
         loop {
             // Inputs read other bones' states, so no borrow is held while they are read.
             let (len, previous, earlier) = {
@@ -530,7 +551,8 @@ impl Sample {
                     None => (0, None, Input::default()),
                 }
             };
-            let input = self.input(spring, bone, s + len as i64)?;
+            let path = path.get_or_insert_with(|| self.input_path(bone));
+            let input = self.input(spring, path, s + len as i64)?;
             let state = match previous {
                 None => State {
                     phi: 0.0,
@@ -549,12 +571,77 @@ impl Sample {
         }
     }
 
+    fn bone_pose(&self, bone: Node) -> Result<(Affine, Point)> {
+        let local = self.local_map(bone, self.kinematic_rotate(bone)?)?;
+        let scalar = |name| self.scalar(bone, name, Some(0.0));
+        let pivot = Point::new(
+            scalar("translate-x")? + scalar("pivot-x")?,
+            scalar("translate-y")? + scalar("pivot-y")?,
+        );
+        Ok((local, pivot))
+    }
+
+    fn input_path<'a, 'i>(&self, bone: Node<'a, 'i>) -> InputPath<'a, 'i> {
+        let fixed = |node, name| {
+            self.tracks(node, name, false).next().is_none()
+                && self.tracks(node, name, true).next().is_none()
+        };
+        let fixed_pose = |node| {
+            [
+                "translate-x",
+                "translate-y",
+                "pivot-x",
+                "pivot-y",
+                "scale-x",
+                "scale-y",
+                "rotate",
+                "skew-x",
+            ]
+            .iter()
+            .all(|name| fixed(node, name))
+                && self.chain(node, "ik").is_none()
+        };
+        // Invalid static values must still be diagnosed on the original
+        // read path, in order and at the first requested simulation step.
+        let fixed_scale = on_timeline(bone).all(|n| fixed(n, "scale-x") && fixed(n, "scale-y"));
+        let determinant = fixed_scale
+            .then(|| self.determinant(on_timeline(bone)).ok())
+            .flatten();
+        let parents = on_timeline(bone)
+            .skip(1)
+            .filter(|n| matches!(tag(*n), "shape" | "group" | "sequence"))
+            .map(|node| {
+                let map = if fixed_pose(node) && self.chain(node, "spring").is_none() {
+                    self.scalar(node, "rotate", Some(0.0))
+                        .and_then(|angle| self.local_map(node, angle))
+                        .ok()
+                } else {
+                    None
+                };
+                (node, map)
+            })
+            .collect();
+        let local = fixed_pose(bone)
+            .then(|| self.bone_pose(bone).ok())
+            .flatten();
+        InputPath {
+            bone,
+            determinant,
+            parents,
+            local,
+        }
+    }
+
     /// The inputs of `bone` at step `k`: its kinematic pose there after stages 1 and 2, with
     /// every spring bone among its ancestors turned by its own φ_k.
-    fn input(&self, spring: Node, bone: Node, k: i64) -> Result<Input> {
+    fn input(&self, spring: Node, path: &InputPath, k: i64) -> Result<Input> {
+        let bone = path.bone;
         let step = self.at_step(k);
         let named = |e: String| e.replace(INSTANT, &format!("step {k}"));
-        let det = step.determinant(on_timeline(bone)).map_err(named)?;
+        let det = match path.determinant {
+            Some(det) => det,
+            None => step.determinant(on_timeline(bone)).map_err(named)?,
+        };
         if det == 0.0 || !det.is_finite() {
             return Err(refusal(
                 spring,
@@ -564,15 +651,19 @@ impl Sample {
                 ),
             ));
         }
-        let parent = step.map_out(on_timeline(bone).skip(1)).map_err(named)?;
-        let rotate = step.kinematic_rotate(bone).map_err(named)?;
-        let local = step.local_map(bone, rotate).map_err(named)?;
-        let scalar = |name| step.scalar(bone, name, Some(0.0)).map_err(named);
-        let pivot = parent
-            * Point::new(
-                scalar("translate-x")? + scalar("pivot-x")?,
-                scalar("translate-y")? + scalar("pivot-y")?,
-            );
+        let mut parent = Affine::IDENTITY;
+        for &(node, map) in &path.parents {
+            let m = match map {
+                Some(m) => m,
+                None => step.parent_map(node).map_err(named)?,
+            };
+            parent = m * parent;
+        }
+        let (local, pivot) = match path.local {
+            Some(local) => local,
+            None => step.bone_pose(bone).map_err(named)?,
+        };
+        let pivot = parent * pivot;
         let [a, b, ..] = (parent * local).as_coeffs();
         Ok(Input {
             pivot: pivot.to_vec2(),
@@ -678,6 +769,13 @@ mod tests {
         let doc = Document::parse(&source).unwrap();
         close(rotate(&at_frame("1"), &doc, "bob"), -14.3239449, 1e-6);
         close(rotate(&at_frame("2"), &doc, "bob"), -9.73435185, 1e-6);
+    }
+
+    #[test]
+    fn the_last_step_can_be_sampled_but_has_no_next_step() {
+        let last = seconds("9223372036854775807/240s").unwrap();
+        assert_eq!(instant(&last), Some((i64::MAX, 0.0)));
+        assert_eq!(instant(&(last + seconds("1/480s").unwrap())), None);
     }
 
     #[test]
@@ -801,6 +899,41 @@ mod tests {
         // mirrored parent σ = −1 writes −φ, which the mirror turns clockwise on screen.
         close(rotate(&at_frame("1"), &doc, "a"), -28.6478898, 1e-6);
         close(rotate(&at_frame("1"), &doc, "c"), 28.6478898, 1e-6);
+    }
+
+    #[test]
+    fn a_replay_path_keeps_moving_scales_and_parent_swings_live() {
+        let doc = Document::parse(
+            r#"<scene frame-rate="24"><group translate-x="8">
+              <morph id="lean" min="-1" max="1"/>
+              <group>
+                <morph-target morph="lean" scale-x="-1"/>
+                <spring bones="a b" frequency="2" damping="0.2" reach="30"/>
+                <group id="a" pivot-x="4">
+                  <group id="b" pivot-y="30"/>
+                </group>
+              </group>
+            </group></scene>"#,
+        )
+        .unwrap();
+        let b = doc
+            .descendants()
+            .find(|n| n.attribute("id") == Some("b"))
+            .unwrap();
+        let sample = Sample::new(&doc, None, &["lean=0@0f,1@1f".into()]).unwrap();
+        let path = sample.input_path(b);
+        assert!(path.local.is_some()); // Only the bone's own swing changes.
+        assert!(path.determinant.is_none());
+        assert!(path.parents[0].1.is_none()); // Parent bone swings.
+        assert!(path.parents[1].1.is_none()); // Carrier has a scale target.
+        assert!(path.parents[2].1.is_some()); // Fixed translation.
+        // Frame 1 itself has an invertible map. The singularity halfway
+        // through the replay must still be reported at the offending step.
+        let late = sample.at(Some(seconds("1/24s").unwrap()));
+        let error = late.scalar(b, "rotate", Some(0.0)).unwrap_err();
+        assert!(error.contains("singular world map at step 5"), "{error}");
+        let early = sample.at(Some(seconds("1/240s").unwrap()));
+        assert_ne!(early.scalar(b, "rotate", Some(0.0)).unwrap(), 0.0);
     }
 
     #[test]

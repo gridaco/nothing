@@ -18,7 +18,7 @@ use crate::skin::{number, timeline};
 use crate::xml::UnqualifiedAttributes;
 use kurbo::Vec2;
 use num_traits::Signed;
-use roxmltree::Node;
+use roxmltree::{Node, NodeId};
 
 /// The morph IDs a spring writes, in order.
 pub(super) fn outputs<'a>(spring: Node<'a, '_>) -> Vec<&'a str> {
@@ -127,6 +127,36 @@ pub(super) fn check<'a, 'i>(spring: Node<'a, 'i>) -> std::result::Result<(), Ref
     Ok(())
 }
 
+/// Source coefficients never change within a checked spring. The bound
+/// morph still reads its track, host input and range at each simulation step.
+pub(super) struct Binding {
+    morph: NodeId,
+    offset: Vec2,
+    angle: f64,
+}
+
+pub(super) fn bindings(spring: Node) -> Result<Vec<Binding>> {
+    spring
+        .children()
+        .filter(|n| is(*n, "input"))
+        .map(|input| {
+            let id = input.unqualified_attribute("morph").unwrap_or("");
+            let morph = walk(holder(spring), id, "input").map_err(|e| at(input, e))?;
+            let value = |name| {
+                input
+                    .unqualified_attribute(name)
+                    .and_then(number)
+                    .unwrap_or(0.0)
+            };
+            Ok(Binding {
+                morph: morph.id(),
+                offset: Vec2::new(value("x"), value("y")),
+                angle: value("angle").to_radians(),
+            })
+        })
+        .collect()
+}
+
 impl Sample {
     /// The weight a spring writes into `morph`: scale × φ in degrees, 0 at Base and before 0.
     pub(super) fn written_weight(&self, spring: Node, index: usize) -> Result<f64> {
@@ -156,73 +186,107 @@ impl Sample {
     fn link_phi(&self, spring: Node, index: usize, k: i64) -> Result<f64> {
         let params = self.params(spring)?;
         let s = start(&params.starts, k);
-        let constants = params.constants[index];
-        let key = (spring.id(), index, s);
-        loop {
-            let (len, previous, earlier) = {
-                let cache = self.springs.cache.borrow();
-                match cache.runs.get(&key) {
-                    Some(run) if run.len() as i64 > k - s => return Ok(run[(k - s) as usize].phi),
-                    Some(run) => (
-                        run.len(),
-                        run.last().copied(),
-                        run[run.len().saturating_sub(2)].input,
-                    ),
-                    None => (0, None, Input::default()),
-                }
-            };
-            let input = self.link_input(spring, index, s + len as i64)?;
-            let state = match previous {
-                None => State::rest(input),
-                Some(previous) => advance(constants, previous, earlier, input),
-            };
-            self.springs
+        let end = usize::try_from(k - s).map_err(|_| at(spring, "the instant is out of range"))?;
+        let key = |link| (spring.id(), link, s);
+        // The parent state at the same step already holds its pivot, input
+        // angle and swing. Its tip is the next pivot. Evaluate the keyed inputs
+        // only at the root, including when the last link is requested first.
+        for link in 0..=index {
+            let len = self
+                .springs
                 .cache
-                .borrow_mut()
+                .borrow()
                 .runs
-                .entry(key)
-                .or_default()
-                .push(state);
+                .get(&key(link))
+                .map_or(0, Vec::len);
+            for i in len..=end {
+                let input = if link == 0 {
+                    self.link_input(spring, &params.inputs, s + i as i64)?
+                } else {
+                    let parent = self.springs.cache.borrow().runs[&key(link - 1)][i];
+                    let theta = parent.input.theta + parent.phi;
+                    Input {
+                        pivot: parent.input.pivot
+                            + Vec2::new(-theta.sin(), theta.cos())
+                                * params.constants[link - 1].reach,
+                        theta,
+                        rho: 1.0,
+                    }
+                };
+                let mut cache = self.springs.cache.borrow_mut();
+                let run = cache.runs.entry(key(link)).or_default();
+                let state = match run.last() {
+                    None => State::rest(input),
+                    Some(previous) => {
+                        let earlier = run[i.saturating_sub(2)].input;
+                        advance(params.constants[link], *previous, earlier, input)
+                    }
+                };
+                run.push(state);
+            }
         }
+        Ok(self.springs.cache.borrow().runs[&key(index)][end].phi)
     }
 
-    /// The pivot and angle of link `index` at step `k`: the inputs' sum for the first link,
-    /// then each link hangs from the tip of the one before.
-    fn link_input(&self, spring: Node, index: usize, k: i64) -> Result<Input> {
+    /// The first link's pivot and angle at step `k`.
+    fn link_input(&self, spring: Node, inputs: &[Binding], k: i64) -> Result<Input> {
         let step = self.at_step(k);
         let mut pivot = Vec2::ZERO;
         let mut theta = 0.0;
-        for input in spring.children().filter(|n| is(*n, "input")) {
-            let id = input.unqualified_attribute("morph").unwrap_or("");
-            let morph = match self.bound_morph(input, id) {
-                Some(morph) => morph,
-                None => walk(holder(spring), id, "input").map_err(|e| at(input, e))?,
-            };
+        for input in inputs {
+            let morph = spring
+                .document()
+                .get_node(input.morph)
+                .expect("bound input");
             let w = step.keyed_weight(morph)?;
-            let value = |name| {
-                input
-                    .unqualified_attribute(name)
-                    .and_then(number)
-                    .unwrap_or(0.0)
-            };
-            pivot += Vec2::new(value("x"), value("y")) * w;
-            theta += value("angle").to_radians() * w;
-        }
-        if index > 0 {
-            let reaches: Vec<f64> = {
-                let params = self.params(spring)?;
-                params.constants.iter().map(|c| c.reach).collect()
-            };
-            for (link, reach) in reaches.iter().enumerate().take(index) {
-                let turned = theta + self.link_phi(spring, link, k)?;
-                pivot += Vec2::new(-turned.sin(), turned.cos()) * *reach;
-                theta = turned;
-            }
+            pivot += input.offset * w;
+            theta += input.angle * w;
         }
         Ok(Input {
             pivot,
             theta,
             rho: 1.0,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use roxmltree::Document;
+
+    #[test]
+    fn the_tail_reads_the_parent_tip_even_when_requested_first_after_a_reset() {
+        let doc = Document::parse(
+            r#"<scene frame-rate="24"><group>
+              <morph id="head" min="0" max="1"/>
+              <morph id="a"/><morph id="b"/><morph id="c"/>
+              <spring morphs="a b c" frequency="2" damping="0.3" reach="10 20 30" resets="1/480s">
+                <input morph="head" x="4" angle="15"/>
+                <input morph="head" y="8" angle="45"/>
+              </spring>
+            </group></scene>"#,
+        )
+        .unwrap();
+        let sample = Sample::new(&doc, None, &["head=0@0f,1@1f".into()]).unwrap();
+        let spring = doc.descendants().find(|n| is(*n, "spring")).unwrap();
+        let tail = sample.link_phi(spring, 2, 10).unwrap();
+        assert_ne!(tail, 0.0);
+        let cache = sample.springs.cache.borrow();
+        assert_eq!(cache.runs.len(), 3);
+        let run = |i| &cache.runs[&(spring.id(), i, 1)];
+        for j in 0..3 {
+            assert_eq!(run(j).len(), 10);
+            assert_eq!(run(j)[0].phi, 0.0);
+        }
+        let mut pivot = Vec2::new(4.0, 8.0);
+        let mut theta = 15f64.to_radians() + 45f64.to_radians();
+        for (j, reach) in [10.0, 20.0, 30.0].into_iter().enumerate() {
+            let state = run(j)[9];
+            assert_eq!(state.input.pivot, pivot);
+            assert_eq!(state.input.theta, theta);
+            theta += state.phi;
+            pivot += Vec2::new(-theta.sin(), theta.cos()) * reach;
+        }
     }
 }

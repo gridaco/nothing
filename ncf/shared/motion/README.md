@@ -48,11 +48,21 @@ exact instant. Base and time zero are distinct. A seek replaces those results.
 Spring chains can read the same inputs while replaying from different reset
 points. The [replay cache](src/sample/memo.rs) keeps successful input weights
 and local transforms by node and absolute simulation step. It allocates only
-the pages touched. Each of the two tables holds up to 8 MiB of values per
-prepared rig and clears when it needs another page at capacity. Evicted
-values are computed again. The pre-spring pose used by IK bypasses both
+the pages touched and uses one presence bit per step. Each of the two tables
+holds up to 8 MiB of values per prepared rig and clears when it needs
+another page at capacity. Evicted values are computed again.
+The pre-spring pose used by IK bypasses both
 tables. The limits cover these reusable inputs only. The simulation still
 retains the states of the spring and pose steps it has evaluated.
+
+A first visit advances every required step. During a [bone replay](src/sample/spring.rs),
+fixed ancestor maps and the bone's fixed kinematic pose can be read once
+per run. Animated scales, targeted transforms and chain rotations still
+affect each step. A [spring that writes weights](src/sample/physics.rs)
+binds the coefficients of each input once. Its first link reads the
+changing weights. Each further link takes its pivot from the previous
+link's tip at that same step, even when the caller seeks directly to the
+last link.
 
 ## Checks
 

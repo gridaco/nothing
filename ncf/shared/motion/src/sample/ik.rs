@@ -264,6 +264,14 @@ impl Sample {
             * Affine::translate((-px, -py)))
     }
 
+    pub(super) fn parent_map(&self, node: Node) -> Result<Affine> {
+        let local = || self.local_map(node, self.scalar(node, "rotate", Some(0.0))?);
+        match self.replay() {
+            Some((memo, step)) => memo.step_maps.read(node, step, local),
+            None => local(),
+        }
+    }
+
     /// The composed local maps of `nodes`, innermost first, as sampled: solved chains included.
     pub(super) fn map_out<'a, 'i: 'a>(
         &self,
@@ -271,12 +279,7 @@ impl Sample {
     ) -> Result<Affine> {
         let mut m = Affine::IDENTITY;
         for node in nodes.filter(|n| matches!(tag(*n), "shape" | "group" | "sequence")) {
-            let local = || self.local_map(node, self.scalar(node, "rotate", Some(0.0))?);
-            let local = match self.replay() {
-                Some((memo, step)) => memo.step_maps.read(node, step, local)?,
-                None => local()?,
-            };
-            m = local * m;
+            m = self.parent_map(node)? * m;
         }
         Ok(m)
     }

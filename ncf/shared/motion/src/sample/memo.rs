@@ -24,15 +24,20 @@ pub(crate) struct Memo {
 // Chains replay independently. Keep dense pages of the steps actually read,
 // so a late reset never allocates the unused prefix. Each table can retain
 // up to 8 MiB of values per prepared rig, regardless of the scene's duration.
-const PAGE: usize = 128;
+const PAGE: usize = u128::BITS as usize;
 const BUDGET: usize = 8 * 1024 * 1024;
-type Page<T> = [Option<T>; PAGE];
+// A presence bit per step avoids spending a second word per f64 on
+// Option's discriminant. Any successful value remains representable.
+struct Page<T> {
+    present: u128,
+    values: [T; PAGE],
+}
 type Pages<T> = HashMap<(NodeId, i64), Box<Page<T>>>;
 
 #[derive(Default)]
 pub(super) struct Steps<T>(RefCell<Pages<T>>);
 
-impl<T: Copy> Steps<T> {
+impl<T: Copy + Default> Steps<T> {
     pub(super) fn read(
         &self,
         node: Node,
@@ -41,15 +46,25 @@ impl<T: Copy> Steps<T> {
     ) -> Result<T> {
         let key = (node.id(), k.div_euclid(PAGE as i64));
         let offset = k.rem_euclid(PAGE as i64) as usize;
-        if let Some(value) = self.0.borrow().get(&key).and_then(|page| page[offset]) {
-            return Ok(value);
+        let bit = 1u128 << offset;
+        if let Some(page) = self.0.borrow().get(&key)
+            && page.present & bit != 0
+        {
+            return Ok(page.values[offset]);
         }
         let value = compute()?;
         let mut pages = self.0.borrow_mut();
         if pages.len() == BUDGET / size_of::<Page<T>>() && !pages.contains_key(&key) {
             pages.clear();
         }
-        pages.entry(key).or_insert_with(|| Box::new([None; PAGE]))[offset] = Some(value);
+        let page = pages.entry(key).or_insert_with(|| {
+            Box::new(Page {
+                present: 0,
+                values: [T::default(); PAGE],
+            })
+        });
+        page.values[offset] = value;
+        page.present |= bit;
         Ok(value)
     }
 }
@@ -289,6 +304,19 @@ mod tests {
         assert_eq!(steps.read(node, late, || Ok(7.)).unwrap(), 7.);
         assert_eq!(steps.read(node, late + 1, || Ok(8.)).unwrap(), 8.);
         assert_eq!(steps.read(node, late, || unreachable!()).unwrap(), 7.);
+        for index in [127, 64, 63, 2] {
+            assert!(
+                steps
+                    .read(node, late + index, || Err("hole".into()))
+                    .is_err()
+            );
+            let value = index as f64;
+            steps.read(node, late + index, || Ok(value)).unwrap();
+            assert_eq!(
+                steps.read(node, late + index, || unreachable!()).unwrap(),
+                value
+            );
+        }
         assert_eq!(steps.0.borrow().len(), 1);
         for i in 0..BUDGET / size_of::<Page<f64>>() {
             steps.read(node, (i * PAGE) as i64, || Ok(0.)).unwrap();
