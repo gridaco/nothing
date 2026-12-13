@@ -50,7 +50,7 @@ The bob hangs 60 down from its pivot (100, 20). At frame 1 `base` jumps 24 to th
 | --- | --- |
 | `bones` | Required. One or more group IDs separated by whitespace, each listed once. Each bone after the first is a direct child group of the one before. |
 | `frequency` | Required. The natural frequency, in hertz. One number for every bone, or one per bone. |
-| `damping` | Required. The damping ratio. 1 settles without ringing, and less rings. One number, or one per bone. |
+| `damping` | Required. The damping ratio of the continuous model. One number, or one per bone. |
 | `reach` | Required. The distance from the pivot to the swinging mass, in the units of the timeline's root. One number, or one per bone. |
 | `resets` | Optional. One or more instants on the spring's timeline, strictly increasing, where the spring starts again. |
 
@@ -156,10 +156,19 @@ The spring's timeline is the timeline its bones run on. For a scene's content it
 
 ## Limits
 
-- **Stability.** ω₀·h must be below 1, so `frequency` is below 120 / π ≈ 38.197 Hz. Semi-implicit Euler is stable below 2, and the limit stays well inside it. 38 Hz is accepted, and 40 Hz is refused.
+- **Frequency.** Let q = 2π × `frequency` / 240. Require q < 1, so the frequency stays below 120 / π ≈ 38.197 Hz.
+- **Stability.** Require q² + 4ζq < 4 for each link, pairing its frequency with its damping ratio ζ after expanding single values. At ζ = 1, 31 Hz passes and 32 Hz fails. At ζ = 0.3, 38 Hz passes.
 - **Damping.** `damping` is greater than 0. An undamped spring would ring forever and accumulate rounding.
 - **One owner.** A bone is in at most one spring and in no IK chain.
-- **Conformance.** A reader's φ stays within 1e-6° of the recurrence above, in binary64. The damped recurrence is contractive, so an ulp of difference in sin, cos or atan2 stays bounded and does not grow. Results are not compared bit for bit.
+- **Conformance.** A reader's φ stays within 1e-6° of the recurrence above, in binary64. Results are not compared bit for bit.
+
+To see why damping affects the limit, hold the inputs still and eliminate ω from the update. The characteristic polynomial for φ is
+
+```text
+p(r) = r² − (2 − q² − 2ζq)r + (1 − 2ζq).
+```
+
+Both roots must have magnitude below 1 for the swing to decay. With positive q and ζ, p(1) = q² is positive and the product of the roots is below 1. Requiring p(−1) = 4 − q² − 4ζq > 0 supplies the remaining condition. At equality an alternating motion persists. Beyond it the swing can grow even after its input stops.
 
 ## Evaluating
 
@@ -213,7 +222,8 @@ A strict reader refuses a document with any of these conditions and samples noth
 | Bad number | spring | `invalid frequency "fast"; a spring value is a finite number`, and likewise for `damping` and `reach` |
 | Not positive | spring | `damping must be greater than 0`, and likewise for `frequency` and `reach` |
 | List length | spring | `damping has 3 values; give 1 or 2` |
-| Unstable | spring | `frequency 40 is too high; 2π × frequency / 240 must be below 1` |
+| Frequency limit | spring | `frequency 40 is too high; 2π × frequency / 240 must be below 1` |
+| Unstable pair | spring | `unstable frequency and damping at link 2` (links count from 1) |
 | Bad reset | spring | `invalid reset "soon"; a reset is an integer frame count with f or exact seconds with s` |
 | Empty resets | spring | `resets names no instant` |
 | Resets out of order | spring | `resets must strictly increase` |

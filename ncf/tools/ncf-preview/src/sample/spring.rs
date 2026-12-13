@@ -354,6 +354,16 @@ pub(super) fn values(spring: Node, n: usize) -> std::result::Result<(), String> 
             ));
         }
     }
+    // The rate uses the previous rate for damping. At the negative unit
+    // root the step's characteristic polynomial is 4 - q² - 4ζq.
+    for i in 0..n {
+        let (frequency, _) = lists[0][i % lists[0].len()];
+        let (damping, _) = lists[1][i % lists[1].len()];
+        let q = 2.0 * PI * frequency / STEPS as f64;
+        if q * q + 4.0 * (damping * q) >= 4.0 {
+            return Err(format!("unstable frequency and damping at link {}", i + 1));
+        }
+    }
     if let Some(raw) = spring.unqualified_attribute("resets") {
         let rate = scene_rate(spring);
         let mut instants = Vec::new();

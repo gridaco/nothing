@@ -164,7 +164,7 @@ Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. 
 | `ik` | `mix` |  | Draft. Share of the solved turn in [0, 1], default 1, taken the shorter way from each bone's keyed rotate. Keyable. Clamped when sampled. |
 | `spring` | `bones` |  | Draft. Required IDs of one or more groups, each listed once, outermost first. Each later bone is a direct child group of the one before. Static. |
 | `spring` | `frequency` |  | Draft. Required natural frequency in hertz, one value or one per bone, each greater than 0 and below 120/π. Static. |
-| `spring` | `damping` |  | Draft. Required damping ratio, one value or one per bone, each greater than 0. 1 settles without ringing. Static. |
+| `spring` | `damping` |  | Draft. Required damping ratio, one value or one per bone, each greater than 0. Each frequency and damping pair must meet the spring stability limit. Static. |
 | `spring` | `reach` |  | Draft. Required distance from each pivot to its swinging mass in the timeline's root units, one value or one per bone, each greater than 0. Static. |
 | `spring` | `resets` |  | Draft. Optional strictly increasing instants, each a frame count with f or seconds with s, where the spring starts again settled. Static. |
 

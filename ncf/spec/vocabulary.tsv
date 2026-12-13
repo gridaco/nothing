@@ -146,7 +146,7 @@ attribute	ik	bend	cw ccw	Draft. Required side of the line from the first bone's 
 attribute	ik	mix		Draft. Share of the solved turn in [0, 1], default 1, taken the shorter way from each bone's keyed rotate. Keyable. Clamped when sampled.
 attribute	spring	bones		Draft. Required IDs of one or more groups, each listed once, outermost first. Each later bone is a direct child group of the one before. Static.
 attribute	spring	frequency		Draft. Required natural frequency in hertz, one value or one per bone, each greater than 0 and below 120/π. Static.
-attribute	spring	damping		Draft. Required damping ratio, one value or one per bone, each greater than 0. 1 settles without ringing. Static.
+attribute	spring	damping		Draft. Required damping ratio, one value or one per bone, each greater than 0. Each frequency and damping pair must meet the spring stability limit. Static.
 attribute	spring	reach		Draft. Required distance from each pivot to its swinging mass in the timeline's root units, one value or one per bone, each greater than 0. Static.
 attribute	spring	resets		Draft. Optional strictly increasing instants, each a frame count with f or seconds with s, where the spring starts again settled. Static.
 property	text span	value		Held replacement of literal character data on a text or span without child spans. Only legal as an animation target.

@@ -27,7 +27,7 @@ Put this spring in the group that holds `bob`. The bob hangs 60 down from its pi
 
 Allowed parents are [`<scene>`](./scene.md), [`<group>`](./group.md), [`<sequence>`](./sequence.md).
 
-A direct child of its first bone's parent. Has no children and takes no drawing slot. Writes only its bones' rotate. A bone is in one spring and in no IK chain. Two pi times each frequency over 240 is below 1. Not part of the spatial trial.
+A direct child of its first bone's parent. Has no children and takes no drawing slot. Writes only its bones' rotate. A bone is in one spring and in no IK chain. For q = 2π × frequency / 240, each link requires q < 1 and q² + 4 × damping × q < 4. Not part of the spatial trial.
 
 ## Attributes
 
@@ -49,7 +49,7 @@ The natural frequency of each bone's swing. Two pi times each value over 240 mus
 
 **Value** damping ratio · **Required** · **Keys** Static
 
-How quickly each swing dies away. 1 settles without ringing, and smaller values ring longer. [The swing model](../../spec/springs.md#the-model)
+Damping ratio of the continuous model. The stability limit depends on the frequency of the same link. [The swing model](../../spec/springs.md#the-model)
 
 ### `reach`
 

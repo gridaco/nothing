@@ -122,7 +122,7 @@ Attribute names are case-sensitive. Each entry names the elements on which the s
 
 ## `damping`
 
-- [`<spring>`](./spring.md#damping) · Rig draft. How quickly each swing dies away. 1 settles without ringing, and smaller values ring longer. `One positive number, or one per bone, separated by whitespace`. Required. Static.
+- [`<spring>`](./spring.md#damping) · Rig draft. Damping ratio of the continuous model. The stability limit depends on the frequency of the same link. `One positive number, or one per bone, separated by whitespace`. Required. Static.
 
 ## `direction`
 

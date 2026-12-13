@@ -19,3 +19,6 @@ diag 6:5 a spring that writes morphs has at least one <input>
 # A spring turns bones or writes morphs.
 edit: <spring morphs="swing" -> <spring bones="bar" morphs="swing"
 diag 6:5 a spring turns bones or writes morphs, not both
+# A spring writing a weight uses the same damped recurrence as a bone.
+edit: frequency="2" damping="0.3" -> frequency="35" damping="1"
+diag 6:5 unstable frequency and damping at link 1

@@ -63,6 +63,17 @@ frame 0: clear 100 50
 edit: frequency="2" damping="0.3" reach="40" -> frequency="2 3" damping="0.3 1.5" reach="40 25"
 frame 0: clear 100 50
 
+# With damping 1 the stability boundary is between 31 and 32 Hz.
+# Check a common frequency, a common damping, and per-link pairs.
+edit: frequency="2" damping="0.3" -> frequency="31" damping="1"
+frame 0: clear 100 50
+edit: frequency="2" damping="0.3" -> frequency="32" damping="0.3 1"
+diag 5:5 unstable frequency and damping at link 2
+edit: frequency="2" damping="0.3" -> frequency="2 35" damping="1"
+diag 5:5 unstable frequency and damping at link 2
+edit: frequency="2" damping="0.3" -> frequency="35 2" damping="1 0.3"
+diag 5:5 unstable frequency and damping at link 1
+
 # Resets, written as begin is. Equal instants do not increase: 12f is 0.5s at 24 fps. A reset
 # at or before 0 has no effect but is accepted.
 edit: reach="40"/> -> reach="40" resets="12f 0.5s"/>

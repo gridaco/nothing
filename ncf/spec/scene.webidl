@@ -791,13 +791,13 @@ interface Ik {
 [Status=Draft, Xml="spring", Title="Spring", Spec="springs.md#the-spring-element", Parents="scene group sequence",
  Summary="Make a chain of groups lag the motion that carries them.",
  Meaning="The `<spring>` element names one group, or a chain of nested groups, as bones. Each bone swings as a damped mass hanging along its local +y axis: it lags when what carries it moves or turns, and settles. The swing runs on fixed steps of 1/240 s of the spring's timeline from its last start and adds to each bone's rotate after keys and IK chains.",
- Constraint="A direct child of its first bone's parent. Has no children and takes no drawing slot. Writes only its bones' rotate. A bone is in one spring and in no IK chain. Two pi times each frequency over 240 is below 1. Not part of the spatial trial."]
+ Constraint="A direct child of its first bone's parent. Has no children and takes no drawing slot. Writes only its bones' rotate. A bone is in one spring and in no IK chain. For q = 2π × frequency / 240, each link requires q < 1 and q² + 4 × damping × q < 4. Not part of the spatial trial."]
 interface Spring {
   [Required, Grammar="One or more group IDs separated by whitespace, each listed once", Spec="springs.md#groups-a-spring-names", Meaning="The chain's bones, outermost first. Each bone after the first is a direct child group of the one before. Groups of the same timeline, outside every shape, with no locator on them or their ancestors."]
   attribute DOMString bones;
   [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="hertz", Spec="springs.md#the-model", Meaning="The natural frequency of each bone's swing. Two pi times each value over 240 must be below 1, so each is below about 38.2."]
   attribute DOMString frequency;
-  [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="damping ratio", Spec="springs.md#the-model", Meaning="How quickly each swing dies away. 1 settles without ringing, and smaller values ring longer."]
+  [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="damping ratio", Spec="springs.md#the-model", Meaning="Damping ratio of the continuous model. The stability limit depends on the frequency of the same link."]
   attribute DOMString damping;
   [Required, Grammar="One positive number, or one per bone, separated by whitespace", Unit="root units", Spec="springs.md#the-model", Meaning="The distance from each bone's pivot to its swinging mass, in the timeline's root. A smaller reach swings more for the same push. Turns swing the same at any reach."]
   attribute DOMString reach;

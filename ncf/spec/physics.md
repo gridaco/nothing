@@ -34,7 +34,7 @@ A unit of `turn` moves the chain's pivot 64 units right. When a host turns the h
 
 ## The spring that writes morphs
 
-A `spring` with `morphs` instead of `bones` is a direct child of a `group`. It takes the [constants](springs.md#the-spring-element) of a bone spring, `frequency`, `damping`, `reach` and `resets`, with one value per link or one for all.
+A `spring` with `morphs` instead of `bones` is a direct child of a `group`. It takes the [constants](springs.md#the-spring-element) of a bone spring, `frequency`, `damping`, `reach` and `resets`, with one value per link or one for all. Each link must meet the [frequency and stability limits](springs.md#limits).
 
 | Attribute | Value |
 | --- | --- |
