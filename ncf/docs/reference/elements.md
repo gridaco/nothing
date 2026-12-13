@@ -29,6 +29,10 @@ Combine editable operand shapes into one closed region. [Reference article](./bo
 
 Cast an independent shadow from sampled rectangle geometry. [Reference article](./box-shadow.md)
 
+## `<brush>`
+
+Draw a stroke with artwork laid along the contour it keeps. [Reference article](./brush.md)
+
 ## `<camera>`
 
 Define a named view that the scene may select. [Reference article](./camera.md)

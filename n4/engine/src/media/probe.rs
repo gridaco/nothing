@@ -5,7 +5,7 @@ use crate::FrameRate;
 use anyhow::{Context, Result, ensure};
 use n4_format::ncf::ExactTime;
 use serde::Deserialize;
-use std::{path::Path, process::Command};
+use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Holds {
@@ -156,7 +156,7 @@ fn read_streams(path: &Path, entries: &str, include_version: bool) -> Result<Str
         std::borrow::Cow::Borrowed(entries)
     };
     let output = super::process::output(
-        Command::new("ffprobe")
+        super::process::tool("ffprobe", "ffprobe")?
             .args([
                 "-v",
                 "error",

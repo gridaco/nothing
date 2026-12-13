@@ -80,7 +80,8 @@ fn check_node(n: Node) -> Result<(), String> {
             }
             continue;
         };
-        // Orientation has a specified, sample-local fallback and diagnostic.
+        // A locator's facing has a specified, sample-local fallback and
+        // diagnostic.
         if name != "orient"
             && !choices.is_empty()
             && !choices.split_whitespace().any(|v| v == a.value())
@@ -137,6 +138,7 @@ fn check_node(n: Node) -> Result<(), String> {
         "stroke" | "fill" => {
             check_count(count("paint") >= 1, "expected at least one paint")?;
             check_count(count("trim") <= 1, "expected at most one trim")?;
+            check_count(count("brush") <= 1, "expected at most one brush")?;
         }
         "sequence" => {
             let has_content = count("shape") + count("group") + count("sequence") > 0;
@@ -213,6 +215,7 @@ fn check_node(n: Node) -> Result<(), String> {
         "text" => &["font-family", "font-size"],
         "boolean" | "mask" | "gradient" => &["type"],
         "trim" => &["start", "end"],
+        "brush" => &["type", "href"],
         "stroke" => &["stroke-width"],
         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],

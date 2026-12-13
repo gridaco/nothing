@@ -155,7 +155,9 @@ export function placementAtPointer(move: PlacementDrag,
   const originalEdge = move.origin + (reverse ? move.end : move.from);
   const originalTail = originalEdge + (!move.edge ? move.length : 0);
   const original = originalEdge < first ? originalTail : originalEdge;
-  let distance = snapDistance;
+  // Reprojecting a frame delta through a fractional scale can round just outside the radius.
+  const snapRadius = snapDistance + 1e-7;
+  let distance = snapRadius;
   if (original >= first && original <= last && move.from >= min && move.from <= max &&
       fits(move.from) && Math.abs(x - move.grab) <= distance) {
     start = move.from;
@@ -186,7 +188,7 @@ export function placementAtPointer(move: PlacementDrag,
       Math.abs(reorderStart(move, slot) - start) < Math.abs(reorderStart(move, best) - start) ? slot : best, 0);
     const cut = reorderStart(move, target);
     if (snappedFrame !== undefined) target = move.index;
-    else if (gapTo(cut) <= snapDistance) {
+    else if (gapTo(cut) <= snapRadius) {
       start = cut;
       snappedFrame = move.origin + cut;
     }

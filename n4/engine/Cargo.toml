@@ -57,6 +57,9 @@ pollster = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 roxmltree = "0.20"
+# Brush artwork needs iterative XML parsing. Keep the scene reader's
+# namespace-sensitive attribute lookup until it can migrate separately.
+brush-xml = { package = "roxmltree", version = "0.21.3" }
 icu_segmenter = { version = "=2.0.1", default-features = false, features = ["compiled_data"] }
 rustybuzz = "0.20"
 unicode-segmentation = "1.13"
@@ -67,7 +70,7 @@ egui = { version = "=0.33.3", optional = true }
 skia-safe = { version = "=0.158.0", features = ["textlayout"] }
 wgpu.workspace = true
 
-[target.'cfg(unix)'.dependencies]
+[target.'cfg(any(unix, windows))'.dependencies]
 libc = "0.2"
 
 [target.'cfg(target_os = "macos")'.dependencies]

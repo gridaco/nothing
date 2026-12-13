@@ -202,8 +202,8 @@ impl Movie {
     }
 }
 
-fn frame_probe(path: &Path, mode: FrameProbeMode) -> Command {
-    let mut command = Command::new("ffprobe");
+fn frame_probe(path: &Path, mode: FrameProbeMode) -> std::io::Result<Command> {
+    let mut command = super::process::tool("ffprobe", "ffprobe")?;
     command.args(["-v", "error", "-select_streams", "v:0", "-show_streams", "-show_frames",
         "-show_entries",
         "stream=codec_name,width,height,coded_width,coded_height,time_base,avg_frame_rate,start_pts,duration_ts,sample_aspect_ratio,color_range,color_space,color_transfer,color_primaries,pix_fmt:stream_side_data=rotation:frame=pts,key_frame,duration,width,height,color_range,color_space,color_transfer,color_primaries,pix_fmt",
@@ -214,7 +214,7 @@ fn frame_probe(path: &Path, mode: FrameProbeMode) -> Command {
             .arg("all");
     }
     command.arg("-i").arg(path);
-    command
+    Ok(command)
 }
 
 fn blocking_frame_probe(
@@ -223,7 +223,8 @@ fn blocking_frame_probe(
     mode: FrameProbeMode,
 ) -> Result<Probe> {
     let run = |mode| {
-        super::process::output(&mut frame_probe(path, mode))
+        frame_probe(path, mode)
+            .and_then(|mut command| super::process::output(&mut command))
             .context("start ffprobe to index the video")
     };
     let mut output = run(mode)?;
@@ -314,8 +315,9 @@ impl MovieScan {
         let stamp = crate::project_watch::stamp(&path).context("read movie identity")?;
         let header = super::probe::opening_header(&path)?;
         check_probe_revision(&path, &stamp)?;
-        let (child, stdout) = StreamingProbe::spawn(&mut frame_probe(&path, header.mode))
-            .context("start ffprobe to index the video")?;
+        let mut command = frame_probe(&path, header.mode)?;
+        let (child, stdout) =
+            StreamingProbe::spawn(&mut command).context("start ffprobe to index the video")?;
         // Let the parser read ahead slightly. A parked movie's tail must not
         // occupy the cores while the renderer seeks another opening sample.
         let (send, records) = mpsc::sync_channel(8);
@@ -715,7 +717,7 @@ impl Movie {
             // demuxer's keyframe index, decodes preroll, then trims at the exact
             // source PTS. Only delivered frames cross the raw RGBA pipe.
             *active = None;
-            let mut cmd = Command::new("ffmpeg");
+            let mut cmd = super::process::tool("ffmpeg", "ffmpeg")?;
             cmd.args([
                 "-nostdin",
                 "-v",

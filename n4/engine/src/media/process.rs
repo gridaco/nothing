@@ -4,6 +4,7 @@
 use std::process::ChildStdout;
 use std::{
     io,
+    path::{Path, PathBuf},
     process::{Child, Command, Output},
 };
 
@@ -61,6 +62,34 @@ pub(crate) fn check() -> io::Result<()> {
     } else {
         Ok(())
     }
+}
+
+/// Installed executables and their media tools move together. A contributor
+/// build without a bundled tool keeps resolving it through the shell PATH.
+pub(crate) fn tool_path(executable: &Path, name: &str, fallback: &str) -> io::Result<PathBuf> {
+    // Follow the executable through launch symlinks. A still-running binary
+    // may already have been replaced or removed by a contributor rebuild.
+    let resolved = match executable.canonicalize() {
+        Ok(path) => Some(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
+    let runtime = resolved
+        .as_deref()
+        .unwrap_or(executable)
+        .parent()
+        .ok_or_else(|| io::Error::other("locate media tools beside N4"))?;
+    let bundled = runtime.join(format!("{name}{}", std::env::consts::EXE_SUFFIX));
+    if runtime.join("n4-runtime.json").try_exists()? || bundled.try_exists()? {
+        Ok(bundled)
+    } else {
+        Ok(PathBuf::from(fallback))
+    }
+}
+
+pub(crate) fn tool(name: &str, fallback: &str) -> io::Result<Command> {
+    let executable = std::env::current_exe()?;
+    Ok(Command::new(tool_path(&executable, name, fallback)?))
 }
 
 pub(crate) fn output(command: &mut Command) -> io::Result<Output> {
@@ -209,5 +238,29 @@ impl Drop for StreamingProbe {
         if let Some(worker) = self.worker.take() {
             let _ = worker.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn packaged_tools_resolve_beside_the_program() -> io::Result<()> {
+        let runtime = tempfile::tempdir()?;
+        let executable = runtime.path().join("n4");
+        let tool = runtime
+            .path()
+            .join(format!("ffmpeg-n4-export{}", std::env::consts::EXE_SUFFIX));
+        let resolve = || tool_path(&executable, "ffmpeg-n4-export", "ffmpeg");
+        assert_eq!(resolve()?, Path::new("ffmpeg"));
+
+        std::fs::write(&tool, [])?;
+        assert_eq!(resolve()?, tool);
+
+        std::fs::remove_file(&tool)?;
+        std::fs::write(runtime.path().join("n4-runtime.json"), b"{}")?;
+        assert_eq!(resolve()?, tool);
+        Ok(())
     }
 }

@@ -20,8 +20,8 @@ export function planThumbnails(layout: TimelineLayout) {
   const stride = Math.max(1, 2 ** Math.round(Math.log2(targetWidth / pixelsPerFrame)));
 
   for (const row of layout.rows) {
-    for (const { placement } of row.clips) {
-      if (!placement.track.startsWith('V')) continue;
+    for (const { placement, reference } of row.clips) {
+      if (reference || !placement.track.startsWith('V')) continue;
       const [lo, hi] = placement.project;
       if ((hi - lo) * pixelsPerFrame <= 1) continue; // Only the clip divider fits.
       const visible: ThumbnailTile[] = [];

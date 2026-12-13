@@ -1,0 +1,757 @@
+<scene width="1920" height="1080" frame-rate="24" background="#EFE5D0FF" xmlns:label="urn:n4:example-label">
+  <!-- Warm paper, its tone gathered toward the edges. -->
+  <shape label:name="Paper">
+    <rect anchor-u="0" anchor-v="0" width="1920" height="1080"/>
+    <fill><paint><image href="./assets/paper.png"/></paint></fill>
+  </shape>
+
+  <!-- The water: broad strokes of diluted ink. wash.png is tone read by
+       its alpha, so one artwork paints every wash in its own color. Each
+       stroke writes on in drawings held for two frames. -->
+  <shape label:name="Wash, open water">
+    <path d="M-240 980C300 840 760 700 1120 610C1480 520 1800 420 2200 330"/>
+    <stroke stroke-width="700">
+      <trim start="0" end="0.16">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.16" ease="hold"/>
+          <key frame="2" value="0.4624" ease="hold"/>
+          <key frame="4" value="0.6976" ease="hold"/>
+          <key frame="6" value="0.8656" ease="hold"/>
+          <key frame="8" value="0.9664" ease="hold"/>
+          <key frame="10" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/wash.png"/>
+      <paint><solid color="#6E9C95FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Wash, far bank">
+    <path d="M2160 150C1700 60 1200 170 760 140C440 120 160 60 -140 40"/>
+    <stroke stroke-width="320">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="4" value="0.14" ease="hold"/>
+          <key frame="6" value="0.4496" ease="hold"/>
+          <key frame="8" value="0.6904" ease="hold"/>
+          <key frame="10" value="0.8624" ease="hold"/>
+          <key frame="12" value="0.9656" ease="hold"/>
+          <key frame="14" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/wash.png"/>
+      <paint><solid color="#6E9C95FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Wash, deep water">
+    <path d="M-100 1190C400 1090 900 1030 1300 1050C1600 1066 1860 990 2100 930"/>
+    <stroke stroke-width="380">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="8" value="0.14" ease="hold"/>
+          <key frame="10" value="0.4496" ease="hold"/>
+          <key frame="12" value="0.6904" ease="hold"/>
+          <key frame="14" value="0.8624" ease="hold"/>
+          <key frame="16" value="0.9656" ease="hold"/>
+          <key frame="18" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/wash.png"/>
+      <paint><solid color="#4B7A76FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Wash, shade under the reeds">
+    <path d="M-160 1180C40 1060 200 1000 420 1010"/>
+    <stroke stroke-width="340">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="6" value="0.2" ease="hold"/>
+          <key frame="8" value="0.55" ease="hold"/>
+          <key frame="10" value="0.8" ease="hold"/>
+          <key frame="12" value="0.95" ease="hold"/>
+          <key frame="14" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/wash.png"/>
+      <paint><solid color="#2B4440FF"/></paint>
+    </stroke>
+  </shape>
+
+  <!-- Two koi. Each is one shape whose path is its route. Three strokes
+       on that path carry the same trim, each with its own brush: koi.png
+       paints the body, koi-back.png darkens the back, and the SVG lays the
+       ink patches and eyes in the same box. The box has the tail fin at its
+       start and the head at its end, and slice="144 272" keeps both whole
+       while the body between them bends and stretches. The trim end
+       carries the head along the route and the trim start follows six
+       frames behind, so the fish swims. -->
+  <shape label:name="Koi, larger">
+    <path d="M2500 620C2120 660 1720 540 1380 580C1180 603 1060 640 960 590C820 520 800 360 940 300C1080 240 1240 320 1440 300C1640 280 1800 260 2000 220C2100 200 2200 190 2300 180"/>
+    <filter><drop-shadow dx="12" dy="18" sigma="9" color="#28403C59"/></filter>
+    <stroke stroke-width="216">
+      <trim start="0.020599" end="0.169642">
+        <animate attributeName="start" fill="freeze">
+          <key frame="0" value="0.020599" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="6" value="0.055134" ease="spline" keySplines="0.333 0.338 0.667 0.68"/>
+          <key frame="38" value="0.236893" ease="spline" keySplines="0.333 0.353 0.667 0.745"/>
+          <key frame="58" value="0.339889" ease="spline" keySplines="0.333 0.267 0.667 0.692"/>
+          <key frame="74" value="0.418651" ease="spline" keySplines="0.333 0.286 0.667 0.638"/>
+          <key frame="94" value="0.524678" ease="spline" keySplines="0.333 0.424 0.667 0.683"/>
+          <key frame="143" value="0.746574"/>
+        </animate>
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.169642" ease="spline" keySplines="0.333 0.338 0.667 0.68"/>
+          <key frame="32" value="0.351401" ease="spline" keySplines="0.333 0.353 0.667 0.745"/>
+          <key frame="52" value="0.454397" ease="spline" keySplines="0.333 0.267 0.667 0.692"/>
+          <key frame="68" value="0.53316" ease="spline" keySplines="0.333 0.286 0.667 0.638"/>
+          <key frame="88" value="0.639186" ease="spline" keySplines="0.333 0.425 0.667 0.665"/>
+          <key frame="143" value="0.88759"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/koi.png" slice="144 272"/>
+      <paint><solid color="#D8452BFF"/></paint>
+    </stroke>
+    <stroke stroke-width="216">
+      <trim start="0.020599" end="0.169642">
+        <animate attributeName="start" fill="freeze">
+          <key frame="0" value="0.020599" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="6" value="0.055134" ease="spline" keySplines="0.333 0.338 0.667 0.68"/>
+          <key frame="38" value="0.236893" ease="spline" keySplines="0.333 0.353 0.667 0.745"/>
+          <key frame="58" value="0.339889" ease="spline" keySplines="0.333 0.267 0.667 0.692"/>
+          <key frame="74" value="0.418651" ease="spline" keySplines="0.333 0.286 0.667 0.638"/>
+          <key frame="94" value="0.524678" ease="spline" keySplines="0.333 0.424 0.667 0.683"/>
+          <key frame="143" value="0.746574"/>
+        </animate>
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.169642" ease="spline" keySplines="0.333 0.338 0.667 0.68"/>
+          <key frame="32" value="0.351401" ease="spline" keySplines="0.333 0.353 0.667 0.745"/>
+          <key frame="52" value="0.454397" ease="spline" keySplines="0.333 0.267 0.667 0.692"/>
+          <key frame="68" value="0.53316" ease="spline" keySplines="0.333 0.286 0.667 0.638"/>
+          <key frame="88" value="0.639186" ease="spline" keySplines="0.333 0.425 0.667 0.665"/>
+          <key frame="143" value="0.88759"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/koi-back.png" slice="144 272"/>
+      <paint><solid color="#962A1AFF"/></paint>
+    </stroke>
+    <stroke stroke-width="216">
+      <trim start="0.020599" end="0.169642">
+        <animate attributeName="start" fill="freeze">
+          <key frame="0" value="0.020599" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="6" value="0.055134" ease="spline" keySplines="0.333 0.338 0.667 0.68"/>
+          <key frame="38" value="0.236893" ease="spline" keySplines="0.333 0.353 0.667 0.745"/>
+          <key frame="58" value="0.339889" ease="spline" keySplines="0.333 0.267 0.667 0.692"/>
+          <key frame="74" value="0.418651" ease="spline" keySplines="0.333 0.286 0.667 0.638"/>
+          <key frame="94" value="0.524678" ease="spline" keySplines="0.333 0.424 0.667 0.683"/>
+          <key frame="143" value="0.746574"/>
+        </animate>
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.169642" ease="spline" keySplines="0.333 0.338 0.667 0.68"/>
+          <key frame="32" value="0.351401" ease="spline" keySplines="0.333 0.353 0.667 0.745"/>
+          <key frame="52" value="0.454397" ease="spline" keySplines="0.333 0.267 0.667 0.692"/>
+          <key frame="68" value="0.53316" ease="spline" keySplines="0.333 0.286 0.667 0.638"/>
+          <key frame="88" value="0.639186" ease="spline" keySplines="0.333 0.425 0.667 0.665"/>
+          <key frame="143" value="0.88759"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/koi-spots-a.svg" slice="144 272"/>
+      <paint><solid color="#1E1A17FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Koi, smaller">
+    <path d="M2450 920C2050 960 1650 900 1350 930C1150 950 1030 960 960 880C890 800 900 700 860 600C820 500 760 440 700 360C640 280 600 200 560 100C540 50 520 0 500 -60"/>
+    <filter><drop-shadow dx="12" dy="18" sigma="9" color="#28403C59"/></filter>
+    <stroke stroke-width="178">
+      <trim start="0.027088" end="0.183188">
+        <animate attributeName="start" fill="freeze">
+          <key frame="26" value="0.027088" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="32" value="0.062167" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="76" value="0.31941" ease="spline" keySplines="0.333 0.371 0.667 0.703"/>
+          <key frame="102" value="0.455826" ease="spline" keySplines="0.333 0.32 0.667 0.627"/>
+          <key frame="118" value="0.533779" ease="spline" keySplines="0.333 0.33 0.667 0.662"/>
+          <key frame="143" value="0.671545"/>
+        </animate>
+        <animate attributeName="end" fill="freeze">
+          <key frame="26" value="0.183188" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="70" value="0.440431" ease="spline" keySplines="0.333 0.371 0.667 0.703"/>
+          <key frame="96" value="0.576847" ease="spline" keySplines="0.333 0.32 0.667 0.627"/>
+          <key frame="112" value="0.6548" ease="spline" keySplines="0.333 0.329 0.667 0.659"/>
+          <key frame="143" value="0.826295"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/koi.png" slice="144 272"/>
+      <paint><solid color="#D8452BFF"/></paint>
+    </stroke>
+    <stroke stroke-width="178">
+      <trim start="0.027088" end="0.183188">
+        <animate attributeName="start" fill="freeze">
+          <key frame="26" value="0.027088" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="32" value="0.062167" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="76" value="0.31941" ease="spline" keySplines="0.333 0.371 0.667 0.703"/>
+          <key frame="102" value="0.455826" ease="spline" keySplines="0.333 0.32 0.667 0.627"/>
+          <key frame="118" value="0.533779" ease="spline" keySplines="0.333 0.33 0.667 0.662"/>
+          <key frame="143" value="0.671545"/>
+        </animate>
+        <animate attributeName="end" fill="freeze">
+          <key frame="26" value="0.183188" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="70" value="0.440431" ease="spline" keySplines="0.333 0.371 0.667 0.703"/>
+          <key frame="96" value="0.576847" ease="spline" keySplines="0.333 0.32 0.667 0.627"/>
+          <key frame="112" value="0.6548" ease="spline" keySplines="0.333 0.329 0.667 0.659"/>
+          <key frame="143" value="0.826295"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/koi-back.png" slice="144 272"/>
+      <paint><solid color="#962A1AFF"/></paint>
+    </stroke>
+    <stroke stroke-width="178">
+      <trim start="0.027088" end="0.183188">
+        <animate attributeName="start" fill="freeze">
+          <key frame="26" value="0.027088" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="32" value="0.062167" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="76" value="0.31941" ease="spline" keySplines="0.333 0.371 0.667 0.703"/>
+          <key frame="102" value="0.455826" ease="spline" keySplines="0.333 0.32 0.667 0.627"/>
+          <key frame="118" value="0.533779" ease="spline" keySplines="0.333 0.33 0.667 0.662"/>
+          <key frame="143" value="0.671545"/>
+        </animate>
+        <animate attributeName="end" fill="freeze">
+          <key frame="26" value="0.183188" ease="spline" keySplines="0.333 0.333 0.667 0.667"/>
+          <key frame="70" value="0.440431" ease="spline" keySplines="0.333 0.371 0.667 0.703"/>
+          <key frame="96" value="0.576847" ease="spline" keySplines="0.333 0.32 0.667 0.627"/>
+          <key frame="112" value="0.6548" ease="spline" keySplines="0.333 0.329 0.667 0.659"/>
+          <key frame="143" value="0.826295"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/koi-spots-b.svg" slice="144 272"/>
+      <paint><solid color="#1E1A17FF"/></paint>
+    </stroke>
+  </shape>
+
+  <!-- Where a koi turns, the water rings. Each ring is one closed circle
+       whose trim writes on past its own start, 1.14 laps, so the dry end of
+       ripple.svg runs over the bead where the brush landed. The width
+       profile swells and thins the line around the ring. -->
+  <shape label:name="Ripple A, outer ring" translate-x="898" translate-y="407" opacity="0">
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="73" value="0.85" ease="hold"/>
+      <key frame="101" value="0.85" ease="linear"/>
+      <key frame="117" value="0"/>
+    </animate>
+    <circle r="24">
+      <animate attributeName="r" fill="freeze">
+        <key frame="73" value="24" ease="spline" keySplines="0.2 0.6 0.4 1"/>
+        <key frame="117" value="170"/>
+      </animate>
+    </circle>
+    <stroke stroke-width="24" stroke-profile-widths="0.7 1.25 0.6 1.1 0.45" stroke-profile-positions="0 0.18 0.5 0.74 1">
+      <animate attributeName="stroke-width" fill="freeze">
+        <key frame="73" value="24" ease="linear"/>
+        <key frame="117" value="12"/>
+      </animate>
+      <trim start="0.55" end="0.57">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.57" ease="hold"/>
+          <key frame="73" value="0.67" ease="hold"/>
+          <key frame="75" value="1.0372" ease="hold"/>
+          <key frame="77" value="1.3228" ease="hold"/>
+          <key frame="79" value="1.5268" ease="hold"/>
+          <key frame="81" value="1.6492" ease="hold"/>
+          <key frame="83" value="1.69"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/ripple.svg"/>
+      <paint><solid color="#233B37FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Ripple A, inner ring" translate-x="898" translate-y="407" opacity="0">
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="80" value="0.85" ease="hold"/>
+      <key frame="102" value="0.85" ease="linear"/>
+      <key frame="118" value="0"/>
+    </animate>
+    <circle r="16">
+      <animate attributeName="r" fill="freeze">
+        <key frame="80" value="16" ease="spline" keySplines="0.2 0.6 0.4 1"/>
+        <key frame="118" value="116"/>
+      </animate>
+    </circle>
+    <stroke stroke-width="18" stroke-profile-widths="0.7 1.25 0.6 1.1 0.45" stroke-profile-positions="0 0.18 0.5 0.74 1">
+      <animate attributeName="stroke-width" fill="freeze">
+        <key frame="80" value="18" ease="linear"/>
+        <key frame="118" value="9"/>
+      </animate>
+      <trim start="0.55" end="0.57">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.57" ease="hold"/>
+          <key frame="80" value="0.67" ease="hold"/>
+          <key frame="82" value="1.0372" ease="hold"/>
+          <key frame="84" value="1.3228" ease="hold"/>
+          <key frame="86" value="1.5268" ease="hold"/>
+          <key frame="88" value="1.6492" ease="hold"/>
+          <key frame="90" value="1.69"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/ripple.svg"/>
+      <paint><solid color="#233B37FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Ripple B, outer ring" translate-x="1006" translate-y="869" opacity="0">
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="98" value="0.85" ease="hold"/>
+      <key frame="126" value="0.85" ease="linear"/>
+      <key frame="142" value="0"/>
+    </animate>
+    <circle r="24">
+      <animate attributeName="r" fill="freeze">
+        <key frame="98" value="24" ease="spline" keySplines="0.2 0.6 0.4 1"/>
+        <key frame="142" value="170"/>
+      </animate>
+    </circle>
+    <stroke stroke-width="24" stroke-profile-widths="0.7 1.25 0.6 1.1 0.45" stroke-profile-positions="0 0.18 0.5 0.74 1">
+      <animate attributeName="stroke-width" fill="freeze">
+        <key frame="98" value="24" ease="linear"/>
+        <key frame="142" value="12"/>
+      </animate>
+      <trim start="0.1" end="0.12">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.12" ease="hold"/>
+          <key frame="98" value="0.22" ease="hold"/>
+          <key frame="100" value="0.5872" ease="hold"/>
+          <key frame="102" value="0.8728" ease="hold"/>
+          <key frame="104" value="1.0768" ease="hold"/>
+          <key frame="106" value="1.1992" ease="hold"/>
+          <key frame="108" value="1.24"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/ripple.svg"/>
+      <paint><solid color="#233B37FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Ripple B, inner ring" translate-x="1006" translate-y="869" opacity="0">
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="0" value="0" ease="hold"/>
+      <key frame="105" value="0.85" ease="hold"/>
+      <key frame="127" value="0.85" ease="linear"/>
+      <key frame="143" value="0"/>
+    </animate>
+    <circle r="16">
+      <animate attributeName="r" fill="freeze">
+        <key frame="105" value="16" ease="spline" keySplines="0.2 0.6 0.4 1"/>
+        <key frame="143" value="116"/>
+      </animate>
+    </circle>
+    <stroke stroke-width="18" stroke-profile-widths="0.7 1.25 0.6 1.1 0.45" stroke-profile-positions="0 0.18 0.5 0.74 1">
+      <animate attributeName="stroke-width" fill="freeze">
+        <key frame="105" value="18" ease="linear"/>
+        <key frame="143" value="9"/>
+      </animate>
+      <trim start="0.1" end="0.12">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.12" ease="hold"/>
+          <key frame="105" value="0.22" ease="hold"/>
+          <key frame="107" value="0.5872" ease="hold"/>
+          <key frame="109" value="0.8728" ease="hold"/>
+          <key frame="111" value="1.0768" ease="hold"/>
+          <key frame="113" value="1.1992" ease="hold"/>
+          <key frame="115" value="1.24"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/ripple.svg"/>
+      <paint><solid color="#233B37FF"/></paint>
+    </stroke>
+  </shape>
+
+  <!-- Lily pads. Each is one lap of a stroke round a circle whose radius is
+       half the stroke width, so the stroke covers the disc from rim to
+       centre and lily-pad.png is the pad unrolled: across the box is round
+       the pad, top is the rim, bottom is the centre. The trim stops short of
+       a full lap and leaves the notch. -->
+  <shape label:name="Lily pad 1" translate-x="1720" translate-y="96">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="143" value="3"/>
+    </animate>
+    <circle r="50"/>
+    <filter><drop-shadow dx="8" dy="12" sigma="7" color="#28403C4D"/></filter>
+    <stroke stroke-width="100">
+      <trim start="0.7" end="0.7">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.7" ease="hold"/>
+          <key frame="16" value="0.9" ease="hold"/>
+          <key frame="18" value="1.3" ease="hold"/>
+          <key frame="20" value="1.54" ease="hold"/>
+          <key frame="22" value="1.62"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/lily-pad.png"/>
+      <paint><solid color="#47755AFF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Lily pad 2" translate-x="1530" translate-y="56">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="143" value="2"/>
+    </animate>
+    <circle r="27"/>
+    <filter><drop-shadow dx="8" dy="12" sigma="7" color="#28403C4D"/></filter>
+    <stroke stroke-width="54">
+      <trim start="0.35" end="0.35">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.35" ease="hold"/>
+          <key frame="22" value="0.55" ease="hold"/>
+          <key frame="24" value="0.95" ease="hold"/>
+          <key frame="26" value="1.19" ease="hold"/>
+          <key frame="28" value="1.27"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/lily-pad.png"/>
+      <paint><solid color="#47755AFF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Lily pad 3" translate-x="1850" translate-y="470">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="143" value="-4"/>
+    </animate>
+    <circle r="35"/>
+    <filter><drop-shadow dx="8" dy="12" sigma="7" color="#28403C4D"/></filter>
+    <stroke stroke-width="70">
+      <trim start="0.05" end="0.05">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.05" ease="hold"/>
+          <key frame="20" value="0.25" ease="hold"/>
+          <key frame="22" value="0.65" ease="hold"/>
+          <key frame="24" value="0.89" ease="hold"/>
+          <key frame="26" value="0.97"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/lily-pad.png"/>
+      <paint><solid color="#47755AFF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Lily pad 4" translate-x="1660" translate-y="810">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="143" value="-2.5"/>
+    </animate>
+    <circle r="56"/>
+    <filter><drop-shadow dx="8" dy="12" sigma="7" color="#28403C4D"/></filter>
+    <stroke stroke-width="112">
+      <trim start="0.85" end="0.85">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.85" ease="hold"/>
+          <key frame="18" value="1.05" ease="hold"/>
+          <key frame="20" value="1.45" ease="hold"/>
+          <key frame="22" value="1.69" ease="hold"/>
+          <key frame="24" value="1.77"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/lily-pad.png"/>
+      <paint><solid color="#47755AFF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Lily pad 5" translate-x="1860" translate-y="990">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="143" value="3.5"/>
+    </animate>
+    <circle r="33"/>
+    <filter><drop-shadow dx="8" dy="12" sigma="7" color="#28403C4D"/></filter>
+    <stroke stroke-width="66">
+      <trim start="0.2" end="0.2">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.2" ease="hold"/>
+          <key frame="24" value="0.4" ease="hold"/>
+          <key frame="26" value="0.8" ease="hold"/>
+          <key frame="28" value="1.04" ease="hold"/>
+          <key frame="30" value="1.12"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/lily-pad.png"/>
+      <paint><solid color="#47755AFF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Lily pad 6" translate-x="300" translate-y="190">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="143" value="-3"/>
+    </animate>
+    <circle r="39"/>
+    <filter><drop-shadow dx="8" dy="12" sigma="7" color="#28403C4D"/></filter>
+    <stroke stroke-width="78">
+      <trim start="0.45" end="0.45">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.45" ease="hold"/>
+          <key frame="26" value="0.65" ease="hold"/>
+          <key frame="28" value="1.05" ease="hold"/>
+          <key frame="30" value="1.29" ease="hold"/>
+          <key frame="32" value="1.37"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/lily-pad.png"/>
+      <paint><solid color="#47755AFF"/></paint>
+    </stroke>
+  </shape>
+
+  <!-- Reeds on the bank. Each blade is a stroke whose width profile swells
+       and narrows along it and draws it to a point, so the flat band of
+       reed.svg becomes a calligraphic blade with dry strands at its tip.
+       Each turns a little about its base. -->
+  <shape label:name="Reed 1, green" pivot-x="-50" pivot-y="1100">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0" ease="spline" keySplines="0.333 0.524 0.667 1"/>
+      <key frame="18" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="54" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="90" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="126" value="-1" ease="spline" keySplines="0.333 0 0.667 0.46"/>
+      <key frame="143" value="-0.087"/>
+    </animate>
+    <path d="M-50 1100C0 860 40 680 140 560"/>
+    <stroke stroke-width="30" stroke-profile-widths="0.35 0.9 1 0.62 0.86 0.45 0" stroke-profile-positions="0 0.1 0.24 0.42 0.58 0.8 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="8" value="0.3" ease="hold"/>
+          <key frame="10" value="0.7" ease="hold"/>
+          <key frame="12" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#4F7D60FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 2, green" pivot-x="20" pivot-y="1130">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="-0.983" ease="spline" keySplines="0.333 0.266 0.667 1"/>
+      <key frame="29" value="1.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="65" value="-1.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="101" value="1.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="137" value="-1.2" ease="spline" keySplines="0.333 0 0.667 0.349"/>
+      <key frame="143" value="-1.039"/>
+    </animate>
+    <path d="M20 1130C140 980 260 880 420 800"/>
+    <stroke stroke-width="30" stroke-profile-widths="0.35 0.9 1 0.62 0.86 0.45 0" stroke-profile-positions="0 0.1 0.24 0.42 0.58 0.8 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="10" value="0.3" ease="hold"/>
+          <key frame="12" value="0.7" ease="hold"/>
+          <key frame="14" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#4F7D60FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 3, green" pivot-x="-60" pivot-y="980">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="-1.316" ease="spline" keySplines="0.333 0.66 0.667 1"/>
+      <key frame="4" value="-1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="40" value="1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="76" value="-1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="112" value="1.4" ease="spline" keySplines="0.333 0 0.667 0.8"/>
+      <key frame="143" value="-1.269"/>
+    </animate>
+    <path d="M-60 980C60 900 180 880 290 880"/>
+    <stroke stroke-width="30" stroke-profile-widths="0.35 0.9 1 0.62 0.86 0.45 0" stroke-profile-positions="0 0.1 0.24 0.42 0.58 0.8 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="12" value="0.3" ease="hold"/>
+          <key frame="14" value="0.7" ease="hold"/>
+          <key frame="16" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#4F7D60FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 4, green" pivot-x="120" pivot-y="1140">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="-0.285" ease="spline" keySplines="0.333 0.569 0.667 1"/>
+      <key frame="15" value="-1.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="51" value="1.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="87" value="-1.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="123" value="1.1" ease="spline" keySplines="0.333 0 0.667 0.512"/>
+      <key frame="143" value="-0.191"/>
+    </animate>
+    <path d="M120 1140C260 1060 420 1030 560 1020"/>
+    <stroke stroke-width="30" stroke-profile-widths="0.35 0.9 1 0.62 0.86 0.45 0" stroke-profile-positions="0 0.1 0.24 0.42 0.58 0.8 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="14" value="0.3" ease="hold"/>
+          <key frame="16" value="0.7" ease="hold"/>
+          <key frame="18" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#4F7D60FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 5, green" pivot-x="-30" pivot-y="1120">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0.836" ease="spline" keySplines="0.333 0.353 0.667 1"/>
+      <key frame="26" value="-1.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="62" value="1.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="98" value="-1.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="134" value="1.3" ease="spline" keySplines="0.333 0 0.667 0.368"/>
+      <key frame="143" value="0.919"/>
+    </animate>
+    <path d="M-30 1120C20 1000 0 860 -10 700"/>
+    <stroke stroke-width="30" stroke-profile-widths="0.35 0.9 1 0.62 0.86 0.45 0" stroke-profile-positions="0 0.1 0.24 0.42 0.58 0.8 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="16" value="0.3" ease="hold"/>
+          <key frame="18" value="0.7" ease="hold"/>
+          <key frame="20" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#4F7D60FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 6, ink" pivot-x="-30" pivot-y="1110">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0.996" ease="spline" keySplines="0.333 0.666 0.667 1"/>
+      <key frame="1" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="37" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="73" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="109" value="-1" ease="spline" keySplines="0.333 0 0.667 0.913"/>
+      <key frame="143" value="0.985"/>
+    </animate>
+    <path d="M-30 1110C40 900 80 700 60 520"/>
+    <stroke stroke-width="36" stroke-profile-widths="0.4 0.95 1 0.58 0.9 0.5 0" stroke-profile-positions="0 0.09 0.22 0.42 0.6 0.82 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="18" value="0.3" ease="hold"/>
+          <key frame="20" value="0.7" ease="hold"/>
+          <key frame="22" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#1E1A17FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 7, ink" pivot-x="0" pivot-y="1120">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0.6" ease="spline" keySplines="0.333 0.605 0.667 1"/>
+      <key frame="12" value="1.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="48" value="-1.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="84" value="1.2" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="120" value="-1.2" ease="spline" keySplines="0.333 0 0.667 0.574"/>
+      <key frame="143" value="0.507"/>
+    </animate>
+    <path d="M0 1120C90 940 170 780 300 660"/>
+    <stroke stroke-width="36" stroke-profile-widths="0.4 0.95 1 0.58 0.9 0.5 0" stroke-profile-positions="0 0.09 0.22 0.42 0.6 0.82 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="20" value="0.3" ease="hold"/>
+          <key frame="22" value="0.7" ease="hold"/>
+          <key frame="24" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#1E1A17FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 8, ink" pivot-x="40" pivot-y="1130">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="-0.592" ease="spline" keySplines="0.333 0.426 0.667 1"/>
+      <key frame="23" value="1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="59" value="-1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="95" value="1.4" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="131" value="-1.4" ease="spline" keySplines="0.333 0 0.667 0.395"/>
+      <key frame="143" value="-0.7"/>
+    </animate>
+    <path d="M40 1130C160 1000 300 930 470 900"/>
+    <stroke stroke-width="36" stroke-profile-widths="0.4 0.95 1 0.58 0.9 0.5 0" stroke-profile-positions="0 0.09 0.22 0.42 0.6 0.82 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="22" value="0.3" ease="hold"/>
+          <key frame="24" value="0.7" ease="hold"/>
+          <key frame="26" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#1E1A17FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 9, ink" pivot-x="-40" pivot-y="1040">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="-1.083" ease="spline" keySplines="0.333 0.087 0.667 1"/>
+      <key frame="34" value="1.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="70" value="-1.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="106" value="1.1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="142" value="-1.1" ease="spline" keySplines="0.333 0 0.667 0.334"/>
+      <key frame="143" value="-1.096"/>
+    </animate>
+    <path d="M-40 1040C80 960 200 940 330 960"/>
+    <stroke stroke-width="36" stroke-profile-widths="0.4 0.95 1 0.58 0.9 0.5 0" stroke-profile-positions="0 0.09 0.22 0.42 0.6 0.82 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="24" value="0.3" ease="hold"/>
+          <key frame="26" value="0.7" ease="hold"/>
+          <key frame="28" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#1E1A17FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 10, ink" pivot-x="80" pivot-y="1140">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="-0.919" ease="spline" keySplines="0.333 0.632 0.667 1"/>
+      <key frame="9" value="-1.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="45" value="1.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="81" value="-1.3" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="117" value="1.3" ease="spline" keySplines="0.333 0 0.667 0.647"/>
+      <key frame="143" value="-0.836"/>
+    </animate>
+    <path d="M80 1140C220 1080 400 1060 640 1100"/>
+    <stroke stroke-width="36" stroke-profile-widths="0.4 0.95 1 0.58 0.9 0.5 0" stroke-profile-positions="0 0.09 0.22 0.42 0.6 0.82 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="26" value="0.3" ease="hold"/>
+          <key frame="28" value="0.7" ease="hold"/>
+          <key frame="30" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#1E1A17FF"/></paint>
+    </stroke>
+  </shape>
+  <shape label:name="Reed 11, ink" pivot-x="-20" pivot-y="1080">
+    <animate attributeName="rotate" fill="freeze">
+      <key frame="0" value="0.174" ease="spline" keySplines="0.333 0.488 0.667 1"/>
+      <key frame="20" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="56" value="1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="92" value="-1" ease="spline" keySplines="0.333 0 0.667 1"/>
+      <key frame="128" value="1" ease="spline" keySplines="0.333 0 0.667 0.431"/>
+      <key frame="143" value="0.259"/>
+    </animate>
+    <path d="M-20 1080C60 920 160 840 230 740"/>
+    <stroke stroke-width="36" stroke-profile-widths="0.4 0.95 1 0.58 0.9 0.5 0" stroke-profile-positions="0 0.09 0.22 0.42 0.6 0.82 1">
+      <trim start="0" end="0">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0" ease="hold"/>
+          <key frame="28" value="0.3" ease="hold"/>
+          <key frame="30" value="0.7" ease="hold"/>
+          <key frame="32" value="1"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/reed.svg"/>
+      <paint><solid color="#1E1A17FF"/></paint>
+    </stroke>
+  </shape>
+</scene>

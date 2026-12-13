@@ -43,7 +43,8 @@ function withFilm(check: (project: string) => void) {
       writeFileSync(join(temp, `${name}.nothing`), '<scene/>');
     }
     writeFileSync(join(temp, 'analysis/composition.timeline'),
-      'composition fps 24/1 size 640x360\n[0,64) V1 ../sounding.nothing\n[8,40) V2 ../transmission.nothing\n');
+      'composition fps 24/1 size 640x360\n[0,64) V1 ../sounding.nothing\n[8,40) V2 ../transmission.nothing\n' +
+      '[42,56) V2 ../transmission.nothing\n');
     writeFileSync(join(temp, 'composition.timeline'), 'composition fps 24/1 size 640x360\n' +
       '[0,64) V1 survey.nothing\n[0,56) V2 transmission.nothing\n[64,128) V1 analysis\n' +
       '[128,152) V1 analysis in 4\n[152,192) V1 survey.nothing in 2\n');
@@ -77,7 +78,8 @@ test('clip drags are scoped to whole uses of a composition', () => {
     const snapshot: Inspection = JSON.parse(execFileSync(
       process.env.N4_CLI ?? join(root, 'target/debug/n4'), ['inspect', project], { encoding: 'utf8' }));
     assert.equal(snapshot.definitions.analysis.duration, 64);
-    assert.deepEqual(snapshot.definitions.analysis.rows!.map(row => row.path), ['V1:sounding.nothing@0', 'V2:transmission.nothing@8']);
+    assert.deepEqual(snapshot.definitions.analysis.rows!.map(row => row.path),
+      ['V1:sounding.nothing@0', 'V2:transmission.nothing@8', 'V2:transmission.nothing@42']);
     const drags: string[] = [];
     const state: EditorState = {
       sessionId: 'session', revision: 0, hudVersion: 0, frame: 0, scope: 'root',
@@ -111,5 +113,24 @@ test('clip drags are scoped to whole uses of a composition', () => {
     assert.deepEqual(drags, ['V1:analysis@64/V2:transmission.nothing@8']);
     drag('V1:analysis@128');
     assert.deepEqual(drags, ['V1:analysis@64/V2:transmission.nothing@8']);
+  });
+});
+
+test('the unused source of a trimmed composition shows authored clips as context', () => {
+  withFilm(project => {
+    const { c } = inspect(project);
+    c.enter('V1:analysis@128');
+    const { source, scope, rows } = c.layout();
+    assert.deepEqual(source, [124, 188]);
+    assert.deepEqual(scope, [128, 152]);
+    const lane = rows.find(row => row.label === 'V2')!;
+    assert.deepEqual(lane.clips.map(clip => [clip.placement.path, clip.reference ?? false]), [
+      ['V1:analysis@128/V2:transmission.nothing@8', false],
+      ['V1:analysis@128/V2:transmission.nothing@42', true],
+    ]);
+    assert.equal(lane.clips[0].right, c.frameToX(164));
+    assert.equal(c.hitTest(c.frameToX(160), lane.top + 20)?.kind, 'time');
+    assert.equal(c.hitTest(c.frameToX(170), lane.top + 20)?.kind, 'time');
+    assert.equal(c.hitTest(c.frameToX(143), lane.top + 20)?.kind, 'clip');
   });
 });

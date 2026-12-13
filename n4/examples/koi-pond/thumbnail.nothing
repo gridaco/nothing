@@ -1,0 +1,3 @@
+<scene width="1920" height="1080" frame-rate="24">
+  <sequence href="pond.nothing" begin="0s" dur="2s" source-start="3.75s"/>
+</scene>

@@ -1,0 +1,10 @@
+# A profile changes the width of tonal artwork and none of its tones. At
+# x = 45 the mark is 22.5 wide and at x = 195 it is 37.5 wide. The inked rows
+# of steps.png reach 0.3 of the width to either side, and its clear rows
+# fill the rest of the box.
+frame 0: ink 45 40 #14120FFF
+frame 0: ink 45 44 #14120FFF
+frame 0: clear 45 49.5
+frame 0: ink 195 40 #14120F40
+frame 0: ink 195 48 #14120F40
+frame 0: clear 195 55

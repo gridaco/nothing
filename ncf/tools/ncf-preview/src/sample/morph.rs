@@ -2,7 +2,8 @@
 //!
 //! A target and the morph it names share one timeline, so a weight is sampled with the same
 //! clock as the property it drives. Offsets of several morphs add, then the range rule applies.
-use super::{Result, Sample, at, corrective, finite, geometry::PathData, geometry::points};
+use super::{Result, Sample, at, corrective, finite, geometry::points};
+use crate::path_data::{Command, PathData};
 use crate::schema;
 use roxmltree::Node;
 
@@ -420,7 +421,7 @@ fn verbs(path: &PathData) -> String {
         .join(" ")
 }
 
-fn arc_flags(command: &super::geometry::Command) -> Option<String> {
+fn arc_flags(command: &Command) -> Option<String> {
     command
         .verb
         .eq_ignore_ascii_case(&'A')

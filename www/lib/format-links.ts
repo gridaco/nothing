@@ -41,6 +41,8 @@ export const formatSpecFiles: Record<string, string> = {
     "Editable copy, styled spans, line layout and held replacement keys.",
   "contour-trim.md":
     "Reveal a stroke over an interval of the original contour’s length.",
+  "brush-strokes.md":
+    "Draw a stroke with artwork fitted to each piece of contour it keeps.",
   "type-model.md":
     "Structural declarations for XML elements, properties, inheritance and child slots.",
   "perspective-camera-optics.md":

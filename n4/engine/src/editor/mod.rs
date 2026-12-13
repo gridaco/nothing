@@ -126,6 +126,11 @@ pub enum EditorCommand {
         #[serde(default)]
         pixel: Option<f64>,
     },
+    SetHover {
+        revision: u64,
+        frame: u32,
+        layer: LayerRef,
+    },
     ClearHover {
         revision: u64,
     },
@@ -1453,6 +1458,19 @@ impl EditorSession {
         }
     }
 
+    fn set_direct_hover(&mut self, hover: Option<(u32, LayerRef)>) {
+        if self.viewport_gesture.is_some()
+            || self.marquee.is_some()
+            || self.transform.is_some()
+            || self.text_edit.is_some()
+        {
+            return;
+        }
+        self.change_hover(hover.filter(|(_, layer)| !self.layer_selected(layer)));
+        self.set_handle(None);
+        self.change_measurement(None);
+    }
+
     fn change_measurement(&mut self, measurement: Option<viewport::MeasureTo>) {
         if measurement != self.measurement {
             self.measurement = measurement;
@@ -2641,28 +2659,32 @@ impl EditorSession {
             command,
             EditorCommand::Undo { .. } | EditorCommand::Redo { .. }
         );
+        let direct_hover = matches!(
+            command,
+            EditorCommand::SetHover { .. } | EditorCommand::ClearHover { .. }
+        );
         // Inspection and presentation can run between two number-drag samples.
         // A different accepted action makes the current run its own undo step.
-        let closes_property_run = !matches!(
-            command,
-            EditorCommand::SetProperty { .. }
-                | EditorCommand::GetState
-                | EditorCommand::Inspect
-                | EditorCommand::Properties { .. }
-                | EditorCommand::LayerGeometry { .. }
-                | EditorCommand::HitTest { .. }
-                | EditorCommand::HandleAt { .. }
-                | EditorCommand::HoverAt { .. }
-                | EditorCommand::ClearHover { .. }
-                | EditorCommand::ViewportInput {
-                    input: viewport::Input::Hover { .. } | viewport::Input::Leave,
-                    ..
-                }
-                | EditorCommand::ListMedia
-                | EditorCommand::LandMedia { .. }
-                | EditorCommand::Render { .. }
-                | EditorCommand::EditorPreview { .. }
-        );
+        let closes_property_run = !direct_hover
+            && !matches!(
+                command,
+                EditorCommand::SetProperty { .. }
+                    | EditorCommand::GetState
+                    | EditorCommand::Inspect
+                    | EditorCommand::Properties { .. }
+                    | EditorCommand::LayerGeometry { .. }
+                    | EditorCommand::HitTest { .. }
+                    | EditorCommand::HandleAt { .. }
+                    | EditorCommand::HoverAt { .. }
+                    | EditorCommand::ViewportInput {
+                        input: viewport::Input::Hover { .. } | viewport::Input::Leave,
+                        ..
+                    }
+                    | EditorCommand::ListMedia
+                    | EditorCommand::LandMedia { .. }
+                    | EditorCommand::Render { .. }
+                    | EditorCommand::EditorPreview { .. }
+            );
         if (closes_property_run || matches!(command, EditorCommand::SetProperty { .. }))
             && !matches!(
                 command,
@@ -2680,7 +2702,7 @@ impl EditorSession {
         let ended_run = closes_property_run && self.property_run.take().is_some();
         // What the command finished is written before its reply says what is unwritten.
         let unwritten = (self.dirty(), self.unsaved.clone());
-        if !history_replay || transition.is_some() || ended_run {
+        if !direct_hover && (!history_replay || transition.is_some() || ended_run) {
             self.settle();
         }
         if unwritten != (self.dirty(), self.unsaved.clone()) {
@@ -2798,11 +2820,22 @@ impl EditorSession {
                 self.hover_at(frame, point, pixel)?;
                 encode(self.state())
             }
+            EditorCommand::SetHover {
+                revision,
+                frame,
+                layer,
+            } => {
+                self.check_revision(revision)?;
+                self.frame_in_project(frame)?;
+                if !geometry::layer_exists(self.project(), self.inspection(), &layer) {
+                    return Err(EditorError::new("invalidTarget", "unknown hover layer"));
+                }
+                self.set_direct_hover(Some((frame, layer)));
+                encode(self.state())
+            }
             EditorCommand::ClearHover { revision } => {
                 self.check_revision(revision)?;
-                self.change_hover(None);
-                self.set_handle(None);
-                self.change_measurement(None);
+                self.set_direct_hover(None);
                 encode(self.state())
             }
             EditorCommand::ViewportInput {

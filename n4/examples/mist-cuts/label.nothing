@@ -1,0 +1,22 @@
+<scene width="4096" height="2304" frame-rate="24">
+  <group translate-x="224" translate-y="324" opacity="1">
+    <animate attributeName="opacity" fill="freeze">
+      <key frame="0" value="0" ease="linear"/>
+      <key frame="6" value="1" ease="hold"/>
+      <key frame="66" value="1" ease="linear"/>
+      <key frame="75" value="0"/>
+    </animate>
+    <shape>
+      <rect anchor-u="0" anchor-v="1" width="984" height="154" corner-radius="12"/>
+      <fill><paint><solid color="#101D20E8"/></paint></fill>
+    </shape>
+    <shape>
+      <rect anchor-u="0" anchor-v="1" width="12" height="154"/>
+      <fill><paint><solid color="#A4D7B5FF"/></paint></fill>
+    </shape>
+    <shape>
+      <text x="50" y="-46" font-size="64" font-family="Menlo">MIST STUDY / 01</text>
+      <fill><paint><solid color="#E3F4E8FF"/></paint></fill>
+    </shape>
+  </group>
+</scene>

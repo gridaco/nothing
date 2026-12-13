@@ -521,12 +521,16 @@ impl Transport {
     /// Return consecutive frames from the specified position to the exclusive project end.
     /// The host schedules presentation against its audio clock.
     pub fn play_from(&self, frame: u32) -> Result<()> {
-        self.play_sized(frame, self.native)
+        self.play_sized(frame..self.duration, self.native)
     }
 
-    pub(crate) fn play_sized(&self, frame: u32, target: RasterTarget) -> Result<()> {
-        self.check_frame(frame)?;
-        self.queue.replace(frame..self.duration, false, target);
+    pub(crate) fn play_sized(&self, range: Range<u32>, target: RasterTarget) -> Result<()> {
+        self.check_frame(range.start)?;
+        ensure!(
+            range.start < range.end && range.end <= self.duration,
+            "invalid playback range {range:?}"
+        );
+        self.queue.replace(range, false, target);
         Ok(())
     }
 

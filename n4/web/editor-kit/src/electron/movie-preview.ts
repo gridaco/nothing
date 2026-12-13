@@ -65,7 +65,13 @@ export class MoviePreview {
       if (!alias || alias.stamp !== stamp) {
         const filename = `movie-${this.nextAlias++}${extname(source)}`;
         const destination = join(directory, filename);
-        await link(file, destination).catch(() => symlink(file, destination, 'file'));
+        if (process.platform === 'win32') {
+          // Windows can require elevated privileges to create symlinks.
+          await link(file, destination).catch(() => symlink(file, destination, 'file'));
+        } else {
+          // A hard link changes inode ctime and invalidates the worker's accepted movie index.
+          await symlink(file, destination, 'file');
+        }
         alias = { filename, stamp };
         this.aliases.set(source, alias);
       }

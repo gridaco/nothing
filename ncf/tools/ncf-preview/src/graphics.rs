@@ -8,6 +8,7 @@ use std::fmt::Write;
 pub(crate) mod attachment;
 mod boolean;
 mod box_shadow;
+mod brush;
 pub(crate) mod clip;
 pub(crate) mod mesh;
 pub(crate) mod path;
@@ -517,6 +518,14 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
     {
         return Err(ctx.error(shadow, "box-shadow requires rectangle geometry"));
     }
+    // Glyph outlines and boolean results have no authored traversal order.
+    if matches!(crate::tag(source), "text" | "boolean")
+        && let Some(brush) = elements(node)
+            .filter(|n| n.has_tag_name("stroke"))
+            .find_map(|stroke| elements(stroke).find(|n| n.has_tag_name("brush")))
+    {
+        return Err(ctx.error(brush, "a brush requires a directed contour"));
+    }
     if source.has_tag_name("text") {
         if let Some(stroke) = elements(node).find(|e| e.has_tag_name("stroke")) {
             return Err(ctx.error(stroke, "preview does not stroke text outlines"));
@@ -572,7 +581,36 @@ pub(crate) fn shape(ctx: &mut Context, node: Node) -> Result<String> {
                 "preview requires center alignment for paths with several subpaths",
             ));
         }
+        // A width profile is Level 2, which N4 draws.
+        let profiled = ["stroke-profile-widths", "stroke-profile-positions"]
+            .iter()
+            .any(|name| {
+                stroke.has_attribute(*name)
+                    || stroke.children().any(|n| {
+                        n.has_tag_name("animate") && n.attribute("attributeName") == Some(*name)
+                    })
+            });
+        if profiled {
+            return Err(ctx.error(stroke, "preview does not draw a width profile"));
+        }
         let trim = elements(stroke).find(|n| n.has_tag_name("trim"));
+        if let Some(brush) = elements(stroke).find(|n| n.has_tag_name("brush")) {
+            // Artwork replaces the band, its caps and its joins.
+            if align != "center" {
+                return Err(ctx.error(stroke, "a brushed stroke is centered on its contour"));
+            }
+            let pieces = brush::pieces(ctx, stroke, &geometry, trim)?;
+            let attrs = paint(ctx, stroke, &mut defs, "fill")?;
+            let outline = brush::coverage(ctx, brush, &pieces, width)?;
+            if !outline.is_empty() {
+                write!(
+                    body,
+                    "<path d=\"{outline}\" fill-rule=\"nonzero\" {attrs}/>"
+                )
+                .unwrap();
+            }
+            continue;
+        }
         let path = match trim {
             Some(n) => trim_path(ctx, &geometry, n)?,
             None => geometry.path.clone(),

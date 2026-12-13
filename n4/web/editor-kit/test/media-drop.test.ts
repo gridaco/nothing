@@ -83,8 +83,7 @@ test('the timeline says which track and frame the pointer is over, on the clock 
   const timeline = new TimelineController(structuredClone(film), () => {});
   timeline.resize(960 + 210, 400);
   const layout = timeline.layout();
-  const perFrame = (layout.width - layout.gutter) / 96;
-  const x = (frame: number) => layout.gutter + (frame + 0.5) * perFrame;
+  const x = (frame: number) => timeline.frameToX(frame + 0.5);
   // V2 lies above V1.
   assert.deepEqual(timeline.dropAt(x(30), bodyTop + 10), { scope: 'root', track: 'V2', frame: 30, film: 30 });
   assert.deepEqual(timeline.dropAt(x(30), bodyTop + trackHeight + 10), { scope: 'root', track: 'V1', frame: 30, film: 30 });
@@ -102,9 +101,7 @@ test('the timeline says which track and frame the pointer is over, on the clock 
   timeline.enter('V1:reprise@48');
   assert.equal(timeline.shownScope, 'V1:reprise@48');
   assert.equal(timeline.scopeZero, 36);
-  const inner = timeline.layout();
-  const innerX = inner.gutter + (60 - inner.visible[0] + 0.5) * inner.pixelsPerFrame;
-  assert.deepEqual(timeline.dropAt(innerX, bodyTop + 10), { scope: 'V1:reprise@48', track: 'V1', frame: 24, film: 60 });
+  assert.deepEqual(timeline.dropAt(x(60), bodyTop + 10), { scope: 'V1:reprise@48', track: 'V1', frame: 24, film: 60 });
   assert.equal(timeline.insertCut(70), 72);
 });
 

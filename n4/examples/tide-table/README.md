@@ -10,7 +10,7 @@ checkpoints after a native build.
 ```sh
 just host-native
 review=$(mktemp -d)
-target/debug/n4 validate examples/tide-table
+target/debug/n4 check examples/tide-table
 target/debug/n4 render examples/tide-table --frames 0,36,60,67,74,108 --out "$review/frames"
 ```
 

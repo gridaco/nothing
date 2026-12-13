@@ -11,7 +11,7 @@ use std::{
     fs::File,
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Stdio,
     sync::Arc,
 };
 use tempfile::NamedTempFile;
@@ -159,7 +159,7 @@ impl PcmSource {
         #[cfg(feature = "host-audio")]
         crate::media::process::check()?;
         let result = crate::media::process::wait(
-            Command::new("ffmpeg")
+            crate::media::process::tool("ffmpeg", "ffmpeg")?
                 .args(["-nostdin", "-v", "error", "-xerror", "-i"])
                 .arg(path)
                 .args([
@@ -497,9 +497,10 @@ fn encode_attempt(
     out: &Path,
     mut render_rgba: impl FnMut(u32) -> Result<Arc<Vec<u8>>>,
 ) -> Result<(NamedTempFile, String)> {
+    let mut encoder = crate::media::process::tool("ffmpeg-n4-export", "ffmpeg")?;
     let movie = NamedTempFile::new_in(parent_dir(out))?;
     let mut errors = tempfile::tempfile()?;
-    let mut child = Command::new("ffmpeg")
+    let mut child = encoder
         .args([
             "-nostdin",
             "-y",
@@ -564,7 +565,12 @@ fn encode_attempt(
         .stdout(Stdio::piped())
         .stderr(errors.try_clone()?)
         .spawn()
-        .context("start FFmpeg delivery encoder")?;
+        .with_context(|| {
+            format!(
+                "start FFmpeg delivery encoder {}",
+                Path::new(encoder.get_program()).display()
+            )
+        })?;
     let result = (|| -> Result<()> {
         let mut pipe = child.stdin.take().context("encoder input closed")?;
         for number in 0..frames {

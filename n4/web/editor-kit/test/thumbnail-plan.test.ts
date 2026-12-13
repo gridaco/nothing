@@ -13,9 +13,9 @@ function timeline(placements: Placement[], start: number) {
     { name: 'Film', duration: 800, fps: [30, 1], placements, definitions: {}, fontReport: { missingFamilies: [] } },
     () => {},
   );
-  c.resize(970, 300); // 760 px of timeline, 80 frames visible.
+  c.resize(970, 300);
   c.zoom(0.1, 0);
-  c.pan(start * 9.5);
+  if (start) c.pan(c.frameToX(start) - c.layout().gutter);
   return c;
 }
 
@@ -34,12 +34,14 @@ test('pan reuses warm samples, loads one entering tile and reuses it on return',
     return loads;
   };
   assert.equal(loadMissing(), 11);
-  c.pan(9.5);
+  const original = c.layout().visible;
+  const { pixelsPerFrame } = c.layout();
+  c.pan(pixelsPerFrame);
   assert.equal(loadMissing(), 0);
-  c.pan(8 * 9.5);
+  c.pan(8 * pixelsPerFrame);
   assert.equal(loadMissing(), 1);
-  c.pan(-9 * 9.5);
-  assert.deepEqual(c.layout().visible, [102, 182]);
+  c.pan(-9 * pixelsPerFrame);
+  for (const [index, frame] of c.layout().visible.entries()) assert.ok(Math.abs(frame - original[index]) < 1e-7);
   assert.equal(loadMissing(), 0);
 });
 
@@ -53,7 +55,7 @@ test('viewport crops keep full tile bounds and a one-frame shot gets its own sam
   assert.ok(wanted.get(head.key)!.frame < c.layout().visible[0]);
   assert.deepEqual([insert.start, insert.end, wanted.get(insert.key)!.frame], [133, 134, 133]);
   assert.deepEqual([tail.start, tail.end], [206, 214]);
-  c.pan(9.5);
+  c.pan(c.layout().pixelsPerFrame * 1.01);
   assert.equal(planThumbnails(c.layout()).tiles.has('head'), false);
 });
 

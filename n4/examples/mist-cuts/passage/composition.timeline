@@ -1,0 +1,9 @@
+#timeline 0.9
+composition fps 24/1 size 4096x2304 name "Passage"
+marker cue at 18f "Sound cue"
+marker drift range [36f,66f) "Motion study"
+
+[0,48) V1 inserts
+[6,42) V2 ../label.nothing in 18
+[18,22) A1 ../assets/cue.wav
+[60,120) V1 ../motion.nothing in 18

@@ -342,6 +342,27 @@ impl Placement {
 /// At the open end, inspect the incoming controls in reverse. This also
 /// handles a stationary endpoint (e.g. C0 0 0 0 80 0) without sampling epsilon.
 fn direction(curve: PathSeg, t: f64) -> f64 {
+    let vector = heading(curve, t);
+    vector.y.atan2(vector.x).to_degrees()
+}
+
+/// The same rule as a vector: outgoing before the end of the curve and
+/// incoming at its end. Zero when every control coincides.
+pub(super) fn heading(curve: PathSeg, t: f64) -> Vec2 {
+    // Wherever the derivative does not vanish it is the direction of travel.
+    // It stays exact next to the end of the curve, where the part that
+    // remains is too short to measure.
+    let derivative = match curve {
+        PathSeg::Line(line) => line.p1 - line.p0,
+        PathSeg::Quad(q) => (q.p1 - q.p0) * (1.0 - t) + (q.p2 - q.p1) * t,
+        PathSeg::Cubic(c) => {
+            let s = 1.0 - t;
+            (c.p1 - c.p0) * (s * s) + (c.p2 - c.p1) * (2.0 * s * t) + (c.p3 - c.p2) * (t * t)
+        }
+    };
+    if derivative != Vec2::ZERO {
+        return derivative;
+    }
     let incoming = t == 1.0;
     let segment = if t > 0.0 && !incoming {
         curve.subsegment(t..1.0)
@@ -361,14 +382,13 @@ fn direction(curve: PathSeg, t: f64) -> f64 {
         (PathSeg::Cubic(c), false) => [c.p1, c.p2, c.p3],
         (PathSeg::Cubic(c), true) => [c.p2, c.p1, c.p0],
     };
-    let vector = controls
+    controls
         .into_iter()
         .find(|p| *p != origin)
         .map_or(
             Vec2::ZERO,
             |p| if incoming { origin - p } else { p - origin },
-        );
-    vector.y.atan2(vector.x).to_degrees()
+        )
 }
 
 #[cfg(test)]
@@ -534,5 +554,34 @@ mod tests {
         near(a.point.x, b.point.x);
         near(a.point.y, b.point.y);
         near(a.degrees, b.degrees);
+    }
+
+    #[test]
+    fn heading_holds_next_to_the_end_of_a_curve() {
+        // A step short of the end, the part that remains is a point in
+        // floating point. The direction of travel is still known.
+        let curve = PathSeg::Cubic(kurbo::CubicBez::new(
+            (100., 100.),
+            (100., 140.),
+            (160., 140.),
+            (160., 100.),
+        ));
+        for t in [1.0 - f64::EPSILON / 2.0, 1.0 - 1e-13, 1.0] {
+            let heading = heading(curve, t);
+            near(heading.x / heading.hypot(), 0.);
+            near(heading.y / heading.hypot(), -1.);
+        }
+        // A retracted handle leaves the next control to give the direction.
+        let stalled = PathSeg::Cubic(kurbo::CubicBez::new(
+            (0., 0.),
+            (0., 0.),
+            (40., 30.),
+            (40., 30.),
+        ));
+        for t in [0.0, 1.0] {
+            let heading = heading(stalled, t);
+            near(heading.x / heading.hypot(), 0.8);
+            near(heading.y / heading.hypot(), 0.6);
+        }
     }
 }

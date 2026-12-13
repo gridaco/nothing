@@ -502,7 +502,8 @@ impl Sound {
     }
 
     pub fn play_from(&mut self, sample: u64) {
-        self.pause();
+        // The controller clears levels for a new run. Re-cueing a pass keeps them.
+        self.pause_device();
         self.set_cue(sample.min(self.total), None);
         self.device.resume();
     }

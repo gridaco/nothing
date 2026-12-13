@@ -37,6 +37,11 @@ const FILES: &[(&str, &[u8])] = &[
         "README.md",
         include_bytes!("../../templates/blank/README.md"),
     ),
+    (".ignore", include_bytes!("../../templates/blank/.ignore")),
+    (
+        ".gitignore",
+        include_bytes!("../../templates/blank/.gitignore"),
+    ),
     (
         "AGENTS.md",
         include_bytes!("../../templates/blank/AGENTS.md"),
@@ -56,6 +61,8 @@ fn assert_starter(project: &Path) {
     for &(name, source) in FILES {
         assert_eq!(fs::read(project.join(name)).unwrap(), source, "{name}");
     }
+    let exports = fs::read_dir(project.join("exports")).expect("missing exports directory");
+    assert_eq!(exports.count(), 0, "exports should start empty");
     assert!(!project.join("CLAUDE.md").exists());
     assert!(!project.join(".claude").exists());
     assert!(!project.join(".git").exists());
@@ -185,11 +192,7 @@ fn cli_creates_and_validates_an_offline_starter() {
     let moved = workspace.path().join("moved film");
     fs::rename(&project, &moved).unwrap();
     for path in [moved.clone(), moved.join("thumbnail.nothing")] {
-        let output = Command::new(n4)
-            .arg("validate")
-            .arg(&path)
-            .output()
-            .unwrap();
+        let output = Command::new(n4).arg("check").arg(&path).output().unwrap();
         assert!(output.status.success(), "{}: {output:?}", path.display());
     }
 
@@ -230,8 +233,47 @@ fn cli_creates_and_validates_an_offline_starter() {
 }
 
 #[test]
+fn cli_init_preserves_existing_ignore_files() -> anyhow::Result<()> {
+    let existing_rules = b"# Local files\r\n/private-exports/";
+    for (existing, bundled) in [(".ignore", ".gitignore"), (".gitignore", ".ignore")] {
+        let project = tempfile::tempdir()?;
+        let ignore_file = project.path().join(existing);
+        fs::write(&ignore_file, existing_rules)?;
+
+        let output = Command::new(env!("CARGO_BIN_EXE_n4"))
+            .arg("init")
+            .arg(project.path())
+            .output()?;
+        assert!(output.status.success(), "{output:?}");
+        assert_eq!(fs::read(&ignore_file)?, existing_rules);
+        assert!(project.path().join(bundled).is_file());
+        assert!(project.path().join("composition.timeline").is_file());
+    }
+    Ok(())
+}
+
+#[test]
+fn init_rejects_directories_in_place_of_ignore_files() -> anyhow::Result<()> {
+    for name in [".ignore", ".gitignore"] {
+        let project = tempfile::tempdir()?;
+        let existing = project.path().join(name);
+        fs::create_dir(&existing)?;
+        let error = n4_engine::init_project(project.path()).unwrap_err();
+        assert!(error.to_string().contains(name), "{error:?}");
+        assert!(existing.is_dir());
+        assert_eq!(fs::read_dir(project.path())?.count(), 1);
+    }
+    Ok(())
+}
+
+#[test]
 fn a_conflict_preserves_existing_files_and_leaves_no_partial_project() {
-    for name in ["AGENTS.md", "thumbnail.nothing", "assets/cue.wav"] {
+    for name in [
+        "AGENTS.md",
+        "thumbnail.nothing",
+        "assets/cue.wav",
+        "exports",
+    ] {
         let project = tempfile::tempdir().unwrap();
         let existing = project.path().join(name);
         let parent = existing.parent().unwrap();
@@ -264,7 +306,7 @@ fn cli_admits_only_the_current_authoring_formats() {
     ] {
         let path = project.path().join(name);
         fs::write(&path, bytes).unwrap();
-        let output = Command::new(n4).arg("validate").arg(path).output().unwrap();
+        let output = Command::new(n4).arg("check").arg(path).output().unwrap();
         assert!(!output.status.success(), "accepted {name}");
         assert!(
             String::from_utf8_lossy(&output.stderr)

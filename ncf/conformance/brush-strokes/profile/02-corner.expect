@@ -1,0 +1,15 @@
+# The corner is half way along the 240 units of the polyline, where the mark
+# is 80 wide. The column turns about the vertex at that width, so the outside
+# of the turn is a quarter disc of radius 40.
+frame 0: ink 184 36
+frame 0: clear 192 28
+
+# A quarter of the way along, at x = 100, the mark is 60 wide.
+frame 0: ink 100 88
+frame 0: clear 100 92
+
+# The ends are 40 wide and cut square.
+frame 0: ink 42 78
+frame 0: clear 36 60
+frame 0: ink 178 178
+frame 0: clear 160 184

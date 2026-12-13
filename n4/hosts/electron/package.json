@@ -1,5 +1,6 @@
 {
   "name": "n4-viewer-harness",
+  "description": "Electron development harness for opening, editing, and exporting N4 films.",
   "version": "0.0.0",
   "private": true,
   "type": "module",

@@ -1,8 +1,8 @@
 use super::{Element, PictureContext, elements, text};
 use anyhow::{Context, Result, bail, ensure};
 use skia_safe::{
-    ContourMeasureIter, Paint, Path, PathBuilder, PathDirection, PathOp, PathVerb, Point, RRect,
-    Rect, paint, path_utils,
+    ContourMeasure, ContourMeasureIter, Paint, Path, PathBuilder, PathDirection, PathOp, PathVerb,
+    Point, RRect, Rect, paint, path_utils,
 };
 
 pub(super) struct Geometry<'a, 'input> {
@@ -59,7 +59,8 @@ pub(super) fn resolve<'a, 'input>(
             if bounds.is_empty() {
                 Path::new()
             } else {
-                Path::oval_with_start_index(bounds, PathDirection::CW, 0)
+                // The contour starts at the rightmost point.
+                Path::oval_with_start_index(bounds, PathDirection::CW, 1)
             }
         }
         "line" => Path::line(
@@ -81,7 +82,7 @@ pub(super) fn resolve<'a, 'input>(
             Path::polygon(&points, kind == "polygon", None, None)
         }
         "path" => {
-            let data = ctx.string(node, "d", "")?;
+            let data = ctx.sample.path_data(node)?;
             if data.trim().is_empty() {
                 Path::new()
             } else {
@@ -290,18 +291,63 @@ fn boolean(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Path> {
     Ok(region)
 }
 
+/// What a stroke draws: coverage as a path, or a brushed mark of tonal
+/// artwork.
+pub(super) enum Mark<'a> {
+    Path(Path),
+    Tone(super::brush::ToneMark<'a>),
+}
+
+/// The region a stroke covers. For a brush with tonal artwork it is the
+/// footprint of the mark.
 pub(super) fn stroke(
     ctx: &PictureContext<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
 ) -> Result<Path> {
+    Ok(match stroke_mark(ctx, node, geometry, None)? {
+        Mark::Path(path) => path,
+        Mark::Tone(mark) => mark.footprint().clone(),
+    })
+}
+
+/// What a stroke draws. `pixel`, the length of one device pixel in local
+/// units, is needed to draw tonal artwork. Without it a tonal mark is
+/// returned as its footprint.
+pub(super) fn stroke_mark<'a>(
+    ctx: &PictureContext<'a>,
+    node: Element<'_, '_>,
+    geometry: &Geometry<'_, '_>,
+    pixel: Option<f32>,
+) -> Result<Mark<'a>> {
     let width = ctx.required(node, "stroke-width")?;
     ensure!(width >= 0., "stroke-width must be nonnegative");
+    let brush = super::brush::of(ctx, node)?;
+    if brush.is_none() {
+        super::brush::unbrushed(ctx, node)?;
+    }
+    if brush.is_some() {
+        // Glyph and boolean outlines have no authored start or direction
+        // to fit artwork to, and artwork has no side to move toward.
+        ensure!(
+            !matches!(geometry.kind, "text" | "boolean"),
+            "{}",
+            ctx.error(
+                super::child(node, "brush").unwrap_or(node),
+                "a brush requires a directed contour"
+            )
+        );
+        ensure!(
+            ctx.string(node, "stroke-align", "center")? == "center",
+            "{}",
+            ctx.error(node, "a brushed stroke is centered on its contour")
+        );
+    }
     let trimmed = super::child(node, "trim")
-        .map(|trim| trim_path(ctx, trim, geometry))
+        .map(|trim| trim_path(ctx, trim, geometry, brush.is_some()))
         .transpose()?;
     if width == 0. || geometry.path.is_empty() {
-        return Ok(Path::new());
+        return Ok(Mark::Path(Path::new()));
     }
     let cap = match ctx.string(node, "stroke-linecap", "butt")?.as_str() {
         "butt" => paint::Cap::Butt,
@@ -332,7 +378,25 @@ pub(super) fn stroke(
     }
     let path = trimmed.as_ref().unwrap_or(&geometry.path);
     if path.is_empty() {
-        return Ok(Path::new());
+        return Ok(Mark::Path(Path::new()));
+    }
+    if let Some(brush) = brush {
+        // Artwork replaces the band, its caps and its joins.
+        // What the fit reports belongs to the brush.
+        let at_brush = |error: anyhow::Error| {
+            ctx.error(
+                super::child(node, "brush").unwrap_or(node),
+                format!("{error:#}"),
+            )
+        };
+        if let Some(pixel) = pixel {
+            if let Some(mark) = super::brush::tone(&brush, path, width, pixel).map_err(at_brush)? {
+                return Ok(Mark::Tone(mark));
+            }
+        }
+        return super::brush::coverage(&brush, path, width)
+            .map(Mark::Path)
+            .map_err(at_brush);
     }
     let mut brush = Paint::default();
     brush
@@ -358,15 +422,21 @@ pub(super) fn stroke(
                 },
             )
             .context("could not align stroke")
+            .map(Mark::Path)
     } else {
-        Ok(outline)
+        Ok(Mark::Path(outline))
     }
 }
 
+/// The part of the contour a trim keeps. A plain stroke keeps a whole closed
+/// lap closed. A brush reads every piece from its start to its end, so
+/// `runs` asks for a whole lap that begins where the trim begins, and for a
+/// span of more than one lap as one piece that runs past its own start.
 fn trim_path(
     ctx: &PictureContext<'_>,
     node: Element<'_, '_>,
     geometry: &Geometry<'_, '_>,
+    runs: bool,
 ) -> Result<Path> {
     ensure!(
         !matches!(geometry.kind, "text" | "boolean"),
@@ -404,6 +474,28 @@ fn trim_path(
         return Ok(Path::new());
     }
     if covers_full_turn(start, end) {
+        let lap = single.as_ref().filter(|_| runs && closed);
+        let from = start.rem_euclid(1.);
+        // A brush runs a span of more than one lap past its own start.
+        if let Some(contour) = lap.filter(|_| range > 1. + LAP) {
+            ensure!(
+                range <= LAPS,
+                "{}",
+                ctx.error(node, format!("a brushed trim runs at most {LAPS} laps"))
+            );
+            return Ok(laps(contour, from, range));
+        }
+        if let Some(contour) = lap.filter(|_| from > 0.) {
+            let length = contour.length();
+            let seam = (from * f64::from(length)) as f32;
+            let mut path = PathBuilder::new();
+            if contour.get_segment(seam, length, &mut path, true)
+                && contour.get_segment(0., seam, &mut path, false)
+            {
+                path.close();
+                return Ok(path.detach());
+            }
+        }
         return Ok(geometry.path.clone());
     }
     if is_compound {
@@ -429,6 +521,32 @@ fn trim_path(
         }
     }
     Ok(path.detach())
+}
+
+/// A brushed span that passes one lap by less than this share of a lap is
+/// one lap.
+const LAP: f64 = 1e-9;
+/// Most laps one brushed piece may run.
+const LAPS: f64 = 64.;
+
+/// `laps` laps of a closed contour as one open piece that begins `from` of
+/// the way round. Each pass through the seam keeps the contour's corner
+/// there, and the piece ends past its own start.
+fn laps(contour: &ContourMeasure, from: f64, laps: f64) -> Path {
+    let length = f64::from(contour.length());
+    let mut path = PathBuilder::new();
+    let (mut at, to) = (from, from + laps);
+    let mut first = true;
+    while at < to {
+        let lap = at.floor();
+        let (a, b) = (at - lap, (to - lap).min(1.));
+        if b > a && contour.get_segment((a * length) as f32, (b * length) as f32, &mut path, first)
+        {
+            first = false;
+        }
+        at = lap + 1.;
+    }
+    path.detach()
 }
 
 // Compare lap endpoints before rounding their difference (e.g. 0.4 to 1.4).

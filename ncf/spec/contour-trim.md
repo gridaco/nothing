@@ -5,7 +5,9 @@ Both are independently animatable, finite positions measured in lengths
 of the shape's sampled path in local coordinates. The stroke paints
 the selected part using its own width, caps,
 joins, alignment, and paint stack. A stroke with no trim follows the whole
-contour. All paints in the stroke share the trim.
+contour. All paints in the stroke share the trim. A stroke that also owns a
+`brush` uses the trim to select pieces of contour and fits its artwork to
+each piece. [Brush strokes](brush-strokes.md#pieces)
 
 ## Full casing, growing stripe
 
@@ -76,7 +78,8 @@ Diagnose trim on text and boolean geometry, whose generated contours have no aut
 - If `end <= start`, the stroke has zero coverage, including when
   `start=0.8` and `end=0.2` on a closed contour. On a closed contour a
   span of one lap or more paints the full closed stroke exactly once,
-  preserving its seam join and paint opacity.
+  preserving its seam join and paint opacity. At Level 2 a brushed stroke's
+  span of more than one lap [runs on past its start](brush-strokes.md#closing-a-loop).
 - For a closed span strictly between zero and one lap, begin at the
   fractional part of `start` (its value minus its floor) and travel
   forward by `end - start` laps. Crossing the seam continues the same

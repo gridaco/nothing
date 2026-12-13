@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { TimelineController, bodyTop, magneticEditing, rowHeight, trackHeight, trackEditing } from '../src/timeline/index.ts';
-import type { Inspection, SeekIntent } from '../src/timeline/index.ts';
+import type { Inspection, SeekIntent, SourceSample } from '../src/timeline/index.ts';
+import { playheadInView } from '../src/timeline/snap.ts';
 import type { EditorState, EditorTarget, RevisionChange, TimelineChange } from '../src/client/types.ts';
 
 const doc: Inspection = {
@@ -51,9 +52,37 @@ const doc: Inspection = {
   },
 };
 
-test('quick marker uses the selected clip only while the playhead is inside it', async () => {
+test('clip source kinds distinguish a nested composition with no visible children from a scene and media', () => {
+  const snapshot: Inspection = {
+    ...doc,
+    placements: [
+      { path: 'V1:passage@0', name: 'passage', track: 'V1', definition: 'passage', local: [0, 50], project: [0, 50] },
+      { path: 'V1:motion.nothing@50', name: 'motion.nothing', track: 'V1', definition: 'motion', local: [50, 100], project: [50, 100] },
+      { path: 'V1:mist.mp4@100', name: 'mist.mp4', track: 'V1', definition: 'mist', local: [100, 150], project: [100, 150] },
+    ],
+    definitions: {
+      passage: { file: 'passage/composition.timeline', layers: [], duration: 50 },
+      motion: { file: 'motion.nothing', layers: [] },
+      mist: { file: 'mist.mp4', source: 'mist.mp4', layers: [] },
+    },
+  };
+  const timeline = new TimelineController(snapshot, () => {});
+  timeline.resize(1000, 400);
+  assert.deepEqual(timeline.layout().rows[0].clips.map(clip => clip.sourceKind), ['composition', 'scene', undefined]);
+  assert.deepEqual(timeline.rowLayout().rows[0].clips.map(clip => [clip.name, clip.sourceKind]), [
+    ['passage', 'composition'],
+    ['motion.nothing', 'scene'],
+    ['mist.mp4', undefined],
+  ]);
+});
+
+test('quick markers resolve the hovered clip, the parked clip, and gaps in the active lane', async () => {
   const snapshot = structuredClone(doc);
   snapshot.placements[0].in = 8;
+  snapshot.placements.push(
+    { path: 'V2:badge@10', name: 'badge', track: 'V2', local: [10, 75], project: [10, 75] },
+    { path: 'V3:disabled@0', name: 'disabled', track: 'V3', local: [0, 30], project: [0, 30], enabled: false },
+  );
   const target = {kind: 'placement', occurrence: snapshot.placements[0].path} as const;
   const state: EditorState = {
     sessionId: 'session', revision: 1, hudVersion: 1, frame: 12, scope: 'root',
@@ -62,19 +91,51 @@ test('quick marker uses the selected clip only while the playhead is inside it',
     dirty: false, conflict: false, canUndo: false, canRedo: false,
   };
   const requests: unknown[] = [];
-  const timeline = new TimelineController(snapshot, () => {}, undefined, {
+  const timeline = new TimelineController(snapshot, () => {}, () => {}, {
     select() {}, enterScope() {}, setTrackEnabled() {},
     beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
     async addMarker(...request) { requests.push(request); },
   });
+  timeline.resize(1000, 400);
   timeline.setEditorState(state);
   await timeline.addMarkerAtPlayhead();
-  timeline.setPlaybackFrame(50);
+  timeline.setEditorState({ ...state, hudVersion: 2, selection: null, selections: [] });
+  await timeline.addMarkerAtPlayhead();
+  const lane = timeline.layout().rows.find(row => row.label === 'V1')!;
+  timeline.skimAt(timeline.frameToX(20), false, lane.top + 14);
+  await timeline.addMarkerAtSkim();
+  timeline.skimAt(timeline.frameToX(65), false, lane.top + 14);
+  await timeline.addMarkerAtSkim();
+  timeline.setPlaybackFrame(85);
   await timeline.addMarkerAtPlayhead();
   assert.deepEqual(requests, [
     ['root', target.occurrence, {kind: 'point', at: {kind: 'frames', frame: 20}}],
-    ['root', undefined, {kind: 'point', at: {kind: 'frames', frame: 50}}],
+    ['root', 'V2:badge@10', {kind: 'point', at: {kind: 'frames', frame: 2}}],
+    ['root', target.occurrence, {kind: 'point', at: {kind: 'frames', frame: 28}}],
+    ['root', undefined, {kind: 'point', at: {kind: 'frames', frame: 65}}],
+    ['root', undefined, {kind: 'point', at: {kind: 'frames', frame: 85}}],
   ]);
+});
+
+test('the quick marker action reports one pending edit and admits another after settlement', async () => {
+  const pending = Promise.withResolvers<void>();
+  let calls = 0;
+  const timeline = new TimelineController(doc, () => {}, undefined, {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+    addMarker() { calls++; return pending.promise; },
+  });
+  const busy: boolean[] = [];
+  timeline.subscribe(() => busy.push(timeline.addingMarker));
+  const first = timeline.addMarkerAtSkim();
+  await timeline.addMarkerAtSkim();
+  assert.equal(calls, 1);
+  assert.deepEqual(busy, [true]);
+  pending.resolve();
+  await first;
+  assert.deepEqual(busy, [true, false]);
+  await timeline.addMarkerAtSkim();
+  assert.equal(calls, 2);
 });
 
 test('marker times snap skimming and clip edits, and adding from the skim parks the playhead', async () => {
@@ -220,6 +281,11 @@ test('a key of the selected layer is drawn under its clip and follows the pointe
     { name: 'rotation', label: 'Rotation', frames: [115] },
   ] }]);
   const tracks = () => c.layout().rows.filter(row => row.kind === 'property');
+  const outline = c.rowLayout();
+  const pickedLayer = outline.rows.find(row => row.target?.kind === 'layer' &&
+    row.target.occurrence === layer.occurrence && row.kind === 'layer')!;
+  assert.equal(pickedLayer.parentId, 'lane/V1');
+  assert.deepEqual(outline.rows.filter(row => row.parentId === pickedLayer.id).map(row => row.label), ['Position', 'Rotation']);
   assert.deepEqual(tracks().map(row => [row.label, row.keys.map(key => key.frame)]),
     [['Position', [110, 120]], ['Rotation', [115]]]);
   // A press holds the key and parks the playhead on it.
@@ -234,9 +300,21 @@ test('a key of the selected layer is drawn under its clip and follows the pointe
   const frame = c.frameToX(1) - c.frameToX(0);
   c.pointerMove(mark.x + 2, y);
   assert.equal(tracks()[0]!.keys[1]!.x, mark.x);
+  c.pointerMove(c.frameToX(117), y);
+  assert.equal(c.editSnapFrame, 115, 'A key drag aligns to a key on another property');
+  assert.equal(tracks()[0]!.keys[1]!.x, c.frameToX(115));
+  c.setSkimSnapInverted(true);
+  assert.equal(c.editSnapFrame, undefined);
+  assert.equal(tracks()[0]!.keys[1]!.x, c.frameToX(117));
+  c.setSkimSnapInverted(false);
+  assert.equal(c.editSnapFrame, 115, 'Releasing the modifier resnaps without another pointer move');
+  c.pointerMove(c.frameToX(108), y);
+  assert.equal(c.editSnapFrame, undefined, 'Magnetism must not silently replace a key on the same property');
   c.pointerMove(mark.x + 6 * frame, y);
   assert.ok(c.movingKey);
   assert.equal(tracks()[0]!.keys[1]!.x, c.frameToX(126));
+  assert.deepEqual(c.rowLayout().rows.find(row => row.label === 'Position')!.keys.map(key => [key.frame, key.at]),
+    [[110, 110], [120, 126]]);
   assert.deepEqual(moves, []);
   // Let go, the engine is asked once and the mark stays until the keys arrive.
   c.pointerUp(mark.x + 6 * frame, y);
@@ -328,7 +406,6 @@ test('selection, shared definitions and local keys follow the selected occurrenc
   c.pointerUp(x, y, 100);
   assert.equal(c.layout().scopePath, clip.placement.path);
   assert.deepEqual(c.layout().rows[0].range, [105, 125]);
-  c.pointerDown(10, c.layout().rows[0].top + 10);
   const row = c.layout().rows[1];
   assert.deepEqual(
     row.keys.map((k) => k.frame),
@@ -340,6 +417,46 @@ test('selection, shared definitions and local keys follow the selected occurrenc
   c.pointerDown(use.x + 1, 10);
   assert.equal(c.layout().scopePath, 'V1:card@0');
   assert.deepEqual(seeks.at(-1), { frame: 9, phase: 'exact' });
+});
+
+test('raw picture and audio clips stay in the enclosing timeline when opened', () => {
+  const snapshot = structuredClone(doc);
+  const media = [
+    { track: 'V1', file: 'plate.mp4' },
+    { track: 'A1', file: 'cue.wav' },
+  ];
+  for (const { track, file } of media) {
+    snapshot.definitions[file] = { file, source: file, layers: [] };
+    snapshot.placements.push({
+      path: track + ':' + file + '@50', name: file, track, definition: file,
+      local: [50, 100], project: [50, 100],
+    });
+  }
+  const scopes: string[] = [];
+  const c = new TimelineController(snapshot, () => {}, undefined, {
+    select() {}, enterScope: scope => scopes.push(scope), setTrackEnabled() {},
+    beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+  });
+  for (const { track, file } of media) {
+    const row = c.layout().rows.find(row => row.label === track)!;
+    const clip = row.clips.find(clip => clip.placement.name === file)!;
+    const x = (clip.x + clip.right) / 2, y = row.top + 10;
+    for (const time of [0, 100]) {
+      c.pointerDown(x, y);
+      c.pointerUp(x, y, time);
+    }
+    const selected: EditorTarget = { kind: 'placement', occurrence: clip.placement.path };
+    c.setEditorState({
+      sessionId: 'session', revision: 0, hudVersion: 0, frame: 75, scope: 'root',
+      selection: selected, selections: [selected], selectionSource: null, hud: null, marquee: null, hover: null,
+      placementMove: null, transform: null, handle: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+    });
+    assert.equal(c.keyboard('Enter'), false);
+    assert.equal(c.enter(clip.placement.path), false);
+  }
+  assert.deepEqual(scopes, []);
+  assert.equal(c.enter(doc.placements[0].path), true);
+  assert.deepEqual(scopes, [doc.placements[0].path]);
 });
 
 test('a pressed overlay or sound clip follows the pointer at once and settles on the engine', async () => {
@@ -366,7 +483,7 @@ test('a pressed overlay or sound clip follows the pointer at once and settles on
     beginPlacementMove: record('begin'), updatePlacementMove: record('update'),
     finishPlacementMove: settled('finish'), cancelPlacementMove: settled('cancel'),
   });
-  c.resize(810, 360);
+  c.resize(818, 360); // Four pixels per frame after the leading space.
   c.setEditorState(state);
   const take = () => calls.splice(0);
   const row = (track: string) => c.layout().rows.find(item => item.id === 'lane/' + track)!;
@@ -460,14 +577,12 @@ test('a placement with an in-point shows its layers and keys from that frame on'
   const c = new TimelineController(snapshot, () => {});
   c.resize(810, 360);
   c.enter('V1:card@100');
-  c.toggleLayer('layer/0');
   const rows = c.layout().rows;
   // Seven frames of the definition lie before the placement, so everything is seven frames earlier
   // and what falls before film frame 100 is not shown.
   assert.deepEqual(rows.find(row => row.id === 'layer/0')!.range, [100, 118]);
   assert.deepEqual(rows.find(row => row.id === 'layer/0/t0')!.keys.map(key => key.frame), [102]);
   c.enter('V1:card@0');
-  c.toggleLayer('layer/0');
   assert.deepEqual(c.layout().rows.find(row => row.id === 'layer/0')!.range, [5, 25]);
   assert.deepEqual(c.layout().rows.find(row => row.id === 'layer/0/t0')!.keys.map(key => key.frame), [5, 9]);
 });
@@ -496,7 +611,7 @@ test('the end of an overlay or sound is a handle that trims it under the pointer
     beginPlacementMove: record('begin'), updatePlacementMove: record('update'),
     finishPlacementMove: settled('finish'), cancelPlacementMove: settled('cancel'),
   });
-  c.resize(810, 360);
+  c.resize(818, 360); // Four pixels per frame after the leading space.
   c.setEditorState(state);
   const take = () => calls.splice(0);
   const row = () => c.layout().rows.find(item => item.id === 'lane/V2')!;
@@ -585,7 +700,7 @@ test('a pressed shot lifts, the others make room, and it drops into the nearest 
       beginPlacementMove: record('begin'), updatePlacementMove: record('update'),
       finishPlacementMove: settled('finish'), cancelPlacementMove: settled('cancel'),
     });
-  c.resize(810, 360);
+  c.resize(818, 360); // Four pixels per frame after the leading space.
   c.setEditorState(state);
   const take = () => calls.splice(0).filter(([name]) => name !== 'select');
   const rows = () => c.layout().rows;
@@ -824,6 +939,119 @@ test('horizontal arrows step from the skim and then from the parked playhead', (
   ]);
 });
 
+test('changing the timeline unit publishes only the new display preference', () => {
+  const seeks: SeekIntent[] = [];
+  const timeline = new TimelineController(doc, seek => seeks.push(seek));
+  timeline.setPlaybackFrame(149);
+  timeline.finishPlayback();
+  timeline.pan(24);
+  const layout = timeline.layout();
+  const units: string[] = [];
+  timeline.subscribe(() => units.push(timeline.timeUnit));
+
+  assert.equal(timeline.timeUnit, 'milliseconds');
+  timeline.setTimeUnit('frames');
+  timeline.setTimeUnit('frames');
+  timeline.setTimeUnit('milliseconds');
+
+  assert.deepEqual(units, ['frames', 'milliseconds']);
+  assert.equal(timeline.layout(), layout);
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [150, 149]);
+  assert.deepEqual(seeks, []);
+});
+
+test('completed playback displays the end boundary while frame steps still select pictures', () => {
+  const seeks: SeekIntent[] = [];
+  const timeline = new TimelineController(doc, seek => seeks.push(seek));
+  timeline.setPlaybackFrame(148);
+  timeline.finishPlayback();
+  assert.equal(timeline.playheadPosition, 148);
+  timeline.keyboard('ArrowRight');
+  timeline.keyboard('ArrowRight');
+  assert.deepEqual(seeks.splice(0).map(({frame}) => frame), [149, 149]);
+
+  timeline.finishPlayback();
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [150, 149]);
+  timeline.updateMetadata({ ...doc, name: 'Renamed' });
+  assert.equal(timeline.playheadPosition, 150);
+  timeline.keyboard('ArrowRight');
+  assert.equal(timeline.playheadPosition, 150);
+  assert.deepEqual(seeks, []);
+  timeline.keyboard('ArrowLeft');
+  assert.equal(timeline.playheadPosition, 149);
+  timeline.keyboard('ArrowLeft');
+  assert.equal(timeline.playheadPosition, 148);
+  assert.deepEqual(seeks.splice(0).map(({frame}) => frame), [149, 148]);
+
+  timeline.setPlaybackFrame(149);
+  timeline.finishPlayback();
+  timeline.keyboard('End');
+  assert.equal(timeline.playheadPosition, 149);
+  assert.deepEqual(seeks.splice(0).map(({frame}) => frame), [149]);
+  timeline.finishPlayback();
+  timeline.replace(doc);
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [149, 149]);
+
+  timeline.finishPlayback();
+  timeline.keyboard('ArrowLeft', false, true);
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [100, 100]);
+  assert.deepEqual(seeks.splice(0).map(({frame}) => frame), [100]);
+});
+
+test('the completed playhead snaps at the film boundary and scrubs to playable frames', () => {
+  const seeks: SeekIntent[] = [];
+  const skims: (number | null)[] = [];
+  const timeline = new TimelineController(doc, seek => seeks.push(seek), frame => skims.push(frame));
+  timeline.resize(6210, 260);
+  timeline.setPlaybackFrame(149);
+  timeline.finishPlayback();
+  const endX = timeline.frameToX(timeline.playheadPosition);
+  timeline.skimAt(endX - 10);
+  assert.deepEqual([timeline.skimBoundary, timeline.skimFrame, timeline.skimSnappedToPlayhead], [150, 149, true]);
+  assert.deepEqual(skims, [149]);
+
+  timeline.beginScrub(endX);
+  assert.equal(timeline.playheadPosition, 149);
+  timeline.finishPlayback();
+  assert.equal(timeline.playheadPosition, 149);
+  timeline.pointerMove(timeline.frameToX(147));
+  timeline.pointerUp(timeline.frameToX(147), bodyTop - 5);
+  assert.equal(timeline.playheadPosition, 147);
+  assert.deepEqual(seeks, [
+    {frame: 149, phase: 'scrub'},
+    {frame: 147, phase: 'scrub'},
+    {frame: 147, phase: 'exact'},
+  ]);
+});
+
+test('the completed boundary follows the film clock through nested timeline scopes', () => {
+  const timeline = new TimelineController(doc, () => {});
+  timeline.setPlaybackFrame(149);
+  timeline.finishPlayback();
+  timeline.enter(doc.placements[0].path);
+  assert.deepEqual(timeline.layout().scope, [0, 50]);
+  assert.equal(timeline.playheadPosition, 150);
+  assert.equal(playheadInView(timeline.playheadPosition, timeline.cursor, timeline.layout()), false);
+  timeline.enter(doc.placements[1].path);
+  assert.deepEqual(timeline.layout().scope, [100, 150]);
+  assert.ok(playheadInView(timeline.playheadPosition, timeline.cursor, timeline.layout()));
+});
+
+test('a one-frame film shares one picture between its start and completed boundary', () => {
+  const seeks: SeekIntent[] = [];
+  const timeline = new TimelineController({ ...doc, duration: 1, placements: [] }, seek => seeks.push(seek));
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [0, 0]);
+  timeline.finishPlayback();
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [1, 0]);
+  assert.deepEqual(seeks, []);
+  timeline.keyboard('ArrowLeft');
+  assert.deepEqual([timeline.playheadPosition, timeline.cursor], [0, 0]);
+  assert.deepEqual(seeks, [{frame: 0, phase: 'exact'}]);
+  timeline.finishPlayback();
+  timeline.setPlaybackFrame(0);
+  assert.equal(timeline.playheadPosition, 0);
+});
+
 test('command arrows jump from the skim through clip edges and markers, including offscreen targets', () => {
   const seeks: SeekIntent[] = [];
   const range = {
@@ -845,23 +1073,50 @@ test('command arrows jump from the skim through clip edges and markers, includin
   seeks.length = 0;
   for (let i = 0; i < 6; i++) c.keyboard('ArrowLeft', false, true);
   assert.deepEqual(seeks.map(seek => seek.frame), [100, 89, 67, 50, 0]);
-  assert.equal(c.layout().visible[0], 0);
+  assert.equal(c.frameToX(0), c.layout().gutter + 8);
 });
 
 test('clicking the ruler during playback seeks once and dragging still scrubs', () => {
   const seeks: SeekIntent[] = [];
   const c = new TimelineController(doc, intent => seeks.push(intent));
+  c.setSkimSnapEnabled(false);
   const y = bodyTop - 5;
-  const x = c.frameToX(30);
+  const x = c.frameToX(30.75);
   assert.equal(c.pointerDown(x, y, false, true), true);
   assert.deepEqual(seeks, []);
   c.pointerUp(x, y);
-  assert.deepEqual(seeks.splice(0), [{ frame: 30, phase: 'exact' }]);
+  assert.deepEqual(seeks.splice(0), [{ frame: 31, phase: 'exact' }]);
 
   c.pointerDown(x, y, false, true);
-  c.pointerMove(c.frameToX(40), y);
-  c.pointerUp(c.frameToX(50), y);
-  assert.deepEqual(seeks, [{ frame: 40, phase: 'scrub' }, { frame: 50, phase: 'exact' }]);
+  c.pointerMove(c.frameToX(40.75), y);
+  c.pointerUp(c.frameToX(46.75), y);
+  assert.deepEqual(seeks, [{ frame: 40, phase: 'scrub' }, { frame: 46, phase: 'exact' }]);
+});
+
+test('unsnapped clicks land on the nearest frame start in the ruler, clips, and empty lanes', () => {
+  const seeks: SeekIntent[] = [];
+  const c = new TimelineController(doc, seek => seeks.push(seek), () => {}, {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+  });
+  c.resize(1800, 260);
+  c.setSkimSnapEnabled(false);
+  const ruler = bodyTop - 5;
+  const lane = c.layout().rows[0].top + 20;
+  const click = (frame: number, y: number) => {
+    const x = c.frameToX(frame);
+    c.pointerDown(x, y);
+    c.pointerUp(x, y);
+  };
+  c.skimAt(c.frameToX(32.75));
+  assert.equal(c.skimFrame, 32);
+  click(32.25, ruler);
+  click(32.5, ruler);
+  click(32.75, lane);
+  click(75.75, lane);
+  click(149.75, ruler);
+  assert.deepEqual(seeks.filter(seek => seek.phase === 'exact').map(seek => seek.frame), [32, 33, 33, 76, 149]);
+  assert.deepEqual(seeks[2], { frame: 33, phase: 'scrub' }, 'A ruler press starts on the same frame it settles on');
 });
 
 test('timeline clicks park at the shown skim snap, and ruler drags snap before release', () => {
@@ -885,10 +1140,12 @@ test('timeline clicks park at the shown skim snap, and ruler drags snap before r
     c.skimAt(x);
     assert.equal(c.skimBoundary, 50);
     c.pointerDown(x, y, false, playing);
+    c.setSkimSnapInverted(true);
     assert.deepEqual(seeks, []);
     c.pointerUp(x, y);
     assert.deepEqual(seeks.splice(0), [{ frame: 50, phase: 'exact' }]);
     assert.equal(c.cursor, 50);
+    c.setSkimSnapInverted(false);
   }
 
   c.skimAt(cut - 10);
@@ -898,6 +1155,38 @@ test('timeline clicks park at the shown skim snap, and ruler drags snap before r
   c.pointerUp(c.frameToX(53), ruler);
   assert.equal(c.scrubSnapped, false);
   assert.deepEqual(seeks, [{ frame: 50, phase: 'scrub' }, { frame: 53, phase: 'exact' }]);
+});
+
+test('the snap modifier updates a stationary playhead drag and its release under either preference', () => {
+  for (const baseline of [true, false]) {
+    const seeks: SeekIntent[] = [];
+    const timeline = new TimelineController(doc, intent => seeks.push(intent));
+    timeline.resize(1600, 260);
+    timeline.setSkimSnapEnabled(baseline);
+    const nearCut = timeline.frameToX(49.5);
+    const baselineFrame = baseline ? 50 : 49;
+    const invertedFrame = baseline ? 49 : 50;
+
+    timeline.beginScrub(timeline.frameToX(20));
+    timeline.pointerMove(nearCut);
+    assert.deepEqual([timeline.cursor, timeline.scrubSnapped], [baselineFrame, baseline]);
+    timeline.setSkimSnapInverted(true);
+    assert.deepEqual([timeline.cursor, timeline.scrubSnapped], [invertedFrame, !baseline]);
+    timeline.setSkimSnapInverted(false);
+    assert.deepEqual([timeline.cursor, timeline.scrubSnapped], [baselineFrame, baseline]);
+    timeline.setSkimSnapInverted(true);
+    timeline.pointerUp(nearCut);
+    timeline.setSkimSnapInverted(false);
+    assert.deepEqual(seeks, [
+      { frame: 20, phase: 'scrub' },
+      { frame: baselineFrame, phase: 'scrub' },
+      { frame: invertedFrame, phase: 'scrub' },
+      { frame: baselineFrame, phase: 'scrub' },
+      { frame: invertedFrame, phase: 'scrub' },
+      { frame: invertedFrame, phase: 'exact' },
+    ]);
+    assert.equal(timeline.scrubSnapped, false);
+  }
 });
 
 test('dragging the playhead snaps to clip edges and markers within 16 CSS pixels', () => {
@@ -935,15 +1224,43 @@ test('zoom, pan and reopened occurrences keep coordinates in range', () => {
   const c = new TimelineController(doc, () => {});
   c.resize(800, 200);
   c.enter('V1:card@100');
+  const fittedScale = c.layout().pixelsPerFrame;
   c.zoom(0.5, 125);
-  assert.equal(c.layout().visible[1] - c.layout().visible[0], 25);
+  assert.equal(c.layout().pixelsPerFrame, fittedScale * 2);
   c.pan(10000);
-  assert.deepEqual(c.layout().visible, [137.5, 162.5]);
+  const { gutter, width } = c.layout();
+  assert.ok(Math.abs(c.frameToX(150) - (gutter + width) / 2) < 1e-7);
   assert.equal(c.frameAt(c.frameToX(140) + 0.2), 140);
   assert.equal(c.frameAt(c.frameToX(160)), 149);
   c.replace({ ...doc, placements: [doc.placements[0]] });
   assert.equal(c.layout().scopePath, '');
-  assert.deepEqual(c.layout().visible, [0, 150]);
+  assert.equal(c.frameToX(0), gutter + 8);
+  assert.equal(c.frameToX(150), width);
+});
+
+test('the timeline starts with room for centered marks and scrolls that space away at the same scale', () => {
+  const skims: (number | null)[] = [];
+  const timeline = new TimelineController(doc, () => {}, frame => skims.push(frame));
+  timeline.usePlotLayout();
+  timeline.resize(300, 260);
+  timeline.enter(doc.placements[1].path);
+  const fitted = timeline.layout();
+  assert.equal(timeline.frameToX(100), 8);
+  assert.equal(timeline.frameToX(150), fitted.width);
+  assert.equal(timeline.frameAtExact(fitted.gutter), fitted.visible[0]);
+  assert.equal(timeline.frameAt(fitted.gutter), 100);
+  assert.equal(timeline.dropAt(4, fitted.bodyTop + 1)?.film, 100);
+  assert.ok(fitted.visible[0] < 99);
+  assert.equal(playheadInView(99, 99, fitted), false);
+  timeline.skimAt(4);
+  assert.deepEqual(skims, [100]);
+  timeline.pan(8);
+  assert.ok(Math.abs(timeline.frameToX(100)) < 1e-7);
+  assert.equal(timeline.layout().pixelsPerFrame, fitted.pixelsPerFrame);
+  timeline.pan(-100);
+  assert.equal(timeline.frameToX(100), 8);
+  timeline.zoom(0.5, 100);
+  assert.equal(timeline.frameToX(100), 8);
 });
 
 test('retiming keeps the timeline scale and leaves a scrollable tail', () => {
@@ -951,7 +1268,7 @@ test('retiming keeps the timeline scale and leaves a scrollable tail', () => {
   const c = new TimelineController(doc, () => {}, frame => skims.push(frame));
   const original = c.layout();
   c.replace({ ...doc, duration: 100, placements: [doc.placements[0]!] });
-  assert.deepEqual(c.layout().visible, [0, 150]);
+  assert.deepEqual(c.layout().visible, original.visible);
   assert.equal(c.layout().pixelsPerFrame, original.pixelsPerFrame);
   c.skimAt(c.frameToX(90));
   c.skimAt(c.frameToX(120));
@@ -961,12 +1278,14 @@ test('retiming keeps the timeline scale and leaves a scrollable tail', () => {
   assert.equal(c.dropAt(c.frameToX(120), bodyTop + 10)?.film, 120);
 
   c.pan(10000);
-  assert.deepEqual(c.layout().visible, [25, 175]);
+  const panned = c.layout();
+  assert.ok(panned.visible[0] > 0 && panned.visible[1] > 100);
   c.replace({ ...doc, duration: 200 });
-  assert.deepEqual(c.layout().visible, [25, 175]);
+  assert.deepEqual(c.layout().visible, panned.visible);
   assert.equal(c.layout().pixelsPerFrame, original.pixelsPerFrame);
   c.fit();
-  assert.deepEqual(c.layout().visible, [0, 200]);
+  assert.equal(c.frameToX(0), c.layout().gutter + 8);
+  assert.equal(c.layout().visible[1], 200);
 });
 
 test('repeated pointer zoom keeps the exact time under the pointer', () => {
@@ -996,7 +1315,6 @@ test('repeated pointer zoom keeps the exact time under the pointer', () => {
 test('refresh preserves inspection at a surviving occurrence and drops a removed key', () => {
   const c = new TimelineController(doc, () => {});
   c.enter('V1:card@100');
-  c.selectRow('layer/0');
   c.zoom(0.5, 112);
   const visible = c.layout().visible;
   const opacity = c.layout().rows[1]!;
@@ -1013,10 +1331,13 @@ test('refresh preserves inspection at a surviving occurrence and drops a removed
   c.replace(retimed);
   assert.equal(c.selection, null);
   assert.equal(c.cursor, 109);
+  c.toggleLayer('layer/0');
+  c.replace(retimed);
+  assert.equal(c.layout().rows[0]!.expanded, false);
   const replaced = structuredClone(retimed);
   replaced.definitions.card!.layers[0]!.name = 'Another layer';
   c.replace(replaced);
-  assert.equal(c.layout().rows[0]!.expanded, false);
+  assert.equal(c.layout().rows[0]!.expanded, true);
 });
 
 test('skimming follows the pointer without moving the parked timeline cursor', () => {
@@ -1074,6 +1395,66 @@ test('skimming snaps to visible clip boundaries without moving the playhead', ()
   assert.deepEqual(samples, [50, 149, null]);
 });
 
+test('the held modifier inverts either skim snap preference at the current hover point', () => {
+  const samples: (number | null)[] = [];
+  const seeks: SeekIntent[] = [];
+  const timeline = new TimelineController(doc, intent => seeks.push(intent), frame => samples.push(frame));
+  timeline.resize(1610, 260);
+  timeline.setPlaybackFrame(20);
+  const layout = timeline.layout();
+  const hover = timeline.frameToX(50) - 5;
+  const preferences: boolean[] = [];
+  timeline.subscribe(() => preferences.push(timeline.skimSnapEnabled));
+
+  assert.equal(timeline.skimSnapEnabled, true);
+  timeline.skimAt(hover);
+  timeline.setSkimSnapInverted(true);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [49, null]);
+  timeline.setSkimSnapInverted(true);
+  timeline.setSkimSnapEnabled(false);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [50, 50]);
+  timeline.setSkimSnapEnabled(false);
+  timeline.setSkimSnapInverted(false);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [49, null]);
+  timeline.setSkimSnapEnabled(true);
+  assert.deepEqual(samples, [50, 49, 50, 49, 50]);
+  assert.deepEqual(preferences, [true, true, false, false, true]);
+  assert.equal(timeline.layout(), layout);
+  assert.equal(timeline.cursor, 20);
+  assert.deepEqual(seeks, []);
+});
+
+test('skim snap feedback updates within a frame and cannot revive a cleared skim', () => {
+  const samples: (number | null)[] = [];
+  const timeline = new TimelineController(doc, () => {}, frame => samples.push(frame));
+  timeline.resize(1610, 260);
+  const nextToCut = timeline.frameToX(50) + 1;
+  timeline.skimAt(nextToCut, true);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [50, null]);
+  timeline.setSkimSnapInverted(false);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [50, 50]);
+  assert.deepEqual(samples, [50]);
+  timeline.clearSkim();
+  timeline.setSkimSnapEnabled(false);
+  timeline.setSkimSnapInverted(true);
+  assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [null, null]);
+  assert.deepEqual(samples, [50, null]);
+});
+
+test('moving the playhead discards the stored skim point', () => {
+  const samples: (number | null)[] = [];
+  const timeline = new TimelineController(doc, () => {}, frame => samples.push(frame));
+  timeline.resize(1610, 260);
+  for (const movePlayhead of [() => timeline.keyboard('Home'), () => timeline.setPlaybackFrame(20)]) {
+    timeline.setSkimSnapInverted(false);
+    timeline.skimAt(timeline.frameToX(50) - 5);
+    movePlayhead();
+    timeline.setSkimSnapInverted(true);
+    assert.deepEqual([timeline.skimFrame, timeline.skimBoundary], [null, null]);
+  }
+  assert.deepEqual(samples, [50, 50]);
+});
+
 test('the parked playhead takes precedence over an equally close cut when skimming', () => {
   const timeline = new TimelineController(doc, () => {}, () => {}, undefined, 110);
   timeline.resize(1610, 260);
@@ -1097,7 +1478,7 @@ test('the parked playhead takes precedence over an equally close cut when skimmi
 
 test('the default 16 CSS pixel skimmer radius stays fixed across zoom levels', () => {
   const timeline = new TimelineController(doc, () => {}, () => {}, undefined, 110);
-  timeline.resize(1610, 260);
+  timeline.resize(1618, 260);
   timeline.setPlaybackFrame(20);
   // The same pointer distance spans different numbers of frames at each zoom.
   for (const [zoom, pixelsPerFrame] of [[1, 10], [0.5, 20], [0.5, 40]]) {
@@ -1126,7 +1507,7 @@ test('the skimmer ignores hidden markers and cues on clips outside the viewport'
   }, () => {}, () => {}, undefined, 110);
   timeline.resize(710, bodyTop + trackHeight);
   timeline.zoom(0.4, 0);
-  assert.deepEqual(timeline.layout().visible, [0, 60]);
+  assert.equal(timeline.layout().visible[1], 60);
   const skimNear = (frame: number) => {
     timeline.skimAt(timeline.frameToX(frame) - 1);
     return timeline.skimBoundary;
@@ -1248,6 +1629,49 @@ test('picture and sound lanes share scroll and hit-test geometry', () => {
   ]);
 });
 
+test('the shared row model includes offscreen rows and uses the same scroll and key layout as the plot', () => {
+  const picture = doc.placements[0];
+  const children = doc.definitions.card.layers;
+  const timeline = new TimelineController({
+    ...doc,
+    placements: [...doc.placements, { ...picture, track: 'A1', path: 'A1:card@0' }],
+    definitions: { card: { layers: [{ name: 'Group', kind: 'group', start: 0, end: null, children, tracks: [] }] } },
+  }, () => {});
+  timeline.usePlotLayout();
+  timeline.resize(900, 82);
+  const first = timeline.rowLayout();
+  assert.equal(first.scope, 'root');
+  assert.deepEqual(first.rows.map(row => [row.id, row.parentId, row.top]), [['lane/V1', null, 0], ['lane/A1', null, 56]]);
+  assert.deepEqual([first.rulerHeight, first.scrollTop, first.contentHeight, first.viewportHeight], [26, 0, 112, 56]);
+  assert.deepEqual(timeline.layout().rows.map(row => row.id), ['lane/V1']);
+  timeline.selectRow('lane/A1');
+  assert.equal(timeline.rowLayout().rows[1]!.selected, true);
+  assert.equal(first.rows[1]!.selected, false);
+  timeline.setScrollTop(1000);
+  const scrolled = timeline.rowLayout();
+  assert.equal(scrolled.scrollTop, 56);
+  const lane = scrolled.rows[1]!;
+  assert.deepEqual(timeline.layout().rows.map(row => [row.id, row.top]), [[lane.id, scrolled.rulerHeight + lane.top - scrolled.scrollTop]]);
+
+  timeline.enter(picture.path);
+  const scope = timeline.rowLayout();
+  assert.equal(scope.scope, picture.path);
+  assert.deepEqual(timeline.scopeNavigation.currentUse, { index: 1, count: 3 });
+  const [group, layer, property] = scope.rows;
+  assert.equal(group.expanded, true);
+  assert.equal(layer.parentId, group.id);
+  assert.equal(layer.expanded, true);
+  assert.equal(property.parentId, layer.id);
+  assert.deepEqual(property.keys.map(key => key.frame), [5, 9]);
+  timeline.pan(400);
+  assert.deepEqual(timeline.rowLayout().rows[2]!.keys.map(key => key.frame), [5, 9]);
+  timeline.setRowExpanded(group.id, false);
+  assert.equal(timeline.rowLayout().rows.length, 1);
+  timeline.up();
+  timeline.enter(picture.path);
+  assert.deepEqual(timeline.rowLayout().rows.map(row => row.id), [group.id, layer.id, property.id]);
+});
+
 test('custom ruler, track and expanded row heights drive layout, input and scrolling', () => {
   const picture = doc.placements[0];
   const timeline = new TimelineController({
@@ -1272,8 +1696,6 @@ test('custom ruler, track and expanded row heights drive layout, input and scrol
   assert.deepEqual(timeline.layout().rows.map(row => [row.label, row.top, row.height]), [['A1', rowsTop, 40]]);
 
   timeline.enter(picture.path);
-  const layer = timeline.layout().rows[0];
-  timeline.toggleLayer(layer.id);
   assert.deepEqual(timeline.layout().rows.map(row => [row.kind, row.top, row.height]), [
     ['layer', rowsTop, 18],
     ['property', rowsTop + 18, 18],
@@ -1286,6 +1708,131 @@ test('custom ruler, track and expanded row heights drive layout, input and scrol
   assert.equal(timeline.layout(), partial);
   timeline.setHeights();
   assert.deepEqual(timeline.layout().heights, { ruler: 26, track: 56, row: 28 });
+});
+
+test('the full source supports skimming and parking while key edits stay inside the used range', () => {
+  const snapshot = structuredClone(doc);
+  snapshot.duration = 190;
+  snapshot.placements[0].in = 7;
+  snapshot.placements[1].in = 7;
+  snapshot.definitions.card.sourceDuration = 80;
+  const [title] = snapshot.definitions.card.layers;
+  snapshot.definitions.card.layers = [{ ...title, start: 0, authoredPath: [0], tracks: [], end: null,
+    children: [{ ...title, start: 0, authoredPath: [0, 0], tracks: [], end: null }],
+  }];
+  const seeks: SeekIntent[] = [];
+  const skims: (number | null | SourceSample)[] = [];
+  const moves: number[] = [];
+  const c = new TimelineController(snapshot, intent => seeks.push(intent), (frame, source) => skims.push(source ?? frame), {
+    select() {}, enterScope() {}, setTrackEnabled() {},
+    beginPlacementMove() {}, updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+    moveKey(_layer, _property, _frame, to) { moves.push(to); },
+  });
+  c.resize(1000, 400);
+  const scope = snapshot.placements[1].path;
+  const state: EditorState = {
+    sessionId: 'session', revision: 0, hudVersion: 1, frame: 120, scope,
+    selection: null, selections: [], selectionSource: null, hud: null, marquee: null, hover: null,
+    placementMove: null, transform: null, handle: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+  };
+  c.setEditorState(state);
+  const targets = c.sceneLayerTargets();
+  assert.deepEqual(targets, [{ occurrence: scope, layers: [0] }, { occurrence: scope, layers: [0, 0] }]);
+  c.setSceneLayerKeys(targets.map((layer, index) => ({
+    layer, properties: [{ name: 'opacity', label: 'Opacity', frames: [92, 99, 106 + index, 149, 150, 172, 173] }],
+  })));
+  const properties = () => c.rowLayout().rows.filter(row => row.kind === 'property');
+  assert.deepEqual(c.layout().source, [93, 173]);
+  assert.deepEqual(c.layout().scope, [100, 150]);
+  assert.deepEqual(properties().map(row => row.keys.map(key => key.frame)),
+    [[99, 106, 149, 150, 172], [99, 107, 149, 150, 172]]);
+  assert(properties().every(row => !row.selected));
+  const x = (frame: number) => c.frameToX(frame);
+  const row = c.layout().rows.find(row => row.kind === 'property')!;
+  const y = row.top + row.height / 2;
+  assert.equal(c.hitTest(x(99), y)?.kind, 'time');
+  assert.equal(c.hitTest(x(150), y)?.kind, 'time');
+  assert.equal(c.pointerDown(x(99), y), true);
+  c.pointerUp(x(99), y);
+  assert.equal(c.cursor, 120, 'Parking on unused source keeps the film edit frame');
+  assert.equal(c.playheadPosition, 99);
+  assert.deepEqual(c.sourceSample(c.previewFrame), { source: 'card', frame: 6 });
+  assert.equal(c.dropAt(x(151), y), null);
+  c.setPlaybackFrame(120);
+  c.skimAt(x(130));
+  c.skimAt(x(160));
+  assert.deepEqual(skims, [130, { source: 'card', frame: 67 }]);
+  c.skimAt(x(100.25));
+  assert.equal(c.skimBoundary, null, 'The nearby diamond in the unused source range has no snap target');
+  c.clearSkim();
+
+  c.pointerDown(x(102), y - 3);
+  c.pointerMove(x(160), y + 3);
+  c.pointerUp(x(160), y + 3);
+  assert.deepEqual(properties()[0].keys.filter(key => key.selected).map(key => key.frame), [106, 149]);
+  c.pointerDown(x(106), y);
+  c.pointerMove(x(160), y);
+  c.pointerUp(x(160), y);
+  assert.deepEqual(moves, [149]);
+  c.beginScrub(x(120));
+  c.pointerMove(x(94));
+  c.pointerMove(x(120));
+  assert.equal(c.previewFrame, 120, 'Dragging back onto the parked frame immediately leaves the source preview');
+  c.pointerUp(x(160));
+  assert.deepEqual(seeks.slice(-4), [
+    { frame: 120, phase: 'scrub' },
+    { frame: 120, phase: 'scrub', source: { source: 'card', frame: 1 } },
+    { frame: 120, phase: 'scrub' },
+    { frame: 120, phase: 'exact', source: { source: 'card', frame: 67 } },
+  ]);
+
+  c.setPlaybackFrame(149);
+  c.finishPlayback();
+  assert.equal(c.playheadPosition, 150);
+  assert.equal(c.cursor, 149);
+  c.setRowExpanded('layer/0/0', false);
+  assert.equal(properties().length, 1);
+  c.setRowExpanded('layer/0/0', true);
+  assert.equal(properties().length, 2);
+  c.setEditorState({ ...state, frame: 10, hudVersion: 2, scope: snapshot.placements[0].path });
+  assert.equal(properties().length, 0);
+  c.seekTo(-5);
+  assert.equal(c.playheadPosition, -5);
+  assert.equal(c.cursor, 10);
+  assert.deepEqual(c.sourceSample(c.previewFrame), { source: 'card', frame: 2 });
+  assert.deepEqual(seeks.at(-1), { frame: 10, phase: 'exact', source: { source: 'card', frame: 2 } });
+});
+
+test('a keyframe marquee selects diamonds across property rows and keeps the playhead parked', () => {
+  const snapshot = structuredClone(doc);
+  const layer = snapshot.definitions.card.layers[0];
+  layer.tracks.push({ name: 'scale', keys: [{ frame: 0, value: 1 }, { frame: 6, value: 2 }] });
+  const seeks: SeekIntent[] = [];
+  const c = new TimelineController(snapshot, intent => seeks.push(intent));
+  c.resize(900, 300);
+  c.enter(snapshot.placements[0].path);
+  const rows = c.layout().rows.filter(row => row.kind === 'property');
+  const top = rows[0].top + 3, below = rows[1].top + rows[1].height - 3;
+  const left = c.frameToX(4), right = c.frameToX(10);
+  const selected = () => c.rowLayout().rows.filter(row => row.kind === 'property')
+    .map(row => row.keys.filter(key => key.selected).map(key => key.frame));
+  c.pointerDown(left, top);
+  c.pointerMove(right, below);
+  assert.deepEqual(selected(), [[5, 9], [5]]);
+  c.pointerUp(right, below);
+  assert.equal(c.marquee, null);
+  assert.equal(c.hasMarqueeKeySelection, true);
+  assert.deepEqual(selected(), [[5, 9], [5]]);
+  assert.deepEqual(seeks, []);
+
+  c.pointerDown(c.frameToX(20), below);
+  c.pointerMove(c.frameToX(13), top);
+  assert.deepEqual(selected(), [[], []]);
+  c.pointerUp();
+  assert.deepEqual(selected(), [[5, 9], [5]], 'canceling another drag keeps the selection');
+  c.keyboard('Escape');
+  assert.equal(c.shownScope, snapshot.placements[0].path);
+  assert.deepEqual(selected(), [[], []]);
 });
 
 test('shot edges ripple by default, Option trims, and shared cuts roll from either side', () => {
@@ -1466,6 +2013,60 @@ test('trim and slide edits commit the snapped edge', () => {
   assert.equal(c.placementSnapFrame, undefined);
   assert.equal(c.cursor, 120);
   assert.deepEqual(updates, [{ start: 40 }, { start: 120 }, 'finish']);
+});
+
+test('plotted diamonds snap the skimmer, playhead and clip edits, and command arrows find them offscreen', () => {
+  const snapshot = structuredClone(doc);
+  const occurrence = snapshot.placements[1].path;
+  const layer = { occurrence, layers: [0] };
+  const selection = { kind: 'layer' as const, ...layer };
+  snapshot.definitions.card.layers[0].authoredPath = [0];
+  snapshot.placements.push({ path: 'V2:badge@20', name: 'badge', track: 'V2', local: [20, 40], project: [20, 40] });
+  const seeks: SeekIntent[] = [];
+  const c = new TimelineController(snapshot, seek => seeks.push(seek), () => {}, {
+    select() {}, enterScope() {}, setTrackEnabled() {}, beginPlacementMove() {},
+    updatePlacementMove() {}, finishPlacementMove() {}, cancelPlacementMove() {},
+  });
+  c.resize(1710, 400);
+  c.setEditorState({
+    sessionId: 'session', revision: 0, hudVersion: 0, frame: 50, scope: 'root',
+    selection, selections: [selection], selectionSource: null, hud: null, marquee: null, hover: null,
+    placementMove: null, transform: null, handle: null, tracks: [], dirty: false, conflict: false, canUndo: false, canRedo: false,
+  });
+  c.setLayerKeys([{ layer, properties: [{ name: 'opacity', label: 'Opacity', frames: [122] }] }]);
+  const x = (frame: number) => c.frameToX(frame);
+  c.skimAt(x(121));
+  assert.equal(c.skimBoundary, 122);
+  c.setSkimSnapInverted(true);
+  assert.equal(c.skimBoundary, null);
+  c.setSkimSnapInverted(false);
+  assert.equal(c.skimBoundary, 122);
+  c.beginScrub(x(50));
+  c.pointerMove(x(121));
+  assert.equal(c.scrubSnapped, true);
+  c.pointerUp(x(121));
+  assert.deepEqual(seeks.at(-1), { frame: 122, phase: 'exact' });
+
+  c.setPlaybackFrame(50);
+  const lane = c.layout().rows.find(row => row.label === 'V2')!;
+  const y = lane.top + 14;
+  const tail = x(40) - 1;
+  c.pointerDown(tail, y);
+  c.pointerMove(tail + x(121) - x(40), y);
+  assert.equal(c.placementSnapFrame, 122);
+  c.cancelDrag();
+
+  const grab = x(30);
+  c.pointerDown(grab, y);
+  c.pointerMove(grab + x(122.5) - x(40), y);
+  assert.equal(c.placementSnapFrame, 122);
+  c.cancelDrag();
+
+  c.setPlaybackFrame(105);
+  c.zoom(1 / 10, 105);
+  assert.ok(c.layout().visible[1] < 122);
+  c.keyboard('ArrowRight', false, true);
+  assert.deepEqual(seeks.at(-1), { frame: 122, phase: 'exact' });
 });
 
 test('trim and slide snap the moving edge within 16 CSS pixels at every tested zoom', () => {

@@ -1,5 +1,6 @@
 {
   "name": "n4-host-workspace",
+  "description": "Private pnpm workspace for building and testing the N4 editor kit and Electron harness.",
   "private": true,
   "type": "module",
   "engines": {

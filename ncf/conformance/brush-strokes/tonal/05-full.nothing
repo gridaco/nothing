@@ -1,0 +1,9 @@
+<scene width="240" height="240" frame-rate="24">
+  <shape>
+    <polyline points="40,60 160,60 160,180"/>
+    <stroke stroke-width="40" stroke-linecap="square" stroke-linejoin="miter">
+      <brush type="stretch" href="./assets/full.png"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

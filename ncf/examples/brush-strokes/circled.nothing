@@ -1,0 +1,68 @@
+<scene width="1280" height="720" frame-rate="24" background="#ECE7DCFF">
+  <!-- A trim that runs on past its own start. The ring is one closed path round
+       the pin, which starts at its right end and runs clockwise. The trim starts
+       at 0.667, at the upper left, where a hand lands to circle a spot. Its end
+       waits there, lands a short dab on frame 8 and sweeps round to 1.817 on
+       frame 40, 1.15 laps. Past one lap the stroke stays one piece and the strip
+       is fitted to all of it, so its dry tail runs on over its own thin, light
+       head, and the ring closes the way a marker closes it, with no seam. Where
+       it passes the path's own start, on the right, nothing marks the place.
+       The last key holds the picture to frame 83. The strip is 1120 by 40 and
+       the lap about 966 long: the finished ring is the strip at nearly its own
+       size. -->
+  <shape>
+    <rect width="240" height="560" offset-x="340" offset-y="244"/>
+    <fill><paint><solid color="#CFDBC1FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M150 -40C176 110 118 250 196 372C258 470 306 590 286 760"/>
+    <stroke stroke-width="76"><paint><solid color="#BDD2D9FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M300 -20C330 90 300 190 352 288C392 364 372 440 420 513"/>
+    <stroke stroke-width="6"><paint><solid color="#E4E7D6FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M249 60A13 13 0 0 0 275 60A13 13 0 0 0 249 60ZM385 40A13 13 0 0 0 411 40A13 13 0 0 0 385 40ZM233 120A13 13 0 0 0 259 120A13 13 0 0 0 233 120ZM407 120A13 13 0 0 0 433 120A13 13 0 0 0 407 120ZM273 214A13 13 0 0 0 299 214A13 13 0 0 0 273 214ZM407 236A13 13 0 0 0 433 236A13 13 0 0 0 407 236ZM305 330A13 13 0 0 0 331 330A13 13 0 0 0 305 330ZM419 380A13 13 0 0 0 445 380A13 13 0 0 0 419 380ZM317 452A13 13 0 0 0 343 452A13 13 0 0 0 317 452ZM423 470A13 13 0 0 0 449 470A13 13 0 0 0 423 470Z"/>
+    <fill><paint><solid color="#B9CBA6FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M495 -20h205v145h-205ZM714 -20h162v145h-162ZM890 -20h145v145h-145ZM495 175h135v110h-135ZM644 175h126v48h-126ZM644 237h126v48h-126ZM810 175h120v110h-120ZM944 175h91v110h-91ZM495 325h125v174h-125ZM634 325h80v80h-80ZM634 419h80v80h-80ZM800 325h100v174h-100ZM914 325h121v86h-121ZM914 425h121v74h-121ZM495 549h245v77h-245ZM780 549h255v77h-255ZM495 660h245v80h-245ZM780 660h255v80h-255ZM1085 -20h215v145h-215ZM1085 175h95v110h-95ZM1194 175h106v110h-106ZM1085 325h215v174h-215ZM1085 549h110v191h-110ZM1209 549h91v191h-91ZM-20 -20h112v130h-112ZM-20 130h100v150h-100ZM-20 549h180v80h-180ZM-20 643h190v97h-190ZM360 549h96v191h-96Z"/>
+    <fill><paint><solid color="#E0D9CAFF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M-40 524H1320M470 150H1320M470 -40V760M1060 -40V760"/>
+    <stroke stroke-width="22"><paint><solid color="#FAF8F2FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M760 524V760M470 640H1060M790 150V305M470 305H1060"/>
+    <stroke stroke-width="12"><paint><solid color="#FAF8F2FF"/></paint></stroke>
+  </shape>
+  <shape>
+    <ellipse rx="15" ry="5" offset-x="756" offset-y="373"/>
+    <fill><paint><solid color="#CFC7B6FF"/></paint></fill>
+  </shape>
+  <shape translate-x="756" translate-y="372">
+    <path d="M0 0C-7 -15 -22 -28 -22 -50A22 22 0 1 1 22 -50C22 -28 7 -15 0 0Z"/>
+    <fill><paint><solid color="#2B2724FF"/></paint></fill>
+  </shape>
+  <shape>
+    <circle r="8.5" offset-x="756" offset-y="322"/>
+    <fill><paint><solid color="#FAF8F2FF"/></paint></fill>
+  </shape>
+  <shape>
+    <path d="M938 312C948 382 866 450 768 464C670 478 592 430 582 360C572 290 648 229 746 215C844 201 928 242 938 312Z"/>
+    <stroke stroke-width="40">
+      <trim start="0.667" end="1.817">
+        <animate attributeName="end" fill="freeze">
+          <key frame="0" value="0.667" ease="hold"/>
+          <key frame="8" value="0.742" ease="spline" keySplines="0.25 0.25 0.3 1"/>
+          <key frame="40" value="1.817" ease="hold"/>
+          <key frame="83" value="1.817"/>
+        </animate>
+      </trim>
+      <brush type="stretch" href="./assets/marker-ring.svg"/>
+      <paint><solid color="#D4432BFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

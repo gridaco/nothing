@@ -20,6 +20,7 @@ const percent = document.querySelector<HTMLElement>('[data-role=export-percent]'
 const start = document.querySelector<HTMLButtonElement>('[data-role=start-export]')!;
 const strict = document.querySelector<HTMLInputElement>('[data-role=strict-rendering]')!;
 const cancel = document.querySelector<HTMLButtonElement>('[data-role=cancel-export]')!;
+const addToMedia = document.querySelector<HTMLButtonElement>('[data-role=add-export-to-media]')!;
 const close = document.querySelector<HTMLButtonElement>('[data-role=close-export]')!;
 
 let active = true;
@@ -68,7 +69,7 @@ function showProgress(job: Extract<ExportStatus, { rendered: number }>) {
 }
 
 async function exportVideo() {
-  start.disabled = strict.disabled = meter.hidden = true;
+  start.disabled = strict.disabled = meter.hidden = addToMedia.hidden = true;
   let completed = false;
   report('');
   try {
@@ -86,6 +87,7 @@ async function exportVideo() {
     switch (job.state) {
       case 'completed':
         completed = true;
+        addToMedia.hidden = !project.canAddToMedia;
         showMeter(100);
         const messages = job.report.diagnostics?.map(({ diagnostic }) => diagnostic.message) ?? [];
         const summary = messages.length ? ' · ' + [...new Set(messages)].join(' · ') : '';
@@ -102,7 +104,7 @@ async function exportVideo() {
     cancel.hidden = true;
     cancelling = cancel.disabled = close.hidden = start.disabled = strict.disabled = false;
     if (document.activeElement === document.body || document.activeElement === cancel) {
-      start.focus({ preventScroll: true });
+      (addToMedia.hidden ? start : addToMedia).focus({ preventScroll: true });
     }
   }
 }
@@ -130,9 +132,23 @@ async function closeDialog() {
   }
 }
 
+async function reuseExport() {
+  addToMedia.disabled = start.disabled = true;
+  try {
+    await bridge.addToMedia();
+    addToMedia.hidden = true;
+    await closeDialog();
+  } catch (error) {
+    if (active) reportError(error);
+  } finally {
+    addToMedia.disabled = start.disabled = false;
+  }
+}
+
 async function mount() {
   createIcons({ icons: { Download, Film }, attrs: { 'aria-hidden': 'true' } });
   close.onclick = closeDialog;
+  addToMedia.onclick = reuseExport;
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape') void closeDialog();
   });

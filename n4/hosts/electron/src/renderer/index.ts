@@ -4,7 +4,7 @@ import { imageData } from '@n4/host-kit/preview';
 import { mountMediaPane, type MediaSource } from '@n4/host-kit/media';
 import { mountPropertiesPane } from '@n4/host-kit/properties';
 import { rulerHeight, trackEditing } from '@n4/host-kit/timeline';
-import { ArrowUp, BookmarkPlus, createIcons, MessageSquare, Share, TriangleAlert } from 'lucide';
+import { ArrowUp, BookmarkPlus, ChevronLeft, ChevronRight, createIcons, MessageSquare, Share, TriangleAlert } from 'lucide';
 import { toast } from 'sonner';
 import { createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -19,12 +19,14 @@ import { mountPanelDivider } from './panel-divider.ts';
 import { mountPreviewZoom, type ZoomState } from './preview-zoom.tsx';
 import { mountScopeTabs } from './scope-tabs.tsx';
 import { mountTimelineTimer } from './timeline-timer.tsx';
+import { mountTimelineTracks } from './timeline-tracks.ts';
 import { Toaster } from './ui/sonner.tsx';
 
 declare global {
   interface Window {
     n4Viewer: ViewerWire;
     openN4Export(): Promise<void>;
+    onN4ExportToMedia(listener: (path: string) => void): () => void;
     reportN4ViewerStartup(error?: string): void;
     n4AssistantLauncher: AssistantLauncher;
     n4ViewerMenu: {
@@ -43,7 +45,7 @@ const play = document.querySelector<HTMLButtonElement>('[data-role=play]')!;
 const playLabel = play.querySelector('span')!;
 const skimName = document.querySelector<HTMLElement>('[data-role=skim-name]')!;
 const scopeTabs = document.querySelector<HTMLElement>('[data-role=scope-tabs]')!;
-const canvasTools = document.querySelector<HTMLElement>('[data-role=canvas-tools]')!;
+const addMarker = document.querySelector<HTMLButtonElement>('[data-role=add-marker]')!;
 const exportButton = document.querySelector<HTMLButtonElement>('[data-role=export]')!;
 const title = document.querySelector<HTMLElement>('h1')!;
 const previewCanvas = document.querySelector<HTMLCanvasElement>('[data-role=preview]')!;
@@ -273,33 +275,34 @@ async function mount() {
     disposeMasterMeter = mountMasterMeter(timelinePanel.querySelector<HTMLElement>('[data-role=master-meter]')!, bridge.audioLevels);
   const timeline = await session.mountTimeline({
     timeline: timelineRoot,
-    timelineGutterWidth: lengthOf('--side-panel-width'),
     mountMarkerDetails,
   }).catch(closeOnMountError);
-  const disposeTabs = mountScopeTabs(scopeTabs, previewPane, timeline, () => session.document.snapshot);
-  window.addEventListener('pagehide', disposeTabs, { once: true });
+  const navigation = timelinePanel.querySelector<HTMLElement>('[data-role=timeline-navigation]')!;
+  const disposeTabs = mountScopeTabs(scopeTabs, previewPane, navigation, timeline, () => session.document.snapshot);
+  const disposeTracks = mountTimelineTracks(timelinePanel, timeline, layer => session.setHover(layer));
   const transport = timelinePanel.querySelector<HTMLElement>('[data-role=transport]')!;
-  const actions = timelineRoot.querySelector<HTMLElement>('.n4-timeline-actions');
   const timer = transport.querySelector<HTMLElement>('[data-role=timeline-timer]')!;
 
-  // The kit owns marker creation and its in-flight guard. Move its action into the host toolbar.
-  const addMarker = actions?.querySelector<HTMLButtonElement>('[data-role=add-marker]');
-  if (addMarker && !addMarker.hidden) {
-    const icon = document.createElement('i');
-    icon.dataset.lucide = 'bookmark-plus';
-    addMarker.className = 'ui-button';
-    addMarker.dataset.size = 'icon';
-    addMarker.setAttribute('aria-keyshortcuts', 'M');
-    addMarker.replaceChildren(icon);
-    canvasTools.append(addMarker);
+  function showMarkerAction() {
+    addMarker.hidden = !timeline.canEditMarkers;
+    addMarker.disabled = timeline.addingMarker;
+    addMarker.setAttribute('aria-busy', String(timeline.addingMarker));
   }
-  actions?.classList.add('viewer-timeline-actions');
-  const disposeTimer = mountTimelineTimer(timer, timeline, frame => session.seek(frame), text => report(text, 'warning'), actions ?? undefined);
+  addMarker.onclick = () => { void timeline.addMarkerAtSkim().catch(diagnostic); };
+  showMarkerAction();
+  const unsubscribeMarker = timeline.subscribe(showMarkerAction);
+  const disposeTimer = mountTimelineTimer(timer, {
+    timeline, editor: session,
+    notice: text => report(text, 'warning'), onError: diagnostic,
+  });
   window.addEventListener('pagehide', () => {
+    disposeTabs();
+    disposeTracks();
     disposeTimer();
-    addMarker?.remove();
+    unsubscribeMarker();
+    addMarker.onclick = null;
   }, { once: true });
-  createIcons({ icons: { ArrowUp, BookmarkPlus, MessageSquare, Share, TriangleAlert }, attrs: { 'aria-hidden': 'true' } });
+  createIcons({ icons: { ArrowUp, BookmarkPlus, ChevronLeft, ChevronRight, MessageSquare, Share, TriangleAlert }, attrs: { 'aria-hidden': 'true' } });
   mounted = true;
   setRefreshing(refreshing);
   play.onclick = () => {
@@ -323,7 +326,21 @@ async function mount() {
     });
     const media = mountMediaPane(mediaRoot, named, diagnostic);
     mediaPane = media;
-    window.addEventListener('pagehide', () => media.dispose(), { once: true });
+    const unsubscribe = window.onN4ExportToMedia(async path => {
+      try {
+        const items = await source.importFiles([path]);
+        if (!items.length) {
+          throw new Error('Export saved. To show it in Media, copy it to assets/ and choose a filename without a leading dot.');
+        }
+        report('Added ' + items[0].name + ' to Media', 'success');
+      } catch (error) {
+        diagnostic(error);
+      }
+    });
+    window.addEventListener('pagehide', () => {
+      unsubscribe();
+      media.dispose();
+    }, { once: true });
   }
   if (preview.properties) {
     // The kit lists what the selected layer has and draws a field for each. This only gives it room.
@@ -388,7 +405,7 @@ async function mount() {
     }
   });
   document.addEventListener('keydown', event => {
-    if (!addMarker || addMarker.hidden || event.defaultPrevented || event.isComposing || event.code !== 'KeyM' ||
+    if (addMarker.hidden || event.defaultPrevented || event.isComposing || event.code !== 'KeyM' ||
         event.metaKey || event.ctrlKey || event.altKey || event.shiftKey || editorState?.textEdit || typesText(event.target) ||
         !(event.target instanceof Element) || timelineRoot.contains(event.target) ||
         event.target.closest('[role=dialog], [data-editor-comment-ui]')) return;
@@ -413,7 +430,7 @@ async function mount() {
   function transportKey(event: KeyboardEvent) {
     if (event.code !== 'Space' || event.metaKey || event.ctrlKey || event.altKey || typesText(event.target) ||
         event.target === assistantButton ||
-        (event.target instanceof Element && event.target.closest('[data-editor-comment-ui], [data-role=canvas-tools], [data-role=timeline-timer], [data-role=missing-fonts], [role=dialog], [role=tab], #viewer-notifications'))) return;
+        (event.target instanceof Element && event.target.closest('[data-editor-comment-ui], [data-role=canvas-tools], [data-role=timeline-navigation], [data-role=timeline-timer], [data-role=timeline-tracks], [data-role=missing-fonts], [role=dialog], [role=tab], #viewer-notifications'))) return;
     event.preventDefault();
     event.stopPropagation();
     if (event.type === 'keydown' && !event.repeat) play.click();

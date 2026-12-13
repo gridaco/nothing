@@ -220,6 +220,13 @@
     "collection": "examples",
     "evidence": "conformance/composition-card.md"
   },
+  "brush": {
+    "source": "brush-strokes/01-refit.nothing",
+    "firstLine": "<brush type=\"stretch\" href=\"./assets/taper.svg\"/>",
+    "title": "Grow a tapered mark along a line",
+    "description": "The artwork is a triangle 100 long and 20 high, and the stroke is 40 wide. A fraction f of the way along the piece the trim keeps, the mark reaches 20 × (1 − f) to either side of the line. At frame 0 the piece runs from x = 20 to 120 and the mark is 2 to a side at x = 110. At frame 10 it spans the line and is 11 to a side there.",
+    "evidence": "conformance/README.md#brushed-strokes"
+  },
   "paint": {
     "referenceExample": "paint-stack",
     "source": "gradient-paint-stack.nothing",

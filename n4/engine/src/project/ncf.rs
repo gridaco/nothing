@@ -15,6 +15,24 @@ use n4_format::{
 };
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
+pub(crate) fn preview_duration(
+    document: &n4_format::ncf::NcfDocument,
+    fps: FrameRate,
+) -> Result<Option<u32>> {
+    let FrameRate(numerator, denominator) = fps;
+    let rate = ExactTime::new(numerator.into(), denominator.into());
+    if let Some(end) = document.duration()? {
+        Ok(Some(frames_covering(&end, &rate)?.max(1)))
+    } else if let Some(key) = document.animation_end()? {
+        let duration = frames_covering(&key, &rate)?
+            .checked_add(1)
+            .context("NCF preview exceeds the native frame range")?;
+        Ok(Some(duration))
+    } else {
+        Ok(None)
+    }
+}
+
 pub(super) fn standalone_in(
     path: &Path,
     bytes: &[u8],
@@ -52,15 +70,7 @@ pub(super) fn standalone_in(
     };
     let (numerator, denominator) = rate_parts(&rate)?;
     let fps = FrameRate(numerator, denominator);
-    let duration = if let Some(end) = document.duration()? {
-        frames_covering(&end, &rate)?.max(1)
-    } else if let Some(key) = document.animation_end()? {
-        frames_covering(&key, &rate)?
-            .checked_add(1)
-            .context("NCF preview exceeds the native frame range")?
-    } else {
-        1
-    };
+    let duration = preview_duration(&document, fps)?.unwrap_or(1);
     ensure!(
         dimensions
             .iter()
@@ -196,15 +206,7 @@ pub(super) fn captured_picture(scene: &Arc<Scene>) -> Result<Project> {
         .unwrap_or_else(|| ExactTime::from_integer(24.into()));
     let (numerator, denominator) = rate_parts(&rate)?;
     let fps = FrameRate(numerator, denominator);
-    let duration = if let Some(end) = document.duration()? {
-        frames_covering(&end, &rate)?.max(1)
-    } else if let Some(key) = document.animation_end()? {
-        frames_covering(&key, &rate)?
-            .checked_add(1)
-            .context("NCF preview exceeds the native frame range")?
-    } else {
-        1
-    };
+    let duration = preview_duration(document, fps)?.unwrap_or(1);
     Ok(Project {
         size: dimensions.map(|size| size.ceil() as u32),
         fps,

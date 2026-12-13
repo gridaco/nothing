@@ -25,6 +25,7 @@ pub use damage::{OccurrenceRanges, OutputDamage, ProjectDamage, RevisionChange, 
 pub use init::init_project;
 #[cfg(feature = "host-audio")]
 pub(crate) use markers::MarkerDocument;
+pub(crate) use ncf::preview_duration as ncf_preview_duration;
 #[cfg(feature = "host-audio")]
 pub(crate) use rows::MarkerOwner;
 pub use rows::{
@@ -321,7 +322,16 @@ impl AuthoringDocument {
         let mut definitions = self
             .details
             .iter()
-            .map(|(id, file)| (id.clone(), Definition::ncf(&file.path, &file.document)))
+            .map(|(id, file)| {
+                // The source can extend beyond the addressable frame grid even when its use fits.
+                let duration = ncf_preview_duration(&file.document, self.project.fps)
+                    .ok()
+                    .flatten();
+                (
+                    id.clone(),
+                    Definition::ncf(&file.path, &file.document, duration),
+                )
+            })
             .collect::<BTreeMap<_, _>>();
         for key in &self.media {
             let mut definition = Definition::graphics(Path::new(key), &[]);

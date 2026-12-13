@@ -14,7 +14,7 @@ use crate::{
     },
     project::{
         self, Drafts, INDEX, Lane, NewRow, PictureEdit, index_extent, is_media, lane, leaf_name,
-        normalize, place_rows, relative,
+        ncf_preview_duration, normalize, place_rows, relative,
     },
     project_watch::{FileStamp, stamp},
     render_snapshot::RasterTarget,
@@ -163,7 +163,7 @@ struct Site {
 
 enum Source {
     Composition { length: u32 },
-    Ncf { frames: Option<u32> },
+    Ncf(NcfDocument),
     Movie { size: [u32; 2], sound: bool },
     Image { size: [u32; 2] },
     Sound,
@@ -181,10 +181,14 @@ fn failed(error: anyhow::Error) -> EditorError {
     EditorError::operation(error)
 }
 
-fn ncf_duration(file: &Path, bytes: &[u8], fps: FrameRate) -> anyhow::Result<Option<u32>> {
+fn read_ncf(file: &Path, bytes: &[u8]) -> anyhow::Result<NcfDocument> {
     let source = std::str::from_utf8(bytes).with_context(|| format!("read {}", file.display()))?;
     let document = NcfDocument::parse(file, source.to_owned())?;
     document.validate()?;
+    Ok(document)
+}
+
+fn ncf_placement_frames(document: &NcfDocument, fps: FrameRate) -> anyhow::Result<Option<u32>> {
     let rate = frame_time(fps.0, fps.1, 1);
     document
         .duration()?
@@ -304,7 +308,8 @@ impl EditorSession {
                     }
                 } else if source != "thumbnail.nothing" && is_ncf(&source) {
                     if let Some(bytes) = self.text(&path)
-                        && let Ok(frames) = ncf_duration(&path, &bytes, fps)
+                        && let Ok(document) = read_ncf(&path, &bytes)
+                        && let Ok(frames) = ncf_placement_frames(&document, fps)
                     {
                         items.push(MediaItem {
                             source,
@@ -389,8 +394,7 @@ impl EditorSession {
             let bytes = self.text(file).ok_or_else(|| {
                 EditorError::new("invalidTarget", format!("no scene at {source}"))
             })?;
-            let frames = ncf_duration(file, &bytes, fps).map_err(failed)?;
-            return Ok(Source::Ncf { frames });
+            return Ok(Source::Ncf(read_ncf(file, &bytes).map_err(failed)?));
         }
         if is_media(source) {
             if !file.is_file() {
@@ -527,7 +531,8 @@ impl EditorSession {
                 rows.push(row(sound_track(), &target, within(frames)));
             }
             Source::Composition { length } => rows.push(row("V1".into(), &target, within(length))),
-            Source::Ncf { frames } => {
+            Source::Ncf(document) => {
+                let frames = ncf_placement_frames(&document, fps).map_err(failed)?;
                 if matches!(asked, Some(Lane::Sound(_))) {
                     return Err(refused("an editable scene belongs on a picture track"));
                 }
@@ -823,8 +828,13 @@ impl EditorSession {
         let (size, rows, frames) = match self.media_source(source, &file)? {
             Source::Sound => return Ok(None),
             Source::Composition { length } => (film, vec![row(length, "V1", source)], length),
-            Source::Ncf { frames } => {
-                let frames = frames.unwrap_or(still);
+            Source::Ncf(document) => {
+                // A short use can still be sampled when an animation's full extent
+                // exceeds the frame grid, just as it can when no extent is inferred.
+                let frames = ncf_preview_duration(&document, fps)
+                    .or_else(|_| ncf_placement_frames(&document, fps))
+                    .map_err(failed)?
+                    .unwrap_or(still);
                 let ground = artwork(self, "ground", ncf::checkerboard(film));
                 (
                     film,

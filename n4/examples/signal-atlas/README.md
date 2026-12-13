@@ -7,7 +7,7 @@ Run `just example-assets` from `n4/` to generate the plate, echo field and sound
 ```sh
 just host-native
 just example-assets
-target/debug/n4 validate examples/signal-atlas
+target/debug/n4 check examples/signal-atlas
 review=$(mktemp -d)
 target/debug/n4 render examples/signal-atlas --frames 42,64,76,139,140,175,176 --out "$review/frames"
 ```

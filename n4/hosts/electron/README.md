@@ -1,6 +1,6 @@
 # N4 Electron host
 
-The desktop demo assembles the [editor kit](../../web/editor-kit/README.md) and owns the application windows, dialogs and shortcuts. The Rust [sidecar](../sidecar/) supplies frames, sound, selection, HUD geometry and edit commands.
+The desktop demo assembles the [editor kit](../../web/editor-kit/README.md) and owns the application windows, dialogs, shortcuts, timeline track list, and transport controls. The track list reads the same row layout and scroll position as the SDK plot. The Rust [sidecar](../sidecar/) supplies frames, sound, selection, HUD geometry and edit commands.
 
 ## Run the harness
 
@@ -30,11 +30,16 @@ If the version check fails with `ENOEXEC` while switching pnpm versions on macOS
 | Task | Controls |
 | --- | --- |
 | Review a cut | Drag the ruler or playhead to scrub. Hover across the paused timeline to skim. Pinch over the timeline to zoom. Space plays from the skimmed or parked frame. Enter a time in the timer to jump to it, or open Timeline properties to use frames, view the active duration, or find a marker. Double-click a composition to open its preview tab. Switch tabs to change the editing scope, or press Escape to return to the parent timeline. |
+| Repeat the film | Open **Timeline properties** beside the timecode and enable **Loop Playback**. Turn it off during playback to stop at the end of the current pass. |
 | Hear the cut while skimming | Move over the paused timeline to hear short excerpts of the timeline mix. Move away to stop the sound. |
 | Inspect the picture | Choose Fit or 100% from the Inspector zoom menu. Pinch or use Command/Control-wheel to zoom around the pointer. Wheel or middle-drag to pan. Shift+1 or Shift+Z fits the pane and Shift+0 shows one screen pixel per picture pixel. |
 | Browse media | Skim a browser entry to preview its source. Drop an entry on the timeline to place it. |
 | Check the mix | The stereo master meter beside the timeline shows left and right sample peaks in dBFS during playback and timeline skimming. It measures before monitor attenuation and holds each peak for one second. |
-| Export | Click **Export**, choose a filename, and follow progress or cancel in the export window. Confirm **Replace** to replace an existing MP4 after the new export succeeds. The sidecar exports the accepted revision to H.264/AAC MP4. |
+| Export | Click **Export**, choose a folder and filename, and follow progress or cancel in the export window. The sidecar exports the accepted revision to H.264/AAC MP4. Confirm **Replace** to replace an existing MP4 after the new export succeeds. To reuse the saved video, choose **Add to Media**, then drag it from Media onto the timeline. |
+
+An export outside the project is copied into `assets/` when you choose
+**Add to Media**. A file already in a folder the Media pane can see is
+available at its saved path. [Export paths and optional ignore rules](../../format/spec/project-format.md#exports-and-reuse)
 
 ## Recent project covers
 
@@ -66,6 +71,7 @@ Click inside the rounded map plate near its upper-left edge. Its outline identif
 
 | Edit | Gesture |
 | --- | --- |
+| Skim the timeline | Hover over the timeline to preview. Hold Command on macOS or Ctrl on Windows and Linux to temporarily invert hover snapping. |
 | Select artwork | Click a shape in the picture to inspect the authored scene element. |
 | Change a value | Use the inspector for supported geometry and opacity fields. Edit other paint, animation and text properties in the `.nothing` source. |
 | Move or trim a clip | Drag an overlay along its lane or onto another overlay lane. Drag audio between audio lanes. An occupied destination shows a blocked cursor. Drag a Video 1 shot to reorder it, keeping existing gaps in sequence. Drag a shared cut to roll it. A shot edge ripples by default. Option/Alt trims it in place. |

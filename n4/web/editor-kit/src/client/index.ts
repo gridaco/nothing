@@ -89,7 +89,10 @@ function document(fields: Json): ViewerDocument {
       !Array.isArray(snapshot.placements) || !snapshot.placements.every(placement) || !object(snapshot.definitions) ||
       (snapshot.markerOccurrences !== undefined &&
         !(Array.isArray(snapshot.markerOccurrences) && snapshot.markerOccurrences.every(timelineMarker))) ||
-      !Object.values(snapshot.definitions).every(d => object(d) && Array.isArray(d.layers) && d.layers.every(layer)) ||
+      !Object.values(snapshot.definitions).every(d => object(d) && Array.isArray(d.layers) && d.layers.every(layer) &&
+        (d.rows === undefined || Array.isArray(d.rows) && d.rows.every(placement)) &&
+        (d.sourceDuration === undefined || Number.isSafeInteger(d.sourceDuration) &&
+          Number(d.sourceDuration) > 0 && Number(d.sourceDuration) <= 0xffffffff)) ||
       typeof snapshot.name !== 'string' || !object(waveforms) ||
       (fields.nativePictureOnly !== undefined && fields.nativePictureOnly !== true) ||
       !Object.values(waveforms).every(peaks => Array.isArray(peaks) && peaks.every(v => Number.isFinite(v))))
@@ -102,6 +105,9 @@ function document(fields: Json): ViewerDocument {
     ...(fields.editable === true && { editable: true as const }),
     ...(fields.supportsAudioSkim === true && { supportsAudioSkim: true as const }),
     ...(fields.supportsAudioLevels === true && { supportsAudioLevels: true as const }),
+    ...(fields.supportsLoopPlayback === true && { supportsLoopPlayback: true as const }),
+    ...(fields.supportsPlaybackRange === true && { supportsPlaybackRange: true as const }),
+    ...(fields.editable === true && fields.supportsAddressedHover === true && { supportsAddressedHover: true as const }),
     ...(fields.nativePictureOnly === true && { nativePictureOnly: true as const }) };
 }
 
@@ -630,6 +636,8 @@ export class NativeSession implements ViewerBridge {
 
   async editor<C extends EditorCommand>(command: C): Promise<EditorReply<C>> {
     if (!this.document.editable) throw new Error('Editor session is unavailable');
+    if (command.op === 'setHover' && !this.document.supportsAddressedHover)
+      throw new Error('Addressed hover is unavailable');
     const previous = this.document;
     try {
       // Read the current state while a commit reply might still be in transit.
@@ -739,14 +747,30 @@ export class NativeSession implements ViewerBridge {
   async thumbnail(frame: number, generation = 1, placement?: string) {
     return picture(await this.request('thumbnail', { frame, generation, placement }), generation, frame);
   }
-  async play(frame: number, generation: number, target?: PictureTargetRequest) {
-    await this.request('play', { frame, generation, ...target });
+  async setLoopPlayback(enabled: boolean, sessionId = this.document.sessionId): Promise<boolean> {
+    if (typeof enabled !== 'boolean') throw new TypeError('Expected a boolean loop playback setting');
+    if (sessionId !== this.document.sessionId) throw new Error('Viewer session changed');
+    if (!this.document.supportsLoopPlayback) throw new Error('Loop playback is unavailable');
+    const { fields, rgba } = await this.request('setloopplayback', { enabled, revision: undefined });
+    if (rgba || fields.bytes !== 0 || fields.loopPlayback !== enabled)
+      throw new Error('Host returned a mismatched loop playback acknowledgement');
+    return fields.loopPlayback;
+  }
+  async play(frame: number, generation: number, target?: PictureTargetRequest, range?: readonly [number, number]) {
+    if (range && !this.document.supportsPlaybackRange) throw new Error('Bounded playback is unavailable');
+    await this.request('play', { frame, generation, ...target, ...(range && { range }) });
   }
   async pause(generation: number) { await this.request('pause', { generation }); }
   async next(generation: number): Promise<PlaybackSample> {
     const reply = await this.request('next', { generation });
+    const { ended, bytes, playing } = reply.fields;
+    if (ended !== undefined) {
+      if (ended !== true || bytes !== 0 || playing !== false || reply.fields.generation !== generation)
+        throw new Error('Invalid host playback completion');
+      return { picture: null, playing: false, ended };
+    }
     return reply.rgba ? { picture: picture(reply, generation), playing: true }
-      : { picture: null, playing: reply.fields.playing === true };
+      : { picture: null, playing: playing === true };
   }
   async presented(frame: number, generation: number) { await this.request('presented', { frame, generation }); }
 

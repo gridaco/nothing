@@ -20,10 +20,12 @@ def run(*args):
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
 
 
-def copy_runtime(host, native, *, media_bin=None):
+def copy_runtime(host, native, *, media_bin=None, cli=None):
     """Install each dependency at a loader-relative path, preserving USD schema discovery."""
     native.mkdir()
     roots = [(host, native / "n4-host")]
+    if cli is not None:
+        roots.append((cli, native / "n4"))
     for tool in ("ffmpeg", "ffprobe"):
         executable = media_bin / tool if media_bin is not None else shutil.which(tool)
         if executable is None:
@@ -99,7 +101,12 @@ def package(output, host):
         appdir.mkdir()
         (resources / "default_app.asar").unlink(missing_ok=True)
         shutil.copytree(ROOT / "dist", appdir / "dist")
-        (appdir / "package.json").write_text(json.dumps({"name": "n4-viewer", "version": "0.0.0", "main": "dist/main.cjs"}))
+        harness = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
+        (appdir / "package.json").write_text(json.dumps({
+            "name": "n4-viewer",
+            "private": True,
+            **{key: harness[key] for key in ("version", "description", "main")},
+        }), encoding="utf-8")
         count = copy_runtime(host, resources / "native")
         plist = app / "Contents/Info.plist"
         info = plistlib.loads(plist.read_bytes())

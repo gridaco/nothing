@@ -8,7 +8,20 @@ prefix=$3
 jobs=$4
 # The published build recipe ships with a copy of the source pin beside it.
 ffmpeg_config="${5:-$(dirname "${BASH_SOURCE[0]}")/ffmpeg.json}"
-ffmpeg_version="$(python3 - "$ffmpeg_config" <<'PY'
+host="$(uname -s)-$(uname -m)"
+windows=false
+python=python3
+case "$host" in
+  MSYS_NT-*-x86_64|MINGW64_NT-*-x86_64)
+    windows=true
+    python=python
+    sources="$(cygpath -u "$sources")"
+    build="$(cygpath -u "$build")"
+    prefix="$(cygpath -u "$prefix")"
+    ffmpeg_config="$(cygpath -u "$ffmpeg_config")"
+    ;;
+esac
+ffmpeg_version="$($python - "$ffmpeg_config" <<'PY'
 import json
 import sys
 
@@ -18,13 +31,14 @@ PY
 )"
 ffmpeg_source="$sources/ffmpeg-$ffmpeg_version"
 ffmpeg_build="$build/ffmpeg"
+configure="$ffmpeg_source/configure"
+make_command=make
 
 unset PKG_CONFIG_PATH PKG_CONFIG_LIBDIR DYLD_LIBRARY_PATH LD_LIBRARY_PATH LIBRARY_PATH
 unset CPATH CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
 cmake_args=(-G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_LIBDIR=lib)
 ffmpeg_args=()
 sdl_args=(-DSDL_HIDAPI=OFF -DSDL_VIDEO=OFF)
-host="$(uname -s)-$(uname -m)"
 
 case "$host" in
   Darwin-arm64)
@@ -52,6 +66,23 @@ case "$host" in
       -DSDL_PIPEWIRE=OFF -DSDL_JACK=OFF -DSDL_SNDIO=OFF -DSDL_LIBSAMPLERATE=OFF
     )
     ;;
+  MSYS_NT-*-x86_64|MINGW64_NT-*-x86_64)
+    # MSYS ships a different link.exe. Only the MSVC linker can produce the
+    # import libraries for this target.
+    export PATH="$(cygpath -u "$N4_MSVC_BIN"):$PATH"
+    [[ -x /usr/bin/make.exe ]] || pacman -S --needed --noconfirm make
+    make_command=/usr/bin/make
+    # Match the native MSYS2 build path used by the Windows playback check.
+    ffmpeg_build="$ffmpeg_source"
+    configure=./configure
+    nasm="$(command -v nasm || true)"
+    if [[ -z "$nasm" ]]; then
+      pacman -S --needed --noconfirm mingw-w64-ucrt-x86_64-nasm
+      nasm=/ucrt64/bin/nasm.exe
+    fi
+    ffmpeg_args+=(--toolchain=msvc --target-os=win64 --arch=x86_64 "--x86asmexe=$nasm")
+    cmake_args+=(-DCMAKE_C_COMPILER=cl.exe -DCMAKE_CXX_COMPILER=cl.exe)
+    ;;
   *)
     echo "Unsupported build host: $host" >&2
     exit 1
@@ -61,14 +92,25 @@ esac
 mkdir -p "$ffmpeg_build"
 (
   cd "$ffmpeg_build"
-  "$ffmpeg_source/configure" \
+  "$configure" \
     "--prefix=$prefix/ffmpeg" \
     --enable-shared --disable-static \
     --disable-autodetect --disable-network --disable-doc --disable-debug \
     --disable-ffplay --disable-gpl --disable-nonfree \
     "${ffmpeg_args[@]}"
-  make -j"$jobs"
-  make install
+  "$make_command" -j"$jobs"
+  if $windows; then
+    # FFmpeg's Windows header install rule can exceed the MSYS shell's command
+    # length. Install the versioned DLLs and copy the C adapter inputs separately.
+    "$make_command" install-progs install-libs
+    cp "$prefix/ffmpeg/bin/"*.lib "$prefix/ffmpeg/lib/"
+    for library in libavcodec libavfilter libavformat libavutil; do
+      mkdir -p "$prefix/ffmpeg/include/$library"
+      cp "$ffmpeg_source/$library/"*.h "$prefix/ffmpeg/include/$library/"
+    done
+  else
+    "$make_command" install
+  fi
 )
 
 cmake "${cmake_args[@]}" -S "$sources/SDL2-2.32.10" -B "$build/sdl2" \

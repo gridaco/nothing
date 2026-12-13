@@ -1,5 +1,6 @@
 {
   "name": "@n4/host-kit",
+  "description": "TypeScript editor components and Electron bindings for embedding N4 with a separate native runtime.",
   "version": "0.0.0",
   "private": true,
   "type": "module",

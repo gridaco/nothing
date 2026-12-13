@@ -106,6 +106,8 @@ impl EditorSession {
             .accept_metadata(document.map_err(EditorError::operation)?, inputs)
             .map_err(EditorError::operation)?;
         self.working = files;
+        self.hover = None;
+        self.measurement = None;
         self.hud_version += 1;
         Ok(change)
     }

@@ -1,0 +1,18 @@
+# The rectangle's contour starts at (50, 50) and runs right. A lap is 600.
+# The trim spans 1.1 laps, so the piece passes the seam 600 along, 10/11 of
+# the way, where it reaches 9.09. It ends 60 along the top edge, at
+# (110, 50).
+# The seam is a corner inside the piece. Its column turns about (50, 50)
+# and covers the outside of the corner.
+frame 0: ink 46 46
+# Past the seam the tail runs over the head along the top edge: 30 along,
+# the second pass reaches 9.55.
+frame 0: ink 80 43
+# Past the tail's end only the head lies, 70 along, at 1.06.
+frame 0: clear 120 43
+
+# A span of exactly one lap leaves the seam open: its two ends are not
+# joined.
+edit: end="1.1" -> end="1"
+frame 0: clear 46 46
+frame 0: clear 80 43

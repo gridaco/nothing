@@ -739,6 +739,57 @@ mod tests {
     }
 
     #[test]
+    fn crossing_tonal_artwork_keeps_the_larger_tone_on_each_painter() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        // Eight rows across the stroke, 5 units each: clear at both edges,
+        // full tone between.
+        let rows: Vec<u8> = (0..8)
+            .flat_map(|row| [0, 0, 0, if row == 0 || row == 7 { 0 } else { 255 }])
+            .collect();
+        let mut encoder = png::Encoder::new(fs::File::create(root.join("tone.png"))?, 1, 8);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.write_header()?.write_image_data(&rows)?;
+        let path = root.join("crossing.nothing");
+        fs::write(
+            &path,
+            r##"<scene width="200" height="200" background="#FFFFFFFF">
+              <shape>
+                <path d="M20 100L180 100M100 20L100 180"/>
+                <stroke stroke-width="40">
+                  <brush type="stretch" href="./tone.png"/>
+                  <paint><solid color="#000000FF"/></paint>
+                </stroke>
+              </shape>
+            </scene>"##,
+        )?;
+        let source = SourceSnapshot::open(&path, &SnapshotSource::Project)?;
+        let time = SampleTime::Frame(0);
+        let mut painters = vec![RenderPainter::Cpu];
+        if cfg!(feature = "skia-gpu") {
+            painters.push(RenderPainter::Gpu);
+        }
+        for painter in painters {
+            let mut worker = source.prepare(RenderBackend::Auto, painter)?;
+            let plan = source.validate_sample(&time, RenderSize::Native)?;
+            let frame = source.render_prepared(&mut worker, plan)?.0;
+            assert_eq!(
+                frame.trace.graphics.ncf_gpu_paints,
+                u32::from(painter == RenderPainter::Gpu)
+            );
+            // The second piece is drawn later. Its clear edge rows cross the
+            // first piece's full tone, which keeps the larger value.
+            for x in [82, 100, 117] {
+                assert_eq!(pixel(&frame, x, 100), BLACK, "{painter:?} at {x}, 100");
+            }
+            // Away from the crossing, the clear rows leave the paper.
+            assert_eq!(pixel(&frame, 50, 82), [255; 4], "{painter:?} at 50, 82");
+            assert_eq!(pixel(&frame, 50, 100), BLACK, "{painter:?} at 50, 100");
+        }
+        Ok(())
+    }
+
+    #[test]
     fn replacement_movie_cannot_use_the_accepted_presentation_index() -> Result<()> {
         use crate::{
             FrameRate,

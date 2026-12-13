@@ -15,10 +15,30 @@ how to edit, render, and review it.
 
 Use `scenes/` for authored artwork and `assets/` for referenced media. These
 directory names are optional. Each reference resolves relative to the file
-that declares it. Add `scripts/` for project automation and a local output
-directory such as `.exports/` as needed. Add `shaders/` if your authoring
-workflow uses external shader sources. Keep any pinned `ncf-fonts.json` beside
-the entry point you open.
+that declares it. Add `scripts/` for project automation. Add `shaders/` if your
+authoring workflow uses external shader sources. Keep any pinned `ncf-fonts.json`
+beside the entry point you open.
+
+## Exports and reuse
+
+The starter film includes an empty `exports/` folder beside `composition.timeline`.
+Use it if you want to keep finished videos with the film. The caller supplies
+the output path, and each host can suggest a location in its save dialog. After
+a successful export, a host can offer to add the saved file to Media using the
+ordinary import workflow. Adding media makes it available to place later.
+[Bringing media in](../../spec/editor-session.md#bringing-media-in)
+
+If you keep local exports in `exports/`, you can uncomment `/exports/` in either
+or both starter ignore files. If your film already has its own ignore files, you
+can add the rule there.
+
+- `.ignore` excludes those files from searches by tools that read it, such as
+  ripgrep. [`.ignore` example](../../templates/blank/.ignore) · [ripgrep filtering guide](https://github.com/BurntSushi/ripgrep/blob/master/GUIDE.md#automatic-filtering)
+- `.gitignore` tells Git to ignore untracked exports. [`.gitignore` example](../../templates/blank/.gitignore)
+
+The editor scans the project folder for media, so supported exports there can
+still appear in Media. To keep using an export after clearing the output folder,
+place a copy from `assets/` and keep it with the film.
 
 ## Project display name
 
@@ -55,7 +75,7 @@ Its relative references are resolved from the cover file, and it uses the
 same folder's font bindings. The host chooses what time and size to render,
 whether to animate, and when to refresh. The cover contributes to the film
 only when the authored film references it as ordinary artwork.
-Pass the cover path directly to `n4 validate` or `n4 render` to check it
+Pass the cover path directly to `n4 check` or `n4 render` to check it
 outside the welcome window.
 [Route Card cover](../../examples/route-card/thumbnail.nothing) · [Electron behavior](../../hosts/electron/README.md#recent-project-covers)
 
@@ -169,7 +189,7 @@ fallback are ordinary font resolution.
 
 The Rust API exposes the same inventory through `FontReport::load(path)`.
 An open `AuthoringDocument` already holds the result for its revision through
-`font_report()`. The `n4 validate` JSON receipt includes `missingFamilies`.
+`font_report()`. The `n4 check` JSON receipt includes `missingFamilies`.
 Render results report substitutions and missing glyphs used by the sampled
 picture. `n4 render`, `n4 thumbnail`, and `n4 export` deliver a picture with
 those diagnostics by default. Pass `--strict` to fail an affected sample.

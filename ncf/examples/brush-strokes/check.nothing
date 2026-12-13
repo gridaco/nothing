@@ -1,0 +1,12 @@
+<scene width="1280" height="720" frame-rate="24" background="#F3EFE6FF">
+  <shape>
+    <path d="M364 254 L512 532 Q734 302 996 120"/>
+    <stroke stroke-width="128">
+      <brush type="stretch" href="./assets/pointed-brush.svg"/>
+      <paint><solid color="#14120FFF"/></paint>
+    </stroke>
+    <stroke stroke-width="3">
+      <paint><solid color="#D4432BFF"/></paint>
+    </stroke>
+  </shape>
+</scene>

@@ -10,7 +10,7 @@ The alpha target is Apple Silicon macOS with Metal. Install the Xcode Command Li
 brew install ffmpeg sdl2 webp just
 just host-native
 review=$(mktemp -d)
-target/debug/n4 validate examples/route-card
+target/debug/n4 check examples/route-card
 target/debug/n4 render examples/route-card --frames 24,76 --out "$review/frames"
 target/debug/n4 export examples/route-card --out "$review/route.mp4"
 ```

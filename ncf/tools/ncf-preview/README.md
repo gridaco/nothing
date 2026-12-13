@@ -154,6 +154,8 @@ shaped outlines of editable text. The preview evaluates union, intersection,
 subtraction and exclusion and paints the resulting path. The normal font and
 text-layout limits apply to text operands.
 
+A stroke with a `brush` lays artwork along each piece of contour its trim keeps. The preview reads the artwork's filled paths, fits them, and writes the mark as one filled outline under the stroke's paint. The parts of that outline overlap and add up under the nonzero rule, so a mark that folds or crosses itself still paints once. The outline is a polygon fitted to tolerances of 0.01 local units, so a greatly enlarged preview shows straight facets. One stroke can build up to 16,777,216 points. A stroked source under an alpha or luminance mask is outside the preview, so a brushed mark can be masked but cannot yet be revealed through a trimmed stroke. The preview reads Level 1 and reports each Level 2 brush rule by name: PNG artwork, a width profile, `slice` and a brushed span of more than one lap. [Brush strokes](../../spec/brush-strokes.md) · [Cases](../../conformance/README.md#brushed-strokes)
+
 A rectangle can use one shared radius and individual corner radii, including when it supplies mask coverage. Its contour also clips a single local still PNG or UTF-8 SVG used as its fill. Set
 `preserveAspectRatio="xMidYMid slice"` on the image paint to center and
 cover the rectangle. The CLI resolves the image relative to the declaring
@@ -203,6 +205,7 @@ python3 ncf/conformance/check_poses.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_clips.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_parameters.py ncf/target/debug/ncf-preview
 python3 ncf/conformance/check_physics.py ncf/target/debug/ncf-preview
+python3 ncf/conformance/check_brush_strokes.py ncf/target/debug/ncf-preview
 ```
 
 For pixel probes, build the binary, then run the following with the

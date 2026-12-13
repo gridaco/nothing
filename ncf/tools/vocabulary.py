@@ -30,6 +30,9 @@ def render(rows):
         "Spatial trial rows list candidate spellings accepted by the runnable perspective subset. "
         "[Scene camera RFC](../rfcs/spatial-cameras.md) · "
         "[Focus trial](../conformance/README.md#perspective-focus-pull)",
+        "",
+        "Brush rows that begin Level 2 add to Level 1. The other brush rows are Level 1. "
+        "[Brush strokes](../spec/brush-strokes.md) · [Level 2](../spec/README.md#level-2)",
     ]
     for kind, heading in [("element", "Elements"), ("attribute", "Attributes"),
                           ("property", "Animation targets with no XML attribute")]:

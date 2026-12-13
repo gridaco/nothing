@@ -31,6 +31,8 @@ export class ExportWindow {
     this.closing = false;
     const url = pathToFileURL(join(__dirname, 'export.html')).href;
     const contents = window.webContents;
+    let startedExport = false;
+    let canAddToMedia = false;
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
     contents.on('will-navigate', (event, destination) => {
       if (destination !== url) event.preventDefault();
@@ -48,20 +50,33 @@ export class ExportWindow {
       });
     }
     handle('inspect', async () => {
-      const { revision, size, snapshot } = await viewer.inspectForExport();
-      return { revision, size, name: snapshot.name, duration: snapshot.duration, fps: snapshot.fps };
+      const project = await viewer.inspectForExport();
+      const { revision, size, snapshot } = project;
+      canAddToMedia = project.editable === true;
+      return { revision, size, name: snapshot.name, duration: snapshot.duration, fps: snapshot.fps, canAddToMedia };
     });
-    handle('start', (...args) => {
+    handle('start', async (...args) => {
       const [revision, renderPolicy] = args;
       if (args.length !== 2 || typeof revision !== 'number' || !Number.isSafeInteger(revision) || revision < 0 ||
           (renderPolicy !== 'bestEffort' && renderPolicy !== 'strict')) {
         throw new Error('Invalid export window request');
       }
       if (this.closing) throw new Error('Export window is closing');
-      return viewer.startExport(revision, renderPolicy);
+      startedExport = false;
+      const job = await viewer.startExport(revision, renderPolicy);
+      startedExport = job !== null;
+      return job;
     });
     handle('status', () => viewer.exportStatus());
     handle('cancel', () => viewer.cancelExport());
+    handle('addToMedia', () => {
+      const job = viewer.exportStatus();
+      if (!canAddToMedia || !startedExport || job.state !== 'completed' || this.closing || parent.isDestroyed()) {
+        throw new Error('There is no completed export to add to Media.');
+      }
+      startedExport = false;
+      parent.webContents.send('n4.viewer.addExportToMedia', job.path);
+    });
     handle('close', () => { setImmediate(() => { if (!window.isDestroyed()) window.close(); }); });
     let readyToClose = false;
     window.on('close', event => {

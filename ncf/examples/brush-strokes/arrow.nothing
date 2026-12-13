@@ -1,0 +1,21 @@
+<scene width="1280" height="720" frame-rate="24" background="#F3EFE6FF">
+  <!-- One artwork file, twice: as a picture in its 400 by 50 box, and as a brush.
+       The route is 1080 long and the stroke 135 wide, so the brush lays the box
+       2.7 times larger each way. -->
+  <shape>
+    <rect width="400" height="50" offset-x="336" offset-y="161"/>
+    <fill><paint><image href="./assets/arrow.svg"/></paint></fill>
+    <stroke stroke-width="1" stroke-align="inside"><paint><solid color="#14120FFF"/></paint></stroke>
+  </shape>
+  <shape>
+    <path d="M134 548C554 614 769 525 1098 196"/>
+    <stroke stroke-width="135">
+      <brush type="stretch" href="./assets/arrow.svg"/>
+      <paint><solid color="#D4432BFF"/></paint>
+    </stroke>
+  </shape>
+  <shape>
+    <circle r="11" offset-x="1133" offset-y="161"/>
+    <fill><paint><solid color="#14120FFF"/></paint></fill>
+  </shape>
+</scene>

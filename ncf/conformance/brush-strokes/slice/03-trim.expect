@@ -1,0 +1,16 @@
+# The artwork is refitted to the piece the trim keeps, and both ends keep
+# their length. At frame 0 the piece ends at x = 170 and the tail covers
+# x 150 to 170. At frame 5 it ends at 245, and at frame 10 at 320.
+frame 0: ink 30 57
+frame 0: ink 140 42
+frame 0: clear 140 47
+frame 0: ink 160 50
+frame 0: clear 160 55
+frame 0: clear 175 40
+frame 5: ink 30 57
+frame 5: clear 160 50
+frame 5: ink 235 50
+frame 5: clear 235 55
+frame 10: ink 30 57
+frame 10: clear 235 50
+frame 10: ink 310 50

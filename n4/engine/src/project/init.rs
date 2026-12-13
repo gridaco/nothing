@@ -57,10 +57,18 @@ const STARTER_FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../../skills/n4-film/SKILL.md"),
     ),
     (
-        INDEX,
-        include_bytes!("../../../templates/blank/composition.timeline"),
+        ".ignore",
+        include_bytes!("../../../templates/blank/.ignore"),
+    ),
+    (
+        ".gitignore",
+        include_bytes!("../../../templates/blank/.gitignore"),
     ),
 ];
+
+// Git keeps these directories through their template .gitkeep markers.
+const STARTER_DIRECTORIES: &[&str] = include!(concat!(env!("OUT_DIR"), "/starter-directories.rs"));
+const STARTER_INDEX: &[u8] = include_bytes!("../../../templates/blank/composition.timeline");
 
 /// Materialize the bundled starter without replacing any existing files.
 pub fn init_project(directory: &Path) -> Result<()> {
@@ -87,29 +95,47 @@ fn write_starter(directory: &Path) -> Result<()> {
     let result = (|| {
         // Claim the same root file in every invocation. Publish the index once
         // its sources and guidance are in place, so the viewer sees a complete film.
-        for &(name, bytes) in STARTER_FILES {
+        let starter_files = STARTER_FILES
+            .iter()
+            .map(|&(name, bytes)| (name, Some(bytes)));
+        let starter_directories = STARTER_DIRECTORIES.iter().map(|&name| (name, None));
+        let index = std::iter::once((INDEX, Some(STARTER_INDEX)));
+        for (name, bytes) in starter_files.chain(starter_directories).chain(index) {
             let relative = Path::new(name);
+            let folder = if bytes.is_some() {
+                relative.parent().expect("relative starter file")
+            } else {
+                relative
+            };
             let mut parent = directory.to_path_buf();
-            for component in relative
-                .parent()
-                .expect("relative starter file")
-                .components()
-            {
+            for component in folder.components() {
                 parent.push(component);
                 if create_directory(&parent)? {
                     directories.push(parent.clone());
                 }
             }
+            let Some(bytes) = bytes else { continue };
             let path = directory.join(relative);
             let mut pending = NamedTempFile::new_in(&parent)
                 .with_context(|| format!("stage {}", path.display()))?;
             pending
                 .write_all(bytes)
                 .with_context(|| format!("write {}", path.display()))?;
-            pending
-                .persist_noclobber(&path)
-                .map_err(|error| error.error)
-                .with_context(|| format!("create {} without overwriting", path.display()))?;
+            match pending.persist_noclobber(&path) {
+                Ok(_) => {}
+                // Keep the directory's existing search and Git rules.
+                Err(error)
+                    if matches!(name, ".ignore" | ".gitignore")
+                        && error.error.kind() == ErrorKind::AlreadyExists
+                        && fs::metadata(&path).is_ok_and(|metadata| metadata.is_file()) =>
+                {
+                    continue;
+                }
+                Err(error) => {
+                    return Err(error.error)
+                        .with_context(|| format!("create {} without overwriting", path.display()));
+                }
+            }
             files.push(path);
         }
         Ok(())

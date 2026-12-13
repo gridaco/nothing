@@ -9,6 +9,7 @@ description: Work through common scene authoring questions.
 | --- | --- |
 | Move, rotate, or resize a shape around a chosen point | [Rotate and resize](./rotate-and-resize.md) |
 | Draw paths, build a paint stack, or reveal a stroke over distance | [Draw with paints and strokes](./paints-and-strokes.md) |
+| Draw a stroke with brush artwork and write the mark on | [Draw a stroke with a brush](./paints-and-strokes.md#draw-a-stroke-with-a-brush) |
 | Layer translucent paint or author a controlled color ramp | [Build paint stacks and gradients](./paint-stacks.md) |
 | Cut a hole with an editable shape or text range | [Cut geometry with booleans](./cutouts.md) |
 | Keep a badge, arrowhead, or label attached to geometry | [Attach a drawable to geometry](./attach-geometry.md) |
@@ -38,3 +39,4 @@ Some rules govern the whole picture or source file and have no attribute of thei
 | Font matching and fallback | [Reproduce a caption](./editable-text.md#wrap-and-reproduce-a-layout) · [Text fields](../reference/text.md) | [Font selection and layout inputs](../../spec/fonts.md) | [Missing family, fallback and reflow](../../conformance/fonts/README.md) |
 | Literal copy, spans and layout | [Replace a word at a key](./editable-text.md#replace-one-word-at-a-key) · [Span](../reference/span.md) | [Copy ownership](../../spec/text.md#content-and-ownership) · [Layout at a sample](../../spec/text.md#layout-at-a-sample) | [Caption and key edits](../../conformance/composition-card.md) |
 | Stroke travel and pen lifts | [Reveal a signature](./paints-and-strokes.md#reveal-a-signature-across-a-pen-lift) · [Trim](../reference/trim.md) | [Directed contour and distance](../../spec/contour-trim.md#directed-contour-and-distance) | [Compound trim and signature probes](../../conformance/README.md#published-reference-examples) |
+| Brushed marks and the pieces they follow | [Draw a stroke with a brush](./paints-and-strokes.md#draw-a-stroke-with-a-brush) · [Brush](../reference/brush.md) | [Pieces](../../spec/brush-strokes.md#pieces) · [Fitting the artwork](../../spec/brush-strokes.md#fitting-the-artwork) | [Refit, corner and fold observations](../../conformance/README.md#brushed-strokes) |

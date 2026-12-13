@@ -44,6 +44,10 @@
     </div>
     <div class="viewer-canvas-tools" data-role="canvas-tools" role="group" aria-label="Canvas tools" hidden>
       <div data-role="canvas-tool-switch"></div>
+      <button type="button" class="ui-button" data-size="icon" data-role="add-marker"
+        aria-label="Add marker" aria-keyshortcuts="M" title="Add marker (M)" hidden>
+        <i data-lucide="bookmark-plus"></i>
+      </button>
     </div>
   </section>
   <div class="viewer-divider" hidden role="separator" tabindex="0" aria-label="Inspector width" aria-orientation="vertical" aria-controls="properties-panel" data-role="properties-divider"></div>
@@ -56,6 +60,15 @@
   </aside>
   <div class="viewer-divider" role="separator" tabindex="0" aria-label="Timeline height" aria-orientation="horizontal" aria-controls="timeline-panel" data-role="timeline-divider"></div>
   <section id="timeline-panel" class="viewer-timeline" data-role="timeline-panel" aria-label="Timeline">
+    <nav class="viewer-timeline-navigation" data-role="timeline-navigation" aria-label="Timeline scope">
+      <button type="button" class="ui-button" data-size="icon" data-role="timeline-back" aria-label="Back" disabled>
+        <i data-lucide="chevron-left"></i>
+      </button>
+      <span data-role="timeline-scope-name" aria-live="polite"></span>
+      <button type="button" class="ui-button" data-size="icon" data-role="timeline-forward" aria-label="Forward" disabled>
+        <i data-lucide="chevron-right"></i>
+      </button>
+    </nav>
     <div class="viewer-transport" data-role="transport" role="group" aria-label="Timeline controls">
       <button class="ui-button group" data-size="icon" data-role="play" disabled aria-keyshortcuts="Space" title="Play (Space)">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="group-data-[playing=true]:hidden">
@@ -69,6 +82,7 @@
       </button>
       <div data-role="timeline-timer"></div>
     </div>
+    <div class="viewer-track-list" data-role="timeline-tracks" role="group" aria-label="Timeline tracks" tabindex="-1"></div>
     <div class="viewer-timeline-content" data-role="timeline-root"></div>
     <aside class="viewer-master-meter" data-role="master-meter" aria-label="Stereo master meter" hidden>
       <span class="viewer-meter-unit">dBFS</span>
