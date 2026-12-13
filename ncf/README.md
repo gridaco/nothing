@@ -113,7 +113,9 @@ Scenes can declare named 2D cameras. Hold keys switch between views, and
 scalar keys animate camera framing on the scene clock. A perspective camera trial uses transformed planes carrying editable 2D artwork and supports animated lens focus. The optical behavior is ratified. Spatial authoring syntax, units and defaults remain under review. [2D camera contract](spec/spatial.md#cameras) · [Perspective optics](spec/perspective-camera-optics.md) · [Run the focus trial](conformance/README.md#perspective-focus-pull)
 
 **Character and rig motion.** The standalone preview and [N4](../n4/docs/tests.md#character-and-rig-motion)
-read all eleven Level 1 rig chapters by default. Start with [Turn and blink](docs/reference/morph.md).
+read all eleven Level 1 rig chapters by default. The [character studies](rfcs/rig-primitives/studies.md)
+show which edits the rig handles and where authors still need keys.
+Start with [Turn and blink](docs/reference/morph.md).
 Move the last `turn` key from frame 12 to frame 24 in the [cat scene](conformance/shape-keys/24-turn-and-blink.nothing).
 At frame 12 the nose now sits above the bell. The eyes still close at frame 18.
 

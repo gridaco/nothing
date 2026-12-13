@@ -11,6 +11,10 @@ The rig uses [NCF Level 1](../../spec/README.md#character-and-rig-motion).
 It explores the layering and motion used in Live2D-style portraits. The
 standalone preview and N4 both read the same scene and PNGs.
 
+For a full body with skinned limbs and two IK chains, try
+[Wren](wren.nothing). The [character studies](studies.md) compare the
+two rigs and show which parts of each performance still need hand edits.
+
 ## Render the loop
 
 From the repository root, with FFmpeg on the path, run
@@ -34,7 +38,7 @@ target/release/ncf-preview "$rig/arcade.nothing" --frame 68 --png -o smile.png
 
 The [scene](arcade.nothing) starts with eight bounded weights. Change the
 keys in a copy of the scene, or edit `TAKE` in the [builder](build_examples.py)
-and run `python3 build_examples.py` from this folder to regenerate all six
+and run `python3 build_examples.py` from this folder to regenerate the six painted
 scenes and [host.args](host.args). The builder uses Python 3.9 or newer
 and its standard library. Run it with `--check` to verify the generated
 files and texture dimensions without writing anything.
