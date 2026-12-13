@@ -982,6 +982,7 @@ dependencies = [
  "gif",
  "icu_segmenter",
  "image-webp",
+ "kurbo",
  "libc",
  "moxcms",
  "n4-editor-hud",
@@ -1011,6 +1012,7 @@ name = "n4-format"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "ncf-motion",
  "num-bigint",
  "num-rational",
  "num-traits",
@@ -1056,6 +1058,18 @@ dependencies = [
  "indexmap",
  "rustc-hash 1.1.0",
  "thiserror",
+]
+
+[[package]]
+name = "ncf-motion"
+version = "0.1.0"
+dependencies = [
+ "kurbo",
+ "num-bigint",
+ "num-rational",
+ "num-traits",
+ "roxmltree",
+ "svgtypes",
 ]
 
 [[package]]

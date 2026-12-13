@@ -363,6 +363,10 @@ mod tests {
             viewport,
             host: &host,
             reader: None,
+            #[cfg(feature = "rig-drafts")]
+            rig: None,
+            #[cfg(feature = "rig-drafts")]
+            inputs: &[],
             pose: None,
         };
         let paint = |bounded| {
@@ -436,6 +440,10 @@ mod tests {
                 viewport,
                 host: &host,
                 reader: None,
+                #[cfg(feature = "rig-drafts")]
+                rig: None,
+                #[cfg(feature = "rig-drafts")]
+                inputs: &[],
                 pose: None,
             };
             let mut clip = IRect::default();

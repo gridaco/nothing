@@ -69,7 +69,6 @@ pub(super) fn resolve<'a, 'input>(
         ),
         "polyline" | "polygon" => {
             let points = ctx
-                .sample
                 .points(node)?
                 .into_iter()
                 .map(|[x, y]| {
@@ -82,7 +81,7 @@ pub(super) fn resolve<'a, 'input>(
             Path::polygon(&points, kind == "polygon", None, None)
         }
         "path" => {
-            let data = ctx.sample.path_data(node)?;
+            let data = ctx.path_data(node)?;
             if data.trim().is_empty() {
                 Path::new()
             } else {
@@ -166,7 +165,7 @@ pub(super) fn boxed_geometry(
         let value = if let Some(value) = overrides[index] {
             value
         } else {
-            ctx.sample.scalar(node, name, None)?
+            ctx.number(node, name, None)?
         };
         ensure!(
             value.is_finite() && value >= 0.,
@@ -182,12 +181,12 @@ pub(super) fn boxed_geometry(
         _ => unreachable!("boxed geometry has a rectangular or elliptical geometry owner"),
     };
     let anchor = [
-        ctx.sample.scalar(node, "anchor-u", Some(0.5))?,
-        ctx.sample.scalar(node, "anchor-v", Some(0.5))?,
+        ctx.number(node, "anchor-u", Some(0.5))?,
+        ctx.number(node, "anchor-v", Some(0.5))?,
     ];
     let offset = [
-        ctx.sample.scalar(node, "offset-x", Some(0.))?,
-        ctx.sample.scalar(node, "offset-y", Some(0.))?,
+        ctx.number(node, "offset-x", Some(0.))?,
+        ctx.number(node, "offset-y", Some(0.))?,
     ];
     let left = offset[0] - anchor[0] * size[0];
     let top = offset[1] - anchor[1] * size[1];
@@ -495,10 +494,15 @@ fn trim_path(
             |contour| contour.is_closed(),
         );
     let read = |name| {
+        let valid = |value| closed || (0. ..=1.).contains(&value);
+        #[cfg(feature = "rig-drafts")]
+        if let Some(sample) = ctx.motion() {
+            return sample
+                .scalar_checked(node, name, None, valid)
+                .map_err(|e| ctx.motion_error(node, e));
+        }
         ctx.sample
-            .scalar_checked(node, name, None, |value| {
-                closed || (0. ..=1.).contains(&value)
-            })
+            .scalar_checked(node, name, None, valid)
             .with_context(|| {
                 let domain = if closed { "finite" } else { "in [0, 1]" };
                 ctx.error(node, format!("trim {name} must be {domain}"))

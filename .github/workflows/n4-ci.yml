@@ -24,6 +24,22 @@ on:
       - "ncf/conformance/rectangle.nothing"
       - "ncf/examples/path-syntax.nothing"
       - "ncf/spec/vocabulary.tsv"
+      - "ncf/Cargo.toml"
+      - "ncf/shared/motion/**"
+      - "ncf/spec/rig-draft-vocabulary.tsv"
+      - "ncf/tools/ncf-preview/src/draft-vocabulary.tsv"
+      - "ncf/conformance/check_shape_keys.py"
+      - "ncf/conformance/shape-keys/**"
+      - "ncf/conformance/skinning/**"
+      - "ncf/conformance/correctives/**"
+      - "ncf/conformance/ik/**"
+      - "ncf/conformance/springs/**"
+      - "ncf/conformance/painted-meshes/**"
+      - "ncf/conformance/draw-order/**"
+      - "ncf/conformance/poses/**"
+      - "ncf/conformance/clips/**"
+      - "ncf/conformance/parameters/**"
+      - "ncf/conformance/physics/**"
       - "ncf/shared/path_data.rs"
       - "ncf/shared/perspective.rs"
       - "ncf/shared/xml.rs"
@@ -51,6 +67,22 @@ on:
       - "ncf/conformance/rectangle.nothing"
       - "ncf/examples/path-syntax.nothing"
       - "ncf/spec/vocabulary.tsv"
+      - "ncf/Cargo.toml"
+      - "ncf/shared/motion/**"
+      - "ncf/spec/rig-draft-vocabulary.tsv"
+      - "ncf/tools/ncf-preview/src/draft-vocabulary.tsv"
+      - "ncf/conformance/check_shape_keys.py"
+      - "ncf/conformance/shape-keys/**"
+      - "ncf/conformance/skinning/**"
+      - "ncf/conformance/correctives/**"
+      - "ncf/conformance/ik/**"
+      - "ncf/conformance/springs/**"
+      - "ncf/conformance/painted-meshes/**"
+      - "ncf/conformance/draw-order/**"
+      - "ncf/conformance/poses/**"
+      - "ncf/conformance/clips/**"
+      - "ncf/conformance/parameters/**"
+      - "ncf/conformance/physics/**"
       - "ncf/shared/path_data.rs"
       - "ncf/shared/perspective.rs"
       - "ncf/shared/xml.rs"
@@ -238,6 +270,12 @@ jobs:
         run: |
           git submodule update --init --checkout third_party/externals/fixtures
           bin/check-fixtures
+      - name: Check the opt-in NCF rig reader and CPU painter
+        run: |
+          cargo test --locked -p n4-format --features rig-drafts
+          cargo test --locked -p n4-engine --no-default-features --features rig-drafts --lib render::ncf::mesh::tests
+          cargo build --locked -p n4-engine --no-default-features --features rig-drafts --example rig_cases
+          python3 tools/check-rigs.py --headless
       - name: Test engine project, image, and media behavior
         run: |
           cargo test --locked -p n4-engine --no-default-features --lib project::

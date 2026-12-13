@@ -15,17 +15,26 @@ struct Vocabulary {
     properties: Names,
 }
 
-static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
+const CORE: &str = include_str!("../../../../ncf/spec/vocabulary.tsv");
+static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| inventory(&[CORE]));
+
+#[cfg(feature = "rig-drafts")]
+static RIG_VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
+    inventory(&[
+        CORE,
+        include_str!("../../../../ncf/spec/rig-draft-vocabulary.tsv"),
+        include_str!("../../../../ncf/tools/ncf-preview/src/draft-vocabulary.tsv"),
+    ])
+});
+
+fn inventory(tables: &[&'static str]) -> Vocabulary {
     let mut vocabulary = Vocabulary {
         elements: Names::new(),
         attributes: Names::new(),
         attribute_names: HashSet::new(),
         properties: Names::new(),
     };
-    for line in include_str!("../../../../ncf/spec/vocabulary.tsv")
-        .lines()
-        .skip(1)
-    {
+    for line in tables.iter().flat_map(|table| table.lines().skip(1)) {
         let mut columns = line.split('\t');
         let kind = columns.next().unwrap();
         let owners = columns.next().unwrap();
@@ -47,7 +56,7 @@ static VOCABULARY: LazyLock<Vocabulary> = LazyLock::new(|| {
         .attribute_names
         .extend(vocabulary.attributes.keys().map(|&(_, name)| name));
     vocabulary
-});
+}
 
 const GEOMETRY: &[&str] = &[
     "rect", "circle", "ellipse", "line", "polyline", "polygon", "path", "text", "boolean",
@@ -56,6 +65,33 @@ const GEOMETRY: &[&str] = &[
 /// Whether an unqualified name belongs to the canonical vocabulary on this owner.
 pub fn is_core_attribute(owner: &str, name: &str) -> bool {
     VOCABULARY.attributes.contains_key(&(owner, name))
+}
+
+#[cfg(feature = "rig-drafts")]
+pub(super) fn is_rig_attribute(owner: &str, name: &str) -> bool {
+    RIG_VOCABULARY.attributes.contains_key(&(owner, name))
+}
+
+#[cfg(feature = "rig-drafts")]
+pub(super) fn validate_rig(document: &Document, path: &Path) -> Result<()> {
+    let scene = document.root_element();
+    viewport(scene).with_context(|| location(path, scene))?;
+    let rate = scene_rate(scene).with_context(|| location(path, scene))?;
+    // Check owners in the evaluator's source-order walk. A malformed mesh
+    // must be reported before any target that depends on its point count.
+    ncf_motion::Sample::prepare(
+        document,
+        &[],
+        true,
+        |node| {
+            super::rig::validate_node(node)
+                .and_then(|_| validate_node(node, &RIG_VOCABULARY, rate.as_ref()))
+                .map_err(|error| format!("{error:#}"))
+        },
+        Err,
+    )
+    .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+    validate_cameras(scene, path)
 }
 
 pub(super) fn validate(
@@ -91,25 +127,7 @@ pub(super) fn validate(
                 continue;
             }
         }
-        let validate = || {
-            validate_node(node)?;
-            match node.tag_name().name() {
-                "sequence" => {
-                    let rate = rate.as_ref().context("a timed scene needs a frame-rate")?;
-                    placement(node, rate)?;
-                }
-                "animate" => {
-                    let rate = rate.as_ref().context("a timed scene needs a frame-rate")?;
-                    super::sample::validate_animation(node, rate)?;
-                }
-                "path" => {
-                    super::sample::validate_path_data(node.unqualified_attribute("d").unwrap())?
-                }
-                _ => (),
-            }
-            Ok::<_, anyhow::Error>(())
-        };
-        validate().with_context(|| location(path, node))?;
+        validate_node(node, &VOCABULARY, rate.as_ref()).with_context(|| location(path, node))?;
     }
     validate_cameras(scene, path)
 }
@@ -150,7 +168,7 @@ fn validate_cameras(scene: Node, path: &Path) -> Result<()> {
                 "{}: a plane requires a perspective camera",
                 location(path, child)
             ),
-            "shape" | "group" | "sequence" => ensure!(
+            "shape" | "group" | "sequence" | "mesh" | "warp" => ensure!(
                 !spatial,
                 "{}: perspective artwork must belong to a plane",
                 location(path, child)
@@ -218,13 +236,12 @@ fn validate_camera_fields(camera: Node, perspective: bool) -> Result<()> {
     Ok(())
 }
 
-fn validate_node(node: Node) -> Result<()> {
+fn validate_node(node: Node, vocab: &Vocabulary, rate: Option<&super::FrameRate>) -> Result<()> {
     let kind = node.tag_name().name();
     let parent = node.parent_element();
     let owner = parent
         .map(|node| node.tag_name().name())
         .unwrap_or("document");
-    let vocab = &*VOCABULARY;
     ensure!(
         node.tag_name().namespace().is_none()
             && (kind == "animate" || vocab.elements.contains_key(&(owner, kind))),
@@ -274,6 +291,10 @@ fn validate_node(node: Node) -> Result<()> {
         }
         "boolean" => ensure!(count("shape") >= 2, "expected at least two operands"),
         "span" => ensure!(count("fill") <= 1, "expected at most one span fill"),
+        "mask" if vocab.elements.contains_key(&("mask", "mesh")) => ensure!(
+            count("shape") + count("mesh") == 1,
+            "expected exactly one mask source shape or mesh"
+        ),
         "mask" => ensure!(count("shape") == 1, "expected one mask source shape"),
         "fill" | "stroke" => {
             ensure!(count("paint") > 0, "expected at least one paint");
@@ -286,7 +307,8 @@ fn validate_node(node: Node) -> Result<()> {
         ),
         "backdrop-filter" => ensure!(count("blur") == 1, "expected one backdrop blur"),
         "sequence" => {
-            let children = count("shape") + count("group") + count("sequence");
+            let children =
+                count("shape") + count("group") + count("sequence") + count("mesh") + count("warp");
             ensure!(
                 !(node.has_unqualified_attribute("href") && children != 0),
                 "choose a reference or inline source"
@@ -411,7 +433,7 @@ fn validate_node(node: Node) -> Result<()> {
         "brush" => &["type", "href"],
         "solid" | "drop-shadow" | "inner-shadow" | "box-shadow" => &["color"],
         "stop" => &["stop-color", "offset"],
-        "image" => &["href"],
+        "image" | "mesh" => &["href"],
         "camera" => &["id"],
         "sequence" => &["begin", "dur", "source-start"],
         "key" => &["value"],
@@ -422,6 +444,19 @@ fn validate_node(node: Node) -> Result<()> {
             node.has_unqualified_attribute(name),
             "missing required attribute {name}"
         );
+    }
+    match kind {
+        "sequence" => {
+            placement(node, rate.context("a timed scene needs a frame-rate")?)?;
+        }
+        "animate" => {
+            super::sample::validate_animation(
+                node,
+                rate.context("a timed scene needs a frame-rate")?,
+            )?;
+        }
+        "path" => super::sample::validate_path_data(node.unqualified_attribute("d").unwrap())?,
+        _ => (),
     }
     Ok(())
 }

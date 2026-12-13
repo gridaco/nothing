@@ -6,7 +6,13 @@ mod filter;
 mod fonts;
 mod geometry;
 mod media;
+#[cfg(any(test, feature = "rig-drafts"))]
+mod mesh;
 mod paint;
+#[cfg(feature = "rig-drafts")]
+mod rig;
+#[cfg(feature = "rig-drafts")]
+mod rig_cpu;
 mod spatial;
 #[cfg(feature = "skia-gpu")]
 mod spatial_gpu;
@@ -45,8 +51,21 @@ use std::{
     sync::Arc,
 };
 
+fn validate_document(doc: &NcfDocument) -> Result<bool> {
+    #[cfg(feature = "rig-drafts")]
+    {
+        ncf::rig::validate(doc)
+    }
+    #[cfg(not(feature = "rig-drafts"))]
+    {
+        doc.validate().map(|()| false)
+    }
+}
+
 #[derive(Clone)]
 pub struct Scene {
+    #[cfg(feature = "rig-drafts")]
+    inputs: Arc<[String]>,
     file: Arc<SceneFile>,
     fonts: Arc<fonts::FontEnvironment>,
     media: BTreeMap<PathBuf, Arc<media::Picture>>,
@@ -85,7 +104,7 @@ impl AuthoredFonts {
             return Ok(());
         }
         enter_reference(stack, &key, document.path())?;
-        document.validate()?;
+        validate_document(document)?;
         let xml = document.xml();
         let root = xml.root_element();
         let rate = ncf::scene_rate(root)?;
@@ -280,6 +299,10 @@ impl fmt::Debug for Scene {
 
 impl PartialEq for Scene {
     fn eq(&self, other: &Self) -> bool {
+        #[cfg(feature = "rig-drafts")]
+        if self.inputs != other.inputs {
+            return false;
+        }
         self.file == other.file && self.fonts == other.fonts
     }
 }
@@ -290,10 +313,14 @@ impl Hash for Scene {
     fn hash<H: Hasher>(&self, state: &mut H) {
         self.file.hash(state);
         self.fonts.hash(state);
+        #[cfg(feature = "rig-drafts")]
+        self.inputs.hash(state);
     }
 }
 
 struct SceneFile {
+    #[cfg(feature = "rig-drafts")]
+    rig: Option<rig::Rig>,
     doc: Arc<NcfDocument>,
     picture_source: Vec<PictureToken>,
     viewport: Option<[f64; 2]>,
@@ -375,6 +402,8 @@ impl Scene {
             file,
             fonts: Arc::new(fonts::FontEnvironment::new(fonts)?),
             media: preparation.media,
+            #[cfg(feature = "rig-drafts")]
+            inputs: Arc::default(),
         })
     }
 
@@ -413,6 +442,8 @@ impl Scene {
             file: Arc::clone(self.find_file(path)?),
             fonts: Arc::clone(&self.fonts),
             media: self.media.clone(),
+            #[cfg(feature = "rig-drafts")]
+            inputs: Arc::default(),
         }))
     }
 
@@ -468,15 +499,19 @@ impl Scene {
             ) else {
                 return false;
             };
-            let authored = picture_tokens(old);
+            #[cfg(feature = "rig-drafts")]
+            let rig = self.file.rig.is_some() || next.file.rig.is_some();
+            #[cfg(not(feature = "rig-drafts"))]
+            let rig = false;
+            let authored = picture_tokens(old, rig);
             let unique = |parent| {
                 elements(parent)
-                    .filter(|&node| selectable(node) && picture_tokens(node) == authored)
+                    .filter(|&node| selectable(node) && picture_tokens(node, rig) == authored)
                     .take(2)
                     .count()
                     == 1
             };
-            if picture_tokens(new) != authored || !unique(before) || !unique(after) {
+            if picture_tokens(new, rig) != authored || !unique(before) || !unique(after) {
                 return false;
             }
             (before, after) = (old, new);
@@ -539,6 +574,10 @@ impl Scene {
             viewport,
             host: &host,
             reader: None,
+            #[cfg(feature = "rig-drafts")]
+            rig: None,
+            #[cfg(feature = "rig-drafts")]
+            inputs: &[],
             pose: None,
         };
         for node in xml.descendants().filter(|node| node.has_tag_name("text")) {
@@ -600,6 +639,10 @@ impl Scene {
     /// too. A patched referenced scene may be reached from an earlier sibling.
     /// The ordinary static prefix already stops before any such sequence.
     pub(super) fn held_prefix(&self, patch: &ArtworkPatch) -> usize {
+        #[cfg(feature = "rig-drafts")]
+        if self.file.rig.is_some() {
+            return 0;
+        }
         if self.file.spatial {
             return 0;
         }
@@ -763,6 +806,8 @@ impl Scene {
                 authored,
                 reader,
                 drawables,
+                #[cfg(feature = "rig-drafts")]
+                &self.inputs,
                 pose,
             );
             picture.and(self.fonts.check_frozen_fallbacks())
@@ -961,6 +1006,10 @@ impl Scene {
             viewport,
             host: &host,
             reader: None,
+            #[cfg(feature = "rig-drafts")]
+            rig: None,
+            #[cfg(feature = "rig-drafts")]
+            inputs: &[],
             pose: patch,
         };
         let view = Matrix::concat(
@@ -1063,7 +1112,7 @@ impl Preparation<'_> {
             return Ok(Arc::clone(file));
         }
         enter_reference(&mut self.stack, &key, doc.path())?;
-        doc.validate()?;
+        let has_rig = validate_document(&doc)?;
         let mut references = BTreeMap::new();
         let mut images = BTreeMap::new();
         let mut brushes = BTreeMap::new();
@@ -1079,7 +1128,7 @@ impl Preparation<'_> {
         {
             let xml = doc.xml();
             let root = xml.root_element();
-            picture_source = picture_tokens(root);
+            picture_source = picture_tokens(root, has_rig);
             viewport = ncf::viewport(root)?;
             rate = ncf::scene_rate(root)?;
             reads_backdrop = root
@@ -1092,10 +1141,11 @@ impl Preparation<'_> {
                         Some("perspective" | "orthographic")
                     )
             });
-            still = !time_dependent(root);
+            still = !has_rig && !time_dependent(root);
             // A varying scene background or camera would change the pixels of
             // even unanimated drawables. Keep the cached prefix in output space.
-            static_prefix = if spatial
+            static_prefix = if has_rig
+                || spatial
                 || elements(root).any(|child| {
                     child.has_tag_name("animate")
                         || child.has_tag_name("camera") && time_dependent(child)
@@ -1107,6 +1157,10 @@ impl Preparation<'_> {
                     .take_while(|&node| !time_dependent(node))
                     .count()
             };
+            #[cfg(feature = "rig-drafts")]
+            if has_rig {
+                images = rig::textures(&doc, &xml, self.observe)?;
+            }
             for node in xml.descendants().filter(Node::is_element) {
                 let name = node.tag_name().name();
                 let placement = if name == "sequence" {
@@ -1205,6 +1259,8 @@ impl Preparation<'_> {
         }
         self.stack.remove(&key);
         let file = Arc::new(SceneFile {
+            #[cfg(feature = "rig-drafts")]
+            rig: has_rig.then(|| rig::Rig::prepare(&doc.xml())).transpose()?,
             doc,
             picture_source,
             viewport,
@@ -1233,7 +1289,7 @@ enum PictureToken {
 
 /// Describe picture inputs independently of the revision's editable source bytes.
 /// Ordering and literal copy are observable. XML trivia and host metadata are not.
-fn picture_tokens(root: Element<'_, '_>) -> Vec<PictureToken> {
+fn picture_tokens(root: Element<'_, '_>, _rig: bool) -> Vec<PictureToken> {
     let mut result = Vec::new();
     let mut pending = vec![Some(root)];
     while let Some(next) = pending.pop() {
@@ -1246,7 +1302,18 @@ fn picture_tokens(root: Element<'_, '_>) -> Vec<PictureToken> {
             let mut attributes: Vec<_> = node
                 .attributes()
                 .filter(|attr| {
-                    attr.namespace().is_none() && ncf::is_core_attribute(name, attr.name())
+                    if attr.namespace().is_some() {
+                        return false;
+                    }
+                    #[cfg(feature = "rig-drafts")]
+                    if _rig {
+                        return ncf::rig::is_attribute(name, attr.name())
+                            || name == "morph-target"
+                                && node.parent_element().is_some_and(|owner| {
+                                    ncf::rig::is_attribute(owner.tag_name().name(), attr.name())
+                                });
+                    }
+                    ncf::is_core_attribute(name, attr.name())
                 })
                 .map(|attr| (attr.name().into(), attr.value().into()))
                 .collect();
@@ -1311,6 +1378,10 @@ fn explicitly_muted(node: Element<'_, '_>) -> bool {
 type Element<'a, 'input> = Node<'a, 'input>;
 
 struct PictureContext<'a> {
+    #[cfg(feature = "rig-drafts")]
+    rig: Option<&'a rig::Frame>,
+    #[cfg(feature = "rig-drafts")]
+    inputs: &'a [String],
     file: &'a SceneFile,
     fonts: &'a fonts::FontEnvironment,
     sample: Sample<'a>,
@@ -1349,8 +1420,41 @@ impl PictureContext<'_> {
         )
     }
 
+    fn points(&self, node: Element<'_, '_>) -> Result<Vec<[f64; 2]>> {
+        #[cfg(feature = "rig-drafts")]
+        if let Some(sample) = self.motion() {
+            return Ok(sample
+                .points(node)
+                .map_err(|e| self.motion_error(node, e))?
+                .into_iter()
+                .map(|(x, y)| [x, y])
+                .collect());
+        }
+        self.sample.points(node)
+    }
+
+    fn path_data(&self, node: Element<'_, '_>) -> Result<String> {
+        #[cfg(feature = "rig-drafts")]
+        if let Some(sample) = self.motion() {
+            return sample
+                .path_data(node)
+                .map_err(|e| self.motion_error(node, e));
+        }
+        self.sample.path_data(node)
+    }
+
+    fn number(&self, node: Element<'_, '_>, name: &str, default: Option<f64>) -> Result<f64> {
+        #[cfg(feature = "rig-drafts")]
+        if let Some(sample) = self.motion() {
+            return sample
+                .scalar(node, name, default)
+                .map_err(|e| self.motion_error(node, e));
+        }
+        self.sample.scalar(node, name, default)
+    }
+
     fn scalar(&self, node: Element<'_, '_>, name: &str, default: f64) -> Result<f32> {
-        let value = self.sample.scalar(node, name, Some(default))?;
+        let value = self.number(node, name, Some(default))?;
         finite_scalar(value)
             .with_context(|| self.error(node, format!("{name} exceeds native coordinates")))
     }
@@ -1360,7 +1464,7 @@ impl PictureContext<'_> {
     }
 
     fn required(&self, node: Element<'_, '_>, name: &str) -> Result<f32> {
-        let value = self.sample.scalar(node, name, None)?;
+        let value = self.number(node, name, None)?;
         finite_scalar(value)
             .with_context(|| self.error(node, format!("{name} exceeds native coordinates")))
     }
@@ -1437,6 +1541,10 @@ impl PictureContext<'_> {
             viewport: self.viewport,
             host: self.host,
             reader: self.reader,
+            #[cfg(feature = "rig-drafts")]
+            rig: self.rig,
+            #[cfg(feature = "rig-drafts")]
+            inputs: self.inputs,
             pose: self.pose,
         }
     }
@@ -1476,9 +1584,16 @@ fn draw_scene(
     viewport: [f64; 2],
     reader: &RefCell<VideoReader>,
     drawables: Range<usize>,
+    #[cfg(feature = "rig-drafts")] inputs: &[String],
     pose: Option<&ArtworkPatch>,
 ) -> Result<()> {
     let xml = file.doc.xml();
+    #[cfg(feature = "rig-drafts")]
+    let frame = file
+        .rig
+        .as_ref()
+        .map(|rig| rig.frame(&xml, inputs))
+        .transpose()?;
     let root = xml.root_element();
     let bounds = view_rect(viewport)?;
     let host = attach::Host::scene(bounds);
@@ -1492,6 +1607,10 @@ fn draw_scene(
         viewport,
         host: &host,
         reader: Some(reader),
+        #[cfg(feature = "rig-drafts")]
+        rig: frame.as_ref(),
+        #[cfg(feature = "rig-drafts")]
+        inputs,
         pose,
     };
     let state = canvas.save();
@@ -1513,6 +1632,14 @@ fn draw_scene(
             }
         }
         canvas.concat(&ctx.camera_view(root)?);
+        #[cfg(feature = "rig-drafts")]
+        if ctx.rig.is_some() {
+            ensure!(
+                drawables == (0..usize::MAX),
+                "rig order requires a complete paint scope"
+            );
+            return draw_children(canvas, &ctx, root);
+        }
         for child in elements(root)
             .filter(|&node| is_drawable(node))
             .skip(drawables.start)
@@ -1543,6 +1670,8 @@ fn draw_reference(
             viewport,
             reader,
             0..usize::MAX,
+            #[cfg(feature = "rig-drafts")]
+            ctx.inputs,
             ctx.pose,
         )
     };
@@ -1600,7 +1729,10 @@ fn child<'a, 'input>(node: Element<'a, 'input>, name: &str) -> Option<Element<'a
 }
 
 fn is_drawable(node: Element<'_, '_>) -> bool {
-    matches!(node.tag_name().name(), "shape" | "group" | "sequence")
+    matches!(
+        node.tag_name().name(),
+        "shape" | "group" | "sequence" | "mesh" | "warp"
+    )
 }
 
 fn time_dependent(node: Element<'_, '_>) -> bool {
@@ -1609,6 +1741,12 @@ fn time_dependent(node: Element<'_, '_>) -> bool {
 }
 
 fn draw_children(canvas: &Canvas, ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
+    #[cfg(feature = "rig-drafts")]
+    if ctx.rig.is_some() {
+        let mut pending = Vec::new();
+        rig::schedule(ctx, node, &DrawableScope::default(), &mut pending)?;
+        return draw_steps(canvas, ctx, pending);
+    }
     for element in elements(node).filter(|&n| is_drawable(n)) {
         draw_owner(canvas, ctx, element)?;
     }
@@ -1624,7 +1762,7 @@ fn pose_values(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64; 
         *value = if let Some(held) = fields.and_then(|fields| fields[index]) {
             held
         } else {
-            ctx.sample.scalar(node, name, Some(default))?
+            ctx.number(node, name, Some(default))?
         };
         finite_scalar(*value)
             .with_context(|| ctx.error(node, format!("{name} exceeds native coordinates")))?;
@@ -1633,8 +1771,20 @@ fn pose_values(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<[f64; 
 }
 
 fn transform(ctx: &PictureContext<'_>, node: Element<'_, '_>) -> Result<Option<Matrix>> {
+    #[cfg(feature = "rig-drafts")]
+    if ctx.rig.is_some() && ncf::motion::painted::in_warp(node) {
+        // Groups below a warp are baked into the mesh before the lattice bends it.
+        return Ok(Some(Matrix::new_identity()));
+    }
     let [tx, ty, px, py, rotate, skew, sx, sy] = pose_values(ctx, node)?.map(|v| v as f32);
     if sx == 0. || sy == 0. {
+        // A collapsed group can contain a chain that refuses this sample.
+        // Let Skia collapse the geometry after evaluating those descendants.
+        #[cfg(feature = "rig-drafts")]
+        if ctx.rig.is_none() {
+            return Ok(None);
+        }
+        #[cfg(not(feature = "rig-drafts"))]
         return Ok(None);
     }
     ensure!(
@@ -1676,6 +1826,8 @@ struct SampledOwner<'a, 'input> {
 }
 
 enum Draw<'a, 'input> {
+    #[cfg(feature = "rig-drafts")]
+    Member(Element<'a, 'input>, Element<'a, 'input>),
     Resume(SampledOwner<'a, 'input>),
     Owner(Element<'a, 'input>),
     Shape(
@@ -1687,15 +1839,28 @@ enum Draw<'a, 'input> {
     Finish {
         state: usize,
         filter: Option<usize>,
+        #[cfg(feature = "rig-drafts")]
+        clip: Option<Element<'a, 'input>>,
         mask: Option<Element<'a, 'input>>,
     },
 }
 
 fn draw_owner(canvas: &Canvas, root: &PictureContext<'_>, node: Element<'_, '_>) -> Result<()> {
+    draw_steps(
+        canvas,
+        root,
+        vec![(Draw::Owner(node), DrawableScope::default())],
+    )
+}
+
+fn draw_steps<'a, 'input>(
+    canvas: &Canvas,
+    root: &PictureContext<'_>,
+    mut pending: Vec<(Draw<'a, 'input>, DrawableScope)>,
+) -> Result<()> {
     // Finish each owner's filter and mask only after its children have painted.
     let destination = canvas;
     let initial = destination.save_count();
-    let mut pending = vec![(Draw::Owner(node), DrawableScope::default())];
     let mut masks = Vec::<backdrop::MaskSurface>::new();
     while let Some((step, scope)) = pending.pop() {
         let ctx = &scope.context(root);
@@ -1708,6 +1873,10 @@ fn draw_owner(canvas: &Canvas, root: &PictureContext<'_>, node: Element<'_, '_>)
             .last_mut()
             .map_or(destination, backdrop::MaskSurface::canvas);
         let result = match step {
+            #[cfg(feature = "rig-drafts")]
+            Draw::Member(member, parent) => {
+                rig::enter(canvas, ctx, member, parent, &scope, &mut pending)
+            }
             Draw::Owner(owner) => begin_owner(canvas, ctx, owner, &scope, &mut pending)
                 .map(|surface| masks.extend(surface))
                 .with_context(|| ncf::location(root.file.doc.path(), owner)),
@@ -1727,10 +1896,19 @@ fn draw_owner(canvas: &Canvas, root: &PictureContext<'_>, node: Element<'_, '_>)
             Draw::Finish {
                 state,
                 filter,
+                #[cfg(feature = "rig-drafts")]
+                clip,
                 mask,
             } => {
                 if let Some(filter) = filter {
                     canvas.restore_to_count(filter);
+                }
+                #[cfg(feature = "rig-drafts")]
+                if let Some(clip) = clip
+                    && let Err(error) = rig::apply_clip(canvas, ctx, clip)
+                {
+                    destination.restore_to_count(initial);
+                    return Err(error);
                 }
                 if let Some(mask) = mask {
                     begin_mask_layer(canvas, ctx, mask, BlendMode::DstIn, None)
@@ -1766,6 +1944,11 @@ fn begin_owner<'a, 'input>(
     pending: &mut Vec<(Draw<'a, 'input>, DrawableScope)>,
 ) -> Result<Option<backdrop::MaskSurface>> {
     let name = node.tag_name().name();
+    #[cfg(feature = "rig-drafts")]
+    if name == "mesh" {
+        rig::paint_mesh(canvas, ctx, node, false)?;
+        return Ok(None);
+    }
     let sample = if name == "sequence" {
         let Some(source) = ctx.placement_time(node)? else {
             return Ok(None);
@@ -1786,6 +1969,19 @@ fn begin_owner<'a, 'input>(
     if opacity == 0. {
         return Ok(None);
     }
+    #[cfg(feature = "rig-drafts")]
+    let opacity = if name == "group"
+        && let Some(sample) = ctx.motion()
+    {
+        opacity
+            * finite_scalar(
+                sample
+                    .pose_opacity(node)
+                    .map_err(|e| ctx.motion_error(node, e))?,
+            )?
+    } else {
+        opacity
+    };
     let state = canvas.save();
     canvas.concat(&matrix);
     let mask = child(node, "mask");
@@ -1823,6 +2019,8 @@ fn begin_owner<'a, 'input>(
             ctx.error(node, format!("unsupported drawable blend mode {mode}"))
         ),
     };
+    #[cfg(feature = "rig-drafts")]
+    let pass_through = pass_through && child(node, "clip").is_none();
     let backdrop_filter = child(node, "backdrop-filter");
     if blend == BlendMode::SrcOver
         && opacity == 1.
@@ -1941,6 +2139,8 @@ fn paint_owner<'a, 'input>(
         Draw::Finish {
             state,
             filter,
+            #[cfg(feature = "rig-drafts")]
+            clip: child(node, "clip"),
             mask: mask.filter(|_| !has_backdrop && !pass_through),
         },
         inner.clone(),
@@ -1980,6 +2180,10 @@ fn paint_owner<'a, 'input>(
             return Ok(());
         }
         inner.time = Some(Rc::new(source));
+    }
+    #[cfg(feature = "rig-drafts")]
+    if ctx.rig.is_some() {
+        return rig::schedule(ctx, node, &inner, pending);
     }
     pending.extend(
         elements(node)
@@ -2057,7 +2261,9 @@ fn begin_mask_layer<'a, 'input>(
     blend: BlendMode,
     geometry: Option<&SkPath>,
 ) -> Result<Option<Element<'a, 'input>>> {
-    let source = child(mask, "shape").with_context(|| ctx.error(mask, "mask needs one shape"))?;
+    let source = child(mask, "shape")
+        .or_else(|| child(mask, "mesh"))
+        .with_context(|| ctx.error(mask, "mask needs one source"))?;
     let kind = ctx.string(mask, "type", "")?;
     let mut brush = Paint::default();
     brush.set_blend_mode(blend);
@@ -2066,6 +2272,11 @@ fn begin_mask_layer<'a, 'input>(
     }
     canvas.save_layer(&SaveLayerRec::default().paint(&brush));
     match kind.as_str() {
+        #[cfg(feature = "rig-drafts")]
+        "geometry" if source.has_tag_name("mesh") => {
+            rig::paint_mesh(canvas, ctx, source, true)?;
+            Ok(None)
+        }
         "geometry" => {
             let sampled;
             let path = match geometry {
@@ -2182,6 +2393,10 @@ impl Picker {
             viewport,
             host: &host,
             reader: None,
+            #[cfg(feature = "rig-drafts")]
+            rig: None,
+            #[cfg(feature = "rig-drafts")]
+            inputs: &[],
             pose: None,
             sample: Sample {
                 time: Some(time),

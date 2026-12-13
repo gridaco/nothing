@@ -5,9 +5,13 @@ mod author;
 mod path_data;
 #[path = "../../../ncf/shared/perspective.rs"]
 pub mod perspective;
+#[cfg(feature = "rig-drafts")]
+pub mod rig;
 mod sample;
 mod time;
 mod validation;
+#[cfg(feature = "rig-drafts")]
+pub use ncf_motion as motion;
 pub use validation::is_core_attribute;
 
 use self::source::{attributes, escaped, spliced};

@@ -9,16 +9,55 @@ use skia_safe::{
 use std::{
     hash::{Hash, Hasher},
     path::Path as FilePath,
-    sync::Arc,
 };
 
+#[cfg(feature = "rig-drafts")]
+mod mesh_png;
+
 pub(super) struct Picture {
+    pixels: Pixels,
+    // Only projects holding this texture keep its source available for reuse.
+    #[cfg(feature = "rig-drafts")]
+    _source: Option<std::sync::Arc<mesh_png::Source>>,
+}
+
+#[derive(Clone)]
+struct Pixels {
     size: [u32; 2],
-    accepted_pixels: Arc<Vec<u8>>,
+    accepted: Data,
     image: Image,
 }
 
+impl Pixels {
+    fn info(size: [u32; 2]) -> ImageInfo {
+        ImageInfo::new(
+            (size[0] as i32, size[1] as i32),
+            ColorType::RGBA8888,
+            AlphaType::Premul,
+            ColorSpace::new_srgb(),
+        )
+    }
+
+    fn new(size: [u32; 2], rgba: Vec<u8>) -> Result<Self> {
+        let info = Self::info(size);
+        // Equality and Skia share the immutable decoded allocation.
+        let accepted = Data::new_with_owner(rgba);
+        let image = images::raster_from_data(&info, accepted.clone(), info.min_row_bytes())
+            .context("create NCF image paint")?;
+        Ok(Self {
+            size,
+            accepted,
+            image,
+        })
+    }
+}
+
 impl Picture {
+    #[cfg(feature = "rig-drafts")]
+    pub(super) fn open_mesh(path: &FilePath) -> Result<Self> {
+        mesh_png::open(path).with_context(|| format!("read mesh PNG {}", path.display()))
+    }
+
     pub(super) fn open(path: &FilePath) -> Result<Self> {
         crate::media::probe::check_regular_file(path)?;
         let raster = if path
@@ -29,35 +68,32 @@ impl Picture {
         } else {
             super::super::image::paint_image(path)?
         };
-        let size = raster.size;
-        let info = ImageInfo::new(
-            (size[0] as i32, size[1] as i32),
-            ColorType::RGBA8888,
-            AlphaType::Premul,
-            ColorSpace::new_srgb(),
-        );
-        let image =
-            images::raster_from_data(&info, Data::new_copy(&raster.rgba), info.min_row_bytes())
-                .context("create NCF image paint")?;
         Ok(Self {
-            size,
-            accepted_pixels: Arc::new(raster.rgba),
-            image,
+            pixels: Pixels::new(raster.size, raster.rgba)?,
+            #[cfg(feature = "rig-drafts")]
+            _source: None,
         })
     }
 
     fn cover(&self, bounds: Rect) -> Result<Shader> {
-        let [w, h] = self.size.map(|n| n as f32);
+        let [w, h] = self.pixels.size.map(|n| n as f32);
         let scale = (bounds.width() / w).max(bounds.height() / h);
         let [x, y] = [
             bounds.left + (bounds.width() - w * scale) / 2.,
             bounds.top + (bounds.height() - h * scale) / 2.,
         ];
-        self.image
+        self.shader(Some(&Matrix::scale_translate((scale, scale), (x, y))))
+    }
+
+    /// Mesh texture coordinates already refer to image pixels, so they use
+    /// this same premultiplied image without the cover transform.
+    pub(super) fn shader(&self, matrix: Option<&Matrix>) -> Result<Shader> {
+        self.pixels
+            .image
             .to_shader(
                 (TileMode::Clamp, TileMode::Clamp),
                 SamplingOptions::from(FilterMode::Linear),
-                &Matrix::scale_translate((scale, scale), (x, y)),
+                matrix,
             )
             .context("create NCF image shader")
     }
@@ -65,7 +101,7 @@ impl Picture {
 
 impl PartialEq for Picture {
     fn eq(&self, other: &Self) -> bool {
-        self.size == other.size && self.accepted_pixels == other.accepted_pixels
+        self.pixels.size == other.pixels.size && self.pixels.accepted == other.pixels.accepted
     }
 }
 
@@ -73,8 +109,8 @@ impl Eq for Picture {}
 
 impl Hash for Picture {
     fn hash<H: Hasher>(&self, state: &mut H) {
-        self.size.hash(state);
-        self.accepted_pixels.hash(state);
+        self.pixels.size.hash(state);
+        self.pixels.accepted.as_bytes().hash(state);
     }
 }
 
